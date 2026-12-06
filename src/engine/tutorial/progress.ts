@@ -74,11 +74,34 @@ export function autoAdvanceTutorial(
     game.tutorialProgress.set(seat, next);
     advanced = true;
 
-    if (next.status !== 'running') break;
+    if (next.status !== 'running') {
+      endTutorialGame(game);
+      break;
+    }
   }
 
   const final = game.tutorialProgress.get(seat);
   return { advanced, finalStepId: final?.stepId ?? null };
+}
+
+/**
+ * End `seat`'s running tutorial early, and with it the game, since a tutorial
+ * game is played for its tutorial. Returns a refusal when `seat` is not
+ * playing one, so no seat can end an ordinary game this way.
+ */
+export function exitTutorial(game: Game, seat: number): string | undefined {
+  const progress = game.tutorialProgress.get(seat);
+  if (progress?.status !== 'running') {
+    return `Seat ${seat} is not playing a tutorial, so there is no tutorial to exit.`;
+  }
+  game.tutorialProgress.set(seat, { stepId: progress.stepId, status: 'exited' });
+  endTutorialGame(game);
+  return undefined;
+}
+
+function endTutorialGame(game: Game): void {
+  game.finish();
+  game.endFlowIfFinished();
 }
 
 export function validateTutorialDefinition(def: TutorialDefinition): void {

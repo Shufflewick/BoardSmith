@@ -2374,8 +2374,7 @@ export class Game<
   /**
    * Start the game flow. A game starts once: a second call is refused, because
    * it would run the flow's `setup` and opening `execute` nodes again on a game
-   * already in play. A tutorial that needs the turn back on its learner
-   * uses {@link restartFlowForTutorial}.
+   * already in play.
    */
   startFlow(): FlowState {
     if (!this._flowDefinition) {
@@ -2421,26 +2420,6 @@ export class Game<
     // start() can complete the flow, and winners must publish or the host derives a false draw.
     this.#applyFlowCompletion(state);
 
-    return state;
-  }
-
-  /**
-   * Put the flow back at its beginning so a tutorial opens on its learner's
-   * turn, whatever turn the live game was on: every round entered on the way
-   * is joined at `seat`, the tutorial's `learnerSeat`, skipping the seats
-   * before it in that round, so later rounds keep their usual order. Runs none
-   * of the game's opening: not the flow's `setup`, and not the `execute` nodes
-   * before the first step that needs input. The flow's variables are kept.
-   * Phase hooks are not skipped: `onEnterPhase` runs again for each phase
-   * entered before the first step that needs input, and the phase the game
-   * was in when it restarted is abandoned without its `onExitPhase`.
-   */
-  restartFlowForTutorial(seat: number): FlowState {
-    if (!this._flowEngine) {
-      throw new Error('This game has not started yet, so there is no turn to hand back to a tutorial. Start the game first.');
-    }
-    const state = this._flowEngine.restartWithoutOpening(seat);
-    this.#applyFlowCompletion(state);
     return state;
   }
 

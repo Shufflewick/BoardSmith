@@ -84,25 +84,23 @@ const ADVANCE_AFTER_OPPONENT: TutorialDefinition = {
 
 const ZERO_STEPS: TutorialDefinition = { learnerSeat: 1, steps: [] };
 
-async function makeSession(tutorial: TutorialDefinition) {
-  const session = createHeadlessSession(
-    { gameClass: AutoAdvanceGame, gameType: 'auto-advance-test', minPlayers: 2, maxPlayers: 2, tutorial },
-    { playerCount: 2, seed: 'test-seed', playerNames: ['Learner', 'Opponent'] },
+function makeSession(tutorial: TutorialDefinition) {
+  return createHeadlessSession(
+    { gameClass: AutoAdvanceGame, gameType: 'auto-advance-test', minPlayers: 2, maxPlayers: 2, tutorial, bot: {} },
+    { playerCount: 2, seed: 'test-seed', playerNames: ['Learner', 'Opponent'], tutorial: true },
   );
+}
+
+async function startedSession(tutorial: TutorialDefinition) {
+  const session = makeSession(tutorial);
   await session.start();
   return session;
 }
 
-type Session = Awaited<ReturnType<typeof makeSession>>;
+type Session = Awaited<ReturnType<typeof startedSession>>;
 
-async function startTutorial(session: Session) {
-  const started = await session.send(1, { type: 'startTutorial', player: 1 });
-  if (!started.success) throw new Error(started.error);
-}
-
-async function act(session: Session, seat: number, actionName: 'move' | 'pass') {
-  const args = actionName === 'move' ? { target: 'a' } : {};
-  const result = await session.send(seat, { type: 'action', actionName, player: seat, args });
+async function learnerMoves(session: Session) {
+  const result = await session.send(1, { type: 'action', actionName: 'move', player: 1, args: { target: 'a' } });
   if (!result.success) throw new Error(result.error);
 }
 
@@ -110,38 +108,28 @@ const learnerStep = (session: Session) => session.readGame().tutorialProgress.ge
 
 describe('server-side auto-advance — post-action', () => {
   it('advances the learner to the next step after a qualifying action', async () => {
-    const session = await makeSession(ADVANCE_AFTER_ONE_ACTION);
-    await startTutorial(session);
+    const session = await startedSession(ADVANCE_AFTER_ONE_ACTION);
     expect(learnerStep(session)).toBe('intro');
 
-    await act(session, 1, 'move');
+    await learnerMoves(session);
 
     expect(learnerStep(session)).toBe('done');
   });
 });
 
 describe('server-side auto-advance — opponent-triggered advance', () => {
-  it('advances the learner tutorial when the OPPONENT performs an action', async () => {
-    const session = await makeSession(ADVANCE_AFTER_OPPONENT);
-    await startTutorial(session);
+  it("advances the learner's tutorial when the bot opponent acts", async () => {
+    const session = await startedSession(ADVANCE_AFTER_OPPONENT);
 
-    await act(session, 1, 'move');
-    expect(learnerStep(session)).toBe('wait-for-opponent');
+    await learnerMoves(session);
 
-    await act(session, 2, 'pass');
+    expect(session.readGame().actionCount).toBe(2);
     expect(learnerStep(session)).toBe('done');
   });
 });
 
 describe('MR-03 — fail-loud lifecycle', () => {
-  it('startTutorial on a tutorial with zero steps is refused with an actionable error naming TutorialDefinition.steps', async () => {
-    const session = await makeSession(ZERO_STEPS);
-
-    const result = await session.send(1, { type: 'startTutorial', player: 1 });
-
-    expect(result.success).toBe(false);
-    if (result.success) return;
-    expect(result.error).toMatch(/TutorialDefinition\.steps/);
-    expect(session.readGame().tutorialProgress.get(1)).toBeUndefined();
+  it('a tutorial with zero steps is refused at creation with an actionable error naming TutorialDefinition.steps', async () => {
+    await expect(makeSession(ZERO_STEPS).start()).rejects.toThrow(/TutorialDefinition\.steps/);
   });
 });

@@ -394,12 +394,6 @@ export interface PlayerGameState {
    */
   hasBotPlayers?: true;
   /**
-   * Whether this seat has a tutorial: the game defines one and this seat is its
-   * `learnerSeat`, the only seat that can start it. Absent (not `false`) for
-   * every other seat, for spectators, and when no tutorial is defined.
-   */
-  hasTutorial?: boolean;
-  /**
    * Session-layer only, never serialized. True when the host created this
    * session with `teachingDisabled: true`. Always present, true or false, in
    * every broadcast, so reconnecting clients and second windows read their

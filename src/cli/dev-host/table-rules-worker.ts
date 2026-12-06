@@ -8,7 +8,11 @@ import { reloadTableRules } from './table-rules-reload.js';
 export type TableDefinition = Pick<
   GameDefinition,
   'gameType' | 'displayName' | 'minPlayers' | 'maxPlayers' | 'presets' | 'playerOptions' | 'colorPalette' | 'persistence'
-> & { readonly declaredGameOptions?: ReturnType<typeof declaredGameOptionsOf> };
+> & {
+  readonly declaredGameOptions?: ReturnType<typeof declaredGameOptionsOf>;
+  /** The seat `boardsmith dev --tutorial` leaves to the person, when the game has a tutorial. */
+  readonly tutorialLearnerSeat?: number;
+};
 
 export interface TableCalls {
   executeOp: Parameters<MultiplayerHostOptions['executeOp']>;
@@ -30,6 +34,7 @@ export function serveTableRules(rules: GameDefinition | undefined): void {
       colorPalette: definition.colorPalette,
       persistence: definition.persistence,
       declaredGameOptions: declaredGameOptionsOf(definition),
+      tutorialLearnerSeat: definition.tutorial?.learnerSeat,
     };
     return {
       ready,

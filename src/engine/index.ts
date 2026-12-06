@@ -238,6 +238,8 @@ export type {
   TutorialGate,
   TutorialGateAllowList,
   TutorialStep,
+  TutorialScriptContext,
+  TutorialScriptedMove,
   TutorialDefinition,
   TutorialProgress,
   TutorialStepView,

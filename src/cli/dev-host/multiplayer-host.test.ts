@@ -903,17 +903,6 @@ describe('MultiplayerHost — teaching lockout (cross-layer: teachingDisabled:tr
     expect(resp.result.error).toMatch(/disabled/i);
   });
 
-  it('start-tutorial op is rejected fail-loud through the real executeOp guard', async () => {
-    const { host, lastOfType, serverReq } = makeLockedHost();
-    await host.handleMessage('A', { type: 'hello' });
-
-    await serverReq('A', 'r-tutorial', 'start-tutorial');
-    const resp = lastOfType('A', 'server_response');
-    expect(resp.requestId).toBe('r-tutorial');
-    expect(resp.result.success).toBe(false);
-    expect(resp.result.error).toMatch(/disabled/i);
-  });
-
   it('demo-start op is rejected fail-loud through the real SnapshotSessionHost.handleOp guard', async () => {
     const { host, lastOfType, serverReq } = makeLockedHost();
     await host.handleMessage('A', { type: 'hello' });

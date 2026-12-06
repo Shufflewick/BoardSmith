@@ -1,4 +1,4 @@
-import type { Game, GameClass, TutorialDefinition, Annotation, ElementRef, FlowState, FollowUpOffer } from '../engine/index.js';
+import type { Game, GameClass, TutorialDefinition, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer } from '../engine/index.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
@@ -9,8 +9,8 @@ import { gameStatus } from './game-status.js';
 import { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';
 import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
-import { validateTutorialDefinition, autoAdvanceTutorial } from '../engine/tutorial/progress.js';
-import { learnerSeatRefusal, startTutorial } from '../engine/tutorial/start.js';
+import { validateTutorialDefinition, autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
+import { startTutorialMode, scriptedTutorialMove } from '../engine/tutorial/start.js';
 import { executeDebugCommand, type GameCommand } from './debug-command.js';
 import {
   GameRunner,
@@ -26,7 +26,8 @@ import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';
 import { searchPositionForSeat, type SearchPosition } from '../bot/search-position.js';
 import { suggestion } from './bot-position.js';
-import { describeMoveForHint, DEST_KEYS } from './move-summary.js';
+import { describeMoveForHint, describeMoveForNarration, DEST_KEYS } from './move-summary.js';
+import { shipsBot } from './capabilities.js';
 import { PERSIST_KEY, PERSIST_PRIVATE_KEY, type PersistCommit } from '../persistence/persistence.js';
 import { PickHandler } from './pick-handler.js';
 import { picksFromSeat } from '../engine/element/seat-placeholders.js';
@@ -72,7 +73,13 @@ export interface BoundaryStamped {
  * wire and validates them with {@link parseExecutorOp}.
  */
 export type ExecutorOp =
-  | { type: 'start' }
+  /**
+   * `tutorial: true` creates the game in tutorial mode: the game's tutorial
+   * runs for its learner seat, the game's bot plays every other seat, and the
+   * game ends with the tutorial. The mode is fixed here; no op enters or
+   * leaves it later.
+   */
+  | { type: 'start'; tutorial?: true }
   | ({
       type: 'action';
       actionName: string;
@@ -108,6 +115,8 @@ export type ExecutorOp =
   | { type: 'cancelAction'; player: number }
   | { type: 'undo'; player: number }
   | { type: 'reoffer' }
+  // Ends the game: a tutorial game is played for its tutorial.
+  | { type: 'exitTutorial'; player: number }
   | { type: 'botSuggest'; seats: Array<{ seat: number; level?: string }> }
   // The due seat's position goes to another machine to search; its move comes back as an action op.
   | { type: 'botPosition'; seats: number[] };
@@ -132,8 +141,6 @@ export type DevOp =
   | { type: 'debugDeckView' }
   | { type: 'debugDeckViewAt'; actionIndex: number }
   | { type: 'restoreEarlier'; snapshot: unknown }
-  | { type: 'startTutorial'; player: number }
-  | { type: 'exitTutorial'; player: number }
   | { type: 'hint'; seat: number }
   | { type: 'heatmapToggle'; seat: number; visible: boolean };
 
@@ -455,7 +462,6 @@ export interface OpSuccessFields {
   /** As `debugDeckView`, for the game as it stood after the action asked for. */
   debugDeckViewAt: { view: ReturnType<Game['toJSON']> };
   restoreEarlier: Record<never, never>;
-  startTutorial: Record<never, never>;
   exitTutorial: Record<never, never>;
   /** The hint for one seat, which the host keeps as teaching state. */
   hint: { hintAnnotation: { seat: number; annotation: Annotation } };
@@ -500,10 +506,23 @@ export interface OpSuccessFields {
    * no stall: the bots have nothing to do.
    */
   botPosition:
-    | { botPlayer: number; position: SearchPosition; botStalled?: undefined }
+    | { botPlayer: number; position: SearchPosition; suggestedAction?: undefined; botStalled?: undefined }
+    | {
+        /**
+         * The move a tutorial step scripts for the due seat: it needs no
+         * search, so send it back through the `action` op as `botSuggest`'s is.
+         */
+        botPlayer: number;
+        position?: undefined;
+        suggestedAction: string;
+        suggestedArgs: Record<string, unknown>;
+        narration: string;
+        botStalled?: undefined;
+      }
     | {
         botPlayer?: undefined;
         position?: undefined;
+        suggestedAction?: undefined;
         /** A listed bot seat that was due, but no due seat can move. */
         botStalled?: { seat: number; reason: string };
       };
@@ -579,7 +598,7 @@ export interface GameDefinitionLike {
   maxPlayers?: number;
   /**
    * Optional tutorial definition, passed un-serialized into every runner an op
-   * builds. When present, the learner seat's state carries `hasTutorial: true`.
+   * builds. A `start` op with `tutorial: true` plays it.
    */
   tutorial?: TutorialDefinition;
   /**
@@ -731,9 +750,10 @@ function selectDueBotSeat(
 function handleStart(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
-  seedSnapshot?: GameStateSnapshot,
-  keepStepClock?: boolean,
+  op: Extract<Op, { type: 'start' }>,
+  hostOptions: ExecuteOpHostOptions | null | undefined,
 ): OpResultFor<'start'> {
+  const seedSnapshot = hostOptions?.seedSnapshot;
   // A client that chose the element id key could decode every id it is sent (#447).
   if (gameOptions.elementIdKey !== undefined) {
     return errorResult(
@@ -748,16 +768,20 @@ function handleStart(
   if (seedSnapshot) {
     const { gameInstanceId: _seedsGame, ...position } = seedSnapshot;
     const runner = runnerFromSnapshot(position, def);
-    if (keepStepClock !== true) runner.game.reopenStepClock();
+    if (hostOptions?.keepStepClock !== true) runner.game.reopenStepClock();
     return {
       success: true,
       ...stateEnvelope(runner, gameOptions.playerCount, def),
     };
   }
 
-  const effectiveOptions = def.tutorial
-    ? { ...gameOptions, tutorial: def.tutorial }
-    : gameOptions;
+  const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
+  if (typeof tutorial === 'string') return errorResult(tutorial, 'protocol');
+  const effectiveOptions = {
+    ...gameOptions,
+    ...(def.tutorial && { tutorial: def.tutorial }),
+    ...(tutorial?.seed !== undefined && { seed: tutorial.seed }),
+  };
   const runner = new GameRunner({
     GameClass: def.gameClass,
     gameType: def.gameType,
@@ -771,11 +795,40 @@ function handleStart(
   withHostState(runner, def);
 
   runner.start();
+  if (tutorial) {
+    const refusal = startTutorialMode(runner.game as Game, tutorial);
+    if (refusal) return errorResult(refusal, 'protocol');
+  }
 
   return {
     success: true,
     ...stateEnvelope(runner, gameOptions.playerCount, def),
   };
+}
+
+// The tutorial a tutorial-mode game plays, or why this game cannot be created in tutorial mode.
+function tutorialModeTutorial(
+  def: RunnerDef,
+  hostOptions: ExecuteOpHostOptions | null | undefined,
+): TutorialDefinition | string {
+  if (hostOptions?.teachingDisabled === true) {
+    return 'Teaching features are disabled for this session, so it cannot be created in tutorial mode.';
+  }
+  if (hostOptions?.seedSnapshot !== undefined) {
+    return 'A tutorial-mode game starts from its tutorial\'s own setup, so it cannot start from a seed snapshot. Leave seedSnapshot out.';
+  }
+  if (!def.tutorial) {
+    return `Game "${def.gameType}" defines no tutorial, so it cannot be created in tutorial mode. Add a tutorial to its game definition, or start it without tutorial.`;
+  }
+  if (!shipsBot(def)) {
+    return `Game "${def.gameType}" has no bot, so it cannot be created in tutorial mode: a bot plays every seat but the learner's. Add a bot to its game definition.`;
+  }
+  try {
+    validateTutorialDefinition(def.tutorial);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return def.tutorial;
 }
 
 function advanceRunningTutorials(game: Game): void {
@@ -1085,28 +1138,6 @@ async function handleHeatmapToggle(
   };
 }
 
-function handleStartTutorial(
-  def: RunnerDef,
-  gameOptions: { playerCount: number; [key: string]: unknown },
-  snapshot: GameStateSnapshot,
-  op: Extract<Op, { type: 'startTutorial' }>,
-  teachingDisabled: boolean,
-): OpResultFor<'startTutorial'> {
-  if (teachingDisabled) {
-    return errorResult('Teaching features are disabled for this session.', 'protocol');
-  }
-  if (!def.tutorial) {
-    return errorResult('No tutorial definition on this game.', 'protocol');
-  }
-  validateTutorialDefinition(def.tutorial);
-  const seatRefusal = learnerSeatRefusal(def.tutorial.learnerSeat, op.player, gameOptions.playerCount);
-  if (seatRefusal) return errorResult(seatRefusal, 'protocol');
-  const runner = runnerFromSnapshot(snapshot, def);
-  const refusal = startTutorial(runner.game as Game, def.tutorial, op.player);
-  if (refusal) return errorResult(refusal, 'protocol');
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
-}
-
 type DueBotSeat = { runner: GameRunner; seat: number } | { botStalled?: { seat: number; reason: string } };
 
 function dueBotSeat(def: RunnerDef, snapshot: GameStateSnapshot, botSeats: Set<number>): DueBotSeat {
@@ -1127,6 +1158,8 @@ async function handleBotSuggest(
   const due = dueBotSeat(def, snapshot, new Set(op.seats.map((s) => s.seat)));
   if (!('runner' in due)) return { success: true, ...due };
   const { runner, seat } = due;
+  const scripted = scriptedTutorialMove(runner.game as Game, seat);
+  if (scripted) return { success: true, ...scriptedSuggestion(seat, scripted) };
   const seatLevel = op.seats.find((s) => s.seat === seat)?.level;
   return {
     success: true,
@@ -1142,6 +1175,15 @@ async function handleBotSuggest(
   };
 }
 
+function scriptedSuggestion(seat: number, move: TutorialScriptedMove) {
+  return {
+    botPlayer: seat,
+    suggestedAction: move.action,
+    suggestedArgs: move.args,
+    narration: describeMoveForNarration(seat, move.action, move.args),
+  };
+}
+
 function handleBotPosition(
   def: RunnerDef,
   snapshot: GameStateSnapshot,
@@ -1149,6 +1191,8 @@ function handleBotPosition(
 ): OpResultFor<'botPosition'> {
   const due = dueBotSeat(def, snapshot, new Set(op.seats));
   if (!('runner' in due)) return { success: true, ...due };
+  const scripted = scriptedTutorialMove(due.runner.game as Game, due.seat);
+  if (scripted) return { success: true, ...scriptedSuggestion(due.seat, scripted) };
   try {
     return { success: true, botPlayer: due.seat, position: searchPositionForSeat(due.runner.game as Game, def.gameType, due.seat) };
   } catch (error) {
@@ -1476,21 +1520,9 @@ function handleExitTutorial(
   snap: GameStateSnapshot,
   op: Extract<Op, { type: 'exitTutorial' }>,
 ): OpResultFor<'exitTutorial'> {
-  if (!def.tutorial) {
-    return errorResult('No tutorial definition on this game.', 'protocol');
-  }
-  if (op.player < 1 || op.player > gameOptions.playerCount) {
-    return errorResult(
-      `Invalid player seat ${op.player}: must be between 1 and ${gameOptions.playerCount}.`,
-      'protocol',
-    );
-  }
   const runner = runnerFromSnapshot(snap, def);
-  const current = runner.game.tutorialProgress.get(op.player);
-  runner.game.tutorialProgress.set(op.player, {
-    stepId: current?.stepId ?? null,
-    status: 'exited',
-  });
+  const refusal = exitTutorial(runner.game as Game, op.player);
+  if (refusal) return errorResult(refusal, 'protocol');
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
@@ -1533,7 +1565,7 @@ async function runOp(
     }
 
     if (op.type === 'start') {
-      return handleStart(def, gameOptions, hostOptions?.seedSnapshot, hostOptions?.keepStepClock);
+      return handleStart(def, gameOptions, op, hostOptions);
     }
 
     const snap = snapshot as GameStateSnapshot;
@@ -1613,8 +1645,6 @@ async function runOp(
           );
         }
         return op.type === 'botSuggest' ? await handleBotSuggest(def, snap, op) : handleBotPosition(def, snap, op);
-      case 'startTutorial':
-        return handleStartTutorial(def, gameOptions, snap, op, teachingDisabled);
       case 'exitTutorial':
         return handleExitTutorial(def, gameOptions, snap, op);
     }

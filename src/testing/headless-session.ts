@@ -57,6 +57,12 @@ export interface HeadlessGameOptions {
    */
   teachingDisabled?: boolean;
   /**
+   * Create the game in tutorial mode: the game's tutorial runs for its
+   * learner seat and the game's bot plays every other seat, so pass no bot
+   * seats of your own.
+   */
+  tutorial?: true;
+  /**
    * Keep every per-action checkpoint, as `boardsmith dev` does, so debug time
    * travel and rewind reach the first action. Off by default: the session
    * keeps checkpoints back to the turn start, as a hosted table does.
@@ -109,7 +115,10 @@ export function createHeadlessSession<G extends Game = Game>(
   tableOptions: HeadlessGameOptions,
   botSeats: BotSeat[] = [],
 ) {
-  const { options, teachingDisabled, fullHistory, now, ...table } = tableOptions;
+  const { options, teachingDisabled, fullHistory, now, tutorial, ...table } = tableOptions;
+  if (tutorial && botSeats.length > 0) {
+    throw new Error('A tutorial-mode table seats the game\'s bot at every seat but the learner\'s, so pass no bot seats with tutorial: true.');
+  }
   const gameOptions = {
     ...projectColorOptions(table.playerCount),
     ...fillGameOptionDefaults(projectGameOptions(), { ...options }),
@@ -119,7 +128,10 @@ export function createHeadlessSession<G extends Game = Game>(
   const metas: BroadcastMeta[] = [];
   const pushes: Array<ReadonlyArray<SeatPush>> = [];
   const spectatorViews: unknown[] = [];
-  const botRoster: BotSeat[] = [...botSeats];
+  const learnerSeat = def.tutorial?.learnerSeat;
+  const botRoster: BotSeat[] = tutorial && learnerSeat !== undefined
+    ? Array.from({ length: table.playerCount }, (_, i) => ({ seat: i + 1 })).filter(({ seat }) => seat !== learnerSeat)
+    : [...botSeats];
   const host = new SnapshotSessionHost({
     playerCount: gameOptions.playerCount,
     // One in-process caller drives every seat, so there is no other player to keep a view from (#481).
@@ -180,7 +192,7 @@ export function createHeadlessSession<G extends Game = Game>(
       host.setBotSeats(botRoster);
     },
     async start() {
-      await host.start();
+      await host.start(tutorial ? { tutorial } : {});
     },
     async send<T extends SeatOpType>(seat: number, op: HeadlessOpOf<T>): Promise<OpResultFor<T>> {
       structuredClone(op); // Throws if a payload holds a non-cloneable game object.

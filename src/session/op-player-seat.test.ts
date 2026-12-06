@@ -46,7 +46,6 @@ describe('#738: an op naming another seat is refused', () => {
     { type: 'resolveChoices', actionName: 'pass', player: 2, selectionName: 'x', args: {} },
     { type: 'cancelAction', player: 2 },
     { type: 'undo', player: 2 },
-    { type: 'startTutorial', player: 2 },
     { type: 'exitTutorial', player: 2 },
   ];
 

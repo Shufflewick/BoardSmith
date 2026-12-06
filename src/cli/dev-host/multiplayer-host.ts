@@ -178,6 +178,8 @@ export interface MultiplayerHostOptions {
   presets?: readonly GamePreset[];
   seatSetup?: SeatSetup[];
   teachingDisabled?: boolean;
+  /** Create every game in tutorial mode (`boardsmith dev --tutorial`). */
+  tutorial?: boolean;
   debug?: boolean;
   seedSnapshot?: GameStateSnapshot;
   executeOp: <T extends ExecutableOp['type']>(
@@ -1004,6 +1006,7 @@ export class MultiplayerHost {
       playerCount,
       botSeats: this.botSeats,
       teachingDisabled: this.opts.teachingDisabled,
+      tutorial: this.opts.tutorial,
       debug: () => this.debugOn(),
       executeOp,
       hostWork: this.opts.hostWork ?? runsAtOnce,

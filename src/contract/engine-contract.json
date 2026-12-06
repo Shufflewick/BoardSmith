@@ -1,6 +1,6 @@
 {
-  "revision": 666,
-  "surfaceHash": "839b3b4f1f2ff1cd",
+  "revision": 667,
+  "surfaceHash": "7a219a53026b23b2",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -5271,6 +5271,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "PlayerToken's glyph size can be set with the --tok-glyph-size CSS custom property (#1952)."
+    },
+    {
+      "revision": 667,
+      "date": "2026-12-06",
+      "surfaceHash": "7a219a53026b23b2",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "A tutorial is a way a game starts: the start op takes tutorial: true (the game's bot plays every seat but the learner's, a step's scriptedMove can name a bot seat's move, and the game ends with the tutorial); the startTutorial op, hasTutorial and restartFlowForTutorial are removed, and exitTutorial is now an executor op (#1953)."
     }
   ]
 }

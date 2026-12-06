@@ -151,7 +151,7 @@ function completesAction(op: Op, res: OpResult): boolean {
 
 function replacesPosition(op: Op, res: OpResult): boolean {
   if (op.type === 'undo') return !undidSeatOnly(res);
-  return op.type === 'debugRewind' || op.type === 'restoreEarlier' || op.type === 'startTutorial';
+  return op.type === 'debugRewind' || op.type === 'restoreEarlier';
 }
 
 function undidSeatOnly(res: OpResult): boolean {
@@ -194,7 +194,6 @@ const OP_SENDER = {
   debugDeckView: 'seat',
   debugDeckViewAt: 'seat',
   restoreEarlier: 'host',
-  startTutorial: 'seat',
   exitTutorial: 'seat',
   hint: 'seat',
   heatmapToggle: 'seat',
@@ -806,8 +805,13 @@ export class SnapshotSessionHost {
     }
   }
 
-  async start(): Promise<void> {
-    const res = await this.adapters.executeOp(null, null, { type: 'start' });
+  /**
+   * Create the game. With `tutorial: true` it is created in tutorial mode, so
+   * state every seat but the tutorial's learner as a bot ({@link setBotSeats})
+   * first: the game's bot plays them.
+   */
+  async start(options: { tutorial?: true } = {}): Promise<void> {
+    const res = await this.adapters.executeOp(null, null, { type: 'start', ...options });
     if (!res.success) throw new Error(res.error);
     await this.apply(res);
   }

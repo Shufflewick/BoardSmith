@@ -43,6 +43,10 @@ const selectionValue = {
   accepts: () => true,
   why: 'it is the choice for this selection. Send null to skip an optional selection',
 };
+const trueOnly = {
+  must: 'true, or left out for an ordinary game',
+  accepts: (value: unknown) => value === true,
+};
 const boundaryKey = {
   ...nonEmptyString,
   why:
@@ -82,7 +86,7 @@ const required = <R extends Omit<FieldRule<false>, 'optional'>>(rule: R) => ({ .
 const optional = <R extends Omit<FieldRule<true>, 'optional'>>(rule: R) => ({ ...rule, optional: true as const });
 
 const RULES: OpRules = {
-  start: {},
+  start: { tutorial: optional(trueOnly) },
   action: {
     actionName: required(nonEmptyString),
     player: required(seatNumber),
@@ -112,6 +116,7 @@ const RULES: OpRules = {
   cancelAction: { player: required(seatNumber) },
   undo: { player: required(seatNumber) },
   reoffer: {},
+  exitTutorial: { player: required(seatNumber) },
   botSuggest: { seats: required(botSeats) },
   botPosition: { seats: required(seatNumbers) },
 };

@@ -597,16 +597,8 @@ const heatmapSupportedProp = computed<boolean>(
   () => selectArchetype(gameView.value?.children ?? []) === 'grid-board'
 );
 
-const hasTutorialProp = computed<boolean>(
-  () => state.value?.state?.hasTutorial ?? false
-);
-
 const teachingDisabledProp = computed<boolean>(
   () => state.value?.state?.teachingDisabled ?? teachingDisabled.value
-);
-
-const isTutorialRunningProp = computed(
-  () => state.value?.state?.tutorial !== undefined
 );
 
 const hintDisabledProp = computed(
@@ -1083,8 +1075,6 @@ defineExpose({
           :is-heatmap-visible="isHeatmapVisibleProp"
           :heatmap-supported="heatmapSupportedProp"
           :has-action-help="hasHelpToShow"
-          :has-tutorial="hasTutorialProp"
-          :is-tutorial-running="isTutorialRunningProp"
           :teaching-disabled="teachingDisabledProp"
           :preferences="preferences"
           :panel-preference="panelPreference"

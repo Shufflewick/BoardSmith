@@ -187,13 +187,13 @@ const tutorialDef = {
   minPlayers: 2,
   maxPlayers: 2,
   tutorial: RESTORE_TUTORIAL,
+  bot: {},
 } satisfies GameDefinitionLike;
 
 async function storedTutorialTable(seed: string) {
   const options = { playerCount: 2, playerNames: ['Alice', 'Bob'], seed };
-  const session = createHeadlessSession(tutorialDef, options);
+  const session = createHeadlessSession(tutorialDef, { ...options, tutorial: true });
   await session.start();
-  expect((await session.send(1, { type: 'startTutorial', player: 1 })).success).toBe(true);
   return { options, stored: coldStored(session.host.durableState()) };
 }
 

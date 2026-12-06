@@ -2,12 +2,7 @@ import type { Ref } from 'vue';
 import type { useToast } from './useToast.js';
 import { hostRefusal } from './usePlatformTransport.js';
 
-type TeachingAction =
-  | 'hint'
-  | 'demo-toggle'
-  | 'heatmap-toggle'
-  | 'start-tutorial'
-  | 'exit-tutorial';
+type TeachingAction = 'hint' | 'demo-toggle' | 'heatmap-toggle';
 
 export interface TeachingActionsOptions {
   platformRequest: (op: string, payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -83,10 +78,6 @@ export function useTeachingActions(options: TeachingActionsOptions): TeachingAct
         return demoToggle();
       case 'heatmap-toggle':
         return heatmapToggle();
-      case 'start-tutorial':
-        return request('start-tutorial', { seat: playerSeat.value }, 'Failed to start tutorial.', 'tutorials');
-      case 'exit-tutorial':
-        return request('exit-tutorial', { seat: playerSeat.value }, 'Failed to exit tutorial.', 'tutorials');
     }
   }
 

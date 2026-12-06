@@ -392,16 +392,15 @@ const CROSS_LAYER_TUTORIAL: TutorialDefinition = {
 describe('cross-layer integration: engine progress → live session host → projection', () => {
   async function newSession() {
     const session = createHeadlessSession(
-      { gameClass: TutorialParityGame, gameType: 'parity-test', minPlayers: 2, maxPlayers: 2, tutorial: CROSS_LAYER_TUTORIAL },
+      { gameClass: TutorialParityGame, gameType: 'parity-test', minPlayers: 2, maxPlayers: 2, tutorial: CROSS_LAYER_TUTORIAL, bot: {} },
       // Full history: the rewind below reaches behind the current turn.
-      { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'cross-layer', fullHistory: true },
+      { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'cross-layer', fullHistory: true, tutorial: true },
     );
     await session.start();
-    expect((await session.send(1, { type: 'startTutorial', player: 1 })).success).toBe(true);
     return session;
   }
 
-  it('startTutorial → projection shows step + gated action reason', async () => {
+  it('a tutorial-mode game → projection shows step + gated action reason', async () => {
     const session = await newSession();
 
     const state = session.playerState(1);
@@ -424,13 +423,12 @@ describe('cross-layer integration: engine progress → live session host → pro
     expect(session.playerState(1).tutorial?.stepId).toBe('intro');
   });
 
-  it('gating is inert after exit — all available actions enabled', async () => {
+  it('exiting ends the game and the projection drops the step', async () => {
     const session = await newSession();
     expect((await session.send(1, { type: 'exitTutorial', player: 1 })).success).toBe(true);
 
-    const state = session.playerState(1);
-    expect(state.tutorial).toBeUndefined();
-    expect(state.disabledActions).toBeUndefined();
+    expect(session.host.isComplete).toBe(true);
+    expect(session.playerState(1).tutorial).toBeUndefined();
   });
 });
 
@@ -529,7 +527,7 @@ describe('end-to-end suppressAutoFill: buildPlayerState projection → useAction
   });
 });
 
-describe('buildPlayerState - hasTutorial field', () => {
+describe('buildPlayerState - counters', () => {
   let runner: GameRunner<TestGame>;
 
   beforeEach(() => {
@@ -539,34 +537,6 @@ describe('buildPlayerState - hasTutorial field', () => {
       gameOptions: { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'tutorial-test' },
     });
     runner.start();
-  });
-
-  it('hasTutorial is true for the learner seat when runner.game has a tutorialDefinition', () => {
-    (runner.game as any).tutorialDefinition = {
-      learnerSeat: 1,
-      steps: [{ id: 'intro', gate: { action: 'pass' }, content: [{ text: 'Test.' }] }],
-    };
-
-    const state = buildPlayerState(runner, 1);
-    expect(state.hasTutorial).toBe(true);
-  });
-
-  it('hasTutorial is absent when game has no tutorialDefinition', () => {
-    expect((runner.game as any).tutorialDefinition).toBeUndefined();
-
-    const state = buildPlayerState(runner, 1);
-    expect(state.hasTutorial).toBeUndefined();
-  });
-
-  it('hasTutorial is absent for every seat but the learner seat, and for spectators (#678)', () => {
-    (runner.game as any).tutorialDefinition = {
-      learnerSeat: 2,
-      steps: [{ id: 'intro', gate: { action: 'pass' }, content: [{ text: 'Test.' }] }],
-    };
-
-    expect(buildPlayerState(runner, 2).hasTutorial).toBe(true);
-    expect(buildPlayerState(runner, 1).hasTutorial).toBeUndefined();
-    expect(buildPlayerState(runner, 0).hasTutorial).toBeUndefined();
   });
 
   it('sends no seat or spectator a global action count or history index (#449)', () => {

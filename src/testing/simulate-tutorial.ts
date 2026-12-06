@@ -1,7 +1,7 @@
 import type { Game } from '../engine/index.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
 import { autoAdvanceTutorial, initialProgress, validateTutorialDefinition } from '../engine/tutorial/progress.js';
-import { startTutorial } from '../engine/tutorial/start.js';
+import { startTutorialMode } from '../engine/tutorial/start.js';
 import { getActiveStep } from '../engine/tutorial/gate.js';
 import type { TestGame } from './test-game.js';
 
@@ -112,9 +112,10 @@ export interface SimulateTutorialResult {
  * game cannot be reseeded here. The effective seed is recorded on the result.
  *
  * @param testGame - A started `TestGame`. The tutorial is attached to
- *   `testGame.game` and started for its `learnerSeat` exactly as the server
- *   starts it: setup applied, the flow restarted with the learner to move,
- *   and progress for the learner alone.
+ *   `testGame.game` and started for its `learnerSeat` exactly as a game
+ *   created in tutorial mode starts it: setup applied after the game's own
+ *   opening, and progress for the learner alone. The game ends when the
+ *   tutorial completes.
  *
  * @throws {Error} on gate drift, predicate drift, action failure, or a
  *   `seed` option that mismatches `testGame.seed`.
@@ -146,6 +147,13 @@ export function simulateTutorial<G extends Game>(
     );
   }
 
+  if (tutorialDef.seed !== undefined && tutorialDef.seed !== testGame.seed) {
+    throw new Error(
+      `simulateTutorial: the tutorial plays from seed '${tutorialDef.seed}', but the TestGame was created with seed '${testGame.seed}', ` +
+      `so this run would not match the tutorial as players see it. Create the TestGame with createTestGame(GameClass, { seed: '${tutorialDef.seed}' }).`,
+    );
+  }
+
   validateTutorialDefinition(tutorialDef);
   const seat = tutorialDef.learnerSeat;
 
@@ -162,7 +170,7 @@ export function simulateTutorial<G extends Game>(
   const recordCurrentStep = () => recordStep(testGame.game.tutorialProgress.get(seat)?.stepId);
   recordStep(initialProgress(tutorialDef).stepId);
 
-  const refusal = startTutorial(testGame.game, tutorialDef, seat);
+  const refusal = startTutorialMode(testGame.game, tutorialDef);
   if (refusal) throw new Error(`simulateTutorial: ${refusal}`);
   recordCurrentStep();
 

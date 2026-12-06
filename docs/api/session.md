@@ -67,8 +67,8 @@ The rules `boardsmith build` publishes carry the whole list on their `gameDefini
 - `executeOp(definition, gameOptions, snapshot, pendingState, op, hostOptions?)` - Run one op against a snapshot, statelessly
 - `parseExecutorOp(value)` - Check a value read off a wire is an `ExecutorOp`; returns `{ ok: true, op }` or `{ ok: false, error }`
 - `ParsedExecutorOp` - What `parseExecutorOp` returns
-- `ExecutorOp` - The ops a platform executor runs: `start`, `action`, `expireSeat`, `selectionStep`, `resolveChoices`, `cancelAction`, `undo`, `botSuggest`
-- `DevOp` - Ops `executeOp` runs only inside `boardsmith dev` (the `debug*` family, `restoreEarlier`, tutorial, `hint`, `heatmapToggle`)
+- `ExecutorOp` - The ops a platform executor runs: `start` (with `tutorial: true`, a tutorial-mode game), `action`, `expireSeat`, `selectionStep`, `resolveChoices`, `cancelAction`, `undo`, `reoffer`, `exitTutorial`, `botSuggest`, `botPosition`
+- `DevOp` - Ops `executeOp` runs only inside `boardsmith dev` (the `debug*` family, `restoreEarlier`, `hint`, `heatmapToggle`)
 - `HostOp` - Lifecycle ops `SnapshotSessionHost.handleOp` handles itself and `executeOp` never sees (`demoStart`, `demoStop`, `demoControl`, `convertSeatToBot`)
 - `Op` - `ExecutorOp | DevOp | HostOp`, what `handleOp` takes. `handleOp` refuses the host-only ops `start`, `restoreEarlier` and `botSuggest` (#1100, #1102): the host sends them itself through `executeOp`, and `SnapshotSessionHost.start()`, `SnapshotSessionHost.restoreEarlier(snapshot)` and `SnapshotSessionHost.runBotTurns()` are the host's entry points for them. A restore drops every seat's half-made picks and hints, as a rewind does
 - `OpResultFor<T>` - What an op of type `T` answers: its own success shape, or the shared `OpFailure`

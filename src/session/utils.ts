@@ -434,10 +434,6 @@ export function buildPlayerState(
     state.lastAnimationEventId = animationEvents[animationEvents.length - 1].id;
   }
 
-  if (runner.game.tutorialDefinition?.learnerSeat === playerPosition) {
-    state.hasTutorial = true;
-  }
-
   if (playerPosition > 0) {
     const tutorial = getActiveTutorialStepView(runner.game, playerPosition);
     if (tutorial !== undefined) {

@@ -161,6 +161,14 @@ describe('simulateTutorial', () => {
       ).toThrow(/does not match/);
     });
 
+    it("refuses a TestGame not created with the tutorial's own seed, which tutorial-mode play always uses", () => {
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'game-seed' });
+
+      expect(() =>
+        simulateTutorial(testGame, { ...HAPPY_TUTORIAL, seed: 'tutorial-seed' }, { scenario: () => [] }),
+      ).toThrow(/seed: 'tutorial-seed'/);
+    });
+
     it('seed makes the run reproducible: same seed → same result', () => {
       const run1 = () => {
         const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'pinned' });
@@ -290,17 +298,7 @@ describe('simulateTutorial', () => {
     });
   });
 
-  describe('starts the tutorial the way the server does (#914)', () => {
-    it('gives the learner the opening turn when the flow would open with another seat', () => {
-      const testGame = createTestGame(TutSimGame, { playerCount: 2, seed: 'learner-2' });
-
-      const result = simulateTutorial(testGame, { ...HAPPY_TUTORIAL, learnerSeat: 2 }, {
-        scenario: () => [{ action: 'move', expectStep: 'step-pass' }],
-      });
-
-      expect(result.finalStepId).toBe('step-pass');
-    });
-
+  describe('starts the tutorial the way a tutorial-mode game does (#914)', () => {
     it('does not gate opponent moves, since only the learner has a tutorial', () => {
       const testGame = createTestGame(TutSimGame, { playerCount: 2, seed: 'opponent' });
       const def: TutorialDefinition = { learnerSeat: 1, steps: [{ id: 'step-1', gate: { action: 'move' } }] };
@@ -324,13 +322,6 @@ describe('simulateTutorial', () => {
       }, { scenario: () => [] });
 
       expect(result.stepsVisited).toEqual(['step-move', 'step-pass']);
-    });
-
-    it('refuses a game that is already over, as the server does', () => {
-      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'over' });
-      testGame.game.finish([]);
-
-      expect(() => simulateTutorial(testGame, HAPPY_TUTORIAL, { scenario: () => [] })).toThrow(/game is over/);
     });
 
     it('builds the scenario from the board setup left, so a setup that replaces elements still passes (#1079)', () => {
