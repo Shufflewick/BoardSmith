@@ -94,6 +94,21 @@ await runBrowserRegression({
       const end = await waitUntil(() => readStrip(frame), (read) => read.faded.start);
       assert(end.faded.start && !end.faded.end, JSON.stringify(end.faded));
     });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await frame.getByRole('button', { name: 'Collapse panel' }).click();
+    await frame.locator('.side-scroll .seat-strip .score').first().waitFor();
+    await frame.locator('.side-scroll .score').evaluateAll((scores) => {
+      for (const score of scores) score.style.width = '96px';
+    });
+    await check('the desktop rail, which wraps rather than scrolls, never fades a seat wider than it (#1965 review F1)', async () => {
+      const masks = await waitUntil(
+        () => frame.locator('.side-scroll .strip-tokens').evaluate((row) => getComputedStyle(row).maskImage),
+        (mask) => mask !== 'none',
+        2_000,
+      );
+      assert(masks === 'none', `the rail is masked: ${masks}`);
+    });
   } finally {
     await browser.close();
   }
