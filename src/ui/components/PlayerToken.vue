@@ -42,7 +42,7 @@ const props = withDefaults(
     seat: number;
     /** Player color (CSS color). Falls back to the accent token. */
     color?: string;
-    /** Token size in px (square). Letter scales from this. */
+    /** Token size in px (square). Letter scales from this unless `--tok-glyph-size` is set. */
     size?: number;
     /** Draws a throbbing outline in the token's own shape, so a glance finds whose turn it is. */
     acting?: boolean;
@@ -70,7 +70,7 @@ const ink = computed(() => seatInk(props.color, 'PlayerToken'));
     :style="{
       width: `${size}px`,
       height: `${size}px`,
-      fontSize: `${Math.round(size * 0.42)}px`,
+      fontSize: `var(--tok-glyph-size, ${Math.round(size * 0.42)}px)`,
       '--tok-edge': ink.ink,
       ...(color ? { '--tc': color } : {}),
     }"

@@ -95,4 +95,9 @@ describe('PlayerToken shape is derived from seat, not render position', () => {
     expect(toks.map(tok => tok.find('.ring').exists())).toEqual([false, true, false]);
     expect(toks[1].find('.ring path').attributes('d')).toBe(toks[1].find('.shape path').attributes('d'));
   });
+
+  it('sizes the glyph from --tok-glyph-size, defaulting to its share of the token, so a small piece can keep a readable number (#1952)', () => {
+    const tok = mount(PlayerToken, { props: { name: 'Seat 2', seat: 2, glyph: '2', size: 14 } }).find('.tok');
+    expect((tok.element as HTMLElement).style.fontSize).toBe('var(--tok-glyph-size, 6px)');
+  });
 });
