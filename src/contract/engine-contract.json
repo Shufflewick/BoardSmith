@@ -1,5 +1,5 @@
 {
-  "revision": 672,
+  "revision": 673,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5319,6 +5319,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "The action controller refuses a choice or element pick it cannot check yet, while its choices are loading or after they failed to load (#1959)"
+    },
+    {
+      "revision": 673,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "RealtimeShell takes seatOut, and the players panel crosses an out seat's token, outlines its card and strikes its name (#1960)."
     }
   ]
 }
