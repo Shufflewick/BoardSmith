@@ -58,6 +58,15 @@ describe('an entry heading the checker cannot read is refused, never skipped', (
     });
     expectOneRefusal(refusals, /line 5/, /"### C<n>"/);
   });
+
+  it('reads entry headings in a ledger saved with Windows line endings', async () => {
+    const refusals = await refusalsFor({ 'design/CONSTRAINTS.md': ledger('', MAIL).replace(/\n/g, '\r\n') });
+    expectOneRefusal(refusals, /G1/, /no cap/i);
+  });
+
+  it('leaves alone a heading that only starts with an entry letter', async () => {
+    expect(await refusalsFor({ 'design/CONSTRAINTS.md': `${ledger('')}\n## C++ port notes\n\n### G-rated content\n` })).toEqual([]);
+  });
 });
 
 describe('the ledger must exist', () => {

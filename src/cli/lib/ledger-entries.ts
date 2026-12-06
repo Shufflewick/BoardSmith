@@ -19,9 +19,9 @@ export interface MalformedHeading {
 // A heading meant as an entry that the strict pattern rejects would otherwise be skipped without a word (#1967).
 export function malformedEntryHeadings(text: string, kind: string, sep: string): MalformedHeading[] {
   const strict = new RegExp(entryHeadingPattern(kind, sep, ENTRY_NUMBER).source);
-  const attempt = new RegExp(`^[ \\t]*#+[ \\t]*${escapeRegExp(kind)}${sep}(?![A-Za-z])`);
+  const attempt = new RegExp(`^[ \\t]*#+[ \\t]*${escapeRegExp(kind)}${sep}[ \\t]*[\\d@<]`);
   return blankComments(text)
-    .split('\n')
+    .split(/\r?\n/)
     .flatMap((heading, index) =>
       attempt.test(heading) && !strict.test(heading)
         ? [{ line: index + 1, heading, expected: `### ${kind}${sep}<n>` }]
