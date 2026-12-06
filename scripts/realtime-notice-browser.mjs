@@ -5,8 +5,7 @@ import { assert, check, runBrowserRegression, settle, summarise, waitUntil } fro
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-// Keeps each socket the page opens, so the check can pause the match as a player could, and sends reconnects to a
-// refused address while the page is offline, so it stays reconnecting until the check lets it back.
+// Reconnects go to a refused address while offline, so the page stays reconnecting until the check lets it back.
 const keepSockets = () => {
   const Native = window.WebSocket;
   window.__bsSockets = [];
