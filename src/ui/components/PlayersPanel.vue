@@ -112,6 +112,9 @@ function isSeatPresent(player: Player): boolean | undefined {
   return presentSet.value?.has(player.seat);
 }
 
+const connClass = (player: Player) => (isSeatPresent(player) ? 'is-online' : 'is-offline');
+const connLabel = (player: Player) => `${player.name} ${isSeatPresent(player) ? 'connected' : 'disconnected'}`;
+
 const MAX_ROWS = 12;
 
 const visiblePlayers = computed<Player[]>(() => {
@@ -267,9 +270,9 @@ defineSlots<{
           <span
             v-if="isSeatPresent(player) !== undefined"
             class="conn-status"
-            :class="isSeatPresent(player) ? 'is-online' : 'is-offline'"
+            :class="connClass(player)"
             role="img"
-            :aria-label="isSeatPresent(player) ? `${player.name} connected` : `${player.name} disconnected`"
+            :aria-label="connLabel(player)"
           ></span>
         </div>
         <div v-if="showTurnStatus && isPlayerActive(player.seat)" class="turn-status">
