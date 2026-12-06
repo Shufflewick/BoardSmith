@@ -238,10 +238,7 @@ async function buildTableSurfaces(
   const definition = await withCommandBuildDir(cwd, 'build', (tempDir) =>
     loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
   );
-  const tutorial = tableUi
-    ? await withCommandBuildDir(cwd, 'build', (tempDir) => buildTutorialSurface({ rulesPath, tempDir, context, backend, config, definition }))
-    : undefined;
-  for (const [file, text] of Object.entries(tutorial ?? {})) writeFileSync(join(outDir, 'ui', file), text);
+  const tutorial = tableUi && (await writeTutorialSurface({ cwd, outDir, rulesPath, context, backend, config, definition }));
   return {
     rules: { backend, definition },
     artifacts: { tableUi, worldUi: hasWorldUi },
@@ -253,6 +250,15 @@ async function buildTableSurfaces(
       ...(tutorial ? ['  tutorial.html - the tutorial, played in the browser with no server'] : []),
     ],
   };
+}
+
+// Written beside the table page it frames; false when the game has no tutorial to play there.
+async function writeTutorialSurface(
+  args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir'> & { cwd: string; outDir: string },
+): Promise<boolean> {
+  const files = await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir }));
+  for (const [file, text] of Object.entries(files ?? {})) writeFileSync(join(args.outDir, 'ui', file), text);
+  return files !== undefined;
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.

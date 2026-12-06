@@ -1,6 +1,6 @@
 import { executeOp, type GameDefinitionLike, type PublishMeta, type SeatPush } from '../../session/index.js';
 import { ErrorCode } from '../../types/protocol.js';
-import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage } from '../../ui/tableProtocol.js';
+import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { mintSeed } from '../../utils/random.js';
 import { createDevSession } from '../dev-host/bridge.js';
 
@@ -56,27 +56,36 @@ export function serveTutorial(definition: GameDefinitionLike, startOptions: Tuto
     },
   );
 
+  const showSeat = (): void => {
+    pageReady = true;
+    scope.postMessage({ source: TABLE_HOST_SOURCE, type: 'init', seat: learnerSeat });
+    scope.postMessage(frame({ view: session.viewForSeat(learnerSeat) }, session.meta()));
+  };
+
+  const serve = (requestId: string, op: string, payload: unknown): void => {
+    if (PLAY_OPS.has(op)) {
+      void session.handleServerRequest(learnerSeat, requestId, op, (payload ?? {}) as Record<string, unknown>);
+      return;
+    }
+    const error = `A tutorial in the browser only plays the lesson, so it does not offer '${op}'.`;
+    scope.postMessage({ source: TABLE_HOST_SOURCE, type: 'server_response', requestId, result: { success: false, error, errorCode: ErrorCode.UNKNOWN_OP } });
+  };
+
   scope.onmessage = ({ data }) => {
+    const message = pageMessage(data);
+    if (message === undefined) return;
     void started.then((ok) => {
-      if (!ok || typeof data !== 'object' || data === null || (data as { source?: unknown }).source !== TABLE_PAGE_SOURCE) return;
-      const message = data as { type?: unknown; requestId?: unknown; op?: unknown; payload?: unknown };
-      if (message.type === 'game_ready' || message.type === 'request-state') {
-        pageReady = true;
-        scope.postMessage({ source: TABLE_HOST_SOURCE, type: 'init', seat: learnerSeat });
-        scope.postMessage(frame({ view: session.viewForSeat(learnerSeat) }, session.meta()));
-        return;
-      }
-      if (message.type !== 'server_request' || typeof message.requestId !== 'string' || typeof message.op !== 'string') return;
-      if (!PLAY_OPS.has(message.op)) {
-        scope.postMessage({
-          source: TABLE_HOST_SOURCE,
-          type: 'server_response',
-          requestId: message.requestId,
-          result: { success: false, error: `A tutorial in the browser only plays the lesson, so it does not offer '${message.op}'.`, errorCode: ErrorCode.UNKNOWN_OP },
-        });
-        return;
-      }
-      void session.handleServerRequest(learnerSeat, message.requestId, message.op, (message.payload ?? {}) as Record<string, unknown>);
+      if (!ok) return;
+      if (message.type === 'server_request') serve(message.requestId, message.op, message.payload);
+      else if (message.type === 'game_ready' || message.type === 'request-state') showSeat();
     });
   };
+}
+
+// Only the table page's own messages reach the table; anything else posted to the worker is ignored.
+function pageMessage(data: unknown): TablePageMessage | undefined {
+  if (typeof data !== 'object' || data === null || (data as { source?: unknown }).source !== TABLE_PAGE_SOURCE) return undefined;
+  const message = data as TablePageMessage;
+  if (message.type !== 'server_request') return message;
+  return typeof message.requestId === 'string' && typeof message.op === 'string' ? message : undefined;
 }

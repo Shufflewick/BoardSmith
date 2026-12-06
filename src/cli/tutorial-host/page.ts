@@ -30,19 +30,26 @@ worker.onmessage = ({ data }: MessageEvent<TutorialWorkerMessage>) => {
 };
 worker.onerror = (event) => fail(`The tutorial stopped: ${event.message}`);
 
-window.addEventListener('message', (event: MessageEvent) => {
-  const data = event.data as { source?: unknown; type?: unknown } | null;
-  if (event.source === game.contentWindow && event.origin === window.location.origin && data?.source === TABLE_PAGE_SOURCE) {
-    const message = data as TablePageMessage;
-    worker.postMessage(message);
-    if (message.type === 'game_ready') toGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' });
-    // The page that framed this one learns when the game loaded and when its end was shown, as from any table page.
-    if (framed && (message.type === 'game_ready' || message.type === 'game_over_shown')) window.parent.postMessage(message, '*');
-    return;
-  }
-  if (framed && event.source === window.parent && data?.source === TABLE_HOST_SOURCE && data.type === 'safe_area') {
-    toGame(data as TableHostMessage);
-  }
+function fromGame(message: TablePageMessage): void {
+  worker.postMessage(message);
+  if (message.type === 'game_ready') toGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' });
+  // The page that framed this one learns when the game loaded and when its end was shown, as from any table page.
+  if (framed && (message.type === 'game_ready' || message.type === 'game_over_shown')) window.parent.postMessage(message, '*');
+}
+
+type Posted = { source?: unknown; type?: unknown } | null;
+
+function isFromGame(event: MessageEvent<Posted>): boolean {
+  return event.source === game.contentWindow && event.origin === window.location.origin && event.data?.source === TABLE_PAGE_SOURCE;
+}
+
+function isHostSafeArea(event: MessageEvent<Posted>): boolean {
+  return framed && event.source === window.parent && event.data?.source === TABLE_HOST_SOURCE && event.data.type === 'safe_area';
+}
+
+window.addEventListener('message', (event: MessageEvent<Posted>) => {
+  if (isFromGame(event)) fromGame(event.data as TablePageMessage);
+  else if (isHostSafeArea(event)) toGame(event.data as TableHostMessage);
 });
 
 setInterval(() => toGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' }), HEARTBEAT_MS);
