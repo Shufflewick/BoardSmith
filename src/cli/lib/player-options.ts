@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { GameDefinition, GamePreset, PlayerOptionDefinition } from '../../session/types.js';
-import { createColorOption, paletteChoices, type ColorChoice, type ColorOptionDefinition } from '../../session/colors.js';
-import { numberBoundsProblem } from '../../session/game-option-selection.js';
+import { createColorOption, dealSeatColors, paletteChoices, type ColorChoice, type ColorOptionDefinition } from '../../session/colors.js';
+import { numberBoundsProblem, parseGameOptionList, selectDesignerGameOptions } from '../../session/game-option-selection.js';
+import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 import { parseBotLevel } from '../../bot/index.js';
 
 export interface ConfigOptionDefinition {
@@ -227,6 +228,42 @@ export function seatStartOptions(
     // The seat's own fields go last, so a player option with the same key cannot replace them.
     playerConfigs: seats.map((seat, index) => ({ ...playerOptions[index], name: seat.name, isBot: seat.isBot, botLevel: seat.botLevel })),
   };
+}
+
+// The start options of a game seated as `seats`, each dealt a colour no other seat takes, as boardsmith dev starts it.
+export function seatedStartOptions(
+  playerOptions: Record<string, PlayerOptionDefinition> & { color: ColorOptionDefinition },
+  seats: SeatSetup[],
+  gameOptions: Record<string, unknown>,
+): { playerCount: number } & Record<string, unknown> {
+  const palette = playerOptions.color.choices;
+  const colors = dealSeatColors(seats.map((seat) => seat.color), palette.map((c) => c.value));
+  return {
+    ...gameOptions,
+    playerCount: seats.length,
+    ...seatStartOptions(
+      playerOptions,
+      seats.map((seat, index) => ({ ...seat, color: colors[index], botLevel: seat.botLevel ?? DEV_BOT_LEVEL, name: seatDisplayName(index + 1) })),
+      palette,
+    ),
+  };
+}
+
+// A tutorial seats the fewest players the game takes, as `boardsmith dev --tutorial` does, with the bot at every seat but the learner's.
+export function tutorialStartOptions(
+  gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette' | 'minPlayers'> & { tutorial: { learnerSeat: number } },
+  config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown },
+): { playerCount: number } & Record<string, unknown> {
+  const { minPlayers } = gameDefinition;
+  if (minPlayers === undefined) {
+    throw new Error('This game declares no minPlayers, so its tutorial cannot be seated. Declare minPlayers in your gameDefinition.');
+  }
+  const playerOptions = resolveDevPlayerOptions(gameDefinition, config);
+  const seats = defaultSeatOptions(playerOptions, minPlayers).map((values, index) => ({
+    playerOptions: values,
+    isBot: index + 1 !== gameDefinition.tutorial.learnerSeat,
+  }));
+  return seatedStartOptions(playerOptions, seats, selectDesignerGameOptions(parseGameOptionList(config.gameOptions), {}));
 }
 
 export interface SeatSetup {

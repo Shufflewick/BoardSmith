@@ -159,6 +159,12 @@ There is no op to advance a step. After every move, `executeOp` runs the auto-ad
 
 `TutorialProgress.status` progresses through: `'running'` → `'completed'` (all steps passed) or `'exited'` (learner quit early). Gate enforcement is active only while it is `'running'`. When it leaves `'running'`, the engine ends the game (`game.finish()`, which names winners only if the game overrides `getWinners()`), so no seat can play on past the tutorial.
 
+### Playing a tutorial in the browser, with no server
+
+For a game that defines a tutorial, `boardsmith build` also writes `dist/ui/tutorial.html`, `tutorial.js` and `tutorial-worker.js`. Opened from the same origin as the game's `index.html`, `tutorial.html` frames that page and runs the rules and the bot in a Web Worker, so a visitor plays the tutorial with no account and no server. The worker seats the fewest players the game takes, as `boardsmith dev --tutorial` does. It creates the game in tutorial mode and nothing else. It offers the page only the play ops (`action`, `selection_step`, `resolve_choices`, `cancel_action`, `undo`) and records nothing.
+
+The browser holds the whole game, seed and hidden cards included, so nothing a browser-hosted tutorial plays may become a real game or count toward anything. To a host that frames it, `tutorial.html` is a table page: it passes the game's `game_ready` and `game_over_shown` up and the host's `safe_area` down, and the game ends when the tutorial does.
+
 ### Scripted moves for the bot seats
 
 On any step, `scriptedMove` names the move a bot seat makes while that step is active. The engine calls it each time a seat other than the learner is due, with that seat; return `undefined` and the bot chooses its own move. `args` are written as an `action` op carries them: an element pick by its id, a choice by its value.

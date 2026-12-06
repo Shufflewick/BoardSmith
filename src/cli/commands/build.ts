@@ -5,7 +5,7 @@ import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
 import { ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
-import { buildServerBundle, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
+import { buildServerBundle, buildTutorialSurface, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
@@ -238,6 +238,10 @@ async function buildTableSurfaces(
   const definition = await withCommandBuildDir(cwd, 'build', (tempDir) =>
     loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
   );
+  const tutorial = tableUi
+    ? await withCommandBuildDir(cwd, 'build', (tempDir) => buildTutorialSurface({ rulesPath, tempDir, context, config, definition }))
+    : undefined;
+  for (const [file, text] of Object.entries(tutorial ?? {})) writeFileSync(join(outDir, 'ui', file), text);
   return {
     rules: { backend, definition },
     artifacts: { tableUi, worldUi: hasWorldUi },
@@ -246,6 +250,7 @@ async function buildTableSurfaces(
       'ui/     - User interface bundle',
       ...(hasWorldUi && tableUi ? ['  index.html - the table surface (GameShell)'] : []),
       ...(hasWorldUi ? ['  world.html - the resident-world surface (WorldShell)'] : []),
+      ...(tutorial ? ['  tutorial.html - the tutorial, played in the browser with no server'] : []),
     ],
   };
 }

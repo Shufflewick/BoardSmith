@@ -11,6 +11,7 @@ import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
+import { tutorialStartOptions } from '../lib/player-options.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
 const __filename = fileURLToPath(import.meta.url);
@@ -222,27 +223,25 @@ const SERVER_ENTRIES: Record<'table' | 'world', (glue: string) => string[]> = {
   ],
 };
 
-// The rules.js a game publishes: its rules, the engine and the platform's entry points, requiring nothing (#1948).
-export async function buildServerBundle(args: {
-  rulesPath: string;
+function definitionExport(rulesPath: string, gameOptions: unknown): string[] {
+  const declarations = parseGameOptionList(gameOptions);
+  return [
+    `import * as rules from ${JSON.stringify(toPosix(join(rulesPath, 'index.ts')))};`,
+    `export const gameDefinition = rules.gameDefinition && { ...rules.gameDefinition, [Symbol.for(${JSON.stringify(DECLARED_GAME_OPTIONS_KEY)})]: ${JSON.stringify(declarations)} };`,
+  ];
+}
+
+// What a published game runs in the browser or on the platform: one file, minified, requiring nothing.
+async function bundleForRelease(args: {
+  name: string;
+  entry: string[];
   tempDir: string;
   context: 'monorepo' | 'standalone';
-  backend: 'table' | 'world';
-  gameOptions: unknown;
+  format: 'cjs' | 'iife';
+  rulesPath?: string;
 }): Promise<string> {
-  const rules = JSON.stringify(toPosix(join(args.rulesPath, 'index.ts')));
-  const glue = JSON.stringify(toPosix(packageSourceFile(`server/${args.backend}.ts`)));
-  const declarations = parseGameOptionList(args.gameOptions);
-  const entryPath = join(args.tempDir, 'server-entry.ts');
-  writeFileSync(
-    entryPath,
-    [
-      `import * as rules from ${rules};`,
-      `export const gameDefinition = rules.gameDefinition && { ...rules.gameDefinition, [Symbol.for(${JSON.stringify(DECLARED_GAME_OPTIONS_KEY)})]: ${JSON.stringify(declarations)} };`,
-      ...SERVER_ENTRIES[args.backend](glue),
-      '',
-    ].join('\n'),
-  );
+  const entryPath = join(args.tempDir, `${args.name}-entry.ts`);
+  writeFileSync(entryPath, [...args.entry, ''].join('\n'));
   const workingDir = realpathSync(args.tempDir);
   const { outputFiles, metafile } = await build({
     absWorkingDir: workingDir,
@@ -250,7 +249,7 @@ export async function buildServerBundle(args: {
     metafile: true,
     write: false,
     bundle: true,
-    format: 'cjs',
+    format: args.format,
     platform: 'browser',
     minify: true,
     // A snapshot names each element by its class's `name`, so minifying must not rename a class (#1549).
@@ -263,10 +262,77 @@ export async function buildServerBundle(args: {
     logLevel: 'silent',
     plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
   });
-  if (args.context === 'standalone') {
+  if (args.context === 'standalone' && args.rulesPath !== undefined) {
     requireOneBoardsmith(args.rulesPath, Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
   }
   return outputFiles[0]!.text;
+}
+
+// The rules.js a game publishes: its rules, the engine and the platform's entry points, requiring nothing (#1948).
+export async function buildServerBundle(args: {
+  rulesPath: string;
+  tempDir: string;
+  context: 'monorepo' | 'standalone';
+  backend: 'table' | 'world';
+  gameOptions: unknown;
+}): Promise<string> {
+  const glue = JSON.stringify(toPosix(packageSourceFile(`server/${args.backend}.ts`)));
+  return bundleForRelease({
+    ...args,
+    name: 'server',
+    entry: [...definitionExport(args.rulesPath, args.gameOptions), ...SERVER_ENTRIES[args.backend](glue)],
+    format: 'cjs',
+  });
+}
+
+const TUTORIAL_HTML = [
+  '<!doctype html>',
+  '<html lang="en">',
+  '<head>',
+  '<meta charset="utf-8">',
+  '<meta name="viewport" content="width=device-width, initial-scale=1">',
+  '<title>Tutorial</title>',
+  '<style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}p{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif}</style>',
+  '</head>',
+  '<body>',
+  '<script src="./tutorial.js"></script>',
+  '</body>',
+  '</html>',
+  '',
+].join('\n');
+
+// The files that play a game's tutorial in the browser with no server, beside its index.html; none for a game with no tutorial (#1954).
+export async function buildTutorialSurface(args: {
+  rulesPath: string;
+  tempDir: string;
+  context: 'monorepo' | 'standalone';
+  config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown };
+  definition: GameDefinition;
+}): Promise<Record<'tutorial.html' | 'tutorial.js' | 'tutorial-worker.js', string> | undefined> {
+  const { tutorial } = args.definition;
+  if (tutorial === undefined) return undefined;
+  const startOptions = tutorialStartOptions({ ...args.definition, tutorial }, args.config);
+  const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
+  return {
+    'tutorial.html': TUTORIAL_HTML,
+    'tutorial.js': await bundleForRelease({
+      name: 'tutorial-page',
+      entry: [`import ${JSON.stringify(toPosix(cliSourceFile('tutorial-host/page.ts')))};`],
+      tempDir: args.tempDir,
+      context: args.context,
+      format: 'iife',
+    }),
+    'tutorial-worker.js': await bundleForRelease({
+      ...args,
+      name: 'tutorial-worker',
+      entry: [
+        ...definitionExport(args.rulesPath, args.config.gameOptions),
+        `import { serveTutorial } from ${worker};`,
+        `serveTutorial(gameDefinition, ${JSON.stringify(startOptions)}, self);`,
+      ],
+      format: 'iife',
+    }),
+  };
 }
 
 // The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.
