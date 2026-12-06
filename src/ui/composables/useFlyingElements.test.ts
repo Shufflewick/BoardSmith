@@ -631,30 +631,53 @@ describe('useFlyingElements', () => {
       expect(getAnimationTrace()).toHaveLength(0);
     });
 
-    it('times each phase by its frames, whatever the frame clock\'s origin (#1968)', async () => {
+    // Frames stamped 5 s behind performance.now(), as jsdom's are under Vitest (#1968).
+    function frameDrivenFlight(config: Pick<FlyConfig, 'duration' | 'holdDuration'>) {
       const rafQueue: FrameRequestCallback[] = [];
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb));
       vi.stubGlobal('cancelAnimationFrame', vi.fn());
-      const origin = performance.now() - 5_000;
+      const now = vi.spyOn(performance, 'now').mockReturnValue(7_000);
       const { fly, flyingElements } = useFlyingElements();
       const flight = fly({
-        id: 'offset-clock',
+        id: 'frame-driven',
         startRect: makeRect({ width: 60, height: 84 }),
         endRect: makeRect({ left: 200, width: 60, height: 84 }),
         elementData: {},
-        duration: 200,
-        holdDuration: 100,
+        ...config,
       });
-
-      const frames = [0, 100, 200, 250, 300].map((at) => {
-        rafQueue.shift()!(origin + at);
+      const frame = (at: number) => {
+        rafQueue.shift()!(2_000 + at);
         const ghost = flyingElements.value[0];
         return ghost && { progress: ghost.progress, opacity: ghost.style.opacity };
-      });
+      };
+      return { flight, frame, now };
+    }
 
-      expect(frames).toEqual([
+    it('times each phase by its frames, whatever the frame clock\'s origin (#1968)', async () => {
+      const { flight, frame } = frameDrivenFlight({ duration: 200, holdDuration: 100 });
+
+      expect([0, 100, 200, 250, 300].map(frame)).toEqual([
         { progress: 0, opacity: undefined },
         { progress: 0.875, opacity: undefined },
+        { progress: 1, opacity: undefined },
+        { progress: 1, opacity: 0.5 },
+        undefined,
+      ]);
+      await flight;
+    });
+
+    it('lands a flight on its first frame when that frame comes after the flight\'s duration, as in a hidden tab', async () => {
+      const { flight, frame, now } = frameDrivenFlight({ duration: 200, holdDuration: 0 });
+      now.mockReturnValue(7_500);
+
+      expect(frame(0)).toBeUndefined();
+      await flight;
+    });
+
+    it('lands a zero-duration flight on its first frame and then holds it', async () => {
+      const { flight, frame } = frameDrivenFlight({ duration: 0, holdDuration: 100 });
+
+      expect([0, 50, 100].map(frame)).toEqual([
         { progress: 1, opacity: undefined },
         { progress: 1, opacity: 0.5 },
         undefined,

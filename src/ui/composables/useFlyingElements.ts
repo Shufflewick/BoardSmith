@@ -435,7 +435,7 @@ export function useFlyingElements(
     return new Promise<void>((resolve) => {
       let cancelled = false;
       let animationFrameId: number;
-      // Frame timestamps, not performance.now(): the two clocks can have different origins (jsdom).
+      const launchedAt = performance.now();
       let startTime: number | undefined;
 
       const finish = () => {
@@ -458,9 +458,10 @@ export function useFlyingElements(
       function animate(currentTime: number) {
         if (cancelled) return;
 
-        startTime ??= currentTime;
+        // The frame clock and performance.now() can have different origins (jsdom), so only their own differences mix.
+        startTime ??= currentTime - (performance.now() - launchedAt);
         const elapsed = currentTime - startTime;
-        const rawProgress = Math.min(elapsed / duration, 1);
+        const rawProgress = duration > 0 ? Math.min(elapsed / duration, 1) : 1;
         const progress = easeOutCubic(rawProgress);
 
         const end = resolveTarget(endTarget);
