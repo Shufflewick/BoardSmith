@@ -55,7 +55,7 @@ describe('GameRootView and Game.toJSON (#615)', () => {
 
 describe("a seat's view and the root (#671)", () => {
   it('names the restore-only fields redaction removes', () => {
-    expectTypeOf<RestoreOnlyRootField>().toEqualTypeOf<'animationEventSeq' | 'animationSeqBySeat' | 'messagesEvicted' | 'messagesEvictedPublic' | 'messagesEvictedTo' | 'messagesShownFrom' | 'pile'>();
+    expectTypeOf<RestoreOnlyRootField>().toEqualTypeOf<'animationEventSeq' | 'animationSeqBySeat' | 'messagesEvicted' | 'messagesEvictedPublic' | 'messagesEvictedTo' | 'messagesShownFrom' | 'pile' | 'pileOrder'>();
   });
 
   it('is the root less exactly the restore-only fields', () => {

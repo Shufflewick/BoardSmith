@@ -23,6 +23,12 @@
       "date": "2026-12-06",
       "protocolHash": "0c85d84d9fbb0e36ebcdb9d65a44c1aba96f8dc232a738ea8d5a00e3edcf8dd1",
       "summary": "The start op takes an optional tutorial: true, exitTutorial { player } is an executor op that ends a tutorial-mode game, and botPosition answers a scripted tutorial step with botPlayer, suggestedAction, suggestedArgs and narration in place of a position (#1953)."
+    },
+    {
+      "version": 5,
+      "date": "2026-12-06",
+      "protocolHash": "76517fb4225caf7419d83900876804f310ceeb27b66b87b3c7f114c30765aa27",
+      "summary": "ElementJSON gains an optional order field ('normal' or 'stacking'), so view and snapshot elements carry each container's order mode; the game root's toJSON gains the restore-only pileOrder field."
     }
   ]
 }

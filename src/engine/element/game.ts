@@ -312,21 +312,24 @@ export function animationFloorOf(state: unknown): AnimationFloor {
  *   animations.
  * - `pile`, the removed elements, is hidden from every seat, count included.
  *   A reference to an element in the pile reaches a seat without its
- *   position, as `WITHHELD_PILE_BRANCH`.
+ *   position, as `WITHHELD_PILE_BRANCH`. `pileOrder` is the pile's order mode.
  *
  * This destructure is the one list of those fields: `SeatViewJSON` and
  * `RestoreOnlyRootField` are derived from it.
  */
 function withoutRestoreOnlyFields(root: ReturnType<Game['toJSON']>) {
   // Rebuilt, never `delete`d from: delete deoptimizes the shape on a per-seat, per-playout path.
-  const { messagesEvicted: _evicted, messagesEvictedPublic: _public, messagesEvictedTo: _to, messagesShownFrom: _shownFrom, animationEventSeq: _seq, animationSeqBySeat: _seqBySeat, pile: _pile, ...seatView } = root;
+  const { messagesEvicted: _evicted, messagesEvictedPublic: _public, messagesEvictedTo: _to, messagesShownFrom: _shownFrom, animationEventSeq: _seq, animationSeqBySeat: _seqBySeat, pile: _pile, pileOrder: _pileOrder, ...seatView } = root;
   return seatView;
 }
 
-function savedPile(game: Game): { pile?: ElementJSON[] } {
+function savedPile(game: Game): { pile?: ElementJSON[]; pileOrder?: 'stacking' } {
+  if (game._ctx._worldMode || game._ctx._seatView) return {};
   const piled = game.pile._t.children;
-  if (game._ctx._worldMode || game._ctx._seatView || piled.length === 0) return {};
-  return { pile: piled.map((child) => child.toJSON()) };
+  return {
+    ...(piled.length > 0 && { pile: piled.map((child) => child.toJSON()) }),
+    ...(game.pile._t.order === 'stacking' && { pileOrder: 'stacking' as const }),
+  };
 }
 
 export function serializeForSeat<T>(ctx: ElementContext, write: () => T): T {
@@ -3645,6 +3648,8 @@ export class Game<
     animationSeqBySeat?: Record<string, number>;
     /** The elements in `game.pile`, when there are any. Never in a seat's view. */
     pile?: ElementJSON[];
+    /** `game.pile`'s order mode when it is stacking; the engine builds the pile in normal order. Never in a seat's view. */
+    pileOrder?: 'stacking';
   } & LogEviction {
     // Copies, never live references: checkpoints store this as-is, so a shared object would corrupt them (CR-02).
     const base = super.toJSON();
@@ -3814,6 +3819,7 @@ export class Game<
           className: childJson.className,
           id: syntheticId,
           attributes: { [HIDDEN_PLACEHOLDER_ATTRIBUTE]: true, ...redactHiddenElementAttrs(childJson.attributes ?? {}, childElement) },
+          order: childJson.order,
         });
       }
       return [...placeholders, ...nested];
@@ -3828,6 +3834,7 @@ export class Game<
           className: json.className,
           id: json.id,
           attributes: { [HIDDEN_PLACEHOLDER_ATTRIBUTE]: true, ...redactHiddenElementAttrs(json.attributes ?? {}, element) },
+          order: json.order,
           childCount: element._t.children.length,
           visibility: { mode: 'count-only', explicit: true },
         };
@@ -3839,6 +3846,7 @@ export class Game<
           className: json.className,
           id: json.id,
           attributes: { [HIDDEN_PLACEHOLDER_ATTRIBUTE]: true, ...redactHiddenElementAttrs(json.attributes ?? {}, element) },
+          order: json.order,
           visibility: { mode: 'hidden', explicit: true },
         };
       }
@@ -4062,6 +4070,8 @@ export class Game<
       this._animationSeqBySeat = savedBySeat;
     }
 
+    if (json.order !== undefined) this._t.order = json.order;
+    this.pile._t.order = json.pileOrder ?? 'normal';
     for (const [container, children] of [[this, json.children], [this.pile, json.pile]] as const) {
       container._t.children = [];
       for (const childJson of children ?? []) {

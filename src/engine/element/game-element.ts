@@ -1227,6 +1227,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       className,
       id: this._t.id,
       attributes,
+      order: this._t.order,
     };
 
     const name = knownName(this);
@@ -1322,6 +1323,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     if (ctx.game) (element as GameElement).game = ctx.game;
     element._t.id = json.id;
     if (json.placeholderToken !== undefined) element._t.placeholderToken = json.placeholderToken;
+    if (json.order !== undefined) element._t.order = json.order;
 
     if (json.name) {
       element.name = json.name;

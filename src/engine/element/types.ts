@@ -243,6 +243,11 @@ export type ElementJSON = {
    */
   zoneVisibility?: VisibilityState;
   children?: ElementJSON[];
+  /**
+   * `ElementTree.order`. Absent in bytes from engines that did not save it: an element restored from them keeps
+   * its constructor's default, and the game root, which a restore reuses, keeps the mode it holds.
+   */
+  order?: ElementTree['order'];
   /** For 'count-only' visibility mode, just show the count */
   childCount?: number;
   /** `ElementTree.placeholderToken`, in a full serialization only: no seat's view carries it. */
