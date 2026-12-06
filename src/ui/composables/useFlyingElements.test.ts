@@ -586,7 +586,9 @@ describe('useFlyingElements', () => {
       await nextTick();
       expect(flyingElements.value).toHaveLength(2);
 
-      rafQueue[0](performance.now() + 10_000);
+      rafQueue.shift()!(0);
+      // The first flight's next frame, queued behind the second flight's first.
+      rafQueue.pop()!(10_000);
       expect(flyingElements.value).toHaveLength(1);
     });
   });
@@ -621,12 +623,43 @@ describe('useFlyingElements', () => {
       expect(flyingElements.value).toHaveLength(1);
       expect(rafQueue.length).toBeGreaterThan(0);
 
-      const cb = rafQueue.shift()!;
-      cb(performance.now() + 10_000);
+      rafQueue.shift()!(0);
+      rafQueue.shift()!(10_000);
 
       await flyPromise;
       expect(flyingElements.value).toHaveLength(0);
       expect(getAnimationTrace()).toHaveLength(0);
+    });
+
+    it('times each phase by its frames, whatever the frame clock\'s origin (#1968)', async () => {
+      const rafQueue: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb));
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      const origin = performance.now() - 5_000;
+      const { fly, flyingElements } = useFlyingElements();
+      const flight = fly({
+        id: 'offset-clock',
+        startRect: makeRect({ width: 60, height: 84 }),
+        endRect: makeRect({ left: 200, width: 60, height: 84 }),
+        elementData: {},
+        duration: 200,
+        holdDuration: 100,
+      });
+
+      const frames = [0, 100, 200, 250, 300].map((at) => {
+        rafQueue.shift()!(origin + at);
+        const ghost = flyingElements.value[0];
+        return ghost && { progress: ghost.progress, opacity: ghost.style.opacity };
+      });
+
+      expect(frames).toEqual([
+        { progress: 0, opacity: undefined },
+        { progress: 0.875, opacity: undefined },
+        { progress: 1, opacity: undefined },
+        { progress: 1, opacity: 0.5 },
+        undefined,
+      ]);
+      await flight;
     });
   });
 
@@ -651,10 +684,10 @@ describe('useFlyingElements', () => {
       void flying.fly({ id: 'zoomed-fly', startRect, endRect, elementData: { faceUp: true } });
       const transform = () => flying.flyingElements.value[0]!.style.transform;
       const first = transform();
-      const launched = performance.now();
-      rafQueue.shift()!(launched + 25);
+      rafQueue.shift()!(0);
+      rafQueue.shift()!(25);
       const halfway = transform();
-      rafQueue.shift()!(launched + 10_000);
+      rafQueue.shift()!(10_000);
       return [first, halfway, transform()];
     }
 
