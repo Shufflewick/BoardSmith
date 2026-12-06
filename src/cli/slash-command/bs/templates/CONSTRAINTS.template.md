@@ -24,7 +24,7 @@
      - Test: for measured, the test file that proves it, relative to the project root. A
        unit test, never a sim (*.sim.test.ts), which no gate runs.
 
-     ### C1
+     ### C<n>
      - Quote: A partition is refused past 512 KiB, in UTF-8 bytes, at genesis and at every checkpoint.
      - Source: CLAUDE.md
      - Kind: measured
@@ -47,7 +47,7 @@
      - Ruling: instead of Cap, "Ruling <n>": a RULINGS.md ruling where the designer
        allowed it to grow without a cap.
 
-     ### G1
+     ### G<n>
      - State: Almanac.mail, in the world partition
      - Grows with: players and time
      - Chunk: clans

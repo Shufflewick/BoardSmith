@@ -46,6 +46,29 @@ async function refusalsFor(files: Record<string, string>, slug?: string): Promis
   return (await checkConstraints(project, { slug })).refusals;
 }
 
+describe('an entry heading the checker cannot read is refused, never skipped', () => {
+  it('refuses an indented entry heading, naming its line and the heading syntax', async () => {
+    const refusals = await refusalsFor({ 'design/CONSTRAINTS.md': ledger('', `  ${MAIL}`) });
+    expectOneRefusal(refusals, /line 8/, /"  ### G1"/, /"### G<n>"/);
+  });
+
+  it('refuses a template placeholder left in place, and ignores one inside a closed comment', async () => {
+    const refusals = await refusalsFor({
+      'design/CONSTRAINTS.md': ledger('### C<n>\n<!--\n  ### C<n>\n-->\n'),
+    });
+    expectOneRefusal(refusals, /line 5/, /"### C<n>"/);
+  });
+
+  it('reads entry headings in a ledger saved with Windows line endings', async () => {
+    const refusals = await refusalsFor({ 'design/CONSTRAINTS.md': ledger('', MAIL).replace(/\n/g, '\r\n') });
+    expectOneRefusal(refusals, /G1/, /no cap/i);
+  });
+
+  it('leaves alone a heading that only starts with an entry letter', async () => {
+    expect(await refusalsFor({ 'design/CONSTRAINTS.md': `${ledger('')}\n## C++ port notes\n\n### G-rated content\n` })).toEqual([]);
+  });
+});
+
 describe('the ledger must exist', () => {
   it('refuses a project with no design/CONSTRAINTS.md and names the template', async () => {
     const refusals = await refusalsFor({ 'design/SKETCH.md': '# Sketch\n' });

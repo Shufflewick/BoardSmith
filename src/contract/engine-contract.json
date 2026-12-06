@@ -1,5 +1,5 @@
 {
-  "revision": 680,
+  "revision": 681,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "5d690eae92a89b3d",
   "formatHash": "4690a2fafb3edb3f",
@@ -5383,6 +5383,14 @@
       "payloadHash": "5d690eae92a89b3d",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Platform protocol 5: ElementJSON carries an optional order field and the game root a restore-only pileOrder field, so a container's order mode survives restore."
+    },
+    {
+      "revision": 681,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "5d690eae92a89b3d",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "constraint-check refuses a ### C or G ledger heading it cannot read, such as an indented one, instead of skipping it"
     }
   ]
 }

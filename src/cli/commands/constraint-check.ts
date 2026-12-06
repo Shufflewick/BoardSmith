@@ -14,7 +14,7 @@ import {
 import { assertBareName } from '../lib/user-name.js';
 import { testRunScopeProblem } from '../lib/test-run-scope.js';
 import { extractSection, parseRulings, stripHtmlComments } from './build-manifest.js';
-import { ENTRY_NUMBER, entryHeadingPattern } from '../lib/ledger-entries.js';
+import { ENTRY_NUMBER, entryHeadingPattern, malformedEntryHeadings } from '../lib/ledger-entries.js';
 import { escapeRegExp } from '../../utils/regexp.js';
 import { toolCommand } from '../lib/run-tool.js';
 import { shortQuoteProblem } from '../lib/quote-length.js';
@@ -182,6 +182,16 @@ function coverageRefusals(claudeMd: string | undefined, constraints: HardConstra
         `CLAUDE.md states the hard constraint "${bullet}", and no entry in design/${CONSTRAINTS_MD} ` +
         `quotes it whole. Add a "### C<n>" entry quoting the whole bullet, so the constraints lens checks every chunk against it.`,
     );
+}
+
+function malformedHeadingRefusals(text: string): string[] {
+  return (['C', 'G'] as const).flatMap((kind) =>
+    malformedEntryHeadings(text, kind, '').map(
+      ({ line, heading, expected }) =>
+        `design/${CONSTRAINTS_MD} line ${line}, "${heading}", is not an entry heading constraint-check can read, ` +
+        `so the entry goes unchecked. Write it as "${expected}" at the start of the line, with a number for <n> and nothing after it.`,
+    ),
+  );
 }
 
 function duplicateIdRefusals(entries: ReadonlyArray<{ id: string }>): string[] {
@@ -394,6 +404,7 @@ export async function checkConstraints(
   }
   const { constraints, structures } = parseLedger(text);
   const refusals = [
+    ...malformedHeadingRefusals(text),
     ...duplicateIdRefusals([...constraints, ...structures]),
     ...coverageRefusals(await readIfExists(join(dir, 'CLAUDE.md'), (path) => fs.readFile(path, 'utf-8')), constraints),
     ...(await constraintRefusals(dir, constraints)),
