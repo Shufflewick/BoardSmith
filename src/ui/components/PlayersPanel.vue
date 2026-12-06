@@ -190,6 +190,28 @@ onUnmounted(() => {
   schemeQuery?.removeEventListener('change', bumpTheme);
 });
 
+const tokensEl = ref<HTMLElement>();
+const overflow = ref({ start: false, end: false });
+
+function measureOverflow(): void {
+  const row = tokensEl.value;
+  if (!row) return;
+  // A pixel of slack, since a fractional scroll position never lands exactly on the end.
+  const start = row.scrollLeft > 1;
+  const end = row.scrollLeft < row.scrollWidth - row.clientWidth - 1;
+  if (start !== overflow.value.start || end !== overflow.value.end) overflow.value = { start, end };
+}
+
+const seatResizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measureOverflow) : undefined;
+watch([tokensEl, visiblePlayers], () => {
+  seatResizes?.disconnect();
+  const row = tokensEl.value;
+  if (!row) return;
+  for (const seat of [row, ...row.children]) seatResizes?.observe(seat);
+  measureOverflow();
+}, { flush: 'post' });
+onUnmounted(() => seatResizes?.disconnect());
+
 const hiddenCount = computed(() => props.players.length - visiblePlayers.value.length);
 const overflowText = computed(() => `and ${hiddenCount.value} ${hiddenCount.value === 1 ? 'other' : 'others'}`);
 
@@ -212,7 +234,14 @@ defineSlots<{
 
 <template>
   <div v-if="seatStrip" class="players-panel seat-strip" role="group" aria-label="Players">
-    <div class="strip-tokens" data-bs-scrolls="x" :style="{ minHeight: `${STRIP_TOKEN_ACTING}px` }">
+    <div
+      ref="tokensEl"
+      class="strip-tokens"
+      :class="{ 'overflows-start': overflow.start, 'overflows-end': overflow.end }"
+      data-bs-scrolls="x"
+      :style="{ minHeight: `${STRIP_TOKEN_ACTING}px` }"
+      @scroll.passive="measureOverflow"
+    >
       <span
         v-for="player in visiblePlayers"
         :key="player.seat"
@@ -449,6 +478,17 @@ defineSlots<{
   gap: 9px;
   align-items: center;
   justify-content: center;
+}
+
+/* Fades the edge that seats are hidden past, so a scrolling strip shows there is more of it. */
+.strip-tokens.overflows-start {
+  --strip-start: transparent;
+}
+.strip-tokens.overflows-end {
+  --strip-end: transparent;
+}
+.strip-tokens:is(.overflows-start, .overflows-end) {
+  mask-image: linear-gradient(to right, var(--strip-start, black), black 24px, black calc(100% - 24px), var(--strip-end, black));
 }
 
 .strip-tokens .pt {

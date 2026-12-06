@@ -165,8 +165,11 @@ The strip shows whose turn it is with a throbbing outline on the acting token
 </template>
 ```
 
-Keep it small: the rail is about 64px wide and the phone strip is one row. The
-token is hidden from assistive tech but your content is not, so give it an
+Keep it small: the rail is about 64px wide and the phone strip is one row.
+Pass `phone-strip-extra="below"` to put it under the token on phones too: the strip
+gets taller, and six seats with an 18px score each fit in the row. When the
+seats do not fit, the strip scrolls and fades the edge with more seats past it.
+The token is hidden from assistive tech but your content is not, so give it an
 accessible label. It sits outside the strip's live region, so a changing
 number does not re-announce the turn sentence. Leave the slot out and the strip
 is unchanged.

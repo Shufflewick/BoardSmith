@@ -21,7 +21,7 @@ import type { SeatView } from '../../session/utils.js';
 import ActionPanel from './auto-ui/ActionPanel.vue';
 import BoardErrorBoundary from './BoardErrorBoundary.vue';
 import ControlsMenu from './ControlsMenu.vue';
-import PlayShell, { type PlayConnection } from './PlayShell.vue';
+import PlayShell, { type PhoneStripExtra, type PlayConnection } from './PlayShell.vue';
 import type { PlayerColorMark } from './PlayersPanel.vue';
 import { readTurnDeadlineFrame, useTurnDeadline, type TurnDeadlineFrame } from '../composables/useTurnDeadline.js';
 import { useTeachingActions } from '../composables/useTeachingActions.js';
@@ -132,6 +132,12 @@ interface GameShellProps {
    * Default: none.
    */
   playerColorMarks?: readonly PlayerColorMark[];
+  /**
+   * Where the phone strip puts `#player-strip-extra`: `'beside'` each token,
+   * or `'below'` it, which makes the strip taller but fits six seats with a
+   * small score each in one row at 390px. Default `'beside'`.
+   */
+  phoneStripExtra?: PhoneStripExtra;
   /**
    * Writes the Action Panel's countdown line from the time left on the host's clock, in ms.
    * Default: "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always says it is
@@ -917,6 +923,7 @@ defineExpose({
       :action-bar-opens-for-actions="props.actionBarOpensForActions"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
+      :phone-strip-extra="props.phoneStripExtra"
       @undo="handleUndo"
     >
       <template #board-overlays>
