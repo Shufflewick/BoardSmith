@@ -651,10 +651,12 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return (resolveEffectiveOrderedList(selection, pickSnapshot) ?? resolveEffectiveMultiSelect(selection, pickSnapshot))?.max === 0;
   }
 
+  function picksFromChoices(selection: EnrichedPickMetadata): boolean {
+    return selection.type === 'choice' || selection.type === 'element' || selection.type === 'elements';
+  }
+
   async function fetchAndAutoFill(selection: EnrichedPickMetadata): Promise<void> {
-    if (selection.type !== 'choice' && selection.type !== 'element' && selection.type !== 'elements') {
-      return;
-    }
+    if (!picksFromChoices(selection)) return;
 
     const seq = actionStartTick.value;
     const kept = await fetchChoicesForPick(selection.name);
@@ -759,6 +761,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
           multiSelect: result.multiSelect,
           orderedList: result.orderedList,
           prompt: result.prompt,
+          askedAgainst,
         });
         snapshotVersion.value++;
       } else if (!result.success) {
@@ -1526,6 +1529,19 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return { success: true };
   }
 
+  function uncheckablePickRefusal(selection: EnrichedPickMetadata): string | null {
+    const run = actionSnapshot.value;
+    if (!options.fetchPickChoices || !run || !picksFromChoices(selection)) return null;
+    const snapshot = run.pickSnapshots.get(selection.name);
+    const checkable = snapshot
+      ? sameAnswers(snapshot.askedAgainst, answersBefore(selection.name))
+      : choicesIn(null, currentArgs.value, selection).length > 0;
+    if (checkable) return null;
+    return run.choiceFetches.has(selection.name)
+      ? `Still loading the choices for "${selection.prompt || selection.name}". Try again once they appear.`
+      : describeUndescribablePick(selection);
+  }
+
   function fillValueRefusal(selection: EnrichedPickMetadata, value: unknown): string | null {
     const selectionName = selection.name;
     const multiSelectCfg = resolveMultiSelectConfig(selection);
@@ -1597,7 +1613,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       return await fillOnServer(selection, offered);
     }
 
-    if (!refusal) {
+    const refused = uncheckablePickRefusal(selection) ?? refusal;
+    if (!refused) {
       currentArgs.value[selectionName] = offered;
 
       if (actionSnapshot.value) {
@@ -1615,8 +1632,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       if (nextSel) tryAutoFillSelection(nextSel);
       return { valid: true };
     }
-    setError(refusal);
-    return { valid: false, error: refusal };
+    setError(refused);
+    return { valid: false, error: refused };
   }
 
   async function fillOnServer(selection: EnrichedPickMetadata, value: unknown): Promise<PickValidationResult> {
