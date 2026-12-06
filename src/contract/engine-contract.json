@@ -1,7 +1,7 @@
 {
-  "revision": 678,
+  "revision": 679,
   "surfaceHash": "a734b025afa557ca",
-  "payloadHash": "6fa3f517c5275cb2",
+  "payloadHash": "5d690eae92a89b3d",
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -5367,6 +5367,14 @@
       "payloadHash": "6fa3f517c5275cb2",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Element JSON carries each container's order mode ('normal' or 'stacking'), so a restore keeps a setOrder made on an instance. Player views and world partitions now include it; partitions written before it still read, keeping the class default."
+    },
+    {
+      "revision": 679,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "5d690eae92a89b3d",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Hidden and count-only placeholders in a player view now carry their container's order mode too, so a bot's search copy built from a seat view keeps a stacking pile it cannot see. A stacking game.pile is saved as the restore-only root field pileOrder."
     }
   ]
 }
