@@ -1530,7 +1530,7 @@ screen resizing. Every element inside the board region inherits it.
 
 A board that sizes itself to it fits on screen without scrolling, and nothing
 of it sits behind the controls. A 140px header above a square grid, as wide as
-the region allows:
+the region allows, at zoom 1:
 
 ```css
 .board__header {
@@ -1545,7 +1545,8 @@ the region allows:
 
 A board that does not use it keeps scrolling clear of the controls as before.
 Like `--bsg-panel-overlap`, the value is in the region's pixels: at a zoom
-other than 1, divide by the `zoom` that `useBoardSize()` returns.
+other than 1, divide each length in that `min()` by the `zoom` that
+`useBoardSize()` returns.
 
 Shown working by [the visible height regression](https://github.com/Shufflewick/BoardSmith/blob/main/scripts/board-visible-height-browser.mjs).
 

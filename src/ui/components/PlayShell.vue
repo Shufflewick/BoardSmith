@@ -341,9 +341,11 @@ function measureBoardVisibleHeight(): void {
   });
   boardVisibleHeight.value = Math.max(0, Math.min(box.top + region.clientTop + region.clientHeight, ...covers) - contentTop);
 }
-watch([boardViewportEl, boardRegionEl, touchControlsEl], (elements, _previous, onCleanup) => {
+// The notice row can move a board region held at its least height without resizing it.
+const boardNoticeEl = ref<HTMLElement | null>(null);
+watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, barToggleEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
-  for (const el of elements) if (el) observer.observe(el);
+  for (const el of elements) if (el) observer.observe(el, { box: 'border-box' });
   onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 watch(barClearance, measureControls, { flush: 'post' });
@@ -471,7 +473,7 @@ const mobileToggleLabel = computed(() => {
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
-        <div v-if="$slots['board-notice']" class="board-notice"><slot name="board-notice"></slot></div>
+        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
           id="main"
