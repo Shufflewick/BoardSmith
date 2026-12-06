@@ -1,12 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire, isBuiltin } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { buildCommand } from './build.js';
+import { evaluateServerBundle } from './game-runtime.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import * as engine from '../../engine/index.js';
-import * as session from '../../session/index.js';
 import { declaredGameOptionsOf } from '../../session/game-option-selection.js';
 
 const fixtureGame = resolve(dirname(fileURLToPath(import.meta.url)), 'simulate.fixture.ts');
@@ -30,7 +28,6 @@ function project(extra = ''): string {
     [
       `import { DeadEndGame } from ${JSON.stringify(fixtureGame)};`,
       `export const gameDefinition = { gameClass: DeadEndGame, gameType: 'fixture', minPlayers: 3, maxPlayers: 4,${extra} };`,
-      `export const answer = 42;`,
       '',
     ].join('\n'),
   );
@@ -52,24 +49,8 @@ async function buildIn(dir: string): Promise<unknown> {
   }
 }
 
-// The fixture imports the engine by path, so the bundle holds a copy of it, which needs Node's own modules.
 function loadBuiltRules(dir: string): Record<string, unknown> {
-  const provided: Record<string, unknown> = { boardsmith: engine, 'boardsmith/session': session };
-  const module = { exports: {} as Record<string, unknown> };
-  const require = (id: string): unknown => {
-    if (isBuiltin(id)) return createRequire(import.meta.url)(id);
-    if (!(id in provided)) throw new Error(`The built rules require ${id}, which no platform runner provides.`);
-    return provided[id];
-  };
-  const file = join(dir, 'dist', 'rules', 'rules.js');
-  new Function('require', 'module', 'exports', '__filename', '__dirname', readFileSync(file, 'utf-8'))(
-    require,
-    module,
-    module.exports,
-    file,
-    dirname(file),
-  );
-  return module.exports;
+  return evaluateServerBundle(readFileSync(join(dir, 'dist', 'rules', 'rules.js'), 'utf-8'));
 }
 
 const built = project();
@@ -100,7 +81,6 @@ describe('boardsmith build publishes boardsmith.json\'s game options (#701)', ()
       rounds: { type: 'number', label: 'Rounds', min: 1, max: 9, default: 3 },
       lootScale: { type: 'number', label: 'Loot scale', default: 1, designerOnly: true },
     });
-    expect(rules.answer).toBe(42);
   });
 
   it('refuses a gameDefinition that still declares gameOptions, saying to move them to boardsmith.json', () => {

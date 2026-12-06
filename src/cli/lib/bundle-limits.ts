@@ -9,7 +9,7 @@ const MAX_ENTRY_BYTES = 50 * 1024 * 1024;
 const MAX_TOTAL_UNCOMPRESSED_BYTES = 300 * 1024 * 1024;
 
 // Table backend only, and measured on the JSON-encoded form, not the bytes on disk (see encodedRulesBytes).
-export const MAX_TABLE_RULES_ENCODED_BYTES = 1_048_576;
+export const MAX_TABLE_RULES_ENCODED_BYTES = 2 * 1024 * 1024;
 
 const TABLE_RULES_WARN_FRACTION = 0.8;
 
@@ -62,7 +62,7 @@ export function describeTableRulesViolation(rawBytes: number, encoded: number): 
   if (encoded <= MAX_TABLE_RULES_ENCODED_BYTES) return null;
   return (
     `rules.js is ${formatKb(encoded)} as the executor measures it, over the ${formatKb(MAX_TABLE_RULES_ENCODED_BYTES)} limit ` +
-    `(it is ${formatKb(rawBytes)} on disk).\n` +
+    `(it is ${formatKb(rawBytes)} on disk). It carries the BoardSmith engine as well as your rules.\n` +
     'A bundle travels to the executor as a JSON string, so every quote, backslash and newline in rules.js costs an extra byte ' +
     'and each control character costs six — string-heavy rules encode larger than they look on disk.\n' +
     'Move bulk data (puzzle libraries, card databases, wordlists) out of rules.js and load it as a bundled asset, or shrink it.'

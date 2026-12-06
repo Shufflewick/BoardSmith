@@ -8,10 +8,12 @@ big changes" convention with a mechanism that runs on every test.
 
 ## The problem it solves
 
-A published game does not carry an engine. `boardsmith build` marks
-`boardsmith` and all its subpaths as `external`, so `dist/rules/rules.js`
-contains only game code. At runtime the ShufflewickPub executor supplies the
-engine.
+A published game carries its own engine. `boardsmith build` bundles the
+game's rules, the engine and the platform's entry points into one CommonJS
+file, `dist/rules/rules.js`, that requires nothing (see
+[The server bundle](#the-server-bundle)). Until the platform runs each bundle
+on the engine inside it (ShufflewickPub#945), it still supplies an engine of
+its own, as follows.
 
 The platform keeps an archive of the engines it has vendored, one per
 revision, and runs each table game on the revision stamped into its manifest as
@@ -242,6 +244,24 @@ mints no revision blocks the platform until a later merge mints one (#1534).
 naming each such file. Record the change with `--update`, or with
 `--update --adopt` when no fingerprint moved.
 
+## The server bundle
+
+`dist/rules/rules.js` is minified CommonJS with `keepNames` on, because a
+snapshot names each element by its class's `name`. It always runs in
+production mode. A host evaluates it with `module`, `exports` and a `require`
+that refuses every module, and calls what it exports:
+
+| Backend | Exports |
+|---|---|
+| table | `gameDefinition`; `execute(request)`, which runs one op and answers every failure as a result (a game's refusal keeps the engine's category and code, a throw is an `executor` failure, and source paths are scrubbed from messages); `executeOp`, `parseExecutorOp` and `searchBotPosition` |
+| world | `gameDefinition`; `worldChild({ budgets })`, which returns the child a host calls once per op. It holds the live world between calls, answers a refusal with its code rather than throwing, and reports what the world declares (presence, referral, vacate, ordering, and each action as data) for the host to check |
+
+The request and answer shapes are `TableRequest`, `TableResult`,
+`WorldChildRequest` and `WorldChildAnswer` in `src/server/`, and they are part
+of the platform protocol below. `boardsmith validate` builds this same bundle,
+loads it the way the platform does, and checks a table bundle against the
+executor's 2 MiB limit on its JSON-encoded size.
+
 ## The platform protocol version
 
 `PLATFORM_PROTOCOL_VERSION` moves only when what crosses the wire between a
@@ -255,8 +275,8 @@ The shapes it covers are the fields of `PlatformProtocol` in
 `src/contract/protocol-fingerprint.ts`: the executor ops and their parser, op
 results and the state envelope, the top level of a player or spectator view,
 the view patch, the persistence commit, the world engine surface, commands,
-results and refusal codes, and the table and world pages' postMessage wire to
-the host. The
+results and refusal codes, the table and world pages' postMessage wire to
+the host, and the server bundle's entry points. The
 fingerprint reads their types, so a CLI, UI or engine-behaviour change leaves
 it alone. A snapshot and a bot's search position stay opaque: the platform
 carries them without reading inside.

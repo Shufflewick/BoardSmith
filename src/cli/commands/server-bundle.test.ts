@@ -1,0 +1,202 @@
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { rulesProject } from '../dev-host/rules-project.test-helper.js';
+import { buildServerBundle, evaluateServerBundle } from './game-runtime.js';
+import { projectRules, validateServerBundle } from './validate.js';
+import { MAX_TABLE_RULES_ENCODED_BYTES } from '../lib/bundle-limits.js';
+import { TEST_WORLD_ELEMENT_ID_KEY } from '../../engine/element/world-element-id-key.test-helper.js';
+
+const TABLE_RULES = [
+  "import { Game, Player, Space, Action, loop, eachPlayer, actionStep } from 'boardsmith';",
+  'class Pile extends Space<TallyGame> { count = 0; }',
+  'export class TallyGame extends Game<TallyGame, Player> {',
+  '  constructor(options: ConstructorParameters<typeof Game>[0]) {',
+  '    super(options);',
+  "    this.create(Pile, 'pile');",
+  '    this.registerAction(',
+  "      Action.create<TallyGame>('add')",
+  "        .chooseFrom('amount', { choices: [1, 2] })",
+  '        .execute((args, ctx) => {',
+  '          ctx.game.first(Pile)!.count += args.amount as number;',
+  '          return { success: true };',
+  '        }),',
+  '    );',
+  '    this.setFlow({',
+  '      root: loop({',
+  '        while: (ctx) => ctx.game.first(Pile)!.count < 5,',
+  '        maxIterations: 20,',
+  "        do: eachPlayer({ do: actionStep({ actions: ['add'] }) }),",
+  '      }),',
+  '    });',
+  '  }',
+  '}',
+  "export const gameDefinition = { gameClass: TallyGame, gameType: 'tally', minPlayers: 2, maxPlayers: 2 };",
+  '',
+].join('\n');
+
+const WORLD_RULES = [
+  "import { Game, Space } from 'boardsmith';",
+  "import { worldAction, worldClockAction } from 'boardsmith/world';",
+  'class Yard extends Space {}',
+  'class YardGame extends Game {',
+  '  constructor(options: ConstructorParameters<typeof Game>[0]) {',
+  '    super(options);',
+  '    this.registerElements([Yard]);',
+  '  }',
+  '}',
+  'export const gameDefinition = {',
+  '  gameClass: YardGame,',
+  "  gameType: 'yard',",
+  '  world: {',
+  '    maxPlayers: 2,',
+  '    actions: [',
+  "      worldAction('look').needs(() => ['yard']).execute(() => {}),",
+  "      worldAction('leave').needs(() => []).execute(() => {}),",
+  "      worldClockAction('tick').needs(() => []).execute(() => {}),",
+  '    ],',
+  "    vacate: 'leave',",
+  "    presence: { onDepart: 'tick' },",
+  "    view: () => ['yard'],",
+  "    genesis: (game: YardGame) => ({ yard: game.create(Yard, 'yard') }),",
+  '  },',
+  '};',
+  '',
+].join('\n');
+
+type Execute = (body: unknown) => Promise<Record<string, unknown>>;
+
+// Bundled once here, at collection, where no test timeout applies; bundling is the slow part (#363).
+const table = rulesProject('bs-server-bundle-table-', TABLE_RULES);
+const tableCode = await buildServerBundle({ ...table, context: 'standalone', backend: 'table', gameOptions: undefined });
+
+const world = rulesProject('bs-server-bundle-world-', WORLD_RULES);
+const worldCode = await buildServerBundle({ ...world, context: 'standalone', backend: 'world', gameOptions: undefined });
+
+describe('a table server bundle (#1948)', () => {
+  const bundle = evaluateServerBundle(tableCode);
+  const execute = bundle.execute as Execute;
+  const gameOptions = { playerCount: 2 };
+
+  it('carries the engine, so it runs with nothing to require', () => {
+    expect(typeof execute).toBe('function');
+    for (const name of ['executeOp', 'parseExecutorOp', 'searchBotPosition']) {
+      expect(typeof bundle[name], name).toBe('function');
+    }
+    expect((bundle.gameDefinition as { gameType: string }).gameType).toBe('tally');
+  });
+
+  it('runs a game through execute, keeping element class names in the snapshot', async () => {
+    const started = await execute({ gameOptions, snapshot: null, op: { type: 'start' }, now: 1 });
+    expect(started.success).toBe(true);
+    expect(JSON.stringify(started.snapshot)).toContain('"Pile"');
+
+    const moved = await execute({
+      gameOptions,
+      snapshot: started.snapshot,
+      op: { type: 'action', actionName: 'add', player: 1, args: { amount: 2 } },
+      now: 2,
+    });
+    expect(moved.success).toBe(true);
+  });
+
+  it("passes a game's refusal through as the engine answered it", async () => {
+    const started = await execute({ gameOptions, snapshot: null, op: { type: 'start' }, now: 1 });
+    const op = { type: 'action', actionName: 'nosuch', player: 1, args: {} };
+    const refused = await execute({ gameOptions, snapshot: started.snapshot, op, now: 2 });
+    const executeOp = bundle.executeOp as (...args: unknown[]) => Promise<unknown>;
+    expect(refused).toEqual(await executeOp(bundle.gameDefinition, gameOptions, started.snapshot, null, op, { now: 2 }));
+    expect(refused).toMatchObject({ success: false, category: 'bundle' });
+  });
+
+  it('answers a throw as an executor failure rather than throwing', async () => {
+    expect(await execute(undefined)).toMatchObject({ success: false, category: 'executor' });
+  });
+});
+
+type WorldChild = (request: Record<string, unknown>) => Promise<Record<string, unknown>>;
+
+describe('a world server bundle (#1948)', () => {
+  const bundle = evaluateServerBundle(worldCode);
+  const child = (): WorldChild => (bundle.worldChild as (host: unknown) => WorldChild)({ budgets: { maxPlayers: 10 } });
+  const base = { seed: 'yard-seed', instance: 'host-1', seatsVersion: 1, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY };
+
+  it('carries the world runner, so it runs with nothing to require', () => {
+    expect(typeof bundle.worldChild).toBe('function');
+    expect('execute' in bundle).toBe(false);
+  });
+
+  it('asks for the roster before building a world, but answers a fingerprint without one', async () => {
+    const ask = child();
+    expect(await ask({ ...base, op: 'residency' })).toEqual({ needsRoster: true });
+    expect(await ask({ ...base, op: 'fingerprint' })).toEqual({
+      ok: true,
+      result: { stateVersion: 0, seatCount: 2, elementClasses: expect.arrayContaining(['Yard']), clockActions: ['tick'] },
+    });
+  });
+
+  it('builds the world, seats a player and shows them their view', async () => {
+    const ask = child();
+    const born = await ask({ ...base, seats: [], op: 'genesis' });
+    expect(born).toMatchObject({ ok: true, result: { partitions: { yard: expect.anything() } } });
+    expect(await ask({ ...base, op: 'seat', player: 'ana', seat: 1 })).toEqual({ ok: true, result: { seated: 'ana' } });
+    expect(await ask({ ...base, op: 'view-declare', players: ['ana'], partitions: {} })).toMatchObject({ ok: true });
+    expect(await ask({ ...base, op: 'view', players: ['ana'] })).toMatchObject({ ok: true, result: expect.anything() });
+  });
+
+  it('answers what the world declares as data, for the host to check', async () => {
+    const ask = child();
+    expect(await ask({ ...base, seats: [], op: 'presence-declaration' })).toEqual({ ok: true, result: { onDepart: 'tick' } });
+    expect(await ask({ ...base, op: 'referral-declaration' })).toEqual({ ok: true, result: null });
+    expect(await ask({ ...base, op: 'vacate-policy' })).toEqual({ ok: true, result: 'leave' });
+    expect(await ask({ ...base, op: 'actions' })).toEqual({
+      ok: true,
+      result: [
+        { name: 'look', seatless: false, selections: [] },
+        { name: 'leave', seatless: false, selections: [] },
+        { name: 'tick', seatless: true, selections: [] },
+      ],
+    });
+  });
+
+  it("sends a refusal's code across as an answer, not a throw", async () => {
+    const ask = child();
+    expect(await ask({ ...base, seats: [['ana', 3]], op: 'residency' })).toMatchObject({ ok: false, code: 'world-full' });
+    expect(await ask({ ...base, seats: [], op: 'nosuch' })).toMatchObject({ ok: false, code: 'unknown-child-op' });
+  });
+
+  it('drops the world a previous host instance left', async () => {
+    const ask = child();
+    await ask({ ...base, seats: [], op: 'genesis' });
+    expect(await ask({ ...base, instance: 'host-2', op: 'residency' })).toEqual({ needsRoster: true });
+  });
+});
+
+const projectDir = (rulesPath: string): string => join(rulesPath, '..', '..');
+const validated = (rulesPath: string, backend: 'table' | 'world') => validateServerBundle(projectRules(projectDir(rulesPath), {}), backend);
+
+// A literal the minifier keeps, of quotes that each cost two bytes once JSON-encoded.
+const OVERSIZED_RULES = TABLE_RULES.replace(
+  "gameType: 'tally',",
+  `gameType: 'tally', blob: '${'"'.repeat(MAX_TABLE_RULES_ENCODED_BYTES / 2)}',`,
+);
+const oversized = await validated(rulesProject('bs-server-bundle-big-', OVERSIZED_RULES).rulesPath, 'table');
+const undefinedGame = await validated(rulesProject('bs-server-bundle-none-', "export const rules = 1;\n").rulesPath, 'table');
+const tableValidated = await validated(table.rulesPath, 'table');
+const worldValidated = await validated(world.rulesPath, 'world');
+
+describe('boardsmith validate checks the server bundle the game publishes (#1948)', () => {
+  it('passes a table and a world whose bundles load with nothing to require', () => {
+    expect(tableValidated.map((result) => result.passed)).toEqual([true, true]);
+    expect(worldValidated.map((result) => result.passed)).toEqual([true, true]);
+  });
+
+  it('fails a table bundle over the executor limit, engine included', () => {
+    expect(oversized[0]).toMatchObject({ name: 'Server Bundle Size', passed: false });
+  });
+
+  it('fails a bundle with no gameDefinition for the platform to run', () => {
+    expect(undefinedGame[1]).toMatchObject({ name: 'Server Bundle', passed: false, message: 'rules.js exports no gameDefinition' });
+  });
+});
