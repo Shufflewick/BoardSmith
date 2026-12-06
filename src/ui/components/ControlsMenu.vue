@@ -8,7 +8,7 @@ import SoundMenuItems from './SoundMenuItems.vue';
 import type { MenuCommand } from '../composables/menuCommands.js';
 import { reduceMotionPreference } from '../composables/reducedMotion.js';
 import { actionHelpPreference } from '../composables/actionHelp.js';
-import { handednessPreference } from '../composables/handednessPreference.js';
+import { handednessPreference } from '../composables/handedness.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
 
 const props = withDefaults(defineProps<{
@@ -23,7 +23,6 @@ const props = withDefaults(defineProps<{
   isHeatmapVisible?: boolean;
   heatmapSupported?: boolean;
   hasActionHelp?: boolean;
-  /** Offer the player's handedness, for touch controls that swap sides by it. */
   handedness?: boolean;
   hasTutorial?: boolean;
   isTutorialRunning?: boolean;

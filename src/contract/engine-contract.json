@@ -5262,7 +5262,7 @@
       "surfaceHash": "839b3b4f1f2ff1cd",
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
-      "summary": "RealtimeShell's mirroredTouchControls offers the player Right-handed or Left-handed under Preferences, backed by the shared handedness setting (#1951)."
+      "summary": "boardsmith/ui gains useHandedness; while a touch control placed by it is mounted, RealtimeShell's controls menu offers Right-handed or Left-handed, backed by the shared handedness setting (#1951)."
     }
   ]
 }

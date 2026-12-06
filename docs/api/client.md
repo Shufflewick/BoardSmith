@@ -129,9 +129,10 @@ Right.
 
 `handedness` is a BoardSmith setting, so a player chooses it once for every
 game. A right-handed player gets movement under the left thumb. The choice is
-kept across reloads. Under `RealtimeShell`, pass `mirroredTouchControls` and the
-controls menu offers the choice under Preferences (see realtime-games.md, Shell
-options); elsewhere the game shows the choice and calls `handedness.set`.
+kept across reloads. Under `RealtimeShell`, place the controls by
+`useHandedness()` from `boardsmith/ui`, and the controls menu offers the choice
+under Preferences (see realtime-games.md, Slots); elsewhere the game shows the
+choice and calls `handedness.set`.
 
 <!-- typecheck: game src/ui/dpad.ts -->
 ```typescript

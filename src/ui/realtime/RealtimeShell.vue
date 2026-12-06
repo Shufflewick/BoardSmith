@@ -18,6 +18,7 @@ import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
 import { orderSeatsByTurn } from '../../engine/flow/seat-activity.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
+import { HANDED_CONTROLS_KEY } from '../composables/handedness.js';
 
 const props = withDefaults(defineProps<{
   /** The game's `realtimeGame`, from its rules entry. */
@@ -51,11 +52,6 @@ const props = withDefaults(defineProps<{
   actionBarStartsCollapsed?: boolean;
   /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
   preferences?: PlayerPreferences;
-  /**
-   * Set when the `#touch-controls` slot's controls swap sides by `handedness` from `boardsmith/client`. The controls
-   * menu then offers the player the choice, which every BoardSmith game shares.
-   */
-  mirroredTouchControls?: boolean;
 }>(), {
   seatColors: () => DEFAULT_COLOR_PALETTE,
   playerOrder: 'seat',
@@ -80,7 +76,8 @@ defineSlots<{
   'action-panel'?(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | readonly string[] | null) => void }): unknown;
   /**
    * The game's touch controls, such as BoardSmith's D-pad and action button, along the bottom of the board area. They
-   * stay usable while the phone player list is open. Hold through `hold` and draw `held`, as the board does.
+   * stay usable while the phone player list is open. Hold through `hold` and draw `held`, as the board does. Place
+   * them by `useHandedness()`, and the controls menu offers the player the choice of hand.
    */
   'touch-controls'?(props: { held: readonly string[]; hold: (holder: string, control: string | readonly string[] | null) => void }): unknown;
 }>();
@@ -142,6 +139,8 @@ const menuCommands = createMenuCommands();
 provide(MENU_COMMANDS_KEY, menuCommands);
 const hideChrome = createHideChrome();
 provide(HIDE_CHROME_KEY, hideChrome);
+const handedControls = ref(0);
+provide(HANDED_CONTROLS_KEY, handedControls);
 const mobileExpanded = ref(false);
 const toast = useToast();
 
@@ -254,7 +253,7 @@ onUnmounted(() => {
         <slot name="touch-controls" :held="state.held.value" :hold="hold"></slot>
       </template>
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="mirroredTouchControls" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">

@@ -170,6 +170,7 @@ export {
 export { holdGameOverUntil } from './composables/useGameOverReveal.js';
 export { useMenuCommands, type MenuCommand } from './composables/menuCommands.js';
 export { useHideChrome } from './composables/hideChrome.js';
+export { useHandedness } from './composables/handedness.js';
 export { useActionHolds } from './composables/actionHolds.js';
 
 export {

@@ -86,15 +86,6 @@ its panel:
   takes no init message from it. There is no `actionBarOpensForActions`, since
   a real-time game has no actions to open the bar for.
 
-One option is the real-time shell's own:
-
-- `mirroredTouchControls`: the `#touch-controls` slot's controls swap sides by
-  `handedness` from `boardsmith/client`. The controls menu then offers the
-  player Right-handed or Left-handed under Preferences, which swaps the
-  controls at once and is kept across reloads for every BoardSmith game. The
-  slot alone does not say the controls mirror, so the shell offers the choice
-  only when asked. The `boardsmith init --realtime` scaffold sets it.
-
 A board can call `useHideChrome` and `useMenuCommands`, as a table board can.
 
 ### Slots
@@ -125,10 +116,22 @@ the panel redraws only when a step changes it.
   the backdrop closes it. On a screen too short for a seat card above the
   controls, the list covers their top.
 
+  Place controls that swap sides for a left-handed player by
+  `useHandedness()` from `boardsmith/ui`, a ref of `'right'` or `'left'`. While
+  a control that calls it is mounted, the controls menu offers Right-handed or
+  Left-handed under Preferences. The choice swaps the controls at once and is
+  kept across reloads for every BoardSmith game. The scaffold's
+  `TouchControls.vue` does this:
+
+  ```ts
+  const hand = useHandedness();
+  // <div class="touch" :class="{ 'left-handed': hand === 'left' }">
+  ```
+
 ```vue
 <RealtimeShell
   :game="realtimeGame" display-name="My Game" :controls="controls" :input="input" :board="Board"
-  :seat-colors="SEAT_COLORS" sidebar-starts-collapsed mirrored-touch-controls
+  :seat-colors="SEAT_COLORS" sidebar-starts-collapsed
 >
   <template #player-strip-extra="{ player, current }">
     <span :aria-label="`${player.name} score`">{{ current.scores[player.seat - 1] }}</span>

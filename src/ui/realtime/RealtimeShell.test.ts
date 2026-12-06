@@ -11,6 +11,7 @@ import type { RealtimeView } from '../../realtime/index.js';
 import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
 import { useHideChrome } from '../composables/hideChrome.js';
 import { useMenuCommands } from '../composables/menuCommands.js';
+import { useHandedness } from '../composables/handedness.js';
 import { definePlayerPreferences } from '../player-preferences.js';
 import { createTouchDpad, type DpadDirections } from '../../client/touch-dpad.js';
 import { handedness } from '../../client/handedness.js';
@@ -409,26 +410,33 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(document.body.querySelector('[role="menu"]')!.textContent).toContain('Action panel');
   });
 
-  it('offers the hand a player steers with when the touch controls mirror, sharing BoardSmith\'s one handedness setting (#1951)', async () => {
-    const shell = await joined(1, { props: { mirroredTouchControls: true } });
+  it('offers the hand a player steers with when the touch controls follow it, and swaps them at once (#1951)', async () => {
+    const Mirrored = markRaw(defineComponent({
+      setup() {
+        const hand = useHandedness();
+        return () => h('div', { class: 'mirrored', 'data-hand': hand.value });
+      },
+    }));
+    const shell = await joined(1, { slots: { 'touch-controls': () => [h(Mirrored)] } });
     try {
       await shell.get('.menubtn').trigger('click');
-      const hand = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent?.trim() === label)!;
-      expect(hand('Right-handed').getAttribute('aria-checked')).toBe('true');
-      hand('Left-handed').click();
+      const choice = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent?.trim() === label)!;
+      expect(choice('Right-handed').getAttribute('aria-checked')).toBe('true');
+      choice('Left-handed').click();
       await nextTick();
-      expect(handedness.get()).toBe('left');
-      expect(hand('Left-handed').getAttribute('aria-checked')).toBe('true');
+      expect(shell.get('.mirrored').attributes('data-hand')).toBe('left');
+      expect(choice('Left-handed').getAttribute('aria-checked')).toBe('true');
       handedness.set('right');
       await nextTick();
-      expect(hand('Right-handed').getAttribute('aria-checked')).toBe('true');
+      expect(shell.get('.mirrored').attributes('data-hand')).toBe('right');
+      expect(choice('Right-handed').getAttribute('aria-checked')).toBe('true');
     } finally {
       handedness.set('right');
     }
   });
 
-  it('offers no handedness to a game whose touch controls do not mirror (#1951)', async () => {
-    const shell = await joined(1);
+  it('offers no handedness when no touch control follows it (#1951)', async () => {
+    const shell = await joined(1, { slots: { 'touch-controls': () => [h('div', { class: 'fixed-controls' })] } });
     await shell.get('.menubtn').trigger('click');
     expect(document.body.querySelector('[role="menu"]')!.textContent).not.toContain('Left-handed');
   });
