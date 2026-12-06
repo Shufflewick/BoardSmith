@@ -1,5 +1,5 @@
 {
-  "revision": 663,
+  "revision": 664,
   "surfaceHash": "839b3b4f1f2ff1cd",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5247,6 +5247,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "Platform protocol 3: boardsmith build emits a self-contained server bundle (engine included, nothing to require) with table entry execute and world entry worldChild; validate builds and loads that same bundle, and the table rules cap is 2 MiB JSON-encoded. Platform: run each bundle on its own engine and raise MAX_BUNDLE_SIZE to 2 MiB (ShufflewickPub#946, #948). (#1948)"
+    },
+    {
+      "revision": 664,
+      "date": "2026-12-06",
+      "surfaceHash": "839b3b4f1f2ff1cd",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "The real-time control panel's keyboard focus outline now shows (#1950)."
     }
   ]
 }
