@@ -138,7 +138,7 @@ export type HostOutbound =
   | { type: 'init'; seat: number }
   | (GameStateFields & { view: unknown })
   | (GameStateFields & { patch: ViewPatch })
-  | { type: 'server_response'; requestId: string | null; result: Record<string, unknown> }
+  | { type: 'server_response'; requestId: string; result: Record<string, unknown> }
   | { type: 'follow'; enabled: boolean; seat: number }
   | { type: 'debugToggle' }
   | { type: 'uiSwitch'; name: string }

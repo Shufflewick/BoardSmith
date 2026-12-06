@@ -1,5 +1,5 @@
 {
-  "revision": 670,
+  "revision": 671,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5303,6 +5303,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "Action bar rows and the built-in panel's controls follow --bsg-tap-min above 44px, so a game's larger controls fit the bar instead of scrolling behind More (#1957)"
+    },
+    {
+      "revision": 671,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "The dev host and GameShell type their iframe messages with the table message types; the dev-only messages get their own unions, and the wire is unchanged."
     }
   ]
 }

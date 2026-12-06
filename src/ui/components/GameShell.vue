@@ -2,7 +2,7 @@
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, toRef, nextTick, defineAsyncComponent } from 'vue';
 import { applyTheme } from '../theme.js';
 import { applySafeAreaInsets } from '../safe-area.js';
-import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type DevBridgeMessage, type TableHostMessage, type TableHostMessageOf, type TablePageMessage } from '../tableProtocol.js';
+import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type DevHostMessage, type DevPageMessage, type TableHostMessage, type TableHostMessageOf, type TablePageMessage } from '../tableProtocol.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { consumeInitMessage, isOriginAllowed } from './GameShellInit.js';
 import type { PresentationOverlay } from './auto-ui/presentation.js';
@@ -196,10 +196,7 @@ const selectedUiComponent = computed(() =>
 );
 function postDevUiList(): void {
   if (!isDevBuild || !inHost) return;
-  window.parent.postMessage(
-    { source: 'shufflewick-game', type: 'dev-ui-list', uis: uiNames.value },
-    '*'
-  );
+  postToHost({ source: TABLE_PAGE_SOURCE, type: 'dev-ui-list', uis: uiNames.value });
 }
 
 const state = shallowRef<GameState | null>(null);
@@ -209,7 +206,7 @@ const isMyTurn = computed(() => state.value?.state.isMyTurn ?? false);
 const playerSeat = ref<number>(-1); // -1 means no seat assigned yet (spectator)
 let seatFromHost = -1;
 let heldView: SeatView | undefined;
-const postToHost = (message: TablePageMessage) => window.parent.postMessage(message, '*');
+const postToHost = (message: TablePageMessage | DevPageMessage) => window.parent.postMessage(message, '*');
 const requestHostState = () => postToHost({ source: TABLE_PAGE_SOURCE, type: 'request-state' });
 
 function patchedView(patch: ViewPatch): SeatView | undefined {
@@ -660,7 +657,7 @@ if (inHost) {
     if (event.source !== window.parent) return;
 
     if (!event.data || event.data.source !== TABLE_HOST_SOURCE) return;
-    const data = event.data as TableHostMessage | DevBridgeMessage;
+    const data = event.data as TableHostMessage | DevHostMessage;
 
     if (data.type === 'init') {
       seatFromHost = data.seat;
@@ -733,10 +730,7 @@ if (inHost) {
   postDevUiList();
   if (isDevBuild) {
     watch(debugExpanded, (open) => {
-      window.parent.postMessage(
-        { source: 'shufflewick-game', type: 'dev-debug-state', open },
-        '*'
-      );
+      postToHost({ source: TABLE_PAGE_SOURCE, type: 'dev-debug-state', open });
     });
   }
 }

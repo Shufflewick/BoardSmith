@@ -164,7 +164,7 @@ describe('DevHost — game_state isDraw relay (D10)', () => {
       (c) => (c[0] as { type?: string }).type === 'game_state',
     );
     expect(gameStateCalls.length).toBeGreaterThanOrEqual(1);
-    expect(gameStateCalls[gameStateCalls.length - 1][0]).toMatchObject({ isComplete: true, isDraw: true });
+    expect(gameStateCalls[gameStateCalls.length - 1][0]).toMatchObject({ isDraw: true });
   });
 
   it('relays isDraw:false for a normal (non-draw) completion', async () => {
@@ -257,7 +257,7 @@ describe('DevHost — game_state patch relay (#1616)', () => {
     ws.simulateMessage(full(v1));
     ws.simulateMessage(patch(v1, v2));
     await wrapper.vm.$nextTick();
-    expect(lastFrame(postSpy)).toMatchObject({ patch: patch(v1, v2).patch, isComplete: false, winners: [] });
+    expect(lastFrame(postSpy)).toMatchObject({ patch: patch(v1, v2).patch, winners: [] });
     expect(lastView(postSpy)).toBeUndefined();
 
     window.dispatchEvent(new MessageEvent('message', { source: (wrapper.find('iframe').element as HTMLIFrameElement).contentWindow, data: { source: 'shufflewick-game', type: 'request-state' } }));

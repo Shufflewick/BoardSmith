@@ -1,9 +1,10 @@
 import { onUnmounted, watch, type Ref } from 'vue';
+import { TABLE_HOST_SOURCE, type TableHostMessageOf } from '../../ui/tableProtocol.js';
 
 // A frame cannot read its own safe areas: env(safe-area-inset-*) in an iframe is 0 in Chrome and the parent's in Safari.
 export function useFrameSafeArea(
   frame: Ref<HTMLIFrameElement | null>,
-  post: (message: Record<string, unknown>) => void,
+  post: (message: TableHostMessageOf<'safe_area'>) => void,
 ): () => void {
   const probe = document.createElement('div');
   probe.className = 'bsg-safe-area-probe';
@@ -28,7 +29,7 @@ export function useFrameSafeArea(
     const key = JSON.stringify(insets);
     if (!always && key === sent) return;
     sent = key;
-    post({ type: 'safe_area', ...insets });
+    post({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insets });
   }
 
   const observer = new ResizeObserver(() => send(false));

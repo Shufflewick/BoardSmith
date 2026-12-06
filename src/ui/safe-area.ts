@@ -1,8 +1,10 @@
+import type { TableHostMessageOf, Unchecked } from './tableProtocol.js';
+
 // In an iframe env(safe-area-inset-*) is wrong (Chrome reads 0, Safari the parent's), so the host posts the insets (#1611).
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
-export function applySafeAreaInsets(message: { readonly [side in typeof SIDES[number]]?: unknown }): void {
+export function applySafeAreaInsets(message: Unchecked<TableHostMessageOf<'safe_area'>>): void {
   const bad = SIDES.filter((side) => {
     const value = message[side];
     return typeof value !== 'number' || !Number.isFinite(value) || value < 0;
