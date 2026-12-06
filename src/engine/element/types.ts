@@ -244,7 +244,7 @@ export type ElementJSON = {
   zoneVisibility?: VisibilityState;
   children?: ElementJSON[];
   /**
-   * `ElementTree.order`. Absent in bytes written before #1966: an element restored from them keeps
+   * `ElementTree.order`. Absent in bytes from engines that did not save it: an element restored from them keeps
    * its constructor's default, and the game root, which a restore reuses, keeps the mode it holds.
    */
   order?: ElementTree['order'];
