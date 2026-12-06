@@ -315,10 +315,11 @@ const zoomFrameStyle = computed(() => containerZoom.value === 1 ? {} : {
 const boardViewportEl = ref<HTMLElement | null>(null);
 useDrawnBoardElements(tryUseBoardInteraction(), boardViewportEl);
 
-// The space between the drawer's top and the controls, and the controls' height above the bar.
+// The space between the drawer's top and the controls, the controls' height above the bar, and the board's height above them.
 const touchControlsEl = ref<HTMLElement | null>(null);
 const drawerRoom = ref(0);
 const touchClearance = ref(0);
+const boardVisibleHeight = ref(0);
 function measureControls(): void {
   const viewport = boardViewportEl.value?.getBoundingClientRect();
   if (!viewport) return;
@@ -327,10 +328,24 @@ function measureControls(): void {
   const controlsTop = controls?.top ?? barTop;
   drawerRoom.value = controlsTop - viewport.top;
   touchClearance.value = controls && controls.height > 0 ? barTop - controlsTop : 0;
+  measureBoardVisibleHeight();
 }
-watch([boardViewportEl, touchControlsEl], (elements, _previous, onCleanup) => {
+function measureBoardVisibleHeight(): void {
+  const region = boardRegionEl.value;
+  if (!region) return;
+  const box = region.getBoundingClientRect();
+  const contentTop = box.top + region.clientTop + parseFloat(getComputedStyle(region).paddingTop);
+  const covers = [touchControlsEl, actionBarEl, barToggleEl].flatMap((el) => {
+    const cover = el.value?.getBoundingClientRect();
+    return cover && cover.height > 0 ? [cover.top] : [];
+  });
+  boardVisibleHeight.value = Math.max(0, Math.min(box.top + region.clientTop + region.clientHeight, ...covers) - contentTop);
+}
+// The notice row can move a board region held at its least height without resizing it.
+const boardNoticeEl = ref<HTMLElement | null>(null);
+watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, barToggleEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
-  for (const el of elements) if (el) observer.observe(el);
+  for (const el of elements) if (el) observer.observe(el, { box: 'border-box' });
   onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 watch(barClearance, measureControls, { flush: 'post' });
@@ -449,7 +464,7 @@ const mobileToggleLabel = computed(() => {
         </div>
       </aside>
 
-      <div ref="boardViewportEl" class="board-viewport" :style="{ '--bsg-bar-clearance': `${barClearance}px`, '--bsg-board-tail': `${boardTail}px` }">
+      <div ref="boardViewportEl" class="board-viewport" :style="{ '--bsg-bar-clearance': `${barClearance}px`, '--bsg-board-tail': `${boardTail}px`, '--bsg-board-visible-height': `${boardVisibleHeight}px` }">
         <span
           v-if="connection"
           class="conn-dot"
@@ -458,7 +473,7 @@ const mobileToggleLabel = computed(() => {
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
-        <div v-if="$slots['board-notice']" class="board-notice"><slot name="board-notice"></slot></div>
+        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
           id="main"

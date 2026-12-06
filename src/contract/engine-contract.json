@@ -1,5 +1,5 @@
 {
-  "revision": 674,
+  "revision": 675,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5335,6 +5335,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "A real-time or world game's status notice takes its own row above the board instead of covering it."
+    },
+    {
+      "revision": 675,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "The play shell gives a board --bsg-board-visible-height, its height from below the status notice to the touch controls, Action Panel or panel toggle covering it (#1962)."
     }
   ]
 }

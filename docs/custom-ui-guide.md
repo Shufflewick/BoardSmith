@@ -1486,7 +1486,9 @@ What follows for a custom board:
 Do **not** try to measure the Action Panel from a custom board, and do not size
 your board against a panel height. Keep anything the player must always see
 away from the board's bottom edge, or let it scroll, or lift it above the panel
-with `--bsg-panel-overlap` ([below](#keep-an-overlay-above-the-action-panel)).
+with `--bsg-panel-overlap` ([below](#keep-an-overlay-above-the-action-panel)),
+or fit the board to `--bsg-board-visible-height`
+([below](#fit-a-board-to-the-height-it-can-see)).
 
 ### Keep an overlay above the Action Panel
 
@@ -1514,6 +1516,39 @@ The value is in the region's pixels, and your board is zoomed. At a zoom other
 than 1, divide by the `zoom` that `useBoardSize()` returns (see above), for
 example by setting it on your board as `--board-zoom` and writing
 `calc((var(--bsg-panel-overlap) + var(--bsg-s2)) / var(--board-zoom))`.
+
+### Fit a board to the height it can see
+
+`--bsg-board-visible-height` is the height, in pixels, from the top of the
+board region's content down to the first thing covering it from below: the top
+of the game's touch controls row (a real-time game's `#touch-controls`) while it
+shows, otherwise the top of the Action Panel or its edge toggle, whichever is
+higher. It already starts below a status notice row and leaves out the bottom
+safe area and the panel's current height, and it follows them as they change:
+the panel wrapping, being put down or growing, the touch row showing, the
+screen resizing. Every element inside the board region inherits it.
+
+A board that sizes itself to it fits on screen without scrolling, and nothing
+of it sits behind the controls. A 140px header above a square grid, as wide as
+the region allows, at zoom 1:
+
+```css
+.board__header {
+  height: 140px;
+}
+.board__grid {
+  --side: min(100cqw, var(--bsg-board-visible-height) - 140px);
+  width: var(--side);
+  height: var(--side);
+}
+```
+
+A board that does not use it keeps scrolling clear of the controls as before.
+Like `--bsg-panel-overlap`, the value is in the region's pixels: at a zoom
+other than 1, divide each length in that `min()` by the `zoom` that
+`useBoardSize()` returns.
+
+Shown working by [the visible height regression](https://github.com/Shufflewick/BoardSmith/blob/main/scripts/board-visible-height-browser.mjs).
 
 ### Keep the board's top-left corner clear of the panel toggle
 
