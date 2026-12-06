@@ -1,5 +1,5 @@
 {
-  "revision": 671,
+  "revision": 672,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5311,6 +5311,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "The dev host and GameShell type their iframe messages with the table message types; the dev-only messages get their own unions, and the wire is unchanged."
+    },
+    {
+      "revision": 672,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "The action controller refuses a choice or element pick it cannot check yet, while its choices are loading or after they failed to load (#1959)"
     }
   ]
 }
