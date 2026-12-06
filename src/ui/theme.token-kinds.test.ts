@@ -7,13 +7,14 @@ import { themeCSS } from './theme.js';
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/{src,docs}/**/*.{vue,ts,md,css}', '!**/*.test.ts']);
 
-type Kind = 'colour' | 'length' | 'other';
+type Kind = 'colour' | 'length' | 'shadow' | 'other';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const COLOUR_VALUE =
   /^(#[0-9a-f]{3,8}|rgba?\(.*\)|hsla?\(.*\)|color-mix\(.*\)|transparent|currentcolor|white|black)$/i;
 const LENGTH_VALUE = /^(-?\d*\.?\d+(px|rem|em|vh|vw|%)|0|calc\(.*\)|min\(.*\)|max\(.*\)|clamp\(.*\))$/i;
+const SHADOW_VALUE = /^(inset\s+)?(-?\d*\.?\d+(px|rem|em)?\s+){2,4}(#|var\(|rgba?\(|hsla?\(|color-mix\()/i;
 
 const COLOUR_PROPS = new Set([
   'color', 'background', 'background-color', 'fill', 'stroke', 'border-color',
@@ -33,6 +34,8 @@ const LENGTH_PROPS = new Set([
   'outline-offset', 'stroke-width', 'letter-spacing', 'text-indent',
 ]);
 
+const SHADOW_PROPS = new Set(['box-shadow', 'text-shadow']);
+
 function kebab(prop: string): string {
   return prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
@@ -50,6 +53,7 @@ function themeDefinitions(): Map<string, string[]> {
 function kindOfValue(value: string, defs: Map<string, string[]>, seen = new Set<string>()): Kind {
   if (COLOUR_VALUE.test(value)) return 'colour';
   if (LENGTH_VALUE.test(value)) return 'length';
+  if (SHADOW_VALUE.test(value)) return 'shadow';
   const alias = /^var\((--bsg-[a-z0-9-]+)\)$/.exec(value);
   if (alias && !seen.has(alias[1]!)) {
     seen.add(alias[1]!);
@@ -71,9 +75,10 @@ function sourceFiles(): string[] {
   return out;
 }
 
-interface Use { token: string; kind: 'colour' | 'length'; where: string }
+interface Use { token: string; kind: Kind; where: string }
 
 const GRADIENT = /gradient\(([^)]*(?:\([^)]*\)[^)]*)*)\)/g;
+const DROP_SHADOW = /drop-shadow\(([^)]*(?:\([^)]*\)[^)]*)*)\)/g;
 const VAR_REF = /var\((--[a-z0-9-]+)\)/g;
 
 interface Decl { prop: string; value: string }
@@ -97,9 +102,10 @@ function tokensIn(fragment: string, aliases: Map<string, string[]>): string[] {
     .filter((t) => t.startsWith('--bsg-'));
 }
 
-function propKind(prop: string): Use['kind'] | null {
+function propKind(prop: string): Kind {
   if (COLOUR_PROPS.has(prop)) return 'colour';
-  return LENGTH_PROPS.has(prop) ? 'length' : null;
+  if (LENGTH_PROPS.has(prop)) return 'length';
+  return SHADOW_PROPS.has(prop) ? 'shadow' : 'other';
 }
 
 function usesIn(file: string): Use[] {
@@ -112,28 +118,32 @@ function usesIn(file: string): Use[] {
     for (const g of value.matchAll(GRADIENT)) {
       for (const token of tokensIn(g[1]!, aliases)) uses.push({ token, kind: 'colour', where: at });
     }
+    for (const d of value.matchAll(DROP_SHADOW)) {
+      for (const token of tokensIn(d[1]!, aliases)) uses.push({ token, kind: 'shadow', where: at });
+    }
+    if (prop.startsWith('--')) continue;
     const kind = propKind(prop);
-    if (!kind) continue;
-    for (const token of tokensIn(value.replace(GRADIENT, ''), aliases)) uses.push({ token, kind, where: at });
+    for (const token of tokensIn(value.replace(GRADIENT, '').replace(DROP_SHADOW, ''), aliases)) uses.push({ token, kind, where: at });
   }
   return uses;
 }
 
 function problemWith(token: string, uses: Use[], defs: Map<string, string[]>): string | null {
   const kinds = new Set(uses.map((u) => u.kind));
-  if (kinds.size > 1) {
+  if (kinds.has('colour') && kinds.has('length')) {
     const sample = (k: Use['kind']) => uses.find((u) => u.kind === k)!.where;
     return `${token} is used as a colour in ${sample('colour')} and as a length in ${sample('length')}`;
   }
   const defined = defs.get(token);
   if (!defined) return null;
   const definedKind = kindOfValue(defined[0]!, defs);
-  const usedKind = uses[0]!.kind;
-  if (definedKind === 'other' || definedKind === usedKind) return null;
-  return `${token} is defined as a ${definedKind} but used as a ${usedKind} in ${uses[0]!.where}`;
+  if (definedKind === 'other') return null;
+  // A colour or length may sit inside a shorthand; a whole shadow cannot, and an invalid one is dropped silently (#1950).
+  const misused = uses.find((u) => u.kind !== definedKind && (definedKind === 'shadow' || u.kind === 'colour' || u.kind === 'length'));
+  return misused ? `${token} is defined as a ${definedKind} but used in ${misused.where}` : null;
 }
 
-describe('--bsg-* tokens each have one kind (#349)', () => {
+describe('--bsg-* tokens each have one kind (#349, #1950)', () => {
   const defs = themeDefinitions();
 
   it('every declaration of a token in themeCSS is the same kind', () => {
@@ -159,5 +169,6 @@ describe('--bsg-* tokens each have one kind (#349)', () => {
 
     expect(byToken.get('--bsg-cell')?.some((u) => u.kind === 'colour')).toBe(true);
     expect(byToken.get('--bsg-cell-size')?.some((u) => u.kind === 'length')).toBe(true);
+    expect(byToken.get('--bsg-ring')?.some((u) => u.kind === 'shadow')).toBe(true);
   });
 });
