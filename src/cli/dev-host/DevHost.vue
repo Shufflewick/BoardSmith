@@ -3,6 +3,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useFrameSafeArea } from './use-frame-safe-area.js';
 import type { DevHostConfig, DevOptionDef } from './config-types.js';
+import type { HostOutbound } from './multiplayer-host.js';
 import Toast from '../../ui/components/Toast.vue';
 import GameOptionField from './GameOptionField.vue';
 import { useToast } from '../../ui/composables/useToast.js';
@@ -10,7 +11,17 @@ import { applyTheme } from '../../ui/theme.js';
 import { readDevtoolsSnapshot } from '../../ui/components/GameShell.devtools.js';
 import { loadDevClientId, TABLE_CLIENT_KEY } from './dev-client-id.js';
 import { DEV_HOST_WS_PATH } from './socket-path.js';
-import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
+import { applyViewPatch } from '../../session/view-patch.js';
+import type { SeatView } from '../../session/utils.js';
+import {
+  TABLE_HOST_SOURCE,
+  TABLE_PAGE_SOURCE,
+  type DevHostMessage,
+  type DevPageMessage,
+  type TableHostMessage,
+  type TableHostMessageOf,
+  type TablePageMessage,
+} from '../../ui/tableProtocol.js';
 import { useMenuDismiss } from './use-menu-dismiss.js';
 import { handleEscape } from '../../ui/utils/escape.js';
 import { getDisplayFromValue } from '../../ui/composables/actionControllerHelpers.js';
@@ -164,7 +175,7 @@ let joinedRunId: string | null = sessionStorage.getItem(DROPPED_RUN_KEY);
 sessionStorage.removeItem(DROPPED_RUN_KEY);
 const serverRestarted = ref(false);
 let lastInitSeat: number | null = null;
-let lastGameState: Record<string, unknown> | null = null;
+let lastGameState: TableHostMessageOf<'game_state'> | null = null;
 const stepDeadlineOpen = ref(false);
 const reofferAt = ref<number | null>(null);
 
@@ -183,7 +194,7 @@ function connect(): void {
     wsSend({ type: 'hello', clientId, loadId, ...(joinedRunId === null ? {} : { runId: joinedRunId }) }),
   );
   ws.addEventListener('message', (ev) => {
-    let msg: Record<string, unknown>;
+    let msg: HostOutbound;
     try {
       msg = JSON.parse(ev.data as string);
     } catch {
@@ -203,11 +214,11 @@ function reloadPage(): void {
   location.reload();
 }
 
-function onHostMessage(msg: Record<string, unknown>): void {
+function onHostMessage(msg: HostOutbound): void {
   connected.value = true;
   switch (msg.type) {
     case 'welcome':
-      joinedRunId = msg.runId as string;
+      joinedRunId = msg.runId;
       sessionStorage.removeItem(DROPPED_RUN_KEY);
       break;
     case 'stale_run':
@@ -216,7 +227,7 @@ function onHostMessage(msg: Record<string, unknown>): void {
     case 'lobby': {
       seats.value = msg.seats as SeatInfo[];
       setDebugAvailable(msg.debug === true);
-      onAppliedOptions(msg.gameOptions as Record<string, unknown>);
+      onAppliedOptions(msg.gameOptions);
       onSeatOptions(msg.seats as SeatInfo[]);
       const mine = (msg.seats as SeatInfo[]).find((s) => s.mine);
       // Don't clear an already-known seat from a lobby broadcast (init is authoritative).
@@ -224,30 +235,29 @@ function onHostMessage(msg: Record<string, unknown>): void {
       break;
     }
     case 'joined':
-      mySeat.value = msg.seat as number;
+      mySeat.value = msg.seat;
       errorMsg.value = null;
       break;
     case 'error':
-      errorMsg.value = msg.message as string;
+      errorMsg.value = msg.message;
       break;
     case 'init':
       errorMsg.value = null;
       // The cached view belongs to the old seat; a replay must never pair it with the new one (#1151).
       if (msg.seat !== lastInitSeat) lastGameState = null;
-      lastInitSeat = msg.seat as number;
-      mySeat.value = msg.seat as number;
-      postToGame({ type: 'init', seat: msg.seat, teachingDisabled: cfg.teachingDisabled === true });
+      lastInitSeat = msg.seat;
+      mySeat.value = msg.seat;
+      postToGame({ source: TABLE_HOST_SOURCE, type: 'init', seat: msg.seat, teachingDisabled: cfg.teachingDisabled === true });
       break;
     case 'game_state': {
-      const view = msg.patch === undefined ? msg.view : applyViewPatch(lastGameState?.view, msg.patch as ViewPatch);
-      if (view === undefined && msg.patch !== undefined) {
+      const view = 'patch' in msg ? applyViewPatch(lastGameState?.view, msg.patch) : msg.view;
+      if (view === undefined && 'patch' in msg) {
         wsSend({ type: 'getState' });
         break;
       }
-      lastGameState = {
+      const fields: Omit<TableHostMessageOf<'game_state'>, 'view' | 'patch'> = {
+        source: TABLE_HOST_SOURCE,
         type: 'game_state',
-        view,
-        isComplete: msg.isComplete,
         winners: msg.winners,
         // isDraw must be relayed, or every real draw renders as Game Over.
         isDraw: msg.isDraw,
@@ -257,12 +267,12 @@ function onHostMessage(msg: Record<string, unknown>): void {
         serverNow: msg.serverNow,
         receivedAt: Date.now(),
       };
-      stepDeadlineOpen.value = msg.deadlineAt !== null && msg.deadlineAt !== undefined;
-      reofferAt.value = (msg.reofferAt as number | null | undefined) ?? null;
-      const { view: _whole, ...fields } = lastGameState;
-      postToGame(msg.patch === undefined ? lastGameState : { ...fields, patch: msg.patch });
+      lastGameState = { ...fields, view: view as SeatView };
+      stepDeadlineOpen.value = msg.deadlineAt !== null;
+      reofferAt.value = msg.reofferAt;
+      postToGame('patch' in msg ? { ...fields, patch: msg.patch } : lastGameState);
       // Shown only once the frame carrying it is on its way to the game, so a page that reads the seed reads the game dealt from it.
-      dealtFrom.value = (msg.seed as string | null | undefined) ?? null;
+      dealtFrom.value = msg.seed;
       if (pendingRestart.value) {
         pendingRestart.value = false;
         toast.info('Game restarted');
@@ -270,32 +280,32 @@ function onHostMessage(msg: Record<string, unknown>): void {
       break;
     }
     case 'server_response':
-      postToGame({ type: 'server_response', requestId: msg.requestId, result: msg.result });
+      postToGame({ source: TABLE_HOST_SOURCE, type: 'server_response', requestId: msg.requestId, result: msg.result });
       break;
     case 'follow':
-      followActive.value = msg.enabled as boolean;
+      followActive.value = msg.enabled;
       break;
     case 'debugToggle':
       toggleDebug();
       break;
     case 'uiSwitch':
-      selectedUi.value = msg.name as string;
+      selectedUi.value = msg.name;
       onUiSelect();
       break;
     case 'rules_reload':
       rulesReloading.value = msg.state === 'reloading';
-      if (msg.state === 'failed') errorMsg.value = msg.message as string;
+      if (msg.state === 'failed') errorMsg.value = msg.message;
       break;
   }
 }
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 
-function postToGame(message: Record<string, unknown>): void {
+function postToGame(message: TableHostMessage | DevHostMessage): void {
   const win = iframeRef.value?.contentWindow;
   if (!win) return;
   // JSON round-trip delivers plain data as prod does; structured clone would throw on live elements.
-  const payload = JSON.parse(JSON.stringify({ source: 'shufflewick', ...message }));
+  const payload = JSON.parse(JSON.stringify(message));
   win.postMessage(payload, '*');
 }
 
@@ -305,23 +315,23 @@ let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 const sendSafeArea = useFrameSafeArea(iframeRef, postToGame);
 
 function onIframeLoad(): void {
-  postToGame({ type: 'heartbeat' });
+  postToGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' });
   if (heartbeatTimer === null) {
-    heartbeatTimer = setInterval(() => postToGame({ type: 'heartbeat' }), 3000);
+    heartbeatTimer = setInterval(() => postToGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' }), 3000);
   }
-  if (lastInitSeat != null) postToGame({ type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
+  if (lastInitSeat != null) postToGame({ source: TABLE_HOST_SOURCE, type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
   if (lastGameState) postToGame(lastGameState);
-  postToGame({ type: 'dev-debug-available', available: debugAvailable.value });
-  postToGame({ type: 'dev-ui-list-request' });
-  if (selectedUi.value) postToGame({ type: 'dev-ui-select', name: selectedUi.value });
+  postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-debug-available', available: debugAvailable.value });
+  postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-ui-list-request' });
+  if (selectedUi.value) postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-ui-select', name: selectedUi.value });
 }
 
 function onWindowMessage(event: MessageEvent): void {
   // Another site can frame or open this page; only our own game frame may drive it (#719).
   const frame = iframeRef.value?.contentWindow;
   if (!frame || event.source !== frame) return;
-  const data = event.data;
-  if (!data || data.source !== 'shufflewick-game') return;
+  if (!event.data || event.data.source !== TABLE_PAGE_SOURCE) return;
+  const data = event.data as TablePageMessage | DevPageMessage;
   // The shell is listening now, which a load does not promise.
   if (data.type === 'game_ready') {
     sendSafeArea();
@@ -346,9 +356,9 @@ function onWindowMessage(event: MessageEvent): void {
     return;
   }
   if (data.type === 'request-state') {
-    if (lastInitSeat != null) postToGame({ type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
+    if (lastInitSeat != null) postToGame({ source: TABLE_HOST_SOURCE, type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
     if (lastGameState) postToGame(lastGameState);
-    postToGame({ type: 'dev-debug-available', available: debugAvailable.value });
+    postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-debug-available', available: debugAvailable.value });
     return;
   }
   if (data.type === 'dev-debug-state') {
@@ -356,10 +366,10 @@ function onWindowMessage(event: MessageEvent): void {
     return;
   }
   if (data.type === 'dev-ui-list' && Array.isArray(data.uis)) {
-    uiOptions.value = data.uis as string[];
+    uiOptions.value = data.uis;
     if (!uiOptions.value.includes(selectedUi.value)) {
       selectedUi.value = uiOptions.value[0] ?? '';
-      postToGame({ type: 'dev-ui-select', name: selectedUi.value });
+      postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-ui-select', name: selectedUi.value });
     }
   }
 }
@@ -382,7 +392,7 @@ function toggleFollow(): void {
   wsSend({ type: 'follow', enabled: !followActive.value });
 }
 function onUiSelect(): void {
-  postToGame({ type: 'dev-ui-select', name: selectedUi.value });
+  postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-ui-select', name: selectedUi.value });
 }
 
 function seatLabel(seat: SeatInfo): string {
@@ -407,11 +417,11 @@ function setDebugAvailable(available: boolean): void {
   if (available === debugAvailable.value) return;
   debugAvailable.value = available;
   if (!available) debugOpen.value = false;
-  postToGame({ type: 'dev-debug-available', available });
+  postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-debug-available', available });
 }
 function toggleDebug(): void {
   if (!debugAvailable.value) return;
-  postToGame({ type: 'dev-debug-toggle' });
+  postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-debug-toggle' });
 }
 
 const seatChosen = useMenuDismiss(seatSwitcherOpen, seatSwitcherRef, seatSwitcherTrigger);

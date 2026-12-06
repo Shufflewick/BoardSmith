@@ -47,7 +47,18 @@ export type TablePageMessage =
       payload: Record<string, unknown>;
     };
 
-// Only `boardsmith dev` sends these, so they stay out of the platform protocol.
-export type DevBridgeMessage = { source: typeof TABLE_HOST_SOURCE; type: `dev-${string}`; [key: string]: unknown };
+// Only `boardsmith dev` and the shell it frames exchange these, so they stay out of the platform protocol.
+export type DevHostMessage =
+  | { source: typeof TABLE_HOST_SOURCE; type: 'dev-ui-select'; name: string }
+  | { source: typeof TABLE_HOST_SOURCE; type: 'dev-ui-list-request' }
+  | { source: typeof TABLE_HOST_SOURCE; type: 'dev-debug-available'; available: boolean }
+  | { source: typeof TABLE_HOST_SOURCE; type: 'dev-debug-toggle' };
+
+export type DevPageMessage =
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'dev-ui-list'; uis: string[] }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'dev-debug-state'; open: boolean };
+
+// A message as it arrives, before its reader checks each value.
+export type Unchecked<T> = { readonly [K in keyof T]?: unknown };
 
 export type TableHostMessageOf<T extends TableHostMessage['type']> = Extract<TableHostMessage, { type: T }>;

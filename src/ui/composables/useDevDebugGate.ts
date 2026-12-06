@@ -1,8 +1,9 @@
 import { ref, type Ref } from 'vue';
+import type { DevHostMessage, Unchecked } from '../tableProtocol.js';
 
 export interface DevDebugGate {
   available: Ref<boolean>;
-  handleMessage(data: { type?: unknown; available?: unknown }): boolean;
+  handleMessage(data: Unchecked<Extract<DevHostMessage, { type: 'dev-debug-available' }>>): boolean;
 }
 
 export function useDevDebugGate(expanded: Ref<boolean>): DevDebugGate {

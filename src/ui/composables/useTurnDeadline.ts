@@ -1,5 +1,6 @@
 // receivedAt is stamped when the parent takes a frame off its socket, never on re-post, or the frame's age is added back (#301).
 import { computed, onScopeDispose, ref, watch, type ComputedRef, type Ref } from 'vue';
+import type { TableHostMessageOf, Unchecked } from '../tableProtocol.js';
 
 export interface TurnDeadlineFrame {
   deadlineAt: number;
@@ -60,7 +61,7 @@ function frameProblems(deadlineAt: unknown, watchEndsAt: unknown, serverNow: unk
 }
 
 export function readTurnDeadlineFrame(
-  data: Record<string, unknown>,
+  data: Unchecked<TableHostMessageOf<'game_state'>>,
 ): { frame: TurnDeadlineFrame | null; error?: string } {
   const { deadlineAt, watchEndsAt, serverNow, receivedAt } = data;
   if (deadlineAt === undefined || deadlineAt === null) return { frame: null };
