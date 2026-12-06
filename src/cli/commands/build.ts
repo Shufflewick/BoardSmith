@@ -239,7 +239,7 @@ async function buildTableSurfaces(
     loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
   );
   const tutorial = tableUi
-    ? await withCommandBuildDir(cwd, 'build', (tempDir) => buildTutorialSurface({ rulesPath, tempDir, context, config, definition }))
+    ? await withCommandBuildDir(cwd, 'build', (tempDir) => buildTutorialSurface({ rulesPath, tempDir, context, backend, config, definition }))
     : undefined;
   for (const [file, text] of Object.entries(tutorial ?? {})) writeFileSync(join(outDir, 'ui', file), text);
   return {

@@ -258,10 +258,17 @@ export function tutorialStartOptions(
   if (minPlayers === undefined) {
     throw new Error('This game declares no minPlayers, so its tutorial cannot be seated. Declare minPlayers in your gameDefinition.');
   }
+  const { learnerSeat } = gameDefinition.tutorial;
+  if (learnerSeat > minPlayers) {
+    throw new Error(
+      `This game's tutorial is for seat ${learnerSeat}, but a tutorial seats ${minPlayers} players, the fewest the game takes. ` +
+        `Set the tutorial's learnerSeat to a seat from 1 to ${minPlayers}.`,
+    );
+  }
   const playerOptions = resolveDevPlayerOptions(gameDefinition, config);
   const seats = defaultSeatOptions(playerOptions, minPlayers).map((values, index) => ({
     playerOptions: values,
-    isBot: index + 1 !== gameDefinition.tutorial.learnerSeat,
+    isBot: index + 1 !== learnerSeat,
   }));
   return seatedStartOptions(playerOptions, seats, selectDesignerGameOptions(parseGameOptionList(config.gameOptions), {}));
 }

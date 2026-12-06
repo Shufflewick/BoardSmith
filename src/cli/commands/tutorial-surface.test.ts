@@ -51,14 +51,15 @@ const NO_TUTORIAL_RULES = [
 async function surface(prefix: string, rules: string) {
   const project = rulesProject(prefix, rules);
   const definition = await loadGameDefinition(project.rulesPath, project.tempDir, 'standalone', undefined);
-  return buildTutorialSurface({ ...project, context: 'standalone', config: {}, definition });
+  return { project, definition, files: await buildTutorialSurface({ ...project, context: 'standalone', backend: 'table', config: {}, definition }) };
 }
 
 // Bundled once here, at collection, where no test timeout applies; bundling is the slow part (#363).
-const built = await surface('bs-tutorial-surface-', TUTORIAL_RULES);
+const lesson = await surface('bs-tutorial-surface-', TUTORIAL_RULES);
+const built = lesson.files;
 if (built === undefined) throw new Error('The tutorial surface was not built for a game with a tutorial.');
 const workerCode = built['tutorial-worker.js'];
-const noTutorialFiles = await surface('bs-tutorial-surface-none-', NO_TUTORIAL_RULES);
+const noTutorialFiles = (await surface('bs-tutorial-surface-none-', NO_TUTORIAL_RULES)).files;
 
 type Posted = { type: string; [key: string]: unknown };
 type View = { flowState?: BoundaryKeyState; state: { phase: string; tutorial?: { stepId: string } } };
@@ -140,5 +141,19 @@ describe('a browser-hosted tutorial (#1954)', () => {
 
   it('is not built for a game with no tutorial, so no page can play one outside tutorial mode', () => {
     expect(noTutorialFiles).toBeUndefined();
+  });
+
+  it('is not built for a world game, whose rules a table host cannot run', async () => {
+    const files = await buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'world', config: {}, definition: lesson.definition });
+
+    expect(files).toBeUndefined();
+  });
+
+  it('refuses at build time a tutorial whose learner has no seat at the table it seats', async () => {
+    const definition = { ...lesson.definition, tutorial: { ...lesson.definition.tutorial!, learnerSeat: 3 } };
+
+    await expect(buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'table', config: {}, definition })).rejects.toThrow(
+      /seat 3.*2 players/,
+    );
   });
 });

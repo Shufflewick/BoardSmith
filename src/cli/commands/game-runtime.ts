@@ -306,11 +306,13 @@ export async function buildTutorialSurface(args: {
   rulesPath: string;
   tempDir: string;
   context: 'monorepo' | 'standalone';
+  backend: 'table' | 'world';
   config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown };
   definition: GameDefinition;
 }): Promise<Record<'tutorial.html' | 'tutorial.js' | 'tutorial-worker.js', string> | undefined> {
   const { tutorial } = args.definition;
-  if (tutorial === undefined) return undefined;
+  // The worker hosts a table, so a world game's rules would run on the wrong host.
+  if (tutorial === undefined || args.backend !== 'table') return undefined;
   const startOptions = tutorialStartOptions({ ...args.definition, tutorial }, args.config);
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
