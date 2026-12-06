@@ -86,6 +86,13 @@ its panel:
   takes no init message from it. There is no `actionBarOpensForActions`, since
   a real-time game has no actions to open the bar for.
 
+`seatOut(seat, current)` marks a seat the game has put out, such as a pawn
+that fell: return a short label, such as `'Fell'`, or null while the seat is
+in. BoardSmith crosses that seat's token in the open cards, the rail and the
+phone strip, outlines its card with a dashed line and strikes its name, and
+screen readers hear the name and the label together. It runs on every step's
+`current`, so the mark clears as soon as the game brings the seat back.
+
 A board can call `useHideChrome` and `useMenuCommands`, as a table board can.
 
 ### Slots

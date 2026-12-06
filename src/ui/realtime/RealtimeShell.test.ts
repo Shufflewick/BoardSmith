@@ -513,3 +513,47 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(shell.get('.sidebar-extra').text()).toBe('Seat 1/Seat 2 2');
   });
 });
+
+describe('RealtimeShell marks a seat the game says is out (#1960)', () => {
+  // A pawn below the top row has fallen, the way a game works out who is out from its latest state.
+  const seatOut = (seat: number, current: ShoveState) => (current.pawns[seat - 1].y > 0 ? 'Fell' : null);
+  const crossed = (shell: VueWrapper, seats: string) =>
+    shell.findAll(seats).map((seat) => seat.find('.out-cross').exists());
+
+  it('crosses the seat in the open cards, the rail and the phone strip, and clears it when the seat is back', async () => {
+    const shell = await joined(1, { props: { seatOut } });
+    expect(crossed(shell, '.side-scroll .player-card')).toEqual([false, false]);
+
+    await step({ 1: { move: 'down' } });
+    expect(crossed(shell, '.side-scroll .player-card')).toEqual([true, false]);
+    expect(shell.findAll('.side-scroll .player-card .out-label').map((label) => label.text())).toEqual(['Fell']);
+    expect(crossed(shell, '.mobile-strip .pt')).toEqual([true, false]);
+    await shell.get('.side-edge').trigger('click');
+    expect(crossed(shell, '.side-scroll .pt')).toEqual([true, false]);
+
+    await step({ 1: { move: 'up' } });
+    expect(crossed(shell, '.side-scroll .pt')).toEqual([false, false]);
+    expect(crossed(shell, '.mobile-strip .pt')).toEqual([false, false]);
+  });
+
+  it('crosses the viewer\'s own token in the action bar while their seat is out', async () => {
+    const shell = await joined(1, { props: { seatOut } });
+    expect(shell.find('[data-testid="bs-actionbar"] .turn-token .out-cross').exists()).toBe(false);
+    await step({ 1: { move: 'down' } });
+    expect(shell.find('[data-testid="bs-actionbar"] .turn-token .out-cross').exists()).toBe(true);
+  });
+
+  it.each([['no seatOut', undefined], ['a seatOut whose labels hold', seatOut]])(
+    'keeps the same seats across a step that changes no label, with %s, so the panel does not redraw each step',
+    async (_, out) => {
+      const seen: unknown[] = [];
+      const shell = await joined(1, {
+        props: out === undefined ? {} : { seatOut: out },
+        slots: { 'sidebar-extra': ((props: { players: unknown }) => { seen.push(props.players); return null; }) as unknown as Slot },
+      });
+      await step({ 1: { move: 'right' } });
+      expect(shell.find('.out-cross').exists()).toBe(false);
+      expect(new Set(seen).size).toBe(1);
+    },
+  );
+});

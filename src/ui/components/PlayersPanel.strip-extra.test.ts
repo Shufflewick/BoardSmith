@@ -64,7 +64,7 @@ describe('the seat strip #player-strip-extra slot (#1513)', () => {
 
   it('adds nothing to a seat when the game gives no content', () => {
     for (const seat of strip().findAll('.strip-tokens .pt')) {
-      expect(seat.element.children).toHaveLength(1);
+      expect(seat.findAll(':scope > :not(.sr-only)')).toHaveLength(1);
       expect((seat.element as HTMLElement).style.gridTemplateRows).toBe('');
     }
   });

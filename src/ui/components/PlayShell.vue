@@ -73,7 +73,7 @@ const props = withDefaults(defineProps<{
   boardFailed: boolean;
   /** The identity token at the head of the action bar. Never absent while the
    *  bar is up: an anchor that comes and goes between phases reads as broken. */
-  panelToken?: { name: string; seat: number; color?: string } | null;
+  panelToken?: Player | null;
   /** The sentence over the action bar, when the board or a pick supplies one. */
   prompt?: string | null;
   /** Seats still to act in a simultaneous step, by name and colour -- the shape
@@ -500,6 +500,7 @@ const mobileToggleLabel = computed(() => {
             :name="panelToken.name"
             :seat="panelToken.seat"
             :color="panelToken.color"
+            :out="panelToken.out !== undefined"
             :size="30"
           />
           <span v-if="platformActionPanelEscapeHatch" class="turn">

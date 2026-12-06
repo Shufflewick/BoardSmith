@@ -46,6 +46,11 @@ const props = withDefaults(defineProps<{
    * Default `'seat'`.
    */
   playerOrder?: 'seat' | number[];
+  /**
+   * A seat's out label from the latest state, such as "Fell", or null while it is in. BoardSmith crosses an out seat's
+   * token in every view, outlines its card and strikes its name. Default: no seat is out.
+   */
+  seatOut?(seat: number, current: State): string | null;
   /** Start with the player sidebar collapsed to its rail; the player can still open it. */
   sidebarStartsCollapsed?: boolean;
   /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
@@ -112,8 +117,25 @@ const Surface = defineComponent({
   },
 });
 
+// Keeps its last list while no label changes, so the panel redraws only when a seat goes out or comes back.
+const outLabels = computed<readonly (string | null)[]>((previous) => {
+  const { seatOut } = props;
+  const state = seatOut === undefined ? null : current.value;
+  const labels = seatOut === undefined || state === null
+    ? []
+    : Array.from({ length: seats.value }, (_, index) => seatOut(index + 1, state));
+  const same = previous !== undefined && previous.length === labels.length && labels.every((label, index) => label === previous[index]);
+  return same ? previous : labels;
+});
+
+function seatPlayer(seatNumber: number): Player {
+  const player: Player = { seat: seatNumber, name: `Seat ${seatNumber}`, color: props.seatColors[seatNumber - 1] };
+  const out = outLabels.value[seatNumber - 1] ?? null;
+  return out === null ? player : { ...player, out };
+}
+
 const players = computed<Player[]>(() => {
-  const all = Array.from({ length: seats.value }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}`, color: props.seatColors[index] }));
+  const all = Array.from({ length: seats.value }, (_, index) => seatPlayer(index + 1));
   if (props.playerOrder === 'seat') return all;
   return orderSeatsByTurn(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
 });
