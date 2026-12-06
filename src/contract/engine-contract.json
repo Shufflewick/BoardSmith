@@ -1,8 +1,8 @@
 {
-  "revision": 677,
+  "revision": 678,
   "surfaceHash": "a734b025afa557ca",
-  "payloadHash": "bfa489d904a17f5c",
-  "formatHash": "e7644203601ae348",
+  "payloadHash": "6fa3f517c5275cb2",
+  "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
       "revision": 1,
@@ -5359,6 +5359,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "The phone seat strip can put each seat's extra under its token (phoneStripExtra: 'below'), and a strip that scrolls fades the edge with seats past it"
+    },
+    {
+      "revision": 678,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "6fa3f517c5275cb2",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Element JSON carries each container's order mode ('normal' or 'stacking'), so a restore keeps a setOrder made on an instance. Player views and world partitions now include it; partitions written before it still read, keeping the class default."
     }
   ]
 }
