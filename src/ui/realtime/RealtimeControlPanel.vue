@@ -114,7 +114,7 @@ const keyName = (code: string) => code.replace(/^(Key|Digit)/, '');
 }
 
 .realtime-control:focus-visible {
-  outline: 2px solid var(--bsg-ring);
+  outline: 2px solid var(--bsg-accent);
   outline-offset: 2px;
 }
 
