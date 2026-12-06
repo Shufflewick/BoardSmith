@@ -109,7 +109,7 @@ export interface ResolvedAction {
 }
 
 /** Result from fetching pick choices: the pick as resolved server-side, which the controller snapshots */
-export interface PickChoicesResult extends PickSnapshot {
+export interface PickChoicesResult extends Omit<PickSnapshot, 'askedAgainst'> {
   success: boolean;
   error?: string;
 }
@@ -150,6 +150,8 @@ export interface PickSnapshot {
   orderedList?: OrderedListBounds;
   /** The pick's prompt, evaluated when fetched, for one the metadata could not word yet */
   prompt?: string;
+  /** The earlier answers it was fetched for: a changed answer leaves it stale until the refetch lands */
+  askedAgainst: (CollectedPick | undefined)[];
 }
 
 /**

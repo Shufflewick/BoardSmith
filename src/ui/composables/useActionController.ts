@@ -761,6 +761,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
           multiSelect: result.multiSelect,
           orderedList: result.orderedList,
           prompt: result.prompt,
+          askedAgainst,
         });
         snapshotVersion.value++;
       } else if (!result.success) {
@@ -1531,15 +1532,14 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function uncheckablePickRefusal(selection: EnrichedPickMetadata): string | null {
     const run = actionSnapshot.value;
     if (!options.fetchPickChoices || !run || !picksFromChoices(selection)) return null;
-    if (run.pickSnapshots.has(selection.name) || getChoices(selection).length > 0) return null;
+    const snapshot = run.pickSnapshots.get(selection.name);
+    const checkable = snapshot
+      ? sameAnswers(snapshot.askedAgainst, answersBefore(selection.name))
+      : choicesIn(null, currentArgs.value, selection).length > 0;
+    if (checkable) return null;
     return run.choiceFetches.has(selection.name)
       ? `Still loading the choices for "${selection.prompt || selection.name}". Try again once they appear.`
       : describeUndescribablePick(selection);
-  }
-
-  function picksAfter(selectionName: string): EnrichedPickMetadata[] {
-    const selections = currentActionMeta.value?.selections ?? [];
-    return selections.slice(selections.findIndex(s => s.name === selectionName) + 1);
   }
 
   function fillValueRefusal(selection: EnrichedPickMetadata, value: unknown): string | null {
@@ -1616,7 +1616,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     const refused = uncheckablePickRefusal(selection) ?? refusal;
     if (!refused) {
       currentArgs.value[selectionName] = offered;
-      for (const later of picksAfter(selectionName)) forgetPickSnapshot(later.name);
 
       if (actionSnapshot.value) {
         const display = labelForPick(selection, offered);
@@ -1797,8 +1796,10 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       setError(refusal);
       return false;
     }
+    const selections = currentActionMeta.value!.selections;
+    const index = selections.findIndex(s => s.name === selectionName);
     forgetAnswer(selectionName);
-    for (const later of picksAfter(selectionName)) {
+    for (const later of selections.slice(index + 1)) {
       forgetAnswer(later.name);
       forgetPickSnapshot(later.name);
     }

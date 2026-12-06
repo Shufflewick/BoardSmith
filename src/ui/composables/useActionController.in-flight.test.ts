@@ -552,6 +552,45 @@ describe('a pick is refused while its own choices are still loading (#1959)', ()
     expect(await controller.fill('card', 1)).toEqual({ valid: false, error: loading });
   });
 
+  it('a draft for a later pick survives an earlier answer given again, when the refetched list still offers it', async () => {
+    const replies = heldCalls<PickChoicesResult>();
+    const controller = useActionController({
+      sendAction: vi.fn(async (): Promise<ControllerActionResult> => ({ success: true })),
+      availableActions: ref(['deal']),
+      actionMetadata: ref<Record<string, EnrichedActionMetadata>>({
+        deal: {
+          name: 'deal',
+          prompt: 'Deal',
+          selections: [
+            { name: 'to', type: 'choice', prompt: 'To whom', choices: [{ value: 'ann', display: 'Ann' }] },
+            { name: 'cards', type: 'choice', prompt: 'Cards', multiSelect: { min: 1, max: 3 } },
+          ],
+        },
+      }),
+      isMyTurn: ref(true),
+      autoExecute: false,
+      autoFill: false,
+      playerSeat: ref(0),
+      fetchPickChoices: replies.fn,
+    });
+    const offered = { success: true, choices: [{ value: 'ace', display: 'Ace' }], multiSelect: { min: 1, max: 3 } };
+    const started = controller.start('deal');
+    replies.reply(0, { success: true, choices: [{ value: 'ann', display: 'Ann' }] });
+    await started;
+    const toAnn = controller.fill('to', 'ann');
+    await flush();
+    replies.reply(1, offered);
+    await toAnn;
+    await controller.toggleMultiSelect('cards', 'ace');
+
+    const again = controller.fill('to', 'ann');
+    await flush();
+    replies.reply(2, offered);
+    await again;
+
+    expect(controller.multiSelectDraft.value?.values).toEqual(['ace']);
+  });
+
   it('a pick the server checks step by step still goes to the server while its choices load', async () => {
     const choices = deferred<PickChoicesResult>();
     const pickStep = vi.fn(async (): Promise<PickStepResponse> => ({ success: false, error: 'Not that card.' }));
