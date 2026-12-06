@@ -1541,7 +1541,7 @@ button {
 }
 
 .action-btn {
-  min-height: 44px;
+  min-height: var(--bsg-panel-row);
   padding: 10px 20px;
   background: var(--bsg-accent);
   color: var(--bsg-accent-ink);
@@ -1666,8 +1666,8 @@ button {
 }
 @media (pointer: coarse) {
   .cancel-btn {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--bsg-panel-row);
+    min-width: var(--bsg-panel-row);
   }
 }
 
@@ -1726,8 +1726,8 @@ button {
 }
 @media (pointer: coarse) {
   .clear-selection-btn {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--bsg-panel-row);
+    min-width: var(--bsg-panel-row);
   }
 }
 
@@ -1752,7 +1752,7 @@ button {
 }
 
 .choice-btn {
-  min-height: 44px;
+  min-height: var(--bsg-panel-row);
   display: inline-flex;
   align-items: center;
   justify-content: center;

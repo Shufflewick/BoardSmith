@@ -475,8 +475,11 @@ function screens() {
 
 function fieldRow(surface) {
   return surface.locator('[data-testid="bs-actionbar"]').evaluate((el) => {
-    const style = getComputedStyle(el);
-    return parseFloat(style.getPropertyValue('--bsg-panel-row')) + parseFloat(style.getPropertyValue('--bsg-panel-gap'));
+    const probe = el.appendChild(document.createElement('div'));
+    probe.style.cssText = 'position: absolute; height: calc(var(--bsg-panel-row) + var(--bsg-panel-gap))';
+    const row = probe.getBoundingClientRect().height;
+    probe.remove();
+    return row;
   });
 }
 

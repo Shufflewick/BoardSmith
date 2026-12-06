@@ -108,11 +108,20 @@ describe('#444: the open Action Panel fits its two-row cap at phone width', () =
 });
 
 describe('#444: the action buttons fit two rows at phone width', () => {
-  it('compacts the action buttons, keeping the 44px touch target', () => {
+  it('compacts the action buttons, keeping the row-high touch target', () => {
     const btn = rule(phoneBlock(), '.action-btn');
     expect(btn).toMatch(/padding:/);
     expect(btn).not.toMatch(/min-height/);
-    expect(baseRule('.action-btn')).toMatch(/min-height:\s*44px;/);
+    expect(baseRule('.action-btn')).toMatch(/min-height:\s*var\(--bsg-panel-row\);/);
+  });
+
+  it('sizes every control from the shell\'s row, so a raised --bsg-tap-min grows the buttons with the bar\'s cap (#1957)', () => {
+    expect(baseRule('.choice-btn')).toMatch(/min-height:\s*var\(--bsg-panel-row\);/);
+    for (const selector of ['.cancel-btn', '.clear-selection-btn']) {
+      const coarse = STYLE.slice(STYLE.indexOf(`@media (pointer: coarse) {\n  ${selector} {`));
+      expect(rule(coarse, selector)).toMatch(/min-height:\s*var\(--bsg-panel-row\);\s*min-width:\s*var\(--bsg-panel-row\);/);
+    }
+    expect(STYLE, 'a control sized 44px by hand ignores the game\'s tap floor').not.toMatch(/\b44px/);
   });
 });
 
