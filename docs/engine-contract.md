@@ -334,6 +334,16 @@ platform-side runbook.
 game authors never set it, and a hand-edited value in `boardsmith.json` is
 overwritten rather than merged.
 
+A world manifest also carries `world.formatHash`: the `formatHash` of the
+engine that built it, which is the engine inside its `rules.js`. A world's
+stored partitions are in that format, so the platform records it when a world
+launches and refuses to load or upgrade the world on a bundle that declares a
+different one. It lives in the manifest, not on the wire, so the platform can
+check it without loading the bundle, and it does not move
+`PLATFORM_PROTOCOL_VERSION`. It is a declaration from a conforming build, not
+a guarantee: a publisher who hand-edits it endangers only their own world's
+data. A table manifest has none.
+
 The games worker rejects an upload whose `engineRevision` is below the
 platform's minimum revision, **exceeds** the revision it vendored, or names a
 revision the executor has no archived engine for. Being older is not a reason

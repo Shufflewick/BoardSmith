@@ -8,6 +8,7 @@ import { Game, Player, PLATFORM_PROTOCOL_VERSION, type GameOptions } from '../..
 import { buildOutputDir, deriveManifest, readBackend, resolveUiBuild, type ManifestRules } from './build.js';
 import { fixedDeployDefinition, watchDeployDefinition } from '../../session/testing/fixtures/timed-step-fixture.js';
 import { leaveNothing } from '../../world/departure.test-helper.js';
+import { ENGINE_CONTRACT } from '../../contract/index.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob('/src/cli/commands/{dev,evolve-bot-weights,simulate,validate}.ts');
@@ -344,6 +345,7 @@ describe('deriveManifest — a world-only bundle', () => {
     expect(deriveWorld(worldConfig, makeWorldDefinition(200)).world).toEqual({
       maxPlayers: 200,
       stateVersion: 0,
+      formatHash: ENGINE_CONTRACT.formatHash,
     });
   });
 
@@ -352,6 +354,7 @@ describe('deriveManifest — a world-only bundle', () => {
     expect(deriveWorld(worldConfig, definition as GameDefinition).world).toEqual({
       maxPlayers: 12,
       stateVersion: 3,
+      formatHash: ENGINE_CONTRACT.formatHash,
     });
   });
 
@@ -363,7 +366,12 @@ describe('deriveManifest — a world-only bundle', () => {
     expect(deriveWorld(worldConfig, makeWorldDefinition(12)).world).toEqual({
       maxPlayers: 12,
       stateVersion: 0,
+      formatHash: ENGINE_CONTRACT.formatHash,
     });
+  });
+
+  it('declares the stored partition format of the engine it bundles, so a host can refuse a format change before it loads the bundle (#1964)', () => {
+    expect(deriveWorld().world).toHaveProperty('formatHash', ENGINE_CONTRACT.formatHash);
   });
 
   it('names the version a declared migration reads, so a platform can decide from the manifest', () => {
@@ -372,6 +380,7 @@ describe('deriveManifest — a world-only bundle', () => {
       maxPlayers: 12,
       stateVersion: 2,
       migratesFrom: 1,
+      formatHash: ENGINE_CONTRACT.formatHash,
     });
   });
 
@@ -382,6 +391,7 @@ describe('deriveManifest — a world-only bundle', () => {
       maxPlayers: 12,
       stateVersion: 0,
       fixtures: ['allied', 'besieged'],
+      formatHash: ENGINE_CONTRACT.formatHash,
     });
     expect(deriveWorld(worldConfig, makeWorldDefinition(12)).world).not.toHaveProperty('fixtures');
   });
@@ -511,7 +521,7 @@ describe('deriveManifest — the world surface', () => {
     });
 
   it('emits the world block with its seat count and NO ui flag', () => {
-    expect(derive(true).world).toEqual({ maxPlayers: 40, stateVersion: 0 });
+    expect(derive(true).world).toEqual({ maxPlayers: 40, stateVersion: 0, formatHash: ENGINE_CONTRACT.formatHash });
   });
 
   it('refuses a world backend that built no world surface, rather than recording its absence', () => {
@@ -527,6 +537,7 @@ describe('deriveManifest — the world surface', () => {
       { tableUi: true, worldUi: false },
     );
     expect(manifest.world).toBeUndefined();
+    expect(JSON.stringify(manifest)).not.toContain('formatHash');
   });
 
   it('refuses a world UI in a bundle whose backend is a table, rather than shipping dead bytes', () => {

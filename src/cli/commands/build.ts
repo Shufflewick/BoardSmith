@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
-import { ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
+import { ENGINE_CONTRACT, ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
 import { buildServerBundle, buildTutorialSurface, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
@@ -82,6 +82,7 @@ function deriveWorldBlock(world: WorldDefinition): {
   stateVersion: number;
   migratesFrom?: number;
   fixtures?: string[];
+  formatHash: string;
 } {
   const declared = readWorldDefinition({ world });
   const fixtureNames = Object.keys(declared.fixtures ?? {});
@@ -90,6 +91,8 @@ function deriveWorldBlock(world: WorldDefinition): {
     stateVersion: declared.stateVersion ?? 0,
     ...(declared.migration === undefined ? {} : { migratesFrom: declared.migration.from }),
     ...(fixtureNames.length === 0 ? {} : { fixtures: fixtureNames }),
+    // The bundle carries the building engine (#1948), so its stored partition format is this one; a host checks it without loading the bundle (#1964).
+    formatHash: ENGINE_CONTRACT.formatHash,
   };
 }
 
