@@ -651,10 +651,12 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return (resolveEffectiveOrderedList(selection, pickSnapshot) ?? resolveEffectiveMultiSelect(selection, pickSnapshot))?.max === 0;
   }
 
+  function picksFromChoices(selection: EnrichedPickMetadata): boolean {
+    return selection.type === 'choice' || selection.type === 'element' || selection.type === 'elements';
+  }
+
   async function fetchAndAutoFill(selection: EnrichedPickMetadata): Promise<void> {
-    if (selection.type !== 'choice' && selection.type !== 'element' && selection.type !== 'elements') {
-      return;
-    }
+    if (!picksFromChoices(selection)) return;
 
     const seq = actionStartTick.value;
     const kept = await fetchChoicesForPick(selection.name);
@@ -1526,6 +1528,12 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return { success: true };
   }
 
+  function uncheckedWhileLoadingRefusal(selection: EnrichedPickMetadata): string | null {
+    const run = actionSnapshot.value;
+    if (!picksFromChoices(selection) || !run?.choiceFetches.has(selection.name) || run.pickSnapshots.has(selection.name) || getChoices(selection).length > 0) return null;
+    return `Still loading the choices for "${selection.prompt || selection.name}". Try again once they appear.`;
+  }
+
   function fillValueRefusal(selection: EnrichedPickMetadata, value: unknown): string | null {
     const selectionName = selection.name;
     const multiSelectCfg = resolveMultiSelectConfig(selection);
@@ -1580,7 +1588,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       return { valid: false, error };
     }
 
-    const shapeRefusal = fillValueRefusal(selection, value);
+    const shapeRefusal = uncheckedWhileLoadingRefusal(selection) ?? fillValueRefusal(selection, value);
     if (shapeRefusal !== null) {
       setError(shapeRefusal);
       return { valid: false, error: shapeRefusal };

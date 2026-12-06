@@ -453,3 +453,57 @@ describe('a reply that answers after the page changed seats (#1150)', () => {
     expect(controller.lastActionResult.value?.seat).toBe(1);
   });
 });
+
+describe('a pick is refused while its own choices are still loading (#1959)', () => {
+  const loading = 'Still loading the choices for "Pick a card". Try again once they appear.';
+  const metadata: Record<string, EnrichedActionMetadata> = {
+    take: { name: 'take', prompt: 'Take', selections: [{ name: 'card', type: 'element', prompt: 'Pick a card' }] },
+    keep: {
+      name: 'keep',
+      prompt: 'Keep',
+      selections: [{ name: 'card', type: 'choice', prompt: 'Pick a card', multiSelect: { min: 1, max: 1 } }],
+    },
+  };
+
+  function controllerWith(action: string) {
+    const choices = deferred<{ success: true; choices?: { value: unknown; display: string }[]; validElements?: { id: number }[] }>();
+    const sendAction = vi.fn(async (): Promise<ControllerActionResult> => ({ success: true }));
+    const controller = useActionController({
+      sendAction,
+      availableActions: ref([action]),
+      actionMetadata: ref(metadata),
+      isMyTurn: ref(true),
+      autoFill: false,
+      playerSeat: ref(0),
+      fetchPickChoices: vi.fn(() => choices.promise),
+    });
+    return { controller, sendAction, choices, started: controller.start(action) };
+  }
+
+  it('fill refuses the pick, and checks it against the choices once they land', async () => {
+    const { controller, choices, started } = controllerWith('take');
+
+    expect(await controller.fill('card', 99)).toEqual({ valid: false, error: loading });
+    expect(controller.lastError.value).toBe(loading);
+    expect(controller.currentArgs.value.card).toBeUndefined();
+
+    choices.resolve({ success: true, validElements: [{ id: 1 }] });
+    await started;
+
+    expect((await controller.fill('card', 99)).valid).toBe(false);
+    expect(await controller.fill('card', 1)).toEqual({ valid: true });
+  });
+
+  it('a toggle that completes the selection does not send it before the choices land', async () => {
+    const { controller, sendAction, choices, started } = controllerWith('keep');
+
+    await controller.toggleMultiSelect('card', 'joker');
+    expect(controller.lastError.value).toBe(loading);
+    expect(controller.multiSelectDraft.value?.values ?? []).toEqual([]);
+
+    choices.resolve({ success: true, choices: [{ value: 'ace', display: 'Ace' }] });
+    await started;
+    await flush();
+    expect(sendAction).not.toHaveBeenCalled();
+  });
+});
