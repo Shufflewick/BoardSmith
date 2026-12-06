@@ -222,10 +222,7 @@ const SERVER_ENTRIES: Record<'table' | 'world', (glue: string) => string[]> = {
   ],
 };
 
-/**
- * The server bundle a game publishes as rules.js: its rules, the engine and the platform's entry points in one
- * CommonJS file that requires nothing.
- */
+// The rules.js a game publishes: its rules, the engine and the platform's entry points, requiring nothing (#1948).
 export async function buildServerBundle(args: {
   rulesPath: string;
   tempDir: string;

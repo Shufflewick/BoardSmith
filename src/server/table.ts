@@ -3,14 +3,12 @@ import type { GameStateSnapshot } from '../engine/utils/index.js';
 
 export { executeOp, parseExecutorOp, searchBotPosition } from '../session/index.js';
 
-/** One op for a table bundle's `execute`. The host has already checked `op` with `parseExecutorOp`. */
 export interface TableRequest {
   gameOptions: { playerCount: number; [key: string]: unknown };
   snapshot: GameStateSnapshot | null;
   pendingState?: Record<string, unknown> | null;
   op: ExecutorOp;
   now: number;
-  /** The host's session policy for this op, such as `measureSnapshot`. */
   hostOptions?: Omit<ExecuteOpHostOptions, 'now'>;
 }
 
@@ -24,10 +22,6 @@ function sanitizeErrorMessage(error: unknown): string {
     .replace(/file:\/\/[^\s]+/g, '<internal>');
 }
 
-/**
- * The op entry point of a table bundle: every answer is a result, never a throw.
- * A refusal keeps the engine's category and code; anything thrown is an `executor` failure.
- */
 export function tableExecute(definition: GameDefinitionLike | undefined): (request: TableRequest) => Promise<TableResult> {
   return async (request) => {
     try {

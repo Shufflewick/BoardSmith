@@ -1,4 +1,5 @@
 import { PlayerFacingError } from '../engine/index.js';
+import { constructGame } from '../engine/element/game.js';
 import {
   assertSeatWithinWorld,
   isWorldRefusal,
@@ -26,19 +27,16 @@ type Args<K extends keyof WorldRunnerHandle> = WorldRunnerHandle[K] extends (...
 type Supplied = { partitions: Args<'declareViews'>[1] };
 type Picked = { player: string; action: string; args: Args<'declareQuote'>[2] };
 
-/** What every call into a world child carries: who is calling, and what the child needs to build its world. */
 export interface WorldChildBase {
   seed: string;
-  /** Minted once per host instance: a token the child has not seen drops the world a previous instance left. */
+  // Minted once per host instance: a token the child has not seen drops the world a previous instance left.
   instance: string;
   seatsVersion: number;
-  /** Sent only when the child answered `needsRoster`. */
   seats?: Array<[string, number]>;
   nextElementId?: number;
   elementIdKey: string;
 }
 
-/** One call into a world child. The host stores partitions and sends what each call needs; the child holds the live world. */
 export type WorldChildRequest = WorldChildBase &
   (
     | { op: 'fingerprint' }
@@ -79,28 +77,23 @@ export type WorldChildRequest = WorldChildBase &
     | ({ op: 'apply' } & WorldApplyRequest)
   );
 
-/**
- * A world child's answer. A refusal is an answer, not a throw, so a host can tell the rules saying no from the
- * child dying. `code` is the refusal's own when it has one; a host decides whose fault it is.
- */
+// A refusal is an answer, not a throw, so a host can tell the rules saying no from the child dying.
 export type WorldChildAnswer =
   | { needsRoster: true }
   | { ok: true; result?: unknown }
   | { ok: false; code?: WorldRefusalCode; message: string };
 
-/** The facts only the host knows: the ceilings it runs every world against. */
 export interface WorldChildHost {
   budgets: WorldBudgetOverrides;
 }
 
-/** One of a world's actions as data, so a host can check what a declaration names without running game code. */
+// One of a world's actions as data, so a host can check what a declaration names without running game code.
 export interface WorldActionFact {
   name: string;
   seatless: boolean;
   selections: { name: string; optional: boolean }[];
 }
 
-/** What a host compares between the bundle a world runs and one offered to replace it. */
 export interface WorldFingerprint {
   stateVersion: number;
   seatCount: number;
@@ -147,10 +140,6 @@ async function perSeat<T>(
   return { answers, refused };
 }
 
-/**
- * The world entry point of a world bundle: one call per op, holding the live world between calls for as long as
- * the host keeps this child.
- */
 export function createWorldChild(
   definition: Definition | undefined,
   host: WorldChildHost,
@@ -196,7 +185,7 @@ export function createWorldChild(
     const gameDefinition = readDefinition();
     const block = readWorldDefinition(gameDefinition);
     const seatCount = worldSeatCount(block, budgets);
-    const game = new gameDefinition.gameClass({
+    const game = constructGame(gameDefinition.gameClass, {
       playerCount: seatCount,
       seed: request.seed,
       elementIdKey: request.elementIdKey,
