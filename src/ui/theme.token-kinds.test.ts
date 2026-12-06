@@ -14,7 +14,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COLOUR_VALUE =
   /^(#[0-9a-f]{3,8}|rgba?\(.*\)|hsla?\(.*\)|color-mix\(.*\)|transparent|currentcolor|white|black)$/i;
 const LENGTH_VALUE = /^(-?\d*\.?\d+(px|rem|em|vh|vw|%)|0|calc\(.*\)|min\(.*\)|max\(.*\)|clamp\(.*\))$/i;
-const SHADOW_VALUE = /^(inset\s+)?(-?\d*\.?\d+(px|rem|em)?\s+){2,4}\S/i;
+const SHADOW_VALUE = /^(inset\s+)?(-?\d*\.?\d+(px|rem|em)?\s+){2,4}(#|var\(|rgba?\(|hsla?\(|color-mix\()/i;
 
 const COLOUR_PROPS = new Set([
   'color', 'background', 'background-color', 'fill', 'stroke', 'border-color',
@@ -78,6 +78,7 @@ function sourceFiles(): string[] {
 interface Use { token: string; kind: Kind; where: string }
 
 const GRADIENT = /gradient\(([^)]*(?:\([^)]*\)[^)]*)*)\)/g;
+const DROP_SHADOW = /drop-shadow\(([^)]*(?:\([^)]*\)[^)]*)*)\)/g;
 const VAR_REF = /var\((--[a-z0-9-]+)\)/g;
 
 interface Decl { prop: string; value: string }
@@ -117,9 +118,12 @@ function usesIn(file: string): Use[] {
     for (const g of value.matchAll(GRADIENT)) {
       for (const token of tokensIn(g[1]!, aliases)) uses.push({ token, kind: 'colour', where: at });
     }
+    for (const d of value.matchAll(DROP_SHADOW)) {
+      for (const token of tokensIn(d[1]!, aliases)) uses.push({ token, kind: 'shadow', where: at });
+    }
     if (prop.startsWith('--')) continue;
     const kind = propKind(prop);
-    for (const token of tokensIn(value.replace(GRADIENT, ''), aliases)) uses.push({ token, kind, where: at });
+    for (const token of tokensIn(value.replace(GRADIENT, '').replace(DROP_SHADOW, ''), aliases)) uses.push({ token, kind, where: at });
   }
   return uses;
 }
