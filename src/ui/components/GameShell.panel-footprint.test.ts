@@ -42,8 +42,8 @@ function px(expr: string, tokens: Record<string, string>, env: Env): number {
   const known: Record<string, string> = { ...tokens, '--bsg-safe-bottom': `${env.safeArea}px` };
   let out = expr;
   for (let i = 0; i < 10 && out.includes('var('); i++) {
-    out = out.replace(/var\(\s*(--[\w-]+)\s*\)/g, (_, name: string) => {
-      const value = known[name];
+    out = out.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]+?))?\s*\)/g, (_, name: string, fallback?: string) => {
+      const value = known[name] ?? fallback;
       if (value === undefined) throw new Error(`unknown token ${name} in "${expr}"`);
       return `(${value})`;
     });
@@ -155,12 +155,28 @@ describe('#1520: --bsg-panel-overlap, how far the panel reaches above the reserv
 
 describe('the Action Panel\'s own height cap', () => {
   it('declares the panel tokens on the shell and caps the bar with them', () => {
-    expect(declaration('.game-shell__game', '--bsg-panel-row')).toBe('44px'); // WCAG 2.5.8
     expect(declaration('.game-shell__game', '--bsg-panel-gap')).toBe(declaration('.actionbar', 'gap'));
     expect(declaration('.actionbar', 'max-height')).toBe('var(--bsg-panel-max)');
     // On the border box, or the bar's padding would sit on top of the cap.
     expect(declaration('.actionbar', 'box-sizing')).toBe('border-box');
     expect(declaration('.bsg-demo-controls', 'bottom')).toBe('calc(var(--bsg-bar-clearance) + var(--bsg-panel-gap))');
+  });
+
+  it('sizes a control row from the game\'s tap floor, never under 44px (#1957)', () => {
+    const row = (tapMin?: string) => px('var(--bsg-panel-row)',
+      { ...tokensFor('base'), ...(tapMin && { '--bsg-tap-min': tapMin }) }, { safeArea: 0 });
+    expect(row(), 'with no tap floor set').toBe(44);
+    expect(row('48px'), 'a game asking for larger controls').toBe(48);
+    expect(row('24px'), 'a dense board lowering its floor').toBe(44);
+  });
+
+  it.each(ENVIRONMENTS)('fits two 48px rows at the base tier and one on a short landscape screen (#1957, safe-area $safeArea)', (env) => {
+    const base = { ...tokensFor('base'), '--bsg-tap-min': '48px' };
+    expect(px('var(--bsg-panel-max)', base, env)).toBe(2 * 48 + px('var(--bsg-panel-gap)', base, env)
+      + 2 * px('var(--bsg-panel-pad)', base, env) + env.safeArea);
+    const short = { ...tokensFor('landscape-short'), '--bsg-tap-min': '48px' };
+    const pad = px('var(--bsg-panel-pad)', short, env);
+    expect(px('var(--bsg-panel-max)', short, env)).toBe(48 + pad + Math.max(pad, env.safeArea));
   });
 
   it.each(ENVIRONMENTS)('caps the bar at two control rows at the base tier (safe-area $safeArea)', (env) => {
