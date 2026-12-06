@@ -20,7 +20,7 @@ import type {
   WorldMigrationSurvey,
 } from "./migration.js";
 import { declaredSources } from "./migration.js";
-import { WorldRefusal, migrationUnavailable, unknownWorldFixture, worldRefusal } from "./refusals.js";
+import { isWorldRefusal, migrationUnavailable, unknownWorldFixture, worldRefusal, type WorldRefusal } from "./refusals.js";
 import { PlayerFacingError } from "../engine/errors.js";
 import { withDevDetail } from "../engine/action/rules-error.js";
 
@@ -653,7 +653,7 @@ export interface WorldViews {
 
 // world-runner-entry.ts's catch writes the same pair for a whole call, and the parent reads both alike.
 function viewRefusalOf(error: unknown): WorldViewRefusal {
-  if (error instanceof WorldRefusal) return { code: error.code, message: error.message };
+  if (isWorldRefusal(error)) return { code: error.code, message: error.message };
   if (error instanceof PlayerFacingError) return { message: error.message };
   // ANY OTHER THROW IS A BUG: its text goes to the log, and to the player only in dev, as an action's does (#793, #47).
   return { message: withDevDetail("This view could not be shown because of an error in the game's rules.", error) };
@@ -662,7 +662,7 @@ function viewRefusalOf(error: unknown): WorldViewRefusal {
 // The first bug is logged once with a count: hundreds of seats sharing one broken view is one defect (#793).
 function viewRefusalsOf(failures: ReadonlyArray<readonly [string, unknown]>): Record<string, WorldViewRefusal> {
   const refused: Record<string, WorldViewRefusal> = {};
-  const bugs = failures.filter(([, error]) => !(error instanceof WorldRefusal || error instanceof PlayerFacingError));
+  const bugs = failures.filter(([, error]) => !(isWorldRefusal(error) || error instanceof PlayerFacingError));
   for (const [player, error] of failures) refused[player] = viewRefusalOf(error);
   if (bugs.length > 0) {
     console.error(`[BoardSmith] A world view failed for ${bugs.length} seat${bugs.length === 1 ? "" : "s"}; the first error:`, bugs[0]![1]);
@@ -678,7 +678,7 @@ function viewRound(
   loaded: readonly string[],
 ): readonly string[] {
   const earlier = rounds.get(player);
-  if (earlier instanceof WorldRefusal) throw earlier;
+  if (isWorldRefusal(earlier)) throw earlier;
   const named = engine.viewPartitions(player);
   const dropped = earlier?.filter((name) => !named.includes(name)) ?? [];
   if (dropped.length > 0) {
@@ -1071,7 +1071,7 @@ function stopsOnStaleStamp(handle: WorldRunnerHandle): WorldRunnerHandle {
       try {
         return await op(...args);
       } catch (error) {
-        if (error instanceof WorldRefusal && error.code === "allocation-stale") stoppedBy = error;
+        if (isWorldRefusal(error) && error.code === "allocation-stale") stoppedBy = error;
         throw error;
       }
     };

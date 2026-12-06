@@ -14,8 +14,8 @@ import { succeeded } from '../../session/op-result.test-helper.js';
 
 const twoSeats = { playerCount: 2, seed: 'boundary-key' };
 
-function flowOf(host: { flowState: unknown }): BoundaryKeyState & SeatActivityState {
-  return host.flowState as BoundaryKeyState & SeatActivityState;
+function flowOf(host: { readonly snapshot: { flowState?: unknown } | null }): BoundaryKeyState & SeatActivityState {
+  return host.snapshot?.flowState as BoundaryKeyState & SeatActivityState;
 }
 
 async function startRounds() {

@@ -93,9 +93,5 @@ export {
   type AnimationTrace,
 } from '../ui/composables/useAnimationTestMode.js';
 
-export {
-  assertStateBudget,
-  measureSnapshotSize,
-  projectSnapshotSize,
-  type SnapshotSizeMeasurement,
-} from './state-size.js';
+export { assertStateBudget, projectSnapshotSize } from './state-size.js';
+export { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';

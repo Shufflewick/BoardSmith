@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   presenceDepartGraceMs,
-  WorldRefusal,
+  isWorldRefusal,
   type RoutedEvent,
   type WorldActionOffer,
   type WorldBudgets,
@@ -419,7 +419,7 @@ export class LocalWorldHost {
       requestId,
       ok: false,
       message: messageOf(error),
-      ...(error instanceof WorldRefusal ? { code: error.code } : {}),
+      ...(isWorldRefusal(error) ? { code: error.code } : {}),
     });
   }
 

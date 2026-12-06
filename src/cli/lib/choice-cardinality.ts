@@ -6,7 +6,7 @@ import { simulateRandomGames } from '../../testing/random-simulation.js';
 import { noSeatHasEnabledAction } from '../../sim/play-game.js';
 import { createTestWorld, type TestWorld, type TestWorldOptions } from '../../testing/test-world.js';
 import { MAX_FLAT_CHOICE_CANDIDATES } from '../../engine/element/action-metadata.js';
-import { WorldRefusal, type WorldActionOffer } from '../../world/index.js';
+import { isWorldRefusal, type WorldActionOffer } from '../../world/index.js';
 import { SeededRandom } from '../../utils/random.js';
 import { simulateReplayCommand } from './replay-command.js';
 
@@ -407,7 +407,7 @@ async function takeMove(world: TestWorld, seat: number, move: DraftedMove): Prom
 }
 
 function failureOf(error: unknown): string {
-  if (!(error instanceof WorldRefusal)) {
+  if (!(isWorldRefusal(error))) {
     return error instanceof Error ? `threw ${error.name}: ${error.message}` : `threw ${String(error)}`;
   }
   const what = error.code === 'rules-error' ? 'crashed in the game\'s rules' : `was refused by the world (${error.code})`;

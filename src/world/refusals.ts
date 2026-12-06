@@ -623,7 +623,18 @@ export function worldStorageUnavailable(failed: {
  * `world-storage-unavailable`), because this default cannot tell.
  */
 export function ownerOf(error: unknown): WorldRefusalOwner {
-  return error instanceof WorldRefusal ? error.owner : "game";
+  return isWorldRefusal(error) ? WORLD_REFUSALS[error.code].owner : "game";
+}
+
+/**
+ * Whether `error` is a world refusal with a code this copy knows. Read by name
+ * and code, never by class: the engine a game's bundle carries throws its own
+ * copy's `WorldRefusal`, which `instanceof` does not recognise.
+ */
+export function isWorldRefusal(error: unknown): error is WorldRefusal {
+  if (!(error instanceof Error) || error.name !== "WorldRefusal") return false;
+  const code: unknown = (error as { code?: unknown }).code;
+  return typeof code === "string" && Object.hasOwn(WORLD_REFUSALS, code);
 }
 
 // The park ladder stays with each host: who owns a refusal is the same everywhere, what a host does about it is not (#165).

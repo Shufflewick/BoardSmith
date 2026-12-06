@@ -130,7 +130,7 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
   it('fails loud when stored state has no snapshot (no silent replay fallback)', async () => {
     const { stored } = await buildPlayedSession();
 
-    expect(() => restoredHost(collectDef, collectOptions, { ...stored, snapshot: null })).toThrow(
+    expect(() => restoredHost(collectDef, collectOptions, { ...stored, snapshot: null, status: null })).toThrow(
       /restore requires the snapshot of a started game/,
     );
   });

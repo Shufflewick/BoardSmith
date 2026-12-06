@@ -10,6 +10,13 @@ const ownKeyRules = [
   { selector: "AssignmentExpression[operator='??='][left.computed=true][left.property.type!='Literal']", message: ownKeyMessage },
 ];
 
+const crossCopyRules = [{
+  selector: "BinaryExpression[operator='instanceof'][right.name=/^(WorldRefusal|BotRunRefusedError|GameOptionSelectionError)$/]",
+  message:
+    'A game\'s bundle carries its own engine, so an error it throws is an instance of its copy of this class, not this one, ' +
+    'and instanceof answers false (#1947). Use isWorldRefusal, isBotRunRefusedError or isGameOptionSelectionError.',
+}];
+
 export default [
   // Global ignores (must be a separate config object)
   {
@@ -36,23 +43,38 @@ export default [
     rules: {
       '@typescript-eslint/no-shadow': 'error',
       '@typescript-eslint/return-await': ['error', 'error-handling-correctness-only'],
+      'no-restricted-syntax': ['error', ...crossCopyRules],
     },
   },
   {
     files: ['src/engine/**/*.ts', 'src/session/**/*.ts', 'src/runtime/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...ownKeyRules],
+      'no-restricted-syntax': ['error', ...crossCopyRules, ...ownKeyRules],
     },
   },
   {
     files: ['src/engine/element/**/*.ts', 'src/engine/player/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...ownKeyRules, {
+      'no-restricted-syntax': ['error', ...crossCopyRules, ...ownKeyRules, {
         selector: 'PropertyDefinition[value=null][declare=false]:not([key.type="PrivateIdentifier"])',
         message:
           'A class field with no initializer exists on a new element only when its compiler defines class fields, and Vite compiles ' +
           'BoardSmith without that when a game installs it, so create() would refuse the attribute there (#1786). ' +
           'Give it an initializer in place: `= undefined` for an optional field, `= undefined!` for one assigned later.',
+      }],
+    },
+  },
+  {
+    files: ['src/session/snapshot-session-host.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['../engine/*', '../engine/**', '../runtime/*', '../runtime/**', './utils.js', './move-summary.js', './game-status.js'],
+          allowTypeImports: true,
+          message:
+            'The platform runs this host against a game whose bundle carries its own engine, maybe another version, so the host ' +
+            'reads the game only from the status executeOp reports and never runs engine code on a snapshot (#1947).',
+        }],
       }],
     },
   },

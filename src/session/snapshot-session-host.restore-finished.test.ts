@@ -3,9 +3,6 @@ import { Game, Player, Action, execute, loop, actionStep, type GameOptions } fro
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import {
   SnapshotSessionHost,
-  flowStateOf,
-  isCompleteOf,
-  winnersOf,
   type PublishMeta,
   type SnapshotHostState,
   type SnapshotSessionAdapters,
@@ -159,62 +156,41 @@ describe('a host restored from a finished game publishes its outcome (#490)', ()
     expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [], isDraw: false });
   });
 
-  it('a finished game from an engine that wrote no draw flag is not a draw (#1625)', async () => {
-    const { host } = makeHost(finishedGameDef([], true));
-    await host.start();
-    const { draw: _d, ...older } = host.durableState().snapshot!;
-    const { adapters, records } = makeAdapters(finishedGameDef([], true));
-    SnapshotSessionHost.restore(adapters, { ...host.durableState(), snapshot: older as SnapshotHostState['snapshot'], botSeats: [] });
-    expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [], isDraw: false });
-  });
-
   it("publishes every seat's finishing place beside the winners (#1724)", async () => {
     const { records } = await restoredFromFinished([2]);
     expect(records.at(-1)!.meta).toMatchObject({ winners: [2], places: [[2], [1, 3]] });
   });
 
-  it('a finished game from an engine that wrote no places publishes none (#1724)', async () => {
-    const { host } = makeHost(finishedGameDef([2]));
-    await host.start();
-    const { places: _p, ...older } = host.durableState().snapshot!;
-    const { adapters, records } = makeAdapters(finishedGameDef([2]));
-    SnapshotSessionHost.restore(adapters, { ...host.durableState(), snapshot: older as SnapshotHostState['snapshot'], botSeats: [] });
-    expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [2] });
-    expect(records.at(-1)!.meta.places).toBeUndefined();
-  });
-
-  it('durableState() is the snapshot and the pending selections, and nothing else (#536)', async () => {
-    expectTypeOf<keyof SnapshotHostState>().toEqualTypeOf<'snapshot' | 'pendingStates'>();
+  it('durableState() is the snapshot, its status and the pending selections, and nothing else (#536, #1947)', async () => {
+    expectTypeOf<keyof SnapshotHostState>().toEqualTypeOf<'snapshot' | 'status' | 'pendingStates'>();
     const { host } = makeHost(finishedGameDef([2]));
     await host.start();
     const state = host.durableState();
-    expect(Object.keys(state).sort()).toEqual(['pendingStates', 'snapshot']);
-    expect(isCompleteOf(state)).toBe(true);
-    expect(winnersOf(state)).toEqual([2]);
-    expect(flowStateOf(state)).toMatchObject({ complete: true });
+    expect(Object.keys(state).sort()).toEqual(['pendingStates', 'snapshot', 'status']);
+    expect(state.status).toMatchObject({ isComplete: true, winners: [2] });
   });
 
-  it('a finished game restored from { snapshot, pendingStates } alone publishes as complete with its winners', async () => {
+  it('a finished game restored from { snapshot, status, pendingStates } alone publishes as complete with its winners', async () => {
     const def = finishedGameDef([3]);
     const first = makeHost(def);
     await first.host.start();
-    const { snapshot, pendingStates } = JSON.parse(JSON.stringify(first.host.durableState())) as SnapshotHostState;
+    const stored = JSON.parse(JSON.stringify(first.host.durableState())) as SnapshotHostState;
     const { adapters, records } = makeAdapters(def);
-    SnapshotSessionHost.restore(adapters, { snapshot, pendingStates, botSeats: [] });
+    SnapshotSessionHost.restore(adapters, { ...stored, botSeats: [] });
     expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [3], isDraw: false });
     expect(records.at(-1)!.meta.turnBoundary.dueSeats).toEqual([]);
   });
 
-  it('restore refuses a snapshot without its flow state or its winners, naming what is missing', async () => {
+  it('restore refuses a status without its turn boundary or its winners, naming what is missing', async () => {
     const { host } = makeHost(finishedGameDef([2]));
     await host.start();
-    const stored = JSON.parse(JSON.stringify(host.durableState())) as SnapshotHostState;
+    const stored = host.durableState();
     const { adapters, records } = makeAdapters(finishedGameDef([2]));
-    const { flowState: _f, ...noFlow } = stored.snapshot!;
-    expect(() => SnapshotSessionHost.restore(adapters, { ...stored, snapshot: noFlow as typeof stored.snapshot, botSeats: [] })).toThrow(/flow state/);
-    const { winners: _w, ...noWinners } = stored.snapshot!;
-    expect(() => SnapshotSessionHost.restore(adapters, { ...stored, snapshot: noWinners as typeof stored.snapshot, botSeats: [] })).toThrow(/winners/);
-    expect(() => SnapshotSessionHost.restore(adapters, { ...stored, snapshot: null, botSeats: [] })).toThrow(/snapshot/);
+    const { turnBoundary: _t, ...noBoundary } = stored.status!;
+    expect(() => SnapshotSessionHost.restore(adapters, { ...stored, status: noBoundary, botSeats: [] } as never)).toThrow(/turn boundary/);
+    const { winners: _w, ...noWinners } = stored.status!;
+    expect(() => SnapshotSessionHost.restore(adapters, { ...stored, status: noWinners, botSeats: [] } as never)).toThrow(/winners/);
+    expect(() => SnapshotSessionHost.restore(adapters, { ...stored, snapshot: null, status: null, botSeats: [] })).toThrow(/snapshot/);
     expect(records).toEqual([]);
   });
 
@@ -224,7 +200,7 @@ describe('a host restored from a finished game publishes its outcome (#490)', ()
     const stored = host.durableState();
     const { adapters } = makeAdapters(finishedGameDef([2]));
     for (const winners of [[0], [4], [1.5], ['2']] as unknown as number[][]) {
-      expect(() => SnapshotSessionHost.restore(adapters, { ...stored, snapshot: { ...stored.snapshot!, winners }, botSeats: [] })).toThrow(/seats 1 to 3/);
+      expect(() => SnapshotSessionHost.restore(adapters, { ...stored, status: { ...stored.status!, winners }, botSeats: [] } as never)).toThrow(/seats 1 to 3/);
     }
   });
 
@@ -240,19 +216,17 @@ describe('a host restored from a finished game publishes its outcome (#490)', ()
     await first.host.start();
     const seat = await playWin(first.host, first.records);
     expect(first.records.at(-1)!.meta).toMatchObject({ isComplete: false, winners: [seat] });
-    expect(isCompleteOf(first.host.durableState())).toBe(false);
-    expect(winnersOf(first.host.durableState())).toEqual([seat]);
+    expect(first.host.durableState().status).toMatchObject({ isComplete: false, winners: [seat] });
 
     const { host, records } = restoreSecond(def, first);
     expect(records.at(-1)!.meta).toMatchObject({ isComplete: false, winners: [seat], isDraw: false });
     expect(records.at(-1)!.meta.turnBoundary.dueSeats).not.toEqual([]);
-    expect(winnersOf(host.durableState())).toEqual([seat]);
+    expect(host.durableState().status?.winners).toEqual([seat]);
   });
 
   it('a game finished inside a loop that does not stop on isFinished() is restored as complete too (#492)', async () => {
     const { seat, host, records } = await restoredFromActionFinish(false);
     expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [seat], isDraw: false });
-    expect(isCompleteOf(host.durableState())).toBe(true);
-    expect(winnersOf(host.durableState())).toEqual([seat]);
+    expect(host.durableState().status).toMatchObject({ isComplete: true, winners: [seat] });
   });
 });

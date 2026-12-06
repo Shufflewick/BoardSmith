@@ -3,6 +3,7 @@ import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';
 import { restoreSearchPosition, type SearchPosition } from '../bot/search-position.js';
 import type { GameDefinitionLike, OpSuccessFields } from './stateless-ops.js';
+import { describeMoveForNarration } from './move-summary.js';
 
 export type { SearchPosition } from '../bot/search-position.js';
 
@@ -50,5 +51,6 @@ export async function suggestion(
   if ('stall' in found) {
     return { botStalled: { seat, reason: found.stall ?? 'The bot had no move it could search from this seat\'s view.' } };
   }
-  return { botPlayer: seat, suggestedAction: found.move.action, suggestedArgs: found.move.args as Record<string, unknown> };
+  const args = found.move.args as Record<string, unknown>;
+  return { botPlayer: seat, suggestedAction: found.move.action, suggestedArgs: args, narration: describeMoveForNarration(seat, found.move.action, args) };
 }

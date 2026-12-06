@@ -12,7 +12,8 @@ import {
   checkpointCount,
 } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
-import { assertStateBudget, measureSnapshotSize, projectSnapshotSize } from './state-size.js';
+import { assertStateBudget, projectSnapshotSize } from './state-size.js';
+import { measureSnapshotSize } from '../engine/utils/snapshot-size.js';
 import { createTestGame } from './test-game.js';
 import { createHeadlessSession } from './headless-session.js';
 import { succeeded } from '../session/op-result.test-helper.js';

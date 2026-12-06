@@ -5,7 +5,7 @@ import type { GameStateSnapshot } from '../engine/utils/index.js';
 import type { SerializedFlowDebugInfo } from './types.js';
 import type { HostWorkGate } from './host-work-gate.js';
 import { SnapshotSessionHost, type RulesReload } from './snapshot-session-host.js';
-import { stubExecuteOp } from './op-result.test-helper.js';
+import { stubbedGame, stubExecuteOp } from './op-result.test-helper.js';
 
 type Count = { count: number };
 
@@ -41,7 +41,7 @@ function countingSession(options: { botSeats?: Array<{ seat: number }>; botsStop
   const result = (snapshot: Count): OpSuccess<'start'> => ({
     success: true,
     // The host holds only a snapshot that carries its flow state and winners
-    snapshot: { ...snapshot, flowState: {}, winners: [], actionHistory: [] } as unknown as GameStateSnapshot,
+    snapshot: { ...snapshot } as unknown as GameStateSnapshot, ...stubbedGame(),
     playerViews: [{ state: { count: snapshot.count } }],
     spectatorView: undefined,
     flowDebugInfo: {} as SerializedFlowDebugInfo,

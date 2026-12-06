@@ -18,7 +18,7 @@ import type { GameState } from '../client/types.js';
 import type { PlayerGameState } from '../session/types.js';
 import { buildPlayerState } from '../session/utils.js';
 import { PickHandler } from '../session/pick-handler.js';
-import { WorldRefusal } from '../world/index.js';
+import { isWorldRefusal } from '../world/index.js';
 import { messageOf } from '../world/host/index.js';
 import { TestGame } from './test-game.js';
 import { TestWorld, type WorldSeatView } from './test-world.js';
@@ -857,7 +857,7 @@ async function wireWorldSeat(
 }
 
 function refusedQuestion(error: unknown): { ok: false; message: string; code?: string } {
-  return { ok: false, message: messageOf(error), ...(error instanceof WorldRefusal ? { code: error.code } : {}) };
+  return { ok: false, message: messageOf(error), ...(isWorldRefusal(error) ? { code: error.code } : {}) };
 }
 
 async function openSeatAction(

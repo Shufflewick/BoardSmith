@@ -67,6 +67,7 @@ function makeHost(options: {
   write?: { persist?: unknown | PersistFromHanded; persistPrivate?: unknown };
   playerCount?: number;
   onChange?: () => Promise<void>;
+  foreignSnapshotLayout?: boolean;
 }): { host: MultiplayerHost; sent: HostOutbound[]; startOptions: () => Record<string, unknown> } {
   const sent: HostOutbound[] = [];
   let startOptions: Record<string, unknown> = {};
@@ -85,9 +86,13 @@ function makeHost(options: {
     },
     // Harness shape shared verbatim with the sibling multiplayer-host suites.
     // fallow-ignore-next-line code-duplication
-    executeOp: (gameOptions, snap, pend, op, hostOptions) => {
+    executeOp: async (gameOptions, snap, pend, op, hostOptions) => {
       if (op.type === 'start') startOptions = gameOptions;
-      return executeOp(def, gameOptions, snap, pend, op, hostOptions);
+      if (!options.foreignSnapshotLayout) return executeOp(def, gameOptions, snap, pend, op, hostOptions);
+      // Another engine version lays its snapshot out its own way, so the dev host must never read inside one (#1947).
+      const inner = snap === null ? null : (snap as { foreignLayout: unknown }).foreignLayout;
+      const res = await executeOp(def, gameOptions, inner, pend, op, hostOptions);
+      return res.success && 'snapshot' in res ? { ...res, snapshot: { foreignLayout: res.snapshot } as never } : res;
     },
     send: (clientId, msg) => {
       sent.push(msg);
@@ -175,6 +180,19 @@ describe('boardsmith dev — the persistence store (#41 item 2)', () => {
     expect(payload.entries).toEqual([
       { key: 'hall-of-fame', value: { wins: 1 }, gameVersion: 'dev', writtenAt: 1000 },
     ]);
+  });
+
+  it("commits the finished game's record when the rules' engine lays out its snapshot differently (#1947)", async () => {
+    const store = new PersistenceStore();
+    const { host, sent } = makeHost({
+      store,
+      write: { persist: { entries: [{ key: 'hall-of-fame', value: { wins: 1 } }] } },
+      foreignSnapshotLayout: true,
+    });
+    await host.handleMessage('A', { type: 'hello' });
+    expect(refusalFrom(await playToEnd(host, sent))).toBeUndefined();
+
+    expect(store.toState().rows.map((row) => row.key)).toEqual(['hall-of-fame']);
   });
 
   it('REFUSES the finishing op when the commit is malformed, exactly as production does', async () => {

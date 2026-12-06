@@ -1,5 +1,4 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
-import { flowBoundaryKey, type BoundaryKeyState } from '../engine/index.js';
 import { executeOp } from './stateless-ops.js';
 import { applyViewPatch } from './view-patch.js';
 import {
@@ -52,7 +51,7 @@ function hasBots(view: unknown): boolean {
 }
 
 async function act(host: SnapshotSessionHost, seat: number, actionName: string) {
-  const boundaryKey = flowBoundaryKey(host.flowState as BoundaryKeyState);
+  const boundaryKey = host.status!.turnBoundary.key;
   const res = succeeded(await host.handleOp(seat, { type: 'action', actionName, player: seat, args: {}, boundaryKey }));
   expect(res.success).toBe(true);
 }
@@ -67,15 +66,15 @@ describe('the call order is not the platform\'s to remember (#537)', () => {
     expectTypeOf<HostRestore['botSeats']>().toEqualTypeOf<BotSeat[]>();
   });
 
-  it('refuses an op whose snapshot carries no winners, rather than publishing a won game as a draw', async () => {
+  it('refuses an op whose status carries no winners, rather than publishing a won game as a draw', async () => {
     const a = adapters();
     const host = new SnapshotSessionHost({
       ...a.value,
       executeOp: stubExecuteOp(async (snap, pend, op) => {
         const res = succeeded(await a.value.executeOp(snap, pend, op));
-        if (!('snapshot' in res)) return res;
-        const { winners: _dropped, ...withoutWinners } = res.snapshot as unknown as Record<string, unknown>;
-        return { ...res, snapshot: withoutWinners };
+        if (!('status' in res)) return res;
+        const { winners: _dropped, ...withoutWinners } = res.status;
+        return { ...res, status: withoutWinners };
       }),
     });
     await expect(host.start()).rejects.toThrow(/winners/);

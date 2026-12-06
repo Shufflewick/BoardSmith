@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { createSnapshot } from '../engine/utils/snapshot.js';
-import { winnersOf } from '../session/snapshot-session-host.js';
 import { declaredResultBot, newDeclaredResultGame } from './declared-result.test-helper.js';
 
 describe('a result declared only by Game overrides', () => {
@@ -10,7 +9,7 @@ describe('a result declared only by Game overrides', () => {
 
     expect(game.getFlowState()!.complete).toBe(true);
     const snapshot = createSnapshot(game, 'declared-result');
-    expect(winnersOf({ snapshot })).toEqual([1]);
+    expect(snapshot.winners).toEqual([1]);
   });
 
   it('reaches the bot: the winning move is valued as a certain win and the others as certain losses', async () => {

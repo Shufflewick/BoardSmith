@@ -10,6 +10,7 @@ export type {
 export {
   WORLD_REFUSALS,
   WorldRefusal,
+  isWorldRefusal,
   ownerOf,
   worldRefusal,
   worldStateUnreadable,

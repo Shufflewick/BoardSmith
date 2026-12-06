@@ -58,7 +58,7 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
     await pick(host, 'first', 'p1');
 
     const last = persisted.at(-1)!;
-    expect(Object.keys(last).sort()).toEqual(['pendingStates', 'snapshot']);
+    expect(Object.keys(last).sort()).toEqual(['pendingStates', 'snapshot', 'status']);
     expect(Object.keys(last.pendingStates)).toEqual(['1']);
     expect(JSON.parse(JSON.stringify(host.durableState()))).toEqual(last);
   });
@@ -111,9 +111,9 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
   it('restore requires the pending states, so a consumer cannot persist a subset', async () => {
     const first = makeHost();
     await first.host.start();
-    const { snapshot } = first.persisted.at(-1)!;
+    const { snapshot, status } = first.persisted.at(-1)!;
     // @ts-expect-error -- pendingStates is required: persist what persist handed you.
-    expect(() => restoredHost({ snapshot, botSeats: [] })).toThrow(/pendingStates/);
+    expect(() => restoredHost({ snapshot, status, botSeats: [] })).toThrow(/pendingStates/);
   });
 
   it('a refused action keeps the pending selection, in memory and in storage alike', async () => {

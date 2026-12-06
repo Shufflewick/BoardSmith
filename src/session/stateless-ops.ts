@@ -5,6 +5,8 @@ import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedLis
 import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, toPublicFlowState } from '../engine/index.js';
 import { withDevDetail } from '../engine/action/rules-error.js';
 import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js';
+import { gameStatus } from './game-status.js';
+import { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';
 import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
 import { validateTutorialDefinition, autoAdvanceTutorial } from '../engine/tutorial/progress.js';
@@ -252,11 +254,98 @@ export interface OpFailure {
 }
 
 /**
+ * The engine's authoritative answer to "whose move is it, and in which turn?",
+ * carried on every broadcast's `meta`.
+ *
+ * **A consumer must never reconstruct this from a player view.** Each per-seat
+ * view carries its own cut of the flow state, holding only that seat's
+ * available actions, so `playerViews[0].flowState` is seat 1's view of the
+ * turn, not the game's. Read `meta`. Likewise, never derive "who is up" from
+ * `flowState.currentPlayer`: it is `undefined` for the entire life of a
+ * simultaneous step.
+ */
+export interface TurnBoundary {
+  /**
+   * The identity of the turn or round this broadcast belongs to.
+   *
+   * **Compared for equality only.** Two different keys tell you the round
+   * moved, never which came first. A consumer that needs ordering keeps its own
+   * counter and advances it when this value changes.
+   *
+   * A re-broadcast (a heatmap toggle, a demo frame, a reconnect) republishes
+   * the key unchanged and must not re-stamp a round clock or re-notify a seat.
+   * The same seats are due on both sides of a 2-seat simultaneous round
+   * boundary, so no comparison of `dueSeats` can substitute for this.
+   */
+  key: string;
+  /**
+   * The seats that owe a move right now, in canonical order. Empty in a
+   * finished game.
+   */
+  dueSeats: number[];
+  /**
+   * Present when the open step is declared `timed: true` on
+   * `actionStep`/`simultaneousActionStep`. Absent when it is not, and in a
+   * finished game.
+   *
+   * The step says nothing about how long it stays open: the host times it with
+   * the table's time per turn, on its own clock. It is republished unchanged
+   * on every broadcast inside the same boundary, so a host arms its deadline
+   * once, when `key` changes, and closes the step when it elapses by
+   * submitting the game's `idleAction` for every seat still due, stamped with
+   * the `key` it armed under. It does not take part in `key`.
+   */
+  timed?: true;
+  /**
+   * Seconds of watching the open timed step started with, as the step reported
+   * when it opened. Absent when it reported none. Resolved once, so it is
+   * republished unchanged inside the same boundary. The host sets the deadline
+   * with `timedStepDeadline`: turn start + min(watch time, boardsmith.json's
+   * `maxWatchSeconds`) + time per turn.
+   */
+  watchSeconds?: number;
+  /**
+   * The host's instant, epoch ms, at which an offer in these views goes out
+   * of date: an action whose `disabled` rule read `game.stepOpenFor()` and was
+   * told "not yet" answers differently then. Absent when no offer waits on the
+   * step clock, and in a finished game.
+   *
+   * Unlike `timed` and `watchSeconds` it can change inside one boundary. A host
+   * arms a timer for it on its own clock, beside the step's deadline, and calls
+   * `SnapshotSessionHost.reoffer` when it comes, which builds the views
+   * again at that instant and publishes them with the next `reofferAt`, if
+   * any. It does not take part in `key`.
+   */
+  reofferAt?: number;
+}
+
+/**
+ * What a host reads about the game after an op, as plain values. The engine
+ * that ran the op reports it, so a host never reads inside `snapshot`, which
+ * the engine copy a game's bundle carries may lay out differently.
+ */
+export interface GameStatus {
+  turnBoundary: TurnBoundary;
+  isComplete: boolean;
+  /**
+   * The seats the game names as winners: empty for a draw or a game still
+   * running, unless the game overrides `getWinners()` to name a leader mid-game.
+   */
+  winners: number[];
+  /** Whether the game finished as a draw. A finished game with no winners and no draw is a loss for everyone. */
+  isDraw: boolean;
+  /** The seats in each finishing place, best first, tied seats sharing a place: `[]` while the game runs. */
+  places: number[][];
+  /** The due seats of an open simultaneous step that have not moved in it yet; empty outside one. */
+  yetToMove: number[];
+  /** How many actions the kept history holds, and the action number of its first (more than 0 once the front was dropped). */
+  history: { kept: number; base: number };
+}
+
+/**
  * The game after an op, on every op that runs the game (all but a choices
- * query). It holds the state once: the flow state and the winners the game
- * declared are read out of `snapshot` (`snapshot.flowState`,
- * `snapshot.winners`, or `flowStateOf`/`isCompleteOf`/`winnersOf` from
- * `boardsmith/session`), never reported a second time beside it.
+ * query). `snapshot` is the engine's own to read: a host stores it and hands
+ * it back, and reads the game from `status` instead.
  *
  * `playerViews` (indexed by seat - 1) and `spectatorView` are for the host to
  * publish. Neither is a reply to the seat that sent the op: a host shapes its
@@ -264,6 +353,13 @@ export interface OpFailure {
  */
 export interface StateEnvelope {
   snapshot: GameStateSnapshot;
+  status: GameStatus;
+  /**
+   * Where `snapshot`'s bytes are, for a host that refuses or warns about a
+   * snapshot past its budget. Present only when the host asked with
+   * `hostOptions.measureSnapshot`: measuring serializes the snapshot again.
+   */
+  snapshotSize?: SnapshotSizeMeasurement;
   playerViews: unknown[];
   /**
    * Public observer view: seat 0, no hidden information, no action metadata.
@@ -308,10 +404,16 @@ export interface OpSuccessFields {
    */
   expireSeat: Record<never, never>;
   selectionStep: MoveOutcome & {
-    /** The acting seat's half-made selection, or `null` once the action completed or was dropped. */
-    pendingState: Record<string, unknown> | null;
     actionComplete?: boolean;
-  };
+  } & (
+    | {
+        /** The acting seat's half-made selection, for the host to hand back with the seat's next pick. */
+        pendingState: Record<string, unknown>;
+        /** What the seat's own view shows of that selection: pick names only, never values. */
+        pendingAction: SeatPendingAction;
+      }
+    | { pendingState: null; pendingAction: null }
+  );
   resolveChoices: {
     choices?: ChoiceWithRefs[];
     validElements?: ValidElement[];
@@ -364,11 +466,20 @@ export interface OpSuccessFields {
    * seat is due there is no move and no stall: the bots have nothing to do.
    */
   botSuggest:
-    | { botPlayer: number; suggestedAction: string; suggestedArgs: Record<string, unknown>; botStalled?: undefined; botWaiting?: undefined }
+    | {
+        botPlayer: number;
+        suggestedAction: string;
+        suggestedArgs: Record<string, unknown>;
+        /** The move in words for every seat to read, naming only destination-like args, never element ids. */
+        narration: string;
+        botStalled?: undefined;
+        botWaiting?: undefined;
+      }
     | {
         botPlayer?: undefined;
         suggestedAction?: undefined;
         suggestedArgs?: undefined;
+        narration?: undefined;
         /**
          * A bot seat that was due but could not choose a move: the bot failed, or
          * found nothing it could search from its seat's view. A host reports it and
@@ -501,6 +612,7 @@ type RunnerDef = GameDefinitionLike & {
   readonly randomness: RandomnessPolicy;
   readonly now?: number;
   readonly checkpoints: RunnerCheckpointPolicy & { readonly history: 'turn' | 'full' };
+  readonly measureSnapshot?: boolean;
 };
 
 /**
@@ -518,7 +630,7 @@ export function buildViews(runner: GameRunner, playerCount: number): SeatView[] 
   });
 }
 
-function stateEnvelope(runner: GameRunner, playerCount: number): StateEnvelope {
+function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot'>): StateEnvelope {
   // getSnapshot records the op's checkpoint, so it runs before any view reads canUndo (#385).
   const taken = runner.getSnapshot();
   const playerViews = buildViews(runner, playerCount);
@@ -527,6 +639,8 @@ function stateEnvelope(runner: GameRunner, playerCount: number): StateEnvelope {
   const snapshot = reofferAt === undefined ? taken : { ...taken, reofferAt };
   return {
     snapshot,
+    status: gameStatus(snapshot),
+    ...(def.measureSnapshot === true ? { snapshotSize: measureSnapshotSize(snapshot) } : {}),
     playerViews,
     spectatorView,
     flowDebugInfo: serializeFlowDebugInfo(runner.game),
@@ -637,7 +751,7 @@ function handleStart(
     if (keepStepClock !== true) runner.game.reopenStepClock();
     return {
       success: true,
-      ...stateEnvelope(runner, gameOptions.playerCount),
+      ...stateEnvelope(runner, gameOptions.playerCount, def),
     };
   }
 
@@ -660,7 +774,7 @@ function handleStart(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
   };
 }
 
@@ -691,7 +805,7 @@ function handleAction(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     followUp: offerFollowUp(game, actionResult.flowState, op.player),
     data: actionResult.data,
     message: actionResult.message,
@@ -714,7 +828,7 @@ function handleExpireSeat(
   }
 
   advanceRunningTutorials(runner.game as Game);
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 async function handleSelectionStep(
@@ -746,8 +860,10 @@ async function handleSelectionStep(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
-    pendingState: step.pendingState,
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
+    ...(step.pendingState === null
+      ? { pendingState: null, pendingAction: null }
+      : { pendingState: step.pendingState, pendingAction: pendingActionForSeat(step.pendingState) }),
     actionComplete: step.actionComplete,
     followUp: step.followUp,
     data: step.data,
@@ -796,7 +912,7 @@ function handleCancelAction(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
   };
 }
 
@@ -825,7 +941,7 @@ function handleUndo(
   // Restored from the checkpoint, never replayed: replay loses pick-time mutations and misplaces the flow.
   if (decision.scope === 'seat') {
     runner.undoSeatAction(op.player);
-    return { success: true, undoScope: 'seat', ...stateEnvelope(runner, gameOptions.playerCount) };
+    return { success: true, undoScope: 'seat', ...stateEnvelope(runner, gameOptions.playerCount, def) };
   }
 
   const restored = runnerFromCheckpoint(def, snapshot, decision.turnStartActionIndex, { discardBufferedAnimations: true });
@@ -839,7 +955,7 @@ function handleUndo(
   return {
     success: true,
     undoScope: 'game',
-    ...stateEnvelope(restored, gameOptions.playerCount),
+    ...stateEnvelope(restored, gameOptions.playerCount, def),
   };
 }
 
@@ -988,7 +1104,7 @@ function handleStartTutorial(
   const runner = runnerFromSnapshot(snapshot, def);
   const refusal = startTutorial(runner.game as Game, def.tutorial, op.player);
   if (refusal) return errorResult(refusal, 'protocol');
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 type DueBotSeat = { runner: GameRunner; seat: number } | { botStalled?: { seat: number; reason: string } };
@@ -1079,7 +1195,7 @@ function handleRestoreEarlier(
 ): OpResultFor<'restoreEarlier'> {
   const earlier = restoreEarlierSnapshot(snapshot, op.snapshot as GameStateSnapshot, def.gameClass, restorePolicies(def));
   const runner = withHostState(earlier, def);
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 function handleDebugHistory(
@@ -1090,7 +1206,7 @@ function handleDebugHistory(
   const runner = runnerFromSnapshot(snapshot, def);
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     actionHistory: [...runner.actionHistory],
     ...(runner.actionHistoryBase > 0 && { actionHistoryBase: runner.actionHistoryBase }),
   };
@@ -1106,7 +1222,7 @@ function handleDebugStateAt(
   if ('success' in runners) return runners;
   return {
     success: true,
-    ...stateEnvelope(runners.current, gameOptions.playerCount),
+    ...stateEnvelope(runners.current, gameOptions.playerCount, def),
     historicalState: buildPlayerState(runners.at, op.player, { includeActionMetadata: false }),
   };
 }
@@ -1136,7 +1252,7 @@ function handleDebugStateDiff(
 
   return {
     success: true,
-    ...stateEnvelope(current, gameOptions.playerCount),
+    ...stateEnvelope(current, gameOptions.playerCount, def),
     diff: { added, removed, changed, fromIndex: op.fromIndex, toIndex: op.toIndex },
   };
 }
@@ -1161,7 +1277,7 @@ function handleDebugActionTraces(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     traces,
     flowContext: {
       flowAllowedActions,
@@ -1189,7 +1305,7 @@ function handleDebugFlowState(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     pendingAction,
   };
 }
@@ -1206,7 +1322,7 @@ function handleDebugCustomData(
   const runner = runnerFromSnapshot(snapshot, def);
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     customDebug: runner.game.getCustomDebugData(),
   };
 }
@@ -1219,7 +1335,7 @@ function handleDebugDeckView(
   const runner = runnerFromSnapshot(snapshot, def);
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     view: (runner.game as Game).toJSON(),
   };
 }
@@ -1234,7 +1350,7 @@ function handleDebugDeckViewAt(
   if ('success' in runners) return runners;
   return {
     success: true,
-    ...stateEnvelope(runners.current, gameOptions.playerCount),
+    ...stateEnvelope(runners.current, gameOptions.playerCount, def),
     view: (runners.at.game as Game).toJSON(),
   };
 }
@@ -1273,7 +1389,7 @@ function handleDebugRewind(
 
   const restored = runnerFromCheckpoint(def, snapshot, op.actionIndex);
   if (!restored) return missingCheckpoint(def, snapshot, op.actionIndex);
-  return { success: true, ...stateEnvelope(restored, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(restored, gameOptions.playerCount, def) };
 }
 
 function handleDebugCommand(
@@ -1287,7 +1403,7 @@ function handleDebugCommand(
   if (!result.success) {
     return errorResult(result.error ?? 'Debug command failed');
   }
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 /**
@@ -1350,6 +1466,8 @@ export interface ExecuteOpHostOptions {
    * Without it, the step opens again at `now`.
    */
   keepStepClock?: boolean;
+  /** Report where the snapshot's bytes are (`snapshotSize`) on every op that runs the game. */
+  measureSnapshot?: boolean;
 }
 
 function handleExitTutorial(
@@ -1373,7 +1491,7 @@ function handleExitTutorial(
     stepId: current?.stepId ?? null,
     status: 'exited',
   });
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 async function runOp(
@@ -1391,7 +1509,13 @@ async function runOp(
     const teachingDisabled = hostOptions?.teachingDisabled ?? false;
     const randomness: RandomnessPolicy = hostOptions?.randomness ?? 'allowed';
     const history = hostOptions?.fullHistory === true ? 'full' : 'turn';
-    const def: RunnerDef = { ...definition, randomness, now: hostOptions?.now, checkpoints: { ...definition.checkpoints, history } };
+    const def: RunnerDef = {
+      ...definition,
+      randomness,
+      now: hostOptions?.now,
+      checkpoints: { ...definition.checkpoints, history },
+      measureSnapshot: hostOptions?.measureSnapshot,
+    };
     const { playerCount } = gameOptions;
     // Checked by name since playerCount < undefined is false, which would pass every bound check (#354).
     if (def.minPlayers === undefined || def.maxPlayers === undefined) {
@@ -1432,7 +1556,7 @@ async function runOp(
         const runner = runnerFromSnapshot(snap, def);
         // The clock can change which actions a seat is offered, not only why one is greyed (#1545).
         runner.game.refreshAwaitingActions();
-        return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+        return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
       }
       case 'undo':
         return handleUndo(def, gameOptions, snap, op);
