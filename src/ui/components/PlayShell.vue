@@ -572,7 +572,7 @@ const mobileToggleLabel = computed(() => {
   height: 100dvh;
   position: relative;
 
-  --bsg-panel-row: 44px;
+  --bsg-panel-row: max(44px, var(--bsg-tap-min, 44px));
   --bsg-panel-gap: 8px;
   --bsg-panel-pad: 9px;
 

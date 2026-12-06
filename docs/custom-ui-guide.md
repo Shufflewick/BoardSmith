@@ -1444,7 +1444,11 @@ What follows for a custom board:
   (below), or a question that brings a put-down panel up by itself, covers the
   board.
 - **The panel is capped at two control rows** (one on a short landscape
-  screen, where height is the scarce axis), declared as `--bsg-panel-max`. It
+  screen, where height is the scarce axis), declared as `--bsg-panel-max`. A
+  row is 44px, or your `--bsg-tap-min` when you raise it above that on `:root`
+  or in your theme, so the panel's buttons, and a custom panel's controls that
+  read `--bsg-tap-min`, keep their rows in the cap instead of scrolling behind
+  "More" (#1957). A value set on your board element reaches only the board. It
   lays itself out to fit them (at phone width it stacks the action's name over
   the chosen items and wraps the prompt beside its control), and on a step with
   more than fits, it scrolls inside the cap, and a "More" mark on the bar's
