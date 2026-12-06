@@ -1,5 +1,5 @@
 {
-  "revision": 675,
+  "revision": 676,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5343,6 +5343,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "The play shell gives a board --bsg-board-visible-height, its height from below the status notice to the touch controls, Action Panel or panel toggle covering it (#1962)."
+    },
+    {
+      "revision": 676,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith build now writes world.formatHash into a world manifest: the formatHash of the engine it bundles, so the platform can refuse a world load or upgrade onto a different stored-partition format without loading the bundle. No fingerprint moved and the platform protocol is unchanged."
     }
   ]
 }
