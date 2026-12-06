@@ -46,8 +46,10 @@ const props = withDefaults(
     size?: number;
     /** Draws a throbbing outline in the token's own shape, so a glance finds whose turn it is. */
     acting?: boolean;
+    /** Draws a cross over the token, for a seat the game has put out. */
+    out?: boolean;
   }>(),
-  { size: 38, acting: false },
+  { size: 38, acting: false, out: false },
 );
 
 const shape = computed(() => SHAPES_BY_SEAT[props.seat - 1] ?? ROUNDED_SQUARE);
@@ -61,6 +63,7 @@ function initial(): string {
 }
 
 const ink = computed(() => seatInk(props.color, 'PlayerToken'));
+const CROSS = 'M20 20 80 80M80 20 20 80';
 </script>
 
 <template>
@@ -72,6 +75,7 @@ const ink = computed(() => seatInk(props.color, 'PlayerToken'));
       height: `${size}px`,
       fontSize: `var(--tok-glyph-size, ${Math.round(size * 0.42)}px)`,
       '--tok-edge': ink.ink,
+      '--tok-halo': ink.ink === '#ffffff' ? '#000000' : '#ffffff',
       ...(color ? { '--tc': color } : {}),
     }"
     aria-hidden="true"
@@ -82,6 +86,7 @@ const ink = computed(() => seatInk(props.color, 'PlayerToken'));
       class="ini"
       :style="{ color: ink.ink, textShadow: ink.textShadow, top: `${shape.glyphY ?? 50}%` }"
     >{{ initial() }}</span>
+    <svg v-if="out" class="out-cross" viewBox="0 0 100 100"><path class="halo" :d="CROSS" /><path :d="CROSS" /></svg>
   </span>
 </template>
 
@@ -117,6 +122,16 @@ const ink = computed(() => seatInk(props.color, 'PlayerToken'));
   fill: var(--bsg-accent);
   stroke: var(--bsg-accent);
   stroke-width: 8px;
+}
+.tok .out-cross path {
+  fill: none;
+  stroke: var(--tok-edge);
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+.tok .out-cross .halo {
+  stroke: var(--tok-halo);
+  stroke-width: 6px;
 }
 @keyframes tok-throb {
   0%, 100% { transform: scale(1); opacity: 1; }

@@ -17,6 +17,8 @@ export interface Player extends SeatIdentity {
    * (presence is never fabricated).
    */
   connected?: boolean;
+  /** Set while the game has put this seat out: the label said with its name, such as "Fell". */
+  out?: string;
 }
 
 /**
@@ -162,6 +164,8 @@ function judgeNames(): void {
   if (!same) colorNames.value = seats;
 }
 
+const stripTitle = (player: Player) => (player.out === undefined ? player.name : `${player.name}: ${player.out}`);
+
 const nameStyle = (player: Player) => (colorNames.value.has(player.seat) ? { color: player.color } : undefined);
 
 watch([() => props.playerColorMarks, visiblePlayers, dueSet, themeTick, panelEl], judgeNames, { flush: 'post' });
@@ -212,7 +216,7 @@ defineSlots<{
         class="pt"
         :class="{ 'strip-active': isPlayerActive(player.seat) }"
         :style="$slots['player-strip-extra'] && { gridTemplateRows: `${STRIP_TOKEN_ACTING}px` }"
-        :title="player.name"
+        :title="stripTitle(player)"
       >
         <PlayerToken
           :name="player.name"
@@ -220,7 +224,9 @@ defineSlots<{
           :color="player.color"
           :size="isPlayerActive(player.seat) ? STRIP_TOKEN_ACTING : STRIP_TOKEN_IDLE"
           :acting="isPlayerActive(player.seat)"
+          :out="player.out !== undefined"
         />
+        <span v-if="player.out !== undefined" class="sr-only">{{ stripTitle(player) }}</span>
         <slot name="player-strip-extra" :player="player"></slot>
       </span>
     </div>
@@ -234,7 +240,7 @@ defineSlots<{
       v-for="player in visiblePlayers"
       :key="player.seat"
       class="player-card"
-      :class="{ current: isPlayerActive(player.seat), 'color-stripe': hasStripe(player) }"
+      :class="{ current: isPlayerActive(player.seat), 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined }"
       :style="stripeStyle(player)"
       :data-seat="player.seat"
       role="listitem"
@@ -248,7 +254,7 @@ defineSlots<{
       ></span>
 
       <div class="player-token-wrap">
-        <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" />
+        <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" />
         <slot name="player-token-extra" :player="player"></slot>
       </div>
 
@@ -256,6 +262,7 @@ defineSlots<{
         <div class="player-name-row">
           <span v-if="isPlayerActive(player.seat)" class="turn-indicator-dot"></span>
           <span class="player-name" :style="nameStyle(player)">{{ player.name }}</span>
+          <span v-if="player.out !== undefined" class="out-label">{{ player.out }}</span>
           <span v-if="player.seat === playerSeat" class="you-badge">(You)</span>
           <span
             v-if="isSeatPresent(player) !== undefined"
@@ -303,6 +310,21 @@ defineSlots<{
 .player-card.current {
   background: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
   border-color: color-mix(in srgb, var(--bsg-accent) 35%, transparent);
+}
+
+.player-card.is-out {
+  outline: 2px dashed var(--bsg-ink-3);
+  outline-offset: -2px;
+}
+
+.player-card.is-out .player-name {
+  text-decoration: line-through;
+}
+
+.out-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--bsg-ink-2);
 }
 
 .player-token-wrap {

@@ -46,6 +46,11 @@ const props = withDefaults(defineProps<{
    * Default `'seat'`.
    */
   playerOrder?: 'seat' | number[];
+  /**
+   * A seat's out label from the latest state, such as "Fell", or null while it is in. BoardSmith crosses an out seat's
+   * token in every view, outlines its card and strikes its name. Default: no seat is out.
+   */
+  seatOut?(seat: number, current: State): string | null;
   /** Start with the player sidebar collapsed to its rail; the player can still open it. */
   sidebarStartsCollapsed?: boolean;
   /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
@@ -112,8 +117,14 @@ const Surface = defineComponent({
   },
 });
 
+function seatPlayer(seatNumber: number): Player {
+  const player: Player = { seat: seatNumber, name: `Seat ${seatNumber}`, color: props.seatColors[seatNumber - 1] };
+  const out = current.value === null ? null : props.seatOut?.(seatNumber, current.value) ?? null;
+  return out === null ? player : { ...player, out };
+}
+
 const players = computed<Player[]>(() => {
-  const all = Array.from({ length: seats.value }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}`, color: props.seatColors[index] }));
+  const all = Array.from({ length: seats.value }, (_, index) => seatPlayer(index + 1));
   if (props.playerOrder === 'seat') return all;
   return orderSeatsByTurn(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
 });
