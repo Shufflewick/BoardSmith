@@ -342,7 +342,9 @@ different one. It lives in the manifest, not on the wire, so the platform can
 check it without loading the bundle, and it does not move
 `PLATFORM_PROTOCOL_VERSION`. It is a declaration from a conforming build, not
 a guarantee: a publisher who hand-edits it endangers only their own world's
-data. A table manifest has none.
+data. A table manifest has none. A world manifest without it was built before
+the field existed; the platform refuses it and asks for a rebuild, since it
+cannot tell what format that bundle reads.
 
 The games worker rejects an upload whose `engineRevision` is below the
 platform's minimum revision, **exceeds** the revision it vendored, or names a

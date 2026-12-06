@@ -76,7 +76,7 @@ export function readBackend(config: Record<string, unknown>): GameBackend {
   );
 }
 
-// Both numbers come only from the compiled rules: the platform checks the manifest's copy, so a hand-written one could disagree (#194).
+// From the compiled rules and the building engine, never boardsmith.json: the platform checks the manifest's copy, so a hand-written one could disagree (#194).
 function deriveWorldBlock(world: WorldDefinition): {
   maxPlayers: number;
   stateVersion: number;
