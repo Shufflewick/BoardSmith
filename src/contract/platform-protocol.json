@@ -17,6 +17,12 @@
       "date": "2026-12-06",
       "protocolHash": "b522e55fd12d59f0240465f56c53eff6620c4871599c4e7430c23ec97a8f8fc3",
       "summary": "A game's server bundle (rules.js) carries its own engine and requires nothing. A table bundle exports gameDefinition, execute(TableRequest) answering a TableResult (TableRequest carries the host's session options), executeOp, parseExecutorOp and searchBotPosition; a world bundle exports gameDefinition and worldChild({ budgets }), which answers each WorldChildRequest with a WorldChildAnswer and reports the world's presence and referral declarations and its actions as data for the host to check. (#1948)"
+    },
+    {
+      "version": 4,
+      "date": "2026-12-06",
+      "protocolHash": "0c85d84d9fbb0e36ebcdb9d65a44c1aba96f8dc232a738ea8d5a00e3edcf8dd1",
+      "summary": "The start op takes an optional tutorial: true, exitTutorial { player } is an executor op that ends a tutorial-mode game, and botPosition answers a scripted tutorial step with botPlayer, suggestedAction, suggestedArgs and narration in place of a position (#1953)."
     }
   ]
 }
