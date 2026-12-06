@@ -1,5 +1,5 @@
 {
-  "revision": 676,
+  "revision": 677,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5351,6 +5351,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith build now writes world.formatHash into a world manifest: the formatHash of the engine it bundles, so the platform can refuse a world load or upgrade onto a different stored-partition format without loading the bundle. No fingerprint moved and the platform protocol is unchanged."
+    },
+    {
+      "revision": 677,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "The phone seat strip can put each seat's extra under its token (phoneStripExtra: 'below'), and a strip that scrolls fades the edge with seats past it"
     }
   ]
 }
