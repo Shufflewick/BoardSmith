@@ -8,6 +8,7 @@ import SoundMenuItems from './SoundMenuItems.vue';
 import type { MenuCommand } from '../composables/menuCommands.js';
 import { reduceMotionPreference } from '../composables/reducedMotion.js';
 import { actionHelpPreference } from '../composables/actionHelp.js';
+import { handednessPreference } from '../composables/handednessPreference.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
 
 withDefaults(defineProps<{
@@ -22,6 +23,8 @@ withDefaults(defineProps<{
   isHeatmapVisible?: boolean;
   heatmapSupported?: boolean;
   hasActionHelp?: boolean;
+  /** Offer the player's handedness, for touch controls that swap sides by it. */
+  handedness?: boolean;
   hasTutorial?: boolean;
   isTutorialRunning?: boolean;
   teachingDisabled?: boolean;
@@ -229,6 +232,7 @@ function runCommand(command: MenuCommand) {
       <div class="grouplabel">Preferences</div>
       <PlayerPreferenceItems :preferences="reduceMotionPreference()" />
       <PlayerPreferenceItems v-if="hasActionHelp" :preferences="actionHelpPreference()" />
+      <PlayerPreferenceItems v-if="handedness" :preferences="handednessPreference()" />
       <SoundMenuItems />
       <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />

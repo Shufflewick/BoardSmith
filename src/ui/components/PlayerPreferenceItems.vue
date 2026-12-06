@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue';
-import type { PlayerPreferences } from '../player-preferences.js';
+import { computed, useId, type Ref } from 'vue';
+import type { PlayerPreferenceDeclaration } from '../player-preferences.js';
 
-const props = defineProps<{ preferences: PlayerPreferences }>();
+// Only what the list reads, so a view over a setting stored elsewhere, such as handedness, lists too.
+const props = defineProps<{ preferences: { readonly declarations: Record<string, PlayerPreferenceDeclaration>; use(key: string): Ref<unknown> } }>();
 
 const idPrefix = `bs-pref-${useId()}`;
 // Ids use the position, not the key: a key may hold spaces, which split an aria-describedby list.

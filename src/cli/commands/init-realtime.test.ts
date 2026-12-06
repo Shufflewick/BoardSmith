@@ -40,6 +40,10 @@ describe('boardsmith init --realtime (#1922)', () => {
     expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(\s*RealtimeShell,\s*\{ game: realtimeGame,/);
   });
 
+  it('offers the player the choice of hand, since its touch controls mirror (#1951)', () => {
+    expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(\s*RealtimeShell,\s*\{[^}]*mirroredTouchControls: true[^}]*\}/);
+  });
+
   it.each([
     [{ world: true }, /^--world and --realtime cannot be combined: --world starts a persistent world, --realtime starts a real-time game/],
     [{ sim: true }, /^--sim and --realtime cannot be combined/],

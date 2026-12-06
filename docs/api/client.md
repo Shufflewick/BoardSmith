@@ -128,8 +128,10 @@ Right within one step reaches its `input` as both, where `read()` alone gives
 Right.
 
 `handedness` is a BoardSmith setting, so a player chooses it once for every
-game. A right-handed player gets movement under the left thumb. The game shows
-the choice and calls `handedness.set`, and the choice is kept across reloads.
+game. A right-handed player gets movement under the left thumb. The choice is
+kept across reloads. Under `RealtimeShell`, pass `mirroredTouchControls` and the
+controls menu offers the choice under Preferences (see realtime-games.md, Shell
+options); elsewhere the game shows the choice and calls `handedness.set`.
 
 <!-- typecheck: game src/ui/dpad.ts -->
 ```typescript

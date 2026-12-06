@@ -72,7 +72,9 @@ them do not apply. The Action Panel rule does, in this form:
 - **Touch.** On a touch screen the game may add the touch D-pad and touch action button
   (`createTouchDpad`, `createTouchActionButton`, placed by `handedness`), wired as above, in
   `RealtimeShell`'s `#touch-controls` slot, never inside the board: there they stay usable while
-  the phone player list is open. The panel buttons work by touch too.
+  the phone player list is open. Controls placed by `handedness` need `RealtimeShell`'s
+  `mirroredTouchControls`, so the controls menu offers the player the choice of hand. The panel
+  buttons work by touch too.
 - **Design-session mocks** show the board with the Action Panel's control buttons beside it, at
   phone width with any touch controls and at desktop width with the keys on the buttons. Tokens
   and directions work as `ingest/design-session.md` says.

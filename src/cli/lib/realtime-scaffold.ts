@@ -105,11 +105,11 @@ import PaintBoard from './PaintBoard.vue';
 import TouchControls from './TouchControls.vue';
 
 // RealtimeShell joins the match, draws PaintBoard every frame, puts CONTROLS in the Action Panel and on their keys, and
-// keeps TouchControls usable over the board.
+// keeps TouchControls usable over the board. TouchControls swap sides by handedness, so the menu offers the choice.
 createApp(() =>
   h(
     RealtimeShell,
-    { game: realtimeGame, displayName: ${JSON.stringify(displayName)}, controls: CONTROLS, input: paintInput, board: PaintBoard },
+    { game: realtimeGame, displayName: ${JSON.stringify(displayName)}, controls: CONTROLS, input: paintInput, board: PaintBoard, mirroredTouchControls: true },
     { 'touch-controls': ({ held, hold }: Pick<RealtimeBoardProps<PaintState>, 'held' | 'hold'>) => h(TouchControls, { held, hold }) },
   ),
 ).mount('#app');
