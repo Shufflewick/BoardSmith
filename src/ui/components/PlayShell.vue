@@ -145,8 +145,10 @@ defineSlots<{
   board(): unknown;
   /** The adapter's own overlays over the board region: a table's game-over card,
    *  tutorial, hint and heatmap. Confined to the board region by construction,
-   *  so none of them can cover the action bar. */
+   *  so none of them can cover the action bar. A status notice goes in `board-notice`. */
   'board-overlays'(): unknown;
+  /** A notice in its own row above the board, outside the board's scroll, taking no room while it draws nothing. */
+  'board-notice'(): unknown;
   /**
    * The game's own touch controls, such as a D-pad, along the bottom of the board area above the action bar, outside
    * the zoomed board. Taps pass through the row except on BoardSmith's touch controls and any element that sets
@@ -456,6 +458,7 @@ const mobileToggleLabel = computed(() => {
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
+        <div v-if="$slots['board-notice']" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
           id="main"
@@ -694,6 +697,7 @@ const mobileToggleLabel = computed(() => {
   min-height: 0;
   position: relative;
   display: flex;
+  flex-direction: column;
   --bsg-panel-overlap: calc(max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved)) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
 }
 
@@ -1083,6 +1087,10 @@ const mobileToggleLabel = computed(() => {
   transform: scale(var(--zoom-level));
   transform-origin: 0 0;
   --bsg-rail-toggle-overhang: calc(var(--bsg-rail-toggle-reach) / var(--zoom-level));
+}
+
+.board-notice {
+  flex: none;
 }
 
 .board-overlays {

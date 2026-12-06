@@ -266,7 +266,7 @@ onUnmounted(() => {
       :is-compact="layout.isCompact.value"
       drawer-leaves-controls
     >
-      <template #board-overlays>
+      <template #board-notice>
         <p v-if="stopped !== null" class="realtime-shell__notice realtime-shell__notice--stopped" role="alert">The game stopped: {{ stopped }}</p>
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
@@ -316,8 +316,6 @@ onUnmounted(() => {
 }
 
 .realtime-shell__notice {
-  position: relative;
-  z-index: 20;
   margin: 0;
   background: var(--bsg-surface);
   color: var(--bsg-ink);

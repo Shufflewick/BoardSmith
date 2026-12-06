@@ -1,5 +1,5 @@
 {
-  "revision": 673,
+  "revision": 674,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5327,6 +5327,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "RealtimeShell takes seatOut, and the players panel crosses an out seat's token, outlines its card and strikes its name (#1960)."
+    },
+    {
+      "revision": 674,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "A real-time or world game's status notice takes its own row above the board instead of covering it."
     }
   ]
 }
