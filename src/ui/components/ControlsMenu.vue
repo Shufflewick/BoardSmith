@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onUnmounted } from 'vue';
+import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import type { PlayerPreferences } from '../player-preferences.js';
 import PlayerPreferenceItems from './PlayerPreferenceItems.vue';
@@ -11,7 +11,7 @@ import { actionHelpPreference } from '../composables/actionHelp.js';
 import { handednessPreference } from '../composables/handednessPreference.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   play?: {
     autoEndTurn: boolean;
     zoom: number;
@@ -47,6 +47,12 @@ const emit = defineEmits<{
   'undo': [];
   'teaching-action': [action: 'hint' | 'demo-toggle' | 'heatmap-toggle' | 'start-tutorial' | 'exit-tutorial'];
 }>();
+
+const builtInPreferences = computed(() => [
+  reduceMotionPreference(),
+  ...(props.hasActionHelp ? [actionHelpPreference()] : []),
+  ...(props.handedness ? [handednessPreference()] : []),
+]);
 
 const isOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
@@ -230,9 +236,7 @@ function runCommand(command: MenuCommand) {
       </template>
 
       <div class="grouplabel">Preferences</div>
-      <PlayerPreferenceItems :preferences="reduceMotionPreference()" />
-      <PlayerPreferenceItems v-if="hasActionHelp" :preferences="actionHelpPreference()" />
-      <PlayerPreferenceItems v-if="handedness" :preferences="handednessPreference()" />
+      <PlayerPreferenceItems v-for="(builtIn, index) in builtInPreferences" :key="index" :preferences="builtIn" />
       <SoundMenuItems />
       <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
