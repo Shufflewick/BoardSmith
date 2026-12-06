@@ -1,5 +1,5 @@
 {
-  "revision": 679,
+  "revision": 680,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "5d690eae92a89b3d",
   "formatHash": "4690a2fafb3edb3f",
@@ -5375,6 +5375,14 @@
       "payloadHash": "5d690eae92a89b3d",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Hidden and count-only placeholders in a player view now carry their container's order mode too, so a bot's search copy built from a seat view keeps a stacking pile it cannot see. A stacking game.pile is saved as the restore-only root field pileOrder."
+    },
+    {
+      "revision": 680,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "5d690eae92a89b3d",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Platform protocol 5: ElementJSON carries an optional order field and the game root a restore-only pileOrder field, so a container's order mode survives restore."
     }
   ]
 }
