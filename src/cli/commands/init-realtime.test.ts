@@ -40,6 +40,10 @@ describe('boardsmith init --realtime (#1922)', () => {
     expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(\s*RealtimeShell,\s*\{ game: realtimeGame,/);
   });
 
+  it('places its touch controls by useHandedness, so the controls menu offers the choice of hand (#1951)', () => {
+    expect(readFileSync(join(project, 'src/ui/TouchControls.vue'), 'utf-8')).toMatch(/= useHandedness\(\);/);
+  });
+
   it.each([
     [{ world: true }, /^--world and --realtime cannot be combined: --world starts a persistent world, --realtime starts a real-time game/],
     [{ sim: true }, /^--sim and --realtime cannot be combined/],

@@ -116,6 +116,18 @@ the panel redraws only when a step changes it.
   the backdrop closes it. On a screen too short for a seat card above the
   controls, the list covers their top.
 
+  Place controls that swap sides for a left-handed player by
+  `useHandedness()` from `boardsmith/ui`, a ref of `'right'` or `'left'`. While
+  a control that calls it is mounted, the controls menu offers Right-handed or
+  Left-handed under Preferences. The choice swaps the controls at once and is
+  kept across reloads for every BoardSmith game. The scaffold's
+  `TouchControls.vue` does this:
+
+  ```ts
+  const hand = useHandedness();
+  // <div class="touch" :class="{ 'left-handed': hand === 'left' }">
+  ```
+
 ```vue
 <RealtimeShell
   :game="realtimeGame" display-name="My Game" :controls="controls" :input="input" :board="Board"

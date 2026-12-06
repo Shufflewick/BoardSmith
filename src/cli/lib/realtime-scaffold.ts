@@ -221,7 +221,8 @@ const painted = computed(() => scores(props.view.current).map((score, index) => 
 function generateTouchControlsVue(): string {
   return `<script setup lang="ts">
 import { onMounted, onUnmounted, ref, watchEffect } from 'vue';
-import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
+import { createTouchActionButton, createTouchDpad } from 'boardsmith/client';
+import { useHandedness } from 'boardsmith/ui';
 import { heldDirection } from './controls.js';
 
 const props = defineProps<{
@@ -238,8 +239,8 @@ watchEffect(() => {
   paintButton.show(props.held.includes('paint'));
 });
 const touch = ref<HTMLElement | null>(null);
-const leftHanded = ref(handedness.get() === 'left');
-onUnmounted(handedness.onChange((hand) => (leftHanded.value = hand === 'left')));
+// Placing the controls by useHandedness also makes RealtimeShell's controls menu offer the choice of hand.
+const hand = useHandedness();
 onMounted(() => touch.value?.append(dpad.element, paintButton.element));
 onUnmounted(() => {
   dpad.destroy();
@@ -248,7 +249,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="touch" class="touch" :class="{ 'left-handed': leftHanded }"></div>
+  <div ref="touch" class="touch" :class="{ 'left-handed': hand === 'left' }"></div>
 </template>
 
 <style scoped>
