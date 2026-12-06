@@ -219,6 +219,36 @@ export interface TutorialStep {
    * destination still auto-fills to the single valid square.
    */
   suppressAutoFillFor?: string;
+
+  /**
+   * The move another seat makes while this step is active, in place of the bot's own choice. Called
+   * each time a seat other than the learner is due; return `undefined` to let the bot choose.
+   *
+   * @example
+   * ```typescript
+   * scriptedMove: ({ seat }) => (seat === 2 ? { action: 'ask', args: { target: 1, rank: '7' } } : undefined)
+   * ```
+   */
+  scriptedMove?: (ctx: TutorialScriptContext) => TutorialScriptedMove | undefined;
+}
+
+/**
+ * Context passed to `TutorialStep.scriptedMove`.
+ */
+export interface TutorialScriptContext {
+  /** The current game instance. Read-only; do NOT mutate. */
+  game: Game;
+  /** The seat due to move (1-indexed), never the learner's. */
+  seat: number;
+}
+
+/**
+ * A move a tutorial scripts for a bot seat, with `args` as an `action` op carries them: an element
+ * pick by its id, a choice by its value.
+ */
+export interface TutorialScriptedMove {
+  action: string;
+  args: Record<string, unknown>;
 }
 
 /**
@@ -244,20 +274,27 @@ export interface TutorialStep {
  */
 export interface TutorialDefinition {
   /**
-   * The seat the learner plays (1-indexed). Only this seat can start the
-   * tutorial, and `startTutorial` restarts the flow with this seat to move.
+   * The seat the learner plays (1-indexed). A game created in tutorial mode
+   * seats the learner here and plays every other seat with the game's bot.
    * Required: the presets, gates and predicates a tutorial is written against
    * all assume one seat, so the tutorial names it.
    */
   learnerSeat: number;
 
+  /**
+   * The seed a game created in tutorial mode plays from, in place of the
+   * table's, so its draws and the bot's replies line up the same way every time.
+   */
+  seed?: string;
+
   /** Ordered list of tutorial steps. */
   steps: TutorialStep[];
 
   /**
-   * Optional setup callback that `startTutorial` applies to put the board into the tutorial's
-   * deterministic starting position before the first step is activated, so the board is
-   * authoritative for any `advanceWhen` predicates on the first step.
+   * Optional setup callback run when a game is created in tutorial mode, after the game's own
+   * opening and before the first step is activated, to put the board into the tutorial's
+   * deterministic starting position, so the board is authoritative for any `advanceWhen`
+   * predicates on the first step.
    *
    * @example
    * ```typescript
@@ -283,8 +320,8 @@ export interface TutorialProgress {
   /**
    * Lifecycle status of the tutorial for this seat.
    *   - `'running'`   – tutorial active, gate enforcement applies.
-   *   - `'completed'` – learner finished all steps; gate is lifted.
-   *   - `'exited'`    – learner explicitly skipped/exited; gate is lifted.
+   *   - `'completed'` – learner finished all steps; the game is over.
+   *   - `'exited'`    – learner explicitly skipped/exited; the game is over.
    */
   status: 'running' | 'completed' | 'exited';
 }

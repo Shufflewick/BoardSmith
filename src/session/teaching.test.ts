@@ -70,19 +70,6 @@ describe('a rewind drops a stale hint', () => {
   });
 });
 
-describe('starting the tutorial drops a stale hint (#1082)', () => {
-  it('the tutorial start publishes seat 1 no hint', SEARCH_CEILING, async () => {
-    const session = await table();
-    expect((await session.send(1, { type: 'hint', seat: 1 })).success).toBe(true);
-    expect(session.playerState(1).hint).toBeDefined();
-
-    const started = await session.send(1, { type: 'startTutorial', player: 1 });
-    if (!started.success) throw new Error(started.error);
-
-    expect(session.playerState(1).hint).toBeUndefined();
-  });
-});
-
 describe('a visible heatmap follows the turn (R-11)', () => {
   it('is emptied while its seat is off turn and recomputed when the seat is on turn again', SEARCH_CEILING, async () => {
     const session = await table();

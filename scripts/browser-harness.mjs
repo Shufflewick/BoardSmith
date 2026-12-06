@@ -319,11 +319,11 @@ function realtimeServer(run) {
 }
 
 function tableOrWorldServer(run) {
-  const table = run.table === true ? {} : run.table?.files;
-  if (run.table !== undefined && (table === null || typeof table !== 'object')) {
-    throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, not ${JSON.stringify(run.table)}.`);
+  const { files: table, devFlags } = run.table === true ? { files: {}, devFlags: [] } : { devFlags: [], ...run.table };
+  if (run.table !== undefined && (table === null || typeof table !== 'object' || !Array.isArray(devFlags))) {
+    throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, optionally with \`devFlags: [<boardsmith dev flag>]\`, not ${JSON.stringify(run.table)}.`);
   }
-  return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
+  return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table, devFlags) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
 }
 
 export async function runBrowserRegression(run, body) {

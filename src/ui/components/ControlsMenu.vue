@@ -24,8 +24,6 @@ const props = withDefaults(defineProps<{
   heatmapSupported?: boolean;
   hasActionHelp?: boolean;
   handedness?: boolean;
-  hasTutorial?: boolean;
-  isTutorialRunning?: boolean;
   teachingDisabled?: boolean;
   preferences?: PlayerPreferences;
   panelPreference?: PlayerPreferences | null;
@@ -44,7 +42,7 @@ const emit = defineEmits<{
   'update:zoom': [value: number];
   'reset-zoom': [];
   'undo': [];
-  'teaching-action': [action: 'hint' | 'demo-toggle' | 'heatmap-toggle' | 'start-tutorial' | 'exit-tutorial'];
+  'teaching-action': [action: 'hint' | 'demo-toggle' | 'heatmap-toggle'];
 }>();
 
 const builtInPreferences = computed(() => [
@@ -240,57 +238,44 @@ function runCommand(command: MenuCommand) {
       <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
 
-      <template v-if="(showHint !== undefined || hasTutorial) && !teachingDisabled">
+      <template v-if="showHint !== undefined && !teachingDisabled">
         <div class="sep"></div>
         <div class="grouplabel">Teaching</div>
 
-        <template v-if="showHint !== undefined && !teachingDisabled">
-          <button
-            class="mi"
-            type="button"
-            role="menuitem"
-            :aria-disabled="hintDisabled"
-            @click="emit('teaching-action', 'hint'); close()"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8v.01" stroke-linecap="round"/></svg>
-            Get a hint
-          </button>
-
-          <button
-            class="mi"
-            type="button"
-            role="menuitem"
-            @click="emit('teaching-action', 'demo-toggle'); close()"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            {{ isDemoRunning ? 'Stop demo' : 'Watch bot demo' }}
-          </button>
-
-          <button
-            v-if="heatmapSupported"
-            class="mi"
-            type="button"
-            role="menuitemcheckbox"
-            :aria-checked="isHeatmapVisible"
-            @click="emit('teaching-action', 'heatmap-toggle')"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-            Show move quality
-            <span class="r">
-              <span class="toggle" :class="{ on: isHeatmapVisible }"></span>
-            </span>
-          </button>
-        </template>
-
         <button
-          v-if="hasTutorial && !teachingDisabled"
           class="mi"
           type="button"
           role="menuitem"
-          @click="emit('teaching-action', isTutorialRunning ? 'exit-tutorial' : 'start-tutorial'); close()"
+          :aria-disabled="hintDisabled"
+          @click="emit('teaching-action', 'hint'); close()"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 100 20A10 10 0 0012 2zm-1 13V9l6 3-6 3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          {{ isTutorialRunning ? 'Exit tutorial' : 'Start tutorial' }}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8v.01" stroke-linecap="round"/></svg>
+          Get a hint
+        </button>
+
+        <button
+          class="mi"
+          type="button"
+          role="menuitem"
+          @click="emit('teaching-action', 'demo-toggle'); close()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          {{ isDemoRunning ? 'Stop demo' : 'Watch bot demo' }}
+        </button>
+
+        <button
+          v-if="heatmapSupported"
+          class="mi"
+          type="button"
+          role="menuitemcheckbox"
+          :aria-checked="isHeatmapVisible"
+          @click="emit('teaching-action', 'heatmap-toggle')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          Show move quality
+          <span class="r">
+            <span class="toggle" :class="{ on: isHeatmapVisible }"></span>
+          </span>
         </button>
       </template>
     </div>

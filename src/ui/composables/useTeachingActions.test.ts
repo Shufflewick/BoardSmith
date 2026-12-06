@@ -116,24 +116,9 @@ describe('heatmap toggle', () => {
   });
 });
 
-describe('tutorial', () => {
-  it.each([
-    ['start-tutorial', 'start-tutorial', /start tutorial/i],
-    ['exit-tutorial', 'exit-tutorial', /exit tutorial/i],
-  ] as const)('%s asks the host and names its own failure', async (action, op, failure) => {
-    const ok = harness();
-    await ok.handleTeachingAction(action);
-    expect(ok.platformRequest).toHaveBeenCalledWith(op, { seat: 2 });
-
-    const bad = harness({ platformRequest: vi.fn().mockResolvedValue({ success: false }) });
-    await bad.handleTeachingAction(action);
-    expect(bad.errors[0]).toMatch(failure);
-  });
-});
-
 describe('every control', () => {
   it.each([
-    'hint', 'demo-toggle', 'heatmap-toggle', 'start-tutorial', 'exit-tutorial',
+    'hint', 'demo-toggle', 'heatmap-toggle',
   ] as const)('%s never throws, whatever the host does', async (action) => {
     const h = harness({ platformRequest: vi.fn().mockResolvedValue({ success: false, error: 'The table did not answer in time. Try again.' }) });
     await expect(h.handleTeachingAction(action)).resolves.toBeUndefined();
@@ -155,8 +140,6 @@ describe('a refusal the host resolves (#859)', () => {
     ['hint', 'This table does not support hints.'],
     ['demo-toggle', 'This table does not support the bot demo.'],
     ['heatmap-toggle', 'This table does not support the move quality display.'],
-    ['start-tutorial', 'This table does not support tutorials.'],
-    ['exit-tutorial', 'This table does not support tutorials.'],
   ] as const)('%s on a host without the op says the table does not support it', async (action, text) => {
     const h = harness({
       platformRequest: vi.fn().mockImplementation(async (op: string) => ({ success: false, error: `Unknown server op: '${op}'`, errorCode: ErrorCode.UNKNOWN_OP })),
@@ -167,7 +150,7 @@ describe('a refusal the host resolves (#859)', () => {
 
   it('says nothing when the host accepts', async () => {
     const h = harness();
-    await h.handleTeachingAction('start-tutorial');
+    await h.handleTeachingAction('demo-toggle');
     expect(h.errors).toEqual([]);
   });
 });

@@ -1,5 +1,13 @@
 # Migration Guide
 
+## A tutorial is a way a game starts, not a menu item (#1953)
+
+- The controls menu has no "Start tutorial" or "Exit tutorial" item, and the `startTutorial` op, `PlayerGameState.hasTutorial` and `Game.restartFlowForTutorial` are removed. A game is created in tutorial mode with `{ type: 'start', tutorial: true }` (`SnapshotSessionHost.start({ tutorial: true })`, `createHeadlessSession(def, { ..., tutorial: true })`, `boardsmith dev --tutorial`), and nothing in an ordinary game can enter one.
+- A tutorial-mode game needs a `bot` on the game definition: the bot plays every seat but `learnerSeat`. A step's new `scriptedMove` names a bot seat's move on that step instead.
+- The tutorial's `setup` runs after the game's own opening, and the flow is no longer restarted for the learner: the seat that opens the flow opens the tutorial.
+- Completing or exiting the tutorial ends the game. `exitTutorial` is now an executor op, and is refused for a seat that is not playing a tutorial.
+- `TutorialDefinition.seed` fixes the seed a tutorial-mode game plays from. `simulateTutorial` refuses a `TestGame` created with a different seed.
+
 ## `sealedKeyOwner` is no longer exported from `boardsmith/persistence` (#1920)
 
 - It was internal to the persistence store and has no replacement. Nothing outside BoardSmith imported it.

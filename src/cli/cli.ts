@@ -130,6 +130,7 @@ export function createProgram(): Command {
     .option('--preset <name>', 'Apply a declared preset: its game option values and, if it declares players, each seat\'s colour, bot and player options')
     .option('--debug', 'Keep the Debug panel and debug tools on with several people seated (they can read every seat\'s moves, rewind and edit decks). Without it, debugging is on only while one person holds every human seat.')
     .option('--lock-teaching', 'Disable bot hint, move-quality heatmap, bot-vs-bot demo, and tutorial (action help stays enabled)')
+    .option('--tutorial', 'Create every game in tutorial mode: the game\'s tutorial runs for its learner seat, the game\'s bot plays every other seat, and the game ends with the tutorial')
     .option('--seed <file>', 'Seed the initial game state from a recorded GameStateSnapshot JSON file instead of a fresh start (FEAT-01)')
     .option('--no-open', 'Do not auto-launch a browser tab (use when driving the dev host from a script/CI, so an uncontrolled tab does not claim seat 1)')
     .option('--no-watch', 'Do not watch the project\'s files: an edit reaches neither the page nor the rules until a restart (boardsmith smoke serves its copy this way)')

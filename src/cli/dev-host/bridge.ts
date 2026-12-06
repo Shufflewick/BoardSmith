@@ -28,8 +28,6 @@ type WireOp =
   | 'selection_step'
   | 'cancel_action'
   | 'undo'
-  | 'start-tutorial'
-  | 'exit-tutorial'
   | 'hint'
   | 'heatmap-toggle'
   | 'demo-start'
@@ -54,6 +52,7 @@ export interface DevSessionOptions {
   playerCount: number;
   botSeats?: BotSeat[];
   teachingDisabled?: boolean;
+  tutorial?: boolean;
   // Asked per request since who sits at the table can change mid-game; executeOp's hostOptions.debug must get the same answer.
   debug: () => boolean;
   executeOp: ExecuteOpAdapter;
@@ -129,10 +128,6 @@ export function translateOp(
       return { type: 'cancelAction', player: seat };
     case 'undo':
       return { type: 'undo', player: seat };
-    case 'start-tutorial':
-      return { type: 'startTutorial', player: seat };
-    case 'exit-tutorial':
-      return { type: 'exitTutorial', player: seat };
     // A payload never names the seat, so no seat can ask for another's suggestions.
     case 'hint':
       return { type: 'hint', seat };
@@ -234,7 +229,6 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
       : refusal(r),
   cancelAction: outcomeOnly,
   undo: outcomeOnly,
-  startTutorial: outcomeOnly,
   exitTutorial: outcomeOnly,
   hint: outcomeOnly,
   heatmapToggle: outcomeOnly,
@@ -341,7 +335,7 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
 
   return {
     host,
-    start: () => host.start(),
+    start: () => host.start(opts.tutorial ? { tutorial: true } : {}),
     handleServerRequest,
     viewForSeat: (seat: number) => lastPlayerViews?.[seat - 1],
     meta: () => ({ isComplete, winners, isDraw }),

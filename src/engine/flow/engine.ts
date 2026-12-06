@@ -330,7 +330,6 @@ export class FlowEngine<G extends Game = Game> {
    * it at 0.
    */
   irreversibleCommitCount = 0;
-  private restartSeat: number | undefined;
 
   constructor(game: G, definition: FlowDefinition<G>) {
     this.game = game;
@@ -348,35 +347,6 @@ export class FlowEngine<G extends Game = Game> {
     }
     this.resetToRoot(context.variables);
     return this.run();
-  }
-
-  /**
-   * Put a running flow back at its beginning without running any of its
-   * opening game code: the flow's `setup` is not called, and every `execute`
-   * node met before the flow next needs input is passed over. The flow's
-   * variables are kept as they are, because the setup and executes that set
-   * them already ran once in this game.
-   * Phase hooks are not skipped: `onEnterPhase` runs again for each phase
-   * entered before the first step that needs input, and the phase the game
-   * was in when it restarted is abandoned without its `onExitPhase`.
-   *
-   * The turn goes to `seat`: it is the flow's current seat at the root, and
-   * every `eachPlayer` round entered before the first step that needs input
-   * is built in its usual order (its own direction, starting player and
-   * filter) and joined at `seat`'s place in it, skipping the seats before
-   * it, so the round after runs in its usual order. A round whose filter
-   * leaves `seat` out is joined at its start instead, and a step that names
-   * its own player still prompts that player.
-   */
-  restartWithoutOpening(seat: number): FlowState {
-    this.resetToRoot(this.variables);
-    this.currentPlayer = this.game.getPlayer(seat) as PlayerOf<G> | undefined;
-    this.restartSeat = seat;
-    try {
-      return this.run();
-    } finally {
-      this.restartSeat = undefined;
-    }
   }
 
   private resetToRoot(variables: Record<string, unknown>): void {
@@ -1301,6 +1271,12 @@ export class FlowEngine<G extends Game = Game> {
     return true;
   }
 
+  /** End the flow now, whatever the game reads as finished. */
+  end(): FlowState {
+    this.endFlow();
+    return this.getState();
+  }
+
   private endFlow(): void {
     this.complete = true;
     this.awaitingInput = false;
@@ -1439,12 +1415,10 @@ export class FlowEngine<G extends Game = Game> {
         rotated = rotated.filter((p) => config.filter!(p, context));
       }
 
-      const eligibleSeats = rotated.map(p => p.seat);
-      const joinIndex = this.restartSeat === undefined ? -1 : eligibleSeats.indexOf(this.restartSeat);
       frame.data = {
         ...frame.data,
-        eligibleSeats,
-        nextIndex: Math.max(joinIndex, 0),
+        eligibleSeats: rotated.map(p => p.seat),
+        nextIndex: 0,
       };
     }
 
@@ -1771,10 +1745,6 @@ export class FlowEngine<G extends Game = Game> {
     config: ExecuteConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    if (this.restartSeat !== undefined) {
-      frame.completed = true;
-      return { awaitingInput: false };
-    }
     changing(this.game._ctx, () => config.fn(context));
     this.variables = { ...context.variables };
     frame.completed = true;

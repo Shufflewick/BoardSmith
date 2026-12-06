@@ -18,12 +18,15 @@ export interface TutorialDefinition {
   learnerSeat: number;
   steps: TutorialStep[];
   setup?: (game: Game) => void;
+  seed?: string;
 }
 ```
 
-`learnerSeat` is the seat the learner plays (1-indexed). It is required, because a tutorial's preset, gates and predicates are all written for one seat. Only that seat can start the tutorial: a request from any other seat is refused with an error naming the learner seat, and a table without that seat (a `learnerSeat` of 3 at a two-player table) refuses the tutorial for every seat. `steps` is the ordered sequence of teaching beats. `setup` is an optional callback called by `startTutorial` immediately before the first step activates — use it to put the board into a deterministic preset so the teaching beats are always meaningful regardless of what game was running before the learner opened the tutorial.
+A tutorial is a way a game starts, not something a player opens mid-game. A game is created in tutorial mode or it is not, and the mode is fixed at creation (see [Tutorial lifecycle](#tutorial-lifecycle)). In tutorial mode the learner is the only person at the table: the game's bot plays every other seat, so a game must define a `bot` to offer a tutorial.
 
-After `setup`, `startTutorial` puts the flow back at its beginning with the learner seat to move (`Game.restartFlowForTutorial(learnerSeat)`), even when the learner opened it during another seat's turn. The learner seat is the flow's current seat at its root, and every `eachPlayer` round entered before the first step that needs input is joined at the learner's place in it. The round is built in its usual order, with its own direction, starting player and filter, and the seats before the learner in that order are skipped, so the next round runs in its usual order. For example, with three seats and a round that starts at seat 1, a tutorial for seat 2 plays 2, 3, then 1, 2, 3 from the next round on. A round whose filter leaves the learner out is joined at its start, and the tutorial is then refused as below. That restart runs none of the game's opening: not the flow's `setup`, and not the `execute` nodes before the first step that needs input, so an opening that deals or rolls does not do it again. Flow variables keep their values. Phase hooks are not skipped: `onEnterPhase` runs again for each phase entered before the first step that needs input, and the phase the game was in when the tutorial started is abandoned without its `onExitPhase`. A step that names its own player (`actionStep({ player })`) still prompts that player, and an `eachPlayer` filter can leave the learner seat out: when the restarted flow does not prompt the learner seat, `startTutorial` is refused with an error naming the seat that would move, and the game is left exactly as it was. A finished game is refused too, and stays finished: start a new game, then the tutorial. A game starts once: a second `startFlow()` is refused, and this restart is the one way to put a running flow back at its start.
+`learnerSeat` is the seat the learner plays (1-indexed). It is required, because a tutorial's preset, gates and predicates are all written for one seat. A table without that seat (a `learnerSeat` of 3 at a two-player table) cannot be created in tutorial mode. `steps` is the ordered sequence of teaching beats. `setup` is an optional callback run once, when the game is created, after the game's own opening (the flow's `setup` and the `execute` nodes before the first step that needs input) and before the first step activates: use it to put the board into a deterministic preset. The seat offered the opening move is offered what the board after `setup` allows. `seed` is the seed a tutorial-mode game plays from, in place of the table's, so the draws and the bot's replies line up the same way every time.
+
+The game's flow runs as it always does, so the seat that opens it opens the tutorial. When that is a bot seat, the bot moves first.
 
 ```typescript
 // ~/BoardSmithGames/checkers/src/rules/tutorial.ts
@@ -139,23 +142,39 @@ export interface TutorialGateContext {
 
 **Important:** `TutorialGateContext` has `game` and `seat` only. There is no `lastActionResult`. All predicates must derive their signal from game state alone — reading `game.someProperty`, calling `game.getPlayer(seat)`, etc.
 
-### Tutorial lifecycle and the ControlsMenu
+### Tutorial lifecycle
 
-A tutorial is started and left with two ops, which a host sends through
-`SnapshotSessionHost.handleOp` and `executeOp` runs (`src/session/stateless-ops.ts`):
+A game is created in tutorial mode by its `start` op, which a host sends through `executeOp` (`src/session/stateless-ops.ts`):
 
 ```typescript
-{ type: 'startTutorial', player: seat } // seat must be the tutorial's learnerSeat; runs the tutorial's setup, restarts the flow with that seat to move, activates step 1, runs the auto-advance pump
-{ type: 'exitTutorial', player: seat }  // sets status 'exited'; gate enforcement is lifted
+{ type: 'start', tutorial: true }       // runs the game's opening, then the tutorial's setup, and activates step 1 for the learner
+{ type: 'exitTutorial', player: seat }  // the learner leaves the tutorial early; the game ends
 ```
 
-There is no op to advance a step. After every move, `executeOp` runs the
-auto-advance pump for every seat whose tutorial is running, so a step moves on
-when its `advanceWhen` predicate is true.
+`SnapshotSessionHost.start({ tutorial: true })` sends the first; state every seat but the learner's as a bot (`setBotSeats`) before it. `createHeadlessSession(definition, { playerCount, tutorial: true })` and `boardsmith dev --tutorial` do both for you. Creating a tutorial-mode game is refused, with an error that says why, when the game defines no tutorial or no bot, when the table has no learner seat, when teaching is locked, and when the host passes a `seedSnapshot`.
 
-`TutorialProgress.status` progresses through: `'running'` → `'completed'` (all steps passed) or `'exited'` (learner quit early). Gate enforcement is active only when `status === 'running'`.
+No op enters a tutorial in a game created without one, and `exitTutorial` is refused for a seat that is not playing one, so no seat can end an ordinary game with it.
 
-The ControlsMenu shows a **"Start tutorial"** option automatically whenever `gameDefinition.tutorial` exists, to the tutorial's `learnerSeat` only, since no other seat can start it. No extra UI wiring is needed — the substrate handles it.
+There is no op to advance a step. After every move, `executeOp` runs the auto-advance pump for the learner, so a step moves on when its `advanceWhen` predicate is true.
+
+`TutorialProgress.status` progresses through: `'running'` → `'completed'` (all steps passed) or `'exited'` (learner quit early). Gate enforcement is active only while it is `'running'`. When it leaves `'running'`, the engine ends the game (`game.finish()`, which names winners only if the game overrides `getWinners()`), so no seat can play on past the tutorial.
+
+### Scripted moves for the bot seats
+
+On any step, `scriptedMove` names the move a bot seat makes while that step is active. The engine calls it each time a seat other than the learner is due, with that seat; return `undefined` and the bot chooses its own move. `args` are written as an `action` op carries them: an element pick by its id, a choice by its value.
+
+<!-- typecheck: game src/tutorial/scripted.ts -->
+```typescript
+import type { TutorialStep } from 'boardsmith';
+
+export const reply: TutorialStep = {
+  id: 'opponent-asks',
+  gate: { action: 'ask' },
+  scriptedMove: ({ seat }) => (seat === 2 ? { action: 'ask', args: { target: 1, rank: '7' } } : undefined),
+};
+```
+
+The scripted move is answered by `botSuggest`, and by `botPosition` in place of a position to search, so a host plays it exactly as it plays a bot's own move.
 
 ### Annotation overlay targets
 
@@ -284,7 +303,7 @@ expect(result.stepsVisited).toContain('step-1-id');
 expect(result.stepsVisited).toContain('step-2-id');
 ```
 
-`simulateTutorial` runs the tutorial for its `learnerSeat`: each scripted move is made by that seat unless the move names its own `seat`. It starts the tutorial exactly as the server's `startTutorial` op does (the same function): it applies `setup`, restarts the flow with the learner to move, and gives only the learner a tutorial, so another seat's moves are never gated and a move's `expectStep` names the learner's step (#914). The scenario is a function of the game, not a list: `simulateTutorial` calls it once, after `setup` has run, so its moves name the elements `setup` left on the board. A reference taken before the call would name an element `setup` may have replaced (#1079). It runs the scripted scenario through the engine's own `autoAdvanceTutorial` pump and `getDisabledActions` gate — no second evaluator. Three drift dimensions are detected:
+`simulateTutorial` runs the tutorial for its `learnerSeat`: each scripted move is made by that seat unless the move names its own `seat`. It starts the tutorial exactly as a game created in tutorial mode does (the same function): it applies `setup` after the game's opening and gives only the learner a tutorial, so another seat's moves are never gated and a move's `expectStep` names the learner's step (#914). It does not play `scriptedMove`: name the other seats' moves in the scenario. A tutorial with a `seed` is refused unless the `TestGame` was created with that seed. The game ends when the tutorial completes, as it does in play. The scenario is a function of the game, not a list: `simulateTutorial` calls it once, after `setup` has run, so its moves name the elements `setup` left on the board. A reference taken before the call would name an element `setup` may have replaced (#1079). It runs the scripted scenario through the engine's own `autoAdvanceTutorial` pump and `getDisabledActions` gate — no second evaluator. Three drift dimensions are detected:
 
 1. **Gate drift** — a scripted action excluded by the active step's gate throws with the step id and gate reason.
 2. **Predicate drift** — a move with `expectStep` set throws `"Tutorial drift (predicate): ..."` if `advanceWhen` did not advance to that step.
@@ -467,9 +486,8 @@ When it is on, each of these ops is refused with the message `"Teaching features
 - `hint` — move hint
 - `heatmapToggle` — evaluation heatmap
 - `demoStart` — bot-vs-bot demo (refused by the host)
-- `startTutorial` — tutorial
 
-`exitTutorial` and per-action `.help()` text are **never** gated by `teachingDisabled`.
+Creating a game in tutorial mode (`{ type: 'start', tutorial: true }`) is refused too. `exitTutorial` and per-action `.help()` text are **never** gated by `teachingDisabled`.
 
 The UI reflects the lockout: the Teaching group in the controls menu is hidden when `teachingDisabled` is broadcast via game state.
 

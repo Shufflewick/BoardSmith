@@ -233,6 +233,10 @@ boardsmith dev --lan               # shorthand for --host 0.0.0.0
 # Disable teaching aids (bot hint, move heatmap, bot-vs-bot demo, tutorial)
 boardsmith dev --lock-teaching
 
+# Play the game's tutorial: every game is created in tutorial mode, with the
+# bot at every seat but the learner's, and ends with the tutorial
+boardsmith dev --tutorial
+
 # Keep the Debug panel on with several people seated. Without it, debugging is
 # on only while one browser holds every human seat (solo or hot-seat play).
 # With it, every seated person's Decks tab shows every face-down card and

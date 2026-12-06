@@ -4,13 +4,13 @@ import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { actionCountOf } from '../../engine/utils/snapshot.js';
 import { executeOp, type GameDefinitionLike, type OpResultFor, type RulesReload } from '../../session/index.js';
 
-type HostOptions = { teachingDisabled?: boolean; now: number };
+type HostOptions = { teachingDisabled?: boolean; now: number; tutorial?: boolean };
 
 export async function reloadTableRules(
   definition: GameDefinitionLike,
   gameOptions: { playerCount: number },
   snapshot: GameStateSnapshot,
-  hostOptions: HostOptions,
+  { tutorial, ...hostOptions }: HostOptions,
 ): Promise<RulesReload> {
   const restore = (state: GameStateSnapshot): Promise<OpResultFor<'start'>> =>
     executeOp(definition, gameOptions, null, null, { type: 'start' }, {
@@ -33,6 +33,9 @@ export async function reloadTableRules(
       `${moves} move${moves === 1 ? '' : 's'} on them failed too (${replayError})`,
   });
 
+  if (tutorial === true) {
+    return failed("a tutorial game cannot be replayed, since a replay starts from the game's opening and skips the tutorial and its setup");
+  }
   if (snapshot.gameOptions === undefined) {
     return failed('the saved state does not record the options the game started with, so there is nothing to replay from');
   }

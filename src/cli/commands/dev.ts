@@ -54,6 +54,7 @@ interface DevOptions {
   bot?: string[];
   botLevel?: string;
   lockTeaching?: boolean;
+  tutorial?: boolean;
   debug?: boolean;
   open?: boolean;
   watch?: boolean;
@@ -70,6 +71,7 @@ const REALTIME_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]>
   ['gameOption', '--game-option'],
   ['seed', '--seed'],
   ['lockTeaching', '--lock-teaching'],
+  ['tutorial', '--tutorial'],
   ['debug', '--debug'],
   ['reset', '--reset'],
 ];
@@ -551,7 +553,13 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
           botLevel: options.botLevel,
         })
       : undefined;
-  const botSeats = seatSetup ? seatSetup.flatMap((seat, index) => (seat.isBot ? [index + 1] : [])) : botPlayers;
+  const learnerSeat = options.tutorial === true ? gameDefinition.tutorialLearnerSeat : undefined;
+  if (options.tutorial === true && learnerSeat === undefined) {
+    throw new Error(`--tutorial plays the game's tutorial, but ${gameDefinition.gameType} defines none. Add a tutorial to its game definition, or leave --tutorial out.`);
+  }
+  const botSeats = learnerSeat !== undefined
+    ? Array.from({ length: effectivePlayerCount }, (_, i) => i + 1).filter((seat) => seat !== learnerSeat)
+    : seatSetup ? seatSetup.flatMap((seat, index) => (seat.isBot ? [index + 1] : [])) : botPlayers;
 
   const devConfig = buildDevConfig({
     gameDefinition,
@@ -605,6 +613,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       declaredGameOptions: gameOptions,
       presets: devConfig.presets,
       teachingDisabled,
+      tutorialLearnerSeat: learnerSeat,
       debug: options.debug === true,
       seedSnapshot,
       idleAction: config.idleAction,
@@ -684,6 +693,9 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     console.log(styleText('cyan', `  Seats: ${effectivePlayerCount} (open seats play as bot, level ${botLevel}${botLevels ? `; seats left to bots: ${botLevels}` : ''}).`));
     if (teachingDisabled) {
       console.log(styleText('yellow', `  Teaching lockout active (--lock-teaching): hint, heatmap, demo, and tutorial are disabled.`));
+    }
+    if (options.tutorial === true) {
+      console.log(styleText('cyan', `  Tutorial mode (--tutorial): every game plays the game's tutorial, with the bot at every seat but the learner's, and ends with it.`));
     }
     console.log(
       options.debug === true

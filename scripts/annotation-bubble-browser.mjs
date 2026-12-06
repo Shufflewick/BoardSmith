@@ -26,6 +26,7 @@ export const gameDefinition = {
   displayName: 'Table Fixture',
   minPlayers: 2,
   maxPlayers: 4,
+  bot: {},
   tutorial: {
     learnerSeat: 1,
     steps: [{
@@ -158,7 +159,7 @@ await runBrowserRegression(
   {
     script: 'annotation-bubble-browser.mjs',
     engines: ['chromium', 'webkit'],
-    table: { files: { 'src/rules/index.ts': RULES, 'src/ui/uis.ts': UIS, 'src/ui/components/Edges.vue': EDGES_BOARD } },
+    table: { files: { 'src/rules/index.ts': RULES, 'src/ui/uis.ts': UIS, 'src/ui/components/Edges.vue': EDGES_BOARD }, devFlags: ['--tutorial'] },
   },
   async ({ launch, hostUrl }) => {
     const browser = await launch();
@@ -169,8 +170,6 @@ await runBrowserRegression(
       await page.locator('.dev-host__frame').waitFor({ timeout: 60_000 });
       const frame = page.frameLocator('.dev-host__frame');
       await frame.locator('[data-bs-el-name="edge-left"]').waitFor({ timeout: 60_000 });
-      await frame.locator('button[aria-label="Game controls"]').click();
-      await frame.getByRole('menuitem', { name: 'Start tutorial' }).click();
 
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);

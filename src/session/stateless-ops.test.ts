@@ -569,41 +569,7 @@ describe('executeOp', () => {
     });
   });
 
-  describe('startTutorial', () => {
-    const SIMPLE_TUTORIAL: TutorialDefinition = {
-      learnerSeat: 1,
-      steps: [
-        {
-          id: 'intro',
-          gate: { action: 'pass' },
-          content: [{ text: 'Take a pass action.' }],
-        },
-      ],
-    };
-
-    const simpleGameWithTutorialDef: GameDefinitionLike = {
-      ...simpleGameDef,
-      tutorial: SIMPLE_TUTORIAL,
-    };
-
-    it('succeeds and sets tutorialProgress for the given seat when tutorial definition is present', async () => {
-      const startResult = succeeded(await startGame(simpleGameWithTutorialDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const result = succeeded(await executeOp(
-        simpleGameWithTutorialDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 1 },
-      ));
-
-      expect(result.success).toBe(true);
-      expect(result.snapshot).toBeTruthy();
-      const view = (result.playerViews as Array<{ state: { tutorial?: unknown } }>)?.[0];
-      expect(view?.state?.tutorial).toBeDefined();
-    });
-
+  describe('start in tutorial mode', () => {
     it("greys the choices a running tutorial's per-pick gate does not allow, in a choices fetch (#1248)", async () => {
       class GatedGame extends Game<GatedGame, Player> {
         constructor(options: GameOptions) {
@@ -615,11 +581,10 @@ describe('executeOp', () => {
         }
       }
       const gated: GameDefinitionLike = {
-        gameClass: GatedGame, gameType: 'gated', minPlayers: 2, maxPlayers: 2,
+        gameClass: GatedGame, gameType: 'gated', minPlayers: 2, maxPlayers: 2, bot: {},
         tutorial: { learnerSeat: 1, steps: [{ id: 'c3', gate: { action: 'move', selections: { piece: { notation: 'c3' } } } }] },
       };
-      const start = succeeded(await startGame(gated, twoStepGameOptions));
-      const started = succeeded(await executeOp(gated, twoStepGameOptions, start.snapshot, null, { type: 'startTutorial', player: 1 }));
+      const started = succeeded(await executeOp(gated, twoStepGameOptions, null, null, { type: 'start', tutorial: true }));
 
       const pieces = succeeded(await executeOp(gated, twoStepGameOptions, started.snapshot, null, {
         type: 'resolveChoices', actionName: 'move', selectionName: 'piece', player: 1, args: {},
@@ -630,48 +595,16 @@ describe('executeOp', () => {
       expect(typeof at('e5').disabled).toBe('string');
     });
 
-    it('fails with an error when the game has no tutorial definition', async () => {
-      const startResult = succeeded(await startGame(simpleGameDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
+    it('refuses a table without the learner seat, with a protocol error naming it', async () => {
+      const forSeat3: GameDefinitionLike = {
+        ...simpleGameDef,
+        bot: {},
+        tutorial: { learnerSeat: 3, steps: [{ id: 'intro', gate: { action: 'pass' } }] },
+      };
 
-      const result = refused(await executeOp(
-        simpleGameDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 1 },
-      ));
+      const result = refused(await executeOp(forSeat3, simpleGameOptions, null, null, { type: 'start', tutorial: true }));
 
-      expect(result.success).toBe(false);
-      expect(result.error).toMatch(/No tutorial definition/);
-      expect(result.category).toBe('protocol');
-    });
-
-    it('broadcasts hasTutorial only to the learner seat, from the first broadcast (#678)', async () => {
-      const startResult = succeeded(await startGame(simpleGameWithTutorialDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const views = startResult.playerViews as Array<{ state: { hasTutorial?: boolean } }>;
-      expect(views[0].state.hasTutorial).toBe(true);
-      expect(views[1].state.hasTutorial).toBeUndefined();
-      const spectator = startResult.spectatorView as { state: { hasTutorial?: boolean } };
-      expect(spectator.state.hasTutorial).toBeUndefined();
-    });
-
-    it('rejects invalid seat (0) with a protocol error', async () => {
-      const startResult = succeeded(await startGame(simpleGameWithTutorialDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const result = refused(await executeOp(
-        simpleGameWithTutorialDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 0 },
-      ));
-
-      expect(result.success).toBe(false);
-      expect(result.error).toMatch(/This tutorial is for seat 1, so seat 0 cannot start it/);
+      expect(result.error).toMatch(/This tutorial is for seat 3, but this table has 2 seats/);
       expect(result.category).toBe('protocol');
     });
   });
@@ -728,22 +661,13 @@ describe('executeOp', () => {
       minPlayers: 1,
       maxPlayers: 2,
       tutorial: TWO_STEP_TUTORIAL,
+      bot: {},
     };
 
     const countingGameOptions = { playerCount: 2, seed: 'count-seed' };
 
     it('tutorial auto-advances after action in the dev-host stateless path', async () => {
-      const startResult = succeeded(await executeOp(countingGameDef, countingGameOptions, null, null, { type: 'start' }));
-      expect(startResult.success).toBe(true);
-
-      const tutorialStartResult = succeeded(await executeOp(
-        countingGameDef,
-        countingGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 1 },
-      ));
-      expect(tutorialStartResult.success).toBe(true);
+      const tutorialStartResult = succeeded(await executeOp(countingGameDef, countingGameOptions, null, null, { type: 'start', tutorial: true }));
       const viewBefore = (tutorialStartResult.playerViews as Array<{ state: { tutorial?: { stepId?: string } } }>)?.[0];
       expect(viewBefore?.state?.tutorial?.stepId).toBe('step-1');
 
@@ -754,7 +678,6 @@ describe('executeOp', () => {
         null,
         { type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOf(tutorialStartResult.snapshot) },
       ));
-      expect(actionResult.success).toBe(true);
 
       const viewAfter = (actionResult.playerViews as Array<{ state: { tutorial?: { stepId?: string } } }>)?.[0];
       expect(viewAfter?.state?.tutorial?.stepId).toBe('step-2');
@@ -956,23 +879,15 @@ describe('executeOp', () => {
       expect(res.error).toBe('Teaching features are disabled for this session.');
     });
 
-    it('startTutorial returns a protocol lockout error when teachingDisabled is true', async () => {
-      const snapshot = await startLockGame();
-      const res = refused(await executeOp(lockBotDef, openOpts, snapshot, null, {
-        type: 'startTutorial', player: 1,
-      }, lockedHost));
+    it('creating a game in tutorial mode returns a protocol lockout error when teachingDisabled is true', async () => {
+      const res = refused(await executeOp(lockBotDef, openOpts, null, null, { type: 'start', tutorial: true }, lockedHost));
 
-      expect(res.success).toBe(false);
       expect(res.category).toBe('protocol');
       expect(res.error).toBe('Teaching features are disabled for this session.');
     });
 
     it('exitTutorial succeeds even when teachingDisabled is true (D-06)', async () => {
-      const snapshot = await startLockGame();
-      const started = succeeded(await executeOp(lockBotDef, openOpts, snapshot, null, {
-        type: 'startTutorial', player: 1,
-      }));
-      expect(started.success).toBe(true);
+      const started = succeeded(await executeOp(lockBotDef, openOpts, null, null, { type: 'start', tutorial: true }));
 
       const res = succeeded(await executeOp(lockBotDef, openOpts, started.snapshot, null, {
         type: 'exitTutorial', player: 1,
@@ -988,9 +903,7 @@ describe('executeOp', () => {
       const hintRes = await executeOp(lockBotDef, openOpts, snapshot, null, { type: 'hint', seat: 1 }, openHost);
       expect(hintRes.success).toBe(true);
 
-      const tutRes = await executeOp(lockBotDef, openOpts, snapshot, null, {
-        type: 'startTutorial', player: 1,
-      }, openHost);
+      const tutRes = await executeOp(lockBotDef, openOpts, null, null, { type: 'start', tutorial: true }, openHost);
       expect(tutRes.success).toBe(true);
     });
 
@@ -1004,9 +917,7 @@ describe('executeOp', () => {
       });
       expect(hintRes.success).toBe(true);
 
-      const tutRes = await executeOp(lockBotDef, gameOwnOption, startRes.snapshot, null, {
-        type: 'startTutorial', player: 1,
-      });
+      const tutRes = await executeOp(lockBotDef, gameOwnOption, null, null, { type: 'start', tutorial: true });
       expect(tutRes.success).toBe(true);
     });
 
@@ -1230,7 +1141,7 @@ describe('executeOp', () => {
 
   });
 
-  describe('startTutorial setup callback (R-01)', () => {
+  describe('tutorial setup callback (R-01)', () => {
     class MarkerGame extends Game<MarkerGame, Player> {
       markerSet = false;
 
@@ -1252,156 +1163,33 @@ describe('executeOp', () => {
       }
     }
 
-    const SETUP_TUTORIAL: TutorialDefinition = {
-      setup: (game) => { (game as MarkerGame).markerSet = true; },
-      learnerSeat: 1,
-      steps: [{ id: 'step-1', gate: { action: 'pass' } }],
-    };
-
-    const markerGameDef: GameDefinitionLike = {
-      gameClass: MarkerGame,
-      gameType: 'marker',
-      minPlayers: 1,
-      maxPlayers: 2,
-      tutorial: SETUP_TUTORIAL,
-    };
-
     it('calls setup before activating the first step so advanceWhen predicates see the preset state', async () => {
-      const SETUP_ADVANCE_TUTORIAL: TutorialDefinition = {
-        setup: (game) => { (game as MarkerGame).markerSet = true; },
-        learnerSeat: 1,
-        steps: [
-          {
-            id: 'step-1',
-            gate: { action: 'pass' },
-            advanceWhen: {
-              'marker set by setup': (ctx) => (ctx.game as MarkerGame).markerSet,
-            },
-          },
-          { id: 'step-2', gate: { action: 'pass' } },
-        ],
-      };
-
       const advanceDef: GameDefinitionLike = {
-        ...markerGameDef,
-        tutorial: SETUP_ADVANCE_TUTORIAL,
+        gameClass: MarkerGame,
+        gameType: 'marker',
+        minPlayers: 1,
+        maxPlayers: 2,
+        bot: {},
+        tutorial: {
+          setup: (game) => { (game as MarkerGame).markerSet = true; },
+          learnerSeat: 1,
+          steps: [
+            {
+              id: 'step-1',
+              gate: { action: 'pass' },
+              advanceWhen: {
+                'marker set by setup': (ctx) => (ctx.game as MarkerGame).markerSet,
+              },
+            },
+            { id: 'step-2', gate: { action: 'pass' } },
+          ],
+        },
       };
 
-      const startResult = succeeded(await startGame(advanceDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
+      const result = succeeded(await executeOp(advanceDef, simpleGameOptions, null, null, { type: 'start', tutorial: true }));
 
-      const result = succeeded(await executeOp(
-        advanceDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 1 },
-      ));
-
-      expect(result.success).toBe(true);
       const view = (result.playerViews as Array<{ state: { tutorial?: { stepId?: string } } }>)?.[0];
       expect(view?.state?.tutorial?.stepId).toBe('step-2');
-    });
-
-    it('startTutorial without a setup callback leaves game state unchanged', async () => {
-      const NO_SETUP_TUTORIAL: TutorialDefinition = {
-        learnerSeat: 1,
-        steps: [{ id: 'only', gate: { action: 'pass' } }],
-      };
-      const noSetupDef: GameDefinitionLike = {
-        ...markerGameDef,
-        tutorial: NO_SETUP_TUTORIAL,
-      };
-
-      const startResult = succeeded(await startGame(noSetupDef, simpleGameOptions));
-      const result = succeeded(await executeOp(
-        noSetupDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 1 },
-      ));
-
-      expect(result.success).toBe(true);
-      const view = (result.playerViews as Array<{ state: { tutorial?: { stepId?: string } } }>)?.[0];
-      expect(view?.state?.tutorial?.stepId).toBe('only');
-    });
-  });
-
-  describe('exitTutorial', () => {
-    const EXIT_TUTORIAL: TutorialDefinition = {
-      learnerSeat: 1,
-      steps: [
-        { id: 'step-1', gate: { action: 'pass' } },
-        { id: 'step-2', gate: { action: 'pass' } },
-      ],
-    };
-
-    const gameWithExitTutorialDef: GameDefinitionLike = {
-      ...simpleGameDef,
-      tutorial: EXIT_TUTORIAL,
-    };
-
-    it('sets tutorial status to exited and removes the gate', async () => {
-      const startResult = succeeded(await startGame(gameWithExitTutorialDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const tutorialStarted = succeeded(await executeOp(
-        gameWithExitTutorialDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'startTutorial', player: 1 },
-      ));
-      expect(tutorialStarted.success).toBe(true);
-      const viewRunning = (tutorialStarted.playerViews as Array<{ state: { tutorial?: { stepId?: string } } }>)?.[0];
-      expect(viewRunning?.state?.tutorial?.stepId).toBe('step-1');
-
-      const exitResult = succeeded(await executeOp(
-        gameWithExitTutorialDef,
-        simpleGameOptions,
-        tutorialStarted.snapshot,
-        null,
-        { type: 'exitTutorial', player: 1 },
-      ));
-
-      expect(exitResult.success).toBe(true);
-      const viewExited = (exitResult.playerViews as Array<{ state: { tutorial?: unknown } }>)?.[0];
-      expect(viewExited?.state?.tutorial).toBeUndefined();
-    });
-
-    it('fails with a protocol error when the game has no tutorial definition', async () => {
-      const startResult = succeeded(await startGame(simpleGameDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const result = refused(await executeOp(
-        simpleGameDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'exitTutorial', player: 1 },
-      ));
-
-      expect(result.success).toBe(false);
-      expect(result.error).toMatch(/No tutorial definition/);
-      expect(result.category).toBe('protocol');
-    });
-
-    it('rejects invalid seat with a protocol error', async () => {
-      const startResult = succeeded(await startGame(gameWithExitTutorialDef, simpleGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const result = refused(await executeOp(
-        gameWithExitTutorialDef,
-        simpleGameOptions,
-        startResult.snapshot,
-        null,
-        { type: 'exitTutorial', player: 0 },
-      ));
-
-      expect(result.success).toBe(false);
-      expect(result.error).toMatch(/Invalid player seat/);
-      expect(result.category).toBe('protocol');
     });
   });
 

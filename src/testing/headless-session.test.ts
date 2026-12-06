@@ -226,7 +226,6 @@ describe('createHeadlessSession with teaching locked (#529)', () => {
     for (const op of [
       { type: 'hint', seat: 1 },
       { type: 'heatmapToggle', seat: 1, visible: true },
-      { type: 'startTutorial', player: 1 },
     ] as const) {
       const result = await session.send(1, op);
       expect(result.success, op.type).toBe(false);
@@ -236,11 +235,15 @@ describe('createHeadlessSession with teaching locked (#529)', () => {
     expect(session.playerState(1).teachingDisabled).toBe(true);
   });
 
+  it('refuses to create the table in tutorial mode', async () => {
+    const session = createHeadlessSession(tallyGameDef, { playerCount: 2, seed: 'locked', teachingDisabled: true, tutorial: true });
+
+    await expect(session.start()).rejects.toThrow(/Teaching features are disabled/);
+  });
+
   it('leaves teaching on by default', async () => {
     const session = createHeadlessSession(tallyGameDef, { playerCount: 2, seed: 'unlocked' });
     await session.start();
-    const result = await session.send(1, { type: 'startTutorial', player: 1 });
-    expect(result.error).not.toBe(LOCKOUT);
     expect(session.playerState(1).teachingDisabled).not.toBe(true);
   });
 });

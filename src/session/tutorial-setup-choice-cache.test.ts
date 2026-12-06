@@ -38,6 +38,7 @@ const lockedDef: GameDefinitionLike & { tutorial: TutorialDefinition } = {
   gameType: 'locked',
   minPlayers: 1,
   maxPlayers: 1,
+  bot: {},
   tutorial: {
     setup: (game) => {
       (game as LockedGame).unlocked = true;
@@ -47,16 +48,14 @@ const lockedDef: GameDefinitionLike & { tutorial: TutorialDefinition } = {
   },
 };
 
-describe('starting a tutorial (#631)', () => {
+describe('creating a game in tutorial mode (#631)', () => {
   it("offers the actions the tutorial's setup made available", async () => {
     devMode.override = false;
     const options = { playerCount: 1, seed: 'bs631' };
     const started = succeeded(await executeOp(lockedDef, options, null, null, { type: 'start' }));
     expect(started.snapshot.flowState?.availableActions).toEqual(['wait']);
 
-    const tutorial = succeeded(
-      await executeOp(lockedDef, options, started.snapshot, null, { type: 'startTutorial', player: 1 }),
-    );
+    const tutorial = succeeded(await executeOp(lockedDef, options, null, null, { type: 'start', tutorial: true }));
     expect(tutorial.snapshot.flowState?.availableActions).toEqual(['open', 'wait']);
   });
 });

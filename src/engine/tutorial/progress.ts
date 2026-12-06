@@ -74,11 +74,31 @@ export function autoAdvanceTutorial(
     game.tutorialProgress.set(seat, next);
     advanced = true;
 
-    if (next.status !== 'running') break;
+    if (next.status !== 'running') {
+      endTutorialGame(game);
+      break;
+    }
   }
 
   const final = game.tutorialProgress.get(seat);
   return { advanced, finalStepId: final?.stepId ?? null };
+}
+
+// A tutorial game is played for its tutorial, so leaving the tutorial ends the game.
+export function exitTutorial(game: Game, seat: number): string | undefined {
+  const progress = game.tutorialProgress.get(seat);
+  if (progress?.status !== 'running') {
+    return `Seat ${seat} is not playing a tutorial, so there is no tutorial to exit.`;
+  }
+  game.tutorialProgress.set(seat, { stepId: progress.stepId, status: 'exited' });
+  endTutorialGame(game);
+  return undefined;
+}
+
+// A last move may already have finished the game with its own result, which a second finish() would erase.
+function endTutorialGame(game: Game): void {
+  if (!game.isFinished()) game.finish();
+  game.endFlow();
 }
 
 export function validateTutorialDefinition(def: TutorialDefinition): void {
