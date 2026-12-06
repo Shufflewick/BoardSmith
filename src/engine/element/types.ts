@@ -243,7 +243,10 @@ export type ElementJSON = {
    */
   zoneVisibility?: VisibilityState;
   children?: ElementJSON[];
-  /** `ElementTree.order`; absent in bytes written before #1966, where the constructor's default stands. */
+  /**
+   * `ElementTree.order`. Absent in bytes written before #1966: an element restored from them keeps
+   * its constructor's default, and the game root, which a restore reuses, keeps the mode it holds.
+   */
   order?: ElementTree['order'];
   /** For 'count-only' visibility mode, just show the count */
   childCount?: number;
