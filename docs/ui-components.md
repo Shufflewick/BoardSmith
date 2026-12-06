@@ -103,8 +103,10 @@ number) are optional.
 ```
 
 The glyph's font size is 42% of `size` by default, which is too small to read
-on a small piece. Set the CSS custom property `--tok-glyph-size` on the token or
-any ancestor to size it yourself; placement and contrast stay BoardSmith's.
+on a small piece. Set the CSS custom property `--tok-glyph-size` to a px length
+on the token's own class to size it yourself; placement and contrast stay
+BoardSmith's. It inherits, so set on a container it overrides every token inside,
+whatever its `size`.
 
 ```vue
 <PlayerToken class="pawn-token" ... :size="14" />

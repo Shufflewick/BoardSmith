@@ -1,5 +1,5 @@
 {
-  "revision": 665,
+  "revision": 666,
   "surfaceHash": "839b3b4f1f2ff1cd",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5263,6 +5263,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/ui gains useHandedness; while a touch control placed by it is mounted, RealtimeShell's controls menu offers Right-handed or Left-handed, backed by the shared handedness setting (#1951)."
+    },
+    {
+      "revision": 666,
+      "date": "2026-12-06",
+      "surfaceHash": "839b3b4f1f2ff1cd",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "PlayerToken's glyph size can be set with the --tok-glyph-size CSS custom property (#1952)."
     }
   ]
 }
