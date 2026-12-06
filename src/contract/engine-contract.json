@@ -1,5 +1,5 @@
 {
-  "revision": 668,
+  "revision": 669,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5287,6 +5287,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "A tutorial ending now ends the game's flow whatever isFinished() reads, and keeps a result the game already declared; Game gains the internal endFlow() (#1953)."
+    },
+    {
+      "revision": 669,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith build writes tutorial.html, tutorial.js and tutorial-worker.js for a game with a tutorial, so its tutorial plays in the browser with no server"
     }
   ]
 }
