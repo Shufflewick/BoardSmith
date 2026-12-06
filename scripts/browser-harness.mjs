@@ -319,8 +319,7 @@ function realtimeServer(run) {
 }
 
 function tableOrWorldServer(run) {
-  const table = run.table === true ? {} : run.table?.files;
-  const devFlags = run.table === true ? [] : (run.table?.devFlags ?? []);
+  const { files: table, devFlags } = run.table === true ? { files: {}, devFlags: [] } : { devFlags: [], ...run.table };
   if (run.table !== undefined && (table === null || typeof table !== 'object' || !Array.isArray(devFlags))) {
     throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> }, devFlags?: [<boardsmith dev flag>] }\`, not ${JSON.stringify(run.table)}.`);
   }

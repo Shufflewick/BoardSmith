@@ -554,6 +554,9 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
         })
       : undefined;
   const learnerSeat = options.tutorial === true ? gameDefinition.tutorialLearnerSeat : undefined;
+  if (options.tutorial === true && learnerSeat === undefined) {
+    throw new Error(`--tutorial plays the game's tutorial, but ${gameDefinition.gameType} defines none. Add a tutorial to its game definition, or leave --tutorial out.`);
+  }
   const botSeats = learnerSeat !== undefined
     ? Array.from({ length: effectivePlayerCount }, (_, i) => i + 1).filter((seat) => seat !== learnerSeat)
     : seatSetup ? seatSetup.flatMap((seat, index) => (seat.isBot ? [index + 1] : [])) : botPlayers;
@@ -610,7 +613,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       declaredGameOptions: gameOptions,
       presets: devConfig.presets,
       teachingDisabled,
-      tutorial: options.tutorial,
+      tutorialLearnerSeat: learnerSeat,
       debug: options.debug === true,
       seedSnapshot,
       idleAction: config.idleAction,

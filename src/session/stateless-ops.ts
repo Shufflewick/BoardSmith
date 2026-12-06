@@ -730,6 +730,8 @@ function refuseStaleSubmission(snapshot: GameStateSnapshot | null, op: Executabl
   return errorResult(STALE_SUBMISSION_MESSAGE, 'protocol', ErrorCode.STALE_SUBMISSION);
 }
 
+const TEACHING_LOCKED = 'Teaching features are disabled for this session.';
+
 function selectDueBotSeat(
   flowState: FlowState,
   game: Game,
@@ -754,6 +756,8 @@ function handleStart(
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): OpResultFor<'start'> {
   const seedSnapshot = hostOptions?.seedSnapshot;
+  const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
+  if (typeof tutorial === 'string') return errorResult(tutorial, 'protocol');
   // A client that chose the element id key could decode every id it is sent (#447).
   if (gameOptions.elementIdKey !== undefined) {
     return errorResult(
@@ -775,8 +779,14 @@ function handleStart(
     };
   }
 
-  const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
-  if (typeof tutorial === 'string') return errorResult(tutorial, 'protocol');
+  return startNewGame(def, gameOptions, tutorial);
+}
+
+function startNewGame(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  tutorial: TutorialDefinition | undefined,
+): OpResultFor<'start'> {
   const effectiveOptions = {
     ...gameOptions,
     ...(def.tutorial && { tutorial: def.tutorial }),
@@ -812,7 +822,7 @@ function tutorialModeTutorial(
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): TutorialDefinition | string {
   if (hostOptions?.teachingDisabled === true) {
-    return 'Teaching features are disabled for this session, so it cannot be created in tutorial mode.';
+    return TEACHING_LOCKED;
   }
   if (hostOptions?.seedSnapshot !== undefined) {
     return 'A tutorial-mode game starts from its tutorial\'s own setup, so it cannot start from a seed snapshot. Leave seedSnapshot out.';
@@ -1034,7 +1044,7 @@ async function handleHint(
   teachingDisabled: boolean,
 ): Promise<OpResultFor<'hint'>> {
   if (teachingDisabled) {
-    return errorResult('Teaching features are disabled for this session.', 'protocol');
+    return errorResult(TEACHING_LOCKED, 'protocol');
   }
   if (!def.bot?.objectives) {
     return errorResult('No bot configuration on this game — hint is unavailable.', 'protocol');
@@ -1083,7 +1093,7 @@ async function handleHeatmapToggle(
   teachingDisabled: boolean,
 ): Promise<OpResultFor<'heatmapToggle'>> {
   if (teachingDisabled) {
-    return errorResult('Teaching features are disabled for this session.', 'protocol');
+    return errorResult(TEACHING_LOCKED, 'protocol');
   }
 
   const runner = runnerFromSnapshot(snapshot, def);

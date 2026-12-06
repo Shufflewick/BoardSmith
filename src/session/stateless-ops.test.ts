@@ -883,7 +883,7 @@ describe('executeOp', () => {
       const res = refused(await executeOp(lockBotDef, openOpts, null, null, { type: 'start', tutorial: true }, lockedHost));
 
       expect(res.category).toBe('protocol');
-      expect(res.error).toMatch(/^Teaching features are disabled for this session/);
+      expect(res.error).toBe('Teaching features are disabled for this session.');
     });
 
     it('exitTutorial succeeds even when teachingDisabled is true (D-06)', async () => {

@@ -1271,6 +1271,12 @@ export class FlowEngine<G extends Game = Game> {
     return true;
   }
 
+  /** End the flow now, whatever the game reads as finished. */
+  end(): FlowState {
+    this.endFlow();
+    return this.getState();
+  }
+
   private endFlow(): void {
     this.complete = true;
     this.awaitingInput = false;

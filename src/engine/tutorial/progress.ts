@@ -99,9 +99,10 @@ export function exitTutorial(game: Game, seat: number): string | undefined {
   return undefined;
 }
 
+// A last move may already have finished the game with its own result, which a second finish() would erase.
 function endTutorialGame(game: Game): void {
-  game.finish();
-  game.endFlowIfFinished();
+  if (!game.isFinished()) game.finish();
+  game.endFlow();
 }
 
 export function validateTutorialDefinition(def: TutorialDefinition): void {

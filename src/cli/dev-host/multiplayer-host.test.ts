@@ -1331,3 +1331,52 @@ describe('MultiplayerHost lobby frames carry no client ids', () => {
     expect(forAlpha.seats.map((s) => [s.seat, s.mine, s.held])).toEqual([[1, true, true], [2, false, true]]);
   });
 });
+
+describe('MultiplayerHost in tutorial mode (boardsmith dev --tutorial)', () => {
+  function makeTutorialHost() {
+    const tutorialDef = {
+      ...def,
+      bot: {},
+      tutorial: { learnerSeat: 2, steps: [{ id: 'pass', gate: { action: 'pass' } }] },
+    } satisfies GameDefinitionLike;
+    const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
+    const host = new MultiplayerHost({
+      playerCount: 2,
+      minPlayers: 1,
+      maxPlayers: def.maxPlayers,
+      makeSeed: () => 'tutorial',
+      tutorialLearnerSeat: 2,
+      executeOp: (gameOptions, snap, pend, op, hostOptions) => executeOp(tutorialDef, gameOptions, snap, pend, op, hostOptions),
+      send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
+    });
+    const lastOfType = (clientId: string, type: HostOutbound['type']) =>
+      [...sent].reverse().find((e) => e.clientId === clientId && e.msg.type === type)?.msg as any;
+    return { host, lastOfType };
+  }
+
+  it('seats the first page at the learner seat', async () => {
+    const { host, lastOfType } = makeTutorialHost();
+    await host.handleMessage('A', { type: 'hello' });
+    expect(lastOfType('A', 'init').seat).toBe(2);
+  });
+
+  it('keeps every other seat a bot: a page cannot take one', async () => {
+    const { host, lastOfType } = makeTutorialHost();
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
+
+    await host.handleMessage('B', { type: 'join', seat: 1 });
+
+    expect(lastOfType('B', 'joined')).toBeUndefined();
+    expect(lastOfType('B', 'error').message).toMatch(/bot/);
+  });
+
+  it('refuses Follow active seat, which would let the learner play the bot seats', async () => {
+    const { host, lastOfType } = makeTutorialHost();
+    await host.handleMessage('A', { type: 'hello' });
+
+    await host.handleMessage('A', { type: 'follow', enabled: true });
+
+    expect(lastOfType('A', 'error').message).toMatch(/tutorial/);
+  });
+});

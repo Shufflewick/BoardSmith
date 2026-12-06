@@ -400,7 +400,7 @@
       }
     },
     "src/ui/components/ControlsMenu.vue": {
-      "complexity_high": {
+      "complexity_moderate": {
         "count": 1
       }
     },

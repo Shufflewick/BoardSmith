@@ -1,6 +1,6 @@
 {
-  "revision": 667,
-  "surfaceHash": "7a219a53026b23b2",
+  "revision": 668,
+  "surfaceHash": "a734b025afa557ca",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -5279,6 +5279,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "A tutorial is a way a game starts: the start op takes tutorial: true (the game's bot plays every seat but the learner's, a step's scriptedMove can name a bot seat's move, and the game ends with the tutorial); the startTutorial op, hasTutorial and restartFlowForTutorial are removed, and exitTutorial is now an executor op (#1953)."
+    },
+    {
+      "revision": 668,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "A tutorial ending now ends the game's flow whatever isFinished() reads, and keeps a result the game already declared; Game gains the internal endFlow() (#1953)."
     }
   ]
 }

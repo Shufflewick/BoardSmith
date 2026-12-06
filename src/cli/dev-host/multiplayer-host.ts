@@ -178,8 +178,11 @@ export interface MultiplayerHostOptions {
   presets?: readonly GamePreset[];
   seatSetup?: SeatSetup[];
   teachingDisabled?: boolean;
-  /** Create every game in tutorial mode (`boardsmith dev --tutorial`). */
-  tutorial?: boolean;
+  /**
+   * Create every game in tutorial mode (`boardsmith dev --tutorial`), with
+   * this seat, the tutorial's learner, the only one a person may take.
+   */
+  tutorialLearnerSeat?: number;
   debug?: boolean;
   seedSnapshot?: GameStateSnapshot;
   executeOp: <T extends ExecutableOp['type']>(
@@ -205,7 +208,7 @@ export interface TableRules {
   readonly carry: (
     gameOptions: { playerCount: number },
     snapshot: unknown,
-    hostOptions: { teachingDisabled?: boolean; now: number },
+    hostOptions: { teachingDisabled?: boolean; now: number; tutorial?: boolean },
   ) => Promise<RulesReload>;
 }
 
@@ -334,7 +337,7 @@ export class MultiplayerHost {
     }
 
     if (this.phase === 'lobby' && !this.starting) {
-      const open = [...this.seats.values()].filter((s) => !s.clientId);
+      const open = [...this.seats.values()].filter((s) => !s.clientId && !this.pinnedToBot(s.seat));
       const pick = open.find((s) => !this.opts.designatedBotSeats?.includes(s.seat)) ?? open[0];
       if (pick) this.assignSeat(clientId, pick.seat);
       if (this.followShared()) await this.endFollow(FOLLOW_SHARED);
@@ -626,6 +629,10 @@ export class MultiplayerHost {
       this.send(clientId, { type: 'error', message: 'Take a seat before enabling follow-active-seat.' });
       return;
     }
+    if (this.opts.tutorialLearnerSeat !== undefined) {
+      this.send(clientId, { type: 'error', message: 'Follow active seat is off in a tutorial game: the bot plays every seat but the learner\'s.' });
+      return;
+    }
     if (!this.debugOn()) {
       this.send(clientId, {
         type: 'error',
@@ -693,6 +700,9 @@ export class MultiplayerHost {
   private joinRefusal(clientId: string, msg: Extract<ClientInbound, { type: 'join' }>): string | undefined {
     const info = this.seats.get(msg.seat);
     if (!info) return `Seat ${msg.seat} does not exist.`;
+    if (this.pinnedToBot(msg.seat)) {
+      return `Seat ${msg.seat} is played by the bot in a tutorial game. Take seat ${this.opts.tutorialLearnerSeat}, the learner's.`;
+    }
     if (info.clientId && info.clientId !== clientId && info.connected) return `Seat ${msg.seat} is taken.`;
     if (![msg.name, msg.color].every((text) => text === undefined || typeof text === 'string')) {
       return `Seat ${msg.seat} was not taken: its name and color must be text.`;
@@ -856,6 +866,12 @@ export class MultiplayerHost {
   }
 
   // The one rule for whether a human plays a seat; every bot decision reads it so they cannot drift apart (BUG-12).
+  // In a tutorial game the bot plays every seat but the learner's, so no page may hold one.
+  private pinnedToBot(seat: number): boolean {
+    const learner = this.opts.tutorialLearnerSeat;
+    return learner !== undefined && seat !== learner;
+  }
+
   private heldByHuman(seat: number): boolean {
     const info = this.seats.get(seat);
     return Boolean(info?.clientId && (info.connected || this.reconnecting.has(seat)));
@@ -1006,7 +1022,7 @@ export class MultiplayerHost {
       playerCount,
       botSeats: this.botSeats,
       teachingDisabled: this.opts.teachingDisabled,
-      tutorial: this.opts.tutorial,
+      tutorial: this.opts.tutorialLearnerSeat !== undefined,
       debug: () => this.debugOn(),
       executeOp,
       hostWork: this.opts.hostWork ?? runsAtOnce,
@@ -1085,7 +1101,7 @@ export class MultiplayerHost {
       const carried = await rules.carry(
         { playerCount: this.opts.playerCount },
         snapshot,
-        { teachingDisabled: this.opts.teachingDisabled, now: this.now() },
+        { teachingDisabled: this.opts.teachingDisabled, now: this.now(), tutorial: this.opts.tutorialLearnerSeat !== undefined },
       );
       return carried;
     });

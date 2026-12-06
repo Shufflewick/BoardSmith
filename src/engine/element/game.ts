@@ -2722,6 +2722,16 @@ export class Game<
   }
 
   /**
+   * End the flow now and finish the game with it, whatever `isFinished()`
+   * reads: a tutorial game ends with its tutorial.
+   * @internal
+   */
+  endFlow(): void {
+    const state = this._flowEngine?.end();
+    if (state) this.#applyFlowCompletion(state);
+  }
+
+  /**
    * Read the seeded RNG's state so it can be captured in a snapshot. It is a
    * {@link RandomState} string; restoring it makes the next `game.random()` draw
    * identical to the live game's (see setRandomState).

@@ -172,3 +172,67 @@ describe('a normal game', () => {
     expect(session.host.isComplete).toBe(false);
   });
 });
+
+describe('when the tutorial ends', () => {
+  class WinningMoveGame extends Game<WinningMoveGame, Player> {
+    constructor(options: GameOptions) {
+      super(options);
+      this.registerActions(Action.create('win').execute((_args, ctx) => ctx.game.finish([ctx.player])));
+      this.setFlow({ root: loop({ while: () => true, maxIterations: 20, do: eachPlayer({ do: actionStep({ actions: ['win'] }) }) }) });
+    }
+  }
+
+  class OwnEndGame extends Game<OwnEndGame, Player> {
+    override isFinished(): boolean {
+      return false;
+    }
+
+    constructor(options: GameOptions) {
+      super(options);
+      this.registerActions(Action.create('pass').execute(() => {}));
+      this.setFlow({ root: loop({ while: () => true, maxIterations: 20, do: eachPlayer({ do: actionStep({ actions: ['pass'] }) }) }) });
+    }
+  }
+
+  it('keeps the result a winning last move declared', async () => {
+    const session = createHeadlessSession(
+      {
+        gameClass: WinningMoveGame, gameType: 'winning-move', minPlayers: 2, maxPlayers: 2, bot: {},
+        tutorial: { learnerSeat: 1, steps: [{ id: 'win', gate: { action: 'win' }, advanceWhen: { 'won': (ctx) => ctx.game.phase === 'finished' } }] },
+      },
+      { playerCount: 2, seed: 'won', tutorial: true },
+    );
+    await session.start();
+
+    await session.send(1, { type: 'action', actionName: 'win', player: 1, args: {} });
+
+    expect(session.host.isComplete).toBe(true);
+    expect(session.host.winners).toEqual([1]);
+  });
+
+  it('ends a game whose isFinished reads its own state', async () => {
+    const session = createHeadlessSession(
+      {
+        gameClass: OwnEndGame, gameType: 'own-end', minPlayers: 2, maxPlayers: 2, bot: {},
+        tutorial: { learnerSeat: 1, steps: [{ id: 'pass', gate: { action: 'pass' } }] },
+      },
+      { playerCount: 2, seed: 'own-end', tutorial: true },
+    );
+    await session.start();
+
+    await session.send(1, { type: 'exitTutorial', player: 1 });
+
+    expect(session.host.isComplete).toBe(true);
+    const after = await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} });
+    expect(after.success).toBe(false);
+  });
+
+  it('refuses a tutorial-mode start from a seed snapshot rather than starting an ordinary game', async () => {
+    const ordinary = await executeOp(definition, { playerCount: 2 }, null, null, { type: 'start' });
+    if (!ordinary.success) throw new Error(ordinary.error);
+
+    const result = await executeOp(definition, { playerCount: 2 }, null, null, { type: 'start', tutorial: true }, { seedSnapshot: ordinary.snapshot });
+
+    expect(result.success).toBe(false);
+  });
+});
