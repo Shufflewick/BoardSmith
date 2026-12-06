@@ -1,5 +1,5 @@
 {
-  "revision": 681,
+  "revision": 682,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "5d690eae92a89b3d",
   "formatHash": "4690a2fafb3edb3f",
@@ -5391,6 +5391,14 @@
       "payloadHash": "5d690eae92a89b3d",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "constraint-check refuses a ### C or G ledger heading it cannot read, such as an indented one, instead of skipping it"
+    },
+    {
+      "revision": 682,
+      "date": "2026-12-06",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "5d690eae92a89b3d",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Flying elements time each flight by its animation frames, so a frame clock with another origin, as in Vitest jsdom, no longer moves a ghost backward or runs it long"
     }
   ]
 }

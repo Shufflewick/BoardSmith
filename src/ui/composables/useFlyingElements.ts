@@ -435,7 +435,8 @@ export function useFlyingElements(
     return new Promise<void>((resolve) => {
       let cancelled = false;
       let animationFrameId: number;
-      const startTime = performance.now();
+      const launchedAt = performance.now();
+      let startTime: number | undefined;
 
       const finish = () => {
         flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
@@ -457,8 +458,10 @@ export function useFlyingElements(
       function animate(currentTime: number) {
         if (cancelled) return;
 
+        // The frame clock and performance.now() can have different origins (jsdom), so only their own differences mix.
+        startTime ??= currentTime - (performance.now() - launchedAt);
         const elapsed = currentTime - startTime;
-        const rawProgress = Math.min(elapsed / duration, 1);
+        const rawProgress = duration > 0 ? Math.min(elapsed / duration, 1) : 1;
         const progress = easeOutCubic(rawProgress);
 
         const end = resolveTarget(endTarget);
@@ -488,7 +491,7 @@ export function useFlyingElements(
         if (rawProgress < 1) {
           animationFrameId = requestAnimationFrame(animate);
         } else if (holdDuration > 0) {
-          const holdStartTime = performance.now();
+          const holdStartTime = currentTime;
 
           function animateHold(holdTime: number) {
             if (cancelled) return;
