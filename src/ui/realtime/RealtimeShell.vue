@@ -2,7 +2,7 @@
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeView } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
-import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
+import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
 import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
 import ControlsMenu from '../components/ControlsMenu.vue';
 import Toast from '../components/Toast.vue';
@@ -41,6 +41,8 @@ const props = withDefaults(defineProps<{
   seatColors?: readonly string[];
   /** Marks each seat card with its colour; see GameShell's prop of the same name. Default: none. */
   playerColorMarks?: readonly PlayerColorMark[];
+  /** Where the phone strip puts `#player-strip-extra`; see GameShell's prop of the same name. Default `'beside'`. */
+  phoneStripExtra?: PhoneStripExtra;
   /**
    * How the players panel orders seats: `'seat'`, or an explicit seat list, seats left out following in seat order.
    * Default `'seat'`.
@@ -265,6 +267,7 @@ onUnmounted(() => {
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="layout.isCompact.value"
       drawer-leaves-controls
+      :phone-strip-extra="phoneStripExtra"
     >
       <template #board-notice>
         <p v-if="stopped !== null" class="realtime-shell__notice realtime-shell__notice--stopped" role="alert">The game stopped: {{ stopped }}</p>

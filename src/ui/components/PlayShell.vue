@@ -20,6 +20,9 @@ export interface PlayConnection {
   title: string;
 }
 
+/** Where the phone strip puts `#player-strip-extra`: beside each token, or below it so more seats fit in the row. */
+export type PhoneStripExtra = 'beside' | 'below';
+
 const props = withDefaults(defineProps<{
   /** Every seat the chrome draws a row for. */
   players: Player[];
@@ -120,8 +123,11 @@ const props = withDefaults(defineProps<{
    * the drawer above them, for a game that keeps running then. A tap on the backdrop still closes the drawer.
    */
   drawerLeavesControls?: boolean;
+  /** Where the phone strip puts `#player-strip-extra`. Default `'beside'`. */
+  phoneStripExtra?: PhoneStripExtra;
 }>(), {
   showTurnStatus: true,
+  phoneStripExtra: 'beside',
   unreadLogCount: 0,
   zoomLevel: 1,
   sidebarRail: false,
@@ -398,7 +404,7 @@ const mobileToggleLabel = computed(() => {
           </svg>
         </button>
 
-        <div class="mobile-strip">
+        <div class="mobile-strip" :class="{ 'mobile-strip--extra-beside': phoneStripExtra === 'beside' }">
           <PlayersPanel
             class="mobile-strip__players"
             :players="players"
@@ -976,7 +982,7 @@ const mobileToggleLabel = computed(() => {
     padding: 3px;
     margin: -3px;
   }
-  .mobile-strip :deep(.strip-tokens .pt) {
+  .mobile-strip--extra-beside :deep(.strip-tokens .pt) {
     grid-auto-flow: column;
   }
   .mobile-strip__unread {

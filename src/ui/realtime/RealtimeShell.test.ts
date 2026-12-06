@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, markRaw, nextTick, onUnmounted, ref, watchEffect, type PropType, type Slot } from 'vue';
 import RealtimeShell from './RealtimeShell.vue';
+import PlayShell from '../components/PlayShell.vue';
 import type { RealtimeControl } from './controls.js';
 import { FakeSocket } from '../../realtime/fake-browser.test-helper.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
@@ -317,6 +318,11 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     await toggle.trigger('click');
     expect(toggle.attributes('aria-expanded')).toBe('true');
     expect(texts(shell, '.side-scroll .card-score')).toEqual(['1@1', '2@2']);
+  });
+
+  it('hands the phone strip layout a game asks for to the shell, so six scored seats can fit (#1965)', async () => {
+    const shell = await joined(1, { props: { phoneStripExtra: 'below' }, slots: seatSlots });
+    expect(shell.findComponent(PlayShell).props('phoneStripExtra')).toBe('below');
   });
 
   it('leaves the strip as it is when the game gives it nothing', async () => {

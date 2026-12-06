@@ -104,7 +104,8 @@ the panel redraws only when a step changes it.
 
 - `#player-strip-extra`: under each token in the rail and beside it in the
   phone strip, shown while the panel is collapsed. Leave it out and the strip
-  keeps its usual layout.
+  keeps its usual layout. `phoneStripExtra: 'below'` puts it under the token in
+  the phone strip too, so six seats with a small score fit at 390px.
 - `#player-stats` and `#player-token-extra`: on each open card.
 - `#sidebar-extra`: under the seat list, given `current` and `players`.
 - `#action-panel`: replaces the control buttons, given `controls`, `held` and
