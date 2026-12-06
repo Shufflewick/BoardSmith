@@ -321,7 +321,7 @@ function realtimeServer(run) {
 function tableOrWorldServer(run) {
   const { files: table, devFlags } = run.table === true ? { files: {}, devFlags: [] } : { devFlags: [], ...run.table };
   if (run.table !== undefined && (table === null || typeof table !== 'object' || !Array.isArray(devFlags))) {
-    throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> }, devFlags?: [<boardsmith dev flag>] }\`, not ${JSON.stringify(run.table)}.`);
+    throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, optionally with \`devFlags: [<boardsmith dev flag>]\`, not ${JSON.stringify(run.table)}.`);
   }
   return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table, devFlags) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
 }

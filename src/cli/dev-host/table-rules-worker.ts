@@ -10,7 +10,6 @@ export type TableDefinition = Pick<
   'gameType' | 'displayName' | 'minPlayers' | 'maxPlayers' | 'presets' | 'playerOptions' | 'colorPalette' | 'persistence'
 > & {
   readonly declaredGameOptions?: ReturnType<typeof declaredGameOptionsOf>;
-  /** The seat `boardsmith dev --tutorial` leaves to the person, when the game has a tutorial. */
   readonly tutorialLearnerSeat?: number;
 };
 

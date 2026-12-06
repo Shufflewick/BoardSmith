@@ -73,12 +73,7 @@ export interface BoundaryStamped {
  * wire and validates them with {@link parseExecutorOp}.
  */
 export type ExecutorOp =
-  /**
-   * `tutorial: true` creates the game in tutorial mode: the game's tutorial
-   * runs for its learner seat, the game's bot plays every other seat, and the
-   * game ends with the tutorial. The mode is fixed here; no op enters or
-   * leaves it later.
-   */
+  // Tutorial mode is fixed at creation, so no op enters or leaves it later.
   | { type: 'start'; tutorial?: true }
   | ({
       type: 'action';

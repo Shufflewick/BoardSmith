@@ -178,10 +178,6 @@ export interface MultiplayerHostOptions {
   presets?: readonly GamePreset[];
   seatSetup?: SeatSetup[];
   teachingDisabled?: boolean;
-  /**
-   * Create every game in tutorial mode (`boardsmith dev --tutorial`), with
-   * this seat, the tutorial's learner, the only one a person may take.
-   */
   tutorialLearnerSeat?: number;
   debug?: boolean;
   seedSnapshot?: GameStateSnapshot;
@@ -865,13 +861,13 @@ export class MultiplayerHost {
     return due ?? own ?? 1;
   }
 
-  // The one rule for whether a human plays a seat; every bot decision reads it so they cannot drift apart (BUG-12).
   // In a tutorial game the bot plays every seat but the learner's, so no page may hold one.
   private pinnedToBot(seat: number): boolean {
     const learner = this.opts.tutorialLearnerSeat;
     return learner !== undefined && seat !== learner;
   }
 
+  // The one rule for whether a human plays a seat; every bot decision reads it so they cannot drift apart (BUG-12).
   private heldByHuman(seat: number): boolean {
     const info = this.seats.get(seat);
     return Boolean(info?.clientId && (info.connected || this.reconnecting.has(seat)));
