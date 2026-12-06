@@ -117,9 +117,20 @@ const Surface = defineComponent({
   },
 });
 
+// Keeps its last list while no label changes, so the panel redraws only when a seat goes out or comes back.
+const outLabels = computed<readonly (string | null)[]>((previous) => {
+  const { seatOut } = props;
+  const state = seatOut === undefined ? null : current.value;
+  const labels = seatOut === undefined || state === null
+    ? []
+    : Array.from({ length: seats.value }, (_, index) => seatOut(index + 1, state));
+  const same = previous !== undefined && previous.length === labels.length && labels.every((label, index) => label === previous[index]);
+  return same ? previous : labels;
+});
+
 function seatPlayer(seatNumber: number): Player {
   const player: Player = { seat: seatNumber, name: `Seat ${seatNumber}`, color: props.seatColors[seatNumber - 1] };
-  const out = current.value === null ? null : props.seatOut?.(seatNumber, current.value) ?? null;
+  const out = outLabels.value[seatNumber - 1] ?? null;
   return out === null ? player : { ...player, out };
 }
 

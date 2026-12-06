@@ -535,4 +535,25 @@ describe('RealtimeShell marks a seat the game says is out (#1960)', () => {
     expect(crossed(shell, '.side-scroll .pt')).toEqual([false, false]);
     expect(crossed(shell, '.mobile-strip .pt')).toEqual([false, false]);
   });
+
+  it('crosses the viewer\'s own token in the action bar while their seat is out', async () => {
+    const shell = await joined(1, { props: { seatOut } });
+    expect(shell.find('[data-testid="bs-actionbar"] .turn-token .out-cross').exists()).toBe(false);
+    await step({ 1: { move: 'down' } });
+    expect(shell.find('[data-testid="bs-actionbar"] .turn-token .out-cross').exists()).toBe(true);
+  });
+
+  it.each([['no seatOut', undefined], ['a seatOut whose labels hold', seatOut]])(
+    'keeps the same seats across a step that changes no label, with %s, so the panel does not redraw each step',
+    async (_, out) => {
+      const seen: unknown[] = [];
+      const shell = await joined(1, {
+        props: out === undefined ? {} : { seatOut: out },
+        slots: { 'sidebar-extra': ((props: { players: unknown }) => { seen.push(props.players); return null; }) as unknown as Slot },
+      });
+      await step({ 1: { move: 'right' } });
+      expect(shell.find('.out-cross').exists()).toBe(false);
+      expect(new Set(seen).size).toBe(1);
+    },
+  );
 });

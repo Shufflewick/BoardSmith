@@ -226,7 +226,7 @@ defineSlots<{
           :acting="isPlayerActive(player.seat)"
           :out="player.out !== undefined"
         />
-        <span v-if="player.out !== undefined" class="sr-only">{{ stripTitle(player) }}</span>
+        <span class="sr-only">{{ stripTitle(player) }}</span>
         <slot name="player-strip-extra" :player="player"></slot>
       </span>
     </div>

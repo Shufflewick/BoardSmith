@@ -22,7 +22,7 @@ describe('a seat the game marks as out (#1960)', () => {
     expect(standing!.find('.out-label').exists()).toBe(false);
   });
 
-  it('crosses the token in the seat strip and names the seat with its out label for assistive tech', () => {
+  it('crosses the token in the seat strip and names every seat for assistive tech, an out seat with its label', () => {
     const [out, standing] = panel(true).findAll('.strip-tokens .pt');
 
     expect(out!.find('.tok .out-cross').exists()).toBe(true);
@@ -31,5 +31,6 @@ describe('a seat the game marks as out (#1960)', () => {
     expect(out!.find('.sr-only').element.closest('[aria-hidden="true"]')).toBeNull();
     expect(standing!.find('.out-cross').exists()).toBe(false);
     expect(standing!.attributes('title')).toBe('Bob');
+    expect(standing!.find('.sr-only').text()).toBe('Bob');
   });
 });
