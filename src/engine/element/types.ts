@@ -243,6 +243,8 @@ export type ElementJSON = {
    */
   zoneVisibility?: VisibilityState;
   children?: ElementJSON[];
+  /** `ElementTree.order`; absent in bytes written before #1966, where the constructor's default stands. */
+  order?: ElementTree['order'];
   /** For 'count-only' visibility mode, just show the count */
   childCount?: number;
   /** `ElementTree.placeholderToken`, in a full serialization only: no seat's view carries it. */

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createHeadlessSession } from './headless-session.js';
 import { eachPlayerFixtureDefinition } from '../session/testing/fixtures/each-player-fixture.js';
-import { Game, Player, Action, actionStep, eachPlayer, loop, type GameOptions } from '../engine/index.js';
+import { Game, Player, Action, Space, Deck, Card, actionStep, eachPlayer, loop, type GameOptions } from '../engine/index.js';
 import type { GameDefinitionLike } from '../session/stateless-ops.js';
 import { selectGameOptions } from '../session/game-option-selection.js';
 import type { GameStateSnapshot } from '../runtime/index.js';
@@ -160,6 +160,32 @@ describe('createHeadlessSession as a test harness (#529)', () => {
 
     await session.send(1, { type: 'action', actionName: 'add', player: 1, args: {} });
     expect(session.readGame().tallies).toEqual([11, 20]);
+  });
+
+  it('keeps a container order set on an instance across the restore every move makes (#1966)', async () => {
+    class PileGame extends TallyGame {
+      constructor(options: GameOptions) {
+        super(options);
+        this.registerElements([Space, Deck, Card]);
+        this.create(Space, 'pile').setOrder('stacking');
+        this.create(Deck, 'deck').setOrder('normal');
+        const supply = this.create(Space, 'supply');
+        for (const name of ['A', 'B', 'C', 'D', 'E', 'F']) supply.create(Card, name);
+      }
+    }
+    const session = createHeadlessSession(
+      { gameClass: PileGame, gameType: 'pile', minPlayers: 2, maxPlayers: 2 },
+      { playerCount: 2, seed: 'harness' },
+    );
+    await session.start();
+
+    for (const [card, into] of [['A', 'pile'], ['B', 'pile'], ['C', 'pile'], ['D', 'deck'], ['E', 'deck'], ['F', 'deck']]) {
+      await session.arrange((game) => game.first(Card, card)!.putInto(game.first(into)!));
+    }
+
+    const game = session.readGame();
+    expect(game.first(Space, 'pile')!.all(Card).map((c) => c.name)).toEqual(['C', 'B', 'A']);
+    expect(game.first(Deck, 'deck')!.all(Card).map((c) => c.name)).toEqual(['D', 'E', 'F']);
   });
 
   it('offers no action once an arranged position finishes the game, as the server refuses one (#1427)', async () => {

@@ -4062,6 +4062,7 @@ export class Game<
       this._animationSeqBySeat = savedBySeat;
     }
 
+    if (json.order !== undefined) this._t.order = json.order;
     for (const [container, children] of [[this, json.children], [this.pile, json.pile]] as const) {
       container._t.children = [];
       for (const childJson of children ?? []) {
