@@ -3000,7 +3000,9 @@ than the world. In every case the world is not changed.
 
 `boardsmith build` writes `world.migratesFrom` into the manifest when you
 declare one, and nothing else about it: a hosting platform decides whether an
-upgrade may go ahead **before** it loads any bundle, and that one number is the
+upgrade may go ahead **before** it loads any bundle, and that number, with the
+`world.formatHash` every world manifest carries (the stored-partition format of
+the engine the bundle was built with, see `docs/engine-contract.md`), is the
 whole of what it needs at that moment. The migration itself stays in your rules,
 where the elements are.
 
