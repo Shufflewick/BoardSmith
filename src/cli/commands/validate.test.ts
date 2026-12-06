@@ -14,6 +14,7 @@ import {
   checkMetadataIssues,
   checkTaxonomyShape,
   validateBundleSize,
+  checkServerBundleSize,
   validateAssetPaths,
   validateCoverArt,
   parseProgramFiles,
@@ -411,9 +412,6 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     return { passed: result.passed, details: (result.details ?? []).join('\n') };
   }
 
-  // Under 1 MiB as it sits on disk, over 1 MiB once JSON-encoded (#221).
-  const STRING_HEAVY_RULES = `/*${'"'.repeat(525_000)}*/`;
-
   it('PASSES a dist whose raw size exceeds the zip limit but whose zip is far under it (the server gates the zip)', async () => {
     const { passed } = await measure((cwd) => makeDist(cwd, 55 * 1024 * 1024));
     expect(passed).toBe(true);
@@ -424,32 +422,6 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     expect(passed).toBe(true);
     expect(details).toMatch(/compressed/i);
   });
-
-  it('FAILS a rules.js under 1 MiB raw and over 1 MiB JSON-encoded, and names the encoding overhead (#221)', async () => {
-    expect(Buffer.byteLength(STRING_HEAVY_RULES, 'utf-8')).toBeLessThan(MAX_TABLE_RULES_ENCODED_BYTES);
-    expect(encodedRulesBytes(STRING_HEAVY_RULES)).toBeGreaterThan(MAX_TABLE_RULES_ENCODED_BYTES);
-
-    const { passed, details } = await measure((cwd) => makeDist(cwd, 1024, STRING_HEAVY_RULES));
-    expect(passed).toBe(false);
-    expect(details).toMatch(/rules\.js/);
-    expect(details).toMatch(/JSON string/i);
-    expect(details).toMatch(/on disk/i);
-  }, 30_000);
-
-  it('PASSES that same rules.js for a WORLD, whose rules never travel in a request envelope (#220)', async () => {
-    const { passed, details } = await measure(
-      (cwd) => makeDist(cwd, 1024, STRING_HEAVY_RULES, true),
-      true,
-    );
-    expect(passed).toBe(true);
-    expect(details).toMatch(/bundle store/i);
-  }, 30_000);
-
-  it('warns while a table rules.js is still under the limit but past the warning band (#221)', async () => {
-    const { passed, details } = await measure((cwd) => makeDist(cwd, 1024, `/*${'x'.repeat(950_000)}*/`));
-    expect(passed).toBe(true);
-    expect(details).toMatch(/Warning: rules\.js is at 9\d% of/);
-  }, 30_000);
 
   it('FAILS a bundle over the games worker file-count ceiling even though it zips small (#220)', async () => {
     const { passed, details } = await measure((cwd) => {
@@ -476,6 +448,35 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
     expect((result.details ?? []).join('\n')).toMatch(/not measurable/);
+  });
+});
+
+describe('checkServerBundleSize measures rules.js as the executor does (#221, #1948)', () => {
+  // Under the limit as it sits on disk, over it once JSON-encoded.
+  const STRING_HEAVY_RULES = `/*${'"'.repeat(MAX_TABLE_RULES_ENCODED_BYTES / 2 + 1000)}*/`;
+  const details = (result: { details?: string[] }): string => (result.details ?? []).join('\n');
+
+  it('FAILS a table rules.js under the limit raw and over it JSON-encoded, and names the encoding overhead', () => {
+    expect(Buffer.byteLength(STRING_HEAVY_RULES, 'utf-8')).toBeLessThan(MAX_TABLE_RULES_ENCODED_BYTES);
+    expect(encodedRulesBytes(STRING_HEAVY_RULES)).toBeGreaterThan(MAX_TABLE_RULES_ENCODED_BYTES);
+
+    const result = checkServerBundleSize(STRING_HEAVY_RULES, 'table');
+    expect(result.passed).toBe(false);
+    expect(details(result)).toMatch(/JSON string/i);
+    expect(details(result)).toMatch(/on disk/i);
+    expect(details(result)).toMatch(/engine/i);
+  });
+
+  it('PASSES that same rules.js for a WORLD, whose rules never travel in a request envelope (#220)', () => {
+    const result = checkServerBundleSize(STRING_HEAVY_RULES, 'world');
+    expect(result.passed).toBe(true);
+    expect(details(result)).toMatch(/bundle store/i);
+  });
+
+  it('warns while a table rules.js is still under the limit but past the warning band', () => {
+    const result = checkServerBundleSize(`/*${'x'.repeat(Math.round(MAX_TABLE_RULES_ENCODED_BYTES * 0.9))}*/`, 'table');
+    expect(result.passed).toBe(true);
+    expect(details(result)).toMatch(/Warning: rules\.js is at 9\d% of/);
   });
 });
 

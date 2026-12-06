@@ -11,6 +11,12 @@
       "date": "2026-12-05",
       "protocolHash": "1bdf9af5ab13e0645acac836f6d644e50bb9a27925338c1d70df9c3f73250581",
       "summary": "Every op's state envelope reports the game as plain fields (status: turn boundary, end, winners, places, seats yet to move, history counts; snapshotSize when hostOptions.measureSnapshot asks), a selection step returns its seat-safe pendingAction, and a bot suggestion its narration, so the host treats the snapshot as opaque and runs a bundle that carries a different engine copy. (#1947)"
+    },
+    {
+      "version": 3,
+      "date": "2026-12-06",
+      "protocolHash": "b522e55fd12d59f0240465f56c53eff6620c4871599c4e7430c23ec97a8f8fc3",
+      "summary": "A game's server bundle (rules.js) carries its own engine and requires nothing. A table bundle exports gameDefinition, execute(TableRequest) answering a TableResult (TableRequest carries the host's session options), executeOp, parseExecutorOp and searchBotPosition; a world bundle exports gameDefinition and worldChild({ budgets }), which answers each WorldChildRequest with a WorldChildAnswer and reports the world's presence and referral declarations and its actions as data for the host to check. (#1948)"
     }
   ]
 }

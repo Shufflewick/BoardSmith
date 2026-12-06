@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname, extname, sep } from 'node:path';
 import { build, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { compileFunction } from 'node:vm';
 
 import type { GameDefinition } from '../../session/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
@@ -9,7 +10,7 @@ import type { InputValue } from '../../realtime/protocol.js';
 import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
-import { DECLARED_GAME_OPTIONS_KEY, withDeclaredGameOptions } from '../../session/game-option-selection.js';
+import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
 const __filename = fileURLToPath(import.meta.url);
@@ -208,15 +209,77 @@ function requireOneBoardsmith(rulesPath: string, inputs: readonly string[]): voi
   );
 }
 
-export function rulesEntrySource(rulesIndexPath: string, declarations: Record<string, unknown>): string {
-  const rules = JSON.stringify(toPosix(rulesIndexPath));
-  // A namespace import, so rules with no gameDefinition reach the loader's "must export a gameDefinition" message rather than a bundler error.
-  return [
-    `import * as rules from ${rules};`,
-    `export * from ${rules};`,
-    `export const gameDefinition = rules.gameDefinition && { ...rules.gameDefinition, [Symbol.for(${JSON.stringify(DECLARED_GAME_OPTIONS_KEY)})]: ${JSON.stringify(declarations)} };`,
-    '',
-  ].join('\n');
+// What each backend's bundle exports besides gameDefinition: the entry points the platform calls (#1948).
+const SERVER_ENTRIES: Record<'table' | 'world', (glue: string) => string[]> = {
+  table: (glue) => [
+    `import { tableExecute } from ${glue};`,
+    `export { executeOp, parseExecutorOp, searchBotPosition } from ${glue};`,
+    'export const execute = tableExecute(gameDefinition);',
+  ],
+  world: (glue) => [
+    `import { createWorldChild } from ${glue};`,
+    'export const worldChild = (host) => createWorldChild(gameDefinition, host);',
+  ],
+};
+
+// The rules.js a game publishes: its rules, the engine and the platform's entry points, requiring nothing (#1948).
+export async function buildServerBundle(args: {
+  rulesPath: string;
+  tempDir: string;
+  context: 'monorepo' | 'standalone';
+  backend: 'table' | 'world';
+  gameOptions: unknown;
+}): Promise<string> {
+  const rules = JSON.stringify(toPosix(join(args.rulesPath, 'index.ts')));
+  const glue = JSON.stringify(toPosix(packageSourceFile(`server/${args.backend}.ts`)));
+  const declarations = parseGameOptionList(args.gameOptions);
+  const entryPath = join(args.tempDir, 'server-entry.ts');
+  writeFileSync(
+    entryPath,
+    [
+      `import * as rules from ${rules};`,
+      `export const gameDefinition = rules.gameDefinition && { ...rules.gameDefinition, [Symbol.for(${JSON.stringify(DECLARED_GAME_OPTIONS_KEY)})]: ${JSON.stringify(declarations)} };`,
+      ...SERVER_ENTRIES[args.backend](glue),
+      '',
+    ].join('\n'),
+  );
+  const workingDir = realpathSync(args.tempDir);
+  const { outputFiles, metafile } = await build({
+    absWorkingDir: workingDir,
+    entryPoints: [entryPath],
+    metafile: true,
+    write: false,
+    bundle: true,
+    format: 'cjs',
+    platform: 'browser',
+    minify: true,
+    // A snapshot names each element by its class's `name`, so minifying must not rename a class (#1549).
+    keepNames: true,
+    // A published game always runs in production mode, whatever the host's environment says.
+    define: {
+      'import.meta.env': JSON.stringify({ MODE: 'production', DEV: false, PROD: true }),
+      'process.env.NODE_ENV': JSON.stringify('production'),
+    },
+    logLevel: 'silent',
+    plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
+  });
+  if (args.context === 'standalone') {
+    requireOneBoardsmith(args.rulesPath, Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
+  }
+  return outputFiles[0]!.text;
+}
+
+// The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.
+export function evaluateServerBundle(code: string): Record<string, unknown> {
+  const module: { exports: Record<string, unknown> } = { exports: {} };
+  const refuse = (id: string): never => {
+    throw new Error(
+      `rules.js asks for the module '${id}', but the platform gives a game's server bundle nothing to load: ` +
+        'the engine and every dependency must be inside it. Rebuild it with `boardsmith build`.',
+    );
+  };
+  compileFunction(code, ['module', 'exports', 'require'], { filename: 'rules.js' })(module, module.exports, refuse);
+  return module.exports;
 }
 
 interface RuntimeBundleArgs {

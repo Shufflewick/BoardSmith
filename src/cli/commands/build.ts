@@ -5,7 +5,7 @@ import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
 import { ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
-import { loadGameDefinition, loadRealtimeGame, rulesEntrySource } from './game-runtime.js';
+import { buildServerBundle, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
@@ -199,40 +199,17 @@ async function buildTableSurfaces(
     config: Record<string, unknown>;
     context: 'monorepo' | 'standalone';
     rulesPath: string;
-    rulesIndexPath: string;
     backend: 'table' | 'world';
   },
   spinner: Ora,
 ): Promise<BuiltSurfaces> {
-  const { cwd, outDir, config, context, rulesPath, rulesIndexPath, backend } = project;
+  const { cwd, outDir, config, context, rulesPath, backend } = project;
   spinner.start('Building game rules...');
-  await withCommandBuildDir(cwd, 'build', async (tempDir) => {
-    const rulesEntryPath = join(tempDir, 'rules-entry.ts');
-    writeFileSync(rulesEntryPath, rulesEntrySource(rulesIndexPath, parseGameOptionList(config.gameOptions)));
-    await viteBuild({
-      root: cwd,
-      build: {
-        outDir: join(outDir, 'rules'),
-        copyPublicDir: false,
-        lib: {
-          entry: rulesEntryPath,
-          name: String(config.name),
-          fileName: () => 'rules.js',
-          formats: ['cjs'],
-        },
-        rollupOptions: {
-          external: ['boardsmith', /^boardsmith\//],
-        },
-        emptyOutDir: true,
-        // keepNames matters: the engine identifies element types by constructor.name in serialized state and player views.
-        minify: 'esbuild',
-      },
-      esbuild: {
-        keepNames: true,
-      },
-      logLevel: 'warn',
-    });
-  });
+  const serverBundle = await withCommandBuildDir(cwd, 'build', (tempDir) =>
+    buildServerBundle({ rulesPath, tempDir, context, backend, gameOptions: config.gameOptions }),
+  );
+  mkdirSync(join(outDir, 'rules'), { recursive: true });
+  writeFileSync(join(outDir, 'rules', 'rules.js'), serverBundle);
   spinner.succeed('Game rules built');
 
   const worldEntry = join(cwd, WORLD_ENTRY_HTML);
@@ -421,7 +398,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   resolveGameVersion(config, pkg);
   const backend = readBackend(config);
   const rulesPath = resolveRulesDir(cwd, config);
-  const rulesIndexPath = requireRulesIndex(rulesPath);
+  requireRulesIndex(rulesPath);
   requireProjectUi(cwd, config);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });
@@ -434,7 +411,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   try {
     const built = backend === 'realtime'
       ? await buildRealtimeSurfaces(cwd, outDir, config, spinner)
-      : await buildTableSurfaces({ cwd, outDir, config, context, rulesPath, rulesIndexPath, backend }, spinner);
+      : await buildTableSurfaces({ cwd, outDir, config, context, rulesPath, backend }, spinner);
 
     const publicDir = join(cwd, 'public');
     if (existsSync(publicDir)) {

@@ -125,6 +125,8 @@ async function runValidation(
 
   const rules = projectRules(cwd, config);
 
+  results.push(...await validateServerBundle(rules, worldMode ? 'world' : 'table'));
+
   results.push(...await validateChoiceCardinality(rules, worldMode));
 
   results.push(await validateRulesAgreement(rules));
@@ -695,8 +697,6 @@ export async function validateBundleSize(cwd: string, backend: ValidationRun['ba
 
   if (backend === 'realtime') {
     notes.push('A real-time game has no server rules: its simulation is in its page, measured with the rest of the bundle below.');
-  } else {
-    notes.push(...rulesSizeNotes(readFileSync(rulesJsPath, 'utf-8'), backend, issues));
   }
 
   // The server limits the uploaded zip, so measure the zip publish would upload; the zip-bomb ceilings apply to the inflated files.
@@ -722,24 +722,67 @@ export async function validateBundleSize(cwd: string, backend: ValidationRun['ba
   return { name: 'Bundle Size', passed: true, message: '', details: notes };
 }
 
-// Pushes a table's over-limit rules.js onto `issues` and returns the notes on its size.
-function rulesSizeNotes(rulesSource: string, backend: 'table' | 'world', issues: string[]): string[] {
-  const rulesRawBytes = Buffer.byteLength(rulesSource, 'utf-8');
+// The size the platform measures, of the bundle the game publishes; a world's rules never travel in a request (#220).
+export function checkServerBundleSize(code: string, backend: 'table' | 'world'): ValidationResult {
+  const name = 'Server Bundle Size';
+  const rawBytes = Buffer.byteLength(code, 'utf-8');
   if (backend === 'world') {
-    // A world's rules are read from the bundle store, never sent in a request, so the executor's request cap does not apply (#220).
-    return [`rules.js: ${formatBytes(rulesRawBytes)} (a world loads rules from the bundle store, so the table executor's request limit does not apply)`];
+    return { name, passed: true, message: '', details: [`rules.js: ${formatBytes(rawBytes)} (a world loads rules from the bundle store, so the table executor's request limit does not apply)`] };
   }
-  const encoded = encodedRulesBytes(rulesSource);
-  const violation = describeTableRulesViolation(rulesRawBytes, encoded);
-  if (violation) {
-    issues.push(violation);
-    return [];
+  const encoded = encodedRulesBytes(code);
+  const violation = describeTableRulesViolation(rawBytes, encoded);
+  if (violation) return { name, passed: false, message: 'rules.js is over the executor limit', details: [violation] };
+  const warning = describeTableRulesWarning(rawBytes, encoded);
+  return {
+    name,
+    passed: true,
+    message: '',
+    details: [
+      ...(warning ? [`Warning: ${warning}`] : []),
+      `rules.js: ${formatBytes(encoded)} encoded / ${formatBytes(MAX_TABLE_RULES_ENCODED_BYTES)} executor limit (${formatBytes(rawBytes)} on disk)`,
+    ],
+  };
+}
+
+// The entry points the platform calls in each backend's bundle (#1948).
+const SERVER_ENTRY_POINTS: Record<'table' | 'world', readonly string[]> = {
+  table: ['gameDefinition', 'execute'],
+  world: ['gameDefinition', 'worldChild'],
+};
+
+function checkServerBundleEntries(load: () => Record<string, unknown>, backend: 'table' | 'world'): ValidationResult {
+  const name = 'Server Bundle';
+  let exported: Record<string, unknown>;
+  try {
+    exported = load();
+  } catch (error) {
+    return { name, passed: false, message: 'rules.js does not load the way the platform loads it', details: [(error as Error).message] };
   }
-  const warning = describeTableRulesWarning(rulesRawBytes, encoded);
-  return [
-    ...(warning ? [`Warning: ${warning}`] : []),
-    `rules.js: ${formatBytes(encoded)} encoded / ${formatBytes(MAX_TABLE_RULES_ENCODED_BYTES)} executor limit (${formatBytes(rulesRawBytes)} on disk)`,
-  ];
+  const missing = SERVER_ENTRY_POINTS[backend].filter((entry) => exported[entry] === undefined);
+  if (missing.length > 0) {
+    return {
+      name,
+      passed: false,
+      message: `rules.js exports no ${missing.join(' or ')}`,
+      details: ['The platform calls these to run the game. Export a gameDefinition from your rules index, then rebuild with `boardsmith build`.'],
+    };
+  }
+  return { name, passed: true, message: '', details: ['rules.js carries the engine and loads with nothing to require'] };
+}
+
+// Built exactly as `boardsmith build` builds it, so what passes here is the bundle publish uploads (#1948).
+export async function validateServerBundle(rules: ProjectRules, backend: 'table' | 'world'): Promise<ValidationResult[]> {
+  const { cwd, config } = rules;
+  const { buildServerBundle, evaluateServerBundle } = await import('./game-runtime.js');
+  let code: string;
+  try {
+    code = await withCommandBuildDir(cwd, 'validate', (tempDir) =>
+      buildServerBundle({ rulesPath: resolveRulesDir(cwd, config), tempDir, context: getProjectContext(cwd), backend, gameOptions: config.gameOptions }),
+    );
+  } catch (error) {
+    return [{ name: 'Server Bundle', passed: false, message: 'rules.js could not be built', details: [(error as Error).message] }];
+  }
+  return [checkServerBundleSize(code, backend), checkServerBundleEntries(() => evaluateServerBundle(code), backend)];
 }
 
 function findAbsolutePathIssues(cwd: string, files: string[], publicDirs: string[]): string[] {

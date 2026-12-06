@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 import type { PersistCommit } from '../persistence/index.js';
+import type { TableRequest, TableResult } from '../server/table.js';
+import type { WorldActionFact, WorldChildAnswer, WorldChildHost, WorldChildRequest, WorldFingerprint } from '../server/world.js';
 import type { parseExecutorOp } from '../session/parse-executor-op.js';
 import type { ExecutorOp, OpResultFor, StateEnvelope } from '../session/stateless-ops.js';
 import type { SeatView } from '../session/utils.js';
@@ -29,6 +31,13 @@ interface PlatformProtocol {
   worldUiMessage: WorldUiMessage;
   tableHostMessage: TableHostMessage;
   tablePageMessage: TablePageMessage;
+  tableRequest: TableRequest;
+  tableResult: TableResult;
+  worldChildHost: WorldChildHost;
+  worldChildRequest: WorldChildRequest;
+  worldChildAnswer: WorldChildAnswer;
+  worldActionFact: WorldActionFact;
+  worldFingerprint: WorldFingerprint;
 }
 
 // Engine internals the platform carries without reading: a snapshot it stores and hands back (#1947), and a bot's position it passes to a search run on the same bundle.

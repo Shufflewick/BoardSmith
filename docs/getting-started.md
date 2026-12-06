@@ -402,12 +402,14 @@ This runs:
 - Asset path check: absolute paths break on the publishing platform, and a
   remote image URL the bundle uses must be covered by `imageSources` or it is
   blocked once published
-- Bundle size limits, in the units the server measures them in: a table game's
-  `rules.js` against the executor's 1 MiB request cap **as JSON-encoded**, not as
-  it sits on disk (quotes, backslashes and newlines each cost an extra byte); a
-  world's `rules.js` against the upload gate only, since a world loads rules from
-  the bundle store rather than a request; and every bundle against the publish
-  server's 200 MB compressed-zip gate and its uncompressed ceilings
+- Server bundle check: validate builds `rules.js` exactly as `boardsmith build`
+  does, with the engine inside it, and loads it the way the platform does, with
+  nothing to `require`. A table game's `rules.js` is measured against the
+  executor's 2 MiB request cap **as JSON-encoded**, not as it sits on disk
+  (quotes, backslashes and newlines each cost an extra byte); a world's is not,
+  since a world loads rules from the bundle store rather than a request
+- Bundle size limits: the built `dist/` against the publish server's 200 MB
+  compressed-zip gate and its uncompressed ceilings
 - Required files check
 - Bot check: a table game must ship a `bot` in its `gameDefinition`, since every
   seat no one has taken is played by one. Run `/bs-build-bot` to write it. A
