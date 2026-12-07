@@ -1100,7 +1100,7 @@ async function realTable(definition: GameDefinitionLike, playerCount: number, bo
       }
       await all;
     },
-    async history(): Promise<number[]> {
+    async history(): Promise<Array<number | undefined>> {
       return succeeded(await host.handleOp(1, { type: 'debugHistory' })).actionHistory.map((entry) => entry.player);
     },
     expectEveryChangeAdopted(): void {

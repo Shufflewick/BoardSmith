@@ -51,7 +51,7 @@ import {
 import type { ActionDefinition, ActionResult, ActionTrace, ActionDebugInfo, PickTrace, PickDebugInfo, AnnotatedChoice } from '../action/types.js';
 import { ActionExecutor, offering, readingCondition, runningExecute, type AcceptedArgs, type PerformOptions } from '../action/action.js';
 import { hasActionTemp, settingsForSeat } from '../action/helpers.js';
-import type { FlowDefinition, FlowState, FlowDebugInfo } from '../flow/types.js';
+import type { FlowDefinition, FlowState, FlowDebugInfo, JsonValue } from '../flow/types.js';
 import type { TutorialDefinition, TutorialProgress } from '../tutorial/types.js';
 import type { MetricSink } from '../metrics.js';
 import { getActionLevelDisabledReasons } from '../tutorial/gate.js';
@@ -99,6 +99,7 @@ export interface ActionSpaceView {
 }
 
 import { FlowEngine } from '../flow/engine.js';
+import type { ExternalAccepted, ExternalRefusal } from '../flow/external-result.js';
 import { canSeatAct, followUpForSeat } from '../flow/seat-activity.js';
 import { checkForVolatileState } from './volatile-state.js';
 import { PersistentMap } from './persistent-map.js';
@@ -2476,6 +2477,55 @@ export class Game<
       throw new Error('Flow not started');
     }
     const state = this._flowEngine.expireHeldSeat(seat);
+    this.#applyFlowCompletion(state);
+    return state;
+  }
+
+  /**
+   * Check a reported result for the pending external work `id`, changing nothing.
+   * @internal
+   */
+  checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.checkExternalResult(id, report);
+  }
+
+  /**
+   * Apply a reported result to the pending external work `id`, or refuse it. The flow moves on at
+   * {@link continueAfterExternalResult}.
+   * @internal
+   */
+  applyExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.applyExternalResult(id, report);
+  }
+
+  /**
+   * Apply a result the history recorded to the pending external work `id`.
+   * @internal
+   */
+  replayExternalResult(id: string, result: JsonValue): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.replayExternalResult(id, result);
+  }
+
+  /**
+   * Run one unit of the pending external work `id`'s trusted computation, applying its result once
+   * reached. The flow moves on at {@link continueAfterExternalResult}.
+   * @internal
+   */
+  advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.advanceExternalWork(id);
+  }
+
+  /**
+   * Run the flow on from an external-result step whose result was applied.
+   * @internal
+   */
+  continueAfterExternalResult(): FlowState {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    const state = this._flowEngine.continueAfterExternalResult();
     this.#applyFlowCompletion(state);
     return state;
   }

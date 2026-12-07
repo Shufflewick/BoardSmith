@@ -120,7 +120,7 @@ export function offerFollowUp(game: Game, flowState: FlowState | undefined, seat
 
 // Entry i is action actionHistoryBase + i, because undo-only history drops entries no undo reads (#997).
 export interface KeptHistory {
-  readonly actionHistory: ReadonlyArray<{ player: number; undoable?: boolean }>;
+  readonly actionHistory: ReadonlyArray<{ player?: number; undoable?: boolean }>;
   readonly actionHistoryBase: number;
 }
 
@@ -237,11 +237,11 @@ export function undoRefusal(args: {
     const blocking = notUndoableBelow(runner, floor);
     if (blocking) return notUndoableMessage(blocking);
     return (
-      `Cannot undo: a step marked execute({ irreversible: true }) has ` +
-      `committed since the point being restored. If that step only ` +
-      `changes game state (scoring, moving pieces, flow bookkeeping), drop the ` +
-      `flag — state is restored by undo, and marking it needlessly blocks undo ` +
-      `for the rest of the game.`
+      `Cannot undo: a step that cannot be taken back has run since the point being ` +
+      `restored: an execute({ irreversible: true }), or an externalResult step, whose input every ` +
+      `seat has seen. If it is an execute that only changes game state (scoring, moving pieces, ` +
+      `flow bookkeeping), drop the flag — state is restored by undo, and marking it needlessly ` +
+      `blocks undo for the rest of the game.`
     );
   }
 

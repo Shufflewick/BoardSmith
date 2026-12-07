@@ -122,7 +122,7 @@ export { subjectIndex, type SubjectIndex, type SubjectEntry, type SubjectVerb } 
 
 export { actionTempState, type ActionTempState } from './action/index.js';
 
-export { DEFAULT_TEXT_MAX_LENGTH, isSeatExpiry, isSeatUndo } from './action/index.js';
+export { DEFAULT_TEXT_MAX_LENGTH, isSeatExpiry, isSeatUndo, isExternalResult } from './action/index.js';
 
 export type {
   AnnotatedChoice,
@@ -167,6 +167,7 @@ export {
   switchOn,
   ifThen,
   execute,
+  externalResult,
   setVar,
   dueSeats,
   canSeatAct,
@@ -201,6 +202,11 @@ export type {
   SwitchConfig,
   IfConfig,
   ExecuteConfig,
+  ExternalResultConfig,
+  ExternalVerdict,
+  ExternalAdvance,
+  PendingExternalWork,
+  JsonValue,
   PhaseConfig,
   PlayerAwaitingState,
   SeatActivityState,

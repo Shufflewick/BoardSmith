@@ -327,6 +327,17 @@ export class TestGame<G extends Game = Game> {
   }
 
   /**
+   * Run every pending `externalResult` step's trusted computation to its result and apply it, as a
+   * host with no seat reports does. To test a reported result instead, call
+   * `testGame.runner.applyExternalResult(id, report)` with the id `runner.pendingExternalWork()` names.
+   */
+  settleExternalWork(): void {
+    this.#refuseStrayMetricRecords();
+    this.runner.settleExternalWork();
+    this.#settleMetricRecords(true);
+  }
+
+  /**
    * Perform an action as a player. THROWS an {@link ActionExecutionError}
    * when the action fails, naming the action and seat and including the
    * `debugActionAvailability` trace and `testGame.seed`, so a setup move that

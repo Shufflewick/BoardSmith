@@ -6,6 +6,7 @@ import { Game, Player, Action, actionStep, loop, eachPlayer, type GameOptions } 
 import { createHeadlessSession } from '../../../testing/headless-session.js';
 import type { GameDefinitionLike } from '../../../session/stateless-ops.js';
 import { seatUndoDefinition } from '../../../session/testing/fixtures/seat-undo-fixture.js';
+import { battleDefinition, battleOutcome, type BattleInput } from '../../../session/testing/fixtures/battle-fixture.js';
 
 const GAME_COLOURS = ['#123456', '#b3b7bd', undefined];
 
@@ -147,5 +148,23 @@ describe('HistoryTab seat undo (#1526)', () => {
 
     const wrapper = mountHistory({ actionHistory: history.actionHistory, players: views[0]!.state.players });
     expect(wrapper.findAll('.history-action-name').map((name) => name.text())).toEqual(['Place Pack', 'Undid its last action']);
+  });
+});
+
+describe('HistoryTab external results (#1973)', () => {
+  it('shows a result the host applied, with no seat badge, since no seat took it', async () => {
+    const session = createHeadlessSession(battleDefinition, { playerCount: 2, seed: 'history-battle' });
+    await session.start();
+    await session.send(1, { type: 'action', actionName: 'deploy', player: 1, args: { strength: 2 } });
+    await session.send(2, { type: 'action', actionName: 'deploy', player: 2, args: { strength: 3 } });
+    const work = session.host.status!.external!;
+    const applied = await session.host.applyExternalResult(work.id, battleOutcome(work.input as BattleInput));
+    if (!applied.success) throw new Error(applied.error);
+    const history = await session.send(1, { type: 'debugHistory' });
+    if (!history.success) throw new Error(history.error);
+
+    const wrapper = mountHistory({ actionHistory: history.actionHistory, players: [] });
+    expect(wrapper.findAll('.history-action-name').map((name) => name.text())).toEqual(['Deploy', 'Deploy', 'Result of battle applied']);
+    expect(wrapper.findAll('.history-player')).toHaveLength(2);
   });
 });

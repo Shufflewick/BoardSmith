@@ -16,6 +16,7 @@ export type FlowNodeType =
   | 'switch'
   | 'if'
   | 'execute'
+  | 'external-result'
   | 'phase';
 
 /**
@@ -30,6 +31,8 @@ export interface FlowPosition {
   playerIndex?: number;
   /** Variables stored in flow context */
   variables: Record<string, unknown>;
+  /** How many external-result steps this game has entered, so each entry's pending identity is new. */
+  externalEntries?: number;
   /**
    * The acting seat's run of committed actions, so a `turnScope: 'continue'`
    * step entered after a restore carries the same count it would have carried
@@ -350,6 +353,66 @@ export interface ExecuteConfig<G extends Game = Game> extends BaseFlowConfig {
   irreversible?: boolean;
 }
 
+/** A value JSON carries unchanged. */
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+
+/**
+ * A step whose result is computed outside the game: the flow stops at it with no seat due until the
+ * host applies a result. See docs/actions-and-flow.md, "externalResult".
+ *
+ * `validate`, `advance` and their inputs are pure: they see the committed input and nothing of the
+ * game, so a browser running the same code reaches the same result as the trusted path.
+ */
+export interface ExternalResultConfig<
+  G extends Game = Game,
+  Input extends JsonValue = JsonValue,
+  Result extends JsonValue = JsonValue,
+  Progress extends JsonValue = JsonValue,
+> {
+  /** Names the step to the host and in the pending work. */
+  name: string;
+  /** The version of the input and of the computation; raise it when either changes meaning. */
+  version: number;
+  /**
+   * The input, read once when the step is entered and then fixed. Every seat and spectator is sent
+   * it, so put in it only what all of them may see.
+   */
+  input(context: FlowContext<G>): Input;
+  /**
+   * Check a reported result against the input and return the result `apply` will receive, keeping
+   * only what it consumes. Its JSON is what two reports are compared by, so a field left out here is
+   * one no report can disagree on.
+   */
+  validate(report: unknown, input: Input): ExternalVerdict<Result>;
+  /**
+   * One bounded unit of the trusted computation: from the progress so far (undefined at first), the
+   * next progress, or the result. The host persists the progress between units.
+   */
+  advance(input: Input, progress: Progress | undefined): ExternalAdvance<Result, Progress>;
+  /** Apply a validated result to the game. */
+  apply(context: FlowContext<G>, result: Result): void;
+}
+
+/** What {@link ExternalResultConfig.validate} says of a report. */
+export type ExternalVerdict<Result extends JsonValue = JsonValue> = { result: Result } | { refused: string };
+
+/** What one {@link ExternalResultConfig.advance} unit reaches. */
+export type ExternalAdvance<Result extends JsonValue = JsonValue, Progress extends JsonValue = JsonValue> =
+  | { progress: Progress }
+  | { result: Result };
+
+/**
+ * The work an open external-result step waits on. `id` names this entry into the step: a later
+ * entry, or one reached again after a rewind with another input, has another id.
+ */
+export interface PendingExternalWork {
+  id: string;
+  step: string;
+  version: number;
+  /** The step's input as JSON carries it. Typed loosely: a recursive type here is too deep for Vue's ref unwrapping. */
+  input: unknown;
+}
+
 /**
  * Configuration for phase flow (named game phase)
  */
@@ -374,6 +437,7 @@ export type FlowNode<G extends Game = Game> =
   | { type: 'switch'; config: SwitchConfig<G> }
   | { type: 'if'; config: IfConfig<G> }
   | { type: 'execute'; config: ExecuteConfig<G> }
+  | { type: 'external-result'; config: ExternalResultConfig<G> }
   | { type: 'phase'; config: PhaseConfig<G> };
 
 /**
@@ -461,6 +525,8 @@ export interface FlowState {
    * resolved when it was entered. Present only beside `timed` and only when more than 0.
    */
   watchSeconds?: number;
+  /** Present while an external-result step waits on its result. No seat is due then. */
+  external?: PendingExternalWork;
   /** Error from last action if it failed (cleared on success) */
   actionError?: string;
   /**

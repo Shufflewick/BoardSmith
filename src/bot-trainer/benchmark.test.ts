@@ -7,6 +7,7 @@ import {
   levelUpWhenAllowed,
   seatOneWaitsForSeatTwo,
 } from '../session/testing/fixtures/timed-step-fixture.js';
+import { BattleGame } from '../session/testing/fixtures/battle-fixture.js';
 import { createBot } from '../bot/index.js';
 import { GameRunner } from '../runtime/index.js';
 import {
@@ -310,6 +311,16 @@ describe('benchmarkBot', () => {
       seed: 'simultaneous',
     });
     expect(result).toEqual({ wins: 2, losses: 1, draws: 0 });
+  });
+
+  it('runs an external-result step by its trusted computation, so the game plays on to the end (#1973)', async () => {
+    const result = await benchmarkBot(BattleGame, 'battle', undefined, noWeights, {
+      gameCount: 2,
+      mctsIterations: 1,
+      maxActions: 20,
+      seed: 'battle',
+    });
+    expect(result.wins + result.losses + result.draws).toBe(2);
   });
 
   it('plays the due seat that can move when the first due seat is offered only disabled actions (#1133)', async () => {

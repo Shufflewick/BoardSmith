@@ -13,6 +13,7 @@ import {
   type GameOptions,
   type Player,
   isSeatExpiry,
+  isExternalResult,
   type ActionResult,
   type FlowState,
   type ActionCheckpointWindow,
@@ -20,7 +21,9 @@ import {
   type PendingActionState,
   type CheckpointPolicy,
   type UndoPolicy,
+  type PendingExternalWork,
 } from '../engine/index.js';
+import type { ExternalAccepted, ExternalRefusal } from '../engine/flow/external-result.js';
 import {
   serializeAction,
   deserializeAction,
@@ -35,6 +38,7 @@ import type {
   SerializedAction,
   SerializedSeatExpiry,
   SerializedSeatUndo,
+  SerializedExternalResult,
   HistoryEntry,
 } from '../engine/action/types.js';
 import type { LogEviction, RandomnessPolicy } from '../engine/element/game.js';
@@ -186,6 +190,9 @@ export function pickFailureCode(refused: { rulesError?: boolean }): ErrorCode {
 
 // Harnesses with no wall clock start every game here, so no step deadline runs out unless every seat waits on the clock (#1535, #1541).
 export const FROZEN_NOW = 0;
+
+// A hang guard for settleExternalWork: an advance that never reaches a result would otherwise loop forever.
+const MAX_SETTLE_ADVANCES = 100_000;
 
 const PARTIAL_CHANGES_KEPT =
   'The action failed part way through, and the game may still hold its partial changes, ' +
@@ -1052,6 +1059,81 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     });
   }
 
+  /** The work an open external-result step waits on, or undefined when none is open. */
+  pendingExternalWork(): PendingExternalWork | undefined {
+    return this.getFlowState()?.external;
+  }
+
+  /** Check a reported result for the pending external work `id`, changing nothing. */
+  checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    return this.game.checkExternalResult(id, report);
+  }
+
+  /**
+   * Apply a reported result to the pending external work `id` and run the flow on, recorded as never
+   * undoable. Refused, changing nothing, when `id` is not the work pending now or the step's
+   * `validate` refuses the report.
+   */
+  applyExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    const step = this.pendingExternalWork()?.step;
+    const applied = this.committingExternalResult(() => this.game.applyExternalResult(id, report));
+    if (applied.ok) this.recordAndContinue(step!, id, applied);
+    return applied;
+  }
+
+  /**
+   * Run one unit of the pending external work `id`'s trusted computation, keeping its progress in the
+   * game, and apply the result once the computation reaches it, as {@link applyExternalResult} does.
+   */
+  advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
+    const step = this.pendingExternalWork()?.step;
+    const advanced = this.committingExternalResult(() => this.game.advanceExternalWork(id));
+    if (advanced.ok && advanced.applied) this.recordAndContinue(step!, id, advanced.applied);
+    return advanced;
+  }
+
+  /** Run every pending external step's trusted computation to its result, as a host with no reports would. */
+  settleExternalWork(): void {
+    for (let work = this.pendingExternalWork(); work; work = this.pendingExternalWork()) {
+      this.settleExternalStep(work);
+    }
+  }
+
+  private settleExternalStep(work: PendingExternalWork): void {
+    for (let advances = 0; advances < MAX_SETTLE_ADVANCES; advances++) {
+      const advanced = this.advanceExternalWork(work.id);
+      if (!advanced.ok) throw new Error(advanced.reason);
+      if (advanced.applied) return;
+    }
+    throw new Error(
+      `Step '${work.step}' was advanced ${MAX_SETTLE_ADVANCES} times without reaching a result. ` +
+        'Its advance must reach a result in a bounded number of units.',
+    );
+  }
+
+  // A throw from the game's own hooks keeps nothing: the game goes back to the head checkpoint, as a failed action's does.
+  private committingExternalResult<R>(commit: () => R): R {
+    this.ensureHeadCheckpoint();
+    try {
+      return commit();
+    } catch (error) {
+      this.restoreHeadCheckpoint();
+      throw error;
+    }
+  }
+
+  // Recorded before the flow runs on, so a flow that halts after the result keeps history in step with the game, as performAction does.
+  private recordAndContinue(step: string, id: string, { result }: ExternalAccepted): void {
+    this.actionHistory.push({ kind: 'externalResult', step, id, result, undoable: false });
+    this.game.continueAfterExternalResult();
+  }
+
+  private replayExternalResult(entry: SerializedExternalResult): void {
+    const replayed = this.committingExternalResult(() => this.game.replayExternalResult(entry.id, entry.result));
+    if (!replayed.ok) throw new Error(`Replay failed at the result of step '${entry.step}': ${replayed.reason}`);
+    this.recordAndContinue(entry.step, entry.id, replayed);
+  }
+
   /**
    * The args `seat`'s held follow-up was published with, when it holds one
    * naming `actionName`; otherwise none. They are the engine's: a client never
@@ -1176,6 +1258,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     runner.start();
 
     for (const entry of history) {
+      if (isExternalResult(entry)) {
+        runner.replayExternalResult(entry);
+        continue;
+      }
       if (!('name' in entry)) {
         runner.replaySeatEntry(entry);
         continue;

@@ -1,4 +1,5 @@
-import type { Game, GameClass, TutorialDefinition, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer } from '../engine/index.js';
+import type { Game, GameClass, TutorialDefinition, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
+import type { ExternalRefusal } from '../engine/flow/external-result.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
@@ -114,7 +115,11 @@ export type ExecutorOp =
   | { type: 'exitTutorial'; player: number }
   | { type: 'botSuggest'; seats: Array<{ seat: number; level?: string }> }
   // The due seat's position goes to another machine to search; its move comes back as an action op.
-  | { type: 'botPosition'; seats: number[] };
+  | { type: 'botPosition'; seats: number[] }
+  // The external-result ops: a host checks and applies reports, or computes the result itself, for the work status.external names.
+  | { type: 'externalCheck'; id: string; report: {} | null }
+  | { type: 'externalApply'; id: string; report: {} | null }
+  | { type: 'externalAdvance'; id: string };
 
 /**
  * The ops only `boardsmith dev` sends. `executeOp` runs them: the debug ops
@@ -225,6 +230,7 @@ const READ_ONLY_OP_TYPE_MAP = {
   debugDeckViewAt: true,
   botSuggest: true,
   botPosition: true,
+  externalCheck: true,
 } as const satisfies Partial<Record<Op['type'], true>>;
 export type ReadOnlyOpType = keyof typeof READ_ONLY_OP_TYPE_MAP;
 export const READ_ONLY_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(READ_ONLY_OP_TYPE_MAP) as ReadOnlyOpType[]);
@@ -342,6 +348,11 @@ export interface GameStatus {
   yetToMove: number[];
   /** How many actions the kept history holds, and the action number of its first (more than 0 once the front was dropped). */
   history: { kept: number; base: number };
+  /**
+   * The work an open external-result step waits on. No seat is due while it is present: the host
+   * applies a reported result with `externalApply`, or computes it with `externalAdvance`.
+   */
+  external?: PendingExternalWork;
 }
 
 /**
@@ -521,6 +532,12 @@ export interface OpSuccessFields {
         /** A listed bot seat that was due, but no due seat can move. */
         botStalled?: { seat: number; reason: string };
       };
+  /** The digest of the result's canonical JSON: two reports with one digest give the game one result. */
+  externalCheck: { digest: string };
+  /** The digest of the result applied, as `externalCheck` gives it. */
+  externalApply: { digest: string };
+  /** The digest of the result applied, when this advance reached it; absent while the work goes on. */
+  externalAdvance: { digest?: string };
   demoStart: Record<never, never>;
   demoStop: Record<never, never>;
   demoControl: Record<never, never>;
@@ -537,7 +554,7 @@ export interface OpSuccessFields {
  * bot's search and a hint or heatmap change nothing and answer one caller,
  * and the host's lifecycle ops publish through the host itself.
  */
-type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'botPosition' | 'hint' | 'heatmapToggle' | HostOp['type'];
+type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'botPosition' | 'externalCheck' | 'hint' | 'heatmapToggle' | HostOp['type'];
 
 /**
  * What every success shares. `error` and `errorCode` are named only to say they
@@ -1207,6 +1224,49 @@ function handleBotPosition(
   }
 }
 
+function externalRefusal(refused: ExternalRefusal): OpFailure {
+  return refused.refusal === 'stale'
+    ? errorResult(refused.reason, 'protocol', ErrorCode.STALE_SUBMISSION)
+    : errorResult(refused.reason, 'bundle', ErrorCode.INVALID_REPORT);
+}
+
+function handleExternalCheck(
+  def: RunnerDef,
+  snapshot: GameStateSnapshot,
+  op: Extract<Op, { type: 'externalCheck' }>,
+): OpResultFor<'externalCheck'> {
+  const checked = runnerFromSnapshot(snapshot, def).checkExternalResult(op.id, op.report);
+  return checked.ok ? { success: true, digest: checked.digest } : externalRefusal(checked);
+}
+
+function handleExternalApply(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  snapshot: GameStateSnapshot,
+  op: Extract<Op, { type: 'externalApply' }>,
+): OpResultFor<'externalApply'> {
+  const runner = runnerFromSnapshot(snapshot, def);
+  const applied = runner.applyExternalResult(op.id, op.report);
+  if (!applied.ok) return externalRefusal(applied);
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), digest: applied.digest };
+}
+
+function handleExternalAdvance(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  snapshot: GameStateSnapshot,
+  op: Extract<Op, { type: 'externalAdvance' }>,
+): OpResultFor<'externalAdvance'> {
+  const runner = runnerFromSnapshot(snapshot, def);
+  const advanced = runner.advanceExternalWork(op.id);
+  if (!advanced.ok) return externalRefusal(advanced);
+  return {
+    success: true,
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
+    ...(advanced.applied && { digest: advanced.applied.digest }),
+  };
+}
+
 function runnerFromCheckpoint(
   def: RunnerDef,
   snap: GameStateSnapshot,
@@ -1652,6 +1712,12 @@ async function runOp(
         return op.type === 'botSuggest' ? await handleBotSuggest(def, snap, op) : handleBotPosition(def, snap, op);
       case 'exitTutorial':
         return handleExitTutorial(def, gameOptions, snap, op);
+      case 'externalCheck':
+        return handleExternalCheck(def, snap, op);
+      case 'externalApply':
+        return handleExternalApply(def, gameOptions, snap, op);
+      case 'externalAdvance':
+        return handleExternalAdvance(def, gameOptions, snap, op);
     }
     // op is never here, so an op without a case is a compile error; only a caller that bypassed the type arrives.
     const unhandled: never = op;

@@ -12,6 +12,7 @@ export {
   switchOn,
   ifThen,
   execute,
+  externalResult,
   setVar,
 } from './builders.js';
 
@@ -47,6 +48,11 @@ export type {
   SwitchConfig,
   IfConfig,
   ExecuteConfig,
+  ExternalResultConfig,
+  ExternalVerdict,
+  ExternalAdvance,
+  PendingExternalWork,
+  JsonValue,
   PhaseConfig,
   PlayerAwaitingState,
 } from './types.js';

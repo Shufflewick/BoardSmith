@@ -16,6 +16,7 @@ export function gameStatus(snapshot: GameStateSnapshot): GameStatus {
       ...timedStepFields(flowState),
       ...(isComplete || snapshot.reofferAt === undefined ? {} : { reofferAt: snapshot.reofferAt }),
     },
+    ...externalWork(flowState),
     isComplete,
     winners: snapshot.winners,
     isDraw: isComplete && snapshot.draw,
@@ -23,6 +24,10 @@ export function gameStatus(snapshot: GameStateSnapshot): GameStatus {
     yetToMove: isComplete ? [] : yetToMoveAtOnce(flowState, snapshot.actionHistory),
     history: { kept: snapshot.actionHistory.length, base: snapshot.actionHistoryBase ?? 0 },
   };
+}
+
+function externalWork(flowState: FlowState | undefined): Pick<GameStatus, 'external'> {
+  return flowState?.external ? { external: flowState.external } : {};
 }
 
 function yetToMoveAtOnce(flowState: FlowState | undefined, history: HistoryEntry[]): number[] {

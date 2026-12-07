@@ -39,6 +39,7 @@ export function formatConditionValue(value: unknown): string {
 
 export function formatHistoryEntry(entry: HistoryEntry): string {
   if ('name' in entry) return formatActionName(entry.name);
+  if (entry.kind === 'externalResult') return `Result of ${entry.step} applied`;
   return entry.kind === 'seatExpiry' ? 'Time ran out (seat closed)' : 'Undid its last action';
 }
 

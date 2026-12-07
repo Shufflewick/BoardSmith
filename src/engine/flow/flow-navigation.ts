@@ -16,6 +16,7 @@ export function flowChildren<G extends Game>(node: FlowNode<G>): FlowNode<G>[] {
     case 'action-step':
     case 'simultaneous-action-step':
     case 'execute':
+    case 'external-result':
       return [];
     case 'loop':
     case 'repeat':
@@ -63,6 +64,7 @@ function navigationIndex<G extends Game>(
     case 'action-step':
     case 'simultaneous-action-step':
     case 'execute':
+    case 'external-result':
       return frameIndex;
     default:
       return 0;

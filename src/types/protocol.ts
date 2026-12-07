@@ -61,6 +61,8 @@ export enum ErrorCode {
    * the message.
    */
   STALE_SUBMISSION = 'STALE_SUBMISSION',
+  /** An external-result step's `validate` refused the reported result. */
+  INVALID_REPORT = 'INVALID_REPORT',
 
   /**
    * A pick's `choices()` threw a PlayerFacingError: the rules saying no. A crash there is
