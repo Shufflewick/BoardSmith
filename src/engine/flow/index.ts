@@ -13,6 +13,7 @@ export {
   ifThen,
   execute,
   externalResult,
+  externalWork,
   setVar,
 } from './builders.js';
 
@@ -49,6 +50,7 @@ export type {
   IfConfig,
   ExecuteConfig,
   ExternalResultConfig,
+  ExternalWork,
   ExternalVerdict,
   ExternalAdvance,
   PendingExternalWork,

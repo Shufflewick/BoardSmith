@@ -179,7 +179,7 @@ that refuses every module, and calls what it exports:
 
 | Backend | Exports |
 |---|---|
-| table | `gameDefinition`; `execute(request)`, which runs one op and answers every failure as a result (a game's refusal keeps the engine's category and code, a throw is an `executor` failure, and source paths are scrubbed from messages); `executeOp`, `parseExecutorOp` and `searchBotPosition` |
+| table | `gameDefinition`; `execute(request)`, which runs one op and answers every failure as a result (a game's refusal keeps the engine's category and code, a throw is an `executor` failure, and source paths are scrubbed from messages); `executeOp`, `parseExecutorOp`, `searchBotPosition`, and `buildExternalReport(gameDefinition, work)`, which builds a seat's report for pending external work in a browser Worker |
 | world | `gameDefinition`; `worldChild({ budgets })`, which returns the child a host calls once per op. It holds the live world between calls, answers a refusal with its code rather than throwing, and reports what the world declares (presence, referral, vacate, ordering, and each action as data) for the host to check |
 
 The request and answer shapes are `TableRequest`, `TableResult`,

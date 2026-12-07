@@ -6,6 +6,7 @@ import {
   sequence,
   simultaneousActionStep,
   externalResult,
+  externalWork,
   type GameOptions,
 } from '../../../engine/index.js';
 import type { GameDefinitionLike } from '../../stateless-ops.js';
@@ -38,6 +39,20 @@ export function battleOutcome(input: BattleInput): BattleReport {
   }
 }
 
+export const battle = externalWork<BattleInput, BattleResult, BattleProgress>({
+  name: 'battle',
+  version: 1,
+  validate: (report) => {
+    const { winner, ticks, frames } = report as Partial<BattleReport>;
+    if (winner !== 0 && winner !== 1 && winner !== 2) return { refused: 'winner must be 0, 1 or 2' };
+    if (!Number.isInteger(ticks) || ticks! < 1) return { refused: 'ticks must be a whole number above 0' };
+    if (frames?.length !== ticks) return { refused: 'the report must carry one frame per tick' };
+    return { result: { winner, ticks: ticks! } };
+  },
+  advance: fight,
+  report: battleOutcome,
+});
+
 export class BattleGame extends Game<BattleGame, Player> {
   round = 1;
   deployed: Record<string, number> = {};
@@ -65,17 +80,8 @@ export class BattleGame extends Game<BattleGame, Player> {
             playerDone: (ctx, player) => ctx.game.deployed[player.seat] !== undefined,
           }),
           externalResult<BattleGame, BattleInput, BattleResult, BattleProgress>({
-            name: 'battle',
-            version: 1,
+            work: battle,
             input: (ctx) => ({ round: ctx.game.round, strengths: [ctx.game.deployed[1], ctx.game.deployed[2]] }),
-            validate: (report) => {
-              const { winner, ticks, frames } = report as Partial<BattleReport>;
-              if (winner !== 0 && winner !== 1 && winner !== 2) return { refused: 'winner must be 0, 1 or 2' };
-              if (!Number.isInteger(ticks) || ticks! < 1) return { refused: 'ticks must be a whole number above 0' };
-              if (frames?.length !== ticks) return { refused: 'the report must carry one frame per tick' };
-              return { result: { winner, ticks: ticks! } };
-            },
-            advance: fight,
             apply: (ctx, result) => {
               ctx.game.wins[result.winner] += 1;
               ctx.game.battles.push(result);
@@ -89,4 +95,10 @@ export class BattleGame extends Game<BattleGame, Player> {
   }
 }
 
-export const battleDefinition: GameDefinitionLike = { gameClass: BattleGame, gameType: 'battle', minPlayers: 2, maxPlayers: 2 };
+export const battleDefinition: GameDefinitionLike = {
+  gameClass: BattleGame,
+  gameType: 'battle',
+  minPlayers: 2,
+  maxPlayers: 2,
+  externalWork: [battle],
+};

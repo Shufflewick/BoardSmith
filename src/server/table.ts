@@ -1,7 +1,7 @@
 import { executeOp, type ExecuteOpHostOptions, type ExecutorOp, type GameDefinitionLike, type OpFailure, type OpSuccess } from '../session/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 
-export { executeOp, parseExecutorOp, searchBotPosition } from '../session/index.js';
+export { buildExternalReport, executeOp, parseExecutorOp, searchBotPosition } from '../session/index.js';
 
 export interface TableRequest {
   gameOptions: { playerCount: number; [key: string]: unknown };

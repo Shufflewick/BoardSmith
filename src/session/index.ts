@@ -51,6 +51,7 @@ export { snapshotTree } from '../engine/utils/index.js';
 
 export * from './stateless-ops.js';
 export { searchBotPosition, type SearchPosition } from './bot-position.js';
+export { buildExternalReport } from './external-report.js';
 export { parseExecutorOp, type ParsedExecutorOp } from './parse-executor-op.js';
 
 export * from './snapshot-session-host.js';

@@ -51,7 +51,7 @@ import {
 import type { ActionDefinition, ActionResult, ActionTrace, ActionDebugInfo, PickTrace, PickDebugInfo, AnnotatedChoice } from '../action/types.js';
 import { ActionExecutor, offering, readingCondition, runningExecute, type AcceptedArgs, type PerformOptions } from '../action/action.js';
 import { hasActionTemp, settingsForSeat } from '../action/helpers.js';
-import type { FlowDefinition, FlowState, FlowDebugInfo, JsonValue } from '../flow/types.js';
+import type { ExternalWork, FlowDefinition, FlowState, FlowDebugInfo, JsonValue } from '../flow/types.js';
 import type { TutorialDefinition, TutorialProgress } from '../tutorial/types.js';
 import type { MetricSink } from '../metrics.js';
 import { getActionLevelDisabledReasons } from '../tutorial/gate.js';
@@ -2488,6 +2488,23 @@ export class Game<
   checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
     if (!this._flowEngine) throw new Error('Flow not started');
     return this._flowEngine.checkExternalResult(id, report);
+  }
+
+  /**
+   * The work of the open external-result step, or undefined when none is open.
+   * @internal
+   */
+  pendingExternalStepWork(): ExternalWork | undefined {
+    return this._flowEngine?.pendingWork();
+  }
+
+  /**
+   * Check the report the pending external work `id`'s own `report` builds, changing nothing.
+   * @internal
+   */
+  checkBuiltExternalReport(id: string): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.checkBuiltExternalReport(id);
   }
 
   /**

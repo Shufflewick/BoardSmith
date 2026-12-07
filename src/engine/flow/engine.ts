@@ -27,11 +27,12 @@ import type {
   IfConfig,
   ExecuteConfig,
   ExternalResultConfig,
+  ExternalWork,
   JsonValue,
   PhaseConfig,
   PlayerAwaitingState,
 } from './types.js';
-import { flowChildCount, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
+import { flowChildCount, flowNodeName, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
 import { resolveWatchSeconds, timedStepFields } from './timed-step.js';
 import { canonicalJson, digestOf, STALE_EXTERNAL_RESULT, type ExternalAccepted, type ExternalRefusal } from './external-result.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
@@ -978,7 +979,7 @@ export class FlowEngine<G extends Game = Game> {
     const external = this.pendingExternalFrame();
     if (!external) return;
     const { id, version, input } = external.data.external;
-    state.external = { id, step: external.node.config.name, version, input: JSON.parse(input) };
+    state.external = { id, step: external.node.config.work.name, version, input: JSON.parse(input) };
   }
 
   private pendingExternalFrame(): ExternalFrame<G> | undefined {
@@ -990,12 +991,12 @@ export class FlowEngine<G extends Game = Game> {
   private pendingExternalWork(id: string): ExternalFrame<G> | undefined {
     const frame = this.pendingExternalFrame();
     if (!frame || frame.data.external.id !== id) return undefined;
-    const { config } = frame.node;
+    const { work } = frame.node.config;
     const saved = frame.data.external.version;
-    if (saved !== config.version) {
+    if (saved !== work.version) {
       throw new Error(
-        `The game waits on step '${config.name}' version ${saved}, but its rules now declare version ` +
-          `${config.version}, which cannot read the input saved for it. Finish the game on the rules it was saved ` +
+        `The game waits on step '${work.name}' version ${saved}, but its rules now declare version ` +
+          `${work.version}, which cannot read the input saved for it. Finish the game on the rules it was saved ` +
           'with, or start a new game.',
       );
     }
@@ -1006,19 +1007,31 @@ export class FlowEngine<G extends Game = Game> {
   checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
     const frame = this.pendingExternalWork(id);
     if (!frame) return STALE_EXTERNAL_RESULT;
-    const { config } = frame.node;
+    const { work } = frame.node.config;
     let verdict: unknown;
     try {
-      verdict = config.validate(report, JSON.parse(frame.data.external.input));
+      verdict = work.validate(report, JSON.parse(frame.data.external.input));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      return { ok: false, refusal: 'invalid', reason: `Step '${config.name}' could not read the report: ${reason}` };
+      return { ok: false, refusal: 'invalid', reason: `Step '${work.name}' could not read the report: ${reason}` };
     }
     if (isRefusedVerdict(verdict)) return { ok: false, refusal: 'invalid', reason: verdict.refused };
     if (!isAcceptedVerdict(verdict)) {
-      throw new Error(`Step '${config.name}'s validate must return { result } or { refused: reason }, but it returned ${String(verdict)}.`);
+      throw new Error(`Step '${work.name}'s validate must return { result } or { refused: reason }, but it returned ${String(verdict)}.`);
     }
-    return accepted(config.name, verdict.result);
+    return accepted(work.name, verdict.result);
+  }
+
+  /** The work of the open external-result step, or undefined when none is open. */
+  pendingWork(): ExternalWork | undefined {
+    return this.pendingExternalFrame()?.node.config.work;
+  }
+
+  /** Check the report the pending work `id`'s own `report` builds, as a browser's would be checked. */
+  checkBuiltExternalReport(id: string): ExternalAccepted | ExternalRefusal {
+    const frame = this.pendingExternalWork(id);
+    if (!frame) return STALE_EXTERNAL_RESULT;
+    return this.checkExternalResult(id, frame.node.config.work.report(JSON.parse(frame.data.external.input)));
   }
 
   /**
@@ -1035,7 +1048,7 @@ export class FlowEngine<G extends Game = Game> {
   replayExternalResult(id: string, result: JsonValue): ExternalAccepted | ExternalRefusal {
     const frame = this.pendingExternalWork(id);
     if (!frame) return STALE_EXTERNAL_RESULT;
-    const replayed = accepted(frame.node.config.name, result);
+    const replayed = accepted(frame.node.config.work.name, result);
     this.applyToExternalStep(frame, replayed.result);
     return replayed;
   }
@@ -1047,15 +1060,15 @@ export class FlowEngine<G extends Game = Game> {
   advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
     const frame = this.pendingExternalWork(id);
     if (!frame) return STALE_EXTERNAL_RESULT;
-    const { config } = frame.node;
+    const { work } = frame.node.config;
     const { input, progress } = frame.data.external;
-    const step = config.advance(JSON.parse(input), progress === undefined ? undefined : JSON.parse(progress));
+    const step = work.advance(JSON.parse(input), progress === undefined ? undefined : JSON.parse(progress));
     if ('result' in step) {
-      const applied = accepted(config.name, step.result);
+      const applied = accepted(work.name, step.result);
       this.applyToExternalStep(frame, applied.result);
       return { ok: true, applied };
     }
-    const saved = canonicalJson(step.progress, `The progress step '${config.name}' advanced to`);
+    const saved = canonicalJson(step.progress, `The progress step '${work.name}' advanced to`);
     frame.data = { external: { ...frame.data.external, progress: saved } };
     return { ok: true };
   }
@@ -1257,7 +1270,7 @@ export class FlowEngine<G extends Game = Game> {
       const child = resolveFlowChild(currentNode, index, frameData?.[`__frame_${i}`]);
       if (!child) {
         const childCount = flowChildCount(currentNode);
-        const nodeName = currentNode.config?.name ?? currentNode.type;
+        const nodeName = flowNodeName(currentNode) ?? currentNode.type;
         // A sequence frame's index may equal its child count: it is one past the step in progress.
         if (childCount > 0 && index > childCount) {
           return {
@@ -1356,10 +1369,10 @@ export class FlowEngine<G extends Game = Game> {
       iterations++;
       if (iterations > DEFAULT_MAX_ITERATIONS) {
         const frame = this.stack[this.stack.length - 1];
-        const nodeName = frame?.node?.config?.name ?? frame?.node?.type ?? 'unknown';
+        const nodeName = (frame && flowNodeName(frame.node)) ?? frame?.node?.type ?? 'unknown';
         const nodeType = frame?.node?.type ?? 'unknown';
         const stackTrace = this.stack.map((f, i) =>
-          `  ${i}: ${f.node.type}${f.node.config?.name ? ` "${f.node.config.name}"` : ''} (index: ${f.index})`
+          `  ${i}: ${f.node.type}${flowNodeName(f.node) ? ` "${flowNodeName(f.node)}"` : ''} (index: ${f.index})`
         ).join('\n');
 
         throw new Error(
@@ -1897,16 +1910,17 @@ export class FlowEngine<G extends Game = Game> {
     config: ExternalResultConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    const input = canonicalJson(config.input(context), `The input of step '${config.name}'`);
+    const { work } = config;
+    const input = canonicalJson(config.input(context), `The input of step '${work.name}'`);
     this.externalEntries++;
     const id = digestOf(canonicalJson({
-      step: config.name,
-      version: config.version,
+      step: work.name,
+      version: work.version,
       path: this.stack.map((f) => f.index),
       entry: this.externalEntries,
       input: JSON.parse(input),
     }, 'The pending work'));
-    const external: ExternalFrameData = { id, version: config.version, input };
+    const external: ExternalFrameData = { id, version: work.version, input };
     frame.data = { external };
     this.turnRun = undefined;
     this.irreversibleCommitCount++;

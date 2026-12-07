@@ -11,6 +11,7 @@ import type {
   SwitchConfig,
   IfConfig,
   ExternalResultConfig,
+  ExternalWork,
   JsonValue,
 } from './types.js';
 import { SWITCH_DEFAULT_KEY } from './flow-navigation.js';
@@ -402,20 +403,50 @@ export function execute<G extends Game = Game>(
   };
 }
 
+const madeExternalWork = new WeakSet<object>();
+
+/**
+ * The computation of an external-result step, defined once at module level so the game's flow and
+ * a browser holding only the rules bundle run the same code. List it in the game definition's
+ * `externalWork`, and use it in the flow with {@link externalResult}.
+ *
+ * @example
+ * ```typescript
+ * export const battle = externalWork<BattleInput, BattleResult, BattleProgress>({
+ *   name: 'battle',
+ *   version: 1,
+ *   validate: (report, input) => checkBattleReport(report, input),
+ *   advance: (input, progress) => simulateSomeTicks(input, progress),
+ *   report: (input) => simulateWholeBattle(input),
+ * })
+ * ```
+ */
+export function externalWork<
+  Input extends JsonValue = JsonValue,
+  Result extends JsonValue = JsonValue,
+  Progress extends JsonValue = JsonValue,
+>(work: ExternalWork<Input, Result, Progress>): ExternalWork<Input, Result, Progress> {
+  if (typeof work.name !== 'string' || work.name.length === 0) {
+    throw new Error('externalWork needs a name: the host and the pending work name the step by it.');
+  }
+  if (!Number.isInteger(work.version) || work.version < 1) {
+    throw new Error(`externalWork '${work.name}' has version ${String(work.version)}; give a whole number from 1.`);
+  }
+  madeExternalWork.add(work);
+  return work;
+}
+
 /**
  * A step whose result is computed outside the game, such as a battle the players' browsers
  * simulate. Entering it fixes its input and stops the flow with no seat due; the host applies a
- * reported result once, or runs `advance` itself a bounded unit at a time, and the flow goes on.
- * Undo and rewind never reach back past it.
+ * reported result once, or runs the work's `advance` itself a bounded unit at a time, and the flow
+ * goes on. Undo and rewind never reach back past it.
  *
  * @example
  * ```typescript
  * externalResult<MyGame, BattleInput, BattleResult, BattleProgress>({
- *   name: 'battle',
- *   version: 1,
+ *   work: battle,
  *   input: (ctx) => ctx.game.battleInput(),
- *   validate: (report, input) => checkBattleReport(report, input),
- *   advance: (input, progress) => simulateSomeTicks(input, progress),
  *   apply: (ctx, result) => ctx.game.applyBattle(result),
  * })
  * ```
@@ -426,11 +457,11 @@ export function externalResult<
   Result extends JsonValue = JsonValue,
   Progress extends JsonValue = JsonValue,
 >(config: ExternalResultConfig<G, Input, Result, Progress>): FlowNode<G> {
-  if (typeof config.name !== 'string' || config.name.length === 0) {
-    throw new Error('externalResult needs a name: the host and the pending work name the step by it.');
-  }
-  if (!Number.isInteger(config.version) || config.version < 1) {
-    throw new Error(`externalResult '${config.name}' has version ${String(config.version)}; give a whole number from 1.`);
+  if (typeof config.work !== 'object' || config.work === null || !madeExternalWork.has(config.work)) {
+    throw new Error(
+      'externalResult takes work made with externalWork(), which checks its name and version; ' +
+        `this step was given ${config.work === undefined ? 'no work' : 'work made some other way'}.`,
+    );
   }
   return { type: 'external-result', config };
 }

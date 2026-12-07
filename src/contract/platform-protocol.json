@@ -35,6 +35,12 @@
       "date": "2026-12-07",
       "protocolHash": "4414eddc11d793aae191d654287018fc0c489bd04b016458fa3670a8ebb77575",
       "summary": "Adds the externalResult flow step. New executor ops externalCheck { id, report } (read-only, answers { digest }), externalApply { id, report } and externalAdvance { id } (both answer a state envelope, with digest once a result is applied); GameStatus.external { id, step, version, input } while the step waits; the public flow state carries the same external; the history gains an externalResult entry; ErrorCode gains INVALID_REPORT. Everything is additive: a version 5 bundle never produces or accepts any of it, so a platform may run version 5 and 6 bundles side by side and use the new ops only once a bundle's status names external work. (#1973)"
+    },
+    {
+      "version": 7,
+      "date": "2026-12-07",
+      "protocolHash": "78a43efc79a9b7a24a117e113f6c75e0c283185cd238a5facaa32af80c5ce63c",
+      "summary": "A table bundle also exports buildExternalReport(gameDefinition, work), which a browser Worker holding only the bundle calls with the pending work a seat is shown (flowState.external) to build the report the step's validate accepts, for externalCheck and externalApply; it throws for a step the rules do not list or another version of it. An op that enters an externalResult step the game definition does not list in externalWork now fails. Additive to version 6: use it only on a bundle that declares version 7. (#1974)"
     }
   ]
 }

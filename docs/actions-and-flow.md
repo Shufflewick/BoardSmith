@@ -2790,20 +2790,31 @@ sequence(
 
 Some work is too long for one move, such as a whole battle simulated after both
 sides deploy. `externalResult` lets the players' browsers compute it while the
-host stays in charge of which result the game takes:
+host stays in charge of which result the game takes. The computation is defined
+once, at module level, with `externalWork`, and listed in the game definition,
+so a browser holding only the rules bundle can run it:
 
 ```typescript
-externalResult<BattleGame, BattleInput, BattleResult, BattleProgress>({
+export const battle = externalWork<BattleInput, BattleResult, BattleProgress>({
   name: 'battle',
   version: 1,
-  input: (ctx) => ({ round: ctx.game.round, armies: ctx.game.deployedArmies() }),
   validate: (report, input) => {
     const result = readBattleReport(report, input);
     return result ? { result } : { refused: 'That is not a battle result for this deployment.' };
   },
   advance: (input, progress) => simulateTicks(input, progress, 50),
+  report: (input) => simulateWholeBattle(input),
+});
+
+// In the flow
+externalResult<BattleGame, BattleInput, BattleResult, BattleProgress>({
+  work: battle,
+  input: (ctx) => ({ round: ctx.game.round, armies: ctx.game.deployedArmies() }),
   apply: (ctx, result) => ctx.game.applyBattle(result),
 })
+
+// In the game definition
+export const gameDefinition = { /* ... */ externalWork: [battle] };
 ```
 
 - **Entering the step** reads `input` once and fixes it. The flow stops there
@@ -2826,13 +2837,21 @@ externalResult<BattleGame, BattleInput, BattleResult, BattleProgress>({
   progress is kept in the game's snapshot, so a host can stop and resume. Its
   result goes to `apply` as `validate`'s does, so it must have the shape
   `validate` returns.
+- **`report(input)`** is what a player's browser sends: the whole computation
+  from the input, which `validate` must take to the result `advance` reaches.
+  It may carry more than `validate` keeps, such as the frames the browser
+  animated.
+- **`externalWork` in the game definition** lists every step's work once, as
+  the same value the flow's `externalResult` takes. An op that enters a step it
+  does not list fails, and listing a step twice is refused. `externalResult`
+  refuses work not made with `externalWork()`.
 - **`version`** is saved with the pending work. A game saved while it waits on
   one version cannot apply a result once the rules declare another: raise it
   when the input or result changes shape.
 - If `apply`, or the flow after it, throws, the op fails and the host keeps the
   game as it was, so the work stays pending.
-- `input`, `validate` and `advance` see only JSON, and `validate` and `advance`
-  only the input, so the browser and the host compute the same thing.
+- `input`, `validate`, `advance` and `report` see only JSON, and the work's
+  functions only the input, so the browser and the host compute the same thing.
 
 The host runs the step with three ops (`SnapshotSessionHost` methods of the same
 names): `externalCheck` (`checkExternalResult(id, report)`) answers a report's
@@ -2844,9 +2863,15 @@ report `validate` refuses with `INVALID_REPORT`. Which seats must report, whethe
 their digests must agree, and when to fall back to `externalAdvance` are the
 host's to decide.
 
+A browser builds its report with the rules bundle's `buildExternalReport`
+(`boardsmith/session`), from the game definition and the work its seat is shown
+in `flowState.external`, with no snapshot. It throws for a step the definition
+does not list, or a `version` other than the one the rules declare.
+
 `boardsmith dev` reports nothing from the browser: it runs `advanceExternalWork`
 until the result is applied. In tests, `testGame.settleExternalWork()` does the
-same, and `simulateRandomGames` settles each step as it reaches it; to test a
+same, and first checks the step's own `report` against the result `advance`
+reaches, throwing when `validate` refuses it or takes another result from it, and `simulateRandomGames` settles each step as it reaches it; to test a
 report, call `testGame.runner.applyExternalResult(id, report)`. A bot's search
 stops at the step: it scores the position before the result.
 

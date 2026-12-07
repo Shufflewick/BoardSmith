@@ -8,8 +8,9 @@ import { createHeadlessSession } from '../testing/headless-session.js';
 import { simulateRandomGames } from '../testing/random-simulation.js';
 import { createTestGame } from '../testing/test-game.js';
 import { refused, succeeded } from './op-result.test-helper.js';
-import { externalResult, Game, sequence, type GameOptions, type Player } from '../engine/index.js';
-import { battleDefinition, battleOutcome, BattleGame, type BattleInput } from './testing/fixtures/battle-fixture.js';
+import { externalResult, externalWork, Game, sequence, type GameOptions, type Player } from '../engine/index.js';
+import { buildExternalReport } from './external-report.js';
+import { battle, battleDefinition, battleOutcome, BattleGame, type BattleInput } from './testing/fixtures/battle-fixture.js';
 
 const gameOptions = { playerCount: 2, seed: 'external-result' };
 
@@ -270,11 +271,14 @@ class BrokenBattle extends Game<BrokenBattle, Player> {
     this.setFlow({
       root: sequence<BrokenBattle>(
         externalResult<BrokenBattle, {}, {}, never>({
-          name: 'broken',
-          version: 1,
+          work: externalWork<{}, {}, never>({
+            name: 'broken',
+            version: 1,
+            validate: (report) => ({ result: report as {} }),
+            advance: () => ({ result: {} }),
+            report: () => ({}),
+          }),
           input: () => ({}),
-          validate: (report) => ({ result: report as {} }),
-          advance: () => ({ result: {} }),
           apply: (ctx) => {
             ctx.game.round = 99;
             throw new Error('apply broke');
@@ -379,5 +383,121 @@ describe('parseExecutorOp and the external-result ops (#1973)', () => {
     const missing = parseExecutorOp({ type: 'externalApply', id: 'a' });
     expect(missing.ok).toBe(false);
     expect(!missing.ok && missing.error).toContain('"report"');
+  });
+});
+
+class DisagreeingBattle extends Game<DisagreeingBattle, Player> {
+  constructor(options: GameOptions, report: (input: { n: number }) => { n: number }) {
+    super(options);
+    this.setFlow({
+      root: sequence<DisagreeingBattle>(
+        externalResult<DisagreeingBattle, { n: number }, { n: number }, never>({
+          work: externalWork<{ n: number }, { n: number }, never>({
+            name: 'disagreeing',
+            version: 1,
+            validate: (report) => {
+              const { n } = report as { n?: unknown };
+              return typeof n === 'number' ? { result: { n } } : { refused: 'n must be a number' };
+            },
+            advance: (input) => ({ result: { n: input.n + 1 } }),
+            report,
+          }),
+          input: () => ({ n: 1 }),
+          apply: () => {},
+        }),
+      ),
+    });
+  }
+}
+
+function disagreeing(report: (input: { n: number }) => { n: number }) {
+  return class extends DisagreeingBattle {
+    constructor(options: GameOptions) {
+      super(options, report);
+    }
+  };
+}
+
+describe("a browser's report for an external-result step (#1974)", () => {
+  it('is built from only the work a seat is shown, and validates to the result the trusted computation reaches', async () => {
+    for (const [one, two] of [[1, 1], [3, 4], [5, 2]] as const) {
+      const at = await battleEntered(one, two);
+      const shown = (at.playerViews[0] as { flowState: { external?: Parameters<typeof buildExternalReport>[1] } }).flowState.external!;
+
+      const report = buildExternalReport(battleDefinition, JSON.parse(JSON.stringify(shown)));
+
+      const checked = succeeded(await run(at.snapshot, { type: 'externalCheck', id: shown.id, report }));
+      expect(checked.digest).toBe((await advancedToTheEnd(at)).digest);
+    }
+  });
+
+  it('refuses work for a step the game does not have', async () => {
+    const work = pending(await battleEntered());
+
+    expect(() => buildExternalReport(battleDefinition, { ...work, step: 'skirmish' })).toThrow(
+      "The rules have no external step 'skirmish'",
+    );
+  });
+
+  it('refuses work for a version of the step the rules do not declare', async () => {
+    const work = pending(await battleEntered());
+
+    expect(() => buildExternalReport(battleDefinition, { ...work, version: 2 })).toThrow(
+      "Step 'battle' is version 1 in these rules, so they cannot build a report for version 2",
+    );
+  });
+
+  it('refuses a definition that lists one step twice', async () => {
+    const work = pending(await battleEntered());
+    const twice = { ...battleDefinition, externalWork: [battle, { ...battle }] };
+
+    expect(() => buildExternalReport(twice, work)).toThrow("The game definition lists external step 'battle' twice");
+  });
+
+  it('fails the op that enters a step the game definition does not list, so no browser is sent work it cannot build', async () => {
+    const unlisted = { ...battleDefinition, externalWork: [] };
+    const opened = succeeded(await executeOp(unlisted, gameOptions, null, null, { type: 'start' }));
+    const once = succeeded(await executeOp(unlisted, gameOptions, opened.snapshot, null, {
+      type: 'action', actionName: 'deploy', player: 1, args: { strength: 3 }, boundaryKey: opened.status.turnBoundary.key,
+    }));
+
+    const entering = refused(await executeOp(unlisted, gameOptions, once.snapshot, null, {
+      type: 'action', actionName: 'deploy', player: 2, args: { strength: 4 }, boundaryKey: once.status.turnBoundary.key,
+    }));
+    expect(entering.error).toContain("The rules have no external step 'battle'");
+  });
+
+  it('fails the op that enters a step whose listed work is not the work the flow uses', async () => {
+    const other = { ...battleDefinition, externalWork: [externalWork({ ...battle, version: 2 })] };
+    const opened = succeeded(await executeOp(other, gameOptions, null, null, { type: 'start' }));
+    const once = succeeded(await executeOp(other, gameOptions, opened.snapshot, null, {
+      type: 'action', actionName: 'deploy', player: 1, args: { strength: 3 }, boundaryKey: opened.status.turnBoundary.key,
+    }));
+
+    const entering = refused(await executeOp(other, gameOptions, once.snapshot, null, {
+      type: 'action', actionName: 'deploy', player: 2, args: { strength: 4 }, boundaryKey: once.status.turnBoundary.key,
+    }));
+    expect(entering.error).toContain("lists another 'battle' than the work the flow's externalResult takes");
+  });
+
+  it('refuses a step whose work externalWork did not make, when the flow is defined', () => {
+    expect(() => externalResult({ work: { ...battle, name: '' }, input: () => null, apply: () => {} })).toThrow(
+      'externalResult takes work made with externalWork()',
+    );
+    expect(() => externalResult({ work: undefined as never, input: () => null, apply: () => {} })).toThrow(
+      'externalResult takes work made with externalWork()',
+    );
+  });
+
+  it("stops a test game's settle when the step's own report validates to another result than advance reaches", () => {
+    const testGame = createTestGame(disagreeing((input) => ({ n: input.n })), { playerCount: 2, seed: 'disagree' });
+
+    expect(() => testGame.settleExternalWork()).toThrow("Step 'disagreeing' reaches {\"n\":2} by advance");
+  });
+
+  it("stops a test game's settle when the step's validate refuses its own report", () => {
+    const testGame = createTestGame(disagreeing(() => ({}) as { n: number }), { playerCount: 2, seed: 'refuse' });
+
+    expect(() => testGame.settleExternalWork()).toThrow("Step 'disagreeing' refuses the report its own report() builds: n must be a number");
   });
 });
