@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { nextContract, nextProtocol, protocolProblems } from './contract.js';
+import { nextContract, nextProtocol, nextRealtime, protocolProblems, realtimeProblems } from './contract.js';
 import { createProgram } from '../cli.js';
 import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
+
+import.meta.glob('../../contract/realtime-protocol.json');
 
 const BASE: EngineContract = {
   revision: 4,
@@ -63,15 +65,22 @@ async function runContract(...args: string[]): Promise<{ printed: string; exitCo
 const repoCheck = await runContract('--since', 'HEAD');
 
 describe('boardsmith contract (#1949)', () => {
-  it('is what verify checks in this repository: the stored world format and the platform protocol', () => {
+  it('is what verify checks in this repository: the stored world format, the platform protocol and the real-time protocol', () => {
     expect(repoCheck.printed).toContain('The engine stores a world\'s partitions in the recorded format');
     expect(repoCheck.printed).toContain('The platform protocol matches its newest recorded version');
+    expect(repoCheck.printed).toContain('The real-time protocol matches the fingerprint recorded for its version');
     expect(repoCheck.exitCode).toBeUndefined();
   });
 
   it('refuses a --summary that would record nothing, so no one thinks it recorded a revision', async () => {
     const refused = await runContract('--summary', 'Deck API changed');
     expect(refused.printed).toContain('--summary goes with --update or --bump-protocol');
+    expect(refused.exitCode).toBe(1);
+  });
+
+  it('refuses --record-realtime alongside another option, so a check never records', async () => {
+    const refused = await runContract('--record-realtime', '--since', 'HEAD');
+    expect(refused.printed).toContain('--record-realtime records the real-time protocol on its own');
     expect(refused.exitCode).toBe(1);
   });
 
@@ -129,5 +138,57 @@ describe('the platform protocol version (#1946)', () => {
 
   it('records the next version after the newest, keeping every earlier one', () => {
     expect(nextProtocol([VERSION_1], 'p2', { summary: 'a field added', date: '2026-12-02' })).toEqual([VERSION_1, VERSION_2]);
+  });
+});
+
+describe('the real-time protocol version (#1971)', () => {
+  it('passes a wire that matches the fingerprint recorded for its version', () => {
+    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3' }, 3, 'r3')).toEqual([]);
+  });
+
+  it('passes the first fingerprint recorded where the base had none', () => {
+    expect(realtimeProblems({}, { 3: 'r3' }, 3, 'r3')).toEqual([]);
+  });
+
+  it('passes a wire change that raises the version and records it', () => {
+    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 4, 'r4')).toEqual([]);
+  });
+
+  it('refuses a wire change that keeps the version', () => {
+    const [problem] = realtimeProblems({ 3: 'r3' }, { 3: 'r3' }, 3, 'r9');
+    expect(problem).toContain('real-time protocol version 3 records it as it was');
+    expect(problem).toContain('REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts');
+    expect(problem).toContain('boardsmith contract --record-realtime');
+  });
+
+  it('refuses a fingerprint refreshed under the version it was recorded for', () => {
+    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r9' }, 3, 'r9').join('\n')).toContain('rewrites the fingerprint of real-time protocol version 3');
+  });
+
+  it('refuses a recorded version dropped', () => {
+    expect(realtimeProblems({ 3: 'r3' }, { 4: 'r4' }, 4, 'r4').join('\n')).toContain('rewrites the fingerprint of real-time protocol version 3');
+  });
+
+  it('refuses a version raised without recording its fingerprint', () => {
+    const [problem] = realtimeProblems({ 3: 'r3' }, { 3: 'r3' }, 4, 'r4');
+    expect(problem).toContain('Real-time protocol version 4 has no recorded fingerprint');
+    expect(problem).toContain('boardsmith contract --record-realtime');
+  });
+
+  it('refuses a version below one already recorded, which a published page may still speak (#1971 review F1)', () => {
+    expect(realtimeProblems({ 3: 'r3' }, { 2: 'r2', 3: 'r3' }, 2, 'r2').join('\n')).toContain('below version 3');
+    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 3, 'r3').join('\n')).toContain('below version 4');
+  });
+
+  it('records the fingerprint of a new version, keeping every earlier one', () => {
+    expect(nextRealtime({ 3: 'r3' }, 4, 'r4')).toEqual({ 3: 'r3', 4: 'r4' });
+  });
+
+  it('refuses to record over a version that holds another fingerprint, so the version has to be raised', () => {
+    expect(() => nextRealtime({ 3: 'r3' }, 3, 'r9')).toThrow('REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts');
+  });
+
+  it('refuses to record a version below one already recorded', () => {
+    expect(() => nextRealtime({ 3: 'r3' }, 2, 'r2')).toThrow('below version 3');
   });
 });

@@ -262,7 +262,7 @@ export function createProgram(): Command {
 
   program
     .command('contract')
-    .description("Check (or record) the engine contract: a world's stored format and the platform protocol")
+    .description("Check (or record) the engine contract: a world's stored format, the platform protocol and the real-time protocol")
     .option('--update', 'Record a new engine revision, with the current world storage format')
     .option('--summary <text>', 'One sentence for game authors, or for the platform team with --bump-protocol (required with --update and --bump-protocol)')
     .option(
@@ -274,8 +274,12 @@ export function createProgram(): Command {
       'Record a new platform protocol version after a change to what crosses the wire between a game bundle and the platform (needs --summary)',
     )
     .option(
+      '--record-realtime',
+      "Record the real-time protocol's fingerprint under REALTIME_PROTOCOL_VERSION, after raising it for a change to what a real-time page and its relay exchange",
+    )
+    .option(
       '--since <commit>',
-      'Also fail when a platform protocol version recorded at <commit> was rewritten (a step of verify)',
+      'Also fail when a platform protocol version or a real-time protocol fingerprint recorded at <commit> was rewritten (a step of verify)',
     )
     .action(contractCommand);
 

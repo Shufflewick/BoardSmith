@@ -6,6 +6,8 @@ import { styleText } from 'node:util';
 import { buildFormatFixture, computeFormatHash } from '../../contract/fingerprint.js';
 import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
 import { computeProtocolHash } from '../../contract/protocol-fingerprint.js';
+import { computeRealtimeHash } from '../../contract/realtime-fingerprint.js';
+import { REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import { gitNames, gitOutput } from '../lib/git-output.js';
 
 export interface ContractOptions {
@@ -14,6 +16,7 @@ export interface ContractOptions {
   regenerateFormat?: boolean;
   since?: string;
   bumpProtocol?: boolean;
+  recordRealtime?: boolean;
 }
 
 const CONTRACT_PATH = resolve(
@@ -100,6 +103,113 @@ export function nextProtocol(
   return [...head, { version: (head.at(-1)?.version ?? 0) + 1, date: options.date, protocolHash, summary: options.summary }];
 }
 
+export type RealtimeRecord = Readonly<Record<string, string>>;
+
+const REALTIME_PATH = 'src/contract/realtime-protocol.json';
+const RECORD_REALTIME = 'boardsmith contract --record-realtime';
+
+// A published page and a platform relay that both claim a version must read its messages alike, so a version's fingerprint never changes once recorded.
+const newestRecorded = (...records: RealtimeRecord[]): number => Math.max(0, ...records.flatMap(Object.keys).map(Number));
+
+// A page published for an earlier version may still speak it, so a version below the newest recorded is never used again.
+function lowered(version: number, newest: number): string[] {
+  if (version >= newest) return [];
+  return [
+    `REALTIME_PROTOCOL_VERSION is ${version}, below version ${newest} already recorded in ${REALTIME_PATH}. A version is never `
+    + `used again for another wire; raise REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts above ${newest} and record it with:\n  ${RECORD_REALTIME}`,
+  ];
+}
+
+export function realtimeProblems(base: RealtimeRecord, head: RealtimeRecord, version: number, computedHash: string): string[] {
+  const rewritten = Object.keys(base)
+    .filter((recorded) => head[recorded] !== base[recorded])
+    .map((recorded) =>
+      `This change rewrites the fingerprint of real-time protocol version ${recorded} in ${REALTIME_PATH}. `
+      + 'A recorded version never changes; put it back, raise REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts, '
+      + `and record the new version with:\n  ${RECORD_REALTIME}`);
+  const below = lowered(version, newestRecorded(base, head));
+  if (below.length > 0) return [...rewritten, ...below];
+  const recorded = head[version];
+  if (recorded === undefined) {
+    return [...rewritten, `Real-time protocol version ${version} has no recorded fingerprint in ${REALTIME_PATH}. Record it with:\n  ${RECORD_REALTIME}`];
+  }
+  if (recorded === computedHash) return rewritten;
+  return [
+    ...rewritten,
+    'A real-time message, one of its parsers, or a constant a page and its relay share changed, and '
+    + `real-time protocol version ${version} records it as it was. A page and a relay built on either side of this change `
+    + `would both claim version ${version} and read each other's messages differently. Raise REALTIME_PROTOCOL_VERSION `
+    + `in src/realtime/protocol.ts, then record the new version with:\n  ${RECORD_REALTIME}`
+    + '\nThe wire is listed in RealtimeProtocol, in src/contract/realtime-fingerprint.ts.',
+  ];
+}
+
+export function nextRealtime(head: RealtimeRecord, version: number, realtimeHash: string): RealtimeRecord {
+  const [below] = lowered(version, newestRecorded(head));
+  if (below !== undefined) throw new Error(below);
+  const recorded = head[version];
+  if (recorded !== undefined && recorded !== realtimeHash) {
+    throw new Error(
+      `Real-time protocol version ${version} is already recorded with another wire. A page or relay built for it may be published, `
+      + 'so raise REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts, then record the new version.',
+    );
+  }
+  return { ...head, [version]: realtimeHash };
+}
+
+const REALTIME_FILE = resolve(CONTRACT_PATH, '../realtime-protocol.json');
+
+function readRealtime(): RealtimeRecord {
+  return (JSON.parse(readFileSync(REALTIME_FILE, 'utf8')) as { fingerprints: RealtimeRecord }).fingerprints;
+}
+
+async function realtimeAt(repo: string, ref: string): Promise<RealtimeRecord> {
+  const listed = await gitNames(repo, ['ls-tree', '--name-only', ref, '--', REALTIME_PATH]);
+  if (listed.length === 0) return {};
+  return (JSON.parse(await gitOutput(repo, ['show', `${ref}:${REALTIME_PATH}`])) as { fingerprints: RealtimeRecord }).fingerprints;
+}
+
+async function reportRealtime(since: string | undefined): Promise<boolean> {
+  const repo = resolve(CONTRACT_PATH, '../../..');
+  const base = since === undefined ? {} : await realtimeAt(repo, since);
+  const problems = realtimeProblems(base, readRealtime(), REALTIME_PROTOCOL_VERSION, computeRealtimeHash());
+  if (problems.length === 0) {
+    console.log(styleText('green', '✓ The real-time protocol matches the fingerprint recorded for its version.\n'));
+    return true;
+  }
+  console.error(styleText('red', '✗ Real-time protocol\n'));
+  for (const problem of problems) console.error(`${problem}\n`);
+  console.error(styleText('dim', 'See docs/engine-contract.md.\n'));
+  return false;
+}
+
+function recordRealtime(options: ContractOptions): void {
+  if (options.since !== undefined || options.update || options.regenerateFormat || options.bumpProtocol) {
+    console.error(styleText('red', '\n--record-realtime records the real-time protocol on its own, so it cannot be combined with --since, --update, --regenerate-format or --bump-protocol.\n'));
+    console.error('Run each as its own command.\n');
+    process.exitCode = 1;
+    return;
+  }
+  const head = readRealtime();
+  const realtimeHash = computeRealtimeHash();
+  if (head[REALTIME_PROTOCOL_VERSION] === realtimeHash) {
+    console.error(styleText('yellow', `\nNothing to record: real-time protocol version ${REALTIME_PROTOCOL_VERSION} already records this wire.\n`));
+    process.exitCode = 1;
+    return;
+  }
+  let next: RealtimeRecord;
+  try {
+    next = nextRealtime(head, REALTIME_PROTOCOL_VERSION, realtimeHash);
+  } catch (error) {
+    console.error(styleText('red', `\n${(error as Error).message}\n`));
+    process.exitCode = 1;
+    return;
+  }
+  writeFileSync(REALTIME_FILE, `${JSON.stringify({ fingerprints: next }, null, 2)}\n`);
+  console.log(styleText('green', `\n✓ Real-time protocol version ${REALTIME_PROTOCOL_VERSION}`));
+  console.log(styleText('dim', `\nCommit ${REALTIME_PATH}.\n`));
+}
+
 const PROTOCOL_FILE = resolve(CONTRACT_PATH, '../platform-protocol.json');
 
 function readProtocol(): PlatformProtocolVersion[] {
@@ -173,6 +283,10 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if (options.recordRealtime === true) {
+    recordRealtime(options);
+    return;
+  }
   if (options.bumpProtocol === true) {
     bumpProtocol(options);
     return;
@@ -194,7 +308,8 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
   if (!options.update) {
     const formatHolds = reportFormat(contract, formatHash);
     const protocolHolds = await reportProtocol(options.since);
-    if (!formatHolds || !protocolHolds) process.exitCode = 1;
+    const realtimeHolds = await reportRealtime(options.since);
+    if (!formatHolds || !protocolHolds || !realtimeHolds) process.exitCode = 1;
     return;
   }
 
