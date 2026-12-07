@@ -59,6 +59,7 @@ const playReady = (page) => gameFrame(page).locator(PLAY).first().waitFor({ time
 await runBrowserRegression(
   {
     script: 'animation-skip-touch-browser.mjs',
+    engines: ['chromium', 'webkit'],
     table: { files: { 'src/rules/actions.ts': ACTIONS, 'src/ui/uis.ts': UIS, 'src/ui/components/Board.vue': BOARD } },
   },
   async ({ launch, hostUrl }) => {
@@ -73,6 +74,7 @@ await runBrowserRegression(
           await frame.locator(PLAY).first().tap();
           await skip.waitFor({ timeout: 10_000 });
           const box = await skip.boundingBox();
+          assert(box, 'the Skip button is in the page but has no box, so it is not visible');
           assert(box.width >= 44 && box.height >= 44, `the Skip button is ${box.width}x${box.height}px, under the 44px tap floor`);
         });
 

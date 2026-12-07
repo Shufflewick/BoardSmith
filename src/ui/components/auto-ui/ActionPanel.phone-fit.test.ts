@@ -117,7 +117,7 @@ describe('#444: the action buttons fit two rows at phone width', () => {
 
   it('sizes every control from the shell\'s row, so a raised --bsg-tap-min grows the buttons with the bar\'s cap (#1957)', () => {
     expect(baseRule('.choice-btn')).toMatch(/min-height:\s*var\(--bsg-panel-row\);/);
-    for (const selector of ['.cancel-btn', '.clear-selection-btn']) {
+    for (const selector of ['.cancel-btn', '.clear-selection-btn', '.action-panel-pending .skip-btn']) {
       const coarse = STYLE.slice(STYLE.indexOf(`@media (pointer: coarse) {\n  ${selector} {`));
       expect(rule(coarse, selector)).toMatch(/min-height:\s*var\(--bsg-panel-row\);\s*min-width:\s*var\(--bsg-panel-row\);/);
     }
