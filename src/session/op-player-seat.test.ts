@@ -106,12 +106,15 @@ describe('#1100, #1102: a host-only op sent through handleOp is refused', () => 
       ['reoffer', await host.handleOp(1, { type: 'reoffer' })],
       // @ts-expect-error botSuggest is host-only
       ['botSuggest', await host.handleOp(1, { type: 'botSuggest', seats: [{ seat: 2 }] })],
+      // @ts-expect-error a seat's report reaches the game only through the host (#1973)
+      ['externalApply', await host.handleOp(1, { type: 'externalApply', id: 'work', report: {} })],
     ] as const;
     for (const [type, res] of results) {
       expect(res.success, type).toBe(false);
       expect(!res.success && res.error, type).toBe(
         `Seat 1 sent '${type}', and was refused: only the host itself sends it, ` +
-          'through host.start(), host.restoreEarlier(snapshot), host.reoffer() or host.runBotTurns(), never through handleOp.',
+          'through its own method on the host (host.start(), host.restoreEarlier(snapshot), host.reoffer(), ' +
+          'host.runBotTurns(), host.applyExternalResult(id, report) and the like), never through handleOp.',
       );
       expect(!res.success && res.category, type).toBe('protocol');
     }

@@ -2,7 +2,7 @@
 import type { Game } from '../engine/index.js';
 import { isElement } from '../engine/element/game-element.js';
 import type { HistoryEntry } from '../engine/action/types.js';
-import { isSeatExpiry } from '../engine/action/types.js';
+import { isExternalResult, isSeatExpiry } from '../engine/action/types.js';
 import { heldFollowUpIn } from '../engine/flow/engine.js';
 import { ownValue, setOwnValue } from '../utils/own-key.js';
 import type { SeatUndoEntry, SeatUndoFence, SeatUndoStack, SeatUndoState } from '../engine/utils/snapshot.js';
@@ -106,6 +106,9 @@ function fenceMessage(name: string, fence: SeatUndoFence): string {
 }
 
 export function notUndoableMessage(entry: HistoryEntry): string {
+  if (isExternalResult(entry)) {
+    return `Cannot undo: the result of step '${entry.step}' has been applied since, and it cannot be taken back.`;
+  }
   if (isSeatExpiry(entry)) {
     return `Cannot undo: seat ${entry.player}'s time ran out and the host closed its part of the step, which cannot be taken back.`;
   }

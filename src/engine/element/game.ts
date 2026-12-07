@@ -99,6 +99,7 @@ export interface ActionSpaceView {
 }
 
 import { FlowEngine } from '../flow/engine.js';
+import type { ExternalAccepted, ExternalRefusal } from '../flow/external-result.js';
 import { canSeatAct, followUpForSeat } from '../flow/seat-activity.js';
 import { checkForVolatileState } from './volatile-state.js';
 import { PersistentMap } from './persistent-map.js';
@@ -2478,6 +2479,39 @@ export class Game<
     const state = this._flowEngine.expireHeldSeat(seat);
     this.#applyFlowCompletion(state);
     return state;
+  }
+
+  /**
+   * Check a reported result for the pending external work `id`, changing nothing.
+   * @internal
+   */
+  checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.checkExternalResult(id, report);
+  }
+
+  /**
+   * Apply a reported result to the pending external work `id`, or refuse it.
+   * @internal
+   */
+  applyExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    const applied = this._flowEngine.applyExternalResult(id, report);
+    if (!applied.ok) return applied;
+    this.#applyFlowCompletion(applied.state);
+    return { ok: true, digest: applied.digest, result: applied.result };
+  }
+
+  /**
+   * Run one unit of the pending external work `id`'s trusted computation, applying its result once reached.
+   * @internal
+   */
+  advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    const advanced = this._flowEngine.advanceExternalWork(id);
+    if (!advanced.ok) return advanced;
+    this.#applyFlowCompletion(advanced.state);
+    return advanced.applied ? { ok: true, applied: advanced.applied } : { ok: true };
   }
 
   /**

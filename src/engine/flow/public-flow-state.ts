@@ -1,4 +1,4 @@
-import type { FlowState } from './types.js';
+import type { FlowState, PendingExternalWork } from './types.js';
 
 /**
  * The part of a {@link FlowState} that every seat and spectator is sent.
@@ -30,6 +30,8 @@ export interface PublicFlowState {
   awaitingPlayers?: Array<{ playerIndex: number; completed: boolean; availableActions?: string[] }>;
   /** The current named phase. */
   currentPhase?: string;
+  /** The work an open external-result step waits on, its input included. */
+  external?: PendingExternalWork;
 }
 
 /** Cut a server-side flow state down to what `seat` may be sent; seat 0 is a spectator. */
@@ -56,6 +58,7 @@ export function toPublicFlowState(flowState: FlowState | undefined, seat: number
     );
   }
   if (flowState.currentPhase !== undefined) pub.currentPhase = flowState.currentPhase;
+  if (flowState.external !== undefined) pub.external = flowState.external;
   return pub;
 }
 

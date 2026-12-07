@@ -10,6 +10,8 @@ import type {
   SimultaneousActionStepConfig,
   SwitchConfig,
   IfConfig,
+  ExternalResultConfig,
+  JsonValue,
 } from './types.js';
 import { SWITCH_DEFAULT_KEY } from './flow-navigation.js';
 import { refuseRetiredOptions } from './retired-options.js';
@@ -398,6 +400,39 @@ export function execute<G extends Game = Game>(
     type: 'execute',
     config: { fn, ...(options?.irreversible ? { irreversible: true } : {}) },
   };
+}
+
+/**
+ * A step whose result is computed outside the game, such as a battle the players' browsers
+ * simulate. Entering it fixes its input and stops the flow with no seat due; the host applies a
+ * reported result once, or runs `advance` itself a bounded unit at a time, and the flow goes on.
+ * Undo and rewind never reach back past it.
+ *
+ * @example
+ * ```typescript
+ * externalResult<MyGame, BattleInput, BattleResult, BattleProgress>({
+ *   name: 'battle',
+ *   version: 1,
+ *   input: (ctx) => ctx.game.battleInput(),
+ *   validate: (report, input) => checkBattleReport(report, input),
+ *   advance: (input, progress) => simulateSomeTicks(input, progress),
+ *   apply: (ctx, result) => ctx.game.applyBattle(result),
+ * })
+ * ```
+ */
+export function externalResult<
+  G extends Game = Game,
+  Input extends JsonValue = JsonValue,
+  Result extends JsonValue = JsonValue,
+  Progress extends JsonValue = JsonValue,
+>(config: ExternalResultConfig<G, Input, Result, Progress>): FlowNode<G> {
+  if (typeof config.name !== 'string' || config.name.length === 0) {
+    throw new Error('externalResult needs a name: the host and the pending work name the step by it.');
+  }
+  if (!Number.isInteger(config.version) || config.version < 1) {
+    throw new Error(`externalResult '${config.name}' has version ${String(config.version)}; give a whole number from 1.`);
+  }
+  return { type: 'external-result', config };
 }
 
 /**

@@ -77,6 +77,16 @@ const botSeats = {
     ),
 };
 
+const report = {
+  must: 'present',
+  accepts: () => true,
+  why: 'it is the result a seat reported for the pending work. Send it as the seat sent it',
+};
+const workId = {
+  ...nonEmptyString,
+  why: 'it names the pending work this is for. Take it from status.external.id',
+};
+
 const seatNumbers = {
   must: 'a list of whole seat numbers',
   accepts: (value: unknown) => Array.isArray(value) && value.every((seat) => Number.isInteger(seat)),
@@ -119,6 +129,9 @@ const RULES: OpRules = {
   exitTutorial: { player: required(seatNumber) },
   botSuggest: { seats: required(botSeats) },
   botPosition: { seats: required(seatNumbers) },
+  externalCheck: { id: required(workId), report: required(report) },
+  externalApply: { id: required(workId), report: required(report) },
+  externalAdvance: { id: required(workId) },
 };
 
 const OP_TYPES = Object.keys(RULES) as ExecutorOpType[];

@@ -126,7 +126,7 @@ const emit = defineEmits<{
           >
             <div class="history-item-header">
               <span class="history-index">{{ actionHistoryBase + index + 1 }}</span>
-              <span class="history-player" :style="badgeStyle(action.player)">
+              <span v-if="action.player !== undefined" class="history-player" :style="badgeStyle(action.player)">
                 P{{ action.player }}
               </span>
               <span class="history-action-name">{{ formatHistoryEntry(action) }}</span>

@@ -26,11 +26,14 @@ import type {
   SwitchConfig,
   IfConfig,
   ExecuteConfig,
+  ExternalResultConfig,
+  JsonValue,
   PhaseConfig,
   PlayerAwaitingState,
 } from './types.js';
 import { flowChildCount, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
 import { resolveWatchSeconds, timedStepFields } from './timed-step.js';
+import { canonicalJson, digestOf, STALE_EXTERNAL_RESULT, type ExternalAccepted, type ExternalRefusal } from './external-result.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 interface StepResult {
@@ -182,6 +185,17 @@ interface ExecutionFrame<G extends Game = Game> {
   data?: Record<string, unknown>;
 }
 
+interface ExternalFrameData {
+  id: string;
+  input: JsonValue;
+  progress?: JsonValue;
+}
+
+type ExternalFrame<G extends Game> = ExecutionFrame<G> & {
+  node: { type: 'external-result'; config: ExternalResultConfig<G> };
+  data: { external: ExternalFrameData };
+};
+
 /**
  * Thrown when the flow throws AFTER the triggering action has already
  * committed game state (e.g. a switchOn immediately following an action step
@@ -318,6 +332,7 @@ export class FlowEngine<G extends Game = Game> {
   }
 
   private moveCount = 0;
+  private externalEntries = 0;
   // Carries a seat's run across frames so a turnScope 'continue' step keeps its undo reach.
   private turnRun?: TurnRun;
   private currentActionConfig?: ActionStepConfig<G>;
@@ -359,6 +374,7 @@ export class FlowEngine<G extends Game = Game> {
     this.complete = false;
     this.currentActionConfig = undefined;
     this.moveCount = 0;
+    this.externalEntries = 0;
     this.turnRun = undefined;
     this.lastActionResult = undefined;
     this.actionError = undefined;
@@ -939,7 +955,70 @@ export class FlowEngine<G extends Game = Game> {
     if (this.openStepUndoesPerSeat()) state.seatUndo = true;
     if (this.openStepUndoesEachAction()) state.undoEachAction = true;
     if (this.openStepAwaitsHandoffUndo()) state.handoffUndo = true;
+    const external = this.pendingExternalFrame();
+    if (external) {
+      const { config } = external.node;
+      const { id, input } = external.data.external;
+      state.external = { id, step: config.name, version: config.version, input: structuredClone(input) };
+    }
     return state;
+  }
+
+  private pendingExternalFrame(): ExternalFrame<G> | undefined {
+    const top = this.stack[this.stack.length - 1];
+    if (this.complete || top?.completed || top?.node.type !== 'external-result' || !top.data?.external) return undefined;
+    return top as ExternalFrame<G>;
+  }
+
+  /** Check `report` against the pending work `id` without changing the game. */
+  checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    const frame = this.pendingExternalFrame();
+    if (!frame || frame.data.external.id !== id) return STALE_EXTERNAL_RESULT;
+    const { config } = frame.node;
+    const verdict = config.validate(report, frame.data.external.input);
+    if ('refused' in verdict) return { ok: false, refusal: 'invalid', reason: verdict.refused };
+    const json = canonicalJson(verdict.result, `The result step '${config.name}' validated`);
+    return { ok: true, digest: digestOf(json), result: JSON.parse(json) as JsonValue };
+  }
+
+  /** Apply `report` to the pending work `id` and run the flow on, or refuse it and change nothing. */
+  applyExternalResult(id: string, report: unknown): (ExternalAccepted & { state: FlowState }) | ExternalRefusal {
+    const checked = this.checkExternalResult(id, report);
+    if (!checked.ok) return checked;
+    return { ...checked, state: this.completeExternalStep(this.pendingExternalFrame()!, checked.result) };
+  }
+
+  /**
+   * Run one unit of the pending work `id`'s trusted computation, keeping its progress in the step,
+   * and apply the result once it is reached.
+   */
+  advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted; state: FlowState } | ExternalRefusal {
+    const frame = this.pendingExternalFrame();
+    if (!frame || frame.data.external.id !== id) return STALE_EXTERNAL_RESULT;
+    const { config } = frame.node;
+    const { input, progress } = frame.data.external;
+    const step = config.advance(input, progress);
+    if (!('result' in step)) {
+      const json = canonicalJson(step.progress, `The progress step '${config.name}' advanced to`);
+      frame.data = { external: { ...frame.data.external, progress: JSON.parse(json) as JsonValue } };
+      return { ok: true, state: this.getState() };
+    }
+    const applied = this.checkExternalResult(id, step.result);
+    if (!applied.ok) {
+      throw new Error(
+        `Step '${config.name}' finished its trusted computation with a result its own validate refuses: ` +
+          `${applied.reason}. advance and validate must agree on what a result is.`,
+      );
+    }
+    return { ok: true, applied, state: this.completeExternalStep(frame, applied.result) };
+  }
+
+  private completeExternalStep(frame: ExternalFrame<G>, result: JsonValue): FlowState {
+    const context = this.createContext();
+    changing(this.game._ctx, () => frame.node.config.apply(context, result));
+    this.variables = { ...context.variables };
+    frame.completed = true;
+    return this.run();
   }
 
   private publishMoveCounts(state: FlowState): void {
@@ -1051,6 +1130,7 @@ export class FlowEngine<G extends Game = Game> {
     }
 
     this.turnRun = position.turnRun ? { ...position.turnRun } : undefined;
+    this.externalEntries = position.externalEntries ?? 0;
 
     this.restoreActionStepTracking();
   }
@@ -1202,6 +1282,7 @@ export class FlowEngine<G extends Game = Game> {
       frameData: Object.keys(frameData).length > 0 ? frameData : undefined,
       playerIndex: this.currentPlayer?.seat,
       variables: encodeFlowValue({ ...this.variables }) as Record<string, unknown>,
+      ...(this.externalEntries > 0 && { externalEntries: this.externalEntries }),
       turnRun: this.turnRun ? { ...this.turnRun } : undefined,
     };
   }
@@ -1211,7 +1292,7 @@ export class FlowEngine<G extends Game = Game> {
 
     if (!this.complete && this.game.isFinished()) this.endFlow();
 
-    while (!this.complete && !this.awaitingInput) {
+    while (!this.complete && !this.awaitingInput && !this.pendingExternalFrame()) {
       if (this.stack.length === 0) {
         this.endFlow();
         break;
@@ -1308,6 +1389,8 @@ export class FlowEngine<G extends Game = Game> {
         return this.executeIf(frame, frame.node.config, context);
       case 'execute':
         return this.executeExecute(frame, frame.node.config, context);
+      case 'external-result':
+        return this.enterExternalResult(frame, frame.node.config, context);
       case 'phase':
         return this.executePhase(frame, frame.node.config, context);
       default:
@@ -1750,6 +1833,28 @@ export class FlowEngine<G extends Game = Game> {
     frame.completed = true;
     // frame.completed does not survive a restore, so the runner reads this counter to fence undo.
     if (config.irreversible) this.irreversibleCommitCount++;
+    return { awaitingInput: false };
+  }
+
+  // Entry fences undo like an irreversible execute: the input has reached every seat.
+  private enterExternalResult(
+    frame: ExecutionFrame<G>,
+    config: ExternalResultConfig<G>,
+    context: FlowContext<G>
+  ): StepResult {
+    const inputJson = canonicalJson(config.input(context), `The input of step '${config.name}'`);
+    this.externalEntries++;
+    const id = digestOf(canonicalJson({
+      step: config.name,
+      version: config.version,
+      path: this.stack.map((f) => f.index),
+      entry: this.externalEntries,
+      input: JSON.parse(inputJson),
+    }, 'The pending work'));
+    const external: ExternalFrameData = { id, input: JSON.parse(inputJson) as JsonValue };
+    frame.data = { external };
+    this.turnRun = undefined;
+    this.irreversibleCommitCount++;
     return { awaitingInput: false };
   }
 

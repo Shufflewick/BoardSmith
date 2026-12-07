@@ -16,6 +16,7 @@ export function gameStatus(snapshot: GameStateSnapshot): GameStatus {
       ...timedStepFields(flowState),
       ...(isComplete || snapshot.reofferAt === undefined ? {} : { reofferAt: snapshot.reofferAt }),
     },
+    ...(flowState?.external !== undefined && { external: flowState.external }),
     isComplete,
     winners: snapshot.winners,
     isDraw: isComplete && snapshot.draw,

@@ -278,6 +278,7 @@ export class MultiplayerHost {
   private readonly clock: WorldHostClock;
   private skippedMs = 0;
   private window: StepWindow | null = null;
+  private externalWorkInHand: string | null = null;
   private executeOp: MultiplayerHostOptions['executeOp'];
   private stranded: string | null = null;
 
@@ -1024,6 +1025,7 @@ export class MultiplayerHost {
       hostWork: this.opts.hostWork ?? runsAtOnce,
       observeChange: (meta) => {
         this.observeBoundary(session, meta.turnBoundary);
+        this.computeExternalWork(session);
         if (this.session === session) this.followActiveSeat(meta);
       },
       postGameState: (push, meta) => this.deliverGameState(push, meta),
@@ -1226,7 +1228,7 @@ export class MultiplayerHost {
   private timedWindow({ watchSeconds }: TurnBoundary): { deadlineAt: number; watchEndsAt: number | null } {
     const { maxWatchSeconds } = this.opts;
     if (watchSeconds !== undefined && watchSeconds > (maxWatchSeconds ?? 0)) {
-      this.reportDeadlineFailure(
+      this.reportTableFailure(
         `The open step reported ${watchSeconds} seconds of watch time, but boardsmith.json's "maxWatchSeconds" is ` +
           `${maxWatchSeconds ?? 'not declared'}, so the host gave ${maxWatchSeconds ?? 0}. ` +
           'Raise "maxWatchSeconds" to the longest watch time your steps can report, or report less.',
@@ -1266,7 +1268,7 @@ export class MultiplayerHost {
       this.armWindow(window);
       return;
     }
-    this.reportDeadlineFailure(
+    this.reportTableFailure(
       `The time an action's rule waits for passed, but the actions could not be offered again: ${failure}. ` +
         'Each seat sees them as they were until the next move.',
     );
@@ -1313,7 +1315,7 @@ export class MultiplayerHost {
     this.disarm();
     const idle = this.opts.idleAction;
     if (idle === undefined) {
-      this.reportDeadlineFailure(
+      this.reportTableFailure(
         'The step\'s time ran out, but boardsmith.json declares no "idleAction", so there is ' +
           'nothing to submit for the seats still due and the step stays open. Add the legal no-op ' +
           'action your rules register, e.g. "idleAction": { "name": "pass" }.',
@@ -1367,7 +1369,7 @@ export class MultiplayerHost {
       );
       return;
     }
-    this.reportDeadlineFailure(
+    this.reportTableFailure(
       `The step's time ran out, and the idle action "${idleName}" was refused for seat ${seat}: ` +
         `${refusal.error ?? 'no reason given'}. "idleAction" in boardsmith.json must name an action ` +
         'every seat still due can always take.',
@@ -1396,7 +1398,7 @@ export class MultiplayerHost {
     const now = this.window;
     if (now?.session !== window.session || now.boundary.key !== window.boundary.key) return;
     if (window.session.meta().isComplete) return;
-    this.reportDeadlineFailure(
+    this.reportTableFailure(
       `The step's time ran out and the idle action "${idleName}" was submitted for seat ` +
         `${seats.join(', ')}, but the round did not move: seat ${now.boundary.dueSeats.join(', ')} ` +
         'still owes a move. "idleAction" must name an action that completes a seat\'s turn in ' +
@@ -1404,7 +1406,36 @@ export class MultiplayerHost {
     );
   }
 
-  private reportDeadlineFailure(message: string): void {
+  // No seat here reports a result, so the dev host computes each one the trusted way, as the platform does when reports never come.
+  private computeExternalWork(session: DevSession): void {
+    const work = session.host.status?.external;
+    if (!work || this.externalWorkInHand === work.id) return;
+    this.externalWorkInHand = work.id;
+    void this.advanceUntilApplied(session, work.id, work.step);
+  }
+
+  private async advanceUntilApplied(session: DevSession, id: string, step: string): Promise<void> {
+    let failure: string | undefined;
+    try {
+      while (session.host.status?.external?.id === id) {
+        const advanced = await session.host.advanceExternalWork(id);
+        if (advanced.success) continue;
+        if (advanced.errorCode !== ErrorCode.STALE_SUBMISSION) failure = advanced.error;
+        break;
+      }
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err);
+    } finally {
+      if (this.externalWorkInHand === id) this.externalWorkInHand = null;
+    }
+    if (failure !== undefined) {
+      this.reportTableFailure(
+        `Step '${step}' could not compute its result: ${failure}. The game waits on that step until the rules are fixed.`,
+      );
+    }
+  }
+
+  private reportTableFailure(message: string): void {
     console.error(`[boardsmith dev] ${message}`);
     for (const clientId of this.connected) this.send(clientId, { type: 'error', message });
   }

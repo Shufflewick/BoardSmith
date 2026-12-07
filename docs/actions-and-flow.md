@@ -2786,6 +2786,62 @@ sequence(
 )
 ```
 
+#### `externalResult` - a result computed outside the game
+
+Some work is too long for one move, such as a whole battle simulated after both
+sides deploy. `externalResult` lets the players' browsers compute it while the
+host stays in charge of which result the game takes:
+
+```typescript
+externalResult<BattleGame, BattleInput, BattleResult, BattleProgress>({
+  name: 'battle',
+  version: 1,
+  input: (ctx) => ({ round: ctx.game.round, armies: ctx.game.deployedArmies() }),
+  validate: (report, input) => {
+    const result = readBattleReport(report, input);
+    return result ? { result } : { refused: 'That is not a battle result for this deployment.' };
+  },
+  advance: (input, progress) => simulateTicks(input, progress, 50),
+  apply: (ctx, result) => ctx.game.applyBattle(result),
+})
+```
+
+- **Entering the step** reads `input` once and fixes it. The flow stops there
+  with no seat due, and the step names its work: `status.external` for the host
+  and `flowState.external` in every seat's and the spectator's view, each
+  `{ id, step, version, input }`. So put in the input only what everyone may
+  see. `id` is new for every entry into the step, and for an entry reached again
+  from an earlier position with another input.
+- **Undo and rewind stop at the step**, as at an irreversible `execute`: the
+  input has reached every seat. The applied result is never undoable either.
+- **`validate(report, input)`** checks a reported result and returns the result
+  `apply` receives, keeping only what `apply` reads. Its canonical JSON is what
+  reports are compared by (`digest`), and `apply` is handed exactly that JSON, so
+  two reports with one digest give the game the same result.
+- **`advance(input, progress)`** is the trusted computation, one bounded unit at
+  a time: it returns `{ progress }` to go on or `{ result }` when done. The
+  progress is kept in the game's snapshot, so a host can stop and resume. The
+  result goes through `validate` too, so a trusted result and an accepted report
+  reach the game the same way.
+- `input`, `validate` and `advance` see only JSON, and `validate` and `advance`
+  only the input, so the browser and the host compute the same thing.
+
+The host runs the step with three ops (`SnapshotSessionHost` methods of the same
+names): `externalCheck` (`checkExternalResult(id, report)`) answers a report's
+`digest` and changes nothing; `externalApply` (`applyExternalResult(id, report)`)
+applies a report once; `externalAdvance` (`advanceExternalWork(id)`) runs one
+unit and applies the result when it is reached. An id that is no longer pending
+(applied already, or the game moved on) is refused with `STALE_SUBMISSION`, and a
+report `validate` refuses with `INVALID_REPORT`. Which seats must report, whether
+their digests must agree, and when to fall back to `externalAdvance` are the
+host's to decide.
+
+`boardsmith dev` reports nothing from the browser: it runs `advanceExternalWork`
+until the result is applied. In tests, `testGame.settleExternalWork()` does the
+same, and `simulateRandomGames` settles each step as it reaches it; to test a
+report, call `testGame.runner.applyExternalResult(id, report)`. A bot's search
+stops at the step: it scores the position before the result.
+
 ### Turn Order
 
 Control player order with `eachPlayer`'s `direction`, `filter` and

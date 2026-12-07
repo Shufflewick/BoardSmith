@@ -29,6 +29,12 @@
       "date": "2026-12-06",
       "protocolHash": "76517fb4225caf7419d83900876804f310ceeb27b66b87b3c7f114c30765aa27",
       "summary": "ElementJSON gains an optional order field ('normal' or 'stacking'), so view and snapshot elements carry each container's order mode; the game root's toJSON gains the restore-only pileOrder field."
+    },
+    {
+      "version": 6,
+      "date": "2026-12-07",
+      "protocolHash": "4414eddc11d793aae191d654287018fc0c489bd04b016458fa3670a8ebb77575",
+      "summary": "Adds the externalResult flow step. New executor ops externalCheck { id, report } (read-only, answers { digest }), externalApply { id, report } and externalAdvance { id } (both answer a state envelope, with digest once a result is applied); GameStatus.external { id, step, version, input } while the step waits; the public flow state carries the same external; the history gains an externalResult entry; ErrorCode gains INVALID_REPORT. Everything is additive: a version 5 bundle never produces or accepts any of it, so a platform may run version 5 and 6 bundles side by side and use the new ops only once a bundle's status names external work. (#1973)"
     }
   ]
 }

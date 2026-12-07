@@ -296,6 +296,12 @@ export async function playGame<G extends Game>(
         break;
       }
 
+      if (testGame.runner.pendingExternalWork()) {
+        testGame.settleExternalWork();
+        recorder.keep();
+        continue;
+      }
+
       if (!testGame.isAwaitingInput()) {
         stuck = true;
         stopReason =

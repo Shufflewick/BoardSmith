@@ -6,6 +6,7 @@ import type { ElementClass } from '../element/types.js';
 import type { ActionMetadata, ElementRef, PickFilter, PickSubject, RefWithRole, ValidElement } from '../../types/protocol.js';
 import type { TextPattern } from './text-rules.js';
 import type { SubjectBinding, SubjectType } from './subject-type.js';
+import type { JsonValue } from '../flow/types.js';
 export type { PickFilter, RefWithRole };
 
 /**
@@ -833,12 +834,29 @@ export interface SerializedSeatUndo {
 }
 
 /**
- * One entry of a game's action history: an action a seat took, a timed seat
- * the host closed, or a seat's undo in a step that undoes per seat. Every
- * consumer that walks the history (replay, undo, the debug timeline) tells
- * them apart with `isSeatExpiry` and `isSeatUndo`.
+ * The result an `externalResult` step applied, as its `validate` returned it. No seat took it: a
+ * replay applies it again to the same pending work. Never undoable.
  */
-export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo;
+export interface SerializedExternalResult {
+  kind: 'externalResult';
+  /** Never set: no seat took it. */
+  player?: undefined;
+  /** The step's name. */
+  step: string;
+  /** The pending work it was applied to. */
+  id: string;
+  result: JsonValue;
+  undoable: false;
+}
+
+/**
+ * One entry of a game's action history: an action a seat took, a timed seat
+ * the host closed, a seat's undo in a step that undoes per seat, or an external
+ * result the host applied. Every consumer that walks the history (replay, undo,
+ * the debug timeline) tells them apart with `isSeatExpiry`, `isSeatUndo` and
+ * `isExternalResult`.
+ */
+export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult;
 
 /** Whether `entry` records a seat the host closed at a deadline rather than an action. */
 export function isSeatExpiry(entry: HistoryEntry): entry is SerializedSeatExpiry {
@@ -848,6 +866,11 @@ export function isSeatExpiry(entry: HistoryEntry): entry is SerializedSeatExpiry
 /** Whether `entry` records a seat taking back its own last action rather than an action. */
 export function isSeatUndo(entry: HistoryEntry): entry is SerializedSeatUndo {
   return 'kind' in entry && entry.kind === 'seatUndo';
+}
+
+/** Whether `entry` records the result an external-result step applied rather than an action. */
+export function isExternalResult(entry: HistoryEntry): entry is SerializedExternalResult {
+  return 'kind' in entry && entry.kind === 'externalResult';
 }
 
 /**

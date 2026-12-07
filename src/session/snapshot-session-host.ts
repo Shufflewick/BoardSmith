@@ -181,6 +181,9 @@ const OP_SENDER = {
   reoffer: 'host',
   botSuggest: 'host',
   botPosition: 'host',
+  externalCheck: 'host',
+  externalApply: 'host',
+  externalAdvance: 'host',
   debugHistory: 'seat',
   debugStateAt: 'seat',
   debugStateDiff: 'seat',
@@ -842,6 +845,32 @@ export class SnapshotSessionHost {
   }
 
   /**
+   * Check a result a seat reported for the pending external work `id` (`status.external`) without
+   * changing the game. Two reports with one `digest` give the game one result. Refused with
+   * STALE_SUBMISSION when `id` is no longer pending, and INVALID_REPORT when the game refuses it.
+   */
+  async checkExternalResult(id: string, report: {} | null): Promise<OpResultFor<'externalCheck'>> {
+    return this.adapters.executeOp(this.snapshot, null, { type: 'externalCheck', id, report });
+  }
+
+  /**
+   * Apply a reported result to the pending external work `id`, publish and persist the game, and
+   * wake the bots. Refused, changing nothing, as {@link checkExternalResult} refuses; so a result is
+   * applied once. Which reports to trust, and when, is the host's to decide.
+   */
+  async applyExternalResult(id: string, report: {} | null): Promise<OpResultFor<'externalApply'>> {
+    return (await this.applyMutatingOp(null, { type: 'externalApply', id, report })) as OpResultFor<'externalApply'>;
+  }
+
+  /**
+   * Run one unit of the pending external work `id`'s trusted computation, publishing and persisting
+   * its progress, and apply the result once it is reached (`digest` is then present).
+   */
+  async advanceExternalWork(id: string): Promise<OpResultFor<'externalAdvance'>> {
+    return (await this.applyMutatingOp(null, { type: 'externalAdvance', id })) as OpResultFor<'externalAdvance'>;
+  }
+
+  /**
    * Run `op` for `seat` and answer with that op's own result. Read-only ops
    * (a choices query, the read-only debug ops) do not mutate or broadcast.
    * State-mutating ops broadcast and persist the new state, then resolve,
@@ -860,7 +889,8 @@ export class SnapshotSessionHost {
         success: false,
         error:
           `Seat ${seat} sent '${op.type}', and was refused: only the host itself sends it, ` +
-          'through host.start(), host.restoreEarlier(snapshot), host.reoffer() or host.runBotTurns(), never through handleOp.',
+          'through its own method on the host (host.start(), host.restoreEarlier(snapshot), host.reoffer(), ' +
+          'host.runBotTurns(), host.applyExternalResult(id, report) and the like), never through handleOp.',
         category: 'protocol',
       };
     }
@@ -958,7 +988,8 @@ export class SnapshotSessionHost {
     const actionCompleted = completesAction(op, res);
     // A restore or rewind can land on a bot's turn, and no op will ever wake it, so these wake the bots.
     const wakesBots =
-      actionCompleted || op.type === 'undo' || op.type === 'debugRewind' || op.type === 'restoreEarlier' || op.type === 'reoffer';
+      actionCompleted || op.type === 'undo' || op.type === 'debugRewind' || op.type === 'restoreEarlier' || op.type === 'reoffer' ||
+      op.type === 'externalApply' || op.type === 'externalAdvance';
     if (!wakesBots) return res;
     const tracked: Promise<void> = this.afterMove(`${seat === null ? 'the host' : `seat ${seat}`}'s ${op.type}`, actionCompleted || op.type === 'reoffer').finally(() =>
       this.backgroundWork.delete(tracked),

@@ -26,7 +26,15 @@ export interface SerializedSeatUndo {
   timestamp?: number;
 }
 
-export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo;
+export interface SerializedExternalResult {
+  kind: 'externalResult';
+  /** No seat took it. */
+  player?: undefined;
+  step: string;
+  timestamp?: number;
+}
+
+export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult;
 
 export interface DebugHistory {
   actionHistory: HistoryEntry[];
