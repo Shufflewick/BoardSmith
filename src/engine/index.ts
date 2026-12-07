@@ -1,7 +1,6 @@
 /// <reference path="../types/node-globals.d.ts" />
 /// <reference path="../ui/global.d.ts" />
 
-// ENGINE_REVISION moves whenever the platform-reachable surface changes; see docs/engine-contract.md.
 export { ENGINE_CONTRACT, ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../contract/index.js';
 export type { EngineContract, EngineContractRevision, PlatformProtocolVersion } from '../contract/index.js';
 

@@ -195,8 +195,8 @@ and `boardsmith verify` hashes exactly these files.
 every relay exchange. It has no browser code, so a platform relay can import
 it. `REALTIME_PROTOCOL_VERSION` names the format. A page sends it in its
 `hello`, a relay in its `snapshot`, and each side refuses a version it does
-not speak. The engine contract fingerprints this module in `payloadHash` (see
-[engine-contract.md](./engine-contract.md)).
+not speak. No fingerprint checks this module, so a change to a message's
+fields must raise `REALTIME_PROTOCOL_VERSION` by hand.
 
 `parsePageMessage` and `parseRelayMessage` read a message and check its
 envelope and counters. They check whole step numbers, checksums and relay
@@ -307,7 +307,7 @@ relay on its behalf.
 
 Every bridge message has `source: "boardsmith-realtime"`
 (`REALTIME_BRIDGE_SOURCE`). `boardsmith/realtime/protocol` defines them, and
-the engine contract fingerprints them with the relay messages.
+`REALTIME_PROTOCOL_VERSION` names their format with the relay messages.
 
 - `relay-request`: from the page, `{ version, requestId }`. A host reads it
   with `parseRelayAddressRequest`, which returns null for a message that is

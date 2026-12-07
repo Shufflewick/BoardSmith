@@ -20,7 +20,6 @@
     "src/cli/commands/dev.ts:parseSeedFile",
     "src/cli/lib/project-scaffold.ts:generateIndexHtml",
     "src/contract/fingerprint.ts:canonicalize",
-    "src/contract/fingerprint.ts:computeSurfaceHash",
     "src/engine/element/game-element.ts:ReservedAttributeError",
     "src/engine/element/game.ts:DEFAULT_COLOR_LABELS",
     "src/engine/element/typed-array-codec.ts:SUPPORTED_TYPED_ARRAYS",

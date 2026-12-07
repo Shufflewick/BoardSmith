@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, renameSync, rmSync, copyFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { execSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { styleText } from 'node:util';
 import ora from 'ora';
@@ -15,8 +15,6 @@ import { npmPackedFiles } from '../lib/npm-packed-files.js';
 
 interface PackOptions {
   outDir?: string;
-  // Every target gets one pack: a split between games/ and executor/ lets the platform accept a bundle it cannot run.
-  target?: string[];
 }
 
 interface PackageInfo {
@@ -73,7 +71,7 @@ function tarballsIn(dir: string): string[] {
   return readdirSync(dir).filter((f) => f.endsWith('.tgz'));
 }
 
-// npm pack writes into the package dir, and a stray .tgz or rewritten package.json stops vendor:boardsmith, so every path cleans up (#239, #744).
+// npm pack writes into the package dir, and a stray .tgz or rewritten package.json dirties the checkout being packed, so every path cleans up (#239, #744).
 async function packPackage(
   pkgPath: string,
   outputDir: string,
@@ -164,100 +162,6 @@ export async function packInto(pkg: PackageInfo, outputPath: string): Promise<Pa
   }
 }
 
-export function pruneStaleTarballs(vendorDir: string, keep: string, packageName: string): string[] {
-  if (!existsSync(vendorDir)) return [];
-
-  // The version must start with a digit: a bare startsWith would also delete boardsmith-extras-1.0.0.tgz.
-  const tarballName = packageName.replace('@', '').replace('/', '-');
-  const escaped = tarballName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`^${escaped}-\\d[^/]*\\.tgz$`);
-  const removed: string[] = [];
-
-  for (const file of readdirSync(vendorDir)) {
-    if (!file.endsWith('.tgz') || file === keep) continue;
-    if (!pattern.test(file)) continue;
-    rmSync(join(vendorDir, file));
-    removed.push(file);
-  }
-
-  return removed;
-}
-
-async function integrateWithTarget(
-  targetPath: string,
-  sourceDir: string,
-  result: PackResult
-): Promise<void> {
-  const absoluteTarget = resolveUserPath(process.cwd(), targetPath);
-  const targetPkgJsonPath = join(absoluteTarget, 'package.json');
-
-  if (!existsSync(targetPkgJsonPath)) {
-    console.error(styleText('red', `Error: No package.json found at ${absoluteTarget}`));
-    console.error(styleText('dim', 'Make sure the target path is a valid npm project'));
-    process.exit(1);
-  }
-
-  console.log(styleText('cyan', '\nIntegrating with target project...\n'));
-
-  const vendorDir = join(absoluteTarget, 'vendor');
-  if (!existsSync(vendorDir)) {
-    mkdirSync(vendorDir, { recursive: true });
-    console.log(styleText('dim', `Created ${vendorDir}`));
-  }
-
-  const copySpinner = ora('Copying the tarball to vendor/').start();
-  copyFileSync(join(sourceDir, result.tarball), join(vendorDir, result.tarball));
-  copySpinner.succeed(`Copied ${result.tarball} to vendor/`);
-
-  const pruned = pruneStaleTarballs(vendorDir, result.tarball, result.name);
-  if (pruned.length > 0) {
-    console.log(styleText('dim', `Removed ${pruned.length} stale tarball(s): ${pruned.join(', ')}`));
-  }
-
-  const targetPkgJson = JSON.parse(readFileSync(targetPkgJsonPath, 'utf-8'));
-  const spec = `file:./vendor/${result.tarball}`;
-  const updatedDeps: string[] = [];
-  for (const field of ['dependencies', 'devDependencies'] as const) {
-    if (targetPkgJson[field]?.[result.name] !== undefined) {
-      targetPkgJson[field][result.name] = spec;
-      updatedDeps.push(`${field}.${result.name}`);
-    }
-  }
-
-  if (updatedDeps.length === 0) {
-    console.log(styleText('yellow', `No ${result.name} dependency found in target package.json`));
-    console.log(styleText('dim', 'Tarball copied but no dependencies updated'));
-    return;
-  }
-
-  targetPkgJson.overrides = { ...targetPkgJson.overrides, [result.name]: spec };
-  console.log(styleText('dim', 'Added an override for nested dependency resolution'));
-
-  writeFileSync(targetPkgJsonPath, JSON.stringify(targetPkgJson, null, 2) + '\n');
-  console.log(styleText('dim', `Updated ${updatedDeps.length} dependencies in package.json`));
-
-  const installSpinner = ora('Running npm install in target...').start();
-  try {
-    execSync('npm install', {
-      cwd: absoluteTarget,
-      stdio: 'pipe',
-    });
-    installSpinner.succeed('npm install completed');
-  } catch (error) {
-    installSpinner.fail('npm install failed');
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    console.error(styleText('red', `  ${errorMessage}`));
-    process.exit(1);
-  }
-
-  console.log(styleText('green', '\nTarget integration complete!\n'));
-  console.log(styleText('dim', 'Updated dependencies:'));
-  for (const dep of updatedDeps) {
-    console.log(styleText('dim', `  ${dep}`));
-  }
-  console.log('');
-}
-
 function validateRepoRoot(cwd: string): void {
   const rootPkgJson = join(cwd, 'package.json');
 
@@ -323,15 +227,8 @@ export async function packCommand(options: PackOptions): Promise<void> {
   console.log(styleText('dim', `Output: ${outputPath}/`));
   console.log(styleText('dim', `Tarball: ${result.tarball}`));
 
-  const targets = options.target ?? [];
-  if (targets.length > 0) {
-    for (const target of targets) {
-      await integrateWithTarget(target, outputPath, result);
-    }
-  } else {
-    console.log(styleText('cyan', '\nNext steps:'));
-    console.log(styleText('dim', '  In your consumer project:'));
-    console.log(styleText('dim', `  npm install ${outputPath}/${result.tarball}`));
-    console.log('');
-  }
+  console.log(styleText('cyan', '\nNext steps:'));
+  console.log(styleText('dim', '  In your consumer project:'));
+  console.log(styleText('dim', `  npm install ${outputPath}/${result.tarball}`));
+  console.log('');
 }

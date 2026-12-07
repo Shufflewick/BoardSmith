@@ -1,8 +1,8 @@
 {
   "verify": [
     {
-      "name": "contract-minted",
-      "run": "node bin/boardsmith.js contract --minted-since {changeBase}"
+      "name": "contract",
+      "run": "node bin/boardsmith.js contract --since {changeBase}"
     },
     {
       "name": "audit",

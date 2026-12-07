@@ -162,12 +162,6 @@ export function createProgram(): Command {
     .command('pack')
     .description('Create a tarball of the boardsmith package for local installation')
     .option('-o, --out-dir <dir>', 'Output directory for tarballs', '.boardsmith/tarballs')
-    .option(
-      '-t, --target <path>',
-      'Copy tarballs to a target project and update its dependencies (repeatable — '
-      + 'all targets receive the same tarball)',
-      (value: string, previous: string[] = []) => [...previous, value],
-    )
     .action(packCommand);
 
   program
@@ -268,24 +262,20 @@ export function createProgram(): Command {
 
   program
     .command('contract')
-    .description("Check (or record) the engine contract the game platform vendors against")
-    .option('--update', 'Record a new contract revision from the current engine')
-    .option('--summary <text>', 'One sentence describing the change, for the platform team (required with --update)')
-    .option(
-      '--adopt',
-      'Record a revision for a change no fingerprint can see — a performance fix the platform must still archive and run',
-    )
+    .description("Check (or record) the engine contract: a world's stored format and the platform protocol")
+    .option('--update', 'Record a new engine revision, with the current world storage format')
+    .option('--summary <text>', 'One sentence for game authors, or for the platform team with --bump-protocol (required with --update and --bump-protocol)')
     .option(
       '--regenerate-format',
-      'Rewrite the committed world-format corpus — a deliberate format break that ends every live world holding the old bytes',
+      'Rewrite the committed world-format corpus — a deliberate format break that strands every world holding the old bytes on the bundle it has',
     )
     .option(
       '--bump-protocol',
       'Record a new platform protocol version after a change to what crosses the wire between a game bundle and the platform (needs --summary)',
     )
     .option(
-      '--minted-since <commit>',
-      'Fail when a file the platform packs changed between <commit> and HEAD and HEAD mints no new revision, or the platform protocol changed without a new version (a step of verify)',
+      '--since <commit>',
+      'Also fail when a platform protocol version recorded at <commit> was rewritten (a step of verify)',
     )
     .action(contractCommand);
 

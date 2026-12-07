@@ -704,8 +704,8 @@ function assertRulesShareThisEngine(gameClass: unknown): void {
     "engine-mismatch",
     "This world's rules were built on a different copy of the BoardSmith engine than the " +
       "world runner loading them, so the two cannot recognise each other's elements. Build the " +
-      "rules and the world runner into one bundle, so they share one engine -- `boardsmith dev` " +
-      "and the hosting platform both do. If you are running `boardsmith dev`, check that the " +
+      "rules and the world runner into one bundle, so they share one engine -- `boardsmith build` " +
+      "and `boardsmith dev` both do. If you are running `boardsmith dev`, check that the " +
       "`boardsmith` your project's node_modules resolves is the same one the command is running " +
       "from.",
   );

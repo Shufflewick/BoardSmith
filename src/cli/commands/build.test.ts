@@ -287,10 +287,6 @@ describe('deriveManifest', () => {
       .toThrow(/Unknown key 'engineRevision'/);
   });
 
-  it('stamps no engineProtocol: the engine revision is the one compatibility number (#524)', () => {
-    expect(derive({ name: 'fixture' })).not.toHaveProperty('engineProtocol');
-  });
-
   it('passes the taxonomy fields (audience/tags/playtime/cooperative) through to the manifest', () => {
     const config = {
       name: 'fixture',

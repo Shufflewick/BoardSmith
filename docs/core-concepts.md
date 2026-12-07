@@ -716,9 +716,8 @@ learn THAT someone moved, and when.
 So BoardSmith's hosts never push a seat or a spectator a state identical to
 the last one it was sent (#487). `SnapshotSessionHost`, which every host
 runs (`boardsmith dev` and `createHeadlessSession` included), compares per seat
-and hands its adapter only the views that changed. The platform adopts the same behaviour
-when it re-vendors this engine. Two parts of the payload are compared
-specially:
+and hands its adapter only the views that changed. Two parts of the payload
+are compared specially:
 
 - A send time stamped on every push does not count as a change. It moves only
   when something else does.
