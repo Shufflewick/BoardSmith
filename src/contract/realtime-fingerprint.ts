@@ -183,8 +183,10 @@ function cases(messages: readonly unknown[], read: (message: unknown) => unknown
 }
 
 export function realtimeFingerprint(wire: RealtimeWire, types: string): string {
-  // A module namespace lists its exports in code-unit order, so this order is the same on every machine.
-  const constants = Object.entries(wire).filter(([, value]) => typeof value !== 'function');
+  // Sorted by code unit rather than locale, and not left to the loader, so every machine and test runner lists them alike.
+  const constants = Object.entries(wire)
+    .filter(([, value]) => typeof value !== 'function')
+    .sort(([a], [b]) => (a < b ? -1 : 1));
   const described = {
     types,
     constants,
