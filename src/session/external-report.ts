@@ -3,7 +3,6 @@ import type { GameDefinitionLike } from './stateless-ops.js';
 
 type Listed = Pick<GameDefinitionLike, 'externalWork'>;
 
-/** The listed work for `work`'s step, refusing a step the definition does not list, or lists twice. */
 function listedExternalWork(definition: Listed, work: Pick<PendingExternalWork, 'step'>): ExternalWork {
   const named = (definition.externalWork ?? []).filter((listed) => listed.name === work.step);
   if (named.length > 1) {
@@ -19,7 +18,6 @@ function listedExternalWork(definition: Listed, work: Pick<PendingExternalWork, 
   return listed;
 }
 
-/** Refuse an open step whose work the definition does not list, so no browser is sent work it cannot build. */
 export function refuseUnlistedWork(definition: Listed, work: ExternalWork | undefined): void {
   if (work === undefined || listedExternalWork(definition, { step: work.name }) === work) return;
   throw new Error(
