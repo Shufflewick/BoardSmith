@@ -19,7 +19,6 @@ export const STALE_EXTERNAL_RESULT: ExternalRefusal = {
     'since. Read the pending work from the game status and report for that.',
 };
 
-/** The one JSON text of `value`, keys sorted; throws, naming `what`, on anything JSON would not carry unchanged. */
 export function canonicalJson(value: unknown, what: string): string {
   return JSON.stringify(canonical(value, what, '$'));
 }

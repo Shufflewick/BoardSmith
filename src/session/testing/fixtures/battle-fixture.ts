@@ -26,10 +26,9 @@ function fight(input: BattleInput, progress: BattleProgress | undefined): { prog
   return { result: { winner, ticks } };
 }
 
-/** A browser's report of the battle: the result, and the frames it animated, which the game checks and drops. */
+// A browser reports the frames it animated too, which validate checks and drops, so a replay must not validate again.
 export type BattleReport = BattleResult & { frames: number[] };
 
-/** The whole battle at once, as a browser worker would compute it. */
 export function battleOutcome(input: BattleInput): BattleReport {
   let progress: BattleProgress | undefined;
   for (;;) {
@@ -39,7 +38,6 @@ export function battleOutcome(input: BattleInput): BattleReport {
   }
 }
 
-/** Two seats deploy a strength at once, then a battle no seat takes part in decides the round. */
 export class BattleGame extends Game<BattleGame, Player> {
   round = 1;
   deployed: Record<string, number> = {};

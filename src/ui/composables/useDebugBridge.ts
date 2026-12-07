@@ -28,7 +28,6 @@ export interface SerializedSeatUndo {
 
 export interface SerializedExternalResult {
   kind: 'externalResult';
-  /** No seat took it. */
   player?: undefined;
   step: string;
   timestamp?: number;
