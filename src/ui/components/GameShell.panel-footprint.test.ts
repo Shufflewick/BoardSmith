@@ -102,7 +102,7 @@ describe('#1514, #1517: the board region reserves one constant row and the rest 
   it('reserves only the thin line while the player has the bar put down (#1518)', () => {
     // Keyed on the player's preference, not on what shows, so a question opening the bar never refits the board.
     expect(declaration('.game-shell__game.action-bar-minimized', '--bsg-panel-reserved')).toBe('var(--bsg-action-bar-collapsed)');
-    expect(source).not.toContain('.game-shell__game.action-bar-collapsed {');
+    expect(block('.game-shell__game.action-bar-collapsed')).not.toContain('--bsg-panel-reserved');
   });
 
   it.each(ENVIRONMENTS)('keeps the bar\'s cap when the reserve drops to the line (safe-area $safeArea)', (env) => {
@@ -133,17 +133,19 @@ describe('#1514, #1517: the board region reserves one constant row and the rest 
 });
 
 describe('#1520: --bsg-panel-overlap, how far the panel reaches above the reserved row', () => {
-  const overlap = (bar: number, reserved: string) => px(declaration('.board-viewport', '--bsg-panel-overlap'),
-    { ...tokensFor('base'), '--bsg-bar-clearance': `${bar}px`, '--bsg-panel-reserved': reserved }, { safeArea: 0 });
+  const overlap = (bar: number, reserved: string, drop = declaration('.game-shell__game', '--bsg-bar-edge-drop')) =>
+    px(declaration('.board-viewport', '--bsg-panel-overlap'),
+      { ...tokensFor('base'), '--bsg-bar-clearance': `${bar}px`, '--bsg-panel-reserved': reserved, '--bsg-bar-edge-drop': drop }, { safeArea: 0 });
 
-  it('is the bar\'s height above the reserve, plus the 13px its edge toggle rises above the bar (#1520 review F1)', () => {
+  it('is the bar\'s height above the reserve, plus how far its edge toggle rises above the bar (#1520 review F1, #1969)', () => {
     const up = declaration('.game-shell__game', '--bsg-panel-reserved');
     const down = declaration('.game-shell__game.action-bar-minimized', '--bsg-panel-reserved');
-    expect(overlap(62, up), 'a one-row bar sits in the reserved row').toBe(13);
-    expect(overlap(114, up), 'a two-row bar covers one row and its gap').toBe(65);
-    expect(overlap(14, down), 'the line sits in the line the region reserves').toBe(13);
-    expect(overlap(114, down), 'a question opening the bar over a put-down preference').toBe(113);
-    expect(overlap(0, up), 'before the bar is first measured').toBe(13);
+    const lineDrop = declaration('.game-shell__game.action-bar-collapsed', '--bsg-bar-edge-drop');
+    expect(overlap(62, up), 'a one-row bar sits in the reserved row').toBe(17);
+    expect(overlap(114, up), 'a two-row bar covers one row and its gap').toBe(69);
+    expect(overlap(14, down, lineDrop), 'the line sits in the line the region reserves').toBe(13);
+    expect(overlap(114, down), 'a question opening the bar over a put-down preference').toBe(117);
+    expect(overlap(0, up), 'before the bar is first measured').toBe(17);
   });
 
   it('is documented in the custom UI guide, which the do-not-measure rule points to', () => {
@@ -237,7 +239,7 @@ describe('#230, #1439: the bar put down is a thin line', () => {
     const tokens = tokensFor('base');
     const line = px('var(--bsg-action-bar-collapsed)', tokens, env) - env.safeArea;
     expect(line).toBeLessThan(28);
-    expect(line).toBeGreaterThanOrEqual(px('var(--bsg-bar-edge-drop)', tokens, env));
+    expect(line).toBeGreaterThanOrEqual(px(declaration('.game-shell__game.action-bar-collapsed', '--bsg-bar-edge-drop'), tokens, env));
   });
 
   it('draws the controls menu as bare dots along the line, with no outline or padding (#1439, #1444)', () => {

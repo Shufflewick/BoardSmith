@@ -617,7 +617,8 @@ const mobileToggleLabel = computed(() => {
   --bsg-action-bar-line: 14px;
   --bsg-action-bar-collapsed: calc(var(--bsg-action-bar-line) + var(--bsg-safe-bottom));
   --bsg-bar-edge: 26px;
-  --bsg-bar-edge-drop: 13px;
+  /* No deeper into the bar than its top padding, so the toggle never covers the first row's last control (#1969). */
+  --bsg-bar-edge-drop: var(--bsg-panel-pad);
 
   --bsg-rail-toggle-reach: calc(var(--bsg-bar-edge) / 2);
 }
@@ -629,6 +630,10 @@ const mobileToggleLabel = computed(() => {
 
 .game-shell__game.action-bar-minimized {
   --bsg-panel-reserved: var(--bsg-action-bar-collapsed);
+}
+
+.game-shell__game.action-bar-collapsed {
+  --bsg-bar-edge-drop: 13px;
 }
 
 .stage {
@@ -767,7 +772,7 @@ const mobileToggleLabel = computed(() => {
   align-items: center;
   align-content: flex-start;
   gap: 8px;
-  padding: 9px calc(var(--bsg-s4) + var(--bsg-safe-right)) 9px calc(var(--bsg-s4) + var(--bsg-safe-left));
+  padding: var(--bsg-panel-pad) calc(var(--bsg-s4) + var(--bsg-safe-right)) var(--bsg-panel-pad) calc(var(--bsg-s4) + var(--bsg-safe-left));
   /* The bottom safe area is a border, not padding: a scroller shows its content through its padding (#1611). */
   border-bottom: var(--bsg-safe-bottom) solid var(--bsg-surface);
   box-sizing: border-box;
@@ -874,11 +879,15 @@ const mobileToggleLabel = computed(() => {
   border-radius: 50%;
   background: var(--bsg-surface);
   border: 1px solid var(--bsg-line);
-  box-shadow: var(--bsg-shadow-sm);
   color: var(--bsg-ink-2);
   display: grid;
   place-items: center;
   cursor: pointer;
+}
+/* Resting only: a scoped shadow outranks GameShell's global focus ring and would hide it (#1969). */
+.side-edge:not(:focus-visible),
+.bar-edge:not(:focus-visible) {
+  box-shadow: var(--bsg-shadow-sm);
 }
 .side-edge svg,
 .bar-edge svg {
