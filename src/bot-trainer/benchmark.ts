@@ -139,6 +139,11 @@ async function runBenchmarkGame<G extends Game>(
       if (Date.now() - startTime > timeout) {
         return incomplete(`A game hit the ${timeout}ms timeout after ${actionCount} actions.`);
       }
+      if (runner.pendingExternalWork()) {
+        runner.settleExternalWork();
+        flowState = runner.getFlowState() ?? flowState;
+        continue;
+      }
       if (!flowState.awaitingInput) {
         return incomplete('A game stopped awaiting input before it completed.');
       }

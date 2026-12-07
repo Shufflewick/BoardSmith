@@ -8,6 +8,7 @@ import { createHeadlessSession } from '../testing/headless-session.js';
 import { simulateRandomGames } from '../testing/random-simulation.js';
 import { createTestGame } from '../testing/test-game.js';
 import { refused, succeeded } from './op-result.test-helper.js';
+import { externalResult, Game, sequence, type GameOptions, type Player } from '../engine/index.js';
 import { battleDefinition, battleOutcome, BattleGame, type BattleInput } from './testing/fixtures/battle-fixture.js';
 
 const gameOptions = { playerCount: 2, seed: 'external-result' };
@@ -51,6 +52,11 @@ async function advancedToTheEnd(at: StateEnvelope): Promise<{ at: StateEnvelope;
     at = advanced;
     if (advanced.digest !== undefined) return { at, digest: advanced.digest, advances };
   }
+}
+
+function resultOf(input: BattleInput) {
+  const { frames: _frames, ...result } = battleOutcome(input);
+  return result;
 }
 
 function seatState(at: StateEnvelope, seat: number) {
@@ -101,13 +107,21 @@ describe('an external-result step (#1973)', () => {
     const at = await battleEntered();
     const { id } = pending(at);
 
-    const checked = succeeded(await run(at.snapshot, { type: 'externalCheck', id, report: { winner: 2, ticks: 3 } }));
+    const checked = succeeded(await run(at.snapshot, { type: 'externalCheck', id, report: { winner: 2, ticks: 3, frames: [1, 2, 3] } }));
     expect(checked.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(checked).not.toHaveProperty('snapshot');
 
-    const invalid = refused(await run(at.snapshot, { type: 'externalApply', id, report: { winner: 7, ticks: 3 } }));
+    const invalid = refused(await run(at.snapshot, { type: 'externalApply', id, report: { winner: 7, ticks: 3, frames: [1, 2, 3] } }));
     expect(invalid).toMatchObject({ errorCode: ErrorCode.INVALID_REPORT, category: 'bundle' });
     expect(invalid.error).toContain('winner must be 0, 1 or 2');
+  });
+
+  it('refuses a report its validate cannot read as invalid, not as a game error', async () => {
+    const at = await battleEntered();
+    const unread = refused(await run(at.snapshot, { type: 'externalApply', id: pending(at).id, report: null }));
+
+    expect(unread).toMatchObject({ errorCode: ErrorCode.INVALID_REPORT, category: 'bundle' });
+    expect(unread.error).toContain("Step 'battle' could not read the report");
   });
 
   it('gives one digest to reports that differ only in fields the step does not consume', async () => {
@@ -116,10 +130,10 @@ describe('an external-result step (#1973)', () => {
     const digest = async (report: unknown) =>
       succeeded(await run(at.snapshot, { type: 'externalCheck', id, report: report as {} })).digest;
 
-    const plain = await digest({ winner: 2, ticks: 3 });
-    expect(await digest({ ticks: 3, winner: 2, replayFrames: [1, 2, 3] })).toBe(plain);
-    expect(await digest({ winner: 2, ticks: 4 })).not.toBe(plain);
-    expect(await digest({ winner: 1, ticks: 3 })).not.toBe(plain);
+    const plain = await digest({ winner: 2, ticks: 3, frames: [1, 2, 3] });
+    expect(await digest({ frames: [7, 8, 9], ticks: 3, winner: 2 })).toBe(plain);
+    expect(await digest({ winner: 2, ticks: 4, frames: [1, 2, 3, 4] })).not.toBe(plain);
+    expect(await digest({ winner: 1, ticks: 3, frames: [1, 2, 3] })).not.toBe(plain);
   });
 
   it('applies an accepted result once, and refuses it again as stale', async () => {
@@ -181,6 +195,19 @@ describe('an external-result step (#1973)', () => {
     expect(countAdvances(restored, id)).toBe(advancesFromStart - 1);
   });
 
+  it('refuses to apply a result when the rules now declare another version of the step than the game saved', async () => {
+    const at = await battleEntered();
+    const saved = JSON.parse(JSON.stringify(at.snapshot)) as GameStateSnapshot;
+    for (const data of Object.values(saved.flowState!.position.frameData!)) {
+      const external = (data as { external?: { version: number } }).external;
+      if (external) external.version = 2;
+    }
+
+    const stale = refused(await run(saved, { type: 'externalApply', id: pending(at).id, report: battleOutcome(pending(at).input as BattleInput) }));
+    expect(stale.errorCode).toBe(ErrorCode.ENGINE_ERROR);
+    expect(stale.error).toContain("waits on step 'battle' version 2");
+  });
+
   it('fences undo at the battle, so no seat takes back the deployment it was computed from', async () => {
     const at = await battleEntered(3, 4);
     expect(refused(await run(at.snapshot, { type: 'undo', player: 2 })).success).toBe(false);
@@ -220,7 +247,7 @@ describe('an external-result step (#1973)', () => {
     expect(late.errorCode).toBe(ErrorCode.STALE_SUBMISSION);
   });
 
-  it('replays an applied result from the history', async () => {
+  it('replays an applied result from the history, without the report fields validate dropped', async () => {
     const at = await battleEntered(3, 4);
     const { id, input } = pending(at);
     const applied = succeeded(await run(at.snapshot, { type: 'externalApply', id, report: battleOutcome(input as BattleInput) }));
@@ -230,10 +257,33 @@ describe('an external-result step (#1973)', () => {
       applied.snapshot,
     );
 
-    expect(replayed.game.battles).toEqual([battleOutcome(input as BattleInput)]);
+    expect(replayed.game.battles).toEqual([resultOf(input as BattleInput)]);
     expect(replayed.getFlowState()?.position).toEqual(applied.snapshot.flowState?.position);
   });
 });
+
+class BrokenBattle extends Game<BrokenBattle, Player> {
+  round = 1;
+
+  constructor(options: GameOptions) {
+    super(options);
+    this.setFlow({
+      root: sequence<BrokenBattle>(
+        externalResult<BrokenBattle, {}, {}, never>({
+          name: 'broken',
+          version: 1,
+          input: () => ({}),
+          validate: (report) => ({ result: report as {} }),
+          advance: () => ({ result: {} }),
+          apply: (ctx) => {
+            ctx.game.round = 99;
+            throw new Error('apply broke');
+          },
+        }),
+      ),
+    });
+  }
+}
 
 function countAdvances(runner: GameRunner, id: string): number {
   for (let advances = 1; ; advances++) {
@@ -288,8 +338,28 @@ describe('a test game and the simulator with an external-result step (#1973)', (
     testGame.doAction(2, 'deploy', { strength: 4 });
     testGame.settleExternalWork();
 
-    expect(testGame.game.battles).toEqual([battleOutcome({ round: 1, strengths: [3, 4] })]);
+    expect(testGame.game.battles).toEqual([resultOf({ round: 1, strengths: [3, 4] })]);
     expect(testGame.runner.pendingExternalWork()).toBeUndefined();
+  });
+
+  it('records the applied result apart from the game, so a rule that changes its copy leaves the history alone', () => {
+    const testGame = createTestGame(BattleGame, { playerCount: 2, seed: 'settle' });
+    testGame.doAction(1, 'deploy', { strength: 3 });
+    testGame.doAction(2, 'deploy', { strength: 4 });
+    testGame.settleExternalWork();
+    testGame.game.battles[0]!.ticks = 99;
+
+    expect(testGame.runner.actionHistory.at(-1)).toMatchObject({ kind: 'externalResult', result: resultOf({ round: 1, strengths: [3, 4] }) });
+  });
+
+  it('keeps nothing of a result whose apply throws, so the work stays pending', () => {
+    const testGame = createTestGame(BrokenBattle, { playerCount: 2, seed: 'broken' });
+    const work = testGame.runner.pendingExternalWork()!;
+
+    expect(() => testGame.runner.applyExternalResult(work.id, {})).toThrow('apply broke');
+    expect(testGame.game.round).toBe(1);
+    expect(testGame.runner.actionHistory).toEqual([]);
+    expect(testGame.runner.pendingExternalWork()).toEqual(work);
   });
 
   it('plays random games through every battle to the end', async () => {

@@ -2817,12 +2817,20 @@ externalResult<BattleGame, BattleInput, BattleResult, BattleProgress>({
 - **`validate(report, input)`** checks a reported result and returns the result
   `apply` receives, keeping only what `apply` reads. Its canonical JSON is what
   reports are compared by (`digest`), and `apply` is handed exactly that JSON, so
-  two reports with one digest give the game the same result.
+  two reports with one digest give the game the same result. The history keeps
+  that result, and a replay applies it without calling `validate` again. A
+  `validate` that throws refuses the report with `INVALID_REPORT`, as one that
+  returns `{ refused }` does.
 - **`advance(input, progress)`** is the trusted computation, one bounded unit at
   a time: it returns `{ progress }` to go on or `{ result }` when done. The
-  progress is kept in the game's snapshot, so a host can stop and resume. The
-  result goes through `validate` too, so a trusted result and an accepted report
-  reach the game the same way.
+  progress is kept in the game's snapshot, so a host can stop and resume. Its
+  result goes to `apply` as `validate`'s does, so it must have the shape
+  `validate` returns.
+- **`version`** is saved with the pending work. A game saved while it waits on
+  one version cannot apply a result once the rules declare another: raise it
+  when the input or result changes shape.
+- If `apply`, or the flow after it, throws, the op fails and the host keeps the
+  game as it was, so the work stays pending.
 - `input`, `validate` and `advance` see only JSON, and `validate` and `advance`
   only the input, so the browser and the host compute the same thing.
 

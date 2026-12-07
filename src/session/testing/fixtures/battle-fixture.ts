@@ -26,12 +26,15 @@ function fight(input: BattleInput, progress: BattleProgress | undefined): { prog
   return { result: { winner, ticks } };
 }
 
+/** A browser's report of the battle: the result, and the frames it animated, which the game checks and drops. */
+export type BattleReport = BattleResult & { frames: number[] };
+
 /** The whole battle at once, as a browser worker would compute it. */
-export function battleOutcome(input: BattleInput): BattleResult {
+export function battleOutcome(input: BattleInput): BattleReport {
   let progress: BattleProgress | undefined;
   for (;;) {
     const step = fight(input, progress);
-    if ('result' in step) return step.result;
+    if ('result' in step) return { ...step.result, frames: Array.from({ length: step.result.ticks }, (_, i) => i + 1) };
     progress = step.progress;
   }
 }
@@ -68,9 +71,10 @@ export class BattleGame extends Game<BattleGame, Player> {
             version: 1,
             input: (ctx) => ({ round: ctx.game.round, strengths: [ctx.game.deployed[1], ctx.game.deployed[2]] }),
             validate: (report) => {
-              const { winner, ticks } = (report ?? {}) as Partial<BattleResult>;
+              const { winner, ticks, frames } = report as Partial<BattleReport>;
               if (winner !== 0 && winner !== 1 && winner !== 2) return { refused: 'winner must be 0, 1 or 2' };
               if (!Number.isInteger(ticks) || ticks! < 1) return { refused: 'ticks must be a whole number above 0' };
+              if (frames?.length !== ticks) return { refused: 'the report must carry one frame per tick' };
               return { result: { winner, ticks: ticks! } };
             },
             advance: fight,

@@ -38,6 +38,7 @@ import type {
   SerializedAction,
   SerializedSeatExpiry,
   SerializedSeatUndo,
+  SerializedExternalResult,
   HistoryEntry,
 } from '../engine/action/types.js';
 import type { LogEviction, RandomnessPolicy } from '../engine/element/game.js';
@@ -1075,9 +1076,8 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    */
   applyExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
     const step = this.pendingExternalWork()?.step;
-    this.ensureHeadCheckpoint();
-    const applied = this.game.applyExternalResult(id, report);
-    if (applied.ok) this.recordExternalResult(step!, id, applied);
+    const applied = this.committingExternalResult(() => this.game.applyExternalResult(id, report));
+    if (applied.ok) this.recordAndContinue(step!, id, applied);
     return applied;
   }
 
@@ -1087,30 +1087,51 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    */
   advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
     const step = this.pendingExternalWork()?.step;
-    this.ensureHeadCheckpoint();
-    const advanced = this.game.advanceExternalWork(id);
-    if (advanced.ok && advanced.applied) this.recordExternalResult(step!, id, advanced.applied);
+    const advanced = this.committingExternalResult(() => this.game.advanceExternalWork(id));
+    if (advanced.ok && advanced.applied) this.recordAndContinue(step!, id, advanced.applied);
     return advanced;
   }
 
   /** Run every pending external step's trusted computation to its result, as a host with no reports would. */
   settleExternalWork(): void {
-    for (let advances = 0; ; advances++) {
-      const work = this.pendingExternalWork();
-      if (!work) return;
-      if (advances >= MAX_SETTLE_ADVANCES) {
-        throw new Error(
-          `Step '${work.step}' was advanced ${MAX_SETTLE_ADVANCES} times without reaching a result. ` +
-            'Its advance must reach a result in a bounded number of units.',
-        );
-      }
-      const advanced = this.advanceExternalWork(work.id);
-      if (!advanced.ok) throw new Error(advanced.reason);
+    for (let work = this.pendingExternalWork(); work; work = this.pendingExternalWork()) {
+      this.settleExternalStep(work);
     }
   }
 
-  private recordExternalResult(step: string, id: string, { result }: ExternalAccepted): void {
+  private settleExternalStep(work: PendingExternalWork): void {
+    for (let advances = 0; advances < MAX_SETTLE_ADVANCES; advances++) {
+      const advanced = this.advanceExternalWork(work.id);
+      if (!advanced.ok) throw new Error(advanced.reason);
+      if (advanced.applied) return;
+    }
+    throw new Error(
+      `Step '${work.step}' was advanced ${MAX_SETTLE_ADVANCES} times without reaching a result. ` +
+        'Its advance must reach a result in a bounded number of units.',
+    );
+  }
+
+  // A throw from the game's own hooks keeps nothing: the game goes back to the head checkpoint, as a failed action's does.
+  private committingExternalResult<R>(commit: () => R): R {
+    this.ensureHeadCheckpoint();
+    try {
+      return commit();
+    } catch (error) {
+      this.restoreHeadCheckpoint();
+      throw error;
+    }
+  }
+
+  // Recorded before the flow runs on, so a flow that halts after the result keeps history in step with the game, as performAction does.
+  private recordAndContinue(step: string, id: string, { result }: ExternalAccepted): void {
     this.actionHistory.push({ kind: 'externalResult', step, id, result, undoable: false });
+    this.game.continueAfterExternalResult();
+  }
+
+  private replayExternalResult(entry: SerializedExternalResult): void {
+    const replayed = this.committingExternalResult(() => this.game.replayExternalResult(entry.id, entry.result));
+    if (!replayed.ok) throw new Error(`Replay failed at the result of step '${entry.step}': ${replayed.reason}`);
+    this.recordAndContinue(entry.step, entry.id, replayed);
   }
 
   /**
@@ -1238,8 +1259,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
     for (const entry of history) {
       if (isExternalResult(entry)) {
-        const applied = runner.applyExternalResult(entry.id, entry.result);
-        if (!applied.ok) throw new Error(`Replay failed at the result of step '${entry.step}': ${applied.reason}`);
+        runner.replayExternalResult(entry);
         continue;
       }
       if (!('name' in entry)) {

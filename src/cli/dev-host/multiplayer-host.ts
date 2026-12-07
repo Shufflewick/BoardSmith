@@ -278,7 +278,7 @@ export class MultiplayerHost {
   private readonly clock: WorldHostClock;
   private skippedMs = 0;
   private window: StepWindow | null = null;
-  private externalWorkInHand: string | null = null;
+  private externalWork: { session: DevSession; id: string } | null = null;
   private executeOp: MultiplayerHostOptions['executeOp'];
   private stranded: string | null = null;
 
@@ -963,6 +963,7 @@ export class MultiplayerHost {
     this.skippedMs = 0;
     this.session?.dispose();
     this.session = null;
+    this.externalWork = null;
     const { playerCount } = this.opts;
     // Count only heldByHuman seats, never any claimed seat, or a gone tab's seat has no driver and the game waits forever (BUG-12).
     const humanSeats = new Set(
@@ -1409,15 +1410,18 @@ export class MultiplayerHost {
   // No seat here reports a result, so the dev host computes each one the trusted way, as the platform does when reports never come.
   private computeExternalWork(session: DevSession): void {
     const work = session.host.status?.external;
-    if (!work || this.externalWorkInHand === work.id) return;
-    this.externalWorkInHand = work.id;
-    void this.advanceUntilApplied(session, work.id, work.step);
+    if (!work || (this.externalWork?.session === session && this.externalWork.id === work.id)) return;
+    const hand = { session, id: work.id };
+    this.externalWork = hand;
+    void this.advanceUntilApplied(hand, work.step);
   }
 
-  private async advanceUntilApplied(session: DevSession, id: string, step: string): Promise<void> {
+  // A new game drops the hand, so a loop left from the old game stops, even when the new one waits on the same work.
+  private async advanceUntilApplied(hand: { session: DevSession; id: string }, step: string): Promise<void> {
+    const { session, id } = hand;
     let failure: string | undefined;
     try {
-      while (session.host.status?.external?.id === id) {
+      while (this.externalWork === hand && session.host.status?.external?.id === id) {
         const advanced = await session.host.advanceExternalWork(id);
         if (advanced.success) continue;
         if (advanced.errorCode !== ErrorCode.STALE_SUBMISSION) failure = advanced.error;
@@ -1426,9 +1430,9 @@ export class MultiplayerHost {
     } catch (err) {
       failure = err instanceof Error ? err.message : String(err);
     } finally {
-      if (this.externalWorkInHand === id) this.externalWorkInHand = null;
+      if (this.externalWork === hand) this.externalWork = null;
     }
-    if (failure !== undefined) {
+    if (failure !== undefined && this.session === session) {
       this.reportTableFailure(
         `Step '${step}' could not compute its result: ${failure}. The game waits on that step until the rules are fixed.`,
       );

@@ -989,7 +989,7 @@ export class SnapshotSessionHost {
     // A restore or rewind can land on a bot's turn, and no op will ever wake it, so these wake the bots.
     const wakesBots =
       actionCompleted || op.type === 'undo' || op.type === 'debugRewind' || op.type === 'restoreEarlier' || op.type === 'reoffer' ||
-      op.type === 'externalApply' || op.type === 'externalAdvance';
+      op.type === 'externalApply' || (op.type === 'externalAdvance' && 'digest' in res && res.digest !== undefined);
     if (!wakesBots) return res;
     const tracked: Promise<void> = this.afterMove(`${seat === null ? 'the host' : `seat ${seat}`}'s ${op.type}`, actionCompleted || op.type === 'reoffer').finally(() =>
       this.backgroundWork.delete(tracked),

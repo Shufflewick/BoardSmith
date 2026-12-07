@@ -185,10 +185,12 @@ interface ExecutionFrame<G extends Game = Game> {
   data?: Record<string, unknown>;
 }
 
+// Input and progress are kept as their JSON text, so a restore's element relinking never reads inside them.
 interface ExternalFrameData {
   id: string;
-  input: JsonValue;
-  progress?: JsonValue;
+  version: number;
+  input: string;
+  progress?: string;
 }
 
 type ExternalFrame<G extends Game> = ExecutionFrame<G> & {
@@ -236,6 +238,19 @@ export function withHeldFollowUp(state: FlowState, seat: number, followUp: unkno
   else held[String(seat)] = followUp;
   const frame = Object.keys(held).length > 0 ? { ...data, followUps: held } : data;
   return { ...state, position: { ...state.position, frameData: { ...state.position.frameData, [key]: frame } } };
+}
+
+function accepted(step: string, result: unknown): ExternalAccepted {
+  const json = canonicalJson(result, `The result of step '${step}'`);
+  return { ok: true, digest: digestOf(json), result: JSON.parse(json) as JsonValue };
+}
+
+function isRefusedVerdict(verdict: unknown): verdict is { refused: string } {
+  return typeof verdict === 'object' && verdict !== null && typeof (verdict as { refused?: unknown }).refused === 'string';
+}
+
+function isAcceptedVerdict(verdict: unknown): verdict is { result: unknown } {
+  return typeof verdict === 'object' && verdict !== null && 'result' in verdict;
 }
 
 export class FlowEngine<G extends Game = Game> {
@@ -957,9 +972,8 @@ export class FlowEngine<G extends Game = Game> {
     if (this.openStepAwaitsHandoffUndo()) state.handoffUndo = true;
     const external = this.pendingExternalFrame();
     if (external) {
-      const { config } = external.node;
-      const { id, input } = external.data.external;
-      state.external = { id, step: config.name, version: config.version, input: structuredClone(input) };
+      const { id, version, input } = external.data.external;
+      state.external = { id, step: external.node.config.name, version, input: JSON.parse(input) };
     }
     return state;
   }
@@ -970,55 +984,93 @@ export class FlowEngine<G extends Game = Game> {
     return top as ExternalFrame<G>;
   }
 
-  /** Check `report` against the pending work `id` without changing the game. */
-  checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+  private pendingExternalWork(id: string): ExternalFrame<G> | undefined {
     const frame = this.pendingExternalFrame();
-    if (!frame || frame.data.external.id !== id) return STALE_EXTERNAL_RESULT;
+    if (!frame || frame.data.external.id !== id) return undefined;
     const { config } = frame.node;
-    const verdict = config.validate(report, frame.data.external.input);
-    if ('refused' in verdict) return { ok: false, refusal: 'invalid', reason: verdict.refused };
-    const json = canonicalJson(verdict.result, `The result step '${config.name}' validated`);
-    return { ok: true, digest: digestOf(json), result: JSON.parse(json) as JsonValue };
+    const saved = frame.data.external.version;
+    if (saved !== config.version) {
+      throw new Error(
+        `The game waits on step '${config.name}' version ${saved}, but its rules now declare version ` +
+          `${config.version}, which cannot read the input saved for it. Finish the game on the rules it was saved ` +
+          'with, or start a new game.',
+      );
+    }
+    return frame;
   }
 
-  /** Apply `report` to the pending work `id` and run the flow on, or refuse it and change nothing. */
-  applyExternalResult(id: string, report: unknown): (ExternalAccepted & { state: FlowState }) | ExternalRefusal {
+  /** Check `report` against the pending work `id` without changing the game. */
+  checkExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
+    const frame = this.pendingExternalWork(id);
+    if (!frame) return STALE_EXTERNAL_RESULT;
+    const { config } = frame.node;
+    let verdict: unknown;
+    try {
+      verdict = config.validate(report, JSON.parse(frame.data.external.input));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return { ok: false, refusal: 'invalid', reason: `Step '${config.name}' could not read the report: ${reason}` };
+    }
+    if (isRefusedVerdict(verdict)) return { ok: false, refusal: 'invalid', reason: verdict.refused };
+    if (!isAcceptedVerdict(verdict)) {
+      throw new Error(`Step '${config.name}'s validate must return { result } or { refused: reason }, but it returned ${String(verdict)}.`);
+    }
+    return accepted(config.name, verdict.result);
+  }
+
+  /**
+   * Apply `report`'s result to the pending work `id`, or refuse it and change nothing. The flow
+   * stays at the step until {@link continueAfterExternalResult}.
+   */
+  applyExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
     const checked = this.checkExternalResult(id, report);
-    if (!checked.ok) return checked;
-    return { ...checked, state: this.completeExternalStep(this.pendingExternalFrame()!, checked.result) };
+    if (checked.ok) this.applyToExternalStep(this.pendingExternalFrame()!, checked.result);
+    return checked;
+  }
+
+  /** Apply a result the history recorded, as `validate` returned it, to the pending work `id`. */
+  replayExternalResult(id: string, result: JsonValue): ExternalAccepted | ExternalRefusal {
+    const frame = this.pendingExternalWork(id);
+    if (!frame) return STALE_EXTERNAL_RESULT;
+    const replayed = accepted(frame.node.config.name, result);
+    this.applyToExternalStep(frame, replayed.result);
+    return replayed;
   }
 
   /**
    * Run one unit of the pending work `id`'s trusted computation, keeping its progress in the step,
-   * and apply the result once it is reached.
+   * and apply the result once it is reached, as {@link applyExternalResult} does.
    */
-  advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted; state: FlowState } | ExternalRefusal {
-    const frame = this.pendingExternalFrame();
-    if (!frame || frame.data.external.id !== id) return STALE_EXTERNAL_RESULT;
+  advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
+    const frame = this.pendingExternalWork(id);
+    if (!frame) return STALE_EXTERNAL_RESULT;
     const { config } = frame.node;
     const { input, progress } = frame.data.external;
-    const step = config.advance(input, progress);
-    if (!('result' in step)) {
-      const json = canonicalJson(step.progress, `The progress step '${config.name}' advanced to`);
-      frame.data = { external: { ...frame.data.external, progress: JSON.parse(json) as JsonValue } };
-      return { ok: true, state: this.getState() };
+    const step = config.advance(JSON.parse(input), progress === undefined ? undefined : JSON.parse(progress));
+    if ('result' in step) {
+      const applied = accepted(config.name, step.result);
+      this.applyToExternalStep(frame, applied.result);
+      return { ok: true, applied };
     }
-    const applied = this.checkExternalResult(id, step.result);
-    if (!applied.ok) {
-      throw new Error(
-        `Step '${config.name}' finished its trusted computation with a result its own validate refuses: ` +
-          `${applied.reason}. advance and validate must agree on what a result is.`,
-      );
-    }
-    return { ok: true, applied, state: this.completeExternalStep(frame, applied.result) };
+    const saved = canonicalJson(step.progress, `The progress step '${config.name}' advanced to`);
+    frame.data = { external: { ...frame.data.external, progress: saved } };
+    return { ok: true };
   }
 
-  private completeExternalStep(frame: ExternalFrame<G>, result: JsonValue): FlowState {
+  private applyToExternalStep(frame: ExternalFrame<G>, result: JsonValue): void {
     const context = this.createContext();
-    changing(this.game._ctx, () => frame.node.config.apply(context, result));
+    changing(this.game._ctx, () => frame.node.config.apply(context, structuredClone(result)));
     this.variables = { ...context.variables };
     frame.completed = true;
-    return this.run();
+  }
+
+  /** Run the flow on from an external-result step whose result was applied. */
+  continueAfterExternalResult(): FlowState {
+    try {
+      return this.run();
+    } catch (error) {
+      throw error instanceof FlowHaltedError ? error : new FlowHaltedError(error);
+    }
   }
 
   private publishMoveCounts(state: FlowState): void {
@@ -1842,16 +1894,16 @@ export class FlowEngine<G extends Game = Game> {
     config: ExternalResultConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    const inputJson = canonicalJson(config.input(context), `The input of step '${config.name}'`);
+    const input = canonicalJson(config.input(context), `The input of step '${config.name}'`);
     this.externalEntries++;
     const id = digestOf(canonicalJson({
       step: config.name,
       version: config.version,
       path: this.stack.map((f) => f.index),
       entry: this.externalEntries,
-      input: JSON.parse(inputJson),
+      input: JSON.parse(input),
     }, 'The pending work'));
-    const external: ExternalFrameData = { id, input: JSON.parse(inputJson) as JsonValue };
+    const external: ExternalFrameData = { id, version: config.version, input };
     frame.data = { external };
     this.turnRun = undefined;
     this.irreversibleCommitCount++;

@@ -51,7 +51,7 @@ import {
 import type { ActionDefinition, ActionResult, ActionTrace, ActionDebugInfo, PickTrace, PickDebugInfo, AnnotatedChoice } from '../action/types.js';
 import { ActionExecutor, offering, readingCondition, runningExecute, type AcceptedArgs, type PerformOptions } from '../action/action.js';
 import { hasActionTemp, settingsForSeat } from '../action/helpers.js';
-import type { FlowDefinition, FlowState, FlowDebugInfo } from '../flow/types.js';
+import type { FlowDefinition, FlowState, FlowDebugInfo, JsonValue } from '../flow/types.js';
 import type { TutorialDefinition, TutorialProgress } from '../tutorial/types.js';
 import type { MetricSink } from '../metrics.js';
 import { getActionLevelDisabledReasons } from '../tutorial/gate.js';
@@ -2491,27 +2491,43 @@ export class Game<
   }
 
   /**
-   * Apply a reported result to the pending external work `id`, or refuse it.
+   * Apply a reported result to the pending external work `id`, or refuse it. The flow moves on at
+   * {@link continueAfterExternalResult}.
    * @internal
    */
   applyExternalResult(id: string, report: unknown): ExternalAccepted | ExternalRefusal {
     if (!this._flowEngine) throw new Error('Flow not started');
-    const applied = this._flowEngine.applyExternalResult(id, report);
-    if (!applied.ok) return applied;
-    this.#applyFlowCompletion(applied.state);
-    return { ok: true, digest: applied.digest, result: applied.result };
+    return this._flowEngine.applyExternalResult(id, report);
   }
 
   /**
-   * Run one unit of the pending external work `id`'s trusted computation, applying its result once reached.
+   * Apply a result the history recorded to the pending external work `id`.
+   * @internal
+   */
+  replayExternalResult(id: string, result: JsonValue): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.replayExternalResult(id, result);
+  }
+
+  /**
+   * Run one unit of the pending external work `id`'s trusted computation, applying its result once
+   * reached. The flow moves on at {@link continueAfterExternalResult}.
    * @internal
    */
   advanceExternalWork(id: string): { ok: true; applied?: ExternalAccepted } | ExternalRefusal {
     if (!this._flowEngine) throw new Error('Flow not started');
-    const advanced = this._flowEngine.advanceExternalWork(id);
-    if (!advanced.ok) return advanced;
-    this.#applyFlowCompletion(advanced.state);
-    return advanced.applied ? { ok: true, applied: advanced.applied } : { ok: true };
+    return this._flowEngine.advanceExternalWork(id);
+  }
+
+  /**
+   * Run the flow on from an external-result step whose result was applied.
+   * @internal
+   */
+  continueAfterExternalResult(): FlowState {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    const state = this._flowEngine.continueAfterExternalResult();
+    this.#applyFlowCompletion(state);
+    return state;
   }
 
   /**
