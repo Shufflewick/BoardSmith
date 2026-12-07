@@ -467,6 +467,28 @@ describe("a browser's report for an external-result step (#1974)", () => {
     expect(entering.error).toContain("The rules have no external step 'battle'");
   });
 
+  it('fails the op that enters a step whose listed work is not the work the flow uses', async () => {
+    const other = { ...battleDefinition, externalWork: [externalWork({ ...battle, version: 2 })] };
+    const opened = succeeded(await executeOp(other, gameOptions, null, null, { type: 'start' }));
+    const once = succeeded(await executeOp(other, gameOptions, opened.snapshot, null, {
+      type: 'action', actionName: 'deploy', player: 1, args: { strength: 3 }, boundaryKey: opened.status.turnBoundary.key,
+    }));
+
+    const entering = refused(await executeOp(other, gameOptions, once.snapshot, null, {
+      type: 'action', actionName: 'deploy', player: 2, args: { strength: 4 }, boundaryKey: once.status.turnBoundary.key,
+    }));
+    expect(entering.error).toContain("lists another 'battle' than the work the flow's externalResult takes");
+  });
+
+  it('refuses a step whose work externalWork did not make, when the flow is defined', () => {
+    expect(() => externalResult({ work: { ...battle, name: '' }, input: () => null, apply: () => {} })).toThrow(
+      'externalResult takes work made with externalWork()',
+    );
+    expect(() => externalResult({ work: undefined as never, input: () => null, apply: () => {} })).toThrow(
+      'externalResult takes work made with externalWork()',
+    );
+  });
+
   it("stops a test game's settle when the step's own report validates to another result than advance reaches", () => {
     const testGame = createTestGame(disagreeing((input) => ({ n: input.n })), { playerCount: 2, seed: 'disagree' });
 

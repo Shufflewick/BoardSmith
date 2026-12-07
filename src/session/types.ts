@@ -42,8 +42,8 @@ export interface GameDefinition {
   bot?: BotStrategy;
   /**
    * The computation of each `externalResult` step the flow uses, so a player's browser holding
-   * only the rules bundle can build its report (`buildExternalReport`). An op that enters a step
-   * not listed here fails.
+   * only the rules bundle can build its report (`buildExternalReport`). List the same values the
+   * flow's `externalResult` steps take: an op that enters a step not listed here fails.
    */
   externalWork?: readonly ExternalWork[];
   /**

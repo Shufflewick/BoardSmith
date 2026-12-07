@@ -2841,9 +2841,10 @@ export const gameDefinition = { /* ... */ externalWork: [battle] };
   from the input, which `validate` must take to the result `advance` reaches.
   It may carry more than `validate` keeps, such as the frames the browser
   animated.
-- **`externalWork` in the game definition** lists every step's work once. An op
-  that enters a step it does not list fails, and listing a step twice is
-  refused.
+- **`externalWork` in the game definition** lists every step's work once, as
+  the same value the flow's `externalResult` takes. An op that enters a step it
+  does not list fails, and listing a step twice is refused. `externalResult`
+  refuses work not made with `externalWork()`.
 - **`version`** is saved with the pending work. A game saved while it waits on
   one version cannot apply a result once the rules declare another: raise it
   when the input or result changes shape.

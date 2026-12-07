@@ -403,6 +403,8 @@ export function execute<G extends Game = Game>(
   };
 }
 
+const madeExternalWork = new WeakSet<object>();
+
 /**
  * The computation of an external-result step, defined once at module level so the game's flow and
  * a browser holding only the rules bundle run the same code. List it in the game definition's
@@ -430,6 +432,7 @@ export function externalWork<
   if (!Number.isInteger(work.version) || work.version < 1) {
     throw new Error(`externalWork '${work.name}' has version ${String(work.version)}; give a whole number from 1.`);
   }
+  madeExternalWork.add(work);
   return work;
 }
 
@@ -454,6 +457,12 @@ export function externalResult<
   Result extends JsonValue = JsonValue,
   Progress extends JsonValue = JsonValue,
 >(config: ExternalResultConfig<G, Input, Result, Progress>): FlowNode<G> {
+  if (typeof config.work !== 'object' || config.work === null || !madeExternalWork.has(config.work)) {
+    throw new Error(
+      'externalResult takes work made with externalWork(), which checks its name and version; ' +
+        `this step was given ${config.work === undefined ? 'no work' : 'work made some other way'}.`,
+    );
+  }
   return { type: 'external-result', config };
 }
 

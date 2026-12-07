@@ -27,6 +27,7 @@ import type {
   IfConfig,
   ExecuteConfig,
   ExternalResultConfig,
+  ExternalWork,
   JsonValue,
   PhaseConfig,
   PlayerAwaitingState,
@@ -1019,6 +1020,11 @@ export class FlowEngine<G extends Game = Game> {
       throw new Error(`Step '${work.name}'s validate must return { result } or { refused: reason }, but it returned ${String(verdict)}.`);
     }
     return accepted(work.name, verdict.result);
+  }
+
+  /** The work of the open external-result step, or undefined when none is open. */
+  pendingWork(): ExternalWork | undefined {
+    return this.pendingExternalFrame()?.node.config.work;
   }
 
   /** Check the report the pending work `id`'s own `report` builds, as a browser's would be checked. */

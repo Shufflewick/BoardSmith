@@ -4,7 +4,7 @@ import type { GameDefinitionLike } from './stateless-ops.js';
 type Listed = Pick<GameDefinitionLike, 'externalWork'>;
 
 /** The listed work for `work`'s step, refusing a step the definition does not list, or lists twice. */
-export function listedExternalWork(definition: Listed, work: Pick<PendingExternalWork, 'step'>): ExternalWork {
+function listedExternalWork(definition: Listed, work: Pick<PendingExternalWork, 'step'>): ExternalWork {
   const named = (definition.externalWork ?? []).filter((listed) => listed.name === work.step);
   if (named.length > 1) {
     throw new Error(`The game definition lists external step '${work.step}' twice in externalWork; list each step once.`);
@@ -17,6 +17,15 @@ export function listedExternalWork(definition: Listed, work: Pick<PendingExterna
     );
   }
   return listed;
+}
+
+/** Refuse an open step whose work the definition does not list, so no browser is sent work it cannot build. */
+export function refuseUnlistedWork(definition: Listed, work: ExternalWork | undefined): void {
+  if (work === undefined || listedExternalWork(definition, { step: work.name }) === work) return;
+  throw new Error(
+    `The game definition's externalWork lists another '${work.name}' than the work the flow's externalResult takes. ` +
+      'List the same externalWork value the flow uses.',
+  );
 }
 
 /**
