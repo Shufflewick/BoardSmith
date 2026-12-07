@@ -1,5 +1,5 @@
 {
-  "revision": 682,
+  "revision": 683,
   "surfaceHash": "a734b025afa557ca",
   "payloadHash": "5d690eae92a89b3d",
   "formatHash": "4690a2fafb3edb3f",
@@ -5399,6 +5399,14 @@
       "payloadHash": "5d690eae92a89b3d",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Flying elements time each flight by its animation frames, so a frame clock with another origin, as in Vitest jsdom, no longer moves a ghost backward or runs it long"
+    },
+    {
+      "revision": 683,
+      "date": "2026-12-07",
+      "surfaceHash": "a734b025afa557ca",
+      "payloadHash": "5d690eae92a89b3d",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "The play shell's panel toggles show a keyboard focus ring, and the action bar toggle no longer covers the first row of action controls."
     }
   ]
 }
