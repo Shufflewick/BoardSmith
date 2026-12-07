@@ -2133,6 +2133,12 @@ button {
   cursor: pointer;
   font-size: 0.875rem;
 }
+@media (pointer: coarse) {
+  .action-panel-pending .skip-btn {
+    min-height: var(--bsg-panel-row);
+    min-width: var(--bsg-panel-row);
+  }
+}
 
 @media (hover: hover) {
   .skip-btn:hover {
