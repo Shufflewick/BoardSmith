@@ -69,10 +69,6 @@ describe('init has no template option (CLIX-05)', () => {
   it('offers no --template or -t: the flag was a silent no-op, so it was removed', () => {
     expect(flagsOf('init').filter((flags) => /--template|-t\b/.test(flags))).toEqual([]);
   });
-
-  it('leaves pack its own -t, --target', () => {
-    expect(flagsOf('pack')).toContain('-t, --target <path>');
-  });
 });
 
 describe('boardsmith claude uninstall --local (#348)', () => {

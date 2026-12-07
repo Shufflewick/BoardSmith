@@ -166,6 +166,13 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if (options.summary !== undefined && !options.update && !options.bumpProtocol) {
+    console.error(styleText('red', '\n--summary goes with --update or --bump-protocol, and records nothing on its own.\n'));
+    console.error('To record an engine revision with it:');
+    console.error(styleText('bold', '  boardsmith contract --update --summary "<one sentence for game authors>"\n'));
+    process.exitCode = 1;
+    return;
+  }
   if (options.bumpProtocol === true) {
     bumpProtocol(options);
     return;

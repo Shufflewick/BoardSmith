@@ -62,11 +62,17 @@ async function runContract(...args: string[]): Promise<{ printed: string; exitCo
 // Builds a TypeScript program for the protocol fingerprint, so it runs here, where no test timeout applies.
 const repoCheck = await runContract('--since', 'HEAD');
 
-describe('boardsmith contract --since (#1949)', () => {
+describe('boardsmith contract (#1949)', () => {
   it('is what verify checks in this repository: the stored world format and the platform protocol', () => {
     expect(repoCheck.printed).toContain('The engine stores a world\'s partitions in the recorded format');
     expect(repoCheck.printed).toContain('The platform protocol matches its newest recorded version');
     expect(repoCheck.exitCode).toBeUndefined();
+  });
+
+  it('refuses a --summary that would record nothing, so no one thinks it recorded a revision', async () => {
+    const refused = await runContract('--summary', 'Deck API changed');
+    expect(refused.printed).toContain('--summary goes with --update or --bump-protocol');
+    expect(refused.exitCode).toBe(1);
   });
 
   it('refuses --since alongside an option that records', async () => {

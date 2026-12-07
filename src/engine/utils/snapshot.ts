@@ -679,7 +679,7 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
     if (window !== undefined) {
       throw new Error(
         'This saved game was written by an older version of BoardSmith, which stored the board twice, ' +
-        'and this version cannot load it. Load it with the engine revision it was saved on, or start a new game.',
+        'and this version cannot load it. Load it with the build of the game it was saved with, or start a new game.',
       );
     }
     return snapshot.state;
@@ -687,7 +687,7 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
   if (window !== undefined && 'entries' in window) {
     throw new Error(
       'This saved game was written by an older version of BoardSmith, which stored a whole board for every undo step, ' +
-      'and this version cannot load it. Load it with the engine revision it was saved on, or start a new game.',
+      'and this version cannot load it. Load it with the build of the game it was saved with, or start a new game.',
     );
   }
   if (window?.head === undefined) {
