@@ -30,7 +30,7 @@ describe('the real-time wire fingerprint (#1971)', () => {
     ['the relay parser refuses a snapshot', fingerprintOf({ parseRelayMessage: (data) => (JSON.parse(data).type === 'snapshot' ? wire.parseRelayMessage('{}') : wire.parseRelayMessage(data)) })],
     ['the host passes over every request', fingerprintOf({ parseRelayAddressRequest: () => null })],
     ['the page takes an answer it refused', fingerprintOf({ parseRelayAddressAnswer: (message) => (message as never) })],
-    ['a shared limit changes', fingerprintOf({ INPUT_DELAY_STEPS: 3 } as Partial<RealtimeWire>)],
+    ['a shared limit changes', fingerprintOf({ CHECKSUM_LIMIT: 2 ** 31 })],
     ['the checksum changes', fingerprintOf({ stateChecksum: (state) => wire.stateChecksum(state) ^ 1 })],
   ])('moves when %s', (_change, changed) => {
     expect(changed).not.toBe(recorded);
