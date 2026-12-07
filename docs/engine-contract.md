@@ -21,13 +21,14 @@ What the two sides must still agree on is recorded in `src/contract/`:
 | Record | Lives in | Moves when | Who reads it |
 |---|---|---|---|
 | platform protocol version | `src/contract/platform-protocol.json` | a shape that crosses the wire between a bundle and the platform changes | stamped into a table or world manifest as `platformProtocol`; the platform refuses a bundle built for another one |
+| real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | a real-time page and its relay each refuse a message for another version |
 | `formatHash` | `src/contract/engine-contract.json` | the engine reads or writes a world's stored partitions differently | stamped into a world manifest as `world.formatHash`; the platform moves a world only onto a bundle declaring its format |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update`, which a `formatHash` change requires | information only (see [The engine revision](#the-engine-revision)) |
 
-`boardsmith contract` checks the first two against the engine, and
+`boardsmith contract` checks the first three against the engine, and
 `agent-policy verify` and every merge run it as
 `boardsmith contract --since <where the branch left main>`. A change to the
-CLI, the docs or the UI moves neither, so it needs no contract step.
+CLI, the docs or the UI moves none of them, so it needs no contract step.
 
 ---
 
@@ -64,6 +65,35 @@ wire goes into `PlatformProtocol` as a field, which moves the fingerprint and
 so needs a version of its own. The table page's messages are in
 `src/ui/tableProtocol.ts`; the `dev-*` messages only `boardsmith dev` sends
 are left out.
+
+---
+
+## The real-time protocol version
+
+`REALTIME_PROTOCOL_VERSION` in `src/realtime/protocol.ts` names the format of
+the messages a real-time page, its relay and its host exchange (see
+[realtime-games.md](./realtime-games.md)). The platform's relay imports
+`boardsmith/realtime/protocol` from its host library, so a page and a relay
+built with different BoardSmith copies can both claim one version. They must
+then read every message alike.
+
+`src/contract/realtime-protocol.json` records a fingerprint for each version.
+It covers the fields of `RealtimeProtocol` in
+`src/contract/realtime-fingerprint.ts`, every constant the module exports,
+the checksum of a few fixed states, and whether each parser takes, refuses or
+passes over a list of messages at the edges of what it accepts. A type cannot
+show what a parser accepts, so those cases pin it; the wording of a refusal is
+left out. `boardsmith contract` fails when the fingerprint differs from the one
+recorded for the current version, and with `--since` also when a change
+rewrites or drops a recorded one. After a wire change, raise
+`REALTIME_PROTOCOL_VERSION` and record the new version with:
+
+```bash
+boardsmith contract --record-realtime
+```
+
+Adding or editing a parser case changes the fingerprint too, so do it in the
+change that raises the version.
 
 ---
 

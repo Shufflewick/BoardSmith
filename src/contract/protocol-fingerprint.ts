@@ -49,7 +49,7 @@ const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set(['PlayerGameState', 'PublicF
 const SOURCE = fileURLToPath(import.meta.url);
 const ROOT = dirname(dirname(dirname(SOURCE)));
 
-function protocolType(source: string): { checker: ts.TypeChecker; program: ts.Program; type: ts.Type } {
+function protocolType(source: string, name: string): { checker: ts.TypeChecker; program: ts.Program; type: ts.Type } {
   const config = ts.readConfigFile(join(ROOT, 'tsconfig.json'), ts.sys.readFile);
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT);
   const program = ts.createProgram([source], { ...options, noEmit: true });
@@ -59,13 +59,13 @@ function protocolType(source: string): { checker: ts.TypeChecker; program: ts.Pr
   const errors = file === undefined ? [] : program.getSemanticDiagnostics(file);
   if (errors.length > 0) {
     const messages = errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, '\n'));
-    throw new Error(`The platform protocol fingerprint cannot read ${source}: ${messages.join('; ')}`);
+    throw new Error(`The ${name} fingerprint cannot read ${source}: ${messages.join('; ')}`);
   }
   const declaration = file
     ?.statements.find((statement): statement is ts.InterfaceDeclaration =>
-      ts.isInterfaceDeclaration(statement) && statement.name.text === 'PlatformProtocol');
+      ts.isInterfaceDeclaration(statement) && statement.name.text === name);
   if (declaration === undefined) {
-    throw new Error(`The platform protocol fingerprint cannot find the PlatformProtocol interface in ${source}.`);
+    throw new Error(`The ${name} fingerprint cannot find the ${name} interface in ${source}.`);
   }
   return { checker, program, type: checker.getTypeAtLocation(declaration.name) };
 }
@@ -152,9 +152,9 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
   return (type) => describe(type, []);
 }
 
-// Reads the PlatformProtocol interface declared in `source`; the fingerprint reads the one in this file.
-export function describeProtocol(source: string): string {
-  const { checker, program, type } = protocolType(source);
+// Reads the interface called `name` declared in `source`, expanding every type its fields reach.
+export function describeProtocol(source: string, name: 'PlatformProtocol' | 'RealtimeProtocol'): string {
+  const { checker, program, type } = protocolType(source, name);
   const describe = describer(checker, program);
   return checker
     .getPropertiesOfType(type)
@@ -164,5 +164,5 @@ export function describeProtocol(source: string): string {
 }
 
 export function computeProtocolHash(): string {
-  return createHash('sha256').update(describeProtocol(SOURCE)).digest('hex');
+  return createHash('sha256').update(describeProtocol(SOURCE, 'PlatformProtocol')).digest('hex');
 }

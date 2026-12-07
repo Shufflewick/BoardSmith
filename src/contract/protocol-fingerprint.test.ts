@@ -25,7 +25,7 @@ let written = 0;
 function describeSource(source: string): string {
   const file = join(folder, `protocol-${written++}.ts`);
   writeFileSync(file, source);
-  return describeProtocol(file);
+  return describeProtocol(file, 'PlatformProtocol');
 }
 
 // Slow one-time setup lives here, where no test timeout applies: each description builds a TypeScript program.
