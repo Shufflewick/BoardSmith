@@ -1099,11 +1099,14 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     }
   }
 
+  // Each settle also checks the browser's report against the trusted result, so a game's own tests catch the two disagreeing.
   private settleExternalStep(work: PendingExternalWork): void {
+    const built = this.game.checkBuiltExternalReport(work.id);
+    if (!built.ok) throw new Error(`Step '${work.step}' refuses the report its own report() builds: ${built.reason}`);
     for (let advances = 0; advances < MAX_SETTLE_ADVANCES; advances++) {
       const advanced = this.advanceExternalWork(work.id);
       if (!advanced.ok) throw new Error(advanced.reason);
-      if (advanced.applied) return;
+      if (advanced.applied) return refuseDisagreement(work.step, advanced.applied, built);
     }
     throw new Error(
       `Step '${work.step}' was advanced ${MAX_SETTLE_ADVANCES} times without reaching a result. ` +
@@ -1487,5 +1490,13 @@ export function describeCheckpointAbsence(
     where +
     `Either the snapshot was not produced by GameRunner.getSnapshot, or this game sets ` +
     `\`checkpoints: { enabled: false }\`, which disables undo.`
+  );
+}
+
+function refuseDisagreement(step: string, trusted: ExternalAccepted, built: ExternalAccepted): void {
+  if (trusted.digest === built.digest) return;
+  throw new Error(
+    `Step '${step}' reaches ${JSON.stringify(trusted.result)} by advance, but validate takes ${JSON.stringify(built.result)} ` +
+      "from its own report(), so a browser's report would disagree with the host. Make report() compute what advance does.",
   );
 }

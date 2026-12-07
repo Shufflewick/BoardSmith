@@ -2491,6 +2491,15 @@ export class Game<
   }
 
   /**
+   * Check the report the pending external work `id`'s own `report` builds, changing nothing.
+   * @internal
+   */
+  checkBuiltExternalReport(id: string): ExternalAccepted | ExternalRefusal {
+    if (!this._flowEngine) throw new Error('Flow not started');
+    return this._flowEngine.checkBuiltExternalReport(id);
+  }
+
+  /**
    * Apply a reported result to the pending external work `id`, or refuse it. The flow moves on at
    * {@link continueAfterExternalResult}.
    * @internal

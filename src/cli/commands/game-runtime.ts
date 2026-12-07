@@ -214,7 +214,7 @@ function requireOneBoardsmith(rulesPath: string, inputs: readonly string[]): voi
 const SERVER_ENTRIES: Record<'table' | 'world', (glue: string) => string[]> = {
   table: (glue) => [
     `import { tableExecute } from ${glue};`,
-    `export { executeOp, parseExecutorOp, searchBotPosition } from ${glue};`,
+    `export { buildExternalReport, executeOp, parseExecutorOp, searchBotPosition } from ${glue};`,
     'export const execute = tableExecute(gameDefinition);',
   ],
   world: (glue) => [

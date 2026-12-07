@@ -3,7 +3,7 @@ import type { PlayerStateView } from '../engine/utils/index.js';
 import type { BotStrategy } from '../bot/index.js';
 import type { TutorialDefinition, TutorialStepView, Annotation } from '../engine/tutorial/types.js';
 import type { FollowUpOffer, PendingActionState } from '../engine/action/types.js';
-import type { CheckpointPolicy, UndoPolicy, GameMetrics } from '../engine/index.js';
+import type { CheckpointPolicy, UndoPolicy, GameMetrics, ExternalWork } from '../engine/index.js';
 import type { WorldDefinition } from '../world/definition.js';
 import type { ColorOptionDefinition } from './colors.js';
 import type {
@@ -40,6 +40,12 @@ export interface GameDefinition {
   displayName?: string;
   /** bot configuration (objectives and threat response hooks) */
   bot?: BotStrategy;
+  /**
+   * The computation of each `externalResult` step the flow uses, so a player's browser holding
+   * only the rules bundle can build its report (`buildExternalReport`). An op that enters a step
+   * not listed here fails.
+   */
+  externalWork?: readonly ExternalWork[];
   /**
    * The game's author metrics, from `defineMetrics`: what `boardsmith simulate`
    * records and reports. Recording does nothing in real play.

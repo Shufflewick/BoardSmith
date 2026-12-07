@@ -84,7 +84,7 @@ describe('a table server bundle (#1948)', () => {
 
   it('carries the engine, so it runs with nothing to require', () => {
     expect(typeof execute).toBe('function');
-    for (const name of ['executeOp', 'parseExecutorOp', 'searchBotPosition']) {
+    for (const name of ['executeOp', 'parseExecutorOp', 'searchBotPosition', 'buildExternalReport']) {
       expect(typeof bundle[name], name).toBe('function');
     }
     expect((bundle.gameDefinition as { gameType: string }).gameType).toBe('tally');

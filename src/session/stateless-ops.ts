@@ -1,5 +1,7 @@
 import type { Game, GameClass, TutorialDefinition, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
 import type { ExternalRefusal } from '../engine/flow/external-result.js';
+import type { ExternalWork } from '../engine/flow/types.js';
+import { listedExternalWork } from './external-report.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
@@ -636,6 +638,8 @@ export interface GameDefinitionLike {
    * `checkpoints`. Absent: no random fence.
    */
   undo?: UndoPolicy;
+  /** As {@link GameDefinition.externalWork}: every op that enters a step not listed here fails. */
+  externalWork?: readonly ExternalWork[];
 }
 
 // randomness is written from hostOptions every time, so a bundle can never declare or smuggle it.
@@ -661,9 +665,11 @@ export function buildViews(runner: GameRunner, playerCount: number): SeatView[] 
   });
 }
 
-function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot'>): StateEnvelope {
+function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot' | 'externalWork'>): StateEnvelope {
   // getSnapshot records the op's checkpoint, so it runs before any view reads canUndo (#385).
   const taken = runner.getSnapshot();
+  const external = taken.flowState?.external;
+  if (external) listedExternalWork(def, external);
   const playerViews = buildViews(runner, playerCount);
   const spectatorView = buildSpectatorView(runner);
   const reofferAt = runner.reofferAt();

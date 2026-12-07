@@ -1,7 +1,7 @@
 import type { FlowDebugInfo } from './types.js';
 import type { Game } from '../element/game.js';
 import type { FlowNode, FlowPosition, FlowState } from './types.js';
-import { resolveFlowChild } from './flow-navigation.js';
+import { flowNodeName, resolveFlowChild } from './flow-navigation.js';
 
 function stepAt<G extends Game = Game>(root: FlowNode<G>, position: FlowPosition): string {
   let node = root;
@@ -10,7 +10,7 @@ function stepAt<G extends Game = Game>(root: FlowNode<G>, position: FlowPosition
     if (!child) break;
     node = child;
   }
-  return node.config.name ?? node.type;
+  return flowNodeName(node) ?? node.type;
 }
 
 function formatDescribe(phase: string | undefined, step: string | undefined, flowState: FlowState): string {

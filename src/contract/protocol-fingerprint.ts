@@ -7,6 +7,7 @@ import type { PersistCommit } from '../persistence/index.js';
 import type { TableRequest, TableResult } from '../server/table.js';
 import type { WorldActionFact, WorldChildAnswer, WorldChildHost, WorldChildRequest, WorldFingerprint } from '../server/world.js';
 import type { parseExecutorOp } from '../session/parse-executor-op.js';
+import type { buildExternalReport } from '../session/external-report.js';
 import type { ExecutorOp, OpResultFor, StateEnvelope } from '../session/stateless-ops.js';
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
@@ -18,6 +19,7 @@ import type { WORLD_ENGINE_METHODS, WorldCommand, WorldCommandResult, WorldRefus
 interface PlatformProtocol {
   executorOp: ExecutorOp;
   parseExecutorOp: typeof parseExecutorOp;
+  buildExternalReport: typeof buildExternalReport;
   opResult: OpResultFor<ExecutorOp['type']>;
   stateEnvelope: StateEnvelope;
   seatView: SeatView;
@@ -40,8 +42,8 @@ interface PlatformProtocol {
   worldFingerprint: WorldFingerprint;
 }
 
-// Engine internals the platform carries without reading: a snapshot it stores and hands back (#1947), and a bot's position it passes to a search run on the same bundle.
-const OPAQUE: ReadonlySet<string> = new Set(['GameStateSnapshot', 'SearchPosition']);
+// Engine internals the platform carries without reading: a snapshot it stores and hands back (#1947), a bot's position it passes to a search run on the same bundle, and the bundle's own external work.
+const OPAQUE: ReadonlySet<string> = new Set(['GameStateSnapshot', 'SearchPosition', 'ExternalWork']);
 
 // A view's top level is what the platform reads; what the game puts below it is the game's own business.
 const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set(['PlayerGameState', 'PublicFlowState']);

@@ -357,14 +357,14 @@ export interface ExecuteConfig<G extends Game = Game> extends BaseFlowConfig {
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 /**
- * A step whose result is computed outside the game: the flow stops at it with no seat due until the
- * host applies a result. See docs/actions-and-flow.md, "externalResult".
+ * The computation of an external-result step, defined apart from the game so a browser that has
+ * only the rules bundle can run it: list it in the game definition's `externalWork` and use it in
+ * the flow with {@link ExternalResultConfig.work}. See docs/actions-and-flow.md, "externalResult".
  *
- * `validate`, `advance` and their inputs are pure: they see the committed input and nothing of the
- * game, so a browser running the same code reaches the same result as the trusted path.
+ * Every function sees only the committed input as JSON and nothing of the game, so a browser
+ * running the same code reaches the same result as the trusted path.
  */
-export interface ExternalResultConfig<
-  G extends Game = Game,
+export interface ExternalWork<
   Input extends JsonValue = JsonValue,
   Result extends JsonValue = JsonValue,
   Progress extends JsonValue = JsonValue,
@@ -373,11 +373,6 @@ export interface ExternalResultConfig<
   name: string;
   /** The version of the input and of the computation; raise it when either changes meaning. */
   version: number;
-  /**
-   * The input, read once when the step is entered and then fixed. Every seat and spectator is sent
-   * it, so put in it only what all of them may see.
-   */
-  input(context: FlowContext<G>): Input;
   /**
    * Check a reported result against the input and return the result `apply` will receive, keeping
    * only what it consumes. Its JSON is what two reports are compared by, so a field left out here is
@@ -389,14 +384,38 @@ export interface ExternalResultConfig<
    * next progress, or the result. The host persists the progress between units.
    */
   advance(input: Input, progress: Progress | undefined): ExternalAdvance<Result, Progress>;
+  /**
+   * The report a player's browser sends: the whole computation from the input, which `validate`
+   * must accept as the result `advance` reaches.
+   */
+  report(input: Input): JsonValue;
+}
+
+/**
+ * A step whose result is computed outside the game: the flow stops at it with no seat due until the
+ * host applies a result. See docs/actions-and-flow.md, "externalResult".
+ */
+export interface ExternalResultConfig<
+  G extends Game = Game,
+  Input extends JsonValue = JsonValue,
+  Result extends JsonValue = JsonValue,
+  Progress extends JsonValue = JsonValue,
+> {
+  /** The step's computation, made with `externalWork()`. */
+  work: ExternalWork<Input, Result, Progress>;
+  /**
+   * The input, read once when the step is entered and then fixed. Every seat and spectator is sent
+   * it, so put in it only what all of them may see.
+   */
+  input(context: FlowContext<G>): Input;
   /** Apply a validated result to the game. */
   apply(context: FlowContext<G>, result: Result): void;
 }
 
-/** What {@link ExternalResultConfig.validate} says of a report. */
+/** What {@link ExternalWork.validate} says of a report. */
 export type ExternalVerdict<Result extends JsonValue = JsonValue> = { result: Result } | { refused: string };
 
-/** What one {@link ExternalResultConfig.advance} unit reaches. */
+/** What one {@link ExternalWork.advance} unit reaches. */
 export type ExternalAdvance<Result extends JsonValue = JsonValue, Progress extends JsonValue = JsonValue> =
   | { progress: Progress }
   | { result: Result };

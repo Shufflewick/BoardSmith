@@ -1,6 +1,10 @@
 import type { Game } from '../element/game.js';
 import type { FlowNode, SwitchConfig } from './types.js';
 
+export function flowNodeName<G extends Game>(node: FlowNode<G>): string | undefined {
+  return node.type === 'external-result' ? node.config.work.name : node.config.name;
+}
+
 // A sequence frame's index points one past the child in progress: executeSequence pushes, then increments.
 
 export function flowChildren<G extends Game>(node: FlowNode<G>): FlowNode<G>[] {
