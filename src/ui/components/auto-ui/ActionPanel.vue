@@ -497,7 +497,7 @@ function focusTargetFor(root: HTMLElement): HTMLElement | null {
   return menu ?? firstOperableOf(getFocusable(root));
 }
 
-watch([stepIdentity, () => props.availableActions.join(','), actionMenu, isLoadingChoices], async () => {
+watch([stepIdentity, () => props.availableActions.join(','), actionMenu, isLoadingChoices, showActionPanel], async () => {
   await nextTick();
   repairStrandedFocus();
 });

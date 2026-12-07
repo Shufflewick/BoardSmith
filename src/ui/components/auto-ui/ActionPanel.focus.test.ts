@@ -7,6 +7,7 @@ import type { EnrichedActionMetadata } from '../../composables/useActionControll
 import ActionPanel from './ActionPanel.vue';
 import { GAME_CONTEXT_KEYS } from '../../composables/useGameContext.js';
 import { documentHasFocus } from './document-has-focus.test-helper.js';
+import { createAnimationEvents, type AnimationFrame } from '../../composables/useAnimationEvents.js';
 
 documentHasFocus();
 
@@ -340,6 +341,76 @@ describe('a step whose choices are still loading (#653)', () => {
 
     answer();
     await vi.waitFor(() => expect(focusDescription()).toContain('Wolf'));
+    wrapper.unmount();
+  });
+});
+
+describe('focus when the panel comes back after an animated move (#1970)', () => {
+  const restAction: EnrichedActionMetadata = { name: 'rest', prompt: 'Rest', selections: [] };
+
+  function mountAnimatedPanel() {
+    const frame = ref<AnimationFrame | undefined>(undefined);
+    const animationEvents = createAnimationEvents({ frame: () => frame.value });
+    const availableActions = ref(['enterWorld']);
+    const controller = useActionController({
+      sendAction: vi.fn().mockResolvedValue({ success: true }),
+      availableActions,
+      actionMetadata: ref({ enterWorld: twoChoiceAction, rest: restAction }),
+      isMyTurn: ref(true),
+      animationEvents,
+      autoFill: false,
+      autoExecute: false,
+    });
+    const wrapper = mount(ActionPanel, {
+      attachTo: document.body,
+      global: { provide: { [GAME_CONTEXT_KEYS.actionController as symbol]: controller } },
+      props: { availableActions: availableActions.value, isMyTurn: true },
+    });
+    async function moveWithAnimation(): Promise<void> {
+      frame.value = { animationEvents: [{ id: 1, type: 'monster-flip', data: {} }] };
+      availableActions.value = ['rest', 'enterWorld'];
+      await wrapper.setProps({ availableActions: availableActions.value });
+      await nextTick();
+      await nextTick();
+    }
+    return { wrapper, animationEvents, moveWithAnimation };
+  }
+
+  it('moves focus stranded by the move to the first action once the panel returns', async () => {
+    const { wrapper, animationEvents, moveWithAnimation } = mountAnimatedPanel();
+    await nextTick();
+    wrapper.get<HTMLButtonElement>('.action-panel button').element.focus();
+    expect(focusDescription()).toContain('Enter World');
+
+    await moveWithAnimation();
+    expect(wrapper.find('.action-panel-pending').exists()).toBe(true);
+    expect(focusDescription()).toBe('BODY');
+
+    animationEvents.skipAll();
+    await nextTick();
+    await nextTick();
+
+    expect(wrapper.find('.action-panel-pending').exists()).toBe(false);
+    expect(focusDescription()).toContain('Rest');
+    wrapper.unmount();
+  });
+
+  it('leaves focus the player moved elsewhere during the animation', async () => {
+    const { wrapper, animationEvents, moveWithAnimation } = mountAnimatedPanel();
+    await nextTick();
+    await moveWithAnimation();
+
+    const outside = document.createElement('button');
+    outside.textContent = 'Elsewhere';
+    document.body.appendChild(outside);
+    outside.focus();
+
+    animationEvents.skipAll();
+    await nextTick();
+    await nextTick();
+
+    expect(wrapper.find('.action-panel-pending').exists()).toBe(false);
+    expect(document.activeElement).toBe(outside);
     wrapper.unmount();
   });
 });
