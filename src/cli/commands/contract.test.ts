@@ -4,6 +4,8 @@ import { nextContract, nextProtocol, nextRealtime, protocolProblems, realtimePro
 import { createProgram } from '../cli.js';
 import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
 
+import.meta.glob('../../contract/realtime-protocol.json');
+
 const BASE: EngineContract = {
   revision: 4,
   formatHash: 'ffff',
