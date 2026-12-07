@@ -109,6 +109,17 @@ const REALTIME_PATH = 'src/contract/realtime-protocol.json';
 const RECORD_REALTIME = 'boardsmith contract --record-realtime';
 
 // A published page and a platform relay that both claim a version must read its messages alike, so a version's fingerprint never changes once recorded.
+const newestRecorded = (...records: RealtimeRecord[]): number => Math.max(0, ...records.flatMap(Object.keys).map(Number));
+
+// A page published for an earlier version may still speak it, so a version below the newest recorded is never used again.
+function lowered(version: number, newest: number): string[] {
+  if (version >= newest) return [];
+  return [
+    `REALTIME_PROTOCOL_VERSION is ${version}, below version ${newest} already recorded in ${REALTIME_PATH}. A version is never `
+    + `used again for another wire; raise REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts above ${newest} and record it with:\n  ${RECORD_REALTIME}`,
+  ];
+}
+
 export function realtimeProblems(base: RealtimeRecord, head: RealtimeRecord, version: number, computedHash: string): string[] {
   const rewritten = Object.keys(base)
     .filter((recorded) => head[recorded] !== base[recorded])
@@ -116,6 +127,8 @@ export function realtimeProblems(base: RealtimeRecord, head: RealtimeRecord, ver
       `This change rewrites the fingerprint of real-time protocol version ${recorded} in ${REALTIME_PATH}. `
       + 'A recorded version never changes; put it back, raise REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts, '
       + `and record the new version with:\n  ${RECORD_REALTIME}`);
+  const below = lowered(version, newestRecorded(base, head));
+  if (below.length > 0) return [...rewritten, ...below];
   const recorded = head[version];
   if (recorded === undefined) {
     return [...rewritten, `Real-time protocol version ${version} has no recorded fingerprint in ${REALTIME_PATH}. Record it with:\n  ${RECORD_REALTIME}`];
@@ -132,6 +145,8 @@ export function realtimeProblems(base: RealtimeRecord, head: RealtimeRecord, ver
 }
 
 export function nextRealtime(head: RealtimeRecord, version: number, realtimeHash: string): RealtimeRecord {
+  const [below] = lowered(version, newestRecorded(head));
+  if (below !== undefined) throw new Error(below);
   const recorded = head[version];
   if (recorded !== undefined && recorded !== realtimeHash) {
     throw new Error(

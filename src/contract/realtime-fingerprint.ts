@@ -51,6 +51,10 @@ const PAGE_CASES: readonly unknown[] = [
   { ...HELLO, held: { step: 0, checksum: CHECKSUM_LIMIT } },
   { ...HELLO, match: { ...MATCH, id: '' } },
   { ...HELLO, match: { ...MATCH, seats: 0 } },
+  { ...HELLO, match: { ...MATCH, seats: 1.5 } },
+  { ...HELLO, match: { ...MATCH, id: 5 } },
+  { ...HELLO, match: { ...MATCH, seed: 5 } },
+  { ...HELLO, match: { id: 'm', seats: 2 } },
   { ...HELLO, match: null, seat: null, held: null },
   { ...HELLO, match: null, seat: 1, held: null },
   { ...HELLO, match: null, seat: null },
@@ -64,6 +68,10 @@ const PAGE_CASES: readonly unknown[] = [
   { type: 'checksums', snapshot: 0, from: 0, checksums: [0] },
   { type: 'checksums', snapshot: 1, from: 0, checksums: [CHECKSUM_LIMIT] },
   { type: 'checksums', snapshot: 1, from: 0, checksums: 0 },
+  { type: 'checksums', snapshot: 1, from: -1, checksums: [0] },
+  { type: 'checksums', snapshot: 1, from: 0.5, checksums: [0] },
+  { type: 'checksums', snapshot: 1.5, from: 0, checksums: [0] },
+  { type: 'checksums', snapshot: 1, from: 0, checksums: [-1] },
   { type: 'state', step: 0, state: {} },
   { type: 'state', step: 0, state: null },
   { type: 'state', step: 0 },
@@ -87,6 +95,10 @@ const RELAY_CASES: readonly unknown[] = [
   { ...SNAPSHOT, version: VERSION - 1 },
   { ...SNAPSHOT, seat: null },
   { ...SNAPSHOT, seat: 3 },
+  { ...SNAPSHOT, seat: 0 },
+  { ...SNAPSHOT, match: null },
+  { ...SNAPSHOT, match: { ...MATCH, seed: 5 } },
+  { ...SNAPSHOT, steps: STEP },
   { ...SNAPSHOT, steps: [] },
   { ...SNAPSHOT, base: { from: 'held', ...HELD } },
   { ...SNAPSHOT, base: { from: 'held', step: 4 } },
@@ -110,10 +122,17 @@ const RELAY_CASES: readonly unknown[] = [
   { type: 'capture', step: 1, base: { from: 'setup' }, steps: [STEP] },
   { type: 'capture', step: HELD.step + 2, base: { from: 'held', ...HELD }, steps: [STEP, STEP] },
   { type: 'capture', step: HELD.step + 1, base: { from: 'held', ...HELD }, steps: [STEP, STEP] },
+  { type: 'capture', step: HELD.step + 1, base: { from: 'state', ...HELD, state: [] }, steps: [STEP] },
+  { type: 'capture', step: HELD.step + 1, base: { from: 'state', ...HELD }, steps: [STEP] },
+  { type: 'capture', step: HELD.step, base: { from: 'held', ...HELD }, steps: [] },
   { type: 'status', status: STATUS },
   { type: 'status' },
+  { type: 'status', status: { paused: false, stepsPerSecond: 0 } },
+  { type: 'status', status: { paused: false } },
   { type: 'refused', reason: 'full' },
   { type: 'refused', reason: 7 },
+  { type: 'refused', reason: '' },
+  { type: 'refused' },
   { type: 'hello' },
   'not json',
 ];
@@ -164,9 +183,8 @@ function cases(messages: readonly unknown[], read: (message: unknown) => unknown
 }
 
 export function realtimeFingerprint(wire: RealtimeWire, types: string): string {
-  const constants = Object.entries(wire)
-    .filter(([, value]) => typeof value !== 'function')
-    .sort(([a], [b]) => a.localeCompare(b));
+  // A module namespace lists its exports in code-unit order, so this order is the same on every machine.
+  const constants = Object.entries(wire).filter(([, value]) => typeof value !== 'function');
   const described = {
     types,
     constants,

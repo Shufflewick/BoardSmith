@@ -63,7 +63,7 @@ async function runContract(...args: string[]): Promise<{ printed: string; exitCo
 const repoCheck = await runContract('--since', 'HEAD');
 
 describe('boardsmith contract (#1949)', () => {
-  it('is what verify checks in this repository: the stored world format and the platform protocol', () => {
+  it('is what verify checks in this repository: the stored world format, the platform protocol and the real-time protocol', () => {
     expect(repoCheck.printed).toContain('The engine stores a world\'s partitions in the recorded format');
     expect(repoCheck.printed).toContain('The platform protocol matches its newest recorded version');
     expect(repoCheck.printed).toContain('The real-time protocol matches the fingerprint recorded for its version');
@@ -173,11 +173,20 @@ describe('the real-time protocol version (#1971)', () => {
     expect(problem).toContain('boardsmith contract --record-realtime');
   });
 
+  it('refuses a version below one already recorded, which a published page may still speak (#1971 review F1)', () => {
+    expect(realtimeProblems({ 3: 'r3' }, { 2: 'r2', 3: 'r3' }, 2, 'r2').join('\n')).toContain('below version 3');
+    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 3, 'r3').join('\n')).toContain('below version 4');
+  });
+
   it('records the fingerprint of a new version, keeping every earlier one', () => {
     expect(nextRealtime({ 3: 'r3' }, 4, 'r4')).toEqual({ 3: 'r3', 4: 'r4' });
   });
 
   it('refuses to record over a version that holds another fingerprint, so the version has to be raised', () => {
     expect(() => nextRealtime({ 3: 'r3' }, 3, 'r9')).toThrow('REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts');
+  });
+
+  it('refuses to record a version below one already recorded', () => {
+    expect(() => nextRealtime({ 3: 'r3' }, 2, 'r2')).toThrow('below version 3');
   });
 });
