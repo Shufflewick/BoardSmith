@@ -56,8 +56,8 @@ reason. A game played there grows by what each action changed; that is a
 development convenience, not what players' saved games weigh.
 
 Saves written before #1939 hold a whole tree in each checkpoint. This version
-refuses to load them, naming why; a table runs the engine revision it was
-saved on until it is republished.
+refuses to load them, naming why; a table keeps running on the bundle it
+was saved with until it is republished.
 
 Hosts cap how large a saved game may be. **The number is the host's to publish,
 not this page's to restate** — ShufflewickPub's is

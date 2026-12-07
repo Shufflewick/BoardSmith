@@ -735,11 +735,8 @@ export interface WorldEngine {
 }
 
 /**
- * The engine's platform-facing verbs, as runtime values.
- *
- * `src/contract/fingerprint.ts` classifies every name here as covered by the payload fixture or
- * not, and `engine-contract.test.ts` checks the covered ones are really called. `satisfies` makes a
- * verb missing from this list a type error.
+ * The engine's platform-facing verbs, as runtime values. `satisfies` makes a verb missing from
+ * this list a type error.
  */
 export const WORLD_ENGINE_METHODS = Object.keys({
   applyCommand: null,

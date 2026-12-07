@@ -10,7 +10,6 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 
 const NO_DECLARATIONS: Record<string, { count: number; reason: string }> = {
   'src/runtime/runner.ts': { count: 2, reason: 'fromSnapshot restores a save with its own options; replay forwards its caller\'s' },
-  'src/contract/fingerprint.ts': { count: 1, reason: 'BoardSmith\'s own fixture game has no boardsmith.json' },
   'src/cli/dev-host/table-rules-reload.ts': { count: 1, reason: 'replays a saved game with the options it started with' },
 };
 

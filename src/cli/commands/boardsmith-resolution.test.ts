@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { boardsmithSourceEntries, cliMonorepoRoot } from './game-runtime.js';
-import { PLATFORM_ENTRYPOINTS } from '../../contract/fingerprint.js';
 
 function declaredSpecifiers(): string[] {
   const manifest = JSON.parse(readFileSync(join(cliMonorepoRoot, 'package.json'), 'utf-8')) as {
@@ -48,13 +47,5 @@ describe('boardsmith/* resolution is derived from the package exports', () => {
 
   it('invents nothing for a specifier the package does not export', () => {
     expect(boardsmithSourceEntries().has('boardsmith/wrold')).toBe(false);
-  });
-
-  it('exports every entrypoint the contract fingerprints', () => {
-    const entries = boardsmithSourceEntries();
-    const unexported = PLATFORM_ENTRYPOINTS.map((entry) => entry.specifier).filter(
-      (specifier) => !entries.has(specifier),
-    );
-    expect(unexported).toEqual([]);
   });
 });

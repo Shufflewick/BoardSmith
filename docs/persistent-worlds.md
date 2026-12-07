@@ -2566,11 +2566,11 @@ button that always refuses, and `boardsmith smoke` never walks into the
 refusal. Do not probe by calling `convertCredits` from a condition and catching
 the refusal; a condition asks a question, and this flag is the answer.
 
-It is `false` on every engine revision so far. The flag is read from the
-engine the platform runs, not from your bundle (see
-[the engine contract](./engine-contract.md)), so it is the platform's answer
-rather than one your build froze. What `convertCredits` will return once it
-works is not decided yet, so expect to update `execute` when it is.
+It is `false` in every BoardSmith so far. It is a constant of the engine your
+bundle carries (see [the engine contract](./engine-contract.md)), so a world
+sees it turn true only once it is rebuilt with a BoardSmith that has it. What
+`convertCredits` will return once it works is not decided yet, so expect to
+update `execute` when it is.
 
 ## Ending a season
 
@@ -3412,7 +3412,7 @@ which, and `ResidentWorld` runs it after every checkpoint (#747).
 itself, exported so a host writes it once rather than three times: it reads the
 partitions, seat watermarks and notice boxes each round declares, and returns
 the `WorldWalkAnswers` (`declaredActivity`, `declaredNotices`) that `apply`
-takes whole. It is host API, so it changes with the engine revision; a test that
+takes whole. It is host API, so it can change with any BoardSmith release; a test that
 only wants a world to act in uses `TestWorld` below. `settleDeclaration` is the
 view's fixpoint. Every refusal on this page is reachable from a test file.
 

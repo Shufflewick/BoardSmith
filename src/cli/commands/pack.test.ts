@@ -3,77 +3,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFile
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-import { packInto, packOutputDir, pruneStaleTarballs, readContractRevision } from './pack.js';
+import { packInto, packOutputDir, readContractRevision } from './pack.js';
+import { createProgram } from '../cli.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-describe('pruneStaleTarballs', () => {
-  let vendorDir: string;
-
-  beforeEach(() => {
-    vendorDir = tempTree('bs-vendor-');
-  });
-
-  const write = (name: string) => writeFileSync(join(vendorDir, name), 'x');
-
-  it('removes a previous vendoring of the same package', () => {
-    write('boardsmith-0.0.1-20260101000000.tgz');
-    write('boardsmith-0.0.1-20260202000000.tgz');
-
-    const removed = pruneStaleTarballs(vendorDir, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith');
-
-    expect(removed).toEqual(['boardsmith-0.0.1-20260101000000.tgz']);
-    expect(readdirSync(vendorDir)).toEqual(['boardsmith-0.0.1-20260202000000.tgz']);
-  });
-
-  it('never removes the tarball just written', () => {
-    write('boardsmith-0.0.1-20260202000000.tgz');
-
-    pruneStaleTarballs(vendorDir, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith');
-
-    expect(readdirSync(vendorDir)).toEqual(['boardsmith-0.0.1-20260202000000.tgz']);
-  });
-
-  it('leaves tarballs belonging to other packages alone', () => {
-    write('some-other-dep-1.2.3.tgz');
-    write('boardsmith-0.0.1-20260101000000.tgz');
-
-    pruneStaleTarballs(vendorDir, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith');
-
-    expect(readdirSync(vendorDir)).toEqual(['some-other-dep-1.2.3.tgz']);
-  });
-
-  it('leaves non-tarball files alone', () => {
-    write('README.md');
-    write('boardsmith-0.0.1-20260101000000.tgz');
-
-    pruneStaleTarballs(vendorDir, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith');
-
-    expect(readdirSync(vendorDir)).toEqual(['README.md']);
-  });
-
-  it('is a no-op when the vendor directory does not exist yet', () => {
-    const absent = join(vendorDir, 'nope');
-    expect(() => pruneStaleTarballs(absent, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith')).not.toThrow();
-    expect(pruneStaleTarballs(absent, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith')).toEqual([]);
-  });
-
-  it('does not treat a package name as a prefix of a different package', () => {
-    // A bare startsWith('boardsmith-') matches boardsmith-extras, so the version must start with a digit.
-    write('boardsmith-extras-1.0.0.tgz');
-    write('boardsmith-0.0.1-20260101000000.tgz');
-
-    const removed = pruneStaleTarballs(vendorDir, 'boardsmith-0.0.1-20260202000000.tgz', 'boardsmith');
-
-    expect(removed).toEqual(['boardsmith-0.0.1-20260101000000.tgz']);
-    expect(readdirSync(vendorDir)).toEqual(['boardsmith-extras-1.0.0.tgz']);
-  });
-
-  it('handles a scoped package name without treating it as a regex', () => {
-    write('scope-pkg-1.0.0.tgz');
-
-    const removed = pruneStaleTarballs(vendorDir, 'boardsmith-0.0.1-20260202000000.tgz', '@scope/pkg');
-
-    expect(removed).toEqual(['scope-pkg-1.0.0.tgz']);
+describe('boardsmith pack options (#1949)', () => {
+  it('has no --target: the platform installs the host library from the tarball itself', () => {
+    const pack = createProgram().commands.find((c) => c.name() === 'pack')!;
+    expect(pack.options.map((o) => o.long)).toEqual(['--out-dir']);
   });
 });
 
@@ -126,7 +63,7 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
     return { result };
   })(),
   (async () => {
-    // A re-vendor of unchanged sources must be a no-op, so nothing about a pack may depend on when it ran.
+    // A repack of unchanged sources must give the same tarball, so nothing about a pack may depend on when it ran.
     const root = tempTree('bs-pack-all-');
     const pkgDir = fixturePackage(root, 'bs-fixture-twice');
     const first = await packInto(info('bs-fixture-twice', pkgDir), join(root, 'first'));

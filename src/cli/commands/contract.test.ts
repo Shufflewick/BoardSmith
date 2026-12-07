@@ -1,234 +1,84 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 
-import { diffContract, nextContract, nextProtocol, protocolProblems, recordable, unmintedPackedChanges } from './contract.js';
+import { nextContract, nextProtocol, protocolProblems } from './contract.js';
 import { createProgram } from '../cli.js';
 import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const BASE: EngineContract = {
   revision: 4,
-  surfaceHash: 'aaaa',
-  payloadHash: 'bbbb',
   formatHash: 'ffff',
   history: [
     {
       revision: 4,
       date: '2026-01-01',
-      surfaceHash: 'aaaa',
-      payloadHash: 'bbbb',
       formatHash: 'ffff',
       summary: 'the previous revision, long enough to be useful to a reader',
     },
   ],
 };
 
-describe('diffContract', () => {
-  it('reports no drift when both fingerprints match', () => {
-    expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'bbbb', formatHash: 'ffff' }))
-      .toEqual({
-        surfaceChanged: false,
-        payloadChanged: false,
-        formatChanged: false,
-        drifted: false,
-      });
-  });
-
-  it('reports drift when the committed contract declares no format at all', () => {
-    const undeclared = { ...BASE, formatHash: undefined } as unknown as EngineContract;
-    expect(diffContract(undeclared, { surfaceHash: 'aaaa', payloadHash: 'bbbb', formatHash: 'ffff' }))
-      .toMatchObject({ formatChanged: true, drifted: true });
-  });
-
-  it('separates a format change from a payload change', () => {
-    expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'zzzz', formatHash: 'ffff' }))
-      .toMatchObject({ formatChanged: false, payloadChanged: true, drifted: true });
-    expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'bbbb', formatHash: 'zzzz' }))
-      .toMatchObject({ formatChanged: true, payloadChanged: false, drifted: true });
-  });
-
-  it('distinguishes a surface change from a payload change', () => {
-    expect(diffContract(BASE, { surfaceHash: 'zzzz', payloadHash: 'bbbb', formatHash: 'ffff' }))
-      .toMatchObject({ surfaceChanged: true, payloadChanged: false, drifted: true });
-    expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'zzzz', formatHash: 'ffff' }))
-      .toMatchObject({ surfaceChanged: false, payloadChanged: true, drifted: true });
-  });
-});
-
 describe('nextContract', () => {
-  const computed = { surfaceHash: 'cccc', payloadHash: 'dddd', formatHash: 'eeee' };
-
-  it('bumps the revision and appends history', () => {
-    const next = nextContract(BASE, computed, {
+  it('bumps the revision and appends history with the current format', () => {
+    const next = nextContract(BASE, 'eeee', {
       summary: 'a normal engine change that keeps old bundles running',
       date: '2026-02-02',
     });
 
-    expect(next.revision).toBe(5);
-    expect(next.surfaceHash).toBe('cccc');
-    expect(next.history).toHaveLength(2);
-    expect(next.history[1]).toMatchObject({ revision: 5, date: '2026-02-02' });
-  });
-
-  it('keeps the head of history in sync with the top-level fields', () => {
-    const next = nextContract(BASE, computed, {
-      summary: 'a change whose head entry must mirror the top-level fields',
-      date: '2026-02-02',
-    });
-    const head = next.history[next.history.length - 1]!;
-
-    expect({
-      revision: head.revision,
-      surfaceHash: head.surfaceHash,
-      payloadHash: head.payloadHash,
-      formatHash: head.formatHash,
-    }).toEqual({
-      revision: next.revision,
-      surfaceHash: next.surfaceHash,
-      payloadHash: next.payloadHash,
-      formatHash: next.formatHash,
-    });
-  });
-
-  it('never rewrites earlier history entries', () => {
-    const next = nextContract(BASE, computed, {
-      summary: 'a change that must leave the historical record alone',
-      date: '2026-02-02',
-    });
-
-    expect(next.history[0]).toEqual(BASE.history[0]);
-  });
-});
-
-describe('recordable', () => {
-  const still = { surfaceChanged: false, payloadChanged: false, formatChanged: false, drifted: false };
-  const moved = { surfaceChanged: true, payloadChanged: false, formatChanged: false, drifted: true };
-
-  it('records a revision whenever a fingerprint moved', () => {
-    expect(recordable(moved, { adopt: false })).toEqual({ record: true, reason: 'drift' });
-  });
-
-  it('refuses a revision that would mean nothing', () => {
-    expect(recordable(still, { adopt: false })).toEqual({
-      record: false,
-      reason: 'nothing',
-    });
-  });
-
-  it('records a revision the platform must ADOPT though no fingerprint can see it', () => {
-    expect(recordable(still, { adopt: true })).toEqual({
-      record: true,
-      reason: 'adopt',
-    });
-  });
-
-  it('refuses --adopt when the contract moved on its own', () => {
-    expect(recordable(moved, { adopt: true })).toEqual({
-      record: false,
-      reason: 'adopt-not-needed',
+    expect(next).toEqual({
+      revision: 5,
+      formatHash: 'eeee',
+      history: [
+        BASE.history[0],
+        { revision: 5, date: '2026-02-02', formatHash: 'eeee', summary: 'a normal engine change that keeps old bundles running' },
+      ],
     });
   });
 });
 
-describe('boardsmith contract options (#524)', () => {
-  it('has no --breaking: a true ABI break is an ordinary revision the platform answers by raising its minimum', () => {
+describe('boardsmith contract options', () => {
+  it('mints no revision per packed change: no --adopt or --minted-since, and --since checks the protocol (#1949)', () => {
     const contract = createProgram().commands.find((c) => c.name() === 'contract')!;
-    expect(contract.options.map((o) => o.long)).not.toContain('--breaking');
+    const options = contract.options.map((o) => o.long);
+    expect(options).toContain('--since');
+    expect(options).not.toContain('--adopt');
+    expect(options).not.toContain('--minted-since');
   });
 });
 
-const git = (repo: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
-    cwd: repo,
-    encoding: 'utf8',
-  }).trim();
-
-function write(repo: string, files: Record<string, string>): void {
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), content);
-  }
-}
-
-async function unmintedAfter(files: Record<string, string>, remove: string[] = []): Promise<string[]> {
-  const repo = tempTree('bs-unminted-');
-  git(repo, 'init', '-q');
-  write(repo, {
-    'package.json': JSON.stringify({ name: 'engine', version: '0.0.1', files: ['src', '!src/**/*.test.ts'] }),
-    'src/contract/engine-contract.json': JSON.stringify({ revision: 1 }),
-    'src/ui.ts': 'export const label = 1;\n',
-    'src/gone.ts': 'export const gone = 1;\n',
-    'src/ui.test.ts': 'test\n',
-    'notes.md': 'not packed\n',
-  });
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-q', '-m', 'base');
-  const base = git(repo, 'rev-parse', 'HEAD');
-  write(repo, files);
-  for (const path of remove) git(repo, 'rm', '-q', path);
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-q', '-m', 'change');
-  return unmintedPackedChanges(repo, base);
-}
-
-// Slow one-time setup lives here, where no test timeout applies: each case exports and packs two trees.
-const changedAndDeleted = await unmintedAfter({ 'src/ui.ts': 'export const label = 2;\n' }, ['src/gone.ts']);
-const unpackedOnly = await unmintedAfter({ 'notes.md': 'edited\n', 'src/ui.test.ts': 'edited\n' });
-const tabbed = await unmintedAfter({ 'src/tab\tname.ts': 'export const tab = 1;\n' });
-const minted = await unmintedAfter({
-  'src/ui.ts': 'export const label = 2;\n',
-  'src/contract/engine-contract.json': JSON.stringify({ revision: 2 }),
-});
-
-// Builds a TypeScript program for the protocol fingerprint, so it runs here, where no test timeout applies.
-const repoCheck = await (async () => {
+async function runContract(...args: string[]): Promise<{ printed: string; exitCode: number | string | undefined }> {
   process.exitCode = undefined;
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
-    await createProgram().parseAsync(['node', 'boardsmith', 'contract', '--minted-since', 'HEAD']);
-    return { printed: log.mock.calls.flat().join(''), exitCode: process.exitCode };
+    await createProgram().parseAsync(['node', 'boardsmith', 'contract', ...args]);
+    return { printed: [...log.mock.calls, ...error.mock.calls].flat().join(''), exitCode: process.exitCode };
   } finally {
     log.mockRestore();
+    error.mockRestore();
     process.exitCode = undefined;
   }
-})();
+}
 
-describe('unmintedPackedChanges (#1534)', () => {
-  it('names a packed file changed, and one deleted, with no new revision', () => {
-    expect(changedAndDeleted).toEqual(['src/gone.ts', 'src/ui.ts']);
-  });
+// Builds a TypeScript program for the protocol fingerprint, so it runs here, where no test timeout applies.
+const repoCheck = await runContract('--since', 'HEAD');
 
-  it('names a packed file whose name holds a tab whole (#1692)', () => {
-    expect(tabbed).toEqual(['src/tab\tname.ts']);
-  });
-
-  it('passes a change to files the package does not pack', () => {
-    expect(unpackedOnly).toEqual([]);
-  });
-
-  it('passes a packed change that mints a revision', () => {
-    expect(minted).toEqual([]);
-  });
-
-  it('refuses --minted-since alongside an option that records a revision', async () => {
-    process.exitCode = undefined;
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      await createProgram().parseAsync(['node', 'boardsmith', 'contract', '--minted-since', 'HEAD', '--update', '--adopt', '--summary', 'x']);
-      expect(error.mock.calls.flat().join('')).toContain('--minted-since only checks');
-      expect(process.exitCode).toBe(1);
-    } finally {
-      error.mockRestore();
-      process.exitCode = undefined;
-    }
-  });
-
-  it('is what `boardsmith contract --minted-since` checks in this repository', () => {
-    expect(repoCheck.printed).toContain('No file the platform packs changed since HEAD');
+describe('boardsmith contract (#1949)', () => {
+  it('is what verify checks in this repository: the stored world format and the platform protocol', () => {
+    expect(repoCheck.printed).toContain('The engine stores a world\'s partitions in the recorded format');
     expect(repoCheck.printed).toContain('The platform protocol matches its newest recorded version');
     expect(repoCheck.exitCode).toBeUndefined();
+  });
+
+  it('refuses a --summary that would record nothing, so no one thinks it recorded a revision', async () => {
+    const refused = await runContract('--summary', 'Deck API changed');
+    expect(refused.printed).toContain('--summary goes with --update or --bump-protocol');
+    expect(refused.exitCode).toBe(1);
+  });
+
+  it('refuses --since alongside an option that records', async () => {
+    const refused = await runContract('--since', 'HEAD', '--update', '--summary', 'x');
+    expect(refused.printed).toContain('--since only checks');
+    expect(refused.exitCode).toBe(1);
   });
 });
 

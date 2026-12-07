@@ -161,8 +161,8 @@ export interface WorldFacilities {
    * Whether `convertCredits` can answer; read it before calling.
    *
    * The same value on the offer path and in a dispatch, so a `condition` on it hides a credit-only
-   * action rather than offering a button that always refuses. Currently false, and read from the
-   * engine the platform runs rather than frozen into the bundle.
+   * action rather than offering a button that always refuses. Currently false. It comes from the
+   * engine the bundle carries, so a world sees it change only once it is rebuilt.
    */
   readonly creditConversionAvailable: boolean;
 }

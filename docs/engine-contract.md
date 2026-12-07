@@ -1,248 +1,144 @@
 # The engine contract
 
 **Who this is for:** anyone changing BoardSmith, and anyone maintaining
-ShufflewickPub. It replaces the ad-hoc "tell the platform team when something
-big changes" convention with a mechanism that runs on every test.
+ShufflewickPub. It says what a game's bundle and the platform must agree on,
+and how BoardSmith keeps a record of it.
 
 ---
 
-## The problem it solves
+## A game carries its own engine
 
-A published game carries its own engine. `boardsmith build` bundles the
-game's rules, the engine and the platform's entry points into one CommonJS
-file, `dist/rules/rules.js`, that requires nothing (see
-[The server bundle](#the-server-bundle)). Until the platform runs each bundle
-on the engine inside it (ShufflewickPub#945), it still supplies an engine of
-its own, as follows.
+`boardsmith build` bundles the game's rules, the engine and the platform's
+entry points into one CommonJS file, `dist/rules/rules.js`, that requires
+nothing (see [The server bundle](#the-server-bundle)). The platform runs each
+bundle on the engine inside it and keeps no engine of its own for a game to
+run on (ShufflewickPub#945). So a BoardSmith change reaches a published game
+only when its publisher rebuilds and republishes it, and a change to the
+engine alone needs nothing from the platform.
 
-The platform keeps an archive of the engines it has vendored, one per
-revision, and runs each table game on the revision stamped into its manifest as
-`engineRevision`. It refuses a game below its minimum revision, and one whose
-revision it has no engine for. A persistent world is routed by what it needs
-instead: the newest archived engine that reads its stored partitions
-(`formatHash`), has the API its rules were built against (`surfaceHash`), and
-is no older than the engine they were built on.
+What the two sides must still agree on is recorded in `src/contract/`:
 
-So "we changed BoardSmith" does not mean "the platform changed". A new engine
-reaches the platform only when the platform **re-vendors**, and it reaches a
-table game only when that game is rebuilt and republished. Two things follow:
-
-1. **The platform lags.** An engine fix never reaches production because
-   nobody re-vendored. This is how the `Deck` default stopped reporting
-   draw-pile counts for months without anyone noticing.
-2. **A game moves ahead of the platform.** A game built against a revision
-   the platform has not vendored has no engine to run on. The revision is
-   what lets the platform refuse it at upload instead of breaking at play
-   time, usually as something baffling like a blank action bar.
-
----
-
-## The one number, and what it means
-
-| Number | Lives in | Bumped when | Who reads it |
+| Record | Lives in | Moves when | Who reads it |
 |---|---|---|---|
-| `revision` | `src/contract/engine-contract.json` | the platform-reachable API surface, the player-view payload, or the world serialization format changes | the platform's `vendor:check`; stamped into every manifest as `engineRevision` |
-| package `version` | `package.json` | never, in practice | nobody; it is not a release channel |
+| platform protocol version | `src/contract/platform-protocol.json` | a shape that crosses the wire between a bundle and the platform changes | stamped into a table or world manifest as `platformProtocol`; the platform refuses a bundle built for another one |
+| `formatHash` | `src/contract/engine-contract.json` | the engine reads or writes a world's stored partitions differently | stamped into a world manifest as `world.formatHash`; the platform moves a world only onto a bundle declaring its format |
+| `revision` | `src/contract/engine-contract.json` | someone records one with `--update`, which a `formatHash` change requires | information only (see [The engine revision](#the-engine-revision)) |
 
-`revision` is the only compatibility number. The platform routes each table
-game to a runner built from the exact engine revision it was published on,
-and refuses any build below its minimum revision. The JSON file is its single
-source of truth; `ENGINE_REVISION` reads it rather than declaring a literal.
-
-### A true ABI break
-
-A change that stops an already-built `rules.js` from running is recorded like
-any other revision. Its summary says so plainly: every published game must be
-rebuilt. The platform answers it by raising its minimum revision to the new
-one, which refuses every older build. There is no second number for this:
-every revision would map to exactly one value of it, so it could say nothing
-the revision does not.
+`boardsmith contract` checks the first two against the engine, and
+`agent-policy verify` and every merge run it as
+`boardsmith contract --since <where the branch left main>`. A change to the
+CLI, the docs or the UI moves neither, so it needs no contract step.
 
 ---
 
-## How a change gets noticed
+## The platform protocol version
 
-Three fingerprints, all recomputed by `src/contract/engine-contract.test.ts` on
-every test run:
+`PLATFORM_PROTOCOL_VERSION` moves only when what crosses the wire between a
+game's bundle and the platform changes. `boardsmith build` stamps it into a
+table or world manifest as `platformProtocol`; a real-time manifest carries
+none, since a real-time page speaks `REALTIME_PROTOCOL_VERSION` (see
+[realtime-games.md](./realtime-games.md)).
 
-- **`surfaceHash`** — the runtime API of the entrypoints a table or world
-  runs on: `boardsmith` and `boardsmith/session`
-  (supplied to game rules by the executor's `sandboxedRequire`, and imported
-  by the games worker to host a session), and `boardsmith/persistence` and
-  `boardsmith/world` (imported directly by the games worker). These, with
-  `boardsmith/realtime/protocol` (see `payloadHash`), are
-  `PLATFORM_ENTRYPOINTS`, every entrypoint the platform imports. For each export
-  it records the name and, each with its kind: for a class or function, its prototype methods and
-  accessors, statics, instance fields and symbol-keyed members such as
-  `[Symbol.iterator]`, inherited ones included; for a plain object or an enum,
-  its own keys (`ErrorCode.NOT_YOUR_TURN`) (#575).
-  Instance fields exist only once a class is constructed, so they are read
-  from the entrypoint's TypeScript source. Catches added, removed and renamed
-  API, and a member that changed kind (a method turned into a getter, a field
-  moved onto the class). What it does not see is listed under "The known
-  limit" below.
+The shapes it covers are the fields of `PlatformProtocol` in
+`src/contract/protocol-fingerprint.ts`: the executor ops and their parser, op
+results and the state envelope, the top level of a player or spectator view,
+the view patch, the persistence commit, the world engine surface, commands,
+results and refusal codes, the table and world pages' postMessage wire to
+the host, and the server bundle's entry points. The
+fingerprint reads their types, so a CLI, UI or engine-behaviour change leaves
+it alone. A snapshot and a bot's search position stay opaque: the platform
+carries them without reading inside.
 
-  ShufflewickPub routes a persistent world only to a runner declaring the same
-  `surfaceHash` as the revision its bundle was built on (ShufflewickPub #599),
-  so anything this hash cannot see can put a world on a runner without a
-  member its rules call.
-- **`payloadHash`** — what a fixed fixture in `src/contract/fingerprint.ts`
-  ships to clients, on **both backends**. Catches semantic changes that leave
-  the API identical but alter what a player receives.
+`src/contract/platform-protocol.json` records each version and its
+fingerprint, and a recorded version never changes. `boardsmith contract`
+fails when the fingerprint moved without a new version, and with `--since`
+also when a change rewrites or drops a recorded one. Record a new version with:
 
-  On the TABLE side it is a canonical per-player view: a default `Deck`, an
-  owner-visible hand, an explicitly count-only pile and an explicitly hidden
-  pile, because those are the shapes whose defaults have actually bitten us —
-  plus the serialized flow position the platform stores and restores, the cut
-  of the flow state the spectator and each seat are sent (#968), and the
-  seeded generator's stored `randomState` and the next draws it gives (#483).
-  The platform keeps that state with every game, so a generator that wrote it
-  differently, or drew differently from it, changes what a stored game deals.
+```bash
+boardsmith contract --bump-protocol --summary "<what changed on the wire>"
+```
 
-  On the WORLD side it is **one seat's projected view** of a five-seat village
-  whose declaration names a subset of its partitions, with one resident
-  partition it does not name and a holding that references its owner. A world
-  view is pruned twice — to the partitions the seat declared, and to the seat's
-  own player — and those prunes decide what every watcher of every world
-  receives. Before BoardSmith #181 no fixture projected a world view at all, so
-  a change to that minted no revision.
-
-  What the world side does NOT cover is everything a world *does* rather than
-  shows: the fixture registers no actions, so dispatch, event routing, the
-  dirty set, scheduling and refusals move neither hash. The world *wire*'s
-  shape — including an event's narration `text`/`type` — is covered by
-  `WORLD_WIRE_FIXTURE`, but as a hand-written literal rather than something the
-  engine produced.
-
-  On the REAL-TIME side it is the message format a platform relay shares with
-  the client runtime (`boardsmith/realtime/protocol`, see
-  [realtime-games.md](./realtime-games.md)): its exports, described as
-  `surfaceHash` describes an entrypoint, plus `REALTIME_PROTOCOL_VERSION`, its
-  speed and delay limits, and one message of each kind read back through the
-  parser that receives it. It lives here rather than in `surfaceHash` because
-  the platform routes a world to a runner by `surfaceHash`, and a world runner
-  never loads the relay's protocol (#1865, #1914). A change to the message
-  fields also needs a new `REALTIME_PROTOCOL_VERSION`, which is what a
-  published bundle and a running relay compare; the fingerprint only tells the
-  platform to re-vendor.
-- **`formatHash`** — the stored form of a **world's durable partitions**: a
-  round trip over `src/contract/format-fixture.json`, a committed corpus of
-  partition bytes this engine once wrote. The hash covers the corpus, what the
-  engine writes today, and what it writes after *reading the corpus back* —
-  once with a single partition resident and once with both, so a reference into
-  a partition that is not resident is exercised.
-
-  It is deliberately a round trip and not a hash of an output. The one format
-  break already in ShufflewickPub's world archive was **reader-only**: the
-  `WORLD_PARTITION_ID_FLOOR` check entered `adoptSubtree` in r46, no byte
-  changed, and every world written before it stopped being adoptable. A
-  writer-side hash calls r44 and r46 the same format and licenses exactly the
-  swap that corrupts the world.
-
-  This is the fingerprint a **live world's durability** turns on. Two revisions
-  declaring the same `formatHash` can be swapped under a running world;
-  ShufflewickPub reads it to decide which archived runner a world gets, instead
-  of pinning the world to its launch engine for life (ShufflewickPub #390).
-
-  What it does NOT cover: the parent-to-child checkpoint answer *shape*, views,
-  offers, flow position, refusals, `applyCommand`, `onEvent`, scheduling and
-  the game root's own `toJSON` fields. None of those is a byte a partition
-  holds, and a format hash that moved for them would refuse runner swaps that
-  are safe.
-
-  An engine that can no longer read the corpus **cannot produce this hash at
-  all**, and says so by name. That is a deliberate format break: it ends every
-  live world holding the old bytes, there is no migration because nothing can
-  read them, and `boardsmith contract --regenerate-format` is how someone
-  accepts that cost rather than a way around it.
-
-If any of the three moves and the contract was not updated, the test fails with
-the command to run. **That is the whole enforcement story** — you cannot land a
-platform-visible engine change without either recording it or deleting a test.
-
-### The known limit
-
-`surfaceHash` sees member **names and kinds** only, never types, values or
-signatures. That is a choice, not an oversight: types are erased from
-`rules.js`, so no compiled bundle can depend on one at runtime. Hashing types
-would mint a new surface for every type refinement, and on the platform each new
-surface keeps an older world runner alive for every world built before it.
-
-The cost is that a type change a running game can feel is caught only when it
-also changes a payload. Some do, and `payloadHash` sees them. **Input shapes
-carried only by types do not:** renaming an option key in
-`actionStep({ actions })` or in `eachPlayer({ filter })`, or adding a parameter to a
-method, changes what a game must pass and moves neither hash. Changing an
-exported **type** (adding an optional field to `PlayerStateView`, say) is the
-same. Those changes are a judgement call. If you make one, extend the fixture
-so the change becomes visible and update the contract; if no fixture can show
-it, record it with `--adopt`.
-
-One such change is not a judgement call: making the engine **refuse** an option
-key an earlier revision accepted (r554's `timeLimitMs`, #1843). Rules built on
-that earlier revision break on the new one, so the platform must not route them
-there. Retire the key in `RETIRED_OPTIONS`
-(`src/engine/flow/retired-options.ts`) and have the builder refuse it with
-`refuseRetiredOptions`; the surface names every retired key, so it moves.
-
-The surface also opens values only one level deep: a class's or function's
-members and a plain object's or enum's own keys. Any other exported value (an
-array, a class instance, a `Map`) is its name only, a plain object's nested keys
-are not described, and ECMAScript `#private` members are left out because
-nothing outside the class can reach them.
-
-This limit is stated rather than hidden because a fingerprint people
-over-trust is worse than one they understand.
+The summary is for the platform team: it is what they read to decide what the
+platform must change to speak the new version. A new shape that crosses the
+wire goes into `PlatformProtocol` as a field, which moves the fingerprint and
+so needs a version of its own. The table page's messages are in
+`src/ui/tableProtocol.ts`; the `dev-*` messages only `boardsmith dev` sends
+are left out.
 
 ---
 
-## Protocol: changing BoardSmith
+## The world storage format
 
-1. Make your change.
-2. Run `boardsmith test` (or `boardsmith contract` on its own for just this check).
-3. If `engine contract` fails, that is the system working. Record the change:
+`formatHash` is the stored form of a **world's durable partitions**: a round
+trip over `src/contract/format-fixture.json`, a committed corpus of partition
+bytes this engine once wrote. The hash covers the corpus, what the engine
+writes today, and what it writes after *reading the corpus back*, once with a
+single partition resident and once with both, so a reference into a partition
+that is not resident is exercised.
 
-   ```
-   boardsmith contract --update --summary "Deck defaults to count-only; draw piles report size again"
-   ```
+It is deliberately a round trip and not a hash of an output. One format break
+in ShufflewickPub's history was **reader-only**: the
+`WORLD_PARTITION_ID_FLOOR` check entered `adoptSubtree` in r46, no byte
+changed, and every world written before it stopped being adoptable. A
+writer-side hash calls r44 and r46 the same format and allows exactly the move
+that corrupts the world.
 
-   `--summary` is required. It is the text the platform maintainer reads when
-   deciding whether to re-vendor, so write it for them, not for yourself.
-   For a true ABI break, say in the summary that every published game must be
-   rebuilt (see "A true ABI break" above).
-4. Commit `src/contract/engine-contract.json` with your change.
+A world manifest carries it as `world.formatHash`: the format of the engine
+inside its `rules.js`. A world's stored partitions are in that format, so the
+platform records it when a world launches and refuses to load or upgrade the
+world on a bundle that declares a different one. It lives in the manifest, not
+on the wire, so the platform can check it without loading the bundle, and it
+does not move `PLATFORM_PROTOCOL_VERSION`. A table manifest has none.
 
-The command refuses to bump when nothing actually moved, so revisions stay
-meaningful.
+What it does NOT cover: the parent-to-child checkpoint answer *shape*, views,
+offers, flow position, refusals, `applyCommand`, `onEvent`, scheduling and
+the game root's own `toJSON` fields. None of those is a byte a partition
+holds, and a format hash that moved for them would refuse upgrades that are
+safe.
 
-### When nothing moved and the platform still has to run it
+An engine that can no longer read the corpus **cannot produce this hash at
+all**, and says so by name. That is a deliberate format break: a world holding
+the old bytes cannot move onto a bundle built with the new engine, because
+nothing in it can read them. `boardsmith contract --regenerate-format` is how
+someone accepts that cost rather than a way around it. Then record the new
+format:
 
-A performance fix alters no surface, no payload and no stored byte, so no
-fingerprint can see it — and the platform archives each engine BUILD under its
-revision number and refuses to overwrite one, because a revision must identify
-exactly one engine. A build with no number of its own therefore cannot reach a
-live world at all.
-
-`--adopt` records a revision for exactly that: a change the platform must
-archive and run, that nothing here can detect.
-
+```bash
+boardsmith contract --update --summary "<what stored bytes now look like>"
 ```
-boardsmith contract --update --adopt --summary "<why the platform must run this build>"
+
+`src/contract/engine-contract.test.ts` checks the hash against the record on
+every test run, and `boardsmith contract` checks it in verify.
+
+---
+
+## The engine revision
+
+`ENGINE_REVISION` is information only: nothing on the platform runs a game on
+a particular revision. It is read in three places:
+
+- `boardsmith build` stamps it into every manifest as `engineRevision`.
+  ShufflewickPub holds a real-time game to a minimum revision, the first whose
+  page reaches its relay.
+- A chunk's `Verified Against` block records it (`boardsmith chunk-check`).
+- `boardsmith validate`, when a game's code stops compiling after a BoardSmith
+  change, shows the summaries of the revisions recorded since the game was last
+  built that name what the failing code uses.
+
+A merge does not have to mint one. Record a revision when a change is worth
+telling game authors about, such as an API they call that changed, so
+`boardsmith validate` can point them at it:
+
+```bash
+boardsmith contract --update --summary "walkDeclaration takes a fourth reader and returns WorldWalkAnswers"
 ```
 
-It is refused when the contract DID move, so "the platform must adopt this"
-cannot become the sentence every revision carries.
+`--summary` is required, and a summary that names the changed API is the one
+`boardsmith validate` can match. `--update` records the current `formatHash`
+with the revision, so it is also how a format change is recorded. Commit
+`src/contract/engine-contract.json` with your change.
 
-### Every change to a packed file mints a revision
-
-The platform refuses to vendor a BoardSmith `main` that packs different files
-under the revision it already holds (ShufflewickPub #532), so a merge that
-changes any file `npm pack` ships (a UI component, the CLI, a shipped doc) and
-mints no revision blocks the platform until a later merge mints one (#1534).
-`agent-policy verify` and every merge run
-`boardsmith contract --minted-since <where the branch left main>`, which fails
-naming each such file. Record the change with `--update`, or with
-`--update --adopt` when no fingerprint moved.
+---
 
 ## The server bundle
 
@@ -258,100 +154,26 @@ that refuses every module, and calls what it exports:
 
 The request and answer shapes are `TableRequest`, `TableResult`,
 `WorldChildRequest` and `WorldChildAnswer` in `src/server/`, and they are part
-of the platform protocol below. `boardsmith validate` builds this same bundle,
+of the platform protocol above. `boardsmith validate` builds this same bundle,
 loads it the way the platform does, and checks a table bundle against the
 executor's 2 MiB limit on its JSON-encoded size.
 
-## The platform protocol version
+---
 
-`PLATFORM_PROTOCOL_VERSION` moves only when what crosses the wire between a
-game's bundle and the platform changes, unlike `revision`, which moves on
-every packed change (Shufflewick/ShufflewickPub#945). `boardsmith build`
-stamps it into a table or world manifest as `platformProtocol`; a real-time
-manifest carries none, since a real-time page speaks
-`REALTIME_PROTOCOL_VERSION`.
+## Publishing a game
 
-The shapes it covers are the fields of `PlatformProtocol` in
-`src/contract/protocol-fingerprint.ts`: the executor ops and their parser, op
-results and the state envelope, the top level of a player or spectator view,
-the view patch, the persistence commit, the world engine surface, commands,
-results and refusal codes, the table and world pages' postMessage wire to
-the host, and the server bundle's entry points. The
-fingerprint reads their types, so a CLI, UI or engine-behaviour change leaves
-it alone. A snapshot and a bot's search position stay opaque: the platform
-carries them without reading inside.
+`boardsmith build` stamps `engineRevision`, `platformProtocol` and, for a
+world, `world.formatHash` into the manifest. Game authors never set them, and
+`boardsmith.json` refuses an `engineRevision` of its own. Each is a declaration
+from a conforming build, not a guarantee: a publisher who hand-edits one
+endangers only their own game.
 
-`src/contract/platform-protocol.json` records each version and its
-fingerprint, and a recorded version never changes. `boardsmith contract
---minted-since`, a step of verify, fails when the fingerprint moved without a
-new version, or when a change rewrites one. Record a new version with:
+The platform refuses an upload built for a platform protocol it does not
+speak, and a world bundle with no `world.formatHash`,
+since it cannot tell what format that bundle reads. A game built with a
+BoardSmith whose protocol the platform has not adopted yet is refused until it
+does.
 
-```bash
-boardsmith contract --bump-protocol --summary "<what changed on the wire>"
-```
-
-The record is a packed file, so a bump also mints an engine revision
-(`--update`). A new shape that crosses the wire goes into `PlatformProtocol`
-as a field, which moves the fingerprint and so needs a version of its own.
-The table page's messages are in `src/ui/tableProtocol.ts`; the `dev-*`
-messages only `boardsmith dev` sends are left out.
-
-## Protocol: updating the platform
-
-On ShufflewickPub:
-
-```
-npm run vendor:check       # is our vendored engine behind? what changed?
-npm run vendor:boardsmith  # re-pack, install, verify, archive
-```
-
-`vendor:boardsmith` refuses a BoardSmith checkout that is dirty or whose
-contract is out of date, installs one tarball into both workspaces, checks the
-installed contract is the checkout's, and snapshots the engine into the
-platform's archive under its revision.
-
-`vendor:check` compares the installed engine's contract against BoardSmith's
-current one and prints every intervening revision summary, so the decision is
-made from a changelog rather than a hash. Its main answers:
-
-- **in sync**: nothing to do.
-- **behind**: re-vendor when convenient; new uploads stay capped at the older
-  engine until you do.
-- **same revision, different engine**: BoardSmith changed without minting a
-  revision, or its contract history was rewritten. Fix BoardSmith first.
-
-No script can tell from a summary that games must be rebuilt. The person
-reading the summaries does. When one says every published game must be
-rebuilt, re-vendor, raise the platform's minimum revision to that revision, and
-rebuild and republish every game; older published bundles are refused.
-
-See `docs/BOARDSMITH-VENDORING.md` in the ShufflewickPub repo for the full
-platform-side runbook.
-
-## Protocol: publishing a game
-
-`boardsmith build` stamps `engineRevision` into the manifest automatically —
-game authors never set it, and a hand-edited value in `boardsmith.json` is
-overwritten rather than merged.
-
-A world manifest also carries `world.formatHash`: the `formatHash` of the
-engine that built it, which is the engine inside its `rules.js`. A world's
-stored partitions are in that format, so the platform records it when a world
-launches and refuses to load or upgrade the world on a bundle that declares a
-different one. It lives in the manifest, not on the wire, so the platform can
-check it without loading the bundle, and it does not move
-`PLATFORM_PROTOCOL_VERSION`. It is a declaration from a conforming build, not
-a guarantee: a publisher who hand-edits it endangers only their own world's
-data. A table manifest has none. A world manifest without it was built before
-the field existed; the platform refuses it and asks for a rebuild, since it
-cannot tell what format that bundle reads.
-
-The games worker rejects an upload whose `engineRevision` is below the
-platform's minimum revision, **exceeds** the revision it vendored, or names a
-revision the executor has no archived engine for. Being older is not a reason
-to refuse: an older game keeps running on its own archived engine until the
-platform raises its minimum above it. A game built on a *newer* engine has no
-engine to run on; that rejection names both revisions and says to re-vendor.
-
-So the ordering rule is simply: **re-vendor the platform before publishing
-games built against a newer BoardSmith.**
+The platform installs BoardSmith once, as a host library pinned to a protocol
+version, to host tables and read the wire. ShufflewickPub's
+`docs/BOARDSMITH-VENDORING.md` says how and when it moves.

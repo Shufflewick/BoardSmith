@@ -1,10 +1,9 @@
-// The surface hash names every key here, so retiring one stops older worlds routing to this engine (#1843).
 const TIME_LIMIT_MS_REMEDY =
   'The step would never time out. Remove timeLimitMs and set timed: true on the step. The table chooses ' +
   'the time per turn, starting from the optional "defaultTimePerTurn" in boardsmith.json (5m when unset), and a ' +
   'timed step needs "idleAction" declared there too.';
 
-export const RETIRED_OPTIONS = {
+const RETIRED_OPTIONS = {
   actionStep: {
     timeLimitMs: TIME_LIMIT_MS_REMEDY,
     minMoves:
