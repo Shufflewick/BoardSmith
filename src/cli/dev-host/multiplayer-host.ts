@@ -1418,25 +1418,24 @@ export class MultiplayerHost {
 
   // A new game drops the hand, so a loop left from the old game stops, even when the new one waits on the same work.
   private async advanceUntilApplied(hand: { session: DevSession; id: string }, step: string): Promise<void> {
-    const { session, id } = hand;
-    let failure: string | undefined;
-    try {
-      while (this.externalWork === hand && session.host.status?.external?.id === id) {
-        const advanced = await session.host.advanceExternalWork(id);
-        if (advanced.success) continue;
-        if (advanced.errorCode !== ErrorCode.STALE_SUBMISSION) failure = advanced.error;
-        break;
-      }
-    } catch (err) {
-      failure = err instanceof Error ? err.message : String(err);
-    } finally {
-      if (this.externalWork === hand) this.externalWork = null;
-    }
-    if (failure !== undefined && this.session === session) {
+    const failure = await this.advanceWhileInHand(hand).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
+    if (this.externalWork === hand) this.externalWork = null;
+    if (failure !== undefined && this.session === hand.session) {
       this.reportTableFailure(
         `Step '${step}' could not compute its result: ${failure}. The game waits on that step until the rules are fixed.`,
       );
     }
+  }
+
+  // The failure's message, or undefined once the work is applied, gone stale, or out of hand.
+  private async advanceWhileInHand(hand: { session: DevSession; id: string }): Promise<string | undefined> {
+    const { session, id } = hand;
+    while (this.externalWork === hand && session.host.status?.external?.id === id) {
+      const advanced = await session.host.advanceExternalWork(id);
+      if (advanced.success) continue;
+      return advanced.errorCode === ErrorCode.STALE_SUBMISSION ? undefined : advanced.error;
+    }
+    return undefined;
   }
 
   private reportTableFailure(message: string): void {

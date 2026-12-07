@@ -149,6 +149,12 @@ function completesAction(op: Op, res: OpResult): boolean {
   return closesSeat(op) || ('actionComplete' in res && res.actionComplete === true);
 }
 
+// A restore or rewind can land on a bot's turn, and no op will ever wake it, so these wake the bots, as an applied external result does.
+function wakesBots(op: Op, res: OpResult): boolean {
+  if (op.type === 'externalAdvance') return 'digest' in res && res.digest !== undefined;
+  return ['undo', 'debugRewind', 'restoreEarlier', 'reoffer', 'externalApply'].includes(op.type);
+}
+
 function replacesPosition(op: Op, res: OpResult): boolean {
   if (op.type === 'undo') return !undidSeatOnly(res);
   return op.type === 'debugRewind' || op.type === 'restoreEarlier';
@@ -986,11 +992,7 @@ export class SnapshotSessionHost {
     const res = await this.enqueue(() => this.commitMutatingOp(seat, op));
     if (!res.success) return res;
     const actionCompleted = completesAction(op, res);
-    // A restore or rewind can land on a bot's turn, and no op will ever wake it, so these wake the bots.
-    const wakesBots =
-      actionCompleted || op.type === 'undo' || op.type === 'debugRewind' || op.type === 'restoreEarlier' || op.type === 'reoffer' ||
-      op.type === 'externalApply' || (op.type === 'externalAdvance' && 'digest' in res && res.digest !== undefined);
-    if (!wakesBots) return res;
+    if (!actionCompleted && !wakesBots(op, res)) return res;
     const tracked: Promise<void> = this.afterMove(`${seat === null ? 'the host' : `seat ${seat}`}'s ${op.type}`, actionCompleted || op.type === 'reoffer').finally(() =>
       this.backgroundWork.delete(tracked),
     );

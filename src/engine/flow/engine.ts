@@ -970,12 +970,15 @@ export class FlowEngine<G extends Game = Game> {
     if (this.openStepUndoesPerSeat()) state.seatUndo = true;
     if (this.openStepUndoesEachAction()) state.undoEachAction = true;
     if (this.openStepAwaitsHandoffUndo()) state.handoffUndo = true;
-    const external = this.pendingExternalFrame();
-    if (external) {
-      const { id, version, input } = external.data.external;
-      state.external = { id, step: external.node.config.name, version, input: JSON.parse(input) };
-    }
+    this.publishExternalWork(state);
     return state;
+  }
+
+  private publishExternalWork(state: FlowState): void {
+    const external = this.pendingExternalFrame();
+    if (!external) return;
+    const { id, version, input } = external.data.external;
+    state.external = { id, step: external.node.config.name, version, input: JSON.parse(input) };
   }
 
   private pendingExternalFrame(): ExternalFrame<G> | undefined {

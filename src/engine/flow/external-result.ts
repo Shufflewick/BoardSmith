@@ -29,17 +29,20 @@ function canonical(value: unknown, what: string, path: string): JsonValue {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return value.map((entry, i) => canonical(entry, what, `${path}[${i}]`));
   if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
-    const sorted: Record<string, JsonValue> = {};
-    for (const key of Object.keys(value).sort()) {
-      const entry = (value as Record<string, unknown>)[key];
-      if (entry !== undefined) sorted[key] = canonical(entry, what, `${path}.${key}`);
-    }
-    return sorted;
+    return canonicalObject(value as Record<string, unknown>, what, path);
   }
   throw new Error(
     `${what} holds ${describe(value)} at ${path}, which JSON does not carry unchanged. ` +
       'Use only plain objects, arrays, strings, finite numbers, booleans and null.',
   );
+}
+
+function canonicalObject(value: Record<string, unknown>, what: string, path: string): JsonValue {
+  const sorted: Record<string, JsonValue> = {};
+  for (const key of Object.keys(value).sort()) {
+    if (value[key] !== undefined) sorted[key] = canonical(value[key], what, `${path}.${key}`);
+  }
+  return sorted;
 }
 
 function describe(value: unknown): string {

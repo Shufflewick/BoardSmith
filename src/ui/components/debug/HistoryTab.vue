@@ -21,6 +21,11 @@ const props = defineProps<{
 }>();
 
 const actionCount = computed(() => props.actionHistoryBase + props.actionHistory.length);
+const atFirstKept = computed(() => props.selectedActionIndex !== null && props.selectedActionIndex <= props.actionHistoryBase);
+const atLive = computed(() => props.selectedActionIndex === null || props.selectedActionIndex >= actionCount.value);
+const canRewindHere = computed(
+  () => props.isViewingHistory && !atLive.value,
+);
 
 function badgeStyle(seat: number): { '--badge-seat': string | undefined; color: ContrastInk['ink'] } {
   const color = props.players.find((player) => player.seat === seat)?.color;
@@ -64,7 +69,7 @@ const emit = defineEmits<{
         </div>
 
         <div v-if="actionHistory.length > 0" class="timeline-controls">
-          <DebugButton size="small" :disabled="selectedActionIndex !== null && selectedActionIndex <= actionHistoryBase" @click="emit('select-action', (selectedActionIndex ?? actionCount) - 1)" >
+          <DebugButton size="small" :disabled="atFirstKept" @click="emit('select-action', (selectedActionIndex ?? actionCount) - 1)" >
             &lt;
           </DebugButton>
           <input
@@ -75,7 +80,7 @@ const emit = defineEmits<{
             @input="emit('select-action', parseInt(($event.target as HTMLInputElement).value))"
             class="timeline-slider"
           />
-          <DebugButton size="small" :disabled="selectedActionIndex === null || selectedActionIndex >= actionCount"
+          <DebugButton size="small" :disabled="atLive"
             @click="emit('select-action', (selectedActionIndex ?? actionCount - 1) + 1)"
           >
             &gt;
@@ -86,7 +91,7 @@ const emit = defineEmits<{
           <DebugButton v-if="isViewingHistory" size="small" class="live-btn" @click="emit('back-to-live')" >
             Live
           </DebugButton>
-          <DebugButton v-if="isViewingHistory && selectedActionIndex !== null && selectedActionIndex < actionCount" size="small" class="rewind-btn" :disabled="rewindLoading" @click="emit('rewind', selectedActionIndex)" title="Permanently rewind game to this action" >
+          <DebugButton v-if="canRewindHere" size="small" class="rewind-btn" :disabled="rewindLoading" @click="emit('rewind', selectedActionIndex)" title="Permanently rewind game to this action" >
             {{ rewindLoading ? 'Rewinding...' : 'Rewind Here' }}
           </DebugButton>
         </div>
