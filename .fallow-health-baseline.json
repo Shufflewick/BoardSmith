@@ -105,11 +105,6 @@
         "count": 2
       }
     },
-    "src/cli/commands/pack.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "src/cli/commands/publish.ts": {
       "complexity_critical": {
         "count": 1
