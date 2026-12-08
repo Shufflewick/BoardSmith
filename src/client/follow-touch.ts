@@ -57,6 +57,8 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): { on
     document.addEventListener('visibilitychange', hidden);
     follow(event);
   });
+  // Safari can double-tap zoom an overlay even with touch-action: none.
+  element.addEventListener('touchend', (event) => event.preventDefault(), { passive: false });
   element.addEventListener('contextmenu', (event) => event.preventDefault());
 
   return {
