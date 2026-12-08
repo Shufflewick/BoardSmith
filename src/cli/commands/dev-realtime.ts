@@ -107,7 +107,7 @@ export async function startRealtimeDevServer(options: {
       socket.send(JSON.stringify({ type: 'refused', reason: 'Open the dev lobby and wait for the host to start the match.' }));
       return socket.close();
     }
-    const seat = lobby?.seatOf(query.get('play'));
+    const seat = lobby?.claimSeat(query.get('play'), socket);
     const page = relay.join((message) => socket.send(JSON.stringify(message)), seat);
     socket.on('message', (data) => timed(() => page.receive(String(data))));
     socket.on('close', () => timed(() => page.leave()));

@@ -659,6 +659,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     const hostSocket = claimDevHostSocket({
       mpHost,
       clients,
+      resolveDuplicateTabs: startLobby !== undefined,
       queue: rulesReload,
       onError: logMessageFailure,
     });

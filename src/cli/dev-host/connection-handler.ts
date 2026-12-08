@@ -7,6 +7,7 @@ import type { RulesReloadQueue } from './rules-reload-queue.js';
 import { pageText, parseSocketMessage } from './socket-message.js';
 import { DEV_HOST_WS_PATH } from './socket-path.js';
 import { toWireJson } from './wire-json.js';
+import { LOBBY_DUPLICATE_TAB } from './dev-client-id.js';
 
 const RUNS_THE_RULES: ReadonlySet<ClientInbound['type']> = new Set([
   'server_request',
@@ -23,6 +24,7 @@ const RUNS_THE_RULES: ReadonlySet<ClientInbound['type']> = new Set([
 interface DevHostConnectionOptions {
   mpHost: Pick<MultiplayerHost, 'handleMessage' | 'disconnect' | 'bindPageLoad' | 'forgetPageLoad'>;
   clients: Map<string, WebSocket>;
+  resolveDuplicateTabs?: boolean;
   queue: Pick<RulesReloadQueue, 'admit'>;
   onError: (err: unknown, msgType: string) => void;
 }
@@ -73,13 +75,21 @@ export function createDevHostConnectionHandler(opts: DevHostConnectionOptions): 
       }
     };
 
+    const refuseDuplicateTab = (next: string): boolean => {
+      const prior = clients.get(next);
+      if (!opts.resolveDuplicateTabs || !prior || prior === socket || prior.readyState !== socket.OPEN) return false;
+      socket.close(LOBBY_DUPLICATE_TAB, 'Check in as a new tab.');
+      return true;
+    };
+
     const identify = (msg: Inbound) => {
       if (msg.runId !== undefined && msg.runId !== runId) {
         send({ type: 'stale_run' });
         return;
       }
-      send({ type: 'welcome', runId });
       const next = typeof msg.clientId === 'string' ? msg.clientId : `anon-${Math.random().toString(36).slice(2)}`;
+      if (refuseDuplicateTab(next)) return;
+      send({ type: 'welcome', runId });
       // A socket that changes identity leaves as its old client, so that seat is covered (#887).
       if (next !== clientId) release();
       clientId = next;

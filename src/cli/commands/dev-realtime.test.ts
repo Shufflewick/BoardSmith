@@ -87,7 +87,7 @@ describe('boardsmith dev on a real-time project', () => {
 
   it('starts a new match at the checked-in count even if a page tries to recover an older match', async () => {
     const { run, port } = await startedDev(realtimeProject(), ['--lobby']);
-    const host = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=host`);
+    const host = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=browser.host`);
     try {
       await once(host, 'message');
       const combined = once(host, 'message');
@@ -101,7 +101,12 @@ describe('boardsmith dev on a real-time project', () => {
       await stale.until(() => stale.heard.length > 0);
       expect(stale.heard[0]).toMatchObject({ type: 'refused' });
 
-      const players = [page(port, 'host'), page(port, 'guest')];
+      const extra = page(port, 'browser.extra');
+      await extra.until(() => extra.heard.length > 0);
+      expect(extra.heard[0]).toMatchObject({ type: 'snapshot', seat: null });
+      extra.socket.close();
+
+      const players = [page(port, 'browser.host'), page(port, 'guest')];
       for (const [index, each] of players.entries()) {
         await each.until(() => each.heard.length > 0);
         expect(each.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: index + 1 });

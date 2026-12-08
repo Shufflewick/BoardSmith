@@ -6,12 +6,12 @@ import type { DevHostConfig, DevOptionDef } from './config-types.js';
 import type { HostOutbound } from './multiplayer-host.js';
 import Toast from '../../ui/components/Toast.vue';
 import GameOptionField from './GameOptionField.vue';
-import StartLobby from './StartLobby.vue';
+import StartLobby from './StartLobby.js';
 import type { StartLobbyView } from './start-lobby.js';
 import { useToast } from '../../ui/composables/useToast.js';
 import { applyTheme } from '../../ui/theme.js';
 import { readDevtoolsSnapshot } from '../../ui/components/GameShell.devtools.js';
-import { loadDevClientId, TABLE_CLIENT_KEY } from './dev-client-id.js';
+import { loadDevClientId, loadLobbyClientId, LOBBY_DUPLICATE_TAB, TABLE_CLIENT_KEY } from './dev-client-id.js';
 import { DEV_HOST_WS_PATH } from './socket-path.js';
 import { applyViewPatch } from '../../session/view-patch.js';
 import type { SeatView } from '../../session/utils.js';
@@ -31,7 +31,7 @@ import { getDisplayFromValue } from '../../ui/composables/actionControllerHelper
 const props = defineProps<{ config: DevHostConfig }>();
 const cfg = props.config;
 
-const clientId = loadDevClientId(TABLE_CLIENT_KEY, 'c', cfg.startLobby ? sessionStorage : localStorage);
+let clientId = cfg.startLobby ? loadLobbyClientId(TABLE_CLIENT_KEY, 'c') : loadDevClientId(TABLE_CLIENT_KEY, 'c');
 const startLobby = ref<StartLobbyView | null>(null);
 // The game numbers its requests from req-0 on each load, so the host answers only the load that asked (#1041).
 const loadId = `l-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
@@ -205,8 +205,13 @@ function connect(): void {
     }
     onHostMessage(msg);
   });
-  ws.addEventListener('close', () => {
+  ws.addEventListener('close', ({ code }) => {
     if (closedByUs) return;
+    if (cfg.startLobby && code === LOBBY_DUPLICATE_TAB) {
+      clientId = loadLobbyClientId(TABLE_CLIENT_KEY, 'c', true);
+      connect();
+      return;
+    }
     if (joinedRunId !== null) sessionStorage.setItem(DROPPED_RUN_KEY, joinedRunId);
     connected.value = false;
     reconnectTimer = setTimeout(connect, 1000);

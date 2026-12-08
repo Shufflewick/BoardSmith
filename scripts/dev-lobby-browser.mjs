@@ -13,9 +13,10 @@ await runBrowserRegression({ script: 'dev-lobby-browser.mjs', table: { files: {}
       assert(await start.isDisabled(), 'the game can start with one of its two players');
       assert(await game(host).count() === 0, 'the game mounted before Start');
     });
-    const guest = await context.newPage();
-    await guest.goto(hostUrl);
-    await guest.getByRole('list', { name: 'Players' }).getByText('Player 2').waitFor();
+    const opened = host.waitForEvent('popup');
+    await host.evaluate(() => { window.open(location.href); });
+    const guest = await opened;
+    await guest.getByRole('list', { name: 'Players' }).getByText('Player 2').waitFor({ timeout: 10_000 });
     await check('both browsers wait and only the host can start', async () => {
       await host.getByRole('list', { name: 'Players' }).getByText('Player 2').waitFor();
       assert(await guest.getByRole('button', { name: 'Start', exact: true }).count() === 0, 'the guest can start the game');
@@ -29,6 +30,12 @@ await runBrowserRegression({ script: 'dev-lobby-browser.mjs', table: { files: {}
       await seat(guest).filter({ hasText: 'Seat 2' }).waitFor();
       await guest.reload();
       await seat(guest).filter({ hasText: 'Seat 2' }).waitFor();
+    });
+    await check('reopening the dev URL in the same browser reclaims its open seat', async () => {
+      await guest.close();
+      const returning = await context.newPage();
+      await returning.goto(hostUrl);
+      await returning.getByTestId('seat-switcher').filter({ hasText: 'Seat 2' }).waitFor({ timeout: 10_000 });
     });
   } finally {
     await browser.close();

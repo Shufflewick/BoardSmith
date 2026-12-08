@@ -74,6 +74,7 @@ function makeAltHost(
     failStart?: () => boolean;
     brokenSetup?: () => boolean;
     refusingSetup?: boolean;
+    startLobby?: MultiplayerHostOptions['startLobby'];
   } = {},
 ) {
   const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
@@ -84,6 +85,7 @@ function makeAltHost(
     maxPlayers: playerCount,
     makeSeed: () => 'alt',
     debug: opts.debug,
+    startLobby: opts.startLobby,
     executeOp: (gameOptions, snap, pend, op, hostOptions) => {
       if (op.type === 'start' && opts.failStart?.()) throw new Error('The deck is missing.');
       const gameClass = op.type !== 'start' ? AlternateGame
@@ -542,6 +544,26 @@ describe('MultiplayerHost — New game after a failed start (#1039)', () => {
     await host.handleMessage('A', { type: 'restart' });
     expect(lastOfType('A', 'error')).toBeUndefined();
     expect(lastOfType('A', 'init').seat).toBe(1);
+  });
+
+  it('keeps the same seats when New game fails after a check-in lobby started', async () => {
+    let fail = false;
+    const { host, lastOfType, clear } = makeAltHost({
+      failStart: () => fail,
+      startLobby: { min: 2, max: 2, bots: [] },
+    });
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
+    await host.handleMessage('A', { type: 'start' });
+    fail = true;
+    await host.handleMessage('A', { type: 'restart' });
+    expect(lastOfType('A', 'error')).toBeDefined();
+    clear();
+    fail = false;
+    await host.handleMessage('A', { type: 'restart' });
+    expect(lastOfType('A', 'init')).toMatchObject({ seat: 1 });
+    expect(lastOfType('B', 'init')).toMatchObject({ seat: 2 });
+    expect(lastOfType('A', 'start_lobby')).toBeUndefined();
   });
 
   it('refuses New game from a page with no seat after a failed start', async () => {
