@@ -23,6 +23,7 @@ interface RelayPage {
   // Join order: the host, who breaks ties, is the page that joined first.
   readonly page: number;
   readonly send: (message: RelayMessage<InputValue>) => void;
+  readonly reservedSeat?: number | null;
   hello: Hello | null;
   seat: number | null;
   // True once the page has a snapshot of the match the relay plays.
@@ -189,9 +190,9 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
       page.send({ type: 'refused', reason: `This page holds match ${holds.id}, but the relay now plays match ${match.id}. Reload the page to join it.` });
       return;
     }
-    const wanted = claimedSeat(page.hello!);
+    const wanted = page.reservedSeat === undefined ? claimedSeat(page.hello!) : page.reservedSeat;
     takeOver(wanted);
-    page.seat = seatFor(wanted);
+    page.seat = page.reservedSeat === null ? null : seatFor(wanted);
     welcome(page);
   };
 
@@ -380,7 +381,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   const hello = (page: RelayPage, message: Hello) => {
     page.hello = message;
     if (phase.kind === 'open') {
-      const returning = message.match !== null && message.match.id !== match.id && message.held !== null;
+      const returning = page.reservedSeat === undefined && message.match !== null && message.match.id !== match.id && message.held !== null;
       phase = returning ? { kind: 'recovering', match: message.match!, refused: new Set(), asked: null } : { kind: 'playing' };
     }
     if (phase.kind === 'recovering') considerRecovery();
@@ -435,9 +436,9 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     get checksumsHeld(): number {
       return agreed.size + [...pages].reduce((count, page) => count + page.unchecked.length, 0);
     },
-    join(send: RelayPage['send']): RelayConnection {
+    join(send: RelayPage['send'], reservedSeat?: number | null): RelayConnection {
       joined += 1;
-      const page: RelayPage = { page: joined, send, hello: null, seat: null, playing: false, snapshots: 0, first: 0, checked: 0, unchecked: [] };
+      const page: RelayPage = { page: joined, send, reservedSeat, hello: null, seat: null, playing: false, snapshots: 0, first: 0, checked: 0, unchecked: [] };
       pages.add(page);
       return { receive: (data) => receive(page, data), leave: () => leave(page) };
     },

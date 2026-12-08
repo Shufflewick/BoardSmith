@@ -7,3 +7,6 @@ declare module 'virtual:boardsmith-world-dev-config' {
   import type { WorldDevConfig } from './world-config-types.js';
   export const worldDevConfig: WorldDevConfig;
 }
+declare module 'virtual:boardsmith-realtime-lobby-config' {
+  export const game: string;
+}

@@ -55,10 +55,18 @@ export async function runUntilHung(args, { hung, stopGraceMs }) {
 export const surfaceOf = (page) => page.frameLocator('.world-dev__frame');
 
 export function recordWorldFrames(page) {
+  return recordDevFrames(page, '/__boardsmith/world');
+}
+
+export function recordRealtimeFrames(page) {
+  return recordDevFrames(page, '/__boardsmith/realtime');
+}
+
+function recordDevFrames(page, path) {
   const sent = [];
   const received = [];
   page.on('websocket', (ws) => {
-    if (!ws.url().includes('/__boardsmith/world')) return;
+    if (new URL(ws.url()).pathname !== path) return;
     ws.on('framesent', ({ payload }) => sent.push(readFrame(String(payload))));
     ws.on('framereceived', ({ payload }) => received.push(readFrame(String(payload))));
   });
@@ -312,10 +320,11 @@ async function loadFixtures(script) {
 const fixtureServer = (run) => (run.realtime === undefined ? tableOrWorldServer(run) : realtimeServer(run));
 
 function realtimeServer(run) {
-  if (run.realtime !== true || run.table !== undefined || run.fixture !== undefined) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\`, and serves the real-time scaffold alone, with no \`table\` or \`fixture\`.`);
+  const devFlags = run.realtime === true ? [] : run.realtime?.devFlags;
+  if (!Array.isArray(devFlags) || run.table !== undefined || run.fixture !== undefined) {
+    throw new Error(`${run.script}: \`realtime\` is \`true\` or \`{ devFlags: [<boardsmith dev flag>] }\` and serves the real-time scaffold alone.`);
   }
-  return (fixtures, drive) => fixtures.withFixtureRealtime(drive);
+  return (fixtures, drive) => fixtures.withFixtureRealtime(drive, devFlags);
 }
 
 function tableOrWorldServer(run) {

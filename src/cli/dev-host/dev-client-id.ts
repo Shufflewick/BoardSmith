@@ -4,10 +4,10 @@ export const TABLE_CLIENT_KEY = 'boardsmith:dev-client-id';
 
 export const WORLD_CLIENT_KEY = 'boardsmith:world-dev-client-id';
 
-export function loadDevClientId(key: string, prefix: string): string {
-  const stored = localStorage.getItem(key);
+export function loadDevClientId(key: string, prefix: string, storage: Storage = localStorage): string {
+  const stored = storage.getItem(key);
   if (stored) return stored;
   const minted = `${prefix}-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
-  localStorage.setItem(key, minted);
+  storage.setItem(key, minted);
   return minted;
 }

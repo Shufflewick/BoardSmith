@@ -7,20 +7,37 @@ import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { REVEAL_LIMIT } from '../../realtime/index.js';
-import { REALTIME_RELAY_PATH, STEPS_PER_SECOND } from '../../realtime/protocol.js';
+import { REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, STEPS_PER_SECOND } from '../../realtime/protocol.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
+import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
+import { toPosix } from './game-runtime.js';
 
-function realtimeDevPlugin(entryPath: string): VitePlugin {
+function realtimeDevPlugin(entryPath: string, devHostDir: string, lobbyGame: string | undefined): VitePlugin {
+  const configId = 'virtual:boardsmith-realtime-lobby-config';
+  const resolvedConfig = `\0${configId}`;
   return {
     name: 'boardsmith-realtime-dev-host',
     enforce: 'pre',
     config: () => ({ appType: 'custom' as const }),
+    resolveId(id) {
+      return id === configId ? resolvedConfig : null;
+    },
+    load(id) {
+      return id === resolvedConfig ? `export const game = ${JSON.stringify(lobbyGame)};` : null;
+    },
     configureServer(server) {
       answerAlive(server);
-      serveDevDocuments(server, (url) => (url === '/' || url === '/index.html' ? readFileSync(entryPath, 'utf-8') : null));
+      const main = `/@fs/${toPosix(join(devHostDir, 'realtime-host-main.ts'))}`;
+      serveDevDocuments(server, (url, query) => {
+        if (url !== '/' && url !== '/index.html') return null;
+        if (lobbyGame !== undefined && !query.has(REALTIME_HOST_PARAM)) {
+          return readFileSync(join(devHostDir, 'host.html'), 'utf-8').replace('__HOST_MAIN_SRC__', main);
+        }
+        return readFileSync(entryPath, 'utf-8');
+      });
       return devNotFoundMiddleware(
         server,
         () => `Game assets live in the project's public/ directory and are served from the site root: public/x.png is /x.png.\n`,
@@ -34,13 +51,13 @@ export async function startRealtimeDevServer(options: {
   readonly uiPath: string;
   readonly displayName: string;
   readonly seats: number;
+  readonly lobbyMaxSeats?: number;
   readonly port: number;
   readonly host: string;
   readonly holdings: HostHoldings;
   readonly openBrowser: boolean;
   readonly watch: boolean;
 }): Promise<void> {
-  const match = { id: randomUUID(), seed: randomUUID(), seats: options.seats };
   // A page's bad message, or a desync report that cannot be saved, must not stop the host for every other page.
   const reported = (run: () => void) => {
     try {
@@ -59,10 +76,19 @@ export async function startRealtimeDevServer(options: {
       styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
     );
   };
-  const relay = createRealtimeRelay({ match, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
+  const makeRelay = (seats: number) => {
+    const match = { id: randomUUID(), seed: randomUUID(), seats };
+    console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${seats} seat(s), seed ${match.seed}.`));
+    return createRealtimeRelay({ match, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
+  };
+  const lobby = options.lobbyMaxSeats === undefined ? null : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: [] }, makeRelay);
+  const immediateRelay = lobby === null ? makeRelay(options.seats) : null;
+  const activeRelay = () => immediateRelay ?? lobby?.relay ?? null;
   let clock: { readonly timer: NodeJS.Timeout; readonly ms: number } | null = null;
   // The clock runs only while a page plays and nobody has paused, so a page that opens later does not replay hours of idle steps.
   const keepTime = () => {
+    const relay = activeRelay();
+    if (relay === null) return;
     const ms = relay.stepMs;
     if (clock?.ms === ms) return;
     if (clock !== null) clearInterval(clock.timer);
@@ -73,8 +99,16 @@ export async function startRealtimeDevServer(options: {
     keepTime();
   };
 
-  const relaySocket = claimWebSocketPath(REALTIME_RELAY_PATH, (socket) => {
-    const page = relay.join((message) => socket.send(JSON.stringify(message)));
+  const relaySocket = claimWebSocketPath(REALTIME_RELAY_PATH, (socket, query) => {
+    const checkIn = query.get('check-in');
+    if (lobby !== null && checkIn !== null) return lobby.checkIn(socket, checkIn);
+    const relay = activeRelay();
+    if (relay === null) {
+      socket.send(JSON.stringify({ type: 'refused', reason: 'Open the dev lobby and wait for the host to start the match.' }));
+      return socket.close();
+    }
+    const seat = lobby?.seatOf(query.get('play'));
+    const page = relay.join((message) => socket.send(JSON.stringify(message)), seat);
     socket.on('message', (data) => timed(() => page.receive(String(data))));
     socket.on('close', () => timed(() => page.leave()));
   });
@@ -89,14 +123,15 @@ export async function startRealtimeDevServer(options: {
     },
     { name: "the relay's socket", close: () => relaySocket.close() },
   ];
-  const boardsmithRoot = resolve(resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'host-main.ts'), '..', '..', '..');
+  const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'host-main.ts');
+  const boardsmithRoot = resolve(devHostDir, '..', '..', '..');
   const served = await options.holdings.acquire(
     () =>
       serveVite({
         config: {
           root: options.uiPath,
           server: { fs: { allow: [options.uiPath, options.cwd, boardsmithRoot] } },
-          plugins: [realtimeDevPlugin(join(options.uiPath, TABLE_UI_ENTRY))],
+          plugins: [realtimeDevPlugin(join(options.uiPath, TABLE_UI_ENTRY), devHostDir, lobby === null ? undefined : options.displayName)],
           optimizeDeps: { exclude: ['boardsmith', 'boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
         },
         port: options.port,
@@ -114,8 +149,9 @@ export async function startRealtimeDevServer(options: {
     join: 'others can join',
     networkUrls: served.networkUrls,
   });
-  console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${options.seats} seat(s), seed ${match.seed}.`));
-  console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each new page takes the lowest free seat; a page past the last seat watches.`));
+  console.log(styleText('dim', lobby === null
+    ? `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each new page takes the lowest free seat; a page past the last seat watches.`
+    : '  The first browser to check in can start the match. Browsers without a seat watch.'));
   console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where, saves the input log and each page\'s state in .boardsmith/desyncs/, and puts the pages back in step.'));
   console.log(styleText('dim', '  A page that loses the relay reconnects and keeps its seat and state. Restarting this host reloads open pages, which start a new match.'));
   if (options.openBrowser) await open(served.localUrl);

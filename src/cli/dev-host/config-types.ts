@@ -25,6 +25,7 @@ export interface DevHostConfig {
   presets: readonly GamePreset[];
   colorPalette: Array<{ value: string; label: string }>;
   gameUrl: string;
+  startLobby?: boolean;
   // Sent in the init postMessage so gating applies before the first broadcast; state.teachingDisabled is authoritative after.
   teachingDisabled?: boolean;
 }

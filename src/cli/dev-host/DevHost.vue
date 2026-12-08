@@ -6,6 +6,8 @@ import type { DevHostConfig, DevOptionDef } from './config-types.js';
 import type { HostOutbound } from './multiplayer-host.js';
 import Toast from '../../ui/components/Toast.vue';
 import GameOptionField from './GameOptionField.vue';
+import StartLobby from './StartLobby.vue';
+import type { StartLobbyView } from './start-lobby.js';
 import { useToast } from '../../ui/composables/useToast.js';
 import { applyTheme } from '../../ui/theme.js';
 import { readDevtoolsSnapshot } from '../../ui/components/GameShell.devtools.js';
@@ -29,7 +31,8 @@ import { getDisplayFromValue } from '../../ui/composables/actionControllerHelper
 const props = defineProps<{ config: DevHostConfig }>();
 const cfg = props.config;
 
-const clientId = loadDevClientId(TABLE_CLIENT_KEY, 'c');
+const clientId = loadDevClientId(TABLE_CLIENT_KEY, 'c', cfg.startLobby ? sessionStorage : localStorage);
+const startLobby = ref<StartLobbyView | null>(null);
 // The game numbers its requests from req-0 on each load, so the host answers only the load that asked (#1041).
 const loadId = `l-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 
@@ -214,6 +217,11 @@ function reloadPage(): void {
   location.reload();
 }
 
+function startFromLobby(): void {
+  errorMsg.value = null;
+  wsSend({ type: 'start' });
+}
+
 function onHostMessage(msg: HostOutbound): void {
   connected.value = true;
   switch (msg.type) {
@@ -224,7 +232,11 @@ function onHostMessage(msg: HostOutbound): void {
     case 'stale_run':
       serverRestarted.value = true;
       break;
+    case 'start_lobby':
+      startLobby.value = msg;
+      break;
     case 'lobby': {
+      startLobby.value = null;
       seats.value = msg.seats as SeatInfo[];
       setDebugAvailable(msg.debug === true);
       onAppliedOptions(msg.gameOptions);
@@ -499,8 +511,12 @@ onUnmounted(() => {
       <button type="button" class="btn" @click="reloadPage">Reload</button>
     </div>
 
-    <div v-else-if="!connected" class="dev-host__center">
+    <div v-else-if="!connected || (cfg.startLobby && !startLobby && seats.length === 0)" class="dev-host__center">
       <p>Connecting to the dev host…</p>
+    </div>
+
+    <div v-else-if="startLobby" class="dev-host__center">
+      <StartLobby :game="cfg.displayName" :roster="startLobby" :error="errorMsg" @start="startFromLobby" />
     </div>
 
     <div v-else-if="mySeat === null" class="dev-host__center">

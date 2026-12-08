@@ -34,6 +34,7 @@ import {
 } from '../../persistence/index.js';
 import { mintSeed } from '../../utils/random.js';
 import { ErrorCode } from '../../types/protocol.js';
+import { lobbyCheckIn, startLobbyView, type LobbySeatRange, type StartLobbyView } from './start-lobby.js';
 
 interface SeatInfo {
   seat: number;
@@ -144,12 +145,14 @@ export type HostOutbound =
   | { type: 'uiSwitch'; name: string }
   | ({ type: 'rules_reload' } & RulesReloadNotice)
   | { type: 'welcome'; runId: string }
+  | StartLobbyView
   | { type: 'stale_run' };
 
 export type GameStateFrame = GameStateFields & { view: unknown };
 
 export type ClientInbound =
   | { type: 'hello' }
+  | { type: 'start' }
   | { type: 'join'; seat: number; name?: string; color?: string }
   | { type: 'leave' }
   | { type: 'restart'; seed?: string; playerCount?: number; gameOptions?: Record<string, unknown> }
@@ -171,6 +174,7 @@ export interface MultiplayerHostOptions {
   maxPlayers: number;
   botLevel?: string;
   designatedBotSeats?: number[];
+  startLobby?: LobbySeatRange;
   colorPalette?: Array<{ value: string; label: string }>;
   playerOptions?: Record<string, PlayerOptionDefinition>;
   baseGameOptions?: GameOptionSelection;
@@ -367,8 +371,35 @@ export class MultiplayerHost {
   }
 
   async handleMessage(clientId: string, msg: ClientInbound): Promise<void> {
+    if (this.opts.startLobby && this.phase === 'lobby') return this.handleStartLobby(this.opts.startLobby, clientId, msg);
     await this.dispatch(clientId, msg);
     this.announceRoster();
+  }
+
+  private publishStartLobby(range: LobbySeatRange): void {
+    const checkIn = lobbyCheckIn(range, this.connected);
+    for (const client of this.connected) this.send(client, startLobbyView(range, checkIn, client, this.starting));
+  }
+
+  private async handleStartLobby(range: LobbySeatRange, clientId: string, msg: ClientInbound): Promise<void> {
+    if (msg.type === 'hello') {
+      this.connected.add(clientId);
+      this.publishStartLobby(range);
+      return;
+    }
+    if (msg.type !== 'start' || this.starting) return;
+    const checkIn = lobbyCheckIn(range, this.connected);
+    if (checkIn.host !== clientId) return this.send(clientId, { type: 'error', message: 'Only the lobby host can start the game.' });
+    if (checkIn.missing > 0) return this.send(clientId, { type: 'error', message: 'Wait for every required player to check in.' });
+
+    for (const client of this.clientSeat.keys()) this.releaseSeat(client);
+    this.resizeSeats(checkIn.seatCount);
+    const humanSeats = [...this.seats.keys()].filter((seat) => !range.bots.includes(seat));
+    checkIn.players.forEach((client, index) => this.assignSeat(client, humanSeats[index]));
+    const started = this.startGame();
+    this.publishStartLobby(range);
+    await started;
+    if (this.phase === 'lobby') this.publishStartLobby(range);
   }
 
   private announceRoster(): void {
@@ -1472,6 +1503,7 @@ export class MultiplayerHost {
   }
 
   private broadcastLobby(): void {
+    if (this.opts.startLobby && this.phase === 'lobby') return this.publishStartLobby(this.opts.startLobby);
     this.lobbyRoster = this.rosterKey();
     for (const clientId of this.connected) this.send(clientId, this.lobbyMessage(clientId));
   }

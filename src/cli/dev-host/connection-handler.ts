@@ -11,6 +11,7 @@ import { toWireJson } from './wire-json.js';
 const RUNS_THE_RULES: ReadonlySet<ClientInbound['type']> = new Set([
   'server_request',
   'restart',
+  'start',
   'configure',
   'setPlayerOptions',
   'fireDeadline',
@@ -95,6 +96,7 @@ export function createDevHostConnectionHandler(opts: DevHostConnectionOptions): 
       if (msg.type === 'hello') return identify(msg);
       // A client must identify itself with hello first; a tab from an earlier run never does (#416).
       if (!clientId) return;
+      if (msg.type === 'start' && clients.get(clientId) !== socket) return;
       dispatch(clientId, (msg.type === 'server_request' ? { ...msg, loadId } : msg) as ClientInbound);
     });
 
