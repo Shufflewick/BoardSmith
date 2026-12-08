@@ -43,8 +43,8 @@ export function withFixtureTable<T>(
   return withFixtureProject('table-fixture', [], files, body, devFlags);
 }
 
-export function withFixtureRealtime<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
-  return withFixtureProject('realtime-fixture', ['--realtime'], {}, body, []);
+export function withFixtureRealtime<T>(body: (served: ServedTable) => Promise<T>, devFlags: readonly string[] = [], files: TableFiles = {}): Promise<T> {
+  return withFixtureProject('realtime-fixture', ['--realtime'], files, body, devFlags);
 }
 
 async function withFixtureProject<T>(

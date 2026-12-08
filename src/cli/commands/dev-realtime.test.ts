@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -7,7 +8,7 @@ import { WebSocket as WsClient } from 'ws';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { REALTIME_PROTOCOL_VERSION, stateChecksum, REALTIME_RELAY_PATH, type RelayMessage } from '../../realtime/protocol.js';
+import { REALTIME_PROTOCOL_VERSION, stateChecksum, REALTIME_RELAY_PATH, type PageMessage, type RelayMessage } from '../../realtime/protocol.js';
 
 // Each run starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
@@ -37,9 +38,13 @@ async function startedDev(cwd: string, flags: string[]) {
   return { run, port };
 }
 
-function page(port: number) {
-  const socket = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}`);
-  socket.on('open', () => socket.send(JSON.stringify({ type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: null, seat: null, held: null })));
+type HeldMatch = Pick<Extract<PageMessage<null>, { type: 'hello' }>, 'match' | 'seat' | 'held'>;
+
+function page(port: number, player?: string, holding?: HeldMatch) {
+  const url = new URL(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}`);
+  if (player !== undefined) url.searchParams.set('play', player);
+  const socket = new WsClient(url);
+  socket.on('open', () => socket.send(JSON.stringify({ type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: null, seat: null, held: null, ...holding })));
   const heard: RelayMessage<{ dx: number }>[] = [];
   const waiters: Array<() => void> = [];
   socket.on('message', (data) => {
@@ -78,6 +83,42 @@ describe('boardsmith dev on a real-time project', () => {
     second.socket.close();
     run.child.kill('SIGINT');
     expect((await run.ended).code).toBe(0);
+  });
+
+  it('starts a new match at the checked-in count even if a page tries to recover an older match', async () => {
+    const { run, port } = await startedDev(realtimeProject(), ['--lobby']);
+    const host = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=browser.host`);
+    try {
+      await once(host, 'message');
+      const combined = once(host, 'message');
+      const guest = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=guest`);
+      expect(JSON.parse(String((await combined)[0]))).toMatchObject({ type: 'start_lobby', missing: 0, players: [{ name: 'Player 1' }, { name: 'Player 2' }] });
+      const started = once(host, 'message');
+      host.send(JSON.stringify({ type: 'start' }));
+      expect(JSON.parse(String((await started)[0]))).toEqual({ type: 'lobby_started' });
+
+      const stale = page(port, 'watcher', { match: { id: 'previous', seed: 'old', seats: 1 }, seat: 1, held: { step: 0, checksum: 0 } });
+      await stale.until(() => stale.heard.length > 0);
+      expect(stale.heard[0]).toMatchObject({ type: 'refused' });
+
+      const extra = page(port, 'browser.extra');
+      await extra.until(() => extra.heard.length > 0);
+      expect(extra.heard[0]).toMatchObject({ type: 'snapshot', seat: null });
+      extra.socket.close();
+
+      const players = [page(port, 'browser.host'), page(port, 'guest')];
+      for (const [index, each] of players.entries()) {
+        await each.until(() => each.heard.length > 0);
+        expect(each.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: index + 1 });
+        each.socket.close();
+      }
+      stale.socket.close();
+      guest.close();
+    } finally {
+      host.close();
+      run.child.kill('SIGINT');
+      await run.ended;
+    }
   });
 
   it('saves where two pages disagree, with the input log to play it again offline, and says where they first differ', async () => {

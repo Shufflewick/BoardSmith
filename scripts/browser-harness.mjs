@@ -55,10 +55,18 @@ export async function runUntilHung(args, { hung, stopGraceMs }) {
 export const surfaceOf = (page) => page.frameLocator('.world-dev__frame');
 
 export function recordWorldFrames(page) {
+  return recordDevFrames(page, '/__boardsmith/world');
+}
+
+export function recordRealtimeFrames(page) {
+  return recordDevFrames(page, '/__boardsmith/realtime');
+}
+
+function recordDevFrames(page, path) {
   const sent = [];
   const received = [];
   page.on('websocket', (ws) => {
-    if (!ws.url().includes('/__boardsmith/world')) return;
+    if (new URL(ws.url()).pathname !== path) return;
     ws.on('framesent', ({ payload }) => sent.push(readFrame(String(payload))));
     ws.on('framereceived', ({ payload }) => received.push(readFrame(String(payload))));
   });
@@ -311,16 +319,22 @@ async function loadFixtures(script) {
 // How a run's fixture is served, given the fixture helpers once they load: a real-time scaffold, a table or a world.
 const fixtureServer = (run) => (run.realtime === undefined ? tableOrWorldServer(run) : realtimeServer(run));
 
+function validFixtureOverrides(files, devFlags) {
+  return files !== null && typeof files === 'object' && Array.isArray(devFlags);
+}
+
 function realtimeServer(run) {
-  if (run.realtime !== true || run.table !== undefined || run.fixture !== undefined) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\`, and serves the real-time scaffold alone, with no \`table\` or \`fixture\`.`);
+  const options = run.realtime === true ? {} : run.realtime;
+  const { devFlags = [], files = {} } = options ?? {};
+  if (options === null || typeof options !== 'object' || !validFixtureOverrides(files, devFlags) || run.table !== undefined || run.fixture !== undefined) {
+    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, and serves the real-time scaffold alone.`);
   }
-  return (fixtures, drive) => fixtures.withFixtureRealtime(drive);
+  return (fixtures, drive) => fixtures.withFixtureRealtime(drive, devFlags, files);
 }
 
 function tableOrWorldServer(run) {
   const { files: table, devFlags } = run.table === true ? { files: {}, devFlags: [] } : { devFlags: [], ...run.table };
-  if (run.table !== undefined && (table === null || typeof table !== 'object' || !Array.isArray(devFlags))) {
+  if (run.table !== undefined && !validFixtureOverrides(table, devFlags)) {
     throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, optionally with \`devFlags: [<boardsmith dev flag>]\`, not ${JSON.stringify(run.table)}.`);
   }
   return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table, devFlags) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);

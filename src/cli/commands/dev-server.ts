@@ -31,25 +31,24 @@ interface ClaimedWebSocketPath {
 // noServer and our own routing: a second WebSocketServer({ server }) fights Vite's HMR socket for upgrades and the page reload-loops.
 export function claimWebSocketPath(
   path: string,
-  onConnection: (socket: WebSocket) => void,
+  onConnection: (socket: WebSocket, query: URLSearchParams) => void,
 ): ClaimedWebSocketPath {
   const wss = new WebSocketServer({ noServer: true });
-  wss.on('connection', onConnection);
   return {
     attach(httpServer, viteConfig) {
       httpServer.on('upgrade', (req, socket, head) => {
-        let pathname: string;
+        let url: URL;
         try {
-          pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+          url = new URL(req.url ?? '/', 'http://localhost');
         } catch {
           return;
         }
-        if (pathname !== path) return;
+        if (url.pathname !== path) return;
         if (!hostAllowed(viteConfig(), req.headers.host) || !fromOurOwnPage(req)) {
           socket.destroy();
           return;
         }
-        wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+        wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, url.searchParams));
       });
     },
     close: () => {
@@ -122,13 +121,13 @@ export function answerAlive(server: ViteDevServer): void {
 
 export function serveDevDocuments(
   server: ViteDevServer,
-  read: (url: string) => string | null,
+  read: (url: string, query: URLSearchParams) => string | null,
 ): void {
   server.middlewares.use(async (req, res, next) => {
     const url = requestPath(req);
     let source: string | null;
     try {
-      source = read(url);
+      source = read(url, new URLSearchParams(req.url?.slice(url.length)));
     } catch (error) {
       next(error as Error);
       return;

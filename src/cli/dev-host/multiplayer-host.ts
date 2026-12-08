@@ -34,6 +34,8 @@ import {
 } from '../../persistence/index.js';
 import { mintSeed } from '../../utils/random.js';
 import { ErrorCode } from '../../types/protocol.js';
+import { lobbyCheckIn, startLobbyView, type LobbySeatRange, type StartLobbyView } from './start-lobby.js';
+import { sameLobbyBrowser } from './dev-client-id.js';
 
 interface SeatInfo {
   seat: number;
@@ -144,12 +146,14 @@ export type HostOutbound =
   | { type: 'uiSwitch'; name: string }
   | ({ type: 'rules_reload' } & RulesReloadNotice)
   | { type: 'welcome'; runId: string }
+  | StartLobbyView
   | { type: 'stale_run' };
 
 export type GameStateFrame = GameStateFields & { view: unknown };
 
 export type ClientInbound =
   | { type: 'hello' }
+  | { type: 'start' }
   | { type: 'join'; seat: number; name?: string; color?: string }
   | { type: 'leave' }
   | { type: 'restart'; seed?: string; playerCount?: number; gameOptions?: Record<string, unknown> }
@@ -171,6 +175,7 @@ export interface MultiplayerHostOptions {
   maxPlayers: number;
   botLevel?: string;
   designatedBotSeats?: number[];
+  startLobby?: LobbySeatRange;
   colorPalette?: Array<{ value: string; label: string }>;
   playerOptions?: Record<string, PlayerOptionDefinition>;
   baseGameOptions?: GameOptionSelection;
@@ -255,6 +260,7 @@ const FOLLOW_SHARED = `Follow active seat ended. ${FOLLOW_EXPOSES}`;
 
 export class MultiplayerHost {
   private phase: LobbyPhase = 'lobby';
+  private initialLobby: LobbySeatRange | undefined;
   private starting = false;
   private readonly seats = new Map<number, SeatInfo>();
   private readonly clientSeat = new Map<string, number>();
@@ -283,6 +289,7 @@ export class MultiplayerHost {
   private stranded: string | null = null;
 
   constructor(private readonly opts: MultiplayerHostOptions) {
+    this.initialLobby = opts.startLobby;
     this.clock = heldClock(opts.clock ?? createNodeWorldClock(), opts.hostWork ?? runsAtOnce);
     this.executeOp = opts.executeOp;
     for (let seat = 1; seat <= opts.playerCount; seat++) {
@@ -306,7 +313,7 @@ export class MultiplayerHost {
   async hello(clientId: string): Promise<void> {
     this.connected.add(clientId);
 
-    const existing = this.clientSeat.get(clientId);
+    const existing = this.clientSeat.get(clientId) ?? this.reclaimLobbySeat(clientId);
     if (existing !== undefined) {
       const info = this.seats.get(existing);
       if (info) info.connected = true;
@@ -352,6 +359,17 @@ export class MultiplayerHost {
     this.send(clientId, this.lobbyMessage(clientId));
   }
 
+  private reclaimLobbySeat(clientId: string): number | undefined {
+    if (this.opts.startLobby === undefined) return undefined;
+    const seat = [...this.seats.values()].find((info) => !info.connected && sameLobbyBrowser(info.clientId, clientId));
+    if (seat?.clientId == null) return undefined;
+    this.clientSeat.delete(seat.clientId);
+    if (this.followerClientId === seat.clientId) this.followerClientId = clientId;
+    seat.clientId = clientId;
+    this.clientSeat.set(clientId, seat.seat);
+    return seat.seat;
+  }
+
   disconnect(clientId: string): void {
     this.connected.delete(clientId);
     this.followerGate.forget(clientId);
@@ -367,8 +385,35 @@ export class MultiplayerHost {
   }
 
   async handleMessage(clientId: string, msg: ClientInbound): Promise<void> {
+    if (this.initialLobby) return this.handleStartLobby(this.initialLobby, clientId, msg);
     await this.dispatch(clientId, msg);
     this.announceRoster();
+  }
+
+  private publishStartLobby(range: LobbySeatRange): void {
+    const checkIn = lobbyCheckIn(range, this.connected);
+    for (const client of this.connected) this.send(client, startLobbyView(range, checkIn, client, this.starting));
+  }
+
+  private async handleStartLobby(range: LobbySeatRange, clientId: string, msg: ClientInbound): Promise<void> {
+    if (msg.type === 'hello') {
+      this.connected.add(clientId);
+      this.publishStartLobby(range);
+      return;
+    }
+    if (msg.type !== 'start' || this.starting) return;
+    const checkIn = lobbyCheckIn(range, this.connected);
+    if (checkIn.host !== clientId) return this.send(clientId, { type: 'error', message: 'Only the lobby host can start the game.' });
+    if (checkIn.missing > 0) return this.send(clientId, { type: 'error', message: 'Wait for every required player to check in.' });
+
+    for (const client of this.clientSeat.keys()) this.releaseSeat(client);
+    this.resizeSeats(checkIn.seatCount);
+    const humanSeats = [...this.seats.keys()].filter((seat) => !range.bots.includes(seat));
+    checkIn.players.forEach((client, index) => this.assignSeat(client, humanSeats[index]));
+    const started = this.startGame();
+    this.publishStartLobby(range);
+    await started;
+    if (this.initialLobby) this.publishStartLobby(range);
   }
 
   private announceRoster(): void {
@@ -1042,7 +1087,8 @@ export class MultiplayerHost {
       const why = startFailure?.errorCode === ErrorCode.ENGINE_ERROR
         ? " because of an error in the game's rules. The terminal running boardsmith dev shows where."
         : ` (${reason}).`;
-      const message = `The game could not start${why} Fix the problem, then press "New game" or reload this page.`;
+      const next = this.initialLobby ? 'Start' : 'New game';
+      const message = `The game could not start${why} Fix the problem, then press "${next}" or reload this page.`;
       if (startFailure !== null || !(err instanceof Error)) console.error(`[boardsmith dev] ${message}`);
       else console.error(`[boardsmith dev] ${message}`, err.stack);
       for (const clientId of this.connected) this.send(clientId, { type: 'error', message });
@@ -1050,6 +1096,7 @@ export class MultiplayerHost {
     }
 
     this.session = session;
+    this.initialLobby = undefined;
     this.phase = 'playing';
     this.starting = false;
     this.stranded = null;
@@ -1472,6 +1519,7 @@ export class MultiplayerHost {
   }
 
   private broadcastLobby(): void {
+    if (this.initialLobby) return this.publishStartLobby(this.initialLobby);
     this.lobbyRoster = this.rosterKey();
     for (const clientId of this.connected) this.send(clientId, this.lobbyMessage(clientId));
   }

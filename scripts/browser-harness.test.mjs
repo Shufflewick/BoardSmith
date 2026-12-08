@@ -279,8 +279,8 @@ describe('#922: one recorder for the world socket\'s frames', () => {
     expect(frames.received).toEqual([{ unparsed: 'null' }, { type: 'world_pick_result', requestId: 1 }]);
   });
 
-  it.each(browserScripts())('%s records socket frames through recordWorldFrames', (name) => {
-    expect(read(name), `${name} listens for socket frames itself; use recordWorldFrames`).not.toMatch(
+  it.each(browserScripts())('%s records socket frames through the browser harness', (name) => {
+    expect(read(name), `${name} listens for socket frames itself; use a browser harness recorder`).not.toMatch(
       /framesent|framereceived/,
     );
   });

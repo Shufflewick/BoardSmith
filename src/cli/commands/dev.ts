@@ -51,6 +51,7 @@ interface DevOptions {
   host?: string;
   lan?: boolean;
   players?: string;
+  lobby?: boolean;
   bot?: string[];
   botLevel?: string;
   lockTeaching?: boolean;
@@ -400,11 +401,13 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     const game = await loadRealtimeGame(cwd, config, 'dev');
     const contradictions = capabilityContradictions({ backend: 'realtime', definition: game, declared: config });
     if (contradictions.length > 0) throw new Error(contradictions.join('\n\n'));
+    const seats = resolvePlayerCount(options.players, game.seats.min, game.seats.max);
     await startRealtimeDevServer({
       cwd,
       uiPath: dirname(realtimePagePath(cwd, config)),
       displayName: config.displayName || config.name,
-      seats: resolvePlayerCount(options.players, game.seats.min, game.seats.max),
+      seats,
+      lobbyMaxSeats: options.lobby ? (options.players === undefined ? game.seats.max : seats) : undefined,
       port,
       host,
       holdings,
@@ -421,6 +424,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   if (maxWatch !== undefined) throw new Error(maxWatch);
 
   const worldMode = resolveWorldMode(config);
+  if (worldMode && options.lobby) throw new Error('--lobby is for table games. Leave it out to open a world.');
 
   if (options.reset === true) {
     assertWorldProjectForReset(worldMode);
@@ -544,7 +548,8 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   const rawPlayers = options.players ?? (presetSeats ? String(presetSeats.length) : undefined);
 
   const effectivePlayerCount = resolvePlayerCount(rawPlayers, minPlayers, maxPlayers);
-  validateBotSeats(botPlayers, effectivePlayerCount);
+  const flexibleLobby = options.lobby && rawPlayers === undefined && !options.tutorial && seedSnapshot === undefined;
+  validateBotSeats(botPlayers, flexibleLobby ? maxPlayers : effectivePlayerCount);
   const seatSetup =
     preset && presetSeats
       ? seatsUnderFlags(preset.name, presetSeats, {
@@ -560,6 +565,11 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   const botSeats = learnerSeat !== undefined
     ? Array.from({ length: effectivePlayerCount }, (_, i) => i + 1).filter((seat) => seat !== learnerSeat)
     : seatSetup ? seatSetup.flatMap((seat, index) => (seat.isBot ? [index + 1] : [])) : botPlayers;
+  const startLobby = options.lobby ? {
+    min: effectivePlayerCount,
+    max: flexibleLobby ? maxPlayers : effectivePlayerCount,
+    bots: [...new Set(botSeats)],
+  } : undefined;
 
   const devConfig = buildDevConfig({
     gameDefinition,
@@ -587,7 +597,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   }
 
   const vitePlugins: VitePlugin[] = [
-    boardsmithDevHostPlugin({ devHostDir, uiPath, devConfig }),
+    boardsmithDevHostPlugin({ devHostDir, uiPath, devConfig: { ...devConfig, startLobby: startLobby !== undefined } }),
   ];
 
   // Every subpath is listed because Vite matches optimizeDeps.exclude exactly, not by prefix.
@@ -606,6 +616,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       maxPlayers,
       botLevel,
       designatedBotSeats: botSeats,
+      startLobby,
       seatSetup,
       colorPalette,
       playerOptions: gameDefinition.playerOptions,
@@ -648,6 +659,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     const hostSocket = claimDevHostSocket({
       mpHost,
       clients,
+      resolveDuplicateTabs: startLobby !== undefined,
       queue: rulesReload,
       onError: logMessageFailure,
     });

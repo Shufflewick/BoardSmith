@@ -6,10 +6,12 @@ import type { DevHostConfig, DevOptionDef } from './config-types.js';
 import type { HostOutbound } from './multiplayer-host.js';
 import Toast from '../../ui/components/Toast.vue';
 import GameOptionField from './GameOptionField.vue';
+import StartLobby from './StartLobby.js';
+import type { StartLobbyView } from './start-lobby.js';
 import { useToast } from '../../ui/composables/useToast.js';
 import { applyTheme } from '../../ui/theme.js';
 import { readDevtoolsSnapshot } from '../../ui/components/GameShell.devtools.js';
-import { loadDevClientId, TABLE_CLIENT_KEY } from './dev-client-id.js';
+import { loadDevClientId, loadLobbyClientId, LOBBY_DUPLICATE_TAB, TABLE_CLIENT_KEY } from './dev-client-id.js';
 import { DEV_HOST_WS_PATH } from './socket-path.js';
 import { applyViewPatch } from '../../session/view-patch.js';
 import type { SeatView } from '../../session/utils.js';
@@ -29,7 +31,8 @@ import { getDisplayFromValue } from '../../ui/composables/actionControllerHelper
 const props = defineProps<{ config: DevHostConfig }>();
 const cfg = props.config;
 
-const clientId = loadDevClientId(TABLE_CLIENT_KEY, 'c');
+let clientId = cfg.startLobby ? loadLobbyClientId(TABLE_CLIENT_KEY, 'c') : loadDevClientId(TABLE_CLIENT_KEY, 'c');
+const startLobby = ref<StartLobbyView | null>(null);
 // The game numbers its requests from req-0 on each load, so the host answers only the load that asked (#1041).
 const loadId = `l-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 
@@ -202,8 +205,13 @@ function connect(): void {
     }
     onHostMessage(msg);
   });
-  ws.addEventListener('close', () => {
+  ws.addEventListener('close', ({ code }) => {
     if (closedByUs) return;
+    if (cfg.startLobby && code === LOBBY_DUPLICATE_TAB) {
+      clientId = loadLobbyClientId(TABLE_CLIENT_KEY, 'c', true);
+      connect();
+      return;
+    }
     if (joinedRunId !== null) sessionStorage.setItem(DROPPED_RUN_KEY, joinedRunId);
     connected.value = false;
     reconnectTimer = setTimeout(connect, 1000);
@@ -212,6 +220,11 @@ function connect(): void {
 
 function reloadPage(): void {
   location.reload();
+}
+
+function startFromLobby(): void {
+  errorMsg.value = null;
+  wsSend({ type: 'start' });
 }
 
 function onHostMessage(msg: HostOutbound): void {
@@ -224,7 +237,11 @@ function onHostMessage(msg: HostOutbound): void {
     case 'stale_run':
       serverRestarted.value = true;
       break;
+    case 'start_lobby':
+      startLobby.value = msg;
+      break;
     case 'lobby': {
+      startLobby.value = null;
       seats.value = msg.seats as SeatInfo[];
       setDebugAvailable(msg.debug === true);
       onAppliedOptions(msg.gameOptions);
@@ -499,8 +516,12 @@ onUnmounted(() => {
       <button type="button" class="btn" @click="reloadPage">Reload</button>
     </div>
 
-    <div v-else-if="!connected" class="dev-host__center">
+    <div v-else-if="!connected || (cfg.startLobby && !startLobby && seats.length === 0)" class="dev-host__center">
       <p>Connecting to the dev host…</p>
+    </div>
+
+    <div v-else-if="startLobby" class="dev-host__center">
+      <StartLobby :game="cfg.displayName" :roster="startLobby" :error="errorMsg" @start="startFromLobby" />
     </div>
 
     <div v-else-if="mySeat === null" class="dev-host__center">
