@@ -163,6 +163,8 @@ describe('createTouchActionButton (#1902)', () => {
     const { button } = mount();
     expect(button.element.style.touchAction).toBe('none');
     expect(finger('pointerdown', button.element, 1).defaultPrevented).toBe(true);
+    const touchend = new TouchEvent('touchend', { bubbles: true, cancelable: true });
+    expect(button.element.dispatchEvent(touchend)).toBe(false);
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     button.element.dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);

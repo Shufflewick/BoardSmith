@@ -159,6 +159,8 @@ describe('createTouchDpad (#1901)', () => {
     const { pad } = mount();
     expect(pad.element.style.touchAction).toBe('none');
     expect(finger('pointerdown', pad.element, 1, 50, 10).defaultPrevented).toBe(true);
+    const touchend = new TouchEvent('touchend', { bubbles: true, cancelable: true });
+    expect(pad.element.querySelector('[data-direction="up"]')?.dispatchEvent(touchend)).toBe(false);
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     pad.element.dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);
