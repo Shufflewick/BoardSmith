@@ -1,3 +1,4 @@
+import { cappedListCannotBeFilled } from '../../engine/utils/draw-ordered-list.js';
 import { computed, effectScope, watch, type ComputedRef } from 'vue';
 import { deadEndPickMessage } from '../../engine/element/pick-candidates.js';
 import { isLogLine, type WorldSeatHost } from './useWorldHost.js';
@@ -241,7 +242,8 @@ function answeredPick(
   args: Readonly<Record<string, unknown>>,
 ): PickChoicesResult {
   const candidates = answered.choices ?? answered.validElements;
-  if (candidates?.length === 0 && !answered.optional) {
+  const cappedListDeadEnd = cappedListCannotBeFilled(answered.orderedList, answered.choices);
+  if ((candidates?.length === 0 || cappedListDeadEnd) && !answered.optional) {
     return {
       success: false,
       error: deadEndPickMessage({

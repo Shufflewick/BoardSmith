@@ -1,3 +1,4 @@
+import { drawOrderedList } from './draw-ordered-list.js';
 // Import from the defining modules, not ../index.js: the barrel re-exports this file, so that closes a cycle.
 import type { Game } from '../element/game.js';
 import type { Player } from '../player/player.js';
@@ -422,7 +423,9 @@ function _valuesToTry(
   const ctx = { game, player, args: currentArgs };
 
   const orderedList = resolveOrderedList(selection, ctx);
-  if (orderedList) return { values: orderedListsToTry(orderedList, choices.values), judged: choices.judged };
+  if (orderedList) {
+    return { values: orderedListsToTry(orderedList, choices.values, random), judged: choices.judged };
+  }
 
   const resolved = resolveMultiSelect(selection, ctx);
   if (!resolved) return choices;
@@ -462,9 +465,21 @@ function randomCombination(choices: unknown[], min: number, max: number, random:
 
 // Not every legal list: with repeats there are choices^max, and any truncation searches an arbitrary corner.
 function orderedListsToTry(
-  bounds: OrderedListBounds,
+  bounds: OrderedListBounds & { limits?: ReadonlyMap<string, number> },
   choices: unknown[],
+  random: SeededRandom | undefined,
 ): unknown[][] {
+  const limits = bounds.limits;
+  if (limits && bounds.min > 1) {
+    const list = drawOrderedList(bounds, choices.map(value => ({
+      value, maxOccurrences: limits.get(choiceValueKey(value)),
+    })), random);
+    return list === undefined ? [] : [list];
+  }
+  return shortOrderedLists(bounds, choices.filter(value => limits?.get(choiceValueKey(value)) !== 0));
+}
+
+function shortOrderedLists(bounds: OrderedListBounds, choices: unknown[]): unknown[][] {
   const lists: unknown[][] = [];
   if (bounds.min <= 0) lists.push([]);
   if (bounds.min <= 1 && (bounds.max === undefined || bounds.max >= 1)) {

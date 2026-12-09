@@ -2,7 +2,8 @@
 import { devWarn, isDevThrowEnabled } from '../../utils/dev.js';
 import { isElement, type GameElement } from './game-element.js';
 import { seatIdOf } from './seat-placeholders.js';
-import { labelOfValue } from '../action/choice-matching.js';
+import { choiceValueKey, labelOfValue } from '../action/choice-matching.js';
+import type { resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { hidesFrom, seatText } from '../action/seat-text.js';
 import type { ElementRef } from '../../types/protocol.js';
 import type {
@@ -41,6 +42,7 @@ export function formatChoiceCandidates(
   selection: ChoiceSelection,
   ctx: CandidateContext,
   warnings: WarningEntry[],
+  orderedList?: ReturnType<typeof resolveOrderedList>,
 ): ChoiceWithRefs[] {
   const sight = seatSight(candidates.map((c) => c.value), ctx);
   return candidates.map(({ value, label, disabled }) => {
@@ -53,6 +55,7 @@ export function formatChoiceCandidates(
     const choice: ChoiceWithRefs = {
       value: sent,
       display,
+      ...choiceLimit(value, orderedList),
     };
 
     if (selection.boardRefs) {
@@ -72,6 +75,11 @@ export function formatChoiceCandidates(
     setSubject(choice, selection.subject, value, ctx);
     return choice;
   });
+}
+
+function choiceLimit(value: unknown, orderedList: ReturnType<typeof resolveOrderedList>): Pick<ChoiceWithRefs, 'maxOccurrences'> {
+  const limit = orderedList?.limits?.get(choiceValueKey(value));
+  return limit === undefined ? {} : { maxOccurrences: limit };
 }
 
 export function formatElementCandidates(

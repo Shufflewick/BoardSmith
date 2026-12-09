@@ -1,3 +1,5 @@
+import { cappedListCannotBeFilled } from "../engine/utils/draw-ordered-list.js";
+import { resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
 import type {
   ActionContext,
   ActionResult,
@@ -1035,7 +1037,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // A world has no frame for display warnings and the console already has them, so they are dropped.
       const warnings: never[] = [];
       if (selection.type === "choice") {
-        pick.choices = formatChoiceCandidates(candidates, selection, context, warnings);
+        pick.choices = formatChoiceCandidates(candidates, selection, context, warnings, resolveOrderedList(selection, context));
         return pick;
       }
 
@@ -2263,7 +2265,8 @@ function warnDropped(definition: ActionDefinition, seat: number): null {
 function candidateless(pick: PickMetadata): boolean {
   const candidates = pick.validElements ?? pick.choices;
   if (candidates === undefined) return false;
-  return !candidates.some((candidate) => candidate.disabled === undefined);
+  return cappedListCannotBeFilled(pick.orderedList, pick.choices)
+    || !candidates.some((candidate) => candidate.disabled === undefined);
 }
 
 function offerOf(

@@ -30,6 +30,35 @@ describe('orderedList — an ordered, repeatable list of choices (#249)', () => 
       })
       .execute(() => {});
 
+  it('rejects a capped identity before game validation while other choices can repeat', () => {
+    const validated: unknown[] = [];
+    const action = Action.create<TestGame>('allocate')
+      .chooseFrom('hits', {
+        choices: ['militia', 'merc'],
+        orderedList: { min: 4, max: 4, limits: [{ value: 'militia', max: 1 }] },
+        validate: hits => { validated.push(hits); return true; },
+      })
+      .execute(() => {});
+
+    expect(check(action.selections[0], ['merc', 'militia', 'militia', 'merc']).errors)
+      .toEqual(['Selection "hits" allows at most 1 occurrence(s) of this choice.']);
+    expect(validated).toEqual([]);
+    const legal = ['merc', 'militia', 'merc', 'merc'];
+    expect(check(action.selections[0], legal).valid).toBe(true);
+    expect(validated).toEqual([legal]);
+  });
+
+  it('does not offer an action whose caps cannot fill its required list', () => {
+    const action = Action.create<TestGame>('allocate')
+      .chooseFrom('hits', {
+        choices: ['militia', 'merc', 'merc'],
+        orderedList: { min: 3, max: 3, limits: [{ value: 'militia', max: 1 }, { value: 'merc', max: 1 }] },
+      })
+      .execute(() => {});
+
+    expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
+  });
+
   it('ACCEPTS a repeated identity, which multiSelect refuses', () => {
     const result = check(repairs().selections[0], ['university', 'university']);
 

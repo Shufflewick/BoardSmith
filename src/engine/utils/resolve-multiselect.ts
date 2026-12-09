@@ -1,6 +1,19 @@
 // Unbounded omits max: Infinity becomes null in JSON, which the action panel reads as a cap of nothing (#508).
 import type { ActionContext, Selection } from '../index.js';
+import type { OrderedListConfig } from '../action/types.js';
+
 import type { MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
+
+import { cappedListCannotBeFilled } from './draw-ordered-list.js';
+import { choiceValueKey } from '../action/choice-matching.js';
+
+type ResolvedOrderedList = OrderedListBounds & { limits?: ReadonlyMap<string, number> };
+
+export function orderedListBounds(bounds: OrderedListBounds | undefined): OrderedListBounds | undefined {
+  if (!bounds) return undefined;
+  const { min, max } = bounds;
+  return max === undefined || max === Infinity ? { min } : { min, max };
+}
 
 function boundsOf(resolved: unknown, selection: Selection, option: string): OrderedListBounds {
   if (resolved === undefined) {
@@ -20,7 +33,7 @@ function boundsOf(resolved: unknown, selection: Selection, option: string): Orde
 export function resolveOrderedList(
   selection: Selection,
   ctx: ActionContext,
-): OrderedListBounds | undefined {
+): ResolvedOrderedList | undefined {
   const orderedList = (selection as { orderedList?: unknown }).orderedList;
 
   if (orderedList === undefined) return undefined;
@@ -29,7 +42,29 @@ export function resolveOrderedList(
     ? (orderedList as (c: ActionContext) => unknown)(ctx)
     : orderedList;
 
-  return boundsOf(resolved, selection, 'orderedList');
+  const bounds = boundsOf(resolved, selection, 'orderedList');
+  const entries = (resolved as OrderedListConfig).limits;
+  if (!entries?.length) return bounds;
+  const limits = new Map<string, number>();
+  for (const { value, max } of entries) {
+    const key = choiceValueKey(value);
+    if (!Number.isSafeInteger(max) || max < 0 || limits.has(key)) {
+      throw new Error(`Selection "${selection.name}" needs one nonnegative integer occurrence limit per capped choice.`);
+    }
+    limits.set(key, max);
+  }
+  return { ...bounds, limits };
+}
+
+export function eligibleOrderedChoices<T extends { value: unknown }>(
+  choices: T[],
+  orderedList: ResolvedOrderedList | undefined,
+): T[] {
+  const limits = orderedList?.limits;
+  if (!limits) return choices;
+  const offered = choices.map(({ value }) => ({ value, maxOccurrences: limits.get(choiceValueKey(value)) }));
+  if (cappedListCannotBeFilled(orderedList, offered)) return [];
+  return choices.filter((_, i) => offered[i]!.maxOccurrences !== 0);
 }
 
 export function resolveMultiSelect(

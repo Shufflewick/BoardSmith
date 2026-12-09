@@ -76,6 +76,19 @@ export function orderedListFullReason(max: number | undefined, count: number): s
     : `The list is full at ${max} entries. Remove one to add another.`;
 }
 
+export function orderedChoiceFullReason(
+  choice: Pick<ChoiceWithRefs, 'value' | 'maxOccurrences'> | undefined,
+  entries: readonly unknown[],
+): string | undefined {
+  const max = choice?.maxOccurrences;
+  if (max === undefined || !choice) return undefined;
+  const count = entries.filter(entry => valuesEqual(entry, choice.value)).length;
+  if (count < max) return undefined;
+  return max === 0
+    ? 'This choice cannot be added to the list.'
+    : `This choice has reached its limit of ${max}. Remove an occurrence to add it again.`;
+}
+
 export function choiceBoardTarget(choice: ChoiceWithRefs): ElementRef | undefined {
   const refs = choice.refs ?? [];
   return refs.find(r => r.role === 'target')?.ref ?? refs[0]?.ref;

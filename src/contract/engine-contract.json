@@ -1,5 +1,5 @@
 {
-  "revision": 683,
+  "revision": 684,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4039,6 +4039,12 @@
       "date": "2026-12-07",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "The play shell's panel toggles show a keyboard focus ring, and the action bar toggle no longer covers the first row of action controls."
+    },
+    {
+      "revision": 684,
+      "date": "2026-12-09",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "chooseFrom orderedList accepts limits: [{ value, max }] to cap how often each choice appears, including in the Action Panel, on the board and in random play. (#1979)"
     }
   ]
 }

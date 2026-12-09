@@ -31,7 +31,7 @@ import { isDevMode, devWarn, isDevThrowEnabled } from '../../utils/dev.js';
 import { Action, answersWithList } from './action-builder.js';
 import { PlayerFacingError, NotSimulableError } from '../errors.js';
 import { getActiveStep, getGateReasonForValue } from '../tutorial/gate.js';
-import { findMatchingChoice, isSerializedElement, oneChoiceListRefusal, oneElementListRefusal, trySmartResolveChoice, valuesEqual } from './choice-matching.js';
+import { choiceValueKey, findMatchingChoice, isSerializedElement, oneChoiceListRefusal, oneElementListRefusal, trySmartResolveChoice, valuesEqual } from './choice-matching.js';
 import { numberRuleErrors } from './number-rules.js';
 import { asElementRefs } from '../element/pick-candidates.js';
 import { namesNothing, seatIdOf } from '../element/seat-placeholders.js';
@@ -40,7 +40,7 @@ import type { ChoiceWithRefs, WarningEntry } from '../../types/protocol.js';
 import { textRuleErrors } from './text-rules.js';
 import { actingFor } from '../element/state-version.js';
 import { reusedCandidates } from './choice-cache.js';
-import { resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { eligibleOrderedChoices, resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 export { Action };
@@ -683,9 +683,19 @@ export class ActionExecutor {
         const lengthErrors = countErrors('choice', selection.name, value.length, listBounds.min, listBounds.max);
         if (lengthErrors.length > 0) return { valid: false, errors: lengthErrors };
       }
+      const occurrences = orderedList?.limits && new Map<string, number>();
       for (const item of Array.isArray(value) && takesItems ? value : [value]) {
         const offered = this.matchOffered(selection, item, choices, context, actionName);
-        if ('refusal' in offered) errors.push(offered.refusal);
+        if ('refusal' in offered) {
+          errors.push(offered.refusal);
+        } else if (occurrences && orderedList?.limits) {
+          const key = choiceValueKey(offered.match.value);
+          const max = orderedList.limits.get(key);
+          if (max === undefined) continue;
+          const count = (occurrences.get(key) ?? 0) + 1;
+          occurrences.set(key, count);
+          if (count > max) errors.push(`Selection "${selection.name}" allows at most ${max} occurrence(s) of this choice.`);
+        }
       }
 
       if (selection.type === 'choice') {
@@ -1163,8 +1173,12 @@ export class ActionExecutor {
       return rest();
     }
 
-    const enabledChoices = this.getChoices(selection, player, args, actionName)
-      .filter(c => c.disabled === false);
+    const listContext = { game: this.game, player, args };
+    const orderedList = resolveOrderedList(selection, listContext);
+    const enabledChoices = eligibleOrderedChoices(
+      this.getChoices(selection, player, args, actionName).filter(c => c.disabled === false),
+      orderedList,
+    );
     const takesArray = answersWithList(selection);
     const answers = enabledChoices.map(c => takesArray ? [c.value] : c.value);
     const dependents = this.dependentsOf(selections, index);
@@ -1174,8 +1188,7 @@ export class ActionExecutor {
       return rest();
     }
 
-    const listContext = { game: this.game, player, args };
-    const emptyAllowed = (resolveOrderedList(selection, listContext) ?? resolveMultiSelect(selection, listContext))?.min === 0;
+    const emptyAllowed = (orderedList ?? resolveMultiSelect(selection, listContext))?.min === 0;
     if (emptyAllowed) answers.push([]);
     this.recordPick(reached, index, selection, enabledChoices.length, emptyAllowed);
 
