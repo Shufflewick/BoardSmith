@@ -48,6 +48,17 @@ describe('orderedList — an ordered, repeatable list of choices (#249)', () => 
     expect(validated).toEqual([legal]);
   });
 
+  it('does not offer an action whose caps cannot fill its required list', () => {
+    const action = Action.create<TestGame>('allocate')
+      .chooseFrom('hits', {
+        choices: ['militia', 'merc', 'merc'],
+        orderedList: { min: 3, max: 3, limits: [{ value: 'militia', max: 1 }, { value: 'merc', max: 1 }] },
+      })
+      .execute(() => {});
+
+    expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
+  });
+
   it('ACCEPTS a repeated identity, which multiSelect refuses', () => {
     const result = check(repairs().selections[0], ['university', 'university']);
 

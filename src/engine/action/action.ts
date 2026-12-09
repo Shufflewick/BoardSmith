@@ -40,7 +40,7 @@ import type { ChoiceWithRefs, WarningEntry } from '../../types/protocol.js';
 import { textRuleErrors } from './text-rules.js';
 import { actingFor } from '../element/state-version.js';
 import { reusedCandidates } from './choice-cache.js';
-import { resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { eligibleOrderedChoices, resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 export { Action };
@@ -1173,8 +1173,12 @@ export class ActionExecutor {
       return rest();
     }
 
-    const enabledChoices = this.getChoices(selection, player, args, actionName)
-      .filter(c => c.disabled === false);
+    const listContext = { game: this.game, player, args };
+    const orderedList = resolveOrderedList(selection, listContext);
+    const enabledChoices = eligibleOrderedChoices(
+      this.getChoices(selection, player, args, actionName).filter(c => c.disabled === false),
+      orderedList,
+    );
     const takesArray = answersWithList(selection);
     const answers = enabledChoices.map(c => takesArray ? [c.value] : c.value);
     const dependents = this.dependentsOf(selections, index);
@@ -1184,8 +1188,7 @@ export class ActionExecutor {
       return rest();
     }
 
-    const listContext = { game: this.game, player, args };
-    const emptyAllowed = (resolveOrderedList(selection, listContext) ?? resolveMultiSelect(selection, listContext))?.min === 0;
+    const emptyAllowed = (orderedList ?? resolveMultiSelect(selection, listContext))?.min === 0;
     if (emptyAllowed) answers.push([]);
     this.recordPick(reached, index, selection, enabledChoices.length, emptyAllowed);
 

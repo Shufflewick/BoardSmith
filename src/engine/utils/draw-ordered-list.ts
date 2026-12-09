@@ -7,13 +7,9 @@ interface OrderedChoice {
   maxOccurrences?: number;
 }
 
-export function drawOrderedList(
-  bounds: OrderedListBounds,
-  choices: readonly OrderedChoice[],
-  random?: SeededRandom,
-): unknown[] | undefined {
+function availableChoices(choices: readonly OrderedChoice[]) {
   const seenCaps = new Set<string>();
-  const available = choices.filter(choice => {
+  return choices.filter(choice => {
     if (choice.maxOccurrences === undefined) return true;
     const key = choiceValueKey(choice.value);
     if (seenCaps.has(key)) return false;
@@ -21,7 +17,30 @@ export function drawOrderedList(
     return choice.maxOccurrences > 0;
   })
     .map(choice => ({ value: choice.value, remaining: choice.maxOccurrences ?? Infinity }));
-  const capacity = available.reduce((sum, choice) => sum + choice.remaining, 0);
+}
+
+function totalCapacity(choices: ReadonlyArray<{ remaining: number }>): number {
+  return choices.reduce((sum, choice) => sum + choice.remaining, 0);
+}
+
+type OfferedChoice = OrderedChoice & { disabled?: string };
+
+export function cappedListCannotBeFilled(
+  bounds: OrderedListBounds | undefined,
+  choices: readonly OfferedChoice[] | undefined,
+): boolean {
+  if (!bounds || !choices?.some(choice => choice.maxOccurrences !== undefined)) return false;
+  const capacity = totalCapacity(availableChoices(choices.filter(choice => choice.disabled === undefined)));
+  return Math.min(bounds.max ?? Infinity, capacity) < bounds.min;
+}
+
+export function drawOrderedList(
+  bounds: OrderedListBounds,
+  choices: readonly OrderedChoice[],
+  random?: SeededRandom,
+): unknown[] | undefined {
+  const available = availableChoices(choices);
+  const capacity = totalCapacity(available);
   const requestedMax = bounds.max === undefined || bounds.max === Infinity
     ? Math.max(bounds.min, choices.length)
     : bounds.max;

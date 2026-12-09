@@ -19,7 +19,7 @@ const metadata: Record<string, EnrichedActionMetadata> = {
   },
   pickOrder: {
     name: 'pickOrder', prompt: 'Order',
-    selections: [{ name: 'order', type: 'choice', prompt: 'Which order?', choices: XYZ, orderedList: { min: 1, max: 3 } }],
+    selections: [{ name: 'order', type: 'choice', prompt: 'Which order?', choices: [{ ...XYZ[0]!, maxOccurrences: 1 }, ...XYZ.slice(1)], orderedList: { min: 1, max: 3 } }],
   },
   pickOne: {
     name: 'pickOne', prompt: 'Pick one',
@@ -130,6 +130,13 @@ describe('a list fill the pick refuses by its count or its repeats (#1298)', () 
     const result = await controller.fill('many', ['x', 'x']);
     expect(result.valid).toBe(false);
     expect(result.error).toMatch(/more than once/);
+  });
+
+  it('applies an occurrence cap to differently spelled answers for the same choice', async () => {
+    const { controller, sendAction } = await prefilled('pickOrder', {}, false);
+    const result = await controller.fill('order', ['X', 'x']);
+    expect(result.error).toContain('allows at most 1 occurrence');
+    expect(sendAction).not.toHaveBeenCalled();
   });
 
   it('counts two spellings of one choice as a repeat', async () => {

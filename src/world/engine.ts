@@ -1,3 +1,4 @@
+import { cappedListCannotBeFilled } from "../engine/utils/draw-ordered-list.js";
 import { resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
 import type {
   ActionContext,
@@ -2264,7 +2265,8 @@ function warnDropped(definition: ActionDefinition, seat: number): null {
 function candidateless(pick: PickMetadata): boolean {
   const candidates = pick.validElements ?? pick.choices;
   if (candidates === undefined) return false;
-  return !candidates.some((candidate) => candidate.disabled === undefined);
+  return cappedListCannotBeFilled(pick.orderedList, pick.choices)
+    || !candidates.some((candidate) => candidate.disabled === undefined);
 }
 
 function offerOf(

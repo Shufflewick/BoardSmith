@@ -16,12 +16,13 @@ import {
   type PickChoicesResponse,
   type WarningEntry,
 } from './types.js';
-import type { PickMetadata, ValidElement } from '../types/protocol.js';
+import type { ChoiceWithRefs, PickMetadata, ValidElement } from '../types/protocol.js';
 import { MAX_SUBJECT_ROWS } from '../engine/action/subject-type.js';
 import { PendingActionManager, type PickStepResult } from './pending-action-manager.js';
 import { picksFromSeat } from '../engine/element/seat-placeholders.js';
 import { actionForSeat, deserializePendingState, serializePendingActionState } from './utils.js';
 import { evaluatePrompt } from '../engine/element/action-metadata.js';
+import { cappedListCannotBeFilled } from '../engine/utils/draw-ordered-list.js';
 import { orderedListBounds, resolveMultiSelect, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
 import {
   deadEndPickMessage,
@@ -77,7 +78,7 @@ function answerPick(
     const ordered = resolveOrderedList(selection, ctx);
     const choices = formatChoiceCandidates(evaluated.candidates, selection, ctx, warnings, ordered);
     const orderedList = orderedListBounds(ordered);
-    if (choices.length === 0 && !answersEmpty(selection, orderedList ?? multiSelect)) return deadEnd(action, selection, ctx);
+    if (noChoiceAnswer(selection, choices, orderedList, multiSelect)) return deadEnd(action, selection, ctx);
     return { success: true, choices, multiSelect, orderedList, warnings: said() };
   }
 
@@ -85,6 +86,16 @@ function answerPick(
   const multiSelect = selection.type === 'elements' ? resolveMultiSelect(selection, ctx) : undefined;
   if (validElements.length === 0 && !answersEmpty(selection, multiSelect)) return deadEnd(action, selection, ctx);
   return { success: true, validElements, multiSelect, warnings: said() };
+}
+
+function noChoiceAnswer(
+  selection: Selection,
+  choices: ChoiceWithRefs[],
+  orderedList: ReturnType<typeof orderedListBounds>,
+  multiSelect: ReturnType<typeof resolveMultiSelect>,
+): boolean {
+  return !answersEmpty(selection, orderedList ?? multiSelect)
+    && (choices.length === 0 || cappedListCannotBeFilled(orderedList, choices));
 }
 
 function subjectListRefusal(action: ActionDefinition, selection: ChoiceSelection | ElementSelection | ElementsSelection, rows: number): PickChoicesResponse | undefined {

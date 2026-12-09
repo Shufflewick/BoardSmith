@@ -4,6 +4,7 @@ import type { OrderedListConfig } from '../action/types.js';
 
 import type { MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
 
+import { cappedListCannotBeFilled } from './draw-ordered-list.js';
 import { choiceValueKey } from '../action/choice-matching.js';
 
 type ResolvedOrderedList = OrderedListBounds & { limits?: ReadonlyMap<string, number> };
@@ -53,6 +54,17 @@ export function resolveOrderedList(
     limits.set(key, max);
   }
   return { ...bounds, limits };
+}
+
+export function eligibleOrderedChoices<T extends { value: unknown }>(
+  choices: T[],
+  orderedList: ResolvedOrderedList | undefined,
+): T[] {
+  const limits = orderedList?.limits;
+  if (!limits) return choices;
+  const offered = choices.map(({ value }) => ({ value, maxOccurrences: limits.get(choiceValueKey(value)) }));
+  if (cappedListCannotBeFilled(orderedList, offered)) return [];
+  return choices.filter((_, i) => offered[i]!.maxOccurrences !== 0);
 }
 
 export function resolveMultiSelect(
