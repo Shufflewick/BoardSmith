@@ -1,6 +1,7 @@
+import { drawOrderedList } from '../../engine/utils/draw-ordered-list.js';
 import { availableActionsForSeat, type ActionDefinition, type Game, type GameOptions } from '../../engine/index.js';
 import { buildActionMetadata } from '../../engine/element/action-metadata.js';
-import type { ActionMetadata, MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
+import type { ActionMetadata, ChoiceWithRefs, MultiSelectBounds } from '../../types/protocol.js';
 import { buildActionMenu, levelButtons } from '../../ui/components/auto-ui/action-menu.js';
 import { simulateRandomGames } from '../../testing/random-simulation.js';
 import { noSeatHasEnabledAction } from '../../sim/play-game.js';
@@ -360,11 +361,11 @@ function drawPick(
     : { ok: true, answer };
 }
 
-function enabledCandidates(pick: OfferedPick): unknown[] {
+function enabledCandidates(pick: OfferedPick): Pick<ChoiceWithRefs, 'value' | 'maxOccurrences'>[] {
   if (pick.type === 'choice') {
-    return (pick.choices ?? []).filter((choice) => choice.disabled === undefined).map((choice) => choice.value);
+    return (pick.choices ?? []).filter((choice) => choice.disabled === undefined);
   }
-  return (pick.validElements ?? []).filter((element) => element.disabled === undefined).map((element) => element.id);
+  return (pick.validElements ?? []).filter((element) => element.disabled === undefined).map((element) => ({ value: element.id }));
 }
 
 function drawNumber(pick: OfferedPick, rng: SeededRandom): number | undefined {
@@ -375,17 +376,12 @@ function drawNumber(pick: OfferedPick, rng: SeededRandom): number | undefined {
   return pick.integer ? lo + rng.nextInt(hi - lo + 1) : lo + rng.next() * (hi - lo);
 }
 
-function drawAnswer(pick: OfferedPick, candidates: unknown[], rng: SeededRandom): unknown {
-  if (pick.orderedList !== undefined) return drawSequence(pick.orderedList, candidates, rng);
+function drawAnswer(pick: OfferedPick, candidates: ReturnType<typeof enabledCandidates>, rng: SeededRandom): unknown {
+  if (pick.orderedList !== undefined) return drawOrderedList(pick.orderedList, candidates, rng);
+  const choices = candidates.map(choice => choice.value);
   const set = pick.multiSelect ?? (pick.type === 'elements' ? { min: 1 } : undefined);
-  if (set !== undefined) return drawSet(set, candidates, rng);
-  return candidates.length === 0 ? undefined : rng.pick(candidates);
-}
-
-function drawSequence(bounds: OrderedListBounds, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
-  if (candidates.length === 0) return bounds.min <= 0 ? [] : undefined;
-  const max = bounds.max ?? Math.max(bounds.min, candidates.length);
-  return Array.from({ length: bounds.min + rng.nextInt(max - bounds.min + 1) }, () => rng.pick(candidates));
+  if (set !== undefined) return drawSet(set, choices, rng);
+  return choices.length === 0 ? undefined : rng.pick(choices);
 }
 
 function drawSet(bounds: MultiSelectBounds, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {

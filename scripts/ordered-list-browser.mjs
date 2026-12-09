@@ -71,7 +71,7 @@ const repair = worldAction<Yard>('repair')
     boardRefs: (name, { game }) => ({
       refs: [{ ref: { id: game.building(name).id }, role: 'target' }],
     }),
-    orderedList: { min: 2, max: 4 },
+    orderedList: { min: 2, max: 4, limits: [{ value: 'foundry', max: 1 }] },
   })
   .execute(({ buildings }, ctx) => {
     const order = buildings as string[];
@@ -354,6 +354,19 @@ async function driveThrough({ launch, hostUrl }) {
     await check('the panel can remove an entry a board click put there', async () => {
       await surface.locator('.ordered-list-remove').nth(0).click();
       await expectEntries(page, ['1. University']);
+    });
+
+    await check('a capped target is refused on the board and panel until an entry is removed', async () => {
+      const add = surface.locator('.ordered-list-add', { hasText: 'Foundry' });
+      await clickOnBoard(page, 'foundry');
+      await expectEntries(page, ['1. University', '2. Foundry']);
+      assert((await add.getAttribute('aria-disabled')) === 'true', 'the capped target is still addable');
+      await clickOnBoard(page, 'foundry');
+      await pressRefusedAdd(page, 'Foundry');
+      await expectEntries(page, ['1. University', '2. Foundry']);
+      await surface.locator('.ordered-list-remove').nth(1).click();
+      await expectEntries(page, ['1. University']);
+      assert((await add.getAttribute('aria-disabled')) === null, 'removing the capped target did not make it addable');
     });
 
     await check('a mixed board-and-panel list submits in the order it was built', async () => {

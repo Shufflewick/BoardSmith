@@ -22,7 +22,7 @@ import { PendingActionManager, type PickStepResult } from './pending-action-mana
 import { picksFromSeat } from '../engine/element/seat-placeholders.js';
 import { actionForSeat, deserializePendingState, serializePendingActionState } from './utils.js';
 import { evaluatePrompt } from '../engine/element/action-metadata.js';
-import { resolveMultiSelect, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
+import { orderedListBounds, resolveMultiSelect, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
 import {
   deadEndPickMessage,
   formatChoiceCandidates,
@@ -72,10 +72,11 @@ function answerPick(
   const said = () => (warnings.length > 0 ? warnings : undefined);
 
   if (selection.type === 'choice') {
-    const choices = formatChoiceCandidates(evaluated.candidates, selection, ctx, warnings);
     const multiSelect = resolveMultiSelect(selection, ctx);
     // Resolved here because a bound can read an earlier pick's value, which the static metadata never had (#249).
-    const orderedList = resolveOrderedList(selection, ctx);
+    const ordered = resolveOrderedList(selection, ctx);
+    const choices = formatChoiceCandidates(evaluated.candidates, selection, ctx, warnings, ordered);
+    const orderedList = orderedListBounds(ordered);
     if (choices.length === 0 && !answersEmpty(selection, orderedList ?? multiSelect)) return deadEnd(action, selection, ctx);
     return { success: true, choices, multiSelect, orderedList, warnings: said() };
   }

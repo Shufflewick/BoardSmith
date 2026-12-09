@@ -582,6 +582,17 @@ describe('playGame with policies (#556)', () => {
     expect(result.error).toContain(`Selection "values": its ${option} function returned undefined.`);
   });
 
+  it('random fills a required ordered list without exceeding per-choice caps', async () => {
+    const result = await playGame(
+      { gameClass: countGame('orderedList', {
+        min: 4, max: 4, limits: [{ value: 1, max: 1 }, { value: 2, max: 0 }],
+      }) },
+      { playerCount: 2, seed: 'hit-list-1', policies: [random(), random()], maxActions: 5 },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.completed).toBe(true);
+  });
+
   it('random draws an orderedList whose max is Infinity as unbounded (#1694)', async () => {
     const result = await playGame(
       { gameClass: countGame('orderedList', { min: 1, max: Infinity }) },

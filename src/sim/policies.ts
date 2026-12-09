@@ -1,3 +1,5 @@
+import { drawOrderedList } from '../engine/utils/draw-ordered-list.js';
+import { choiceValueKey } from '../engine/action/choice-matching.js';
 // A policy reads the real game, so it can see cards its seat cannot; a policy that plays fair must not read them.
 import type {
   Game,
@@ -371,7 +373,6 @@ function drawPicks(
     const choices = annotated.filter(c => c.disabled === false).map(c => c.value);
     onSelectionChoices?.({ action: actionDef.name, selection: sel, candidateCount: choices.length });
 
-    // An ordered, repeatable list (#249) is sampled with replacement, the one shape a set draw cannot produce, so it must not fall through to multiSelect.
     const ordered = resolveOrderedList(sel, ctx);
     const multi = ordered ? undefined : resolveMultiSelect(sel, ctx) ?? (sel.type === 'elements' ? { min: 1 } : undefined);
     const bounds = ordered ?? multi;
@@ -383,19 +384,17 @@ function drawPicks(
       };
     }
     if (ordered) {
-      if (choices.length === 0) {
-        if (ordered.min <= 0 || optional) {
-          if (ordered.min <= 0) working[sel.name] = [];
-          continue;
-        }
+      const entries = drawOrderedList(ordered, choices.map(value => ({
+        value, maxOccurrences: ordered.limits?.get(choiceValueKey(value)),
+      })), rng);
+      if (entries === undefined) {
+        if (optional) continue;
         return {
           ok: false,
-          reason: `action '${actionDef.name}' selection '${sel.name}' needs at least ${ordered.min} entr(y/ies) but no choices are available`,
+          reason: `action '${actionDef.name}' selection '${sel.name}' needs at least ${ordered.min} entries but the available choices cannot fill the list`,
         };
       }
-      const maxEntries = ordered.max === undefined || ordered.max === Infinity ? Math.max(ordered.min, choices.length) : ordered.max;
-      const count = ordered.min + rng.nextInt(maxEntries - ordered.min + 1);
-      working[sel.name] = Array.from({ length: count }, () => rng.pick(choices));
+      working[sel.name] = entries;
       continue;
     }
 

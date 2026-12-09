@@ -216,6 +216,8 @@ interface PickCandidate {
 export interface ChoiceWithRefs extends PickCandidate {
   value: unknown;
   display: string;
+  /** Most times this value may appear in an ordered list. Absent when unlimited. */
+  maxOccurrences?: number;
 }
 
 /**

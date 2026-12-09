@@ -1,3 +1,4 @@
+import { resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
 import type {
   ActionContext,
   ActionResult,
@@ -1035,7 +1036,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // A world has no frame for display warnings and the console already has them, so they are dropped.
       const warnings: never[] = [];
       if (selection.type === "choice") {
-        pick.choices = formatChoiceCandidates(candidates, selection, context, warnings);
+        pick.choices = formatChoiceCandidates(candidates, selection, context, warnings, resolveOrderedList(selection, context));
         return pick;
       }
 

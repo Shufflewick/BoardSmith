@@ -1027,6 +1027,7 @@ interface ListPick {
   readonly choices: string;
   readonly addable: string;
   readonly chosen: string;
+  readonly repeatable?: true;
 }
 
 const MULTI_SELECT: ListPick = {
@@ -1040,18 +1041,22 @@ const ORDERED_LIST: ListPick = {
   choices: '.action-config .ordered-list-add',
   addable: '.action-config .ordered-list-add',
   chosen: '.action-config .ordered-list-entry',
+  repeatable: true,
 };
 
 async function answerListPick(answering: Answering, pick: ListPick): Promise<string | undefined> {
   const { frame, picked } = answering;
   const count = (selector: string) => inPageTime(frame.page(), 'counting the choices', () => frame.locator(selector).count());
   const inPanel = (await count(pick.choices)) > 0;
-  const chosen = inPanel ? await count(pick.chosen) : picked.size;
+  const chosen = pick.repeatable || inPanel ? await count(pick.chosen) : picked.size;
   const done = await firstPressable(frame, ['.action-config .done-button']);
+  const candidate = () => inPanel
+    ? firstPressable(frame, [pick.addable])
+    : pick.repeatable ? firstPressable(frame, [BOARD_CANDIDATES]) : unpickedCandidate(answering);
   const next =
     done !== undefined && chosen > 0
       ? done
-      : ((inPanel ? await firstPressable(frame, [pick.addable]) : await unpickedCandidate(answering)) ?? done);
+      : (await candidate() ?? done);
   return next === undefined ? undefined : pressAnswer(next, answering);
 }
 

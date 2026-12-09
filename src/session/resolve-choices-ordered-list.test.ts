@@ -11,7 +11,7 @@ class BudgetGame extends Game<BudgetGame, Player> {
         .chooseFrom('budget', { choices: [1, 2, 3] })
         .chooseFrom('buildings', {
           choices: ['university', 'shipyard'],
-          orderedList: (ctx) => ({ min: 1, max: Number(ctx.args.budget) }),
+          orderedList: (ctx) => ({ min: 1, max: Number(ctx.args.budget), limits: [{ value: 'shipyard', max: Number(ctx.args.budget ?? 1) - 1 }] }),
         })
         .execute(() => ({ success: true })),
     );
@@ -43,6 +43,10 @@ describe('the resolveChoices op result carries the resolved ordered-list bounds 
 
       expect(res.success).toBe(true);
       expect(res.orderedList).toEqual({ min: 1, max: budget });
+      expect(res.choices).toEqual([
+        { value: 'university', display: 'university' },
+        { value: 'shipyard', display: 'shipyard', maxOccurrences: budget - 1 },
+      ]);
       expect(res).not.toHaveProperty('snapshot');
       expect(res).not.toHaveProperty('playerViews');
     }

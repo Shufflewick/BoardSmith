@@ -8,7 +8,7 @@ import type {
   ChoiceWithRefs,
   EnrichedValidElement,
 } from './useActionControllerTypes.js';
-import { answerMark, availableActionMetadata, choiceBoardTarget, choiceCopies, multiSelectFullReason, orderedListFullReason, resolvePickCounts, snapshotMetadata } from './actionControllerHelpers.js';
+import { answerMark, availableActionMetadata, choiceBoardTarget, choiceCopies, multiSelectFullReason, orderedChoiceFullReason, orderedListFullReason, resolvePickCounts, snapshotMetadata } from './actionControllerHelpers.js';
 import { devWarn } from '../../utils/dev.js';
 import { createActionMutators } from './actionMutators.js';
 import { usableVerbs } from './sharedSelection.js';
@@ -282,7 +282,8 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
     let onSelect: ((id: number) => void) | null = null;
 
     const draft = controller.multiSelectDraft.value;
-    const drafted = draft?.selectionName === selection.name ? draft.values.length : 0;
+    const entries = draft?.selectionName === selection.name ? draft.values : [];
+    const drafted = entries.length;
     const limitReason = (value: unknown, copy?: number): string | undefined => {
       if (currentOrderedList.value) return orderedListFullReason(currentOrderedList.value.max, drafted);
       if (!currentMultiSelect.value) return undefined;
@@ -318,7 +319,7 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
           if (ref.id !== undefined && refToChoice.has(ref.id)) continue;
           const key = ref.id ?? syntheticKey--;
           const copy = copyOf.get(choice)!;
-          refToChoice.set(key, { value: choice.value, copy, ref, disabled: choice.disabled || limitReason(choice.value, copy), display: choice.display });
+          refToChoice.set(key, { value: choice.value, copy, ref, disabled: choice.disabled || limitReason(choice.value, copy) || (currentOrderedList.value && orderedChoiceFullReason(choice, entries)), display: choice.display });
         }
         validElems = Array.from(refToChoice.entries()).map(([id, { ref, disabled, display }]) => ({ id, ref, disabled, display }));
         onSelect = (elementId: number) => {

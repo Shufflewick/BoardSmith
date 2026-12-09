@@ -1,7 +1,7 @@
 import { ref, readonly, computed, watch, nextTick, getCurrentScope, onScopeDispose } from 'vue';
 import { devWarn } from '../../utils/dev.js';
 import { sameThing, useSharedSelection, type ThingRun } from './sharedSelection.js';
-import { copyOfChoice, getDisplayFromValue, labelOfPick, actionNeedsWizardMode, multiSelectFullReason, orderedListFullReason, resolveMultiSelectConfig as resolveEffectiveMultiSelect, sendsOnLastTick, resolveOrderedListConfig as resolveEffectiveOrderedList, editorRuleRefusal, snapshotMetadata } from './actionControllerHelpers.js';
+import { copyOfChoice, getDisplayFromValue, labelOfPick, actionNeedsWizardMode, multiSelectFullReason, orderedChoiceFullReason, orderedListFullReason, resolveMultiSelectConfig as resolveEffectiveMultiSelect, sendsOnLastTick, resolveOrderedListConfig as resolveEffectiveOrderedList, editorRuleRefusal, snapshotMetadata } from './actionControllerHelpers.js';
 import { createEnrichment } from './useGameViewEnrichment.js';
 import { findMatchingChoice, oneChoiceListRefusal, oneElementListRefusal, valuesEqual } from '../../engine/action/choice-matching.js';
 import { ownValue } from '../../utils/own-key.js';
@@ -393,7 +393,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function listBoundsRefusal(
     selection: EnrichedPickMetadata,
     entries: readonly unknown[],
-    offered: Array<{ value: unknown; disabled?: string }> = getChoices(selection),
+    offered: Array<Pick<ChoiceWithRefs, 'value' | 'disabled' | 'maxOccurrences'>> = getChoices(selection),
   ): string | null {
     const ordered = resolveOrderedListConfig(selection);
     const bounds = ordered ?? resolveMultiSelectConfig(selection);
@@ -401,9 +401,22 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     const min = bounds.min ?? 1;
     if (entries.length < min) return `"${selection.name}" takes at least ${min}, got ${entries.length}.`;
     if (bounds.max !== undefined && entries.length > bounds.max) return `"${selection.name}" takes at most ${bounds.max}, got ${entries.length}.`;
-    if (ordered) return null;
+    if (ordered) return orderedListOccurrenceRefusal(selection.name, entries, offered);
     const repeated = repeatedEntry(entries, offered);
     return repeated === undefined ? null : `"${selection.name}" names ${JSON.stringify(repeated.entry)} more than once; each may be chosen once.`;
+  }
+
+  function orderedListOccurrenceRefusal(
+    name: string,
+    entries: readonly unknown[],
+    offered: ReadonlyArray<Pick<ChoiceWithRefs, 'value' | 'maxOccurrences'>>,
+  ): string | null {
+    for (const { value, maxOccurrences } of offered) {
+      if (maxOccurrences === undefined) continue;
+      const count = entries.filter(entry => valuesEqual(entry, value)).length;
+      if (count > maxOccurrences) return `"${name}" allows at most ${maxOccurrences} occurrence(s) of this choice.`;
+    }
+    return null;
   }
 
   function repeatedEntry(entries: readonly unknown[], offered: Array<{ value: unknown; disabled?: string }>): { entry: unknown } | undefined {
@@ -497,7 +510,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
   interface ResolvedPick {
     value: unknown;
-    choice?: { value: unknown; display: string; disabled?: string };
+    choice?: ChoiceWithRefs;
     refusal?: string;
     unmatched?: unknown;
   }
@@ -1901,12 +1914,12 @@ export function useActionController(options: UseActionControllerOptions): UseAct
         ? multiSelectDraft.value.values
         : [];
 
-    const { value: offered, refusal } = resolvePick(selection, value);
+    const { value: offered, refusal, choice } = resolvePick(selection, value);
     if (refusal) {
       setError(refusal);
       return;
     }
-    const full = orderedListFullReason(cfg.max, current.length);
+    const full = orderedListFullReason(cfg.max, current.length) ?? orderedChoiceFullReason(choice, current);
     if (full) {
       setError(full);
       return;

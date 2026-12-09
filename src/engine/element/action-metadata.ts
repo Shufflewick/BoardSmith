@@ -2,7 +2,7 @@
 
 import { evaluateCondition } from '../action/action.js';
 import { devWarn } from '../../utils/dev.js';
-import { resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { orderedListBounds, resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { numberValueLabels } from '../action/number-labels.js';
 import { hidesFrom, seatText } from '../action/seat-text.js';
 import type { Game } from './game.js';
@@ -173,7 +173,7 @@ function describeListBounds(base: PickMetadata, selection: Selection, ctx: Actio
   if (multiSelect !== undefined) base.multiSelect = multiSelect;
   // `max` stays absent when unbounded: JSON turns Infinity into null, which the panel reads as no cap.
   const orderedList = resolveOrderedList(selection, bounds.ctx);
-  if (orderedList !== undefined) base.orderedList = orderedList;
+  if (orderedList !== undefined) base.orderedList = orderedListBounds(orderedList);
   if (bounds.readAnswers()) base.boundsFollowAnswers = true;
 }
 

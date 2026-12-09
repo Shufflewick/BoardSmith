@@ -107,6 +107,25 @@ describe('ActionPanel ordered lists (#249)', () => {
     wrapper.unmount();
   });
 
+  it('makes a capped choice available again when its occurrence is removed', async () => {
+    const draft = ref({ selectionName: 'buildings', values: ['university'], copies: [0] });
+    const { wrapper } = mountRepair([], { min: 1, max: 3 }, {
+      currentChoices: ref([
+        { value: 'university', display: 'University', maxOccurrences: 1 },
+        { value: 'shipyard', display: 'Shipyard' },
+      ]),
+      multiSelectDraft: draft,
+      removeListEntry: () => { draft.value = { selectionName: 'buildings', values: [], copies: [] }; },
+    });
+
+    const [university, shipyard] = wrapper.findAll('.ordered-list-add');
+    expect(university!.attributes('aria-disabled')).toBe('true');
+    expect(shipyard!.attributes('aria-disabled')).toBeUndefined();
+    await wrapper.find('.ordered-list-remove').trigger('click');
+    expect(university!.attributes('aria-disabled')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('counts ENTRIES against the cap and explains a full list rather than going quiet', () => {
     const { wrapper } = mountRepair(['university', 'university', 'university']);
 

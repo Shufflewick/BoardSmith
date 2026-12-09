@@ -109,6 +109,8 @@ export interface OrderedListConfig {
   min?: number;
   /** Most entries the list may carry (default: unlimited) */
   max?: number;
+  /** Per-value occurrence caps. Values omitted from this list can repeat freely. */
+  limits?: readonly { value: unknown; max: number }[];
 }
 
 /**

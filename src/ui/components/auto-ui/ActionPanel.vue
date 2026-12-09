@@ -2,7 +2,7 @@
 import { ref, computed, watch, inject, nextTick, useId, onMounted, onBeforeUnmount } from 'vue';
 import { tryUseBoardInteraction } from '../../composables/useBoardInteraction';
 import { useAnimationEvents } from '../../composables/useAnimationEvents.js';
-import { availableActionMetadata, choiceBoardTarget, choiceCopies as choiceCopiesOf, editorRuleRefusal, formatActionName, getDisplayFromValue, labelOfPick, multiSelectFullReason, orderedListFullReason, refsHighlight, resolvePickCounts, sendsOnLastTick, snapshotMetadata } from '../../composables/actionControllerHelpers.js';
+import { availableActionMetadata, choiceBoardTarget, choiceCopies as choiceCopiesOf, editorRuleRefusal, formatActionName, getDisplayFromValue, labelOfPick, multiSelectFullReason, orderedChoiceFullReason, orderedListFullReason, refsHighlight, resolvePickCounts, sendsOnLastTick, snapshotMetadata } from '../../composables/actionControllerHelpers.js';
 import { createActionMutators } from '../../composables/actionMutators.js';
 import { escapeRegExp } from '../../../utils/regexp.js';
 import { handleEscape } from '../../utils/escape.js';
@@ -806,10 +806,11 @@ const orderedListCountDisplay = computed(() =>
   currentOrderedList.value ? countText('Added', orderedListEntries.value.length, currentOrderedList.value.max) : '',
 );
 
-function orderedListAddDisabledReason(own: DisabledReason): DisabledReason {
-  if (isDisabled(own)) return own;
+function orderedListAddDisabledReason(choice: ChoiceWithRefs): DisabledReason {
+  if (isDisabled(choice.disabled)) return choice.disabled;
   if (isSubmitting.value) return submissionInFlightReason.value;
-  return orderedListFullReason(currentOrderedList.value?.max, orderedListEntries.value.length);
+  return orderedListFullReason(currentOrderedList.value?.max, orderedListEntries.value.length)
+    ?? orderedChoiceFullReason(choice, orderedListEntries.value);
 }
 
 const orderedListDoneDisabledReason = computed<DisabledReason>(() =>
@@ -1252,8 +1253,8 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() =>
                 :key="choiceValueKey(choice.value)"
                 class="choice-btn ordered-list-add"
                 :aria-label="`Add ${choiceSpokenName(choice)}`"
-                v-disabled-reason="orderedListAddDisabledReason(choice.disabled)"
-                :aria-disabled="isDisabled(orderedListAddDisabledReason(choice.disabled)) || undefined"
+                v-disabled-reason="orderedListAddDisabledReason(choice)"
+                :aria-disabled="isDisabled(orderedListAddDisabledReason(choice)) || undefined"
                 @click="mutators.appendListValue(currentPick.name, choice.value)"
                 @mouseenter="handleChoiceHover(choice)"
                 @mouseleave="handleChoiceLeave"
