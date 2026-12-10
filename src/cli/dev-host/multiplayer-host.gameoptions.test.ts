@@ -4,6 +4,7 @@ import { executeOp, type GameDefinitionLike, type GameOptionSelection } from '..
 import { selectDesignerGameOptions } from '../../session/game-option-selection.js';
 import type { GameOptionDefinition } from '../../session/types.js';
 import { MultiplayerHost, type HostOutbound } from './multiplayer-host.js';
+import type { SeatsLobby } from './lobby.js';
 
 class DifficultyGame extends Game<DifficultyGame, Player> {
   constructor(options: GameOptions) {
@@ -254,7 +255,7 @@ describe('MultiplayerHost — a client cannot reach the seed or the element id k
 });
 
 describe('MultiplayerHost — every lobby message says which game options are applied (#541)', () => {
-  const lobbyOf = (frame: HostOutbound | undefined) => frame as Extract<HostOutbound, { type: 'lobby' }> | undefined;
+  const lobbyOf = (frame: HostOutbound | undefined) => frame as SeatsLobby | undefined;
 
   it('a selection made at startup (`--game-option`) is the one a lobby message carries, not the declared default', async () => {
     const baseGameOptions = selectDesignerGameOptions(declaredGameOptions, { ...declaredDefaults, difficulty: 'hard', rounds: 5 });

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../../engine/index.js';
 import { executeOp, type GameDefinitionLike, type GamePreset, type PlayerOptionDefinition } from '../../session/index.js';
 import { MultiplayerHost, type HostOutbound, type MultiplayerHostOptions } from './multiplayer-host.js';
+import type { SeatsLobby } from './lobby.js';
 import { manualGraceTimer } from './reconnect-grace.test-helper.js';
 
 class PassGame extends Game<PassGame, Player> {
@@ -60,7 +61,7 @@ function table(playerCount = 3, seating: Pick<MultiplayerHostOptions, 'colorPale
     },
     send: (_clientId, msg) => sent.push(msg),
   });
-  const lastLobby = () => sent.filter((m) => m.type === 'lobby').at(-1) as Extract<HostOutbound, { type: 'lobby' }>;
+  const lastLobby = () => sent.filter((m) => m.type === 'lobby').at(-1) as SeatsLobby;
   return { host, starts, sent, lastLobby };
 }
 

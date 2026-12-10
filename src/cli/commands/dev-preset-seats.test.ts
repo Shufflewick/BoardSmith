@@ -94,7 +94,7 @@ describe('boardsmith dev --preset sets up each seat (#1544)', () => {
       `[{ name: 'Three seats', players: [{}, { isBot: true, botLevel: 'easy' }, {}] }]`,
     );
     const { run, address } = await openTable(cwd, ['--lobby', '--preset', 'Three seats']);
-    const waiting = (frame: { type: string }) => frame.type === 'start_lobby';
+    const waiting = (frame: { type: string; stage?: string }) => frame.type === 'lobby' && frame.stage === 'check-in';
     try {
       const host = await openSocketPage(address, 'host', waiting);
       expect(host.frames.find(waiting)).toMatchObject({ host: true, missing: 1, bots: [2] });

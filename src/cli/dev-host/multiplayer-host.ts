@@ -34,7 +34,7 @@ import {
 } from '../../persistence/index.js';
 import { mintSeed } from '../../utils/random.js';
 import { ErrorCode } from '../../types/protocol.js';
-import { lobbyCheckIn, startLobbyView, type LobbySeatRange, type StartLobbyView } from './start-lobby.js';
+import { checkInLobby, lobbyCheckIn, type LobbyFrame, type LobbyPhase, type LobbySeatRange, type SeatsLobby } from './lobby.js';
 import { sameLobbyBrowser } from './dev-client-id.js';
 
 interface SeatInfo {
@@ -45,29 +45,6 @@ interface SeatInfo {
   connected: boolean;
   playerOptions: Record<string, unknown>;
 }
-
-/**
- * One seat as a lobby message shows it to ONE recipient. It never carries the
- * holder's client id: that id is how the host knows who is who (reconnects,
- * the one-person debug rule), so a page that learned another's could connect
- * as them. `mine` says whether the recipient holds the seat.
- */
-export interface LobbySeat {
-  seat: number;
-  /** Someone holds the seat (they may be away); false means open or bot. */
-  held: boolean;
-  /** The recipient holds this seat. */
-  mine: boolean;
-  name: string;
-  color?: string;
-  connected: boolean;
-  /** A bot plays this seat now: the live roster, not the startup `--bot` list. */
-  bot: boolean;
-  /** The seat's player options, colour aside, which Table setup shows and sets. */
-  playerOptions: Record<string, unknown>;
-}
-
-export type LobbyPhase = 'lobby' | 'playing';
 
 // A reload closes the old socket before the new page says hello, so a seat stays its player's this long before a bot covers it (#412).
 const RECONNECT_GRACE_MS = 10_000;
@@ -119,22 +96,7 @@ type GameStateFields = {
 
 /** Messages the host sends to a client. */
 export type HostOutbound =
-  | {
-      type: 'lobby';
-      /** Whether debugging is on; see `MultiplayerHost.debugOn`. */
-      debug: boolean;
-      phase: LobbyPhase;
-      seats: LobbySeat[];
-      minPlayers: number;
-      playerCount: number;
-      /**
-       * The game options the next (re)start uses: `--game-option`/`--preset`
-       * at startup, then each accepted `configure`. The page shows these, never
-       * the declared defaults, which may not be what is applied.
-       */
-      gameOptions: GameOptionSelection;
-      requestId?: string | null;
-    }
+  | LobbyFrame
   | { type: 'joined'; seat: number }
   | { type: 'error'; message: string; requestId?: string | null }
   | { type: 'init'; seat: number }
@@ -146,7 +108,6 @@ export type HostOutbound =
   | { type: 'uiSwitch'; name: string }
   | ({ type: 'rules_reload' } & RulesReloadNotice)
   | { type: 'welcome'; runId: string }
-  | StartLobbyView
   | { type: 'stale_run' };
 
 export type GameStateFrame = GameStateFields & { view: unknown };
@@ -255,6 +216,7 @@ function refusedCommit(reason: string): OpFailure {
 
 const NO_GAME = 'No game is running. Reload this page to start one.';
 const STARTING = 'A game is starting. Try again once it has started.';
+const CHECKING_IN = 'The game has not started yet. Wait for the host to press Start.';
 const FOLLOW_EXPOSES = 'Someone else holds a seat, and following would show you their hand and let you play for them.';
 const FOLLOW_SHARED = `Follow active seat ended. ${FOLLOW_EXPOSES}`;
 
@@ -385,23 +347,27 @@ export class MultiplayerHost {
   }
 
   async handleMessage(clientId: string, msg: ClientInbound): Promise<void> {
-    if (this.initialLobby) return this.handleStartLobby(this.initialLobby, clientId, msg);
+    if (this.initialLobby) return this.handleCheckIn(this.initialLobby, clientId, msg);
     await this.dispatch(clientId, msg);
     this.announceRoster();
   }
 
-  private publishStartLobby(range: LobbySeatRange): void {
+  private publishCheckIn(range: LobbySeatRange): void {
     const checkIn = lobbyCheckIn(range, this.connected);
-    for (const client of this.connected) this.send(client, startLobbyView(range, checkIn, client, this.starting));
+    for (const client of this.connected) this.send(client, checkInLobby(range, checkIn, client, this.starting));
   }
 
-  private async handleStartLobby(range: LobbySeatRange, clientId: string, msg: ClientInbound): Promise<void> {
+  private async handleCheckIn(range: LobbySeatRange, clientId: string, msg: ClientInbound): Promise<void> {
     if (msg.type === 'hello') {
       this.connected.add(clientId);
-      this.publishStartLobby(range);
+      this.publishCheckIn(range);
       return;
     }
-    if (msg.type !== 'start' || this.starting) return;
+    if (msg.type !== 'start') {
+      const requestId = 'requestId' in msg ? (msg.requestId ?? null) : null;
+      return this.send(clientId, { type: 'error', message: this.starting ? STARTING : CHECKING_IN, requestId });
+    }
+    if (this.starting) return;
     const checkIn = lobbyCheckIn(range, this.connected);
     if (checkIn.host !== clientId) return this.send(clientId, { type: 'error', message: 'Only the lobby host can start the game.' });
     if (checkIn.missing > 0) return this.send(clientId, { type: 'error', message: 'Wait for every required player to check in.' });
@@ -411,9 +377,9 @@ export class MultiplayerHost {
     const humanSeats = [...this.seats.keys()].filter((seat) => !range.bots.includes(seat));
     checkIn.players.forEach((client, index) => this.assignSeat(client, humanSeats[index]));
     const started = this.startGame();
-    this.publishStartLobby(range);
+    this.publishCheckIn(range);
     await started;
-    if (this.initialLobby) this.publishStartLobby(range);
+    if (this.initialLobby) this.publishCheckIn(range);
   }
 
   private announceRoster(): void {
@@ -1501,9 +1467,10 @@ export class MultiplayerHost {
     return holders.size <= 1;
   }
 
-  private lobbyMessage(recipient: string): Extract<HostOutbound, { type: 'lobby' }> {
+  private lobbyMessage(recipient: string): SeatsLobby {
     return {
       type: 'lobby',
+      stage: 'seats',
       debug: this.debugOn(),
       phase: this.phase,
       seats: [...this.seats.values()].map(({ clientId, ...seat }) => ({
@@ -1519,7 +1486,7 @@ export class MultiplayerHost {
   }
 
   private broadcastLobby(): void {
-    if (this.initialLobby) return this.publishStartLobby(this.initialLobby);
+    if (this.initialLobby) return this.publishCheckIn(this.initialLobby);
     this.lobbyRoster = this.rosterKey();
     for (const clientId of this.connected) this.send(clientId, this.lobbyMessage(clientId));
   }

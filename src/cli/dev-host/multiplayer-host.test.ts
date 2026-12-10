@@ -563,8 +563,21 @@ describe('MultiplayerHost — New game after a failed start (#1039)', () => {
     await host.handleMessage('A', { type: 'restart' });
     expect(lastOfType('A', 'init')).toMatchObject({ seat: 1 });
     expect(lastOfType('B', 'init')).toMatchObject({ seat: 2 });
-    expect(lastOfType('A', 'start_lobby')).toBeUndefined();
+    expect(lastOfType('A', 'lobby')).toMatchObject({ stage: 'seats' });
   });
+
+  it('offers the seat picker, not check-in, after New game fails in a check-in lobby game (#1978)', async () => {
+    let fail = false;
+    const { host, lastOfType } = makeAltHost({ failStart: () => fail, startLobby: { min: 2, max: 2, bots: [] } });
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
+    await host.handleMessage('A', { type: 'start' });
+    fail = true;
+    await host.handleMessage('A', { type: 'restart' });
+    await host.handleMessage('B', { type: 'getLobby', requestId: 'r1' });
+    expect(lastOfType('B', 'lobby')).toMatchObject({ stage: 'seats', phase: 'lobby', requestId: 'r1' });
+  });
+
 
   it('refuses New game from a page with no seat after a failed start', async () => {
     let failStart = true;
@@ -605,6 +618,40 @@ describe('MultiplayerHost — New game after a failed start (#1039)', () => {
       '[boardsmith dev] The game could not start (The deck is missing.). Fix the problem, then press "New game" or reload this page.',
       expect.stringMatching(/^Error: The deck is missing\.\n\s+at /),
     ]);
+  });
+});
+
+describe('MultiplayerHost — messages during check-in (#1978)', () => {
+  const CHECKING_IN = 'The game has not started yet. Wait for the host to press Start.';
+
+  it.each([
+    { type: 'getLobby', requestId: 'r1' },
+    { type: 'join', seat: 1 },
+    { type: 'configure', gameOptions: {} },
+    { type: 'restart' },
+  ] as const)('refuses $type with a readable error that keeps its request id', async (msg) => {
+    const { host, lastOfType } = makeAltHost({ startLobby: { min: 2, max: 2, bots: [] } });
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('A', msg);
+    expect(lastOfType('A', 'error')).toEqual({
+      type: 'error',
+      message: CHECKING_IN,
+      requestId: 'requestId' in msg ? msg.requestId : null,
+    });
+  });
+
+  it('sends check-in as the lobby frame', async () => {
+    const { host, lastOfType } = makeAltHost({ startLobby: { min: 2, max: 2, bots: [] } });
+    await host.handleMessage('A', { type: 'hello' });
+    expect(lastOfType('A', 'lobby')).toEqual({
+      type: 'lobby',
+      stage: 'check-in',
+      players: [{ name: 'Player 1', mine: true }],
+      bots: [],
+      host: true,
+      missing: 1,
+      starting: false,
+    });
   });
 });
 

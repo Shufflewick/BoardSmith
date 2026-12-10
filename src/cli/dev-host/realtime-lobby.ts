@@ -2,12 +2,12 @@ import type { WebSocket } from 'ws';
 import type { createRealtimeRelay } from './realtime-relay.js';
 import { LOBBY_DUPLICATE_TAB, sameLobbyBrowser } from './dev-client-id.js';
 import { parseSocketMessage } from './socket-message.js';
-import { lobbyCheckIn, startLobbyView, type LobbySeatRange, type RealtimeLobbyMessage } from './start-lobby.js';
+import { checkInLobby, lobbyCheckIn, type CheckInLobby, type LobbySeatRange } from './lobby.js';
 
 type RealtimeRelay = ReturnType<typeof createRealtimeRelay>;
 type Reservation = { client: string; socket?: WebSocket | null };
 
-function send(socket: WebSocket, message: RealtimeLobbyMessage): void {
+function send(socket: WebSocket, message: CheckInLobby | { type: 'lobby_started' }): void {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
 }
 
@@ -17,7 +17,7 @@ export function createRealtimeLobby(range: LobbySeatRange, startMatch: (seats: n
 
   const broadcast = () => {
     const checkIn = lobbyCheckIn(range, clients.keys());
-    for (const [id, socket] of clients) send(socket, startLobbyView(range, checkIn, id, false));
+    for (const [id, socket] of clients) send(socket, checkInLobby(range, checkIn, id, false));
   };
 
   const checkIn = (socket: WebSocket, id: string) => {

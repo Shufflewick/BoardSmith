@@ -7,13 +7,13 @@ import {
   type RelayAddressAnswer,
 } from '../../realtime/protocol.js';
 import { loadLobbyClientId, LOBBY_DUPLICATE_TAB } from './dev-client-id.js';
-import StartLobby from './StartLobby.js';
-import type { RealtimeLobbyMessage, StartLobbyView } from './start-lobby.js';
+import LobbyScreen from './LobbyScreen.js';
+import type { CheckInLobby } from './lobby.js';
 
 export default defineComponent((props: { game: string }) => {
   const clientKey = 'boardsmith:realtime-dev-client-id';
   let client = loadLobbyClientId(clientKey, 'rt');
-  const roster = ref<StartLobbyView | null>(null);
+  const roster = ref<CheckInLobby | null>(null);
   const started = ref(false);
   const frame = ref<HTMLIFrameElement | null>(null);
   const gameUrl = `/index.html?${REALTIME_HOST_PARAM}`;
@@ -31,7 +31,7 @@ export default defineComponent((props: { game: string }) => {
   function connect(): void {
     socket = new WebSocket(relayUrl('check-in'));
     socket.addEventListener('message', ({ data }) => {
-      const message: RealtimeLobbyMessage = JSON.parse(data);
+      const message: CheckInLobby | { type: 'lobby_started' } = JSON.parse(data);
       if (message.type === 'lobby_started') started.value = true;
       else roster.value = message;
     });
@@ -88,7 +88,7 @@ export default defineComponent((props: { game: string }) => {
     }
     return h('div', { class: 'bs-realtime-lobby' }, [
       roster.value
-        ? h(StartLobby, { game: props.game, roster: roster.value, onStart: start })
+        ? h(LobbyScreen, { game: props.game, screen: { stage: 'check-in', view: roster.value, start }, error: null })
         : h('p', { role: 'status' }, 'Connecting to the dev host…'),
     ]);
   };
