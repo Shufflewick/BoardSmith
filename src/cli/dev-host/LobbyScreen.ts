@@ -11,14 +11,12 @@ export interface SeatForm {
   preset: string;
 }
 
-/** Browsers check in under `--lobby` until the host presses Start. */
 interface CheckInScreen {
   stage: 'check-in';
   view: CheckInLobby;
   start(): void;
 }
 
-/** A browser with no seat picks one once the game exists. */
 interface SeatPickerScreen {
   stage: 'seats';
   seats: readonly LobbySeat[];

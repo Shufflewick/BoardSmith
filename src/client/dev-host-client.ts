@@ -1,5 +1,6 @@
 import { applyViewPatch, type ViewPatch } from '../session/view-patch.js';
-import type { LobbySeat, SeatsLobby } from '../cli/dev-host/lobby.js';
+import type { HostOutbound } from '../cli/dev-host/multiplayer-host.js';
+import type { LobbySeat } from '../cli/dev-host/lobby.js';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
@@ -7,7 +8,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 export type DevHostSeatInfo = LobbySeat;
 
 /** Reply shape for `getLobby()`: the host's seat-picker `lobby` message, minus wire framing. */
-export type DevHostLobbyReply = Omit<SeatsLobby, 'type' | 'stage' | 'requestId' | 'gameOptions'> & {
+export type DevHostLobbyReply = Omit<Extract<HostOutbound, { stage: 'seats' }>, 'type' | 'stage' | 'requestId' | 'gameOptions'> & {
   /**
    * The game options the next (re)start uses; unbranded, since JSON from the socket was never
    * checked by `selectGameOptions`.
