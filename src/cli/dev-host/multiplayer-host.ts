@@ -358,15 +358,17 @@ export class MultiplayerHost {
   }
 
   private async handleCheckIn(range: LobbySeatRange, clientId: string, msg: ClientInbound): Promise<void> {
+    if (msg.type === 'start') return this.startFromCheckIn(range, clientId);
     if (msg.type === 'hello') {
       this.connected.add(clientId);
       this.publishCheckIn(range);
       return;
     }
-    if (msg.type !== 'start') {
-      const requestId = 'requestId' in msg ? (msg.requestId ?? null) : null;
-      return this.send(clientId, { type: 'error', message: this.starting ? STARTING : CHECKING_IN, requestId });
-    }
+    const requestId = 'requestId' in msg ? (msg.requestId ?? null) : null;
+    this.send(clientId, { type: 'error', message: this.starting ? STARTING : CHECKING_IN, requestId });
+  }
+
+  private async startFromCheckIn(range: LobbySeatRange, clientId: string): Promise<void> {
     if (this.starting) return;
     const checkIn = lobbyCheckIn(range, this.connected);
     if (checkIn.host !== clientId) return this.send(clientId, { type: 'error', message: 'Only the lobby host can start the game.' });
