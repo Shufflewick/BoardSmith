@@ -1054,7 +1054,10 @@ export class SnapshotSessionHost {
     while (this.backgroundWork.size > 0) await Promise.all(this.backgroundWork);
   }
 
-  private async commitMutatingOp(seat: number | null, op: MutatingOp): Promise<OpResult> {
+  private commitMutatingOp(seat: number | null, op: MutatingOp): Promise<OpResult>;
+  // setBotSeats runs outside the op queue, so the roster can change while executeOp runs; null means the result was dropped (#1985).
+  private commitMutatingOp(seat: number | null, op: MutatingOp, stillAllowed: () => boolean): Promise<OpResult | null>;
+  private async commitMutatingOp(seat: number | null, op: MutatingOp, stillAllowed?: () => boolean): Promise<OpResult | null> {
     // Picks are dropped only once the close succeeds: a close refused as stale leaves picks that belong to the new round.
     const closing = closesSeat(op);
     const boundaryBefore = this.turnBoundary().key;
@@ -1064,6 +1067,7 @@ export class SnapshotSessionHost {
       op,
     );
     if (!res.success) return res;
+    if (stillAllowed && !stillAllowed()) return null;
     if (closing && seat !== null) this.pendingStates.delete(seat);
     const pending = 'pendingAction' in res && res.pendingAction !== null ? { state: res.pendingState, action: res.pendingAction } : null;
 
@@ -1416,8 +1420,10 @@ export class SnapshotSessionHost {
     move: Extract<MutatingOp, { type: 'action' }>,
     seats: Array<{ seat: number }>,
   ): Promise<BotStep> {
-    if (!this.botSeats.some((s) => s.seat === move.player) || this.humanYetToMoveAtOnceWithBots()) return 'again';
-    const made = await this.commitMutatingOp(move.player, move);
+    const botMayMove = () => this.botSeats.some((s) => s.seat === move.player) && !this.humanYetToMoveAtOnceWithBots();
+    if (!botMayMove()) return 'again';
+    const made = await this.commitMutatingOp(move.player, move, botMayMove);
+    if (made === null) return 'again';
     if (made.success) return 'moved';
     const tableMoved = this.current !== searched;
     if (tableMoved && refusedForTheMove(made)) return 'stale';
