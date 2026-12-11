@@ -816,13 +816,8 @@ function handleStart(
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): OpResultFor<'start'> {
   const seedSnapshot = hostOptions?.seedSnapshot;
-  const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
-  if (typeof tutorial === 'string') return errorResult(tutorial, 'protocol');
-  const scenario = hostOptions?.scenario;
-  if (scenario !== undefined && (seedSnapshot !== undefined || tutorial !== undefined)) {
-    const other = seedSnapshot !== undefined ? 'a saved position (seedSnapshot)' : 'tutorial mode, whose setup places the board';
-    return errorResult(`A game cannot start from scenario "${scenario}" and from ${other} at once. Start it from one of them.`, 'protocol');
-  }
+  const mode = startMode(def, op, hostOptions);
+  if (typeof mode === 'string') return errorResult(mode, 'protocol');
   // A client that chose the element id key could decode every id it is sent (#447).
   if (gameOptions.elementIdKey !== undefined) {
     return errorResult(
@@ -844,7 +839,23 @@ function handleStart(
     };
   }
 
-  return startNewGame(def, gameOptions, tutorial, scenario);
+  return startNewGame(def, gameOptions, mode.tutorial, mode.scenario);
+}
+
+// What a new game starts in, or why it cannot: a scenario places the board, so it cannot join a saved position or a tutorial.
+function startMode(
+  def: RunnerDef,
+  op: Extract<Op, { type: 'start' }>,
+  hostOptions: ExecuteOpHostOptions | null | undefined,
+): { tutorial?: TutorialDefinition; scenario?: string } | string {
+  const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
+  if (typeof tutorial === 'string') return tutorial;
+  const scenario = hostOptions?.scenario;
+  if (scenario === undefined) return { tutorial };
+  const other = hostOptions?.seedSnapshot !== undefined ? 'a saved position (seedSnapshot)'
+    : tutorial !== undefined ? 'tutorial mode, whose setup places the board' : undefined;
+  if (other === undefined) return { scenario };
+  return `A game cannot start from scenario "${scenario}" and from ${other} at once. Start it from one of them.`;
 }
 
 function startNewGame(
