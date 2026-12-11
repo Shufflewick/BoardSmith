@@ -6,6 +6,7 @@ import { succeeded } from './op-result.test-helper.js';
 const RESTORE_MS = 700;
 const BATTLE_MS = 3000;
 const SERIALIZE_MS = 40;
+const OFFER_MS = 500;
 
 // Each phase moves the faked clock by its own amount, so the report can be checked without measuring real time.
 class Ledger extends Space<BattleGame> {
@@ -23,8 +24,16 @@ class BattleGame extends Game<BattleGame, Player> {
     this.registerAction(
       Action.create('battle').execute(() => {
         vi.advanceTimersByTime(BATTLE_MS);
-        return { success: true };
+        return { success: true, followUp: { action: 'loot', args: {} } };
       }),
+    );
+    this.registerAction(
+      Action.create('loot')
+        .prompt(() => {
+          vi.advanceTimersByTime(OFFER_MS);
+          return 'Take the spoils';
+        })
+        .execute(() => ({ success: true })),
     );
     this.setFlow({
       root: loop({ maxIterations: 100, do: actionStep({ actions: ['battle'], player: (ctx) => ctx.game.getPlayer(1)! }) }),
@@ -47,12 +56,15 @@ describe('op phase timings (#1984)', () => {
   it('reports how long restoring, applying and serializing took when the host asks', async () => {
     const started = succeeded(await executeOp(battleDef, gameOptions, null, null, { type: 'start' }));
 
+    const before = Date.now();
     const moved = succeeded(await executeOp(battleDef, gameOptions, started.snapshot, null, battle, { measurePhases: true }));
+    const elapsed = Date.now() - before;
 
+    expect(moved.followUp?.action).toBe('loot');
     expect(moved.phaseMs?.restore).toBe(RESTORE_MS);
-    expect(moved.phaseMs?.apply).toBe(BATTLE_MS);
+    expect(moved.phaseMs?.apply).toBeGreaterThanOrEqual(BATTLE_MS);
     expect(moved.phaseMs?.serialize).toBeGreaterThanOrEqual(SERIALIZE_MS);
-    expect((moved.phaseMs?.serialize ?? 0) % SERIALIZE_MS).toBe(0);
+    expect((moved.phaseMs?.restore ?? 0) + (moved.phaseMs?.apply ?? 0) + (moved.phaseMs?.serialize ?? 0)).toBe(elapsed);
   });
 
   it('reports nothing unless the host asks, since a deployed Worker clock stands still while an op runs', async () => {

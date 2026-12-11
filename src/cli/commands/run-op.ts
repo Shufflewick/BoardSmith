@@ -24,7 +24,7 @@ function tableExecuteOf(rulesFile: string): (request: TableRequest) => Promise<T
 }
 
 // The platform's own budget covers the whole call, so a timed-out op shows which phase ran over only when run here.
-export async function runOp(requestPath: string, rulesFile: string): Promise<string[]> {
+export async function runOp(requestPath: string, rulesFile: string): Promise<{ succeeded: boolean; lines: string[] }> {
   const request = readJson(requestPath) as TableRequest;
   const execute = tableExecuteOf(rulesFile);
   const began = Date.now();
@@ -32,17 +32,18 @@ export async function runOp(requestPath: string, rulesFile: string): Promise<str
   const totalMs = Date.now() - began;
   const opType = request.op?.type ?? 'unknown';
   if (!result.success) {
-    return [`Op ${opType} was refused (${result.category}) after ${totalMs} ms: ${result.error}`];
+    return { succeeded: false, lines: [`Op ${opType} was refused (${result.category}) after ${totalMs} ms: ${result.error}`] };
   }
   const lines = [`Op ${opType} succeeded in ${totalMs} ms`];
   if ('phaseMs' in result && result.phaseMs !== undefined) {
     const { restore, apply, serialize } = result.phaseMs;
     lines.push(`  restore    ${restore} ms`, `  apply      ${apply} ms`, `  serialize  ${serialize} ms`);
   }
-  return lines;
+  return { succeeded: true, lines };
 }
 
 export async function runOpCommand(requestPath: string, options: { rules: string }): Promise<void> {
-  const lines = await runOp(resolve(requestPath), resolve(options.rules));
+  const { succeeded, lines } = await runOp(resolve(requestPath), resolve(options.rules));
   console.log(lines.join('\n'));
+  if (!succeeded) process.exitCode = 1;
 }

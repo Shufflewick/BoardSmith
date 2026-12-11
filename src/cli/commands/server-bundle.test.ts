@@ -140,13 +140,17 @@ describe('rerunning a saved op request on a table bundle (#1984)', () => {
 
   it('reports how long each phase of the op took', async () => {
     const request = await saved({ type: 'action', actionName: 'add', player: 1, args: { amount: 2 } });
-    const report = (await runOp(request, rulesFile)).join('\n');
-    expect(report).toMatch(/^Op action succeeded in \d+ ms\n {2}restore +\d+ ms\n {2}apply +\d+ ms\n {2}serialize +\d+ ms$/);
+    const { succeeded, lines } = await runOp(request, rulesFile);
+    expect(succeeded).toBe(true);
+    expect(lines.join('\n')).toMatch(/^Op action succeeded in \d+ ms\n {2}restore +\d+ ms\n {2}apply +\d+ ms\n {2}serialize +\d+ ms$/);
   });
 
   it("reports the game's refusal when the op fails", async () => {
     const request = await saved({ type: 'action', actionName: 'nosuch', player: 1, args: {} });
-    expect(await runOp(request, rulesFile)).toEqual([expect.stringMatching(/^Op action was refused \(bundle\) after \d+ ms: /)]);
+    expect(await runOp(request, rulesFile)).toEqual({
+      succeeded: false,
+      lines: [expect.stringMatching(/^Op action was refused \(bundle\) after \d+ ms: /)],
+    });
   });
 
   it('names the build to run when there is no rules bundle', async () => {
