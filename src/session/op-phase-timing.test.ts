@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Action, Game, Player, Space, actionStep, loop, type ElementJSON, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { succeeded } from './op-result.test-helper.js';
+import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
 const RESTORE_MS = 700;
 const BATTLE_MS = 3000;
@@ -43,7 +44,7 @@ class BattleGame extends Game<BattleGame, Player> {
 
 const battleDef: GameDefinitionLike = { gameClass: BattleGame, gameType: 'battle', minPlayers: 1, maxPlayers: 2 };
 const gameOptions = { playerCount: 1, seed: 'phase-timing' };
-const battle = { type: 'action', actionName: 'battle', player: 1, args: {} } as const;
+const battle = (snapshot: unknown) => ({ type: 'action', actionName: 'battle', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot) }) as const;
 
 function phasesOf(result: { phaseMs?: { restore: number; apply: number; serialize: number } }) {
   if (result.phaseMs === undefined) throw new Error('Expected the op to report phaseMs, but it reported none.');
@@ -62,7 +63,7 @@ describe('op phase timings (#1984)', () => {
     const started = succeeded(await executeOp(battleDef, gameOptions, null, null, { type: 'start' }));
 
     const before = Date.now();
-    const moved = succeeded(await executeOp(battleDef, gameOptions, started.snapshot, null, battle, { measurePhases: true }));
+    const moved = succeeded(await executeOp(battleDef, gameOptions, started.snapshot, null, battle(started.snapshot), { measurePhases: true }));
     const elapsed = Date.now() - before;
 
     expect(moved.followUp?.action).toBe('loot');
@@ -76,7 +77,7 @@ describe('op phase timings (#1984)', () => {
   it('reports nothing unless the host asks, since a deployed Worker clock stands still while an op runs', async () => {
     const started = succeeded(await executeOp(battleDef, gameOptions, null, null, { type: 'start' }));
 
-    const moved = succeeded(await executeOp(battleDef, gameOptions, started.snapshot, null, battle));
+    const moved = succeeded(await executeOp(battleDef, gameOptions, started.snapshot, null, battle(started.snapshot)));
 
     expect(moved).not.toHaveProperty('phaseMs');
   });
