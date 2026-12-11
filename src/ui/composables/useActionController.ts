@@ -672,7 +672,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   // Only once fetched: the metadata's choices were not asked against the earlier picks.
   function skipIsOnlyAnswer(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
     const fetched = currentSnapshot(selection, run);
-    return fetched !== undefined && Boolean(pickOptional(selection, run)) && (fetched.choices ?? fetched.validElements ?? []).length === 0;
+    return picksFromChoices(selection) && fetched !== undefined && Boolean(pickOptional(selection, run))
+      && (fetched.choices ?? fetched.validElements ?? []).length === 0;
   }
 
   // Bounds that follow earlier answers say max 0 only once fetched against them.

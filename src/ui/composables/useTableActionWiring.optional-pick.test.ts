@@ -40,11 +40,15 @@ class EquipGame extends Game<EquipGame, Player> {
         .chooseFrom('slot', { choices: ({ args }) => slotsToAsk(args.card), optional: true })
         .chooseFrom('note', { choices: ['shiny', 'dull'] })
         .execute((args, ctx) => equip(args, ctx.game)),
+      Action.create<EquipGame>('rent')
+        .chooseFrom('card', { choices: ['Ring', 'Sword'] })
+        .enterNumber('weeks', { min: 0, max: 5, integer: true, optional: true })
+        .execute((args, ctx) => equip(args, ctx.game)),
       Action.create<EquipGame>('find')
         .execute(() => ({ success: true, followUp: { action: 'tag' } })),
     );
     this.setFlow({
-      root: actionStep({ actions: ['equip', 'stash', 'draw', 'tag', 'find'], player: (ctx) => ctx.game.getPlayer(1)! }),
+      root: actionStep({ actions: ['equip', 'stash', 'draw', 'tag', 'rent', 'find'], player: (ctx) => ctx.game.getPlayer(1)! }),
     });
   }
 }
@@ -95,6 +99,17 @@ describe('an optional pick that offers no choice (#1986)', () => {
 
     expect(controller.lastError.value).toBeNull();
     expect(session.readGame().equipped).toEqual([{ card: 'Ring' }]);
+  });
+
+  it('leaves an optional number or text pick, which has no choices to offer, for the player to answer or skip', async () => {
+    const { session, controller } = await table();
+
+    await controller.start('rent');
+    await controller.fill('card', 'Ring');
+    await settle();
+
+    expect(controller.currentPick.value?.name).toBe('weeks');
+    expect(session.readGame().equipped).toEqual([]);
   });
 
   it('lets a custom board execute the action without it, leaving the server to ask the function', async () => {

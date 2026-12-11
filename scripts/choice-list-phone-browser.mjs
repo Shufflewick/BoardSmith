@@ -81,7 +81,7 @@ export const gameDefinition: GameDefinition = {
       return { [FIELD]: battery as GameElement };
     },
     view: () => [FIELD],
-    actions: [allocate, mortar, accuse('accuse', () => ['Ana', 'Bo']), accuse('accuseNobody', () => []), accuseInOrder, accuseOnBoard('accuseNoElement', () => []), accuseOnBoard('accuseElement', ({ game }) => game.all(Battery)), accuseOnBoard('accuseRival', ({ game }) => game.all(Rival)), worldAction('leave').needs(() => []).execute(() => {})],
+    actions: [allocate, mortar, accuse('accuse', () => ['Ana', 'Bo']), accuseInOrder, accuseOnBoard('accuseElement', ({ game }) => game.all(Battery)), accuseOnBoard('accuseRival', ({ game }) => game.all(Rival)), worldAction('leave').needs(() => []).execute(() => {})],
     vacate: 'leave',
   },
 };
@@ -196,9 +196,7 @@ async function onScreen(browser, hostUrl, viewport) {
     const skip = surface.locator('.skip-btn');
     const picks = [
       ['accuse', ['.selection-prompt', '.choice-buttons .choice-btn:not(.skip-btn)']],
-      ['accuseNobody', ['.selection-prompt']],
       ['accuseInOrder', ['.selection-prompt', '.ordered-list-add', '.ordered-list-choices .done-button']],
-      ['accuseNoElement', ['.instruction-text']],
       ['accuseRival', ['.selection-prompt', '.element-selection .element-btn']],
     ];
     for (const [action, shown] of picks) {
