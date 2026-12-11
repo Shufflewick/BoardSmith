@@ -1,4 +1,4 @@
-import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import type { InputValue, RealtimeGame } from '../realtime/game.js';
 import { REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, type RelayAddressAnswer } from '../realtime/protocol.js';
@@ -32,6 +32,7 @@ const HUNG_MS = 60_000;
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
 const DESKTOP = { viewport: { width: 1280, height: 800 } } as const;
+const CLOSED_BAR = '[data-testid="bs-actionbar-toggle"][aria-expanded="false"]';
 
 class Watch {
   private readonly waiters = new Set<() => void>();
@@ -125,11 +126,19 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
     return;
   }
   const notShown = `${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`;
-  const target = page.locator(control.touch).filter({ visible: true }).first();
-  await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch((error: unknown) => {
-    if (ranOut(error)) throw new Error(notShown);
-    throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
-  });
+  const shown = page.locator(control.touch).filter({ visible: true });
+  const appears = (what: Locator) =>
+    what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch((error: unknown) => {
+      if (ranOut(error)) throw new Error(notShown);
+      throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
+    });
+  await appears(shown.or(page.locator(CLOSED_BAR).filter({ visible: true })));
+  if ((await shown.count()) === 0) {
+    // A closed bar holds the Action Panel out of the page (#1981). A DOM click leaves focus off the toggle, so a later Space reaches the game.
+    await page.evaluate((closedBar) => document.querySelector<HTMLElement>(closedBar)?.click(), CLOSED_BAR);
+    await appears(shown);
+  }
+  const target = shown.first();
   await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });
   const box = await target.boundingBox();
   if (box === null) throw new Error(notShown);
