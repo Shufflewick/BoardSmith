@@ -1139,8 +1139,15 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * to before it takes it back and a replay applies it again.
    */
   applyDebugEdit(edit: DebugEdit): DebugEditResult {
+    // Captured first, so the checkpoint at the count before the edit holds the state the edit changes.
+    this.captureCheckpoint();
     const result = executeDebugEdit(this.game, edit);
-    if (result.success) this.actionHistory.push({ kind: 'debugEdit', edit });
+    if (!result.success) {
+      this.restoreHeadCheckpoint();
+      return result;
+    }
+    this.game.countDebugEdit();
+    this.actionHistory.push({ kind: 'debugEdit', edit });
     return result;
   }
 

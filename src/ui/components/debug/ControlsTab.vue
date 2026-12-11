@@ -52,9 +52,10 @@ function loadState(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return Promise.resolve();
+  // Cleared before the read, so picking the same file again fires change even when this read fails.
+  input.value = '';
   return withSavedState(async () => {
     const text = await file.text();
-    input.value = '';
     let state: unknown;
     try {
       state = JSON.parse(text);

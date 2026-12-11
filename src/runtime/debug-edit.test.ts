@@ -32,8 +32,7 @@ describe('executeDebugEdit', () => {
     const outer = board.create(TestSpace, 'outer');
     const inner = outer.create(TestSpace, 'inner');
     const result = executeDebugEdit(game, { type: 'move', elementId: outer.id, destinationId: inner.id });
-    expect(result.success).toBe(false);
-    expect(result.success).toBe(false);
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/\S/) });
     expect(outer.parent).toBe(board);
   });
 

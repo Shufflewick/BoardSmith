@@ -64,6 +64,21 @@ describe('ControlsTab saved state (#1989)', () => {
     wrapper.unmount();
   });
 
+  it('clears the file picker even when the file cannot be read, so the same file can be picked again (#1989 review F7)', async () => {
+    const { wrapper, platformRequest } = mountControls(async () => ({ success: true }));
+    const input = wrapper.get('[data-testid="load-state-file"]');
+    const cleared = vi.fn();
+    Object.defineProperty(input.element, 'value', { configurable: true, get: () => 'state.json', set: cleared });
+    const unreadable = { name: 'state.json', text: () => Promise.reject(new Error('The file could not be read.')) };
+    Object.defineProperty(input.element, 'files', { value: [unreadable] });
+    await input.trigger('change');
+    await flushPromises();
+    expect(cleared).toHaveBeenCalledWith('');
+    expect(platformRequest).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-testid="saved-state-error"]').text()).toBe('The file could not be read.');
+    wrapper.unmount();
+  });
+
   it("says why the host refused a state", async () => {
     const { wrapper } = mountControls(async () => ({ success: false, error: 'That state was saved in a 3-player game' }));
     await chooseFile(wrapper, JSON.stringify(SAVED));

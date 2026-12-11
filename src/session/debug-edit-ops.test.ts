@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, Piece, Space, actionStep, loop, type GameOptions } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/snapshot.js';
+import { decideUndo } from './utils.js';
 import { GameRunner } from '../runtime/runner.js';
 import { executeOp, type ExecutableOp, type GameDefinitionLike, type OpOfType } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
@@ -107,6 +108,46 @@ describe('a debug edit is recorded in the history (#1989)', () => {
     const surgeon = replayed.game.first(Unit, 'surgeon')!;
     expect(surgeon.parent!.name).toBe('squad');
     expect(surgeon.health).toBe(1);
+  });
+});
+
+class TurnGame extends SquadGame {
+  constructor(options: GameOptions) {
+    super(options);
+    this.setFlow({ root: loop({ maxIterations: 1000, do: actionStep({ actions: ['pass'], maxMoves: 3, player: (ctx) => ctx.game.getPlayer(1)! }) }) });
+  }
+}
+const turnDef: GameDefinitionLike = { gameClass: TurnGame, gameType: 'squad', minPlayers: 1, maxPlayers: 3 };
+
+describe('a debug edit inside a turn (#1989 review)', () => {
+  it('is taken back by an undo of the turn, with the moves around it (F2)', async () => {
+    const runTurn = <T extends ExecutableOp['type']>(snapshot: GameStateSnapshot | null, op: OpOfType<T>) =>
+      executeOp(turnDef, options, snapshot, null, op, debug);
+    let snapshot = succeeded(await runTurn(null, { type: 'start' })).snapshot;
+    snapshot = succeeded(await runTurn(snapshot, { type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot) })).snapshot;
+    const root = succeeded(await runTurn(snapshot, { type: 'debugDeckView' })).view as unknown as Node;
+    snapshot = succeeded(await runTurn(snapshot, {
+      type: 'debugTransfer', cardId: named(root, 'surgeon').id, targetDeckId: named(root, 'squad').id, position: 'last',
+    })).snapshot;
+
+    const undone = succeeded(await runTurn(snapshot, { type: 'undo', player: 1 })).snapshot;
+    expect(undone.actionHistory).toEqual([]);
+    expect(await childNames(undone, 'squad')).toEqual([]);
+  });
+
+  it('keeps every checkpoint when edits follow an action with no snapshot between (F1)', async () => {
+    const runner = new GameRunner({ GameClass: SquadGame, gameType: 'squad', gameOptions: options, checkpoints: { history: 'full' } });
+    runner.start();
+    expect(runner.performAction('pass', 1, {}).success).toBe(true);
+    const surgeon = runner.game.first(Unit, 'surgeon')!;
+    expect(runner.applyDebugEdit({ type: 'setAttribute', elementId: surgeon.id, attribute: 'health', value: 1 }).success).toBe(true);
+    expect(runner.applyDebugEdit({ type: 'setAttribute', elementId: surgeon.id, attribute: 'health', value: 2 }).success).toBe(true);
+    const snapshot = runner.getSnapshot();
+
+    for (const [index, health] of [[1, 3], [2, 1]] as const) {
+      const rewound = succeeded(await run(snapshot, { type: 'debugRewind', actionIndex: index })).snapshot;
+      expect(named(await board(rewound), 'surgeon').attributes!.health).toBe(health);
+    }
   });
 });
 
