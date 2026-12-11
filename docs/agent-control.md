@@ -438,7 +438,8 @@ a private window is another. A seat held by someone who stepped away still
 counts until they leave it. While two or more people hold seats, every
 `debug:*` op (`debug:history`, `debug:state-at`, `debug:state-diff`,
 `debug:action-traces`, `debug:flow-state`, `debug:custom-data`, `debug:rewind`,
-the deck edits, `debug:deck-view`, `debug:deck-view-at` and `debug:logs`) is refused for everyone, and
+the deck edits, `debug:set-attribute`, `debug:edit-options`, `debug:save-state`,
+`debug:load-state`, `debug:deck-view`, `debug:deck-view-at` and `debug:logs`) is refused for everyone, and
 the Debug panel is hidden. It comes back as soon as only one person is seated.
 `boardsmith dev --debug` keeps it on for a trusted table. The seat-view ops
 (`debug:state-at`, `debug:state-diff`, `debug:action-traces`,
@@ -446,7 +447,17 @@ the Debug panel is hidden. It comes back as soon as only one person is seated.
 `debug:deck-view` does not: it returns the whole table with nothing hidden, so
 the Decks tab can list and edit face-down cards by their real ids (#898).
 `debug:deck-view-at` returns the same unfiltered table as it stood after a past
-action, for the Decks tab while time travelling (#1071). With
+action, for the Decks tab while time travelling (#1071). The Elements tab
+lists the same unfiltered table, so it can move any element into any space.
+
+Every edit the panel makes (a move, shuffle or reorder, and
+`debug:set-attribute`, which sets an attribute the element's class lists in
+`static debugEditable`) is recorded in the history as a `debugEdit` entry: an
+undo or rewind to before it takes it back, and a replay applies it again
+(#1989). `debug:save-state` returns the whole game state, the snapshot
+`boardsmith dev --seed` reads, and `debug:load-state` puts such a snapshot in
+place of the game in play, as a new game with the history it was saved with.
+With
 `--debug`, that means every seated person can see every face-down card and
 every other player's hand.
 

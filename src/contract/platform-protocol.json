@@ -65,6 +65,12 @@
       "date": "2026-12-11",
       "protocolHash": "49c3efe3fa3d227eadc56c951dc8ef46f2a7aacd80f2b9f3f4071f70990fd206",
       "summary": "A table request's hostOptions may carry scenario: the name of one of the game's gameDefinition.scenarios, and a start op then opens the game from it. A start op refuses it together with seedSnapshot or tutorial mode, or when the game declares no scenario of that name (#1988)."
+    },
+    {
+      "version": 12,
+      "date": "2026-12-11",
+      "protocolHash": "9cb11e653aaec21365d82e31b5064af9dc21f7546834b94da91fcc8a3973f619",
+      "summary": "History entries gain a debugEdit kind (a debug panel move, shuffle, reorder or attribute set, which undo and replay treat as a step), and dev-only debug ops gain debugSetAttribute, debugEditOptions, debugSaveState and debugLoadState (#1989)"
     }
   ]
 }

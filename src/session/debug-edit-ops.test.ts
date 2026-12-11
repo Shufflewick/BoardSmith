@@ -1,0 +1,178 @@
+import { describe, it, expect } from 'vitest';
+import { Game, Player, Action, Piece, Space, actionStep, loop, type GameOptions } from '../engine/index.js';
+import type { GameStateSnapshot } from '../engine/utils/snapshot.js';
+import { GameRunner } from '../runtime/runner.js';
+import { executeOp, type ExecutableOp, type GameDefinitionLike, type OpOfType } from './stateless-ops.js';
+import { boundaryKeyOf } from './testing/boundary-stamp.js';
+import { succeeded, refused } from './op-result.test-helper.js';
+
+class Unit extends Piece<SquadGame> {
+  health = 3;
+  role = 'medic';
+  wounded = false;
+  static debugEditable = ['health', 'role', 'wounded'];
+}
+
+class Weapon extends Piece<SquadGame> {
+  dice = 1;
+}
+
+class Area extends Space<SquadGame> {}
+
+class SquadGame extends Game<SquadGame, Player> {
+  constructor(options: GameOptions) {
+    super(options);
+    const reserve = this.create(Area, 'reserve');
+    reserve.create(Unit, 'surgeon');
+    reserve.create(Weapon, 'rifle');
+    reserve.create(Unit, 'scout');
+    this.create(Area, 'squad');
+    this.registerAction(Action.create('pass').execute(() => ({ success: true })));
+    this.setFlow({ root: loop({ maxIterations: 1000, do: actionStep({ actions: ['pass'], player: (ctx) => ctx.game.getPlayer(1)! }) }) });
+  }
+}
+
+const def: GameDefinitionLike = { gameClass: SquadGame, gameType: 'squad', minPlayers: 1, maxPlayers: 3 };
+const options = { playerCount: 2, seed: 'squad' };
+const debug = { debug: true, fullHistory: true };
+
+interface Node {
+  id: number;
+  name?: string;
+  className?: string;
+  attributes?: Record<string, unknown>;
+  children?: Node[];
+}
+
+const run = <T extends ExecutableOp['type']>(snapshot: GameStateSnapshot | null, op: OpOfType<T>, gameOptions: { playerCount: number } = options) =>
+  executeOp(def, gameOptions, snapshot, null, op, debug);
+
+async function board(snapshot: GameStateSnapshot): Promise<Node> {
+  return succeeded(await run(snapshot, { type: 'debugDeckView' })).view as unknown as Node;
+}
+
+function named(root: Node, name: string): Node {
+  const walk = (node: Node): Node | undefined =>
+    node.name === name ? node : (node.children ?? []).map(walk).find((hit) => hit !== undefined);
+  const hit = walk(root);
+  if (!hit) throw new Error(`No element named ${name}`);
+  return hit;
+}
+
+const childNames = async (snapshot: GameStateSnapshot, space: string) =>
+  (named(await board(snapshot), space).children ?? []).map((child) => child.name);
+
+async function started(): Promise<GameStateSnapshot> {
+  return succeeded(await run(null, { type: 'start' })).snapshot;
+}
+
+async function pass(snapshot: GameStateSnapshot): Promise<GameStateSnapshot> {
+  return succeeded(await run(snapshot, { type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot) })).snapshot;
+}
+
+async function give(snapshot: GameStateSnapshot, element: string, to: string): Promise<GameStateSnapshot> {
+  const root = await board(snapshot);
+  return succeeded(await run(snapshot, {
+    type: 'debugTransfer', cardId: named(root, element).id, targetDeckId: named(root, to).id, position: 'last',
+  })).snapshot;
+}
+
+async function setAttribute(snapshot: GameStateSnapshot, element: string, attribute: string, value: unknown) {
+  const elementId = named(await board(snapshot), element).id;
+  return run(snapshot, { type: 'debugSetAttribute', elementId, attribute, value });
+}
+
+describe('a debug edit is recorded in the history (#1989)', () => {
+  it('is an entry of its own, so a rewind to before it takes it back', async () => {
+    const edited = await give(await pass(await started()), 'surgeon', 'squad');
+    const history = succeeded(await run(edited, { type: 'debugHistory' })).actionHistory;
+    expect(history.map((entry) => ('kind' in entry ? entry.kind : entry.name))).toEqual(['pass', 'debugEdit']);
+    expect(await childNames(edited, 'squad')).toEqual(['surgeon']);
+
+    const rewound = succeeded(await run(edited, { type: 'debugRewind', actionIndex: 1 })).snapshot;
+    expect(await childNames(rewound, 'squad')).toEqual([]);
+  });
+
+  it('keeps an edit made before the point a rewind goes back to', async () => {
+    const edited = await pass(await give(await started(), 'surgeon', 'squad'));
+    const rewound = succeeded(await run(edited, { type: 'debugRewind', actionIndex: 1 })).snapshot;
+    expect(await childNames(rewound, 'squad')).toEqual(['surgeon']);
+  });
+
+  it('is applied again when the game is replayed from its history', async () => {
+    let snapshot = await give(await started(), 'surgeon', 'squad');
+    snapshot = succeeded(await setAttribute(snapshot, 'surgeon', 'health', 1)).snapshot;
+    snapshot = await pass(snapshot);
+    const replayed = GameRunner.replay({ GameClass: SquadGame, gameType: 'squad', gameOptions: { ...options, ...snapshot.gameOptions } }, snapshot);
+    const surgeon = replayed.game.first(Unit, 'surgeon')!;
+    expect(surgeon.parent!.name).toBe('squad');
+    expect(surgeon.health).toBe(1);
+  });
+});
+
+describe('debugSetAttribute (#1989)', () => {
+  it('sets an attribute the element class lists in debugEditable', async () => {
+    const snapshot = await started();
+    const res = succeeded(await setAttribute(snapshot, 'surgeon', 'health', 1));
+    expect(named(await board(res.snapshot), 'surgeon').attributes!.health).toBe(1);
+    const rewound = succeeded(await run(res.snapshot, { type: 'debugRewind', actionIndex: 0 })).snapshot;
+    expect(named(await board(rewound), 'surgeon').attributes!.health).toBe(3);
+  });
+
+  it('refuses an attribute the class does not list, naming the ones it does', async () => {
+    const res = refused(await setAttribute(await started(), 'surgeon', 'name', 'medic'));
+    expect(res.error).toBe(
+      'Unit does not let the debug panel edit "name". It lists health, role, wounded in static debugEditable; add "name" there to edit it.',
+    );
+  });
+
+  it('refuses every attribute of a class that lists none', async () => {
+    const res = refused(await setAttribute(await started(), 'rifle', 'dice', 3));
+    expect(res.error).toBe(
+      'Weapon does not let the debug panel edit "dice". It lists no attributes; add static debugEditable = [\'dice\'] to the class to edit it.',
+    );
+  });
+
+  it('refuses a value of another type than the attribute holds', async () => {
+    const res = refused(await setAttribute(await started(), 'surgeon', 'health', 'full'));
+    expect(res.error).toBe('Unit "surgeon" holds a number in health, so it cannot be set to "full". Give a number.');
+  });
+
+  it('lists what each element class lets the panel edit, and which classes are spaces an element can move into', async () => {
+    const res = succeeded(await run(await started(), { type: 'debugEditOptions' }));
+    expect(res.editable).toEqual({ Unit: ['health', 'role', 'wounded'] });
+    expect(res.spaceClasses).toContain('Area');
+    expect(res.spaceClasses).not.toContain('Unit');
+  });
+});
+
+describe('saving and loading the state (#1989)', () => {
+  it('saves the state as the snapshot boardsmith dev --seed reads', async () => {
+    const live = await give(await pass(await started()), 'surgeon', 'squad');
+    const saved = (succeeded(await run(live, { type: 'debugSaveState' }))).state;
+    const seeded = succeeded(await executeOp(def, options, null, null, { type: 'start' }, { ...debug, seedSnapshot: saved })).snapshot;
+    expect(await childNames(seeded, 'squad')).toEqual(['surgeon']);
+  });
+
+  it('loads a saved state into the game in play, with the history it was saved with', async () => {
+    const live = await give(await pass(await started()), 'surgeon', 'squad');
+    const saved = (succeeded(await run(live, { type: 'debugSaveState' }))).state;
+    const other = await started();
+    const loaded = succeeded(await run(other, { type: 'debugLoadState', state: saved })).snapshot;
+    expect(await childNames(loaded, 'squad')).toEqual(['surgeon']);
+    expect(loaded.actionHistory).toEqual(saved.actionHistory);
+    expect(loaded.gameInstanceId).not.toBe(other.gameInstanceId);
+  });
+
+  it('refuses a state saved at another player count', async () => {
+    const saved = (succeeded(await run(await started(), { type: 'debugSaveState' }))).state;
+    const threeSeats = succeeded(await run(null, { type: 'start' }, { playerCount: 3 })).snapshot;
+    const res = refused(await run(threeSeats, { type: 'debugLoadState', state: saved }, { playerCount: 3 }));
+    expect(res.error).toBe('That state was saved in a 2-player game, and this table seats 3. Deal a 2-player game first, then load it.');
+  });
+
+  it('refuses a file that is not a saved state', async () => {
+    const res = refused(await run(await started(), { type: 'debugLoadState', state: { hello: 'world' } }));
+    expect(res.error).toBe('That file is not a saved game state. Load a file the debug panel saved, or one boardsmith dev --seed reads.');
+  });
+});

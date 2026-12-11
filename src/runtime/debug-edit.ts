@@ -1,0 +1,107 @@
+import type { Game } from '../engine/element/game.js';
+import type { GameElement } from '../engine/element/game-element.js';
+import { Space } from '../engine/element/space.js';
+import { childrenChanged } from '../engine/element/cell-index.js';
+import { changing } from '../engine/element/state-version.js';
+import type { DebugEdit } from '../engine/action/types.js';
+
+type DebugEditValue = Extract<DebugEdit, { type: 'setAttribute' }>['value'];
+
+export type DebugEditResult = { success: true } | { success: false; error: string };
+
+export function executeDebugEdit(game: Game, edit: DebugEdit): DebugEditResult {
+  try {
+    const error = changing(game._ctx, () => applied(game, edit));
+    return error === undefined ? { success: true } : { success: false, error };
+  } catch (err) {
+    // The thrown text is shown: debug edits run only where the host turned debugging on, for the author (#1045).
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function applied(game: Game, edit: DebugEdit): string | undefined {
+  switch (edit.type) {
+    case 'move':
+      return move(game, edit);
+    case 'shuffle':
+      return shuffle(game, edit);
+    case 'reorder':
+      return reorder(game, edit);
+    case 'setAttribute':
+      return setAttribute(game, edit);
+    default: {
+      // `edit` is `never` here only while every DebugEdit has a case, so a new edit without one stops compiling (#52).
+      const unhandled: never = edit;
+      return `Unknown debug edit: ${(unhandled as DebugEdit).type}`;
+    }
+  }
+}
+
+function move(game: Game, edit: Extract<DebugEdit, { type: 'move' }>): string | undefined {
+  const element = game.getElementById(edit.elementId);
+  if (!element) return `Element not found: ${edit.elementId}`;
+  const destination = game.getElementById(edit.destinationId);
+  if (!destination) return `Destination not found: ${edit.destinationId}`;
+  element.moveToInternal(destination, edit.position);
+  return undefined;
+}
+
+function shuffle(game: Game, edit: Extract<DebugEdit, { type: 'shuffle' }>): string | undefined {
+  const space = game.getElementById(edit.spaceId);
+  if (!space) return `Space not found: ${edit.spaceId}`;
+  if (!(space instanceof Space)) {
+    return `Element ${space.id} ("${space.name}") is not a space, so it has no children to shuffle. Shuffle the space that holds it.`;
+  }
+  space.shuffleInternal();
+  return undefined;
+}
+
+function reorder(game: Game, edit: Extract<DebugEdit, { type: 'reorder' }>): string | undefined {
+  const element = game.getElementById(edit.elementId);
+  if (!element) return `Element not found: ${edit.elementId}`;
+  const parent = element.parent;
+  if (!parent) return `Element has no parent`;
+  const children = parent._t.children;
+  const currentIndex = children.indexOf(element);
+  if (currentIndex === -1) return `Element not found in parent's children`;
+  const { targetIndex } = edit;
+  if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= children.length) {
+    return `Invalid target index: ${targetIndex}. Use a whole number from 0 to ${children.length - 1}.`;
+  }
+  children.splice(currentIndex, 1);
+  children.splice(targetIndex, 0, element);
+  childrenChanged(parent);
+  return undefined;
+}
+
+const KIND_WORDS = { number: 'a number', string: 'text', boolean: 'true or false' } as const;
+
+function setAttribute(game: Game, edit: Extract<DebugEdit, { type: 'setAttribute' }>): string | undefined {
+  const element = game.getElementById(edit.elementId);
+  if (!element) return `Element not found: ${edit.elementId}`;
+  const refusal = unlistedRefusal(element, edit.attribute) ?? valueRefusal(element, edit.attribute, edit.value);
+  if (refusal !== undefined) return refusal;
+  (element as unknown as Record<string, unknown>)[edit.attribute] = edit.value;
+  return undefined;
+}
+
+function unlistedRefusal(element: GameElement, attribute: string): string | undefined {
+  const listed = (element.constructor as typeof GameElement).debugEditable ?? [];
+  if (listed.includes(attribute)) return undefined;
+  return `${element.constructor.name} does not let the debug panel edit "${attribute}". ` + (listed.length
+    ? `It lists ${listed.join(', ')} in static debugEditable; add "${attribute}" there to edit it.`
+    : `It lists no attributes; add static debugEditable = ['${attribute}'] to the class to edit it.`);
+}
+
+function valueRefusal(element: GameElement, attribute: string, value: DebugEditValue): string | undefined {
+  const held = (element as unknown as Record<string, unknown>)[attribute];
+  const label = `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`}`;
+  const kind = typeof held;
+  if (!Object.hasOwn(KIND_WORDS, kind)) {
+    return `${label} holds ${held === undefined ? 'nothing' : `a${kind === 'object' ? 'n' : ''} ${kind}`} in ${attribute}, so the debug panel ` +
+      'cannot edit it. List only attributes that hold a number, text or true/false in static debugEditable.';
+  }
+  const words = KIND_WORDS[kind as keyof typeof KIND_WORDS];
+  if (typeof value === kind && (typeof value !== 'number' || Number.isFinite(value))) return undefined;
+  return `${label} holds ${words} in ${attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${words}.`;
+}

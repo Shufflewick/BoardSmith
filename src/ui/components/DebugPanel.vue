@@ -454,6 +454,7 @@ function handleRestartClick() {
         <ElementsTab
           v-show="activeTab === 'elements'"
           :view="viewFor('elements')"
+          :history-index="selectedActionIndex"
           :custom-debug-data="customDebugData"
           :copy="copyNodeToClipboard"
           @highlight-element="emit('highlight-element', $event)"

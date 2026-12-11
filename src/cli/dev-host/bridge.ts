@@ -46,6 +46,10 @@ type WireOp =
   | 'debug:shuffle-deck'
   | 'debug:deck-view'
   | 'debug:deck-view-at'
+  | 'debug:set-attribute'
+  | 'debug:edit-options'
+  | 'debug:save-state'
+  | 'debug:load-state'
   | 'debug:logs';
 
 export interface DevSessionOptions {
@@ -180,6 +184,15 @@ const DEBUG_WIRE_OPS: Record<
   'debug:shuffle-deck': (_seat, payload) => ({ type: 'debugShuffle', deckId: payload.deckId as number }),
   'debug:deck-view': () => ({ type: 'debugDeckView' }),
   'debug:deck-view-at': (_seat, payload) => ({ type: 'debugDeckViewAt', actionIndex: payload.actionIndex as number }),
+  'debug:set-attribute': (_seat, payload) => ({
+    type: 'debugSetAttribute',
+    elementId: payload.elementId as number,
+    attribute: payload.attribute as string,
+    value: payload.value,
+  }),
+  'debug:edit-options': () => ({ type: 'debugEditOptions' }),
+  'debug:save-state': () => ({ type: 'debugSaveState' }),
+  'debug:load-state': (_seat, payload) => ({ type: 'debugLoadState', state: payload.state }),
   'debug:logs': () => ({ type: 'debugLogs' }),
 };
 
@@ -258,6 +271,10 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
   debugReorder: outcomeOnly,
   debugTransfer: outcomeOnly,
   debugShuffle: outcomeOnly,
+  debugSetAttribute: outcomeOnly,
+  debugEditOptions: (r) => (r.success ? { success: true, editable: r.editable, spaceClasses: r.spaceClasses } : refusal(r)),
+  debugSaveState: (r) => (r.success ? { success: true, state: r.state } : refusal(r)),
+  debugLoadState: outcomeOnly,
   debugDeckView: (r) => (r.success ? { success: true, view: r.view } : refusal(r)),
   debugDeckViewAt: (r) => (r.success ? { success: true, view: r.view } : refusal(r)),
 };

@@ -129,4 +129,11 @@ describe('formatHistoryEntry', () => {
   it('says that the host closed a seat at a deadline, which took no action', () => {
     expect(formatHistoryEntry({ kind: 'seatExpiry', player: 1 })).toBe('Time ran out (seat closed)');
   });
+
+  it('says what each debug panel edit changed (#1989)', () => {
+    expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'move', elementId: 4, destinationId: 9, position: 'last' } })).toBe('Debug: moved #4 into #9');
+    expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'shuffle', spaceId: 9 } })).toBe('Debug: shuffled #9');
+    expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'reorder', elementId: 4, targetIndex: 0 } })).toBe('Debug: put #4 at place 1');
+    expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'setAttribute', elementId: 4, attribute: 'health', value: 1 } })).toBe('Debug: set health of #4 to 1');
+  });
 });

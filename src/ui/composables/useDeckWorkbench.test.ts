@@ -37,6 +37,10 @@ function stubBridge(over: Partial<DebugBridge> = {}): DebugBridge {
     transferCard: vi.fn(async () => {}),
     shuffleDeck: vi.fn(async () => {}),
     deckView: vi.fn(async () => ({})),
+    editOptions: vi.fn(async () => ({ editable: {}, spaceClasses: [] })),
+    setAttribute: vi.fn(async () => {}),
+    saveState: vi.fn(async () => ({})),
+    loadState: vi.fn(async () => {}),
     ...over,
   };
 }

@@ -870,6 +870,23 @@ toggles it, and a production build drops it, its tabs and its styles from the
 bundle. A test that drives it imports it from `boardsmith/ui/debug`, not
 `boardsmith/ui`, so the barrel never carries its stylesheet into a player bundle.
 
+It can change the live game, to reach a case without playing up to it (#1989).
+The Elements tab moves the element picked into any space, and sets the
+attributes its class lists in `static debugEditable`, each holding a number,
+text or true/false:
+
+```ts
+class Unit extends Piece<MyGame> {
+  health = 3;
+  static debugEditable = ['health'];
+}
+```
+
+The Controls tab saves the whole game state to a file and loads one in its
+place; `boardsmith dev --seed <file>` starts from the same file. Every edit is
+a step of the history, so undo and rewind take it back. The dev header's Table
+setup starts the game again from a scenario the game declares.
+
 ## Game Setup
 
 A game is configured before it starts by its host, not by `GameShell`: the
