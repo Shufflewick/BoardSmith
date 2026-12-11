@@ -49,6 +49,7 @@ const declaredOptionDefaults = Object.fromEntries(cfg.gameOptions.map((o) => [o.
 const appliedOptions = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
 const seatForm = ref<SeatForm>({ name: '', color: undefined, options: { ...declaredOptionDefaults }, preset: '', scenario: '' });
 const appliedScenario = ref<string | null>(null);
+const scenarioNames = ref<readonly string[]>([]);
 const dealOptionsInput = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
 let appliedOptionsKey = '';
 
@@ -77,7 +78,7 @@ function applyLobbyOptions(): void {
   );
   const message: Record<string, unknown> = { type: 'configure', gameOptions };
   if (seatForm.value.preset) message.preset = seatForm.value.preset;
-  if (cfg.scenarios.length) message.scenario = seatForm.value.scenario || null;
+  if (scenarioNames.value.length) message.scenario = seatForm.value.scenario || null;
   wsSend(message);
   // Sent once: a later Apply sending it again would set the seats up over what was changed since.
   seatForm.value = { ...seatForm.value, preset: '' };
@@ -214,6 +215,7 @@ const lobbyScreen = computed<LobbyScreenStage>(() => checkIn.value
       stage: 'seats',
       seats: seats.value,
       config: cfg,
+      scenarios: scenarioNames.value,
       form: seatForm.value,
       reloading: rulesReloading.value,
       setForm: (form) => { seatForm.value = form; },
@@ -240,7 +242,8 @@ function onHostMessage(msg: HostOutbound): void {
       seats.value = msg.seats as LobbySeat[];
       setDebugAvailable(msg.debug === true);
       onAppliedOptions(msg.gameOptions);
-      onAppliedScenario(msg.scenario ?? null);
+      scenarioNames.value = msg.scenarios;
+      onAppliedScenario(msg.scenario);
       onSeatOptions(msg.seats as LobbySeat[]);
       const mine = (msg.seats as LobbySeat[]).find((s) => s.mine);
       // Don't clear an already-known seat from a lobby broadcast (init is authoritative).
@@ -732,7 +735,7 @@ onUnmounted(() => {
               <dt>Seed</dt>
               <dd data-testid="game-seed">{{ dealtFrom ?? '' }}</dd>
             </div>
-            <div v-if="cfg.scenarios.length" class="table-setup__row">
+            <div v-if="scenarioNames.length" class="table-setup__row">
               <dt>Scenario</dt>
               <dd data-testid="table-scenario">{{ appliedScenario ?? 'Normal start' }}</dd>
             </div>

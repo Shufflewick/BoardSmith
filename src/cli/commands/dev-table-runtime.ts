@@ -28,11 +28,13 @@ export function bundleTableRules(rulesPath: string, tempDir: string): Promise<st
 export async function startTableRuntime(bundlePath: string, declaredOptions: unknown): Promise<TableRuntime> {
   const { worker, ready } = await startRulesWorker(bundlePath, declaredOptions);
   const call = <T extends keyof TableCalls>(type: T, args: TableCalls[T]) => worker.call<never>(type, args);
+  const gameDefinition = ready as TableDefinition;
   return {
-    gameDefinition: ready as TableDefinition,
+    gameDefinition,
     rules: {
       executeOp: (...args) => call('executeOp', args),
       carry: (...args) => call('carry', args),
+      scenarios: gameDefinition.scenarios,
     },
     close: () => worker.close(),
   };

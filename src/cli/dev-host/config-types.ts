@@ -23,7 +23,6 @@ export interface DevHostConfig {
   gameOptions: DevOptionDef[];
   playerOptions: DevOptionDef[];
   presets: readonly GamePreset[];
-  scenarios: readonly string[];
   colorPalette: Array<{ value: string; label: string }>;
   gameUrl: string;
   startLobby?: boolean;

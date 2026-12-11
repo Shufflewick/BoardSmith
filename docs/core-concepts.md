@@ -1094,7 +1094,7 @@ scenarios: {
 },
 ```
 
-`boardsmith dev`'s lobby lists the scenarios beside the presets: pick one and Apply, and every new game starts from it until the lobby picks Normal start again. Table setup shows which. A table started with `--seed <file>` or `--tutorial` refuses a scenario, since both already place the board. A test starts from the same scenario with `createTestGame(MercGame, { playerCount: 2, scenario: { definition: gameDefinition, name: 'Surgeon heals in a fight' } })`, so the hand check and the test open on the same board. Both refuse a name the game does not declare, naming the ones it does.
+`boardsmith dev`'s lobby lists the scenarios beside the presets: pick one and Apply, and every new game starts from it until the lobby picks Normal start again. Table setup shows which. The list follows a rules edit, and a scenario the edit removes is dropped. A table started with `--seed <file>` or `--tutorial` offers none, since both already place the board, and a game started from a scenario is not rebuilt by replaying its moves when an edit no longer fits its saved position. A test starts from the same scenario with `createTestGame(MercGame, { playerCount: 2, scenario: { definition: gameDefinition, name: 'Surgeon heals in a fight' } })`, so the hand check and the test open on the same board. Both refuse a name the game does not declare, naming the ones it does.
 
 ### Receiving Options in Game Constructor
 

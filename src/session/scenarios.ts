@@ -8,7 +8,6 @@ import { changing } from '../engine/element/state-version.js';
  */
 export type GameScenarios = Readonly<Record<string, (game: Game) => void>>;
 
-/** Build the named scenario on a game whose flow has not opened, or say why it cannot. */
 export function setUpScenario(game: Game, scenarios: GameScenarios | undefined, name: string): string | undefined {
   // Object.hasOwn, so a name like "toString" is not found on the prototype.
   const setup = scenarios !== undefined && Object.hasOwn(scenarios, name) ? scenarios[name] : undefined;

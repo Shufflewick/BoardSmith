@@ -25,23 +25,41 @@ const tutorial = { learnerSeat: 1, steps: [{ id: 'bump', gate: { action: 'bump' 
 const before: GameDefinitionLike = { gameClass: counterGame(STEPS), gameType: 'counter', minPlayers: 1, maxPlayers: 1, bot: {}, tutorial };
 const edited: GameDefinitionLike = { ...before, gameClass: counterGame(LOOPED) };
 
-describe('reloading the rules of a tutorial-mode dev game', () => {
-  it('refuses to replay its moves, since a replay would skip the tutorial and its setup', async () => {
+async function twoMovesIn(definition: GameDefinitionLike, started: Awaited<ReturnType<typeof executeOp<'start'>>>) {
+  if (!started.success) throw new Error(started.error);
+  let snapshot = started.snapshot;
+  for (let move = 0; move < 2; move++) {
+    const moved = await executeOp(definition, { playerCount: 1 }, snapshot, null, {
+      type: 'action', actionName: 'bump', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot),
+    });
+    if (!moved.success) throw new Error(moved.error);
+    snapshot = moved.snapshot;
+  }
+  return snapshot;
+}
+
+describe('reloading the rules of a dev game whose saved position no longer fits them', () => {
+  it('refuses to replay a tutorial-mode game, since a replay would skip the tutorial and its setup', async () => {
     const options = { playerCount: 1 };
-    const started = await executeOp(before, options, null, null, { type: 'start', tutorial: true });
-    if (!started.success) throw new Error(started.error);
-    let snapshot = started.snapshot;
-    for (let move = 0; move < 2; move++) {
-      const moved = await executeOp(before, options, snapshot, null, {
-        type: 'action', actionName: 'bump', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot),
-      });
-      if (!moved.success) throw new Error(moved.error);
-      snapshot = moved.snapshot;
-    }
+    const snapshot = await twoMovesIn(before, await executeOp(before, options, null, null, { type: 'start', tutorial: true }));
 
     const reload = await reloadTableRules(edited, options, snapshot, { now: 0, tutorial: true });
 
     expect(reload.kind).toBe('failed');
     expect(reload.kind === 'failed' && reload.reason).toMatch(/tutorial/);
+  });
+
+  it('refuses to replay a game started from a scenario, since a replay would start from the normal deal (#1988)', async () => {
+    const options = { playerCount: 1 };
+    const fromScenario: GameDefinitionLike = { ...before, scenarios: { 'Ready to bump': () => {} } };
+    const snapshot = await twoMovesIn(
+      fromScenario,
+      await executeOp(fromScenario, options, null, null, { type: 'start' }, { scenario: 'Ready to bump' }),
+    );
+
+    const reload = await reloadTableRules({ ...fromScenario, gameClass: counterGame(LOOPED) }, options, snapshot, { now: 0, scenario: true });
+
+    expect(reload.kind).toBe('failed');
+    expect(reload.kind === 'failed' && reload.reason).toMatch(/game started from a scenario cannot be replayed/);
   });
 });

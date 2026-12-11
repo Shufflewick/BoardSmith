@@ -75,7 +75,6 @@ const TEST_CONFIG: DevHostConfig = {
       options: { difficulty: 'hard' },
     },
   ],
-  scenarios: ['Surgeon heals in a fight'],
   colorPalette: [],
   gameUrl: 'http://localhost:3000/game',
 };
@@ -83,6 +82,8 @@ const TEST_CONFIG: DevHostConfig = {
 const SEAT_LOBBY = {
   type: 'lobby',
   seats: [{ seat: 1, held: false, mine: false, name: '', connected: false }],
+  scenarios: ['Surgeon heals in a fight'],
+  scenario: null,
 };
 
 async function mountInLobby(): Promise<VueWrapper> {
@@ -383,6 +384,8 @@ const SEAT_OPTIONS_CONFIG: DevHostConfig = {
 const personalDefaults = { side: 'north', handicap: 2, ready: false };
 const SEAT_OPTIONS_LOBBY = {
   type: 'lobby',
+  scenarios: [],
+  scenario: null,
   seats: [
     { seat: 1, held: true, mine: true, name: 'Ann', connected: true, bot: false, playerOptions: personalDefaults },
     { seat: 2, held: false, mine: false, name: 'Seat 2', connected: false, bot: true, playerOptions: { ...personalDefaults, sheriff: 'sheriff' } },

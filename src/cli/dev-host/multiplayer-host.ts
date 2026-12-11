@@ -172,8 +172,9 @@ export interface TableRules {
   readonly carry: (
     gameOptions: { playerCount: number },
     snapshot: unknown,
-    hostOptions: { teachingDisabled?: boolean; now: number; tutorial?: boolean },
+    hostOptions: { teachingDisabled?: boolean; now: number; tutorial?: boolean; scenario?: boolean },
   ) => Promise<RulesReload>;
+  readonly scenarios: readonly string[];
 }
 
 interface StepWindow {
@@ -244,6 +245,7 @@ export class MultiplayerHost {
   private nextRequest = 0;
   private appliedGameOptions: GameOptionSelection;
   private scenario: string | null = null;
+  private scenarioNames: readonly string[];
   private persistPlayers: PersistPlayer[] = [];
   private gamesStarted = 0;
   private readonly clock: WorldHostClock;
@@ -263,6 +265,7 @@ export class MultiplayerHost {
     this.setSeatOptions(defaultSeatOptions(opts.playerOptions ?? {}, opts.playerCount));
     if (opts.seatSetup) this.applySeatSetup(opts.seatSetup);
     this.appliedGameOptions = opts.baseGameOptions ?? selectDesignerGameOptions(opts.declaredGameOptions, {});
+    this.scenarioNames = opts.scenarios ?? [];
   }
 
   // fallow-ignore-next-line unused-class-member
@@ -483,7 +486,7 @@ export class MultiplayerHost {
       return 'This `boardsmith dev` plays the tutorial, whose setup places the board, so it cannot start from a scenario. ' +
         'Start `boardsmith dev` without `--tutorial` to pick one.';
     }
-    const known = this.opts.scenarios ?? [];
+    const known = this.scenarioNames;
     if (typeof scenario === 'string' && known.includes(scenario)) return undefined;
     const names = known.map((name) => `"${name}"`).join(', ');
     return `This game has no scenario named ${JSON.stringify(scenario)}. ` +
@@ -1133,6 +1136,10 @@ export class MultiplayerHost {
 
   async reloadRules(rules: TableRules): Promise<RulesReload | null> {
     const session = this.session;
+    const fromScenario = this.scenario !== null;
+    this.scenarioNames = rules.scenarios;
+    if (this.scenario !== null && !rules.scenarios.includes(this.scenario)) this.scenario = null;
+    this.broadcastLobby();
     if (this.phase !== 'playing' || session === null) {
       this.executeOp = rules.executeOp;
       return null;
@@ -1142,7 +1149,12 @@ export class MultiplayerHost {
       const carried = await rules.carry(
         { playerCount: this.opts.playerCount },
         snapshot,
-        { teachingDisabled: this.opts.teachingDisabled, now: this.now(), tutorial: this.opts.tutorialLearnerSeat !== undefined },
+        {
+          teachingDisabled: this.opts.teachingDisabled,
+          now: this.now(),
+          tutorial: this.opts.tutorialLearnerSeat !== undefined,
+          scenario: fromScenario,
+        },
       );
       return carried;
     });
@@ -1511,6 +1523,8 @@ export class MultiplayerHost {
       minPlayers: this.opts.minPlayers,
       playerCount: this.opts.playerCount,
       gameOptions: this.appliedGameOptions,
+      // A --seed or tutorial table already places the board, so its lobby offers none.
+      scenarios: this.opts.seedSnapshot === undefined && this.opts.tutorialLearnerSeat === undefined ? this.scenarioNames : [],
       scenario: this.scenario,
     };
   }

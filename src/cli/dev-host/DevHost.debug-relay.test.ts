@@ -59,13 +59,14 @@ const TEST_CONFIG: DevHostConfig = {
   gameOptions: [],
   playerOptions: [],
   presets: [],
-  scenarios: [],
   colorPalette: [],
   gameUrl: 'http://localhost:3000/game',
 };
 
 const SEAT_LOBBY = {
   type: 'lobby',
+  scenarios: [],
+  scenario: null,
   debug: true,
   seats: [
     { seat: 1, held: true, mine: false, name: 'Alice', connected: true },
