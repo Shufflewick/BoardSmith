@@ -59,6 +59,12 @@
       "date": "2026-12-11",
       "protocolHash": "ba6da03aa4fc80a526ba722fbc79f72f68707a99331815eee39eb71fd62594d2",
       "summary": "resolveChoices results carry optional: whether the asked pick may be skipped, resolved against the picks already made, since a chooser's optional may now be a function of them. A pick in action metadata whose function optional reads picks not yet made carries optionalFollowsAnswers: true instead of optional. Additive to version 9; pass both through to the page (#1986)."
+    },
+    {
+      "version": 11,
+      "date": "2026-12-11",
+      "protocolHash": "49c3efe3fa3d227eadc56c951dc8ef46f2a7aacd80f2b9f3f4071f70990fd206",
+      "summary": "A table request's hostOptions may carry scenario: the name of one of the game's gameDefinition.scenarios, and a start op then opens the game from it. A start op refuses it together with seedSnapshot or tutorial mode, or when the game declares no scenario of that name (#1988)."
     }
   ]
 }

@@ -11,6 +11,8 @@ export type TableDefinition = Pick<
 > & {
   readonly declaredGameOptions?: ReturnType<typeof declaredGameOptionsOf>;
   readonly tutorialLearnerSeat?: number;
+  // Names only: the scenarios are functions, which cannot leave the worker.
+  readonly scenarios: readonly string[];
 };
 
 export interface TableCalls {
@@ -34,6 +36,7 @@ export function serveTableRules(rules: GameDefinition | undefined): void {
       persistence: definition.persistence,
       declaredGameOptions: declaredGameOptionsOf(definition),
       tutorialLearnerSeat: definition.tutorial?.learnerSeat,
+      scenarios: Object.keys(definition.scenarios ?? {}),
     };
     return {
       ready,

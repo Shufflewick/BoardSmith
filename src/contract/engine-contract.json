@@ -1,5 +1,5 @@
 {
-  "revision": 687,
+  "revision": 688,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4063,6 +4063,12 @@
       "date": "2026-12-11",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "chooseFrom, chooseElement and chooseElements take optional as a function of the earlier picks as well as a value; the Action Panel, a custom board's controller and validation all ask it with the picks made. An optional pick that offers no choice is skipped for the player in auto mode, as a lone choice is filled. BaseSelection no longer declares optional: each selection type does, and only the choosers take a function. A world's offer leaves a later pick's function optional to the re-ask (#1986)."
+    },
+    {
+      "revision": 688,
+      "date": "2026-12-11",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "gameDefinition.scenarios names start positions for table games: each runs on the board the constructor dealt, before the flow opens. The boardsmith dev lobby lists them and starts from the one picked, and createTestGame's scenario option starts a test from one (#1988)."
     }
   ]
 }

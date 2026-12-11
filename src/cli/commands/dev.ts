@@ -623,6 +623,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       baseGameOptions,
       declaredGameOptions: gameOptions,
       presets: devConfig.presets,
+      scenarios: gameDefinition.scenarios,
       teachingDisabled,
       tutorialLearnerSeat: learnerSeat,
       debug: options.debug === true,

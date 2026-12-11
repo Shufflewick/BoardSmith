@@ -65,6 +65,8 @@ const TEST_CONFIG: DevHostConfig = {
 
 const SEAT_LOBBY = {
   type: 'lobby',
+  scenarios: [],
+  scenario: null,
   debug: true,
   seats: [
     { seat: 1, held: true, mine: false, name: 'Alice', connected: true },

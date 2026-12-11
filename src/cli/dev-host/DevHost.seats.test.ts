@@ -68,6 +68,8 @@ const TEST_CONFIG: DevHostConfig = {
 
 const SEAT_LOBBY = {
   type: 'lobby',
+  scenarios: [],
+  scenario: null,
   seats: [
     { seat: 1, held: true, mine: false, name: 'Alice', connected: true, bot: false },
     { seat: 2, held: false, mine: false, name: '', connected: false, bot: true },
@@ -576,6 +578,8 @@ describe('DevHost — seat picker colours (#1569)', () => {
     mockWsInstance!.simulateOpen();
     mockWsInstance!.simulateMessage({
       type: 'lobby',
+      scenarios: [],
+      scenario: null,
       seats: Array.from({ length: seatCount }, (_, i) =>
         i === 0
           ? { seat: 1, held: true, mine: false, name: 'Alice', connected: true, color: RED.value }
@@ -606,6 +610,8 @@ describe('DevHost — seat picker colours (#1569)', () => {
     mockWsInstance!.simulateOpen();
     mockWsInstance!.simulateMessage({
       type: 'lobby',
+      scenarios: [],
+      scenario: null,
       seats: [
         { seat: 1, held: true, mine: true, name: 'Me', connected: false, color: RED.value },
         { seat: 2, held: false, mine: false, name: '', connected: false },

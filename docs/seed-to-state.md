@@ -143,14 +143,13 @@ This reuses `TestGame`'s existing action-driving ergonomics (already used
 throughout the test suite and the `bs-` pipeline's scripted-action tests) —
 no scenario builder, no new capture API, no engine changes.
 
-**Hand-authoring is explicitly deferred.** A helper that lets a designer
-author a target board position without actually playing to it (e.g. directly
-constructing element placements) is a plausible future enhancement, but it
-is not built in this spike — record-from-play covers the primary use case
-(reaching a state through legal play) at zero marginal engine cost, and
-hand-authoring adds real validation-surface work (an authored snapshot must
-still satisfy every invariant the flow/action layer assumes) that is out of
-scope here.
+**Hand-authoring is built as named scenarios (#1988).** A game's
+`gameDefinition.scenarios` maps a name to a function that places elements
+directly on the board the constructor dealt, before the flow opens, so the
+flow and action layer start from it as from any opening rather than from an
+authored snapshot (`src/session/scenarios.ts`). `boardsmith dev`'s lobby
+starts from one, and `createTestGame`'s `scenario` option starts a test from
+the same one. docs/core-concepts.md § "Scenarios" is the authoring guide.
 
 ## Pipeline request API
 
@@ -240,8 +239,8 @@ fixture choice does not narrow the result.
 
 **Deferred (not built in Phase 168):**
 
-- The hand-authoring / snapshot-validation helper (author a target state
-  without playing to it) — see Authoring surface, above.
+- Hand-authoring was later built as named scenarios (#1988), not as a
+  snapshot helper — see Authoring surface, above.
 - Wiring a named seed reference into the `bs-` skills playtest step — see
   Pipeline request API, above; this doc records the API shape only.
 - A higher-level scenario DSL over raw snapshots — only worth building if

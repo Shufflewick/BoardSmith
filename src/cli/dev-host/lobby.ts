@@ -56,6 +56,10 @@ export interface SeatsLobby {
    * the declared defaults, which may not be what is applied.
    */
   gameOptions: GameOptionSelection;
+  /** The names of the game's scenarios this table can start from. */
+  scenarios: readonly string[];
+  /** The scenario the next (re)start opens from, or null for the game's normal start. */
+  scenario: string | null;
   requestId?: string | null;
 }
 
