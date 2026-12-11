@@ -45,6 +45,11 @@ const battleDef: GameDefinitionLike = { gameClass: BattleGame, gameType: 'battle
 const gameOptions = { playerCount: 1, seed: 'phase-timing' };
 const battle = { type: 'action', actionName: 'battle', player: 1, args: {} } as const;
 
+function phasesOf(result: { phaseMs?: { restore: number; apply: number; serialize: number } }) {
+  if (result.phaseMs === undefined) throw new Error('Expected the op to report phaseMs, but it reported none.');
+  return result.phaseMs;
+}
+
 describe('op phase timings (#1984)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -61,10 +66,11 @@ describe('op phase timings (#1984)', () => {
     const elapsed = Date.now() - before;
 
     expect(moved.followUp?.action).toBe('loot');
-    expect(moved.phaseMs?.restore).toBe(RESTORE_MS);
-    expect(moved.phaseMs?.apply).toBeGreaterThanOrEqual(BATTLE_MS);
-    expect(moved.phaseMs?.serialize).toBeGreaterThanOrEqual(SERIALIZE_MS);
-    expect((moved.phaseMs?.restore ?? 0) + (moved.phaseMs?.apply ?? 0) + (moved.phaseMs?.serialize ?? 0)).toBe(elapsed);
+    const { restore, apply, serialize } = phasesOf(moved);
+    expect(restore).toBe(RESTORE_MS);
+    expect(apply).toBeGreaterThanOrEqual(BATTLE_MS + OFFER_MS);
+    expect(serialize).toBeGreaterThanOrEqual(SERIALIZE_MS);
+    expect(restore + apply + serialize).toBe(elapsed);
   });
 
   it('reports nothing unless the host asks, since a deployed Worker clock stands still while an op runs', async () => {
