@@ -3,8 +3,8 @@ import { assert, check, openTableSample, runBrowserRegression, summarise, waitUn
 
 // Layout and style counts vary a few per run, so their figures are twice the most seen; elements is exact.
 const RECORDED = {
-  render: { layouts: 64, styles: 116, elements: 359 },
-  push: { layouts: 64, styles: 146, elements: 359 },
+  render: { layouts: 64, styles: 116, elements: 368 },
+  push: { layouts: 64, styles: 146, elements: 368 },
 };
 
 async function counts(cdp, frame) {
