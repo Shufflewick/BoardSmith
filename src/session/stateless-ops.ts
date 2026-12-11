@@ -37,6 +37,7 @@ import { picksFromSeat } from '../engine/element/seat-placeholders.js';
 import { missingFieldMessage } from './parse-executor-op.js';
 import { restorePolicies, runnerFromSnapshot as restoreRunner, withHostState } from './runner-from-snapshot.js';
 import { declaredGameOptionsOf } from './game-option-selection.js';
+import { setUpScenario, type GameScenarios } from './scenarios.js';
 import {
   offerFollowUp,
   buildPlayerState,
@@ -648,6 +649,8 @@ export interface GameDefinitionLike {
   undo?: UndoPolicy;
   /** As {@link GameDefinition.externalWork}: every op that enters a step not listed here fails. */
   externalWork?: readonly ExternalWork[];
+  /** As {@link GameDefinition.scenarios}: a start op's `hostOptions.scenario` names one. */
+  scenarios?: GameScenarios;
 }
 
 // randomness is written from hostOptions every time, so a bundle can never declare or smuggle it.
@@ -815,6 +818,11 @@ function handleStart(
   const seedSnapshot = hostOptions?.seedSnapshot;
   const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
   if (typeof tutorial === 'string') return errorResult(tutorial, 'protocol');
+  const scenario = hostOptions?.scenario;
+  if (scenario !== undefined && (seedSnapshot !== undefined || tutorial !== undefined)) {
+    const other = seedSnapshot !== undefined ? 'a saved position (seedSnapshot)' : 'tutorial mode, whose setup places the board';
+    return errorResult(`A game cannot start from scenario "${scenario}" and from ${other} at once. Start it from one of them.`, 'protocol');
+  }
   // A client that chose the element id key could decode every id it is sent (#447).
   if (gameOptions.elementIdKey !== undefined) {
     return errorResult(
@@ -836,13 +844,14 @@ function handleStart(
     };
   }
 
-  return startNewGame(def, gameOptions, tutorial);
+  return startNewGame(def, gameOptions, tutorial, scenario);
 }
 
 function startNewGame(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
   tutorial: TutorialDefinition | undefined,
+  scenario: string | undefined,
 ): OpResultFor<'start'> {
   const effectiveOptions = {
     ...gameOptions,
@@ -860,6 +869,10 @@ function startNewGame(
   });
   // Stamped before start(), so the opening step opens at this op's instant (#1532).
   withHostState(runner, def);
+  if (scenario !== undefined) {
+    const refusal = setUpScenario(runner.game as Game, def.scenarios, scenario);
+    if (refusal) return errorResult(refusal, 'protocol');
+  }
 
   runner.start();
   if (tutorial) {
@@ -1598,6 +1611,8 @@ export async function executeOp<T extends ExecutableOp['type']>(
 export interface ExecuteOpHostOptions {
   teachingDisabled?: boolean;
   seedSnapshot?: GameStateSnapshot;
+  /** A start op opens from the game's scenario of this name (see {@link GameDefinitionLike.scenarios}). */
+  scenario?: string;
   randomness?: RandomnessPolicy;
   debug?: boolean;
   /**

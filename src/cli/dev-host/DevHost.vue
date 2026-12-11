@@ -47,7 +47,8 @@ const selectedUi = ref('');
 
 const declaredOptionDefaults = Object.fromEntries(cfg.gameOptions.map((o) => [o.id, o.default]));
 const appliedOptions = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
-const seatForm = ref<SeatForm>({ name: '', color: undefined, options: { ...declaredOptionDefaults }, preset: '' });
+const seatForm = ref<SeatForm>({ name: '', color: undefined, options: { ...declaredOptionDefaults }, preset: '', scenario: '' });
+const appliedScenario = ref<string | null>(null);
 const dealOptionsInput = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
 let appliedOptionsKey = '';
 
@@ -61,6 +62,13 @@ function onAppliedOptions(applied: Record<string, unknown>): void {
   dealOptionsInput.value = { ...appliedOptions.value };
 }
 
+// Reset only when the host's scenario changed, for the same reason as onAppliedOptions.
+function onAppliedScenario(scenario: string | null): void {
+  if (scenario === appliedScenario.value) return;
+  appliedScenario.value = scenario;
+  seatForm.value = { ...seatForm.value, scenario: scenario ?? '' };
+}
+
 function applyLobbyOptions(): void {
   errorMsg.value = null;
   // Send only set or defaulted keys: an option with no default seeds undefined, which fails validation or reaches the start op.
@@ -69,6 +77,7 @@ function applyLobbyOptions(): void {
   );
   const message: Record<string, unknown> = { type: 'configure', gameOptions };
   if (seatForm.value.preset) message.preset = seatForm.value.preset;
+  if (cfg.scenarios.length) message.scenario = seatForm.value.scenario || null;
   wsSend(message);
   // Sent once: a later Apply sending it again would set the seats up over what was changed since.
   seatForm.value = { ...seatForm.value, preset: '' };
@@ -231,6 +240,7 @@ function onHostMessage(msg: HostOutbound): void {
       seats.value = msg.seats as LobbySeat[];
       setDebugAvailable(msg.debug === true);
       onAppliedOptions(msg.gameOptions);
+      onAppliedScenario(msg.scenario ?? null);
       onSeatOptions(msg.seats as LobbySeat[]);
       const mine = (msg.seats as LobbySeat[]).find((s) => s.mine);
       // Don't clear an already-known seat from a lobby broadcast (init is authoritative).
@@ -721,6 +731,10 @@ onUnmounted(() => {
             <div class="table-setup__row">
               <dt>Seed</dt>
               <dd data-testid="game-seed">{{ dealtFrom ?? '' }}</dd>
+            </div>
+            <div v-if="cfg.scenarios.length" class="table-setup__row">
+              <dt>Scenario</dt>
+              <dd data-testid="table-scenario">{{ appliedScenario ?? 'Normal start' }}</dd>
             </div>
             <template v-if="cfg.gameOptions.length">
               <div class="table-setup__group-header">Game options</div>

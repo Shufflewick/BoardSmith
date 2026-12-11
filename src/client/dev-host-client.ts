@@ -295,6 +295,7 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
         minPlayers: msg.minPlayers as number,
         playerCount: msg.playerCount as number,
         gameOptions: msg.gameOptions as Record<string, unknown>,
+        scenario: msg.scenario as string | null,
       };
     },
     async serverRequest(op, payload) {

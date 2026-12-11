@@ -893,6 +893,7 @@ export const gameDefinition = {
   },
   metrics,                            // Optional balance metrics (defineMetrics, see api/sim.md)
   presets: [ /* ... */ ],             // Optional quick-start presets
+  scenarios: { /* ... */ },           // Optional named start positions, for testing one card or rule
 };
 ```
 
@@ -1076,6 +1077,24 @@ presets: [
 `boardsmith dev` refuses, when the game loads, a preset the platform's lobby would refuse: a game option no player can choose, a seat field other than these four, a colour outside the palette, a bot level that is not one, a `botLevel` on a seat that is not a bot, or player options Table setup would refuse (such as an exclusive option given to two seats). `--game-option`, `--bot` and `--bot-level` beat what the preset sets, and `--players` may only repeat its number of seats.
 
 To test that a preset seats players where its name says, start a test game from it: `createTestGame(MyGame, presetStartOptions(gameDefinition, 'Play as Sheriff'))` (`boardsmith/testing`) starts it with the seats `boardsmith dev --preset` gives it.
+
+### Scenarios
+
+A scenario opens a game already set up to test one card or rule, so nobody has to play until the card turns up by chance. `scenarios` maps a name to a function that builds the position on the board the game's constructor dealt, before the flow opens, so the flow opens on it: a flow that picks its first player from game state (`eachPlayer`'s `startingPlayer`, or an `actionStep` whose `player` reads it) opens on the turn the scenario sets.
+
+```typescript
+scenarios: {
+  'Surgeon heals in a fight': (game) => {
+    const merc = game as MercGame;
+    merc.rebelSurgeon().equip(merc.gearNamed('Combat Stims'));
+    merc.squadMate().wound(2);
+    merc.placeEnemyIn(merc.sectorOf(merc.rebelSurgeon()));
+    merc.openingSeat = merc.rebel().seat;
+  },
+},
+```
+
+`boardsmith dev`'s lobby lists the scenarios beside the presets: pick one and Apply, and every new game starts from it until the lobby picks Normal start again. Table setup shows which. A table started with `--seed <file>` or `--tutorial` refuses a scenario, since both already place the board. A test starts from the same scenario with `createTestGame(MercGame, { playerCount: 2, scenario: { definition: gameDefinition, name: 'Surgeon heals in a fight' } })`, so the hand check and the test open on the same board. Both refuse a name the game does not declare, naming the ones it does.
 
 ### Receiving Options in Game Constructor
 

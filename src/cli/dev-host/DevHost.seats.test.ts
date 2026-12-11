@@ -62,6 +62,7 @@ const TEST_CONFIG: DevHostConfig = {
   ],
   playerOptions: [],
   presets: [],
+  scenarios: [],
   colorPalette: [],
   gameUrl: 'http://localhost:3000/game',
 };

@@ -20,6 +20,7 @@ import {
 import { ActionBuilder } from './action-builder.js';
 import { formatSelectionLines } from './debug.js';
 import { markEngineView } from './view-fixture.js';
+import { setUpScenario, type GameScenarios } from '../session/scenarios.js';
 import { projectColorOptions, projectGameOptions } from '#testing/project-game-options';
 
 /**
@@ -56,9 +57,19 @@ export interface TestGameOptions {
    */
   metrics?: GameMetrics;
   /**
+   * Start from the game's scenario of this name, the same one the dev-host
+   * lobby lists, so a hand check and a test open on the same board.
+   *
+   * @example
+   * ```typescript
+   * createTestGame(MercGame, { playerCount: 2, scenario: { definition: gameDefinition, name: 'Surgeon heals in a fight' } });
+   * ```
+   */
+  scenario?: { definition: { scenarios?: GameScenarios }; name: string };
+  /**
    * Extra game-specific constructor options passed through to the game class.
    *
-   * Any fields other than `playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, `now` and `metrics`
+   * Any fields other than `playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, `now`, `metrics` and `scenario`
    * are spread into `gameOptions` so game subclasses can receive custom options
    * (e.g. `{ tutorialSetup: true }` for a tutorial-mode board position). Every
    * game option the project's `boardsmith.json` declares (the nearest one at
@@ -545,6 +556,7 @@ export function createTestGame<G extends Game>(
     checkpoints,
     now,
     metrics,
+    scenario,
     ...extraOptions
   } = options;
   const metricSink: MetricSink | undefined = metrics === undefined ? undefined : { declared: metrics, pending: [] };
@@ -566,6 +578,10 @@ export function createTestGame<G extends Game>(
   });
 
   if (now !== undefined) runner.setNow(now);
+  if (scenario !== undefined) {
+    const refusal = setUpScenario(runner.game, scenario.definition.scenarios, scenario.name);
+    if (refusal) throw new Error(refusal);
+  }
   const testGame = newTestGame(runner, seed, metricSink);
 
   if (options.autoStart !== false) {

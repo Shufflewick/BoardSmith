@@ -9,6 +9,8 @@ export interface SeatForm {
   color: string | undefined;
   options: Record<string, unknown>;
   preset: string;
+  // '' is the game's normal start.
+  scenario: string;
 }
 
 interface CheckInScreen {
@@ -20,7 +22,7 @@ interface CheckInScreen {
 interface SeatPickerScreen {
   stage: 'seats';
   seats: readonly LobbySeat[];
-  config: Pick<DevHostConfig, 'colorPalette' | 'gameOptions' | 'presets'>;
+  config: Pick<DevHostConfig, 'colorPalette' | 'gameOptions' | 'presets' | 'scenarios'>;
   form: SeatForm;
   reloading: boolean;
   setForm(form: SeatForm): void;
@@ -122,9 +124,24 @@ function presetPicker(picker: SeatPickerScreen) {
   return h('label', { class: 'lobby__option' }, [h('span', { class: 'lobby__label' }, 'Preset'), select]);
 }
 
+function scenarioPicker(picker: SeatPickerScreen) {
+  const { config, form } = picker;
+  const select = withDirectives(
+    h('select', {
+      'data-testid': 'lobby-scenario-picker',
+      'onUpdate:modelValue': (scenario: string) => picker.setForm({ ...form, scenario }),
+    }, [
+      h('option', { value: '' }, 'Normal start'),
+      ...config.scenarios.map((name) => h('option', { key: name, value: name }, name)),
+    ]),
+    [[vModelSelect, form.scenario]],
+  );
+  return h('label', { class: 'lobby__option' }, [h('span', { class: 'lobby__label' }, 'Scenario'), select]);
+}
+
 function gameOptions(picker: SeatPickerScreen) {
   const { config, form } = picker;
-  if (config.gameOptions.length === 0 && config.presets.length === 0) return [];
+  if (config.gameOptions.length === 0 && config.presets.length === 0 && config.scenarios.length === 0) return [];
   const fields = config.gameOptions.map((opt) => h('label', { key: opt.id, class: 'lobby__option' }, [
     h('span', { class: 'lobby__label' }, opt.label || opt.id),
     opt.designerOnly
@@ -142,6 +159,7 @@ function gameOptions(picker: SeatPickerScreen) {
     }),
   ]));
   return [
+    config.scenarios.length ? scenarioPicker(picker) : null,
     config.presets.length ? presetPicker(picker) : null,
     ...fields,
     h('button', { type: 'button', class: 'lobby__btn', 'data-testid': 'lobby-apply-options', onClick: picker.applyOptions }, 'Apply'),

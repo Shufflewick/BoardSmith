@@ -23,6 +23,7 @@ export type {
 } from './types.js';
 
 export { ErrorCode } from './types.js';
+export type { GameScenarios } from './scenarios.js';
 
 export {
   buildActionMetadata,

@@ -45,6 +45,7 @@ const config: DevHostConfig = {
   botLevel: '',
   botSeats: [],
   presets: [],
+  scenarios: [],
   gameOptions: [],
   playerOptions: [],
   colorPalette: [],

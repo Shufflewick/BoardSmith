@@ -75,6 +75,7 @@ const TEST_CONFIG: DevHostConfig = {
       options: { difficulty: 'hard' },
     },
   ],
+  scenarios: ['Surgeon heals in a fight'],
   colorPalette: [],
   gameUrl: 'http://localhost:3000/game',
 };
@@ -170,6 +171,51 @@ describe('DevHost — lobby gameOption/preset selector (D13)', () => {
     const configureFrame = frames.find((f) => f.type === 'configure');
     expect(configureFrame).toBeDefined();
     expect(configureFrame.preset).toBe('Quick Match');
+  });
+});
+
+describe('DevHost: the lobby lists the game\'s scenarios and starts from the one picked (#1988)', () => {
+  const sentConfigure = (ws: MockWS) =>
+    ws.send.mock.calls.map((c) => JSON.parse(c[0] as string)).find((f) => f.type === 'configure');
+
+  it('offers the normal start and each scenario', async () => {
+    const wrapper = await mountInLobby();
+    const picker = wrapper.find('[data-testid="lobby-scenario-picker"]');
+    expect(picker.findAll('option').map((o) => o.text())).toEqual(['Normal start', 'Surgeon heals in a fight']);
+  });
+
+  it('Apply sends the scenario picked', async () => {
+    const wrapper = await mountInLobby();
+    const ws = mockWsInstance!;
+    ws.send.mockClear();
+    await wrapper.find('[data-testid="lobby-scenario-picker"]').setValue('Surgeon heals in a fight');
+    await wrapper.find('[data-testid="lobby-apply-options"]').trigger('click');
+    expect(sentConfigure(ws)?.scenario).toBe('Surgeon heals in a fight');
+  });
+
+  it('Apply with the normal start picked sends null, which drops the scenario', async () => {
+    const wrapper = await mountInLobby();
+    const ws = mockWsInstance!;
+    ws.simulateMessage({ ...SEAT_LOBBY, scenario: 'Surgeon heals in a fight' });
+    await wrapper.vm.$nextTick();
+    ws.send.mockClear();
+    await wrapper.find('[data-testid="lobby-scenario-picker"]').setValue('');
+    await wrapper.find('[data-testid="lobby-apply-options"]').trigger('click');
+    expect(sentConfigure(ws)?.scenario).toBeNull();
+  });
+
+  it('the picker and Table setup show the scenario the host is starting from', async () => {
+    const wrapper = await mountInLobby();
+    const ws = mockWsInstance!;
+    ws.simulateMessage({ ...SEAT_LOBBY, scenario: 'Surgeon heals in a fight' });
+    await wrapper.vm.$nextTick();
+    expect((wrapper.find('[data-testid="lobby-scenario-picker"]').element as HTMLSelectElement).value).toBe('Surgeon heals in a fight');
+
+    ws.simulateMessage({ type: 'init', seat: 1 });
+    await wrapper.vm.$nextTick();
+    await wrapper.findAll('[data-testid="table-setup-toggle"]')[0].trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="table-scenario"]').text()).toBe('Surgeon heals in a fight');
   });
 });
 

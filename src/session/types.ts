@@ -6,6 +6,7 @@ import type { FollowUpOffer, PendingActionState } from '../engine/action/types.j
 import type { CheckpointPolicy, UndoPolicy, GameMetrics, ExternalWork } from '../engine/index.js';
 import type { WorldDefinition } from '../world/definition.js';
 import type { ColorOptionDefinition } from './colors.js';
+import type { GameScenarios } from './scenarios.js';
 import type {
   NumberOption,
   SelectOption,
@@ -78,6 +79,11 @@ export interface GameDefinition {
   playerOptions?: Record<string, PlayerOptionDefinition>;
   /** Preset configurations for quick setup */
   presets?: readonly GamePreset[];
+  /**
+   * Named start positions for testing one card or rule: the dev-host lobby
+   * lists them, and `createTestGame`'s `scenario` starts a test from one.
+   */
+  scenarios?: GameScenarios;
   /**
    * Code-declared color palette for this game's seats, in the {id,hex,label}
    * shape `boardsmith validate` enforces on `boardsmith.json`'s `colorPalette`.
