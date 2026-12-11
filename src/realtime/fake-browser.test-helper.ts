@@ -44,10 +44,26 @@ export class FakeSocket {
   }
 }
 
-interface FakeWindow {
+type Listener = (event: object) => void;
+
+interface FakeTarget {
+  addEventListener(type: string, listener: Listener): void;
+  removeEventListener(type: string, listener: Listener): void;
+}
+
+interface FakeWindow extends FakeTarget {
   parent: FakeWindow | { postMessage(message: unknown, targetOrigin: string): void };
-  addEventListener(type: 'message', listener: (event: { source: unknown; data: unknown }) => void): void;
-  removeEventListener(type: 'message', listener: (event: { source: unknown; data: unknown }) => void): void;
+}
+
+function fakeTarget(): FakeTarget & { emit(type: string, event: object): void } {
+  const listeners = new Map<string, Set<Listener>>();
+  return {
+    addEventListener: (type, listener) => listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)),
+    removeEventListener: (type, listener) => listeners.get(type)?.delete(listener),
+    emit: (type, event) => {
+      for (const listener of [...(listeners.get(type) ?? [])]) listener({ ...event, type });
+    },
+  };
 }
 
 export interface FakeBrowser {
@@ -55,6 +71,8 @@ export interface FakeBrowser {
   frame(now: number): void;
   readonly posted: unknown[];
   message(data: unknown, source?: unknown): void;
+  windowEvent(type: string, event?: object): void;
+  visibility(state: 'visible' | 'hidden'): void;
 }
 
 // Frames run only when a test calls frame(), at the time it names, so nothing here waits on a clock.
@@ -62,14 +80,13 @@ export function fakeBrowser(href = 'http://localhost:5173/', framed = false): Fa
   FakeSocket.opened = [];
   let pending: Array<(now: number) => void> = [];
   const posted: unknown[] = [];
-  const listeners = new Set<(event: { source: unknown; data: unknown }) => void>();
-  const page: FakeWindow = {
-    parent: { postMessage: (message) => posted.push(message) },
-    addEventListener: (_type, listener) => listeners.add(listener),
-    removeEventListener: (_type, listener) => listeners.delete(listener),
-  };
+  const target = fakeTarget();
+  const page: FakeWindow = { parent: { postMessage: (message) => posted.push(message) }, ...target };
   if (!framed) page.parent = page;
+  const documentTarget = fakeTarget();
+  const document = { visibilityState: 'visible', ...documentTarget };
   vi.stubGlobal('window', page);
+  vi.stubGlobal('document', document);
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('location', { href });
   vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => {
@@ -78,8 +95,11 @@ export function fakeBrowser(href = 'http://localhost:5173/', framed = false): Fa
   });
   return {
     posted,
-    message: (data, source = page.parent) => {
-      for (const listener of [...listeners]) listener({ source, data });
+    message: (data, source = page.parent) => target.emit('message', { source, data }),
+    windowEvent: (type, event = {}) => target.emit(type, event),
+    visibility: (state) => {
+      document.visibilityState = state;
+      documentTarget.emit('visibilitychange', {});
     },
     socket: () => FakeSocket.opened.at(-1)!,
     frame: (now) => {

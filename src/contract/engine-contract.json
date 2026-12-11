@@ -1,5 +1,5 @@
 {
-  "revision": 685,
+  "revision": 686,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4051,6 +4051,12 @@
       "date": "2026-12-11",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "The real-time smoke check opens an action bar that starts closed before pressing an Action Panel control listed as a touch control (#1981)."
+    },
+    {
+      "revision": 686,
+      "date": "2026-12-11",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "startRealtime keeps reconnecting to the relay instead of stopping after RECONNECT_DELAYS_MS runs out, and tries at once when the page becomes visible, comes back online or is restored from the back-forward cache (#1982)."
     }
   ]
 }
