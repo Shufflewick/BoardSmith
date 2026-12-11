@@ -20,7 +20,7 @@ import {
   type SnapshotBase,
 } from './protocol.js';
 
-/** How long the page waits before each try to reach the relay again after losing it; after the last it stops. */
+/** How long the page waits before each try to reach the relay again after losing it; after the last it keeps trying at the last. */
 export const RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000] as const;
 /** How long a page under a host waits for the host to answer a request for the relay's address; a request left unanswered counts as a failed try. */
 export const RELAY_ADDRESS_TIMEOUT_MS = 10_000;
@@ -46,7 +46,7 @@ export interface RealtimeClientOptions<State, Input extends InputValue> {
   readInput(): Input | null;
   /** Called every animation frame with the latest state, after any steps that arrived since the last frame have run. */
   draw(view: RealtimeView<State>): void;
-  /** Called once if the game stops on its own: the relay refused the page or could not be reached again, or a step or draw threw. Show the player why. */
+  /** Called once if the game stops on its own: the relay or connect refused the page, or a step or draw threw. Show the player why. */
   stopped(error: Error): void;
   /**
    * Opens a socket to the relay, called again for every try to reconnect so each can be authorised afresh. Throw to
@@ -145,6 +145,9 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   const end = () => {
     if (retry !== null) clearTimeout(retry);
     socket?.close();
+    window.removeEventListener('online', nudged);
+    window.removeEventListener('pageshow', nudged);
+    document.removeEventListener('visibilitychange', nudged);
   };
   const guarded = <Args extends unknown[]>(run: (...args: Args) => void) => (...args: Args) => {
     try {
@@ -207,13 +210,20 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     socket = null;
     // Steps received but not played come again after the state this page says it holds.
     if (match !== null) match.queue.length = 0;
-    if (tries === RECONNECT_DELAYS_MS.length) {
-      fail(new Error(`Lost the relay and could not reach it again after ${tries} tries, so this game has stopped. Reload the page to rejoin.`));
-      return;
-    }
-    retry = setTimeout(reopen, RECONNECT_DELAYS_MS[tries]);
+    retry = setTimeout(reopen, RECONNECT_DELAYS_MS[Math.min(tries, RECONNECT_DELAYS_MS.length - 1)]);
     tries += 1;
   };
+  // A phone page comes back from the background or the network before a waiting try is due, so it tries at once.
+  const nudged = (event: Event) => {
+    if (retry === null || document.visibilityState !== 'visible') return;
+    if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted) return;
+    clearTimeout(retry);
+    tries = 0;
+    reopen();
+  };
+  window.addEventListener('online', nudged);
+  window.addEventListener('pageshow', nudged);
+  document.addEventListener('visibilitychange', nudged);
 
   const heard = guarded((event: MessageEvent) => receive(parseRelayMessage(String(event.data)) as RelayMessage<Input>));
   const listen = (opened: WebSocket) => {

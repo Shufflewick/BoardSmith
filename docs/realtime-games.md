@@ -271,8 +271,11 @@ format, and a platform relay must too:
   its host for the relay's address on each try (see the next section), and any
   other page opens `REALTIME_RELAY_PATH` on its own host, as `boardsmith dev`
   serves it. After losing the relay, the page keeps
-  its state, reconnects with growing delays (`RECONNECT_DELAYS_MS`) and says
-  hello with the state it holds. A relay that agrees with that state answers
+  its state, reconnects with growing delays (`RECONNECT_DELAYS_MS`), then
+  keeps trying at the longest one and never gives up, and says hello with the
+  state it holds. A page that becomes visible again, comes back online or is
+  restored from the back-forward cache tries at once and starts its delays
+  afresh, so a player who switched apps on a phone rejoins without a reload. A relay that agrees with that state answers
   with a `held` snapshot. Otherwise it answers with the match from its own
   base. A page that comes back naming its seat gets it even when the relay
   has not yet seen its old connection close; the old connection is refused.

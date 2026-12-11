@@ -360,11 +360,11 @@ describe('a real-time page that loses its relay', () => {
     expect(stops).toEqual(['The relay told this page to keep its state after step 4 of match m-1, but it holds its state after step 0.']);
   });
 
-  it(`tries ${RECONNECT_DELAYS_MS.length} times, waiting longer each time, then stops and says to reload`, () => {
+  it('waits longer before each try to reconnect, then keeps trying at the longest wait and never gives up (#1982)', () => {
     vi.useFakeTimers();
     const { socket, stops } = page();
     joined(socket(), 1);
-    for (const delay of RECONNECT_DELAYS_MS) {
+    for (const delay of [...RECONNECT_DELAYS_MS, RECONNECT_DELAYS_MS.at(-1)!, RECONNECT_DELAYS_MS.at(-1)!]) {
       const opened = FakeSocket.opened.length;
       socket().close();
       vi.advanceTimersByTime(delay - 1);
@@ -372,8 +372,51 @@ describe('a real-time page that loses its relay', () => {
       vi.advanceTimersByTime(1);
       expect(FakeSocket.opened).toHaveLength(opened + 1);
     }
-    socket().close();
-    expect(stops).toEqual([`Lost the relay and could not reach it again after ${RECONNECT_DELAYS_MS.length} tries, so this game has stopped. Reload the page to rejoin.`]);
+    expect(stops).toEqual([]);
+  });
+
+  const nudges: Array<[string, (browser: ReturnType<typeof page>) => void]> = [
+    ['the page becomes visible again', (browser) => browser.visibility('visible')],
+    ['the browser comes back online', (browser) => browser.windowEvent('online')],
+    ['the browser restores the page from its back-forward cache', (browser) => browser.windowEvent('pageshow', { persisted: true })],
+  ];
+  it.each(nudges)('tries again at once when %s, waiting the shortest delay after that (#1982)', (_when, nudge) => {
+    vi.useFakeTimers();
+    const browser = page();
+    joined(browser.socket(), 1);
+    for (const delay of RECONNECT_DELAYS_MS.slice(0, 3)) {
+      browser.socket().close();
+      vi.advanceTimersByTime(delay);
+    }
+    browser.socket().close();
+    const opened = FakeSocket.opened.length;
+    nudge(browser);
+    expect(FakeSocket.opened).toHaveLength(opened + 1);
+    browser.socket().close();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    expect(FakeSocket.opened).toHaveLength(opened + 2);
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS.at(-1)!);
+    expect(FakeSocket.opened).toHaveLength(opened + 2);
+    expect(browser.stops).toEqual([]);
+  });
+
+  it('waits out its delay when the page is hidden or shown fresh, and ignores every nudge while connected or once stopped (#1982)', () => {
+    vi.useFakeTimers();
+    const browser = page();
+    joined(browser.socket(), 1);
+    const nudgeAll = () => {
+      for (const [, nudge] of nudges) nudge(browser);
+    };
+    nudgeAll();
+    expect(FakeSocket.opened).toHaveLength(1);
+    browser.socket().close();
+    browser.visibility('hidden');
+    browser.windowEvent('pageshow', { persisted: false });
+    expect(FakeSocket.opened).toHaveLength(1);
+    browser.client.stop();
+    nudgeAll();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS.at(-1)!);
+    expect(FakeSocket.opened).toHaveLength(1);
   });
 
   it('counts its tries afresh once a snapshot arrives', () => {
@@ -500,7 +543,7 @@ describe('a real-time page its host frames', () => {
     expect(stops).toEqual([expect.stringMatching(/^A real-time page takes \{ "source": "boardsmith-realtime", "type": "relay-address", /)]);
   });
 
-  it(`counts a request the host leaves unanswered for ${RELAY_ADDRESS_TIMEOUT_MS} ms as a failed try, and asks again after the reconnect delay`, async () => {
+  it(`counts a request the host leaves unanswered for ${RELAY_ADDRESS_TIMEOUT_MS} ms as a failed try, and keeps asking after each reconnect delay`, async () => {
     vi.useFakeTimers();
     const { posted, message, lastId, stops } = hosted();
     const first = lastId();
@@ -511,10 +554,9 @@ describe('a real-time page its host frames', () => {
     message(address(first, 'wss://relay.example/late'));
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened).toEqual([]);
-    for (const delay of RECONNECT_DELAYS_MS.slice(1)) await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS + delay);
-    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS);
-    expect(posted).toHaveLength(RECONNECT_DELAYS_MS.length + 1);
-    expect(stops).toEqual([`Lost the relay and could not reach it again after ${RECONNECT_DELAYS_MS.length} tries, so this game has stopped. Reload the page to rejoin.`]);
+    for (const delay of [...RECONNECT_DELAYS_MS.slice(1), RECONNECT_DELAYS_MS.at(-1)!]) await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS + delay);
+    expect(posted).toHaveLength(RECONNECT_DELAYS_MS.length + 2);
+    expect(stops).toEqual([]);
   });
 
   it('stops, saying why, when its address says it has a host but no window frames it', () => {
