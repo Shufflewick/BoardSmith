@@ -71,9 +71,7 @@ export interface FakeBrowser {
   frame(now: number): void;
   readonly posted: unknown[];
   message(data: unknown, source?: unknown): void;
-  /** Fires a page lifecycle event at the window, such as `online` or `pageshow`. */
   windowEvent(type: string, event?: object): void;
-  /** Sets the document's visibility and fires `visibilitychange` at it. */
   visibility(state: 'visible' | 'hidden'): void;
 }
 
