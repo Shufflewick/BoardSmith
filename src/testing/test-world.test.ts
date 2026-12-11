@@ -169,7 +169,7 @@ describe('TestWorld: a resident world a test can construct', () => {
       definition: bundle({ ...vaultWorldBlock(), actions: [build, leaveNothing] } as WorldDefinition),
     });
     const offer = (await world.offersFor(1)).find((candidate) => candidate.name === 'build')!;
-    expect(offer.selections[1]).toEqual({ name: 'size', type: 'choice' });
+    expect(offer.selections[1]).toEqual({ name: 'size', type: 'choice', optionalFollowsAnswers: true });
     expect((await world.resolvePick(1, 'build', 'size', { plot: 'commons@1,1' })).optional).toBe(true);
     expect((await world.resolvePick(1, 'build', 'size', { plot: 'vault@2,2' })).optional).toBe(false);
     await expect(world.take(1, 'build', { plot: 'vault@2,2' })).rejects.toThrow(/size/);

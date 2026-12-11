@@ -266,6 +266,8 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   prompt?: string;
   /** If true, shows "Skip" button. If a string, shows that text instead. */
   optional?: boolean | string;
+  /** `optional` is a function of earlier picks not bound here, so it is known only once the pick is fetched. */
+  optionalFollowsAnswers?: true;
   /** `false`: a lone enabled choice is left for the player to take, never filled for them. */
   autoFill?: false;
   /** The subject types this pick's values are things of. */

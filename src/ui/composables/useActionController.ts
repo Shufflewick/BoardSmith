@@ -659,14 +659,19 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return isTutorialSuppressingAutoFill(selection.name);
   }
 
-  // The fetched answer wins: a function optional is known only once asked against the earlier picks.
+  // A snapshot fetched for answers since changed says nothing about this pick until its refetch lands.
+  function currentSnapshot(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): PickSnapshot | undefined {
+    const fetched = run?.pickSnapshots.get(selection.name);
+    return fetched && sameAnswers(fetched.askedAgainst, answersBefore(selection.name)) ? fetched : undefined;
+  }
+
   function pickOptional(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean | string | undefined {
-    return run?.pickSnapshots.get(selection.name)?.optional ?? selection.optional;
+    return currentSnapshot(selection, run)?.optional ?? selection.optional;
   }
 
   // Only once fetched: the metadata's choices were not asked against the earlier picks.
   function skipIsOnlyAnswer(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
-    const fetched = run?.pickSnapshots.get(selection.name);
+    const fetched = currentSnapshot(selection, run);
     return fetched !== undefined && Boolean(pickOptional(selection, run)) && (fetched.choices ?? fetched.validElements ?? []).length === 0;
   }
 
@@ -1343,7 +1348,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
           continue;
         }
 
-        if (!pickOptional(selection, fetchedFor)) {
+        const unknownHere = selection.optionalFollowsAnswers && !currentSnapshot(selection, fetchedFor);
+        if (!unknownHere && !pickOptional(selection, fetchedFor)) {
           const error = `Missing required selection: "${selection.name}"`;
           setError(error);
           return { success: false, error };
@@ -1703,11 +1709,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       currentArgs.value[selection.name] = value;
 
       if (actionSnapshot.value) {
-        const display = labelForPick(selection, value);
+        const skipped = value === null;
         actionSnapshot.value.collectedPicks.set(selection.name, {
           value,
-          display,
-          skipped: false,
+          display: skipped ? '' : labelForPick(selection, value),
+          skipped,
         });
       }
 

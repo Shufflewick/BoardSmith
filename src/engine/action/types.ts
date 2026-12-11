@@ -189,15 +189,15 @@ export interface UnavailableRule {
   unavailable?: (value: unknown, context: ActionContext) => string;
 }
 
-/**
- * Whether a lone enabled choice of this pick (`chooseFrom`, `chooseElement`,
- * `chooseElements`) is filled for the player.
- */
 // Only the choosers fetch their choices against earlier picks, so only they may answer optional per move.
 export interface OptionalRule {
   optional?: boolean | string | ((context: ActionContext) => boolean | string);
 }
 
+/**
+ * Whether a lone enabled choice of this pick (`chooseFrom`, `chooseElement`,
+ * `chooseElements`) is filled for the player.
+ */
 export interface AutoFillRule {
   /**
    * `false` keeps this pick from being filled when it offers one enabled

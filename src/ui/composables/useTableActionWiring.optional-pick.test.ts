@@ -25,7 +25,8 @@ class EquipGame extends Game<EquipGame, Player> {
         .chooseFrom('slot', {
           prompt: 'Which slot?',
           choices: ({ args }) => slotsToAsk(args.card),
-          optional: ({ args }) => slotsToAsk(args.card).length === 0,
+          // Reads the card without a guard, as a game would: it is asked only once the card is picked.
+          optional: ({ args }) => FITS[args.card as string]!.length < 2,
         })
         .execute((args, ctx) => equip(args, ctx.game)),
       Action.create<EquipGame>('stash')
@@ -34,9 +35,16 @@ class EquipGame extends Game<EquipGame, Player> {
         .execute((args, ctx) => equip(args, ctx.game)),
       Action.create<EquipGame>('draw')
         .execute(() => ({ success: true, followUp: { action: 'equip', args: { card: 'Ring' } } })),
+      Action.create<EquipGame>('tag')
+        .chooseFrom('card', { choices: ['Ring', 'Sword'] })
+        .chooseFrom('slot', { choices: ({ args }) => slotsToAsk(args.card), optional: true })
+        .chooseFrom('note', { choices: ['shiny', 'dull'] })
+        .execute((args, ctx) => equip(args, ctx.game)),
+      Action.create<EquipGame>('find')
+        .execute(() => ({ success: true, followUp: { action: 'tag' } })),
     );
     this.setFlow({
-      root: actionStep({ actions: ['equip', 'stash', 'draw'], player: (ctx) => ctx.game.getPlayer(1)! }),
+      root: actionStep({ actions: ['equip', 'stash', 'draw', 'tag', 'find'], player: (ctx) => ctx.game.getPlayer(1)! }),
     });
   }
 }
@@ -46,7 +54,7 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-async function table(options: { withPickStep?: boolean; before?: (session: Awaited<ReturnType<typeof startTable<EquipGame>>>) => Promise<void> } = {}) {
+async function table(options: { autoEndTurn?: boolean; withPickStep?: boolean; before?: (session: Awaited<ReturnType<typeof startTable<EquipGame>>>) => Promise<void> } = {}) {
   const session = await startTable(EquipGame, 'bs1986');
   await options.before?.(session);
   const send = vi.spyOn(session, 'send');
@@ -56,7 +64,7 @@ async function table(options: { withPickStep?: boolean; before?: (session: Await
     seat: 1,
     seatState,
     boardInteraction: createBoardInteraction(),
-    autoEndTurn: true,
+    autoEndTurn: options.autoEndTurn ?? true,
     withPickStep: options.withPickStep,
     afterPerform: () => { seatState.value = session.playerState(1); },
   });
@@ -89,6 +97,34 @@ describe('an optional pick that offers no choice (#1986)', () => {
     expect(session.readGame().equipped).toEqual([{ card: 'Ring' }]);
   });
 
+  it('lets a custom board execute the action without it, leaving the server to ask the function', async () => {
+    const { session, controller } = await table();
+
+    const result = await controller.execute('equip', { card: 'Ring' });
+
+    expect(result.success, result.error).toBe(true);
+    expect(session.readGame().equipped).toEqual([{ card: 'Ring' }]);
+  });
+
+  it('is recorded as skipped, not answered, in a held follow-up the server takes step by step', async () => {
+    const { session, controller } = await table({
+      withPickStep: true,
+      before: async (s) => { await s.send(1, { type: 'action', actionName: 'find', player: 1, args: {} }); },
+    });
+
+    await controller.fill('card', 'Ring');
+    await settle();
+
+    expect(controller.lastError.value).toBeNull();
+    expect(controller.currentPick.value?.name).toBe('note');
+    expect(controller.getCollectedPick('slot')?.skipped).toBe(true);
+
+    await controller.fill('note', 'shiny');
+    await settle();
+    expect(controller.lastError.value).toBeNull();
+    expect(session.readGame().equipped).toEqual([{ card: 'Ring', note: 'shiny' }]);
+  });
+
   it('is skipped in a held follow-up the server takes step by step', async () => {
     const { session, controller, sent } = await table({
       withPickStep: true,
@@ -119,6 +155,22 @@ describe('optional given as a function of the earlier picks (#1986)', () => {
     await controller.fill('slot', 'Left hand');
     await settle();
     expect(session.readGame().equipped).toEqual([{ card: 'Sword', slot: 'Left hand' }]);
+  });
+
+  it('is not taken from the answer fetched for an earlier card while the new card is being asked about', async () => {
+    const { session, controller } = await table({ autoEndTurn: false });
+    await controller.start('equip');
+    await controller.fill('card', 'Ring');
+    await settle();
+    expect(controller.currentPick.value?.optional).toBe(true);
+
+    const filling = controller.fill('card', 'Sword');
+    controller.skip('slot');
+    await filling;
+    await settle();
+
+    expect(controller.currentPick.value?.name).toBe('slot');
+    expect(session.readGame().equipped).toEqual([]);
   });
 
   it('is what the server checks a submitted move against', async () => {

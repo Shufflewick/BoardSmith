@@ -57,8 +57,8 @@
     {
       "version": 10,
       "date": "2026-12-11",
-      "protocolHash": "6ef607fc80188712fd2923c9e332338cac4549c41a296f8cfb9f3f4b4347f904",
-      "summary": "resolveChoices results carry optional: whether the asked pick may be skipped, resolved against the picks already made, since a chooser's optional may now be a function of them (#1986). Pass it through to the page with the rest of the answer."
+      "protocolHash": "ba6da03aa4fc80a526ba722fbc79f72f68707a99331815eee39eb71fd62594d2",
+      "summary": "resolveChoices results carry optional: whether the asked pick may be skipped, resolved against the picks already made, since a chooser's optional may now be a function of them. A pick in action metadata whose function optional reads picks not yet made carries optionalFollowsAnswers: true instead of optional. Additive to version 9; pass both through to the page (#1986)."
     }
   ]
 }

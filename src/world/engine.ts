@@ -1,5 +1,5 @@
 import { cappedListCannotBeFilled } from "../engine/utils/draw-ordered-list.js";
-import { resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
+import { resolveOptional, resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
 import type {
   ActionContext,
   ActionResult,
@@ -1020,6 +1020,11 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // Projected: an offer has no rollback or checkpoint, so a callback's write would reach every watcher and revert unseen (#384).
       const reading = project(this.game);
       const pick = buildPickMetadata(reading, acting, definition.name, selection, { ...args });
+      // The re-ask's args leave out a skipped pick, which the metadata would read as not yet answered.
+      if (pick.optionalFollowsAnswers) {
+        delete pick.optionalFollowsAnswers;
+        pick.optional = resolveOptional(selection, { game: reading, player: acting, args: { ...args } });
+      }
       if (selection.type === "number" || selection.type === "text") return pick;
 
       const candidates = this.game
@@ -1051,10 +1056,10 @@ export class BoardSmithWorldEngine implements WorldEngine {
     });
   }
 
-  // A later pick's function prompt, multiSelect, orderedList and optional may read earlier picks, so the re-ask fills them (#1350, #1986).
+  // A later pick's function prompt, multiSelect and orderedList may read earlier picks, so the re-ask fills them (#1350).
   private pickShapeOf(definition: ActionDefinition, index: number, acting: Player, project: Projecting): PickMetadata {
     const selection = { ...definition.selections[index]! };
-    for (const key of ["prompt", "multiSelect", "orderedList", "optional"]) {
+    for (const key of ["prompt", "multiSelect", "orderedList"]) {
       if (typeof Reflect.get(selection, key) === "function") Reflect.deleteProperty(selection, key);
     }
     return this.game.readingOnly(() =>
