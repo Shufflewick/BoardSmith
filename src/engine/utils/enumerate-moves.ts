@@ -5,7 +5,7 @@ import type { Player } from '../player/player.js';
 import type { ActionDefinition, FollowUpAction, NumberSelection, Selection } from '../action/types.js';
 import { availableActionsForSeat, followUpForSeat } from '../flow/seat-activity.js';
 import type { PerformOptions } from '../action/action.js';
-import { resolveMultiSelect, resolveOrderedList } from './resolve-multiselect.js';
+import { resolveMultiSelect, resolveOptional, resolveOrderedList } from './resolve-multiselect.js';
 import { isElement } from '../element/game-element.js';
 import { numberRangeValues } from '../action/number-labels.js';
 import { choiceValueKey } from '../action/choice-matching.js';
@@ -297,7 +297,7 @@ function _enumerateRecursive(
   const tried = spend(walk, actionDef, selection, selectionValues(game, actionDef, player, selection, seen, walk));
 
   if (tried === null || tried.length === 0) {
-    if (selection.optional) {
+    if (resolveOptional(selection, { game, player, args: seen })) {
       return _enumerateRecursive(game, actionDef, player, index + 1, currentArgs, walk);
     }
     return [];

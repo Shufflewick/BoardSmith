@@ -647,6 +647,23 @@ describe('playGame with policies (#556)', () => {
     expect(played.filter((move) => !('nudge' in move.args))).toEqual([]);
   });
 
+  it("random asks a function optional with the picks drawn, so a pick it makes required and empty is the reason, not a refused move (#1986)", async () => {
+    class SlotGame extends Game<SlotGame, Player> {
+      constructor(options: GameOptions) {
+        super(options);
+        this.registerAction(
+          Action.create<SlotGame>('equip')
+            .chooseFrom('card', { choices: ['Sword'] })
+            .chooseFrom('slot', { choices: () => [], optional: ({ args }) => args.card !== 'Sword' })
+            .execute(() => {}),
+        );
+        this.setFlow({ root: actionStep({ actions: ['equip'], player: (ctx) => ctx.game.getPlayer(1)! }) });
+      }
+    }
+    const result = await playGame({ gameClass: SlotGame }, { playerCount: 2, seed: 'slot', policies: [random(), random()], maxActions: 5 });
+    expect(result.error).toContain("action 'equip' selection 'slot' has no selectable choices");
+  });
+
   it('refuses a player count the game does not declare', async () => {
     await expect(play([random(), random(), random(), random(), random()], 'five')).rejects.toThrow(
       /5 players.*2 to 4/,

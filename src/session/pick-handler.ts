@@ -23,7 +23,7 @@ import { picksFromSeat } from '../engine/element/seat-placeholders.js';
 import { actionForSeat, deserializePendingState, serializePendingActionState } from './utils.js';
 import { evaluatePrompt } from '../engine/element/action-metadata.js';
 import { cappedListCannotBeFilled } from '../engine/utils/draw-ordered-list.js';
-import { orderedListBounds, resolveMultiSelect, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
+import { orderedListBounds, resolveMultiSelect, resolveOptional, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
 import {
   deadEndPickMessage,
   formatChoiceCandidates,
@@ -71,6 +71,8 @@ function answerPick(
 
   // Read only after the formatters run: a soft-failing display() or boardRefs() is what adds warnings.
   const said = () => (warnings.length > 0 ? warnings : undefined);
+  // Resolved against the earlier picks, which the metadata a state push carries never had.
+  const optional = resolveOptional(selection, ctx);
 
   if (selection.type === 'choice') {
     const multiSelect = resolveMultiSelect(selection, ctx);
@@ -78,23 +80,23 @@ function answerPick(
     const ordered = resolveOrderedList(selection, ctx);
     const choices = formatChoiceCandidates(evaluated.candidates, selection, ctx, warnings, ordered);
     const orderedList = orderedListBounds(ordered);
-    if (noChoiceAnswer(selection, choices, orderedList, multiSelect)) return deadEnd(action, selection, ctx);
-    return { success: true, choices, multiSelect, orderedList, warnings: said() };
+    if (noChoiceAnswer(optional, choices, orderedList, multiSelect)) return deadEnd(action, selection, ctx);
+    return { success: true, choices, multiSelect, orderedList, optional, warnings: said() };
   }
 
   const validElements = formatElementCandidates(evaluated.candidates, selection, ctx, warnings);
   const multiSelect = selection.type === 'elements' ? resolveMultiSelect(selection, ctx) : undefined;
-  if (validElements.length === 0 && !answersEmpty(selection, multiSelect)) return deadEnd(action, selection, ctx);
-  return { success: true, validElements, multiSelect, warnings: said() };
+  if (validElements.length === 0 && !answersEmpty(optional, multiSelect)) return deadEnd(action, selection, ctx);
+  return { success: true, validElements, multiSelect, optional, warnings: said() };
 }
 
 function noChoiceAnswer(
-  selection: Selection,
+  optional: boolean | string | undefined,
   choices: ChoiceWithRefs[],
   orderedList: ReturnType<typeof orderedListBounds>,
   multiSelect: ReturnType<typeof resolveMultiSelect>,
 ): boolean {
-  return !answersEmpty(selection, orderedList ?? multiSelect)
+  return !answersEmpty(optional, orderedList ?? multiSelect)
     && (choices.length === 0 || cappedListCannotBeFilled(orderedList, choices));
 }
 
@@ -109,8 +111,8 @@ function subjectListRefusal(action: ActionDefinition, selection: ChoiceSelection
   };
 }
 
-function answersEmpty(selection: Selection, listBounds: { min: number } | undefined): boolean {
-  return selection.optional === true || listBounds?.min === 0;
+function answersEmpty(optional: boolean | string | undefined, listBounds: { min: number } | undefined): boolean {
+  return Boolean(optional) || listBounds?.min === 0;
 }
 
 // Refused on the refused-pick channel so the panel and a custom board say the same thing (#270, #227).

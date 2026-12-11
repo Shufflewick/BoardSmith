@@ -286,7 +286,7 @@ export interface WorldChoiceOptions<G extends Game, T, P = undefined, O = boolea
    * or `orderedList`.
    */
   subject?: SubjectBinding<ChoiceValue<T>, WorldActionContext<G>>;
-  optional?: O;
+  optional?: O | ((context: WorldActionContext<G>) => O);
   validate?: (
     value: V,
     args: Record<string, unknown>,
@@ -321,7 +321,7 @@ export interface WorldElementOptions<G extends Game, T extends GameElement, P = 
   prompt?: WorldPrompt<G>;
   needs?: (context: WorldNeedsContext<G>) => readonly string[];
   elements: T[] | ((context: WorldActionContext<G>) => T[]);
-  optional?: O;
+  optional?: O | ((context: WorldActionContext<G>) => O);
   display?: (element: T, context: WorldActionContext<G>, all: T[]) => string;
   boardRef?: (element: T, context: WorldActionContext<G>) => ElementRef;
   /** Work every `disabled` call of one evaluation shares; see the engine's `chooseFrom`. */
@@ -566,7 +566,7 @@ function forwardElementOptions<G extends Game, T extends GameElement, P, O>(
         ? (context: AnyContext) =>
             (options.elements as (c: WorldActionContext<G>) => T[])(withWorld<G>(context))
         : options.elements,
-    optional: options.optional,
+    optional: forwardOption<G, O>(options.optional),
     display: options.display
       ? (element: T, context: AnyContext, all: T[]) =>
           options.display!(element, withWorld<G>(context), all)
@@ -607,7 +607,7 @@ function forwardValidate<G extends Game, V>(
   return (value, args, context) => validate(value, args, withWorld<G>(context));
 }
 
-function forwardCount<G extends Game, C>(
+function forwardOption<G extends Game, C>(
   config: C | ((context: WorldActionContext<G>) => C) | undefined,
 ): C | ((context: AnyContext) => C) | undefined {
   if (typeof config !== "function") return config;
@@ -918,8 +918,8 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
       world.tooMany = { ...world.tooMany, [name]: options.tooMany };
     }
     this.inner.chooseFrom<K, T, P, O>(name, {
-      multiSelect: forwardCount<G, number | MultiSelectConfig>(options.multiSelect),
-      orderedList: forwardCount<G, number | OrderedListConfig>(options.orderedList),
+      multiSelect: forwardOption<G, number | MultiSelectConfig>(options.multiSelect),
+      orderedList: forwardOption<G, number | OrderedListConfig>(options.orderedList),
       prompt: forwardPrompt<G>(options.prompt),
       choices:
         typeof options.choices === "function"
@@ -928,7 +928,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
       display: options.display,
       group: options.group,
       subject: forwardSubject<G, ChoiceValue<T>>(options.subject),
-      optional: options.optional,
+      optional: forwardOption<G, O>(options.optional),
       validate: forwardValidate(options.validate),
       boardRefs: options.boardRefs
         ? (choice, context) => options.boardRefs!(choice, withWorld<G>(context))
@@ -997,7 +997,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     this.declareSelection("chooseElements", options.needs);
     this.inner.chooseElements<K, T, P, O>(name, {
       ...forwardElementOptions<G, T, P, O>(options),
-      multiSelect: forwardCount<G, number | MultiSelectConfig>(options.multiSelect),
+      multiSelect: forwardOption<G, number | MultiSelectConfig>(options.multiSelect),
       validate: forwardValidate(options.validate),
     });
     return this as unknown as WorldAction<G, AddArg<A, K, T[], O>>;

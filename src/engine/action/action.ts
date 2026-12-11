@@ -40,7 +40,7 @@ import type { ChoiceWithRefs, WarningEntry } from '../../types/protocol.js';
 import { textRuleErrors } from './text-rules.js';
 import { actingFor } from '../element/state-version.js';
 import { reusedCandidates } from './choice-cache.js';
-import { eligibleOrderedChoices, resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { eligibleOrderedChoices, resolveMultiSelect, resolveOptional, resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 export { Action };
@@ -908,7 +908,7 @@ export class ActionExecutor {
     for (const selection of action.selections) {
       const value = ownValue(args, selection.name);
       if (value === undefined || value === null) {
-        if (!selection.optional) return { error: `Missing required selection: ${selection.name}` };
+        if (!resolveOptional(selection, { game: this.game, player, args: resolved })) return { error: `Missing required selection: ${selection.name}` };
         continue;
       }
       const pick = this.checkPick(action, selection, value, player, resolved);
@@ -1103,21 +1103,22 @@ export class ActionExecutor {
     return trace;
   }
 
-  private recordPick(reached: PickTrace[] | undefined, index: number, selection: Selection, choiceCount: number, emptyAllowed = false): void {
+  private recordPick(reached: PickTrace[] | undefined, index: number, selection: Selection, optional: boolean | string | undefined, choiceCount: number, emptyAllowed = false): void {
     if (!reached) return;
     const prev = reached[index];
-    const pick = this.describePick(selection);
+    const pick = this.describePick(selection, optional);
     pick.choiceCount = prev ? Math.max(prev.choiceCount, choiceCount) : choiceCount;
     if (emptyAllowed || prev?.optional) pick.optional ||= true;
     reached[index] = pick;
   }
 
-  private describePick(selection: Selection): PickTrace {
+  // A function optional reads picks a not-yet-askable step has not got, so it is described unresolved there.
+  private describePick(selection: Selection, optional = typeof selection.optional === 'function' ? undefined : selection.optional): PickTrace {
     const selTrace: PickTrace = {
       name: selection.name,
       type: selection.type,
       choiceCount: 0,
-      optional: selection.optional,
+      optional,
     };
     if (selection.type === 'choice') {
       const choiceSel = selection as ChoiceSelection;
@@ -1168,12 +1169,13 @@ export class ActionExecutor {
     const rest = () => this.hasValidSelectionPath(selections, player, args, index + 1, actionName, reached, true);
     if (walkBound && !askable) return rest();
 
-    if (selection.optional || selection.type === 'text' || selection.type === 'number') {
-      this.recordPick(reached, index, selection, selection.type === 'text' || selection.type === 'number' ? -1 : 0);
+    const listContext = { game: this.game, player, args };
+    const optional = resolveOptional(selection, listContext);
+    if (optional || selection.type === 'text' || selection.type === 'number') {
+      this.recordPick(reached, index, selection, optional, selection.type === 'text' || selection.type === 'number' ? -1 : 0);
       return rest();
     }
 
-    const listContext = { game: this.game, player, args };
     const orderedList = resolveOrderedList(selection, listContext);
     const enabledChoices = eligibleOrderedChoices(
       this.getChoices(selection, player, args, actionName).filter(c => c.disabled === false),
@@ -1184,13 +1186,13 @@ export class ActionExecutor {
     const dependents = this.dependentsOf(selections, index);
     const hasDependent = dependents.length > 0;
     if (answers.length > 0 && !hasDependent) {
-      this.recordPick(reached, index, selection, enabledChoices.length);
+      this.recordPick(reached, index, selection, optional, enabledChoices.length);
       return rest();
     }
 
     const emptyAllowed = (orderedList ?? resolveMultiSelect(selection, listContext))?.min === 0;
     if (emptyAllowed) answers.push([]);
-    this.recordPick(reached, index, selection, enabledChoices.length, emptyAllowed);
+    this.recordPick(reached, index, selection, optional, enabledChoices.length, emptyAllowed);
 
     if (answers.length === 0) {
       // Only multi-step verbs warn: a one-question verb with no answer is ordinary play, and noisy warnings get ignored.
@@ -1264,7 +1266,7 @@ export class ActionExecutor {
     const selection = action.selections[selectionIndex];
 
     if (value === null || value === undefined) {
-      if (!selection.optional) {
+      if (!resolveOptional(selection, { game: this.game, player, args: this.resolveArgs(action, pendingState.collectedArgs, player) })) {
         return { success: false, error: `Missing required selection: ${selectionName}` };
       }
       pendingState.currentSelectionIndex++;

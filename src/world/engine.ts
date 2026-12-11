@@ -1,5 +1,5 @@
 import { cappedListCannotBeFilled } from "../engine/utils/draw-ordered-list.js";
-import { resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
+import { resolveOptional, resolveOrderedList } from "../engine/utils/resolve-multiselect.js";
 import type {
   ActionContext,
   ActionResult,
@@ -970,6 +970,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
   ): void {
     const refusal = this.game.getActionExecutor().undeclaredArgsRefusal(definition, args);
     if (refusal !== undefined) throw worldRefusal("undeclared-arg", refusal);
+    // A function optional is left to the dispatch's own check, which asks it with the picks resolved.
     const missing = definition.selections
       .slice(0, boundBefore)
       .find((pick) => !pick.optional && (args[pick.name] === undefined || args[pick.name] === null));
@@ -1019,6 +1020,11 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // Projected: an offer has no rollback or checkpoint, so a callback's write would reach every watcher and revert unseen (#384).
       const reading = project(this.game);
       const pick = buildPickMetadata(reading, acting, definition.name, selection, { ...args });
+      // The re-ask's args leave out a skipped pick, which the metadata would read as not yet answered.
+      if (pick.optionalFollowsAnswers) {
+        delete pick.optionalFollowsAnswers;
+        pick.optional = resolveOptional(selection, { game: reading, player: acting, args: { ...args } });
+      }
       if (selection.type === "number" || selection.type === "text") return pick;
 
       const candidates = this.game

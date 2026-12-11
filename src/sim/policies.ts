@@ -12,7 +12,7 @@ import type {
   PublishedFollowUp,
 } from '../engine/index.js';
 import { MoveListTooLargeError } from '../engine/index.js';
-import { resolveMultiSelect, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
+import { resolveMultiSelect, resolveOptional, resolveOrderedList } from '../engine/utils/resolve-multiselect.js';
 import { enumerateActionMoves, enumerateLegalMoves, numberInputValues } from '../engine/utils/enumerate-moves.js';
 import { createBot } from '../bot/index.js';
 import { playSeatMove } from '../bot/seat-move.js';
@@ -336,8 +336,8 @@ function drawPicks(
   const working: Record<string, unknown> = {};
 
   for (const sel of actionDef.selections) {
-    const optional = Boolean(sel.optional);
     const ctx = { game, player, args: working };
+    const optional = Boolean(resolveOptional(sel, ctx));
 
     if (sel.type === 'text') {
       if (optional) continue;

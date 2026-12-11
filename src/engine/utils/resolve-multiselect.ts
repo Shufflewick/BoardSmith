@@ -90,3 +90,7 @@ export function resolveMultiSelect(
   }
   return { ...bounds, confirm: true };
 }
+
+export function resolveOptional(selection: Selection, ctx: ActionContext): boolean | string | undefined {
+  return typeof selection.optional === 'function' ? selection.optional(ctx) : selection.optional;
+}

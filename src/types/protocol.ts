@@ -266,6 +266,8 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   prompt?: string;
   /** If true, shows "Skip" button. If a string, shows that text instead. */
   optional?: boolean | string;
+  /** `optional` is a function of earlier picks not bound here, so it is known only once the pick is fetched. */
+  optionalFollowsAnswers?: true;
   /** `false`: a lone enabled choice is left for the player to take, never filled for them. */
   autoFill?: false;
   /** The subject types this pick's values are things of. */
@@ -401,6 +403,8 @@ export interface PickChoicesResponse {
    * bound that reads an earlier pick's value is known only once that value is bound.
    */
   orderedList?: OrderedListBounds;
+  /** Whether the pick may be skipped, for the picks asked against: `optional` may be a function of them. */
+  optional?: boolean | string;
   /**
    * Warnings from callbacks that threw (`boardRefs()`, `display()`, `boardRef()`); the
    * choice or element is still returned with a fallback and `success` stays true.

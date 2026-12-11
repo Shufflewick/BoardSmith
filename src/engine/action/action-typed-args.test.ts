@@ -372,6 +372,13 @@ describe('builder types match what the engine passes (#627)', () => {
       .chooseFrom('many', { choices: [1], multiSelect: 2, optional: true })
       .chooseElement('coin', { elementClass: Coin, optional: true })
       .chooseElements('coins', { elements: (ctx) => [...ctx.game.all(Coin)], optional: true })
+      .chooseFrom('maybe', {
+        choices: [1, 2],
+        optional: (ctx) => {
+          expectTypeOf(ctx.args.n).toEqualTypeOf<number | undefined>();
+          return ctx.args.n === undefined;
+        },
+      })
       .enterText('note', { optional: true })
       .enterNumber('count', {
         optional: true,
@@ -388,6 +395,7 @@ describe('builder types match what the engine passes (#627)', () => {
         expectTypeOf(args.many).toEqualTypeOf<number[] | undefined>();
         expectTypeOf(args.coin).toEqualTypeOf<Coin | undefined>();
         expectTypeOf(args.coins).toEqualTypeOf<Coin[] | undefined>();
+        expectTypeOf(args.maybe).toEqualTypeOf<number | undefined>();
         expectTypeOf(args.note).toEqualTypeOf<string | undefined>();
         expectTypeOf(args.count).toEqualTypeOf<number | undefined>();
         return { success: true };

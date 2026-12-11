@@ -1,5 +1,5 @@
 {
-  "revision": 686,
+  "revision": 687,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4057,6 +4057,12 @@
       "date": "2026-12-11",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "startRealtime keeps reconnecting to the relay instead of stopping after RECONNECT_DELAYS_MS runs out, and tries at once when the page becomes visible, comes back online or is restored from the back-forward cache (#1982)."
+    },
+    {
+      "revision": 687,
+      "date": "2026-12-11",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "chooseFrom, chooseElement and chooseElements take optional as a function of the earlier picks as well as a value; the Action Panel, a custom board's controller and validation all ask it with the picks made. An optional pick that offers no choice is skipped for the player in auto mode, as a lone choice is filled. BaseSelection no longer declares optional: each selection type does, and only the choosers take a function. A world's offer leaves a later pick's function optional to the re-ask (#1986)."
     }
   ]
 }

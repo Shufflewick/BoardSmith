@@ -2,7 +2,7 @@
 
 import { evaluateCondition } from '../action/action.js';
 import { devWarn } from '../../utils/dev.js';
-import { orderedListBounds, resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { orderedListBounds, resolveMultiSelect, resolveOptional, resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { numberValueLabels } from '../action/number-labels.js';
 import { hidesFrom, seatText } from '../action/seat-text.js';
 import type { Game } from './game.js';
@@ -177,6 +177,18 @@ function describeListBounds(base: PickMetadata, selection: Selection, ctx: Actio
   if (bounds.readAnswers()) base.boundsFollowAnswers = true;
 }
 
+// Run only with every earlier pick bound: a state push binds none, and the function may read any of them.
+function describeOptional(base: PickMetadata, game: Game, actionName: string, selection: Selection, ctx: ActionContext): void {
+  if (typeof selection.optional !== 'function') {
+    base.optional = selection.optional;
+    return;
+  }
+  const picks = game.getAction(actionName)?.selections ?? [];
+  const earlier = picks.slice(0, picks.findIndex((pick) => pick.name === selection.name));
+  if (earlier.every((pick) => Object.hasOwn(ctx.args, pick.name))) base.optional = resolveOptional(selection, ctx);
+  else base.optionalFollowsAnswers = true;
+}
+
 export function buildPickMetadata(
   game: Game,
   player: Player,
@@ -190,8 +202,8 @@ export function buildPickMetadata(
     name: selection.name,
     type: selection.type,
     prompt: evaluatePrompt(actionName, selection, ctx),
-    optional: selection.optional,
   };
+  describeOptional(base, game, actionName, selection, ctx);
 
   if ((selection.type === 'choice' || selection.type === 'element' || selection.type === 'elements') && selection.autoFill === false) {
     base.autoFill = false;

@@ -150,6 +150,8 @@ export interface PickSnapshot {
   orderedList?: OrderedListBounds;
   /** The pick's prompt, evaluated when fetched, for one the metadata could not word yet */
   prompt?: string;
+  /** Whether the pick may be skipped, for the answers it was fetched for; absent leaves the metadata's */
+  optional?: boolean | string;
   /** The earlier answers it was fetched for: a changed answer leaves it stale until the refetch lands */
   askedAgainst: (CollectedPick | undefined)[];
 }

@@ -569,6 +569,22 @@ skipped before the next. So put an optional pick that narrows an earlier answer
 A skipped optional pick is absent from `args`, so it is typed `T | undefined`
 in `execute` and in the `validate` of every later pick (#627).
 
+In auto mode an optional pick that offers no choice is skipped for the player,
+the way a lone choice is filled, so the action runs without showing an empty
+pick (#1986). On `chooseFrom`, `chooseElement` and `chooseElements`,
+`optional` may also be a function of the earlier picks. The Action Panel, a
+custom board and validation all ask it with the picks made, so a pick can be
+skippable only while it has nothing to ask:
+
+```typescript
+.chooseElement('card', { elementClass: Card, from: (ctx) => ctx.player.hand })
+.chooseFrom('slot', {
+  choices: ({ args }) => slotsThatFit(args.card),
+  // Required when there is a real choice; skipped when the card fits nowhere.
+  optional: ({ args }) => slotsThatFit(args.card).length === 0,
+})
+```
+
 Each pick offers exactly the list your action gives it, in the Action Panel and
 on the board alike (#407). Nothing hides a value because an earlier pick of the
 same action already took it. If two picks must differ, say so in the later
