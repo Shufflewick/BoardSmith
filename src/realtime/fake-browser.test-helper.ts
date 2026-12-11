@@ -61,7 +61,7 @@ function fakeTarget(): FakeTarget & { emit(type: string, event: object): void } 
     addEventListener: (type, listener) => listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)),
     removeEventListener: (type, listener) => listeners.get(type)?.delete(listener),
     emit: (type, event) => {
-      for (const listener of [...(listeners.get(type) ?? [])]) listener(event);
+      for (const listener of [...(listeners.get(type) ?? [])]) listener({ ...event, type });
     },
   };
 }

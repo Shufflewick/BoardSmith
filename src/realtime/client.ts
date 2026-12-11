@@ -215,10 +215,11 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   };
   // A phone page comes back from the background or the network before a waiting try is due, so it tries at once.
   const nudged = (event: Event) => {
-    if (retry === null || document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return;
     if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted) return;
-    clearTimeout(retry);
     tries = 0;
+    if (retry === null) return;
+    clearTimeout(retry);
     reopen();
   };
   window.addEventListener('online', nudged);

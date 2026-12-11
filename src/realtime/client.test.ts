@@ -400,7 +400,23 @@ describe('a real-time page that loses its relay', () => {
     expect(browser.stops).toEqual([]);
   });
 
-  it('waits out its delay when the page is hidden or shown fresh, and ignores every nudge while connected or once stopped (#1982)', () => {
+  it.each(nudges)('starts its delays afresh when %s while a try is still under way (#1982)', (_when, nudge) => {
+    vi.useFakeTimers();
+    const browser = page();
+    joined(browser.socket(), 1);
+    for (const delay of RECONNECT_DELAYS_MS.slice(0, 3)) {
+      browser.socket().close();
+      vi.advanceTimersByTime(delay);
+    }
+    const opened = FakeSocket.opened.length;
+    nudge(browser);
+    expect(FakeSocket.opened).toHaveLength(opened);
+    browser.socket().close();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    expect(FakeSocket.opened).toHaveLength(opened + 1);
+  });
+
+  it('waits out its delay when the page is shown fresh, hidden, or comes online hidden, and ignores every nudge while connected or once stopped (#1982)', () => {
     vi.useFakeTimers();
     const browser = page();
     joined(browser.socket(), 1);
@@ -410,8 +426,9 @@ describe('a real-time page that loses its relay', () => {
     nudgeAll();
     expect(FakeSocket.opened).toHaveLength(1);
     browser.socket().close();
-    browser.visibility('hidden');
     browser.windowEvent('pageshow', { persisted: false });
+    browser.visibility('hidden');
+    browser.windowEvent('online');
     expect(FakeSocket.opened).toHaveLength(1);
     browser.client.stop();
     nudgeAll();
