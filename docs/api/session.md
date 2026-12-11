@@ -413,7 +413,10 @@ export async function handle(
 op's result says what it carries. A success that ran the game carries one
 state envelope: `snapshot` (the engine's own, never read by a host),
 `status` (the game as plain fields), `snapshotSize` (where the snapshot's bytes
-are), `playerViews`, `spectatorView`, `flowDebugInfo` and `persistCommit`,
+are, with `hostOptions.measureSnapshot`), `phaseMs` (how long restoring,
+applying and serializing took, with `hostOptions.measurePhases`; a deployed
+Cloudflare Worker's clock stands still during an op, so rerun a saved request
+with `boardsmith run-op <request.json>` to see them), `playerViews`, `spectatorView`, `flowDebugInfo` and `persistCommit`,
 plus the op's own fields
 (`followUp`, `data` and `message` on an `action`). A `resolveChoices` or
 `botSuggest` success carries only its answer and no envelope, because neither

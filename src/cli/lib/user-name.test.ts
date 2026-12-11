@@ -110,7 +110,7 @@ describe('every positional CLI argument is decided to be a name or a path', () =
   const cliDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const cliText = readFileSync(join(cliDir, 'cli.ts'), 'utf-8');
 
-  const PATH_ARGUMENTS = ['ingest-archive <rulebook>', 'test [patterns...]'];
+  const PATH_ARGUMENTS = ['ingest-archive <rulebook>', 'test [patterns...]', 'run-op <request>'];
 
   const NAME_ARGUMENTS: Record<string, string> = {
     'init <name>': 'commands/init.ts',

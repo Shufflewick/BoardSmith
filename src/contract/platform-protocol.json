@@ -47,6 +47,12 @@
       "date": "2026-12-09",
       "protocolHash": "9367f877a047919ff8b0744b8c1b2d20a4058c104fddf27252785bfeecef6616",
       "summary": "Ordered-list choice rows can carry maxOccurrences, the optional cap for that choice value. (#1979)"
+    },
+    {
+      "version": 9,
+      "date": "2026-12-11",
+      "protocolHash": "0ac6106edefb92863b7d1837e96a3909b112668dc74752d016e578278b8025dc",
+      "summary": "TableRequest.hostOptions takes measurePhases: true, which makes every op that runs the game report phaseMs { restore, apply, serialize } in its state envelope. Off by default, since a deployed Worker's clock does not advance during an op; boardsmith run-op reruns a saved request locally with it on. Additive to version 8. (#1984)"
     }
   ]
 }

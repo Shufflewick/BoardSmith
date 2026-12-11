@@ -1,9 +1,11 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { rulesProject } from '../dev-host/rules-project.test-helper.js';
 import { buildServerBundle, evaluateServerBundle } from './game-runtime.js';
+import { runOp } from './run-op.js';
 import { projectRules, validateServerBundle } from './validate.js';
 import { MAX_TABLE_RULES_ENCODED_BYTES } from '../lib/bundle-limits.js';
 
@@ -122,6 +124,38 @@ describe('a table server bundle (#1948)', () => {
 
   it('answers a throw as an executor failure rather than throwing', async () => {
     expect(await execute(undefined)).toMatchObject({ success: false, category: 'executor' });
+  });
+});
+
+describe('rerunning a saved op request on a table bundle (#1984)', () => {
+  const rulesFile = join(table.tempDir, 'rules.js');
+  writeFileSync(rulesFile, tableCode);
+  const gameOptions = { playerCount: 2 };
+  const saved = async (op: Record<string, unknown>): Promise<string> => {
+    const started = await (evaluateServerBundle(tableCode).execute as Execute)({ gameOptions, snapshot: null, op: { type: 'start' }, now: 1 });
+    const requestFile = join(table.tempDir, `request-${String(op.actionName)}.json`);
+    writeFileSync(requestFile, JSON.stringify({ gameOptions, snapshot: started.snapshot, pendingState: null, op, now: 2 }));
+    return requestFile;
+  };
+
+  it('reports how long each phase of the op took', async () => {
+    const request = await saved({ type: 'action', actionName: 'add', player: 1, args: { amount: 2 } });
+    const { succeeded, lines } = await runOp(request, rulesFile);
+    expect(succeeded).toBe(true);
+    expect(lines.join('\n')).toMatch(/^Op action succeeded in \d+ ms\n {2}restore +\d+ ms\n {2}apply +\d+ ms\n {2}serialize +\d+ ms$/);
+  });
+
+  it("reports the game's refusal when the op fails", async () => {
+    const request = await saved({ type: 'action', actionName: 'nosuch', player: 1, args: {} });
+    expect(await runOp(request, rulesFile)).toEqual({
+      succeeded: false,
+      lines: [expect.stringMatching(/^Op action was refused \(bundle\) after \d+ ms: /)],
+    });
+  });
+
+  it('names the build to run when there is no rules bundle', async () => {
+    const request = await saved({ type: 'action', actionName: 'add', player: 1, args: { amount: 1 } });
+    await expect(runOp(request, join(table.tempDir, 'missing.js'))).rejects.toThrow(/Run `boardsmith build` first/);
   });
 });
 

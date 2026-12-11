@@ -35,7 +35,7 @@ import { PERSIST_KEY, PERSIST_PRIVATE_KEY, type PersistCommit } from '../persist
 import { PickHandler } from './pick-handler.js';
 import { picksFromSeat } from '../engine/element/seat-placeholders.js';
 import { missingFieldMessage } from './parse-executor-op.js';
-import { restorePolicies, runnerFromSnapshot, withHostState } from './runner-from-snapshot.js';
+import { restorePolicies, runnerFromSnapshot as restoreRunner, withHostState } from './runner-from-snapshot.js';
 import { declaredGameOptionsOf } from './game-option-selection.js';
 import {
   offerFollowUp,
@@ -375,6 +375,12 @@ export interface StateEnvelope {
    * `hostOptions.measureSnapshot`: measuring serializes the snapshot again.
    */
   snapshotSize?: SnapshotSizeMeasurement;
+  /**
+   * How long the op spent in each phase, in ms: restoring the game from the
+   * snapshot, building this envelope, and applying the op (everything else). Present only when
+   * the host asked with `hostOptions.measurePhases`.
+   */
+  phaseMs?: { restore: number; apply: number; serialize: number };
   playerViews: unknown[];
   /**
    * Public observer view: seat 0, no hidden information, no action metadata.
@@ -648,7 +654,35 @@ type RunnerDef = GameDefinitionLike & {
   readonly now?: number;
   readonly checkpoints: RunnerCheckpointPolicy & { readonly history: 'turn' | 'full' };
   readonly measureSnapshot?: boolean;
+  readonly phaseClock?: PhaseClock;
 };
+
+interface PhaseClock {
+  readonly startedAt: number;
+  restore: number;
+  serialize: number;
+}
+
+function timed<R>(clock: PhaseClock | undefined, phase: 'restore' | 'serialize', run: () => R): R {
+  if (clock === undefined) return run();
+  const began = Date.now();
+  try {
+    return run();
+  } finally {
+    clock[phase] += Date.now() - began;
+  }
+}
+
+// Apply is what is left, so work a handler does after building the envelope (a follow-up offer) still counts.
+function withPhaseMs(result: OpResult, clock: PhaseClock | undefined): OpResult {
+  if (clock === undefined || !result.success || !('snapshot' in result)) return result;
+  const { restore, serialize } = clock;
+  return { ...result, phaseMs: { restore, apply: Date.now() - clock.startedAt - restore - serialize, serialize } };
+}
+
+function runnerFromSnapshot(snapshot: GameStateSnapshot, def: RunnerDef): GameRunner {
+  return timed(def.phaseClock, 'restore', () => restoreRunner(snapshot, def));
+}
 
 /**
  * Each seat's published view, indexed by seat - 1: its cut of the flow state and
@@ -665,7 +699,11 @@ export function buildViews(runner: GameRunner, playerCount: number): SeatView[] 
   });
 }
 
-function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot' | 'externalWork'>): StateEnvelope {
+function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot' | 'externalWork' | 'phaseClock'>): StateEnvelope {
+  return timed(def.phaseClock, 'serialize', () => buildEnvelope(runner, playerCount, def));
+}
+
+function buildEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot' | 'externalWork'>): StateEnvelope {
   // getSnapshot records the op's checkpoint, so it runs before any view reads canUndo (#385).
   const taken = runner.getSnapshot();
   refuseUnlistedWork(def, runner.game.pendingExternalStepWork());
@@ -1278,7 +1316,7 @@ function runnerFromCheckpoint(
   actionIndex: number,
   options?: { discardBufferedAnimations: true },
 ): GameRunner | null {
-  const runner = GameRunner.fromCheckpoint(snap, actionIndex, def.gameClass, { ...restorePolicies(def), ...options });
+  const runner = timed(def.phaseClock, 'restore', () => GameRunner.fromCheckpoint(snap, actionIndex, def.gameClass, { ...restorePolicies(def), ...options }));
   return runner && withHostState(runner, def);
 }
 
@@ -1547,8 +1585,10 @@ export async function executeOp<T extends ExecutableOp['type']>(
   op: OpOfType<T>,
   hostOptions?: ExecuteOpHostOptions | null,
 ): Promise<OpResultFor<T>> {
+  const clock = hostOptions?.measurePhases === true ? { startedAt: Date.now(), restore: 0, serialize: 0 } : undefined;
+  const result = await runOp(definition, gameOptions, snapshot, pendingState, op, hostOptions, clock);
   // TypeScript cannot carry the switch's narrowing out to a generic return type, so it is asserted once here.
-  return (await runOp(definition, gameOptions, snapshot, pendingState, op, hostOptions)) as OpResultFor<T>;
+  return withPhaseMs(result, clock) as OpResultFor<T>;
 }
 
 /** The host's session policy for one op (see {@link executeOp}). */
@@ -1582,6 +1622,12 @@ export interface ExecuteOpHostOptions {
   keepStepClock?: boolean;
   /** Report where the snapshot's bytes are (`snapshotSize`) on every op that runs the game. */
   measureSnapshot?: boolean;
+  /**
+   * Report how long each phase of the op took (`phaseMs`) on every op that runs
+   * the game. Off by default: a deployed Cloudflare Worker's clock advances
+   * only on I/O, so inside one op every phase reads 0 ms.
+   */
+  measurePhases?: boolean;
 }
 
 function handleExitTutorial(
@@ -1603,6 +1649,7 @@ async function runOp(
   pendingState: Record<string, unknown> | null,
   op: ExecutableOp,
   hostOptions: ExecuteOpHostOptions | null | undefined,
+  phaseClock: PhaseClock | undefined,
 ): Promise<OpResult> {
   try {
     // Debug ops read every seat's history and edit outside the rules, so they are off unless the host turns them on (#481).
@@ -1617,6 +1664,7 @@ async function runOp(
       now: hostOptions?.now,
       checkpoints: { ...definition.checkpoints, history },
       measureSnapshot: hostOptions?.measureSnapshot,
+      phaseClock,
     };
     const { playerCount } = gameOptions;
     // Checked by name since playerCount < undefined is false, which would pass every bound check (#354).
