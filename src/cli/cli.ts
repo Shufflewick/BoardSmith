@@ -80,6 +80,7 @@ import { botStrengthCommand } from './commands/bot-strength.js';
 import { packCommand } from './commands/pack.js';
 import { doctorCommand } from './commands/doctor.js';
 import { catalogueCommand } from './commands/catalogue.js';
+import { runOpCommand } from './commands/run-op.js';
 
 function discardResult<A extends unknown[]>(command: (...args: A) => Promise<unknown>) {
   return async (...args: A): Promise<void> => {
@@ -158,6 +159,12 @@ export function createProgram(): Command {
     .description('Build this workspace for distribution (a game bundle, or BoardSmith\'s CLI)')
     .option('-o, --out-dir <dir>', 'Output directory, emptied before each build', 'dist')
     .action(buildCommand);
+
+  program
+    .command('run-op <request>')
+    .description("Rerun one table op request the platform sent (saved as JSON) against a rules bundle, and report how long restoring, applying and serializing took")
+    .option('--rules <file>', 'The table rules bundle to run it on', 'dist/rules/rules.js')
+    .action(runOpCommand);
 
   program
     .command('pack')
