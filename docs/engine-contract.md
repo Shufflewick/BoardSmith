@@ -206,4 +206,4 @@ does.
 
 The platform installs BoardSmith once, as a host library pinned to a protocol
 version, to host tables and read the wire. ShufflewickPub's
-`docs/BOARDSMITH-VENDORING.md` says how and when it moves.
+`docs/BOARDSMITH-HOST-LIBRARY.md` says how and when it moves.
