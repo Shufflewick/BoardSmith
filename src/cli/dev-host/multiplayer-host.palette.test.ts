@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../../engine/index.js';
 import { executeOp, type GameDefinitionLike, type GamePreset } from '../../session/index.js';
 import { MultiplayerHost, type HostOutbound } from './multiplayer-host.js';
+import type { SeatsLobby } from './lobby.js';
 import { pageFrames } from './page-frames.test-helper.js';
 
 class PassGame extends Game<PassGame, Player> {
@@ -179,11 +180,12 @@ describe('MultiplayerHost — a join colour must be one of the palette\'s (#1566
     });
     const lastOfType = <T extends HostOutbound['type']>(clientId: string, type: T) =>
       sent.filter((s) => s.clientId === clientId && s.msg.type === type).at(-1)?.msg as Extract<HostOutbound, { type: T }>;
-    return { host, lastOfType };
+    const lastSeats = (clientId: string) => lastOfType(clientId, 'lobby') as SeatsLobby;
+    return { host, lastOfType, lastSeats };
   }
 
   it('refuses a colour outside the palette, and leaves the seat open', async () => {
-    const { host, lastOfType } = paletteHost();
+    const { host, lastOfType, lastSeats } = paletteHost();
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 2, color: '#1abc9c' });
@@ -191,16 +193,16 @@ describe('MultiplayerHost — a join colour must be one of the palette\'s (#1566
       'Seat 2 was not taken: its color "#1abc9c" is not in the game\'s colorPalette (#E74C3C, #3498DB).',
     );
     await host.handleMessage('B', { type: 'getLobby', requestId: 'check' });
-    expect(lastOfType('B', 'lobby').seats.find((s) => s.seat === 2)).toMatchObject({ held: false, connected: false });
+    expect(lastSeats('B').seats.find((s) => s.seat === 2)).toMatchObject({ held: false, connected: false });
   });
 
   it('takes a palette colour written in another case as the palette writes it', async () => {
-    const { host, lastOfType } = paletteHost();
+    const { host, lastOfType, lastSeats } = paletteHost();
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 2, color: '#3498db' });
     expect(lastOfType('B', 'joined')).toMatchObject({ seat: 2 });
-    expect(lastOfType('B', 'lobby').seats.find((s) => s.seat === 2)).toMatchObject({ held: true, color: '#3498DB' });
+    expect(lastSeats('B').seats.find((s) => s.seat === 2)).toMatchObject({ held: true, color: '#3498DB' });
   });
 });
 
@@ -227,12 +229,13 @@ describe('MultiplayerHost — seats hold different colours while the palette has
     });
     const lastOfType = <T extends HostOutbound['type']>(clientId: string, type: T) =>
       sent.filter((s) => s.clientId === clientId && s.msg.type === type).at(-1)?.msg as Extract<HostOutbound, { type: T }>;
+    const lastSeats = (clientId: string) => lastOfType(clientId, 'lobby') as SeatsLobby;
     const lastColors = () => starts.at(-1)?.colors;
-    return { host, lastOfType, lastColors };
+    return { host, lastOfType, lastSeats, lastColors };
   }
 
   it('refuses a join colour another seat holds, and leaves the seat open', async () => {
-    const { host, lastOfType } = colourHost(2, [RED, BLUE]);
+    const { host, lastOfType, lastSeats } = colourHost(2, [RED, BLUE]);
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 2, color: RED.toLowerCase() });
@@ -240,7 +243,7 @@ describe('MultiplayerHost — seats hold different colours while the palette has
       `Seat 2 was not taken: seat 1 holds the color ${RED}. Pick a color no other seat holds.`,
     );
     await host.handleMessage('B', { type: 'getLobby', requestId: 'check' });
-    expect(lastOfType('B', 'lobby').seats.find((s) => s.seat === 2)).toMatchObject({ held: false });
+    expect(lastSeats('B').seats.find((s) => s.seat === 2)).toMatchObject({ held: false });
   });
 
   it('lets a player keep their own colour when they move to another seat', async () => {
@@ -259,12 +262,12 @@ describe('MultiplayerHost — seats hold different colours while the palette has
   });
 
   it('gives a joining player with no colour the first colour no seat holds', async () => {
-    const { host, lastOfType } = colourHost(2, [RED, BLUE]);
+    const { host, lastOfType, lastSeats } = colourHost(2, [RED, BLUE]);
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'join', seat: 1, color: BLUE });
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 2 });
-    expect(lastOfType('B', 'lobby').seats.map((s) => s.color)).toEqual([BLUE, RED]);
+    expect(lastSeats('B').seats.map((s) => s.color)).toEqual([BLUE, RED]);
   });
 
   it('lets seats share a colour once the table has more seats than the palette has colours', async () => {
@@ -285,13 +288,13 @@ describe('MultiplayerHost — seats hold different colours while the palette has
   });
 
   it('deals a shared colour again once the table shrinks to one the palette covers (#1569 review F1)', async () => {
-    const { host, lastOfType, lastColors } = colourHost(3, [RED, BLUE]);
+    const { host, lastOfType, lastColors, lastSeats } = colourHost(3, [RED, BLUE]);
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 2, color: RED });
     await host.handleMessage('A', { type: 'configure', gameOptions: { playerCount: 2 } });
     expect(lastColors()).toEqual([RED, BLUE]);
-    expect(lastOfType('B', 'lobby').seats.map((s) => s.color)).toEqual([RED, BLUE]);
+    expect(lastSeats('B').seats.map((s) => s.color)).toEqual([RED, BLUE]);
   });
 
   it('keeps the colour of a player a preset moves off a bot seat (#1569 review F2)', async () => {
@@ -308,7 +311,7 @@ describe('MultiplayerHost — seats hold different colours while the palette has
 
   it('gives a player taking an away player\'s seat the seat\'s own colour, not the away player\'s (#1569 review F5)', async () => {
     const presets = [{ name: 'Green second', options: {}, players: [{}, { color: GREEN }] }];
-    const { host, lastOfType } = colourHost(2, [RED, BLUE, GREEN], presets);
+    const { host, lastOfType, lastSeats } = colourHost(2, [RED, BLUE, GREEN], presets);
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'configure', preset: 'Green second' });
     await host.handleMessage('B', { type: 'hello' });
@@ -316,7 +319,7 @@ describe('MultiplayerHost — seats hold different colours while the palette has
     host.disconnect('B');
     await host.handleMessage('C', { type: 'hello' });
     await host.handleMessage('C', { type: 'join', seat: 2 });
-    expect(lastOfType('C', 'lobby').seats.map((s) => s.color)).toEqual([RED, GREEN]);
+    expect(lastSeats('C').seats.map((s) => s.color)).toEqual([RED, GREEN]);
   });
 
   it('gives an open seat whose preset colour a player holds the first colour no seat holds', async () => {

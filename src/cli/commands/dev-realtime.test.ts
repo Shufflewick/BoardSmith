@@ -92,7 +92,7 @@ describe('boardsmith dev on a real-time project', () => {
       await once(host, 'message');
       const combined = once(host, 'message');
       const guest = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=guest`);
-      expect(JSON.parse(String((await combined)[0]))).toMatchObject({ type: 'start_lobby', missing: 0, players: [{ name: 'Player 1' }, { name: 'Player 2' }] });
+      expect(JSON.parse(String((await combined)[0]))).toMatchObject({ type: 'lobby', stage: 'check-in', missing: 0, players: [{ name: 'Player 1' }, { name: 'Player 2' }] });
       const started = once(host, 'message');
       host.send(JSON.stringify({ type: 'start' }));
       expect(JSON.parse(String((await started)[0]))).toEqual({ type: 'lobby_started' });

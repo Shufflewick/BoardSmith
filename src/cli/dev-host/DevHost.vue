@@ -5,9 +5,9 @@ import { useFrameSafeArea } from './use-frame-safe-area.js';
 import type { DevHostConfig, DevOptionDef } from './config-types.js';
 import type { HostOutbound } from './multiplayer-host.js';
 import Toast from '../../ui/components/Toast.vue';
-import GameOptionField from './GameOptionField.vue';
-import StartLobby from './StartLobby.js';
-import type { StartLobbyView } from './start-lobby.js';
+import GameOptionField from './GameOptionField.js';
+import LobbyScreen, { type LobbyScreenStage, type SeatForm } from './LobbyScreen.js';
+import { canTakeSeat, type CheckInLobby, type LobbySeat } from './lobby.js';
 import { useToast } from '../../ui/composables/useToast.js';
 import { applyTheme } from '../../ui/theme.js';
 import { readDevtoolsSnapshot } from '../../ui/components/GameShell.devtools.js';
@@ -32,22 +32,12 @@ const props = defineProps<{ config: DevHostConfig }>();
 const cfg = props.config;
 
 let clientId = cfg.startLobby ? loadLobbyClientId(TABLE_CLIENT_KEY, 'c') : loadDevClientId(TABLE_CLIENT_KEY, 'c');
-const startLobby = ref<StartLobbyView | null>(null);
+const checkIn = ref<CheckInLobby | null>(null);
 // The game numbers its requests from req-0 on each load, so the host answers only the load that asked (#1041).
 const loadId = `l-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 
-interface SeatInfo {
-  seat: number;
-  held: boolean;
-  mine: boolean;
-  name: string;
-  color?: string;
-  connected: boolean;
-  bot: boolean;
-  playerOptions: Record<string, unknown>;
-}
 const connected = ref(false);
-const seats = ref<SeatInfo[]>([]);
+const seats = ref<LobbySeat[]>([]);
 const mySeat = ref<number | null>(null);
 const errorMsg = ref<string | null>(null);
 const rulesReloading = ref(false);
@@ -55,14 +45,10 @@ const followActive = ref(false);
 const uiOptions = ref<string[]>([]);
 const selectedUi = ref('');
 
-const nameInput = ref('');
-const colorInput = ref<string | undefined>(undefined);
-
 const declaredOptionDefaults = Object.fromEntries(cfg.gameOptions.map((o) => [o.id, o.default]));
 const appliedOptions = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
-const optionSelection = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
+const seatForm = ref<SeatForm>({ name: '', color: undefined, options: { ...declaredOptionDefaults }, preset: '' });
 const dealOptionsInput = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
-const presetSelection = ref('');
 let appliedOptionsKey = '';
 
 // Reset only when the host's selection changed, so a rebroadcast does not wipe an edit the player has not applied.
@@ -71,35 +57,28 @@ function onAppliedOptions(applied: Record<string, unknown>): void {
   if (key === appliedOptionsKey) return;
   appliedOptionsKey = key;
   appliedOptions.value = { ...declaredOptionDefaults, ...applied };
-  optionSelection.value = { ...appliedOptions.value };
+  seatForm.value = { ...seatForm.value, options: { ...appliedOptions.value }, preset: '' };
   dealOptionsInput.value = { ...appliedOptions.value };
-  presetSelection.value = '';
-}
-
-function onPresetSelect(): void {
-  const preset = cfg.presets.find((p) => p.name === presetSelection.value);
-  if (!preset) return;
-  optionSelection.value = { ...optionSelection.value, ...preset.options };
 }
 
 function applyLobbyOptions(): void {
   errorMsg.value = null;
   // Send only set or defaulted keys: an option with no default seeds undefined, which fails validation or reaches the start op.
   const gameOptions = Object.fromEntries(
-    Object.entries(optionSelection.value).filter(([, value]) => value !== undefined),
+    Object.entries(seatForm.value.options).filter(([, value]) => value !== undefined),
   );
   const message: Record<string, unknown> = { type: 'configure', gameOptions };
-  if (presetSelection.value) message.preset = presetSelection.value;
+  if (seatForm.value.preset) message.preset = seatForm.value.preset;
   wsSend(message);
   // Sent once: a later Apply sending it again would set the seats up over what was changed since.
-  presetSelection.value = '';
+  seatForm.value = { ...seatForm.value, preset: '' };
 }
 
 const seatOptionDefs = cfg.playerOptions.filter((o) => o.type !== 'color');
 const seatOptionEdits = ref<Array<Record<string, unknown>>>([]);
 let seatOptionsKey = '';
 
-function onSeatOptions(lobbySeats: SeatInfo[]): void {
+function onSeatOptions(lobbySeats: LobbySeat[]): void {
   const held = lobbySeats.map((s) => s.playerOptions);
   const key = JSON.stringify(held);
   if (key === seatOptionsKey) return;
@@ -161,13 +140,6 @@ function cancelRestartConfirm(): void {
   restartConfirming.value = false;
 }
 
-function canTake(seat: SeatInfo): boolean {
-  return !(seat.held && seat.connected);
-}
-const takenColors = computed(
-  () => new Set(seats.value.filter((s) => s.color && !s.mine).map((s) => s.color as string)),
-);
-const colorsShared = computed(() => cfg.colorPalette.length < seats.value.length);
 
 let ws: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -227,6 +199,19 @@ function startFromLobby(): void {
   wsSend({ type: 'start' });
 }
 
+const lobbyScreen = computed<LobbyScreenStage>(() => checkIn.value
+  ? { stage: 'check-in', view: checkIn.value, start: startFromLobby }
+  : {
+      stage: 'seats',
+      seats: seats.value,
+      config: cfg,
+      form: seatForm.value,
+      reloading: rulesReloading.value,
+      setForm: (form) => { seatForm.value = form; },
+      take: takeSeat,
+      applyOptions: applyLobbyOptions,
+    });
+
 function onHostMessage(msg: HostOutbound): void {
   connected.value = true;
   switch (msg.type) {
@@ -237,16 +222,17 @@ function onHostMessage(msg: HostOutbound): void {
     case 'stale_run':
       serverRestarted.value = true;
       break;
-    case 'start_lobby':
-      startLobby.value = msg;
-      break;
     case 'lobby': {
-      startLobby.value = null;
-      seats.value = msg.seats as SeatInfo[];
+      if (msg.stage === 'check-in') {
+        checkIn.value = msg;
+        break;
+      }
+      checkIn.value = null;
+      seats.value = msg.seats as LobbySeat[];
       setDebugAvailable(msg.debug === true);
       onAppliedOptions(msg.gameOptions);
-      onSeatOptions(msg.seats as SeatInfo[]);
-      const mine = (msg.seats as SeatInfo[]).find((s) => s.mine);
+      onSeatOptions(msg.seats as LobbySeat[]);
+      const mine = (msg.seats as LobbySeat[]).find((s) => s.mine);
       // Don't clear an already-known seat from a lobby broadcast (init is authoritative).
       if (mine) mySeat.value = mine.seat;
       break;
@@ -393,7 +379,7 @@ function onWindowMessage(event: MessageEvent): void {
 
 function takeSeat(seat: number): void {
   errorMsg.value = null;
-  wsSend({ type: 'join', seat, name: nameInput.value.trim() || undefined, color: colorInput.value });
+  wsSend({ type: 'join', seat, name: seatForm.value.name.trim() || undefined, color: seatForm.value.color });
 }
 function leaveSeat(): void {
   wsSend({ type: 'leave' });
@@ -410,11 +396,6 @@ function toggleFollow(): void {
 }
 function onUiSelect(): void {
   postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-ui-select', name: selectedUi.value });
-}
-
-function seatLabel(seat: SeatInfo): string {
-  if (!seat.held) return `Seat ${seat.seat}`;
-  return seat.name + (seat.connected ? '' : ' (away)');
 }
 
 const seatSwitcherOpen = ref(false);
@@ -463,7 +444,7 @@ function optionValueLabel(opt: DevOptionDef, value: unknown): string {
 function switchSeat(target: number): void {
   if (target === mySeat.value) return;
   const targetInfo = seats.value.find((s) => s.seat === target);
-  if (targetInfo && !canTake(targetInfo)) return;
+  if (targetInfo && !canTakeSeat(targetInfo)) return;
 
   if (followActive.value) {
     wsSend({ type: 'follow', enabled: false });
@@ -516,123 +497,12 @@ onUnmounted(() => {
       <button type="button" class="btn" @click="reloadPage">Reload</button>
     </div>
 
-    <div v-else-if="!connected || (cfg.startLobby && !startLobby && seats.length === 0)" class="dev-host__center">
+    <div v-else-if="!connected || (cfg.startLobby && !checkIn && seats.length === 0)" class="dev-host__center">
       <p>Connecting to the dev host…</p>
     </div>
 
-    <div v-else-if="startLobby" class="dev-host__center">
-      <StartLobby :game="cfg.displayName" :roster="startLobby" :error="errorMsg" @start="startFromLobby" />
-    </div>
-
-    <div v-else-if="mySeat === null" class="dev-host__center">
-      <div class="lobby">
-        <header class="lobby__head">
-          <strong>{{ cfg.displayName }}</strong>
-          <span class="dev-chrome__badge">join · pick a seat</span>
-        </header>
-
-        <p class="lobby__hint">
-          This game is in progress — pick an open seat to join. Open seats are played by bot
-          until someone takes them.
-        </p>
-
-        <div class="lobby__seats">
-          <div
-            v-for="seat in seats"
-            :key="seat.seat"
-            class="seat-card"
-            :class="{ 'seat-card--mine': seat.seat === mySeat, 'seat-card--open': canTake(seat) }"
-          >
-            <span class="seat-card__num">Seat {{ seat.seat }}</span>
-            <span
-              v-if="seat.color"
-              class="seat-card__swatch"
-              :style="{ background: seat.color }"
-            ></span>
-            <span class="seat-card__name">{{ seatLabel(seat) }}</span>
-            <span
-              v-if="seat.held"
-              class="seat-card__dot"
-              :class="seat.connected ? 'is-online' : 'is-offline'"
-            ></span>
-            <button
-              v-if="canTake(seat)"
-              type="button"
-              class="btn"
-              :aria-label="`Take seat ${seat.seat}`"
-              @click="takeSeat(seat.seat)"
-            >
-              Take seat
-            </button>
-          </div>
-        </div>
-
-        <div class="lobby__claim">
-          <label>
-            Name
-            <input v-model="nameInput" type="text" placeholder="optional" />
-          </label>
-          <div v-if="cfg.colorPalette.length" class="lobby__colors">
-            <span class="dev-chrome__label">Color</span>
-            <button
-              v-for="c in cfg.colorPalette"
-              :key="c.value"
-              type="button"
-              class="color-swatch"
-              :class="{
-                'color-swatch--on': colorInput === c.value,
-                'color-swatch--taken': takenColors.has(c.value) && colorInput !== c.value,
-              }"
-              :style="{ background: c.value }"
-              :title="c.label"
-              :aria-label="c.label"
-              :aria-pressed="colorInput === c.value"
-              :disabled="takenColors.has(c.value) && colorInput !== c.value && !colorsShared"
-              @click="colorInput = c.value"
-            ></button>
-            <span class="lobby__hint">Applies from the next game</span>
-          </div>
-          <template v-if="cfg.gameOptions.length || cfg.presets.length">
-            <label
-              v-if="cfg.presets.length"
-              class="lobby__option"
-            >
-              <span class="dev-chrome__label">Preset</span>
-              <select
-                v-model="presetSelection"
-                class="dev-chrome__select"
-                data-testid="lobby-preset-picker"
-                @change="onPresetSelect"
-              >
-                <option value="">Custom</option>
-                <option v-for="p in cfg.presets" :key="p.name" :value="p.name">{{ p.name }}</option>
-              </select>
-            </label>
-            <label
-              v-for="opt in cfg.gameOptions"
-              :key="opt.id"
-              class="lobby__option"
-            >
-              <span class="dev-chrome__label">{{ opt.label || opt.id }}</span>
-              <span
-                v-if="opt.designerOnly"
-                class="dev-chrome__badge"
-                data-testid="designer-only"
-                title="No player sees this option: only boardsmith simulate and this table set it"
-              >Designer only</span>
-              <GameOptionField v-model="optionSelection[opt.id]" :opt="opt" :testid="`lobby-option-${opt.id}`" />
-            </label>
-            <button type="button" class="btn" data-testid="lobby-apply-options" @click="applyLobbyOptions">
-              Apply
-            </button>
-          </template>
-        </div>
-
-        <div v-if="rulesReloading" class="dev-chrome__reloading" role="status" data-testid="rules-reloading">
-          Reloading rules…
-        </div>
-        <div v-if="errorMsg" class="dev-chrome__error">{{ errorMsg }}</div>
-      </div>
+    <div v-else-if="checkIn || mySeat === null" class="dev-host__center">
+      <LobbyScreen :game="cfg.displayName" :screen="lobbyScreen" :error="errorMsg" />
     </div>
 
     <template v-else>
@@ -673,9 +543,9 @@ onUnmounted(() => {
                   class="seat-switcher-menu__item"
                   :class="{
                     'seat-switcher-menu__item--current': seat.seat === mySeat,
-                    'seat-switcher-menu__item--disabled': !canTake(seat) && seat.seat !== mySeat,
+                    'seat-switcher-menu__item--disabled': !canTakeSeat(seat) && seat.seat !== mySeat,
                   }"
-                  :disabled="!canTake(seat) && seat.seat !== mySeat"
+                  :disabled="!canTakeSeat(seat) && seat.seat !== mySeat"
                   @click="seatChosen(); switchSeat(seat.seat)"
                 >
                   <span class="seat-switcher-menu__dot"
@@ -1013,130 +883,6 @@ onUnmounted(() => {
   z-index: 2;
 }
 
-.lobby {
-  width: 100%;
-  max-width: 520px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 24px;
-  background: var(--bsg-surface);
-  border: 1px solid var(--bsg-line);
-  border-radius: 12px;
-}
-
-.lobby__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 1.15rem;
-}
-
-.lobby__hint {
-  font-size: 0.85rem;
-  color: var(--bsg-ink-3);
-  line-height: 1.4;
-}
-
-.lobby__seats {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.seat-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--bsg-line-2);
-  background: var(--bsg-bg);
-}
-
-.seat-card--mine {
-  border-color: var(--bsg-accent-2);
-}
-
-.seat-card__num {
-  font-size: 0.8rem;
-  color: var(--bsg-ink-3);
-  min-width: 54px;
-}
-
-.seat-card__swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid var(--bsg-line-2);
-}
-
-.seat-card__name {
-  flex: 1 1 auto;
-  font-size: 0.9rem;
-}
-
-.seat-card--open .seat-card__name {
-  color: var(--bsg-ink-3);
-  font-style: italic;
-}
-
-.seat-card__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.seat-card__dot.is-online {
-  background: var(--bsg-ok);
-}
-
-.seat-card__dot.is-offline {
-  background: var(--bsg-away);
-}
-
-.lobby__claim {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.lobby__colors {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.lobby__option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.color-swatch {
-  min-width: 24px;
-  min-height: 24px;
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  border: 2px solid transparent;
-  cursor: pointer;
-}
-
-.color-swatch--on {
-  border-color: var(--bsg-ink);
-}
-
-.color-swatch--taken {
-  opacity: 0.4;
-}
-
-.color-swatch:disabled {
-  cursor: not-allowed;
-}
-
 .btn {
   padding: 6px 14px;
   border-radius: 6px;
@@ -1299,15 +1045,6 @@ onUnmounted(() => {
   border: 1px solid var(--bsg-line-2);
   border-radius: 4px;
   padding: 4px 8px;
-}
-
-.lobby__claim input {
-  background: var(--bsg-field);
-  color: var(--bsg-ink);
-  border: 1px solid var(--bsg-line-2);
-  border-radius: 4px;
-  padding: 4px 8px;
-  margin-left: 6px;
 }
 
 .dev-chrome__reloading {
@@ -1570,7 +1307,6 @@ onUnmounted(() => {
     height: 44px;
   }
 
-  .lobby__option,
   .table-setup__seat-option,
   .table-setup__deal label {
     min-height: 44px;
