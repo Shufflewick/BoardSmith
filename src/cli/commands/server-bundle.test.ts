@@ -57,7 +57,12 @@ const WORLD_RULES = [
   '  world: {',
   '    maxPlayers: 2,',
   '    actions: [',
-  "      worldAction('look').needs(() => ['yard']).execute(() => {}),",
+  "      worldAction('look')",
+  "        .chooseFrom('always', { choices: [1, 2], optional: true })",
+  "        .chooseFrom('labelled', { choices: [1, 2], optional: 'Skip' })",
+  "        .chooseFrom('sometimes', { choices: [1, 2], optional: () => true })",
+  "        .chooseFrom('never', { choices: [1, 2] })",
+  "        .needs(() => ['yard']).execute(() => {}),",
   "      worldAction('leave').needs(() => []).execute(() => {}),",
   "      worldClockAction('tick').needs(() => []).execute(() => {}),",
   '    ],',
@@ -189,7 +194,7 @@ describe('a world server bundle (#1948)', () => {
     expect(await ask({ ...base, op: 'view', players: ['ana'] })).toMatchObject({ ok: true, result: expect.anything() });
   });
 
-  it('answers what the world declares as data, for the host to check', async () => {
+  it('answers what the world declares as data, for the host to check, calling only an always-optional pick optional (#1987)', async () => {
     const ask = child();
     expect(await ask({ ...base, seats: [], op: 'presence-declaration' })).toEqual({ ok: true, result: { onDepart: 'tick' } });
     expect(await ask({ ...base, op: 'referral-declaration' })).toEqual({ ok: true, result: null });
@@ -197,7 +202,16 @@ describe('a world server bundle (#1948)', () => {
     expect(await ask({ ...base, op: 'actions' })).toEqual({
       ok: true,
       result: [
-        { name: 'look', seatless: false, selections: [] },
+        {
+          name: 'look',
+          seatless: false,
+          selections: [
+            { name: 'always', optional: true },
+            { name: 'labelled', optional: true },
+            { name: 'sometimes', optional: false },
+            { name: 'never', optional: false },
+          ],
+        },
         { name: 'leave', seatless: false, selections: [] },
         { name: 'tick', seatless: true, selections: [] },
       ],

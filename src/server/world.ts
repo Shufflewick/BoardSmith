@@ -220,7 +220,7 @@ export function createWorldChild(
           seatless: action.world?.seatless === true,
           selections: action.selections.map((selection) => ({
             name: selection.name,
-            optional: selection.optional !== undefined && selection.optional !== false,
+            optional: typeof selection.optional !== 'function' && Boolean(selection.optional),
           })),
         }));
       case 'presence-declaration':
