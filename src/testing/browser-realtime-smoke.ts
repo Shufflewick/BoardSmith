@@ -132,10 +132,11 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
       if (ranOut(error)) throw new Error(notShown);
       throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
     });
-  await appears(shown.or(page.locator(CLOSED_BAR).filter({ visible: true })));
+  const closedBar = page.locator(CLOSED_BAR).filter({ visible: true }).first();
+  await appears(shown.or(closedBar));
   if ((await shown.count()) === 0) {
     // A closed bar holds the Action Panel out of the page (#1981). A DOM click leaves focus off the toggle, so a later Space reaches the game.
-    await page.evaluate((closedBar) => document.querySelector<HTMLElement>(closedBar)?.click(), CLOSED_BAR);
+    await closedBar.evaluate((toggle: HTMLElement) => toggle.click(), undefined, { timeout: HUNG_MS });
     await appears(shown);
   }
   const target = shown.first();
