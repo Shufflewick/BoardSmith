@@ -1064,6 +1064,63 @@ describe('a visible heatmap, refreshed after a move (#635)', () => {
   });
 });
 
+describe('a bot move whose seat a human takes back while it runs is dropped (#1985)', () => {
+  async function botMoveHeld() {
+    const options = { playerCount: 3, seed: 'bs1985' };
+    const held: Array<{ player: number; release: () => void }> = [];
+    const published: string[] = [];
+    let persisted = 0;
+    const host = new SnapshotSessionHost({
+      playerCount: 3,
+      debug: true,
+      executeOp: stubExecuteOp(async (snapshot, pending, op) => {
+        if (op.type === 'action' && op.player !== 1 && held.length === 0) {
+          await new Promise<void>((release) => held.push({ player: op.player, release }));
+        }
+        return executeOp(simultaneousRoundsFixtureDefinition, options, snapshot, pending, op, { debug: true });
+      }),
+      record: (_views, meta) => published.push(meta.cause),
+      push: (_changed, meta) => published.push(meta.cause),
+      persist: () => { persisted++; },
+    });
+    host.setBotSeats([{ seat: 2 }, { seat: 3 }]);
+    await host.start();
+    succeeded(await host.handleOp(1, {
+      type: 'action', actionName: 'commit', player: 1, args: {}, boundaryKey: boundaryKeyOfHost(host),
+    }));
+    await settle();
+    expect(held).toHaveLength(1);
+    const history = async () =>
+      succeeded(await host.handleOp(1, { type: 'debugHistory' })).actionHistory.map((entry) => entry.player);
+    return { host, move: held[0]!, published, persisted: () => persisted, history };
+  }
+
+  it('a move for a seat no longer a bot is neither applied, published nor persisted', async () => {
+    const t = await botMoveHeld();
+    const other = t.move.player === 2 ? 3 : 2;
+    t.host.setBotSeats([{ seat: other }]);
+    const publishedBefore = t.published.length;
+    const persistedBefore = t.persisted();
+    t.move.release();
+    await t.host.settled();
+
+    expect(await t.history()).toEqual([1]);
+    expect(t.published.slice(publishedBefore)).toEqual([]);
+    expect(t.persisted()).toBe(persistedBefore);
+  });
+
+  it('a move for a seat still a bot is dropped once a human is due with it again (#1842)', async () => {
+    const t = await botMoveHeld();
+    t.host.setBotSeats([{ seat: t.move.player }]);
+    const publishedBefore = t.published.length;
+    t.move.release();
+    await t.host.settled();
+
+    expect(await t.history()).toEqual([1]);
+    expect(t.published.slice(publishedBefore)).toEqual([]);
+  });
+});
+
 async function realTable(definition: GameDefinitionLike, playerCount: number, bots: number[]) {
   const options = { playerCount, seed: 'bs635' };
   const held: Array<() => void> = [];
