@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Lists the host's unfiltered table: a seat sees a face-down deck as stand-ins whose ids no edit can name (#898).
-import { ref, computed, watch } from 'vue';
+import { ref, computed } from 'vue';
 import {
   discoverDecks,
   discoverCardContainers,
@@ -10,7 +9,8 @@ import {
   getElementDisplayName,
   type DeckInfo,
 } from './debug-view-tree.js';
-import { useDebugBridge, newestWins } from '../../composables/useDebugBridge.js';
+import { useDebugBridge } from '../../composables/useDebugBridge.js';
+import { useHostTable } from '../../composables/useHostTable.js';
 import { useDeckWorkbench } from '../../composables/useDeckWorkbench.js';
 import DebugButton from './DebugButton.vue';
 import DebugDialog from './DebugDialog.vue';
@@ -30,25 +30,7 @@ const selectedDeckCard = ref<{ deckId: number; cardId: number } | null>(null);
 
 const isViewingHistory = computed(() => props.historyIndex !== null);
 
-const shownView = ref<unknown>(undefined);
-const loadError = ref<string | null>(null);
-const tableTicket = newestWins();
-
-async function fetchTable(): Promise<void> {
-  const isNewest = tableTicket();
-  try {
-    const table = await bridge.deckView(props.historyIndex);
-    if (!isNewest()) return;
-    shownView.value = table;
-    loadError.value = null;
-  } catch (err) {
-    if (isNewest()) loadError.value = err instanceof Error ? err.message : String(err);
-  }
-}
-
-watch(() => [props.view, props.historyIndex] as const, ([view]) => {
-  if (view !== undefined) void fetchTable();
-}, { immediate: true });
+const { table: shownView, loadError, fetchTable } = useHostTable(bridge, () => [props.view, props.historyIndex] as const);
 
 const notice = computed(() => (isViewingHistory.value
   ? { kind: 'deck-history-notice', text: 'Viewing history: every card as it stood then, face-down cards included. Deck edits are off because they would change the live game. Go back to live to edit.' }

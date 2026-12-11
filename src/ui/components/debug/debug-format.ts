@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '../../composables/useDebugBridge.js';
+import type { DebugEdit } from '../../../engine/action/types.js';
 import { formatActionName } from '../../composables/actionControllerHelpers.js';
 
 export function getTypeColor(value: unknown): string {
@@ -39,8 +40,21 @@ export function formatConditionValue(value: unknown): string {
 
 export function formatHistoryEntry(entry: HistoryEntry): string {
   if ('name' in entry) return formatActionName(entry.name);
-  if (entry.kind === 'externalResult') return `Result of ${entry.step} applied`;
-  return entry.kind === 'seatExpiry' ? 'Time ran out (seat closed)' : 'Undid its last action';
+  switch (entry.kind) {
+    case 'externalResult': return `Result of ${entry.step} applied`;
+    case 'seatExpiry': return 'Time ran out (seat closed)';
+    case 'seatUndo': return 'Undid its last action';
+    case 'debugEdit': return `Debug: ${describeDebugEdit(entry.edit)}`;
+  }
+}
+
+function describeDebugEdit(edit: DebugEdit): string {
+  switch (edit.type) {
+    case 'move': return `moved #${edit.elementId} into #${edit.destinationId}`;
+    case 'shuffle': return `shuffled #${edit.spaceId}`;
+    case 'reorder': return `put #${edit.elementId} at place ${edit.targetIndex + 1}`;
+    case 'setAttribute': return `set ${edit.attribute} of #${edit.elementId} to ${JSON.stringify(edit.value)}`;
+  }
 }
 
 export function formatActionArgs(args: Record<string, unknown>): string {

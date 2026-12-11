@@ -573,6 +573,10 @@ describe('dev host bridge', () => {
       ['debug:shuffle-deck', { deckId: 1 }],
       ['debug:deck-view', {}],
       ['debug:deck-view-at', { actionIndex: 0 }],
+      ['debug:set-attribute', { elementId: 1, attribute: 'health', value: 1 }],
+      ['debug:edit-options', {}],
+      ['debug:save-state', {}],
+      ['debug:load-state', { state: {} }],
       ['debug:logs', {}],
     ] as const) {
       it(`refuses ${wireOp} when the session was created without debugging`, async () => {
@@ -604,6 +608,18 @@ describe('dev host bridge', () => {
       const { result } = responses[responses.length - 1];
       expect(Object.keys(result).sort()).toEqual(['success', 'view']);
       expect(result.view).toMatchObject({ className: expect.any(String), children: expect.any(Array) });
+    });
+
+    it('saves the whole state to debug:save-state, and debug:load-state puts a saved state back (#1989)', async () => {
+      const { session, responses } = sessionWithDebug(true);
+      await session.start();
+      await session.handleServerRequest(1, 's', 'debug:save-state', {});
+      const saved = responses[responses.length - 1].result;
+      expect(Object.keys(saved).sort()).toEqual(['state', 'success']);
+      expect(saved.state).toMatchObject({ gameType: simpleGameDef.gameType, actionHistory: [] });
+
+      await session.handleServerRequest(1, 'l', 'debug:load-state', { state: saved.state });
+      expect(responses[responses.length - 1].result).toEqual({ success: true });
     });
 
     it('answers debug:deck-view-at with the unfiltered table at that position and nothing else (#1071)', async () => {

@@ -510,6 +510,25 @@ export class FlowEngine<G extends Game = Game> {
     return this.run();
   }
 
+  /**
+   * Count a debug panel edit in the open step's undo window, as an expiry is
+   * counted: the runner records it as an entry of the action history, and undo
+   * maps the window onto the history. It is not a move, so move limits do not
+   * see it.
+   */
+  countDebugEdit(): void {
+    const frame = this.stack[this.stack.length - 1];
+    if (!this.awaitingInput || !frame) return;
+    if (frame.node.type === 'simultaneous-action-step') {
+      this.countSimultaneousOp(frame);
+      return;
+    }
+    if (frame.node.type !== 'action-step') return;
+    const actionCount = ((frame.data?.actionCount as number) ?? 0) + 1;
+    frame.data = { ...frame.data, actionCount };
+    if (this.turnRun) this.turnRun = { ...this.turnRun, actions: actionCount };
+  }
+
   private expireSimultaneousSeat(frame: ExecutionFrame<G>, seat: number): FlowState {
     const config = frame.node.config as SimultaneousActionStepConfig;
     const playerState = this.awaitingPlayers.find((p) => p.playerIndex === seat);

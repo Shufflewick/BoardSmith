@@ -70,6 +70,14 @@ function onAppliedScenario(scenario: string | null): void {
   seatForm.value = { ...seatForm.value, scenario: scenario ?? '' };
 }
 
+const tableScenario = ref('');
+
+// A configure with no options restarts the game in play on the options applied, from the scenario picked.
+function startScenario(): void {
+  errorMsg.value = null;
+  wsSend({ type: 'configure', scenario: tableScenario.value || null });
+}
+
 function applyLobbyOptions(): void {
   errorMsg.value = null;
   // Send only set or defaulted keys: an option with no default seeds undefined, which fails validation or reaches the start op.
@@ -739,6 +747,16 @@ onUnmounted(() => {
               <dt>Scenario</dt>
               <dd data-testid="table-scenario">{{ appliedScenario ?? 'Normal start' }}</dd>
             </div>
+            <div v-if="scenarioNames.length" class="table-setup__row">
+              <dt><label for="table-scenario-picker">Start again from</label></dt>
+              <dd class="table-setup__scenario">
+                <select id="table-scenario-picker" v-model="tableScenario" data-testid="table-scenario-picker">
+                  <option value="">Normal start</option>
+                  <option v-for="name in scenarioNames" :key="name" :value="name">{{ name }}</option>
+                </select>
+                <button type="button" class="btn" data-testid="table-scenario-start" @click="startScenario">Start</button>
+              </dd>
+            </div>
             <template v-if="cfg.gameOptions.length">
               <div class="table-setup__group-header">Game options</div>
               <div
@@ -1224,6 +1242,12 @@ onUnmounted(() => {
   gap: 12px;
   align-items: baseline;
   padding: 3px 0;
+}
+
+.table-setup__scenario {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 
 .table-setup__row dt {

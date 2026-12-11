@@ -220,6 +220,24 @@ describe('DevHost: the lobby lists the game\'s scenarios and starts from the one
   });
 });
 
+describe('DevHost: Table setup starts a scenario mid-game (#1989)', () => {
+  it('starts the picked scenario at once, keeping the options applied', async () => {
+    const wrapper = await mountInLobby();
+    const ws = mockWsInstance!;
+    ws.simulateMessage({ type: 'init', seat: 1 });
+    await wrapper.vm.$nextTick();
+    await wrapper.findAll('[data-testid="table-setup-toggle"]')[0].trigger('click');
+    await wrapper.vm.$nextTick();
+    ws.send.mockClear();
+
+    await wrapper.find('[data-testid="table-scenario-picker"]').setValue('Surgeon heals in a fight');
+    await wrapper.find('[data-testid="table-scenario-start"]').trigger('click');
+
+    const frames = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
+    expect(frames).toEqual([{ type: 'configure', scenario: 'Surgeon heals in a fight' }]);
+  });
+});
+
 describe('DevHost: shows the game options the host applied (#541)', () => {
   const lobbyApplying = (gameOptions: Record<string, unknown>) => ({ ...SEAT_LOBBY, gameOptions });
 

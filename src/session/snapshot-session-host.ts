@@ -152,12 +152,12 @@ function completesAction(op: Op, res: OpResult): boolean {
 // A restore or rewind can land on a bot's turn, and no op will ever wake it, so these wake the bots, as an applied external result does.
 function wakesBots(op: Op, res: OpResult): boolean {
   if (op.type === 'externalAdvance') return 'digest' in res && res.digest !== undefined;
-  return ['undo', 'debugRewind', 'restoreEarlier', 'reoffer', 'externalApply'].includes(op.type);
+  return ['undo', 'debugRewind', 'debugLoadState', 'restoreEarlier', 'reoffer', 'externalApply'].includes(op.type);
 }
 
 function replacesPosition(op: Op, res: OpResult): boolean {
   if (op.type === 'undo') return !undidSeatOnly(res);
-  return op.type === 'debugRewind' || op.type === 'restoreEarlier';
+  return op.type === 'debugRewind' || op.type === 'debugLoadState' || op.type === 'restoreEarlier';
 }
 
 function undidSeatOnly(res: OpResult): boolean {
@@ -200,6 +200,10 @@ const OP_SENDER = {
   debugReorder: 'seat',
   debugTransfer: 'seat',
   debugShuffle: 'seat',
+  debugSetAttribute: 'seat',
+  debugEditOptions: 'seat',
+  debugSaveState: 'seat',
+  debugLoadState: 'seat',
   debugDeckView: 'seat',
   debugDeckViewAt: 'seat',
   restoreEarlier: 'host',

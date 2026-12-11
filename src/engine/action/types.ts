@@ -859,13 +859,42 @@ export interface SerializedExternalResult {
 }
 
 /**
- * One entry of a game's action history: an action a seat took, a timed seat
- * the host closed, a seat's undo in a step that undoes per seat, or an external
- * result the host applied. Every consumer that walks the history (replay, undo,
- * the debug timeline) tells them apart with `isSeatExpiry`, `isSeatUndo` and
- * `isExternalResult`.
+ * A change the debug panel made to the game, outside its rules: move an element
+ * into a space, shuffle a space, put an element at another place among its
+ * siblings, or set an attribute its class lists in `static debugEditable`.
  */
-export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult;
+export type DebugEdit =
+  | { type: 'move'; elementId: number; destinationId: number; position?: 'first' | 'last' }
+  | { type: 'shuffle'; spaceId: number }
+  | { type: 'reorder'; elementId: number; targetIndex: number }
+  | { type: 'setAttribute'; elementId: number; attribute: string; value: string | number | boolean };
+
+/**
+ * A debug panel edit, recorded so undo, rewind and replay treat it as one step
+ * of the game: an undo or rewind to before it takes it back, and a replay
+ * applies it again.
+ */
+export interface SerializedDebugEdit {
+  kind: 'debugEdit';
+  edit: DebugEdit;
+  /** Never set: no seat made it. */
+  player?: undefined;
+  /** Never set: an undo or rewind takes it back like an action. */
+  undoable?: undefined;
+}
+
+/**
+ * One entry of a game's action history: an action a seat took, a timed seat
+ * the host closed, a seat's undo in a step that undoes per seat, an external
+ * result the host applied, or a debug panel edit. Every consumer that walks the
+ * history (replay, undo, the debug timeline) tells them apart with
+ * `isSeatExpiry`, `isSeatUndo`, `isExternalResult` and `isDebugEdit`.
+ */
+export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult | SerializedDebugEdit;
+
+export function isDebugEdit(entry: HistoryEntry): entry is SerializedDebugEdit {
+  return 'kind' in entry && entry.kind === 'debugEdit';
+}
 
 /** Whether `entry` records a seat the host closed at a deadline rather than an action. */
 export function isSeatExpiry(entry: HistoryEntry): entry is SerializedSeatExpiry {

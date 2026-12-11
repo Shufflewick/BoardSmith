@@ -300,3 +300,21 @@ describe('MultiplayerHost — a deal from a seed names the game options it is de
     expect((lastOfType('A', 'error') as { message: string }).message).toBe('Game option "rounds" must be between 1 and 10, got 11.');
   });
 });
+
+describe('MultiplayerHost — a loaded state plays its own game options (#1989 review F4)', () => {
+  it('the table adopts the options the loaded state was saved with, so Table setup and the next New game match the game in play', async () => {
+    const { host, getStartOptions, lastOfType } = makeHost();
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('A', { type: 'restart', seed: 'saved', gameOptions: { difficulty: 'hard', rounds: 7 } });
+    await host.handleMessage('A', { type: 'server_request', requestId: 's', op: 'debug:save-state', payload: {} });
+    const saved = (lastOfType('A', 'server_response') as Extract<HostOutbound, { type: 'server_response' }>).result.state;
+
+    await host.handleMessage('A', { type: 'restart', seed: 'other', gameOptions: { difficulty: 'easy', rounds: 3 } });
+    await host.handleMessage('A', { type: 'server_request', requestId: 'l', op: 'debug:load-state', payload: { state: saved } });
+    expect((lastOfType('A', 'server_response') as Extract<HostOutbound, { type: 'server_response' }>).result).toEqual({ success: true });
+    expect((lastOfType('A', 'lobby') as SeatsLobby).gameOptions).toMatchObject({ difficulty: 'hard', rounds: 7 });
+
+    await host.handleMessage('A', { type: 'restart' });
+    expect(getStartOptions()).toMatchObject({ difficulty: 'hard', rounds: 7 });
+  });
+});

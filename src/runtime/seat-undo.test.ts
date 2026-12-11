@@ -49,6 +49,16 @@ const seat = (r: GameRunner<PlanGame>, n: number) => r.game.getPlayer(n)!;
 const heldFollowUp = (r: GameRunner<PlanGame>, n: number) => r.getFlowState()?.followUps?.find((f) => f.seat === n)?.action;
 
 describe('GameRunner per-seat undo (#1526)', () => {
+  it('keeps every seat\'s undo across a debug panel edit (#1989 review F3)', () => {
+    const r = runner();
+    act(r, 1, 'place');
+    act(r, 2, 'place');
+    expect(r.applyDebugEdit({ type: 'shuffle', spaceId: r.game.id }).success).toBe(true);
+    const restored = GameRunner.fromSnapshot(r.getSnapshot(), PlanGame);
+    expect(decideUndo(restored, 1)).toMatchObject({ allowed: true, scope: 'seat' });
+    expect(decideUndo(restored, 2)).toMatchObject({ allowed: true, scope: 'seat' });
+  });
+
   it("puts back the follow-up the seat held before the action it takes back", () => {
     const r = runner();
     act(r, 1, 'place');

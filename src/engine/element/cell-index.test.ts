@@ -12,7 +12,7 @@ import {
   type ElementJSON,
   type GameOptions,
 } from '../index.js';
-import { executeDebugCommand } from '../../session/debug-command.js';
+import { executeDebugEdit } from '../../runtime/debug-edit.js';
 import { TEST_WORLD_ELEMENT_ID_KEY } from './world-element-id-key.test-helper.js';
 
 const devMode = vi.hoisted(() => ({ override: null as boolean | null }));
@@ -172,7 +172,7 @@ describe('a grid whose cells are reordered by a debug command', () => {
     const second = game.board.create(Square, 'second', { file: 9, rank: 9 });
     expect(game.board.first(Square, { file: 9, rank: 9 })).toBe(first);
 
-    expect(executeDebugCommand(game, { type: 'REORDER_CHILD', elementId: second.id, targetIndex: 0 })).toEqual({ success: true });
+    expect(executeDebugEdit(game, { type: 'reorder', elementId: second.id, targetIndex: 0 })).toEqual({ success: true });
     expect(game.board.first(Square, { file: 9, rank: 9 })).toBe(second);
   });
 });

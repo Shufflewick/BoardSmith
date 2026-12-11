@@ -8,9 +8,13 @@ import {
 } from './debug-view-tree.js';
 import DebugButton from './DebugButton.vue';
 import DebugSearchInput from './DebugSearchInput.vue';
+import ElementEditor from './ElementEditor.vue';
+import { useDebugBridge, type DebugEditOptions } from '../../composables/useDebugBridge.js';
+import { useHostTable } from '../../composables/useHostTable.js';
 
 const props = defineProps<{
   view: unknown;
+  historyIndex: number | null;
   customDebugData: unknown;
   copy: (value: unknown) => void | Promise<void>;
 }>();
@@ -21,7 +25,27 @@ const selectedElementId = ref<number | null>(null);
 const elementSearchQuery = ref('');
 const expandedElementGroups = ref<Set<string>>(new Set());
 
-const groupedElements = computed(() => groupElementsByClass(props.view));
+const bridge = useDebugBridge();
+const { table, loadError, fetchTable } = useHostTable(bridge, () => [props.view, props.historyIndex] as const);
+
+const editOptions = ref<DebugEditOptions | null>(null);
+watch(table, async (shown) => {
+  if (shown === undefined || editOptions.value !== null) return;
+  try {
+    editOptions.value = await bridge.editOptions();
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : String(err);
+  }
+});
+
+const groupedElements = computed(() => groupElementsByClass(table.value));
+
+const moveTargets = computed(() => {
+  const spaces = new Set(editOptions.value?.spaceClasses ?? []);
+  return Object.values(groupedElements.value).flat()
+    .filter((element) => spaces.has(element.className) && element.id !== selectedElementId.value)
+    .map((element) => ({ id: element.id, label: `${element.name ?? element.notation ?? element.className} #${element.id}` }));
+});
 
 const filteredElementGroups = computed(() =>
   filterElementGroups(groupedElements.value, elementSearchQuery.value)
@@ -36,9 +60,9 @@ const selectedElement = computed<GroupedElement | null>(() => {
   return null;
 });
 
-// A selection whose element left the view is dropped; a hidden tab gets no view, which says nothing, so it keeps its selection.
+// A selection whose element left the table is dropped; a hidden tab gets no view, which says nothing, so it keeps its selection.
 watch([selectedElement, () => props.view], ([element, view]) => {
-  if (element || view === undefined || selectedElementId.value === null) return;
+  if (element || view === undefined || table.value === undefined || selectedElementId.value === null) return;
   selectedElementId.value = null;
   emit('highlight-element', null);
 });
@@ -68,6 +92,7 @@ async function copyElementToClipboard(element: GroupedElement) {
     aria-labelledby="debug-tab-elements"
     class="tab-content elements-tab"
   >
+        <div v-if="loadError" class="no-elements" role="alert">Could not load the elements: {{ loadError }}</div>
         <div class="element-search">
           <DebugSearchInput
             v-model="elementSearchQuery"
@@ -129,6 +154,13 @@ async function copyElementToClipboard(element: GroupedElement) {
                 </DebugButton>
               </div>
             </div>
+            <ElementEditor
+              v-if="historyIndex === null && editOptions"
+              :element="selectedElement"
+              :editable="editOptions.editable[selectedElement.className] ?? []"
+              :move-targets="moveTargets"
+              @edited="fetchTable"
+            />
             <div class="element-detail-content">
               <pre class="element-json">{{ JSON.stringify(selectedElement.fullObject, null, 2) }}</pre>
             </div>

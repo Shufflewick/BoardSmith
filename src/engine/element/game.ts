@@ -2482,6 +2482,14 @@ export class Game<
   }
 
   /**
+   * Count a debug panel edit in the open step's undo window. See `FlowEngine.countDebugEdit`.
+   * @internal
+   */
+  countDebugEdit(): void {
+    this._flowEngine?.countDebugEdit();
+  }
+
+  /**
    * Check a reported result for the pending external work `id`, changing nothing.
    * @internal
    */

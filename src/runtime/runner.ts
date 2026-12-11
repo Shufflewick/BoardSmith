@@ -34,11 +34,13 @@ import {
   type GameStateSnapshot,
   type PlayerStateView,
 } from '../engine/utils/index.js';
+import { isDebugEdit } from '../engine/action/types.js';
 import type {
   SerializedAction,
   SerializedSeatExpiry,
   SerializedSeatUndo,
   SerializedExternalResult,
+  DebugEdit,
   HistoryEntry,
 } from '../engine/action/types.js';
 import type { LogEviction, RandomnessPolicy } from '../engine/element/game.js';
@@ -52,6 +54,7 @@ import type { MessageEntry } from '../engine/index.js';
 import { withHeldFollowUp } from '../engine/flow/engine.js';
 import type { OpenPicks, SeatUndoStack, SeatUndoState } from '../engine/utils/snapshot.js';
 import { checkpointWithTree, dropOldest, pushHead, replaceHead, startChain, type CheckpointChain } from '../engine/utils/checkpoint-chain.js';
+import { executeDebugEdit, type DebugEditResult } from './debug-edit.js';
 import { seatUndoStepStart, treeWithSeatRestored, watchSeatOp, type SeatOp } from './seat-undo.js';
 
 /**
@@ -1131,6 +1134,23 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     this.game.continueAfterExternalResult();
   }
 
+  /**
+   * Apply a debug panel edit and record it in the history, so an undo or rewind
+   * to before it takes it back and a replay applies it again.
+   */
+  applyDebugEdit(edit: DebugEdit): DebugEditResult {
+    // Captured first, so the checkpoint at the count before the edit holds the state the edit changes.
+    this.captureCheckpoint();
+    const result = executeDebugEdit(this.game, edit);
+    if (!result.success) {
+      this.restoreHeadCheckpoint();
+      return result;
+    }
+    this.game.countDebugEdit();
+    this.actionHistory.push({ kind: 'debugEdit', edit });
+    return result;
+  }
+
   private replayExternalResult(entry: SerializedExternalResult): void {
     const replayed = this.committingExternalResult(() => this.game.replayExternalResult(entry.id, entry.result));
     if (!replayed.ok) throw new Error(`Replay failed at the result of step '${entry.step}': ${replayed.reason}`);
@@ -1263,6 +1283,11 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     for (const entry of history) {
       if (isExternalResult(entry)) {
         runner.replayExternalResult(entry);
+        continue;
+      }
+      if (isDebugEdit(entry)) {
+        const edited = runner.applyDebugEdit(entry.edit);
+        if (!edited.success) throw new Error(`Replay failed at a debug edit: ${edited.error}`);
         continue;
       }
       if (!('name' in entry)) {

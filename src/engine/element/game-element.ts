@@ -389,6 +389,19 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   static visibleAttributes: string[] | undefined = undefined;
 
   /**
+   * The attributes the `boardsmith dev` debug panel may set on this class's
+   * elements, so a playtest can reach a case without playing up to it. Each
+   * must hold a number, text or true/false. The panel edits no other attribute.
+   *
+   * @example
+   * class Unit extends Piece<MyGame> {
+   *   health = 3;
+   *   static debugEditable = ['health'];
+   * }
+   */
+  static debugEditable: readonly string[] | undefined = undefined;
+
+  /**
    * Attributes computed for the seat receiving this element.
    *
    * A derivation here runs when the element is serialized for a seat, reads

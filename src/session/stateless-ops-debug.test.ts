@@ -300,6 +300,10 @@ const EVERY_DEBUG_OP: OpOfType<DebugOpType>[] = [
   { type: 'debugReorder', cardId: 1, targetIndex: 0 },
   { type: 'debugTransfer', cardId: 1, targetDeckId: 1, position: 'first' },
   { type: 'debugShuffle', deckId: 1 },
+  { type: 'debugSetAttribute', elementId: 1, attribute: 'health', value: 1 },
+  { type: 'debugEditOptions' },
+  { type: 'debugSaveState' },
+  { type: 'debugLoadState', state: {} },
   { type: 'debugDeckView' },
   { type: 'debugDeckViewAt', actionIndex: 1 },
 ];

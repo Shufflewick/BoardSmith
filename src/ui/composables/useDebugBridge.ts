@@ -2,6 +2,7 @@ import { inject } from 'vue';
 import { GAME_CONTEXT_KEYS } from './useGameContext.js';
 import { readHostReply } from './usePlatformTransport.js';
 import type { ElementDiff } from '../../session/stateless-ops.js';
+import type { DebugEdit } from '../../engine/action/types.js';
 import type { PlayerGameState } from '../../session/types.js';
 import { isRecord } from '../../utils/is-record.js';
 
@@ -33,7 +34,14 @@ export interface SerializedExternalResult {
   timestamp?: number;
 }
 
-export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult;
+interface SerializedDebugEdit {
+  kind: 'debugEdit';
+  player?: undefined;
+  edit: DebugEdit;
+  timestamp?: number;
+}
+
+export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult | SerializedDebugEdit;
 
 export interface DebugHistory {
   actionHistory: HistoryEntry[];
@@ -109,6 +117,15 @@ export interface DebugBridge {
   transferCard(cardId: number, targetDeckId: number, position: TransferPosition): Promise<void>;
   shuffleDeck(deckId: number): Promise<void>;
   deckView(actionIndex: number | null): Promise<Record<string, unknown>>;
+  editOptions(): Promise<DebugEditOptions>;
+  setAttribute(elementId: number, attribute: string, value: string | number | boolean): Promise<void>;
+  saveState(): Promise<Record<string, unknown>>;
+  loadState(state: unknown): Promise<void>;
+}
+
+export interface DebugEditOptions {
+  editable: Record<string, readonly string[]>;
+  spaceClasses: readonly string[];
 }
 
 export function createDebugBridge(platformRequest: PlatformRequest | null): DebugBridge {
@@ -206,6 +223,28 @@ export function createDebugBridge(platformRequest: PlatformRequest | null): Debu
       const data = await send(op, payload, 'Failed to fetch the decks');
       if (!isRecord(data.view)) throw new Error(`The host answered ${op} without the table.`);
       return data.view;
+    },
+
+    async editOptions() {
+      const data = await send('debug:edit-options', {}, 'Failed to fetch what the panel may edit');
+      if (!isRecord(data.editable) || !Array.isArray(data.spaceClasses)) {
+        throw new Error('The host answered debug:edit-options without the editable attributes and space classes.');
+      }
+      return { editable: data.editable as DebugEditOptions['editable'], spaceClasses: data.spaceClasses as string[] };
+    },
+
+    async setAttribute(elementId, attribute, value) {
+      await send('debug:set-attribute', { elementId, attribute, value }, `Failed to set ${attribute}`);
+    },
+
+    async saveState() {
+      const data = await send('debug:save-state', {}, 'Failed to save the state');
+      if (!isRecord(data.state)) throw new Error('The host answered debug:save-state without the state.');
+      return data.state;
+    },
+
+    async loadState(state) {
+      await send('debug:load-state', { state }, 'Failed to load the state');
     },
   };
 }

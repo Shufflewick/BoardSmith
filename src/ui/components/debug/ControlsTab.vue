@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import DebugButton from './DebugButton.vue';
+import { useDebugBridge } from '../../composables/useDebugBridge.js';
 
 defineProps<{
   playerSeat: number;
@@ -16,6 +18,53 @@ const emit = defineEmits<{
   'clear-history': [];
   'update:showRawState': [value: boolean];
 }>();
+
+const bridge = useDebugBridge();
+const savedStateError = ref<string | null>(null);
+const savedStateBusy = ref(false);
+const fileInput = ref<HTMLInputElement | null>(null);
+
+async function withSavedState(run: () => Promise<void>): Promise<void> {
+  savedStateBusy.value = true;
+  savedStateError.value = null;
+  try {
+    await run();
+  } catch (err) {
+    savedStateError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    savedStateBusy.value = false;
+  }
+}
+
+function saveState(): Promise<void> {
+  return withSavedState(async () => {
+    const state = await bridge.saveState();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'boardsmith-state.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+}
+
+function loadState(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return Promise.resolve();
+  // Cleared before the read, so picking the same file again fires change even when this read fails.
+  input.value = '';
+  return withSavedState(async () => {
+    const text = await file.text();
+    let state: unknown;
+    try {
+      state = JSON.parse(text);
+    } catch {
+      throw new Error(`${file.name} is not a JSON file. Load a file the debug panel saved, or one boardsmith dev --seed reads.`);
+    }
+    await bridge.loadState(state);
+  });
+}
 </script>
 
 <template>
@@ -43,6 +92,21 @@ const emit = defineEmits<{
           <p class="hint">
             {{ restartConfirming ? 'Click again to confirm — auto-cancels in 5 s' : 'Start a new game (current progress will be lost)' }}
           </p>
+        </div>
+
+        <div class="action-group">
+          <h4>Saved state</h4>
+          <div class="player-buttons">
+            <DebugButton size="small" :disabled="savedStateBusy" label="Save the whole game state to a file" @click="saveState">
+              Save state
+            </DebugButton>
+            <DebugButton size="small" :disabled="savedStateBusy" @click="fileInput?.click()">
+              Load state
+            </DebugButton>
+            <input ref="fileInput" type="file" hidden accept="application/json,.json" data-testid="load-state-file" @change="loadState" />
+          </div>
+          <p v-if="savedStateError" class="saved-state-error" role="alert" data-testid="saved-state-error">{{ savedStateError }}</p>
+          <p class="hint">Save the whole game to a file, or load one in its place. <code>boardsmith dev --seed &lt;file&gt;</code> starts from the same file.</p>
         </div>
 
         <div class="action-group">
@@ -103,6 +167,11 @@ const emit = defineEmits<{
 }
 .action-group .hint {
   color: var(--bsg-ink-3);
+  font-size: 11px;
+  margin-top: 8px;
+}
+.saved-state-error {
+  color: var(--bsg-danger);
   font-size: 11px;
   margin-top: 8px;
 }

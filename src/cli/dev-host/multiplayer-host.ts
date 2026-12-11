@@ -1056,6 +1056,7 @@ export class MultiplayerHost {
         { ...hostOptions, debug: this.debugOn(), now: this.now() },
       );
       if (op.type === 'start' && !raw.success) startFailure = raw;
+      if (op.type === 'debugLoadState' && raw.success && 'snapshot' in raw) this.adoptLoadedGame(raw.snapshot);
       return isReadOnlyOp(op) ? raw : this.commitAtGameOver(raw);
     };
 
@@ -1118,6 +1119,18 @@ export class MultiplayerHost {
       else if (clientId) this.reinitSeat(clientId, seat);
     }
     await session.host.runBotTurns();
+  }
+
+  // A loaded state plays the options it was saved with, so the table shows those and New game deals with them.
+  private adoptLoadedGame(snapshot: GameStateSnapshot): void {
+    const declared = this.opts.declaredGameOptions ?? {};
+    const saved = snapshot.gameOptions ?? {};
+    this.appliedGameOptions = selectDesignerGameOptions(
+      this.opts.declaredGameOptions,
+      Object.fromEntries(Object.keys(declared).filter((name) => Object.hasOwn(saved, name)).map((name) => [name, saved[name]])),
+    );
+    this.scenario = null;
+    this.broadcastLobby();
   }
 
   private seedOf(dealt: unknown): string | null {

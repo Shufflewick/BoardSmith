@@ -3,9 +3,9 @@ import type { ExternalRefusal } from '../engine/flow/external-result.js';
 import type { ExternalWork } from '../engine/flow/types.js';
 import { refuseUnlistedWork } from './external-report.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
-import type { HistoryEntry } from '../engine/action/types.js';
+import type { DebugEdit, HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
-import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, toPublicFlowState } from '../engine/index.js';
+import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, Space, toPublicFlowState } from '../engine/index.js';
 import { withDevDetail } from '../engine/action/rules-error.js';
 import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js';
 import { gameStatus } from './game-status.js';
@@ -14,7 +14,8 @@ import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
 import { validateTutorialDefinition, autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
 import { startTutorialMode, scriptedTutorialMove } from '../engine/tutorial/start.js';
-import { executeDebugCommand, type GameCommand } from './debug-command.js';
+import type { GameElement } from '../engine/element/game-element.js';
+import { isRecord } from '../utils/is-record.js';
 import {
   GameRunner,
   type GameStateSnapshot,
@@ -141,6 +142,12 @@ export type DevOp =
   | { type: 'debugReorder'; cardId: number; targetIndex: number }
   | { type: 'debugTransfer'; cardId: number; targetDeckId: number; position: 'first' | 'last' }
   | { type: 'debugShuffle'; deckId: number }
+  // The value comes off the wire unchecked; the edit refuses one the attribute cannot hold.
+  | { type: 'debugSetAttribute'; elementId: number; attribute: string; value: unknown }
+  | { type: 'debugEditOptions' }
+  | { type: 'debugSaveState' }
+  // A state the designer loads from a file, checked before it replaces the game in play.
+  | { type: 'debugLoadState'; state: unknown }
   | { type: 'debugDeckView' }
   | { type: 'debugDeckViewAt'; actionIndex: number }
   | { type: 'restoreEarlier'; snapshot: unknown }
@@ -199,22 +206,35 @@ export const SUBMISSION_OP_TYPES: ReadonlySet<Op['type']> = new Set(
 /** Every debug op: the op types whose name starts with `debug`. */
 export type DebugOpType = Extract<Op['type'], `debug${string}`>;
 
-// The Record makes an unlisted debug op a compile error, so none slips past the debug gate (#481).
-const DEBUG_OP_TYPE_MAP: Record<DebugOpType, true> = {
-  debugHistory: true,
-  debugStateAt: true,
-  debugStateDiff: true,
-  debugActionTraces: true,
-  debugFlowState: true,
-  debugCustomData: true,
-  debugRewind: true,
-  debugReorder: true,
-  debugTransfer: true,
-  debugShuffle: true,
-  debugDeckView: true,
-  debugDeckViewAt: true,
+interface DebugOpContext {
+  def: RunnerDef;
+  gameOptions: { playerCount: number; [key: string]: unknown };
+  snap: GameStateSnapshot;
+  pendingState: Record<string, unknown> | null;
+}
+
+// One handler per debug op: an unlisted op is a compile error, so none slips past the debug gate (#481) or goes unrun.
+const DEBUG_OP_HANDLERS: { [T in DebugOpType]: (ctx: DebugOpContext, op: OpOfType<T>) => OpResultFor<T> } = {
+  debugHistory: ({ def, gameOptions, snap }) => handleDebugHistory(def, gameOptions, snap),
+  debugStateAt: ({ def, gameOptions, snap }, op) => handleDebugStateAt(def, gameOptions, snap, op),
+  debugStateDiff: ({ def, gameOptions, snap }, op) => handleDebugStateDiff(def, gameOptions, snap, op),
+  debugActionTraces: ({ def, gameOptions, snap }, op) => handleDebugActionTraces(def, gameOptions, snap, op),
+  debugFlowState: ({ def, gameOptions, snap, pendingState }, op) => handleDebugFlowState(def, gameOptions, snap, pendingState, op),
+  debugCustomData: ({ def, gameOptions, snap }, op) => handleDebugCustomData(def, gameOptions, snap, op),
+  debugRewind: ({ def, gameOptions, snap }, op) => handleDebugRewind(def, gameOptions, snap, op),
+  debugReorder: ({ def, gameOptions, snap }, op) =>
+    handleDebugEdit(def, gameOptions, snap, { type: 'reorder', elementId: op.cardId, targetIndex: op.targetIndex }),
+  debugTransfer: ({ def, gameOptions, snap }, op) =>
+    handleDebugEdit(def, gameOptions, snap, { type: 'move', elementId: op.cardId, destinationId: op.targetDeckId, position: op.position }),
+  debugShuffle: ({ def, gameOptions, snap }, op) => handleDebugEdit(def, gameOptions, snap, { type: 'shuffle', spaceId: op.deckId }),
+  debugSetAttribute: ({ def, gameOptions, snap }, op) => handleDebugSetAttribute(def, gameOptions, snap, op),
+  debugEditOptions: ({ def, gameOptions, snap }) => handleDebugEditOptions(def, gameOptions, snap),
+  debugSaveState: ({ def, gameOptions, snap }) => handleDebugSaveState(def, gameOptions, snap),
+  debugLoadState: ({ def, gameOptions }, op) => handleDebugLoadState(def, gameOptions, op),
+  debugDeckView: ({ def, gameOptions, snap }) => handleDebugDeckView(def, gameOptions, snap),
+  debugDeckViewAt: ({ def, gameOptions, snap }, op) => handleDebugDeckViewAt(def, gameOptions, snap, op),
 };
-export const DEBUG_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(DEBUG_OP_TYPE_MAP) as DebugOpType[]);
+export const DEBUG_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(DEBUG_OP_HANDLERS) as DebugOpType[]);
 
 /**
  * The ops that report without changing the game: a choices query, the
@@ -229,6 +249,8 @@ const READ_ONLY_OP_TYPE_MAP = {
   debugActionTraces: true,
   debugFlowState: true,
   debugCustomData: true,
+  debugEditOptions: true,
+  debugSaveState: true,
   debugDeckView: true,
   debugDeckViewAt: true,
   botSuggest: true,
@@ -474,6 +496,16 @@ export interface OpSuccessFields {
   debugReorder: Record<never, never>;
   debugTransfer: Record<never, never>;
   debugShuffle: Record<never, never>;
+  debugSetAttribute: Record<never, never>;
+  /**
+   * Each element class that lists attributes in `static debugEditable`, by
+   * class name, with that list; and the names of the classes that are spaces,
+   * which an element can be moved into.
+   */
+  debugEditOptions: { editable: Record<string, readonly string[]>; spaceClasses: string[] };
+  /** The whole game state, unfiltered: the snapshot `boardsmith dev --seed` reads. */
+  debugSaveState: { state: GameStateSnapshot };
+  debugLoadState: Record<never, never>;
   /** The game as `toJSON()` writes it: every element, none hidden from any seat. */
   debugDeckView: { view: ReturnType<Game['toJSON']> };
   /** As `debugDeckView`, for the game as it stood after the action asked for. */
@@ -1571,17 +1603,81 @@ function handleDebugRewind(
   return { success: true, ...stateEnvelope(restored, gameOptions.playerCount, def) };
 }
 
-function handleDebugCommand(
+function handleDebugEdit(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
   snapshot: GameStateSnapshot,
-  command: GameCommand,
-): OpResultFor<'debugReorder' | 'debugTransfer' | 'debugShuffle'> {
+  edit: DebugEdit,
+): OpResultFor<'debugReorder' | 'debugTransfer' | 'debugShuffle' | 'debugSetAttribute'> {
   const runner = runnerFromSnapshot(snapshot, def);
-  const result = executeDebugCommand(runner.game as Game, command);
-  if (!result.success) {
-    return errorResult(result.error ?? 'Debug command failed');
+  const result = runner.applyDebugEdit(edit);
+  if (!result.success) return errorResult(result.error);
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
+}
+
+function handleDebugSetAttribute(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  snapshot: GameStateSnapshot,
+  { elementId, attribute, value }: Extract<Op, { type: 'debugSetAttribute' }>,
+): OpResultFor<'debugSetAttribute'> {
+  if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
+    return errorResult(`The debug panel sets an attribute to a number, text or true/false, not ${JSON.stringify(value)}.`, 'protocol');
   }
+  return handleDebugEdit(def, gameOptions, snapshot, { type: 'setAttribute', elementId, attribute, value });
+}
+
+function handleDebugEditOptions(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  snapshot: GameStateSnapshot,
+): OpResultFor<'debugEditOptions'> {
+  const runner = runnerFromSnapshot(snapshot, def);
+  const editable: Record<string, readonly string[]> = {};
+  const spaceClasses: string[] = [];
+  for (const [name, cls] of runner.game._ctx.classRegistry) {
+    const listed = (cls as typeof GameElement).debugEditable;
+    if (listed?.length) editable[name] = listed;
+    if (cls === Space || cls.prototype instanceof Space) spaceClasses.push(name);
+  }
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), editable, spaceClasses };
+}
+
+function handleDebugSaveState(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  snapshot: GameStateSnapshot,
+): OpResultFor<'debugSaveState'> {
+  const runner = runnerFromSnapshot(snapshot, def);
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), state: snapshot };
+}
+
+const NOT_A_SAVED_STATE = 'That file is not a saved game state. Load a file the debug panel saved, or one boardsmith dev --seed reads.';
+
+// Loaded as a new game, as a --seed start is: its gameInstanceId is dropped, so every seat drops what it held of the game it replaces.
+function handleDebugLoadState(
+  def: RunnerDef,
+  gameOptions: { playerCount: number; [key: string]: unknown },
+  op: Extract<Op, { type: 'debugLoadState' }>,
+): OpResultFor<'debugLoadState'> {
+  const state = op.state;
+  if (!isRecord(state) || !isRecord(state.gameOptions) || !Array.isArray(state.actionHistory) || state.randomState === undefined ||
+    (state.state === undefined && state.actionCheckpoints === undefined)) {
+    return errorResult(NOT_A_SAVED_STATE, 'protocol');
+  }
+  if (state.gameType !== def.gameType) {
+    return errorResult(`That state was saved from ${JSON.stringify(state.gameType)}, not this game (${JSON.stringify(def.gameType)}). Load a state this game saved.`, 'protocol');
+  }
+  const saved = state.gameOptions.playerCount;
+  if (saved !== gameOptions.playerCount) {
+    return errorResult(
+      `That state was saved in a ${String(saved)}-player game, and this table seats ${gameOptions.playerCount}. ` +
+        `Deal a ${String(saved)}-player game first, then load it.`,
+      'protocol',
+    );
+  }
+  const { gameInstanceId: _savedGame, ...position } = state as unknown as GameStateSnapshot;
+  const runner = runnerFromSnapshot(position as GameStateSnapshot, def);
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
@@ -1671,6 +1767,17 @@ function handleExitTutorial(
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
+type DebugOp = Extract<ExecutableOp, { type: DebugOpType }>;
+
+function isDebugOp(op: ExecutableOp): op is DebugOp {
+  return DEBUG_OP_TYPES.has(op.type);
+}
+
+function runDebugOp(ctx: DebugOpContext, op: DebugOp): OpResult {
+  const handler = DEBUG_OP_HANDLERS[op.type] as (ctx: DebugOpContext, op: DebugOp) => OpResult;
+  return handler(ctx, op);
+}
+
 async function runOp(
   definition: GameDefinitionLike,
   gameOptions: { playerCount: number; [key: string]: unknown },
@@ -1719,6 +1826,7 @@ async function runOp(
 
     const stale = refuseStaleSubmission(snap, op);
     if (stale) return stale;
+    if (isDebugOp(op)) return runDebugOp({ def, gameOptions, snap, pendingState }, op);
 
     switch (op.type) {
       case 'action':
@@ -1739,44 +1847,8 @@ async function runOp(
       }
       case 'undo':
         return handleUndo(def, gameOptions, snap, op);
-      case 'debugHistory':
-        return handleDebugHistory(def, gameOptions, snap);
-      case 'debugStateAt':
-        return handleDebugStateAt(def, gameOptions, snap, op);
-      case 'debugStateDiff':
-        return handleDebugStateDiff(def, gameOptions, snap, op);
-      case 'debugActionTraces':
-        return handleDebugActionTraces(def, gameOptions, snap, op);
-      case 'debugFlowState':
-        return handleDebugFlowState(def, gameOptions, snap, pendingState, op);
-      case 'debugCustomData':
-        return handleDebugCustomData(def, gameOptions, snap, op);
-      case 'debugDeckView':
-        return handleDebugDeckView(def, gameOptions, snap);
-      case 'debugDeckViewAt':
-        return handleDebugDeckViewAt(def, gameOptions, snap, op);
-      case 'debugRewind':
-        return handleDebugRewind(def, gameOptions, snap, op);
       case 'restoreEarlier':
         return handleRestoreEarlier(def, gameOptions, snap, op);
-      case 'debugReorder':
-        return handleDebugCommand(def, gameOptions, snap, {
-          type: 'REORDER_CHILD',
-          elementId: op.cardId,
-          targetIndex: op.targetIndex,
-        });
-      case 'debugTransfer':
-        return handleDebugCommand(def, gameOptions, snap, {
-          type: 'MOVE',
-          elementId: op.cardId,
-          destinationId: op.targetDeckId,
-          position: op.position,
-        });
-      case 'debugShuffle':
-        return handleDebugCommand(def, gameOptions, snap, {
-          type: 'SHUFFLE',
-          spaceId: op.deckId,
-        });
       case 'hint':
         return await handleHint(def, gameOptions, snap, op, teachingDisabled);
       case 'heatmapToggle':
