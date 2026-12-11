@@ -1,5 +1,5 @@
 {
-  "revision": 684,
+  "revision": 685,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4045,6 +4045,12 @@
       "date": "2026-12-09",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "chooseFrom orderedList accepts limits: [{ value, max }] to cap how often each choice appears, including in the Action Panel, on the board and in random play. (#1979)"
+    },
+    {
+      "revision": 685,
+      "date": "2026-12-11",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "The real-time smoke check opens an action bar that starts closed before pressing an Action Panel control listed as a touch control (#1981)."
     }
   ]
 }
