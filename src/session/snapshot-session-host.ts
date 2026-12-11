@@ -1066,8 +1066,8 @@ export class SnapshotSessionHost {
       closing || seat === null ? null : this.pendingStates.get(seat)?.state ?? null,
       op,
     );
-    if (stillAllowed && !stillAllowed()) return null;
     if (!res.success) return res;
+    if (stillAllowed && !stillAllowed()) return null;
     if (closing && seat !== null) this.pendingStates.delete(seat);
     const pending = 'pendingAction' in res && res.pendingAction !== null ? { state: res.pendingState, action: res.pendingAction } : null;
 

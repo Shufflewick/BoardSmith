@@ -1113,11 +1113,33 @@ describe('a bot move whose seat a human takes back while it runs is dropped (#19
     const t = await botMoveHeld();
     t.host.setBotSeats([{ seat: t.move.player }]);
     const publishedBefore = t.published.length;
+    const persistedBefore = t.persisted();
     t.move.release();
     await t.host.settled();
 
     expect(await t.history()).toEqual([1]);
     expect(t.published.slice(publishedBefore)).toEqual([]);
+    expect(t.persisted()).toBe(persistedBefore);
+  });
+
+  it('with no human due, a move for a seat no longer a bot is dropped', async () => {
+    const t = table();
+    await t.host.start();
+    let releaseMove!: () => void;
+    t.refuseBot.push(new Promise((resolve) => { releaseMove = () => resolve(answer(snap(1))); }));
+    const pump = t.host.runBotTurns();
+    await untilSearches(t, 1);
+    t.searches[0].release(moved);
+    await settle();
+    expect(t.botMoves).toEqual([0]);
+
+    t.setRoster([]);
+    const recordedBefore = t.recorded.length;
+    releaseMove();
+    await pump;
+
+    expect(t.host.snapshot).toEqual(snap(0));
+    expect(t.recorded).toHaveLength(recordedBefore);
   });
 });
 
