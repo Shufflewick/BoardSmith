@@ -892,7 +892,6 @@ export interface SerializedDebugEdit {
  */
 export type HistoryEntry = SerializedAction | SerializedSeatExpiry | SerializedSeatUndo | SerializedExternalResult | SerializedDebugEdit;
 
-/** Whether `entry` records a debug panel edit rather than an action. */
 export function isDebugEdit(entry: HistoryEntry): entry is SerializedDebugEdit {
   return 'kind' in entry && entry.kind === 'debugEdit';
 }

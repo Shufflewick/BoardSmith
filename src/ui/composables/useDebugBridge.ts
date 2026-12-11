@@ -124,9 +124,7 @@ export interface DebugBridge {
 }
 
 export interface DebugEditOptions {
-  /** The attributes each element class lets the panel set, by class name. */
   editable: Record<string, readonly string[]>;
-  /** The classes that are spaces, which an element can be moved into. */
   spaceClasses: readonly string[];
 }
 

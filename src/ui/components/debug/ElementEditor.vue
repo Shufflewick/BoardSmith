@@ -6,7 +6,6 @@ import DebugButton from './DebugButton.vue';
 
 const props = defineProps<{
   element: GroupedElement;
-  /** The attributes the element's class lists in `static debugEditable`. */
   editable: readonly string[];
   moveTargets: ReadonlyArray<{ id: number; label: string }>;
 }>();
