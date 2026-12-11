@@ -157,6 +157,25 @@ describe('TestWorld: a resident world a test can construct', () => {
     await world.close();
   });
 
+  it("defers a later pick's optional callback to the re-ask, and the command is checked against it (#1986)", async () => {
+    const build = worldAction<VaultWorld>('build')
+      .chooseFrom('plot', { choices: ['commons@1,1', 'vault@2,2'] })
+      .chooseFrom('size', {
+        choices: ['small', 'large'],
+        optional: ({ args }) => args.plot === 'commons@1,1',
+      })
+      .execute(() => {});
+    const world = await createTestWorld({
+      definition: bundle({ ...vaultWorldBlock(), actions: [build, leaveNothing] } as WorldDefinition),
+    });
+    const offer = (await world.offersFor(1)).find((candidate) => candidate.name === 'build')!;
+    expect(offer.selections[1]).toEqual({ name: 'size', type: 'choice' });
+    expect((await world.resolvePick(1, 'build', 'size', { plot: 'commons@1,1' })).optional).toBe(true);
+    expect((await world.resolvePick(1, 'build', 'size', { plot: 'vault@2,2' })).optional).toBe(false);
+    await expect(world.take(1, 'build', { plot: 'vault@2,2' })).rejects.toThrow(/size/);
+    await world.close();
+  });
+
   it("defers a later pick's prompt, multiSelect and orderedList callbacks to the re-ask (#1350)", async () => {
     const plotName = (args: Record<string, unknown>) => (args.plot as string).split('@')[0]!;
     const build = worldAction<VaultWorld>('build')

@@ -444,6 +444,8 @@ export interface OpSuccessFields {
      * selections already made. Absent on a step that is not an ordered list.
      */
     orderedList?: OrderedListBounds;
+    /** Whether the step may be skipped, resolved against the selections already made. */
+    optional?: boolean | string;
     warnings?: WarningEntry[];
   };
   cancelAction: Record<never, never>;
@@ -1012,6 +1014,7 @@ function handleResolveChoices(
     validElements: result.validElements,
     multiSelect: result.multiSelect,
     orderedList: result.orderedList,
+    optional: result.optional,
     warnings: result.warnings,
   };
 }

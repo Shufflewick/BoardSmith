@@ -53,6 +53,12 @@
       "date": "2026-12-11",
       "protocolHash": "0ac6106edefb92863b7d1837e96a3909b112668dc74752d016e578278b8025dc",
       "summary": "TableRequest.hostOptions takes measurePhases: true, which makes every op that runs the game report phaseMs { restore, apply, serialize } in its state envelope. Off by default, since a deployed Worker's clock does not advance during an op; boardsmith run-op reruns a saved request locally with it on. Additive to version 8. (#1984)"
+    },
+    {
+      "version": 10,
+      "date": "2026-12-11",
+      "protocolHash": "6ef607fc80188712fd2923c9e332338cac4549c41a296f8cfb9f3f4b4347f904",
+      "summary": "resolveChoices results carry optional: whether the asked pick may be skipped, resolved against the picks already made, since a chooser's optional may now be a function of them (#1986). Pass it through to the page with the rest of the answer."
     }
   ]
 }

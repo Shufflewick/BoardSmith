@@ -179,6 +179,19 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
     expect(result.prompt).toBe('Crew for the dory');
   });
 
+  it("carries the re-asked pick's optional, which the offer leaves out when it is a function (#1986)", async () => {
+    const resolvePick = vi.fn(async () => ({
+      ok: true,
+      selection: { name: 'crew', type: 'choice' as const, optional: false, choices: [{ value: 'ash', display: 'Ash' }] },
+    }));
+    const host = fakeHost({ resolvePick });
+    host.actions.value = [DEPLOY];
+
+    const result = await play(host).fetchPickChoices('deploy', 'crew', 4, { ship: 'dory' });
+
+    expect(result.optional).toBe(false);
+  });
+
   it('#475: waits for the offers of a world that moved between two picks, and re-asks from them', async () => {
     const resolvePick = vi.fn(async () => ({
       ok: true,

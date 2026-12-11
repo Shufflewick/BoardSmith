@@ -214,6 +214,7 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
           validElements: r.validElements,
           multiSelect: r.multiSelect,
           orderedList: r.orderedList,
+          optional: r.optional,
           warnings: r.warnings,
         }
       : refusal(r),

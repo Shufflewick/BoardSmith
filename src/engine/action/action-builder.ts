@@ -170,7 +170,7 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
    * a pick that takes several values.
    */
   subject?: SubjectBinding<ChoiceValue<T>, ActionContext<G>>;
-  optional?: O;
+  optional?: ChooserOptional<G, A, O>;
   /** `args` holds the picks declared before this one. */
   validate?: (value: V, args: A, context: ActionContext<G, A>) => boolean | string;
   /** Get board element references for highlighting (source/target) */
@@ -198,6 +198,9 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
    */
   orderedList?: CountOption<G, A, OrderedListConfig>;
 };
+
+/** A chooser's `optional`: a value, or a function of the picks before it (see `OptionalRule`). */
+type ChooserOptional<G extends Game, A extends Record<string, unknown>, O> = O | ((context: PickContext<G, A>) => O);
 
 /** A count bound: "up to N", a `{ min, max }` config, or a function of the context returning either. */
 type CountOption<G extends Game, A extends Record<string, unknown>, C> = number | C | ((context: PickContext<G, A>) => number | C);
@@ -229,7 +232,7 @@ type ChooseElementOptions<G extends Game, A extends Record<string, unknown>, T e
    * Custom UIs send the element ID directly.
    */
   elements?: T[] | ((context: PickContext<G, A>) => T[]);
-  optional?: O;
+  optional?: ChooserOptional<G, A, O>;
   /** `args` holds the picks declared before this one. */
   validate?: (value: T, args: A, context: ActionContext<G, A>) => boolean | string;
   /**
@@ -670,7 +673,8 @@ export class Action<
    *   its own label; every callback, and `execute`, receives the value either way
    * @param options.display - Label for each choice that brings no label of its own
    * @param options.optional - If true, player can skip this selection. A string skips
-   *   too, and is used as the Skip button's label.
+   *   too, and is used as the Skip button's label. A function of the picks before this one
+   *   decides per move; with no choice to offer, an optional pick is skipped for the player.
    * @param options.multiSelect - Checkboxes; the value is an array
    * @param options.orderedList - An ordered, repeatable list; the value is an array
    *
@@ -775,7 +779,8 @@ export class Action<
    *   against the current game state each time the pick is rendered
    * @param options.from - Container element to select from (defaults to game board)
    * @param options.optional - If true, player can skip this selection. A string skips
-   *   too, and is used as the Skip button's label.
+   *   too, and is used as the Skip button's label. A function of the picks before this one
+   *   decides per move; with no choice to offer, an optional pick is skipped for the player.
    *
    * @example
    * ```typescript
@@ -852,7 +857,8 @@ export class Action<
    * @param options.prompt - User-facing prompt text, or a function evaluated
    *   against the current game state each time the pick is rendered
    * @param options.optional - If true, player can skip this selection. A string skips
-   *   too, and is used as the Skip button's label.
+   *   too, and is used as the Skip button's label. A function of the picks before this one
+   *   decides per move; with no choice to offer, an optional pick is skipped for the player.
    *
    * @example
    * ```typescript
@@ -886,7 +892,7 @@ export class Action<
        * name, numbered when several elements share it.
        */
       display?: (element: T, context: PickContext<G, A>, allElements: T[]) => string;
-      optional?: O;
+      optional?: ChooserOptional<G, A, O>;
       validate?: (value: T[], args: A, context: ActionContext<G, A>) => boolean | string;
       /** Get board element reference for highlighting */
       boardRef?: (element: T, context: PickContext<G, A>) => ElementRef;

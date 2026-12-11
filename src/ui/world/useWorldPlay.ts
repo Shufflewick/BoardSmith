@@ -259,6 +259,7 @@ function answeredPick(
     validElements: answered.validElements,
     multiSelect: answered.multiSelect,
     orderedList: answered.orderedList,
+    optional: answered.optional,
     prompt: answered.prompt,
   };
 }

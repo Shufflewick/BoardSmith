@@ -401,6 +401,8 @@ export interface PickChoicesResponse {
    * bound that reads an earlier pick's value is known only once that value is bound.
    */
   orderedList?: OrderedListBounds;
+  /** Whether the pick may be skipped, for the picks asked against: `optional` may be a function of them. */
+  optional?: boolean | string;
   /**
    * Warnings from callbacks that threw (`boardRefs()`, `display()`, `boardRef()`); the
    * choice or element is still returned with a fallback and `success` stays true.

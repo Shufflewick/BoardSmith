@@ -622,7 +622,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     currentArgs.value[selection.name] = answer.value;
 
     if (actionSnapshot.value) {
-      actionSnapshot.value.collectedPicks.set(selection.name, { ...answer, skipped: false });
+      actionSnapshot.value.collectedPicks.set(selection.name, { skipped: false, ...answer });
     }
 
     return true;
@@ -632,8 +632,9 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     selection: EnrichedPickMetadata,
     choices: Array<{ value: unknown; display: string; disabled?: string }>,
     run: ActionStateSnapshot | null,
-  ): { value: unknown; display: string } | undefined {
+  ): { value: unknown; display: string; skipped?: true } | undefined {
     if (takesOnlyEmptyList(selection, run?.pickSnapshots.get(selection.name))) return { value: [], display: '' };
+    if (skipIsOnlyAnswer(selection, run)) return { value: null, display: '', skipped: true };
 
     const enabledChoices = choices.filter(c => !c.disabled);
     if (enabledChoices.length !== 1) return undefined;
@@ -652,10 +653,21 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function pickHeldBack(action: EnrichedActionMetadata | undefined, selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
     // A manual action never picks for the player: an auto-fill would make it ready, and auto-execute would play it silently.
     if (action?.manual) return true;
-    if (selection.optional) return true;
-    if (selection.autoFill === false && !takesOnlyEmptyList(selection, run?.pickSnapshots.get(selection.name))) return true;
+    const onlyAnswer = takesOnlyEmptyList(selection, run?.pickSnapshots.get(selection.name)) || skipIsOnlyAnswer(selection, run);
+    if (!onlyAnswer && (pickOptional(selection, run) || selection.autoFill === false)) return true;
 
     return isTutorialSuppressingAutoFill(selection.name);
+  }
+
+  // The fetched answer wins: a function optional is known only once asked against the earlier picks.
+  function pickOptional(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean | string | undefined {
+    return run?.pickSnapshots.get(selection.name)?.optional ?? selection.optional;
+  }
+
+  // Only once fetched: the metadata's choices were not asked against the earlier picks.
+  function skipIsOnlyAnswer(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
+    const fetched = run?.pickSnapshots.get(selection.name);
+    return fetched !== undefined && Boolean(pickOptional(selection, run)) && (fetched.choices ?? fetched.validElements ?? []).length === 0;
   }
 
   // Bounds that follow earlier answers say max 0 only once fetched against them.
@@ -774,6 +786,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
           multiSelect: result.multiSelect,
           orderedList: result.orderedList,
           prompt: result.prompt,
+          optional: result.optional,
           askedAgainst,
         });
         snapshotVersion.value++;
@@ -809,7 +822,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     if (!next) return null;
     void snapshotVersion.value; // reactive dependency: the snapshot Maps are not reactive
     const prompt = actionSnapshot.value?.pickSnapshots.get(next.name)?.prompt;
-    return enrichValidElements(prompt === undefined ? next : { ...next, prompt });
+    const optional = pickOptional(next, actionSnapshot.value);
+    return enrichValidElements({ ...next, ...(prompt !== undefined && { prompt }), optional });
   });
 
   const isReady = computed((): boolean => {
@@ -1329,7 +1343,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
           continue;
         }
 
-        if (!selection.optional) {
+        if (!pickOptional(selection, fetchedFor)) {
           const error = `Missing required selection: "${selection.name}"`;
           setError(error);
           return { success: false, error };
@@ -1742,7 +1756,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     if (!currentActionMeta.value) return;
 
     const selection = currentActionMeta.value.selections.find(s => s.name === selectionName);
-    if (!selection?.optional) return;
+    if (!selection || !pickOptional(selection, actionSnapshot.value)) return;
 
     if (stepOutstanding()) {
       setError(STEP_OUTSTANDING);

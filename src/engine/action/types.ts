@@ -42,8 +42,6 @@ export interface BaseSelection<T = unknown> {
    * function's prompt is not shown when `args` holds a card the player cannot see.
    */
   prompt?: string | ((context: ActionContext) => string);
-  /** Make this selection optional. If a string, shows that text instead of "Skip". */
-  optional?: boolean | string;
   /**
    * Per-value gate for THIS selection, checked when the value is submitted.
    * Receives the value, the args collected so far (earlier selections are
@@ -195,6 +193,11 @@ export interface UnavailableRule {
  * Whether a lone enabled choice of this pick (`chooseFrom`, `chooseElement`,
  * `chooseElements`) is filled for the player.
  */
+// Only the choosers fetch their choices against earlier picks, so only they may answer optional per move.
+export interface OptionalRule {
+  optional?: boolean | string | ((context: ActionContext) => boolean | string);
+}
+
 export interface AutoFillRule {
   /**
    * `false` keeps this pick from being filled when it offers one enabled
@@ -229,7 +232,7 @@ export type ChoiceValue<T> = T extends LabelledChoice<infer V>
  * choices themselves are values or {@link LabelledChoice}s, which the engine
  * reads where the choices are built.
  */
-export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, DisabledRule<T>, UnavailableRule, AutoFillRule {
+export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, DisabledRule<T>, UnavailableRule, AutoFillRule, OptionalRule {
   type: 'choice';
   /** Choices - can be static array or function. Each is a value or a {@link LabelledChoice}. */
   choices: unknown[] | ((context: ActionContext) => unknown[]);
@@ -309,7 +312,7 @@ export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, Disabled
 /**
  * Select an element from the board
  */
-export interface ElementSelection<T extends GameElement = GameElement> extends BaseSelection<T>, DisabledRule<T>, UnavailableRule, AutoFillRule {
+export interface ElementSelection<T extends GameElement = GameElement> extends BaseSelection<T>, DisabledRule<T>, UnavailableRule, AutoFillRule, OptionalRule {
   type: 'element';
   /**
    * Elements to choose from (alternative to filter/from pattern).
@@ -366,7 +369,7 @@ export interface ElementSelection<T extends GameElement = GameElement> extends B
  *   });
  * ```
  */
-export interface ElementsSelection<T extends GameElement = GameElement> extends BaseSelection<T>, DisabledRule<T>, UnavailableRule, AutoFillRule {
+export interface ElementsSelection<T extends GameElement = GameElement> extends BaseSelection<T>, DisabledRule<T>, UnavailableRule, AutoFillRule, OptionalRule {
   type: 'elements';
   /**
    * Elements to choose from - can be static array or function.
@@ -406,6 +409,8 @@ export interface ElementsSelection<T extends GameElement = GameElement> extends 
 export const DEFAULT_TEXT_MAX_LENGTH = 256;
 
 export interface TextSelection extends BaseSelection<string> {
+  /** Make this selection optional. If a string, shows that text instead of "Skip". */
+  optional?: boolean | string;
   /**
    * The text names a thing of this type that no list may show. A typed pick has no list to
    * describe, so its context is never read.
@@ -448,6 +453,8 @@ export interface TextSelection extends BaseSelection<string> {
  * Enter a number
  */
 export interface NumberSelection extends BaseSelection<number> {
+  /** Make this selection optional. If a string, shows that text instead of "Skip". */
+  optional?: boolean | string;
   type: 'number';
   /** Minimum value */
   min?: number;

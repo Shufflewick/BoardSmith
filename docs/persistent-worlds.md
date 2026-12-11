@@ -561,16 +561,17 @@ differently each time -- or write into a partition nothing checkpointed.
 **A command's rounds see every required pick bound.** A seat's command that
 leaves out a required pick, or sends `null` for one, is refused with
 `missing-pick` before any round reads its args. An optional pick may still be
-absent. A pick re-asked with earlier answers bound is refused the same way when
+absent, and so may one whose `optional` is a function: that check cannot ask
+it, so the command's own validation does, once its rounds have run (#1986). A pick re-asked with earlier answers bound is refused the same way when
 it leaves out a required pick BEFORE it, so a selection's own `needs:` sees the
 picks before it when the pick is re-asked. The offer is enumerated with nothing
 bound, so it runs the round and candidates of the first pick only; every pick
 after it, required or optional, is offered by its shape alone (name, type, and
-a `prompt`, `multiSelect` or `orderedList` only when it is a value rather than a
-function; no candidates). Its round, its candidates and those functions first
-run when it is re-asked with the answers so far, which leave out an optional
-pick the player skipped, and the panel and a custom UI take its prompt and
-bounds from that answer (#1345, #1350, #1355).
+a `prompt`, `multiSelect`, `orderedList` or `optional` only when it is a value
+rather than a function; no candidates). Its round, its candidates and those
+functions first run when it is re-asked with the answers so far, which leave out
+an optional pick the player skipped, and the panel and a custom UI take its
+prompt, bounds and `optional` from that answer (#1345, #1350, #1355, #1986).
 A quote is not checked either: its rounds, the execute round included, run on
 the player's draft, so any pick not chosen yet is absent there and a round a
 quote walks must not assume one is bound.

@@ -970,6 +970,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
   ): void {
     const refusal = this.game.getActionExecutor().undeclaredArgsRefusal(definition, args);
     if (refusal !== undefined) throw worldRefusal("undeclared-arg", refusal);
+    // A function optional is left to the dispatch's own check, which asks it with the picks resolved.
     const missing = definition.selections
       .slice(0, boundBefore)
       .find((pick) => !pick.optional && (args[pick.name] === undefined || args[pick.name] === null));
@@ -1050,10 +1051,10 @@ export class BoardSmithWorldEngine implements WorldEngine {
     });
   }
 
-  // A later pick's function prompt, multiSelect and orderedList may read earlier picks, so the re-ask fills them (#1350).
+  // A later pick's function prompt, multiSelect, orderedList and optional may read earlier picks, so the re-ask fills them (#1350, #1986).
   private pickShapeOf(definition: ActionDefinition, index: number, acting: Player, project: Projecting): PickMetadata {
     const selection = { ...definition.selections[index]! };
-    for (const key of ["prompt", "multiSelect", "orderedList"]) {
+    for (const key of ["prompt", "multiSelect", "orderedList", "optional"]) {
       if (typeof Reflect.get(selection, key) === "function") Reflect.deleteProperty(selection, key);
     }
     return this.game.readingOnly(() =>

@@ -2,7 +2,7 @@
 
 import { evaluateCondition } from '../action/action.js';
 import { devWarn } from '../../utils/dev.js';
-import { orderedListBounds, resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { orderedListBounds, resolveMultiSelect, resolveOptional, resolveOrderedList } from '../utils/resolve-multiselect.js';
 import { numberValueLabels } from '../action/number-labels.js';
 import { hidesFrom, seatText } from '../action/seat-text.js';
 import type { Game } from './game.js';
@@ -190,7 +190,7 @@ export function buildPickMetadata(
     name: selection.name,
     type: selection.type,
     prompt: evaluatePrompt(actionName, selection, ctx),
-    optional: selection.optional,
+    optional: resolveOptional(selection, ctx),
   };
 
   if ((selection.type === 'choice' || selection.type === 'element' || selection.type === 'elements') && selection.autoFill === false) {
