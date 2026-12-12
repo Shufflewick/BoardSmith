@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// A real-time game that ends names its winners on every page, and its page tells the host that frames it (#1991).
-// A phone's touch controls go once the game ends, and the choice of hand stays in its menu (#1992).
+// A real-time game that ends names its winners on every page, hides a phone's touch controls, and tells the host (#1991, #1992).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 // The scaffold's page and touch controls, with a game that ends as soon as a cell is painted, won by the seat that painted it.
@@ -37,6 +36,7 @@ const hearGameOver = () => {
 
 await runBrowserRegression({
   script: 'realtime-game-over-browser.mjs',
+  engines: ['chromium', 'webkit'],
   realtime: { devFlags: ['--lobby'], files: { 'src/ui/main.ts': browserEntry } },
 }, async ({ launch, hostUrl }) => {
   const browser = await launch();
