@@ -83,8 +83,9 @@ defineSlots<{
   'action-panel'?(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | readonly string[] | null) => void }): unknown;
   /**
    * The game's touch controls, such as BoardSmith's D-pad and action button, along the bottom of the board area. They
-   * stay usable while the phone player list is open. Hold through `hold` and draw `held`, as the board does. Place
-   * them by `useHandedness()`, and the controls menu offers the player the choice of hand.
+   * stay usable while the phone player list is open, and show only while the viewer may act, so hold no display of
+   * game state. Hold through `hold` and draw `held`, as the board does. Place them by `useHandedness()`, and the
+   * controls menu offers the player the choice of hand.
    */
   'touch-controls'?(props: { held: readonly string[]; hold: (holder: string, control: string | readonly string[] | null) => void }): unknown;
 }>();
@@ -171,7 +172,7 @@ const menuCommands = createMenuCommands();
 provide(MENU_COMMANDS_KEY, menuCommands);
 const hideChrome = createHideChrome();
 provide(HIDE_CHROME_KEY, hideChrome);
-const handedControls = ref(false);
+const handedControls = ref(0);
 provide(HANDED_CONTROLS_KEY, handedControls);
 const mobileExpanded = ref(false);
 const toast = useToast();
@@ -283,11 +284,13 @@ onUnmounted(() => {
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
       <template #board><Surface /></template>
-      <template v-if="mayAct && $slots['touch-controls']" #touch-controls>
-        <slot name="touch-controls" :held="state.held.value" :hold="hold"></slot>
+      <template v-if="$slots['touch-controls']" #touch-controls>
+        <div v-show="mayAct" class="realtime-shell__touch-controls">
+          <slot name="touch-controls" :held="state.held.value" :hold="hold"></slot>
+        </div>
       </template>
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">
@@ -320,6 +323,11 @@ onUnmounted(() => {
   font-family: var(--bsg-font);
   background: var(--bsg-bg);
   color: var(--bsg-ink);
+}
+
+/* Hidden rather than unmounted while the viewer may not act, so the game's controls keep their state. */
+.realtime-shell__touch-controls {
+  display: contents;
 }
 
 .realtime-shell__connecting {

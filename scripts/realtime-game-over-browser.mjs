@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // A real-time game that ends names its winners on every page, and its page tells the host that frames it (#1991).
+// A phone's touch controls go once the game ends, and the choice of hand stays in its menu (#1992).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-// The scaffold's page, with a game that ends as soon as a cell is painted, won by the seat that painted it.
+// The scaffold's page and touch controls, with a game that ends as soon as a cell is painted, won by the seat that painted it.
 const browserEntry = `
 import { createApp, h } from 'vue';
 import { RealtimeShell } from 'boardsmith/ui';
 import { realtimeGame } from '../rules/index.js';
 import { CONTROLS, paintInput } from './controls.js';
 import PaintBoard from './PaintBoard.vue';
+import TouchControls from './TouchControls.vue';
 
 const game = {
   ...realtimeGame,
@@ -17,7 +19,11 @@ const game = {
     return painter === undefined ? null : { winners: [painter] };
   },
 };
-createApp(() => h(RealtimeShell, { game, displayName: 'Paint', controls: CONTROLS, input: paintInput, board: PaintBoard })).mount('#app');
+createApp(() => h(
+  RealtimeShell,
+  { game, displayName: 'Paint', controls: CONTROLS, input: paintInput, board: PaintBoard },
+  { 'touch-controls': ({ held, hold }) => h(TouchControls, { held, hold }) },
+)).mount('#app');
 `;
 
 // What the dev host's own window hears from the game page it frames.
@@ -35,21 +41,27 @@ await runBrowserRegression({
 }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await context.addInitScript(hearGameOver);
+    const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const errors = [];
-    const opened = async () => {
+    const opened = async (context) => {
+      await context.addInitScript(hearGameOver);
       const page = await context.newPage();
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(hostUrl);
       return page;
     };
-    const host = await opened();
-    const guest = await opened();
+    const host = await opened(desktop);
+    const guest = await opened(phone);
     await host.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 20_000 });
     const status = (page) => page.frameLocator('iframe').locator('[data-testid="bs-realtime-status"]');
     const paint = host.frameLocator('iframe').locator('[data-bs-control="paint"]');
     await paint.waitFor({ timeout: 60_000 });
+    const touchRow = guest.frameLocator('iframe').locator('.touch-controls');
+    await guest.frameLocator('iframe').locator('.bs-touch-dpad').waitFor({ timeout: 60_000 });
+    // The phone list's room above the touch row, which a hidden row must not make negative.
+    const drawerRoom = () => touchRow.evaluate((row) => parseFloat(getComputedStyle(row).getPropertyValue('--bsg-drawer-room')));
+    assert(await drawerRoom() > 0, `the phone's list has ${await drawerRoom()}px above the touch controls while playing`);
 
     await check('seat 1 paints a cell, and both pages say seat 1 won and offer no controls', async () => {
       await paint.click();
@@ -57,6 +69,16 @@ await runBrowserRegression({
         await waitUntil(() => status(page).textContent(), (text) => text === 'Game over. Seat 1 wins.');
         assert(await page.frameLocator('iframe').locator('[data-bs-control]').count() === 0, 'a page still offers controls after the game ended');
       }
+    });
+
+    await check('the phone hides its touch controls, keeps room for its list, and still offers the choice of hand', async () => {
+      const height = await waitUntil(() => touchRow.evaluate((row) => row.getBoundingClientRect().height), (px) => px === 0);
+      assert(height === 0, `the phone still shows ${height}px of touch controls after the game ended`);
+      const room = await waitUntil(drawerRoom, (px) => px > 0);
+      assert(room > 0, `the phone's list has ${room}px of room once the touch controls are hidden`);
+      await guest.frameLocator('iframe').locator('.menubtn').click();
+      const menu = await guest.frameLocator('iframe').locator('[role="menu"]').textContent();
+      assert(menu.includes('Left-handed'), `the menu no longer offers the choice of hand: ${menu}`);
     });
 
     await check('each page tells the window that frames it once, naming seat 1', async () => {

@@ -303,7 +303,7 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
 
 describe('RealtimeShell draws the game\'s touch controls only while the viewer may act (#1992)', () => {
   const touch = { 'touch-controls': () => [h('div', { class: 'touch-pad' })] };
-  const drawn = (shell: VueWrapper) => shell.find('.touch-pad').exists();
+  const drawn = (shell: VueWrapper) => shell.get('.touch-pad').isVisible();
 
   it('takes them away while paused or reconnecting, and brings them back when play resumes', async () => {
     const shell = await joined(1, { slots: touch });
@@ -338,19 +338,29 @@ describe('RealtimeShell draws the game\'s touch controls only while the viewer m
     expect(drawn(shell)).toBe(false);
   });
 
+  const Mirrored = markRaw(defineComponent({
+    setup() {
+      useHandedness();
+      return () => h('div', { class: 'touch-pad' });
+    },
+  }));
+  const offersHand = async (shell: VueWrapper) => {
+    await shell.get('.menubtn').trigger('click');
+    return document.body.querySelector('[role="menu"]')!.textContent!.includes('Left-handed');
+  };
+
   it('still offers the hand a player steers with while paused, when that is when they would change it', async () => {
-    const Mirrored = markRaw(defineComponent({
-      setup() {
-        useHandedness();
-        return () => h('div', { class: 'touch-pad' });
-      },
-    }));
     const shell = await joined(1, { slots: { 'touch-controls': () => [h(Mirrored)] } });
     socket().receive({ type: 'status', status: { paused: true, stepsPerSecond: 20 } });
     await frame();
     expect(drawn(shell)).toBe(false);
-    await shell.get('.menubtn').trigger('click');
-    expect(document.body.querySelector('[role="menu"]')!.textContent).toContain('Left-handed');
+    expect(await offersHand(shell)).toBe(true);
+  });
+
+  it('offers the hand to a player who joins a match that is already paused', async () => {
+    const shell = await joined(1, { status: { paused: true, stepsPerSecond: 20 }, slots: { 'touch-controls': () => [h(Mirrored)] } });
+    expect(drawn(shell)).toBe(false);
+    expect(await offersHand(shell)).toBe(true);
   });
 });
 

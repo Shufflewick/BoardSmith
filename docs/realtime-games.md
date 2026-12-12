@@ -133,14 +133,15 @@ the panel redraws only when a step changes it.
   controls and the action bar, its backdrop leaves them usable, and a tap on
   the backdrop closes it. On a screen too short for a seat card above the
   controls, the list covers their top.
-  The row shows only while the viewer may act: not for a watcher, while the
-  match is paused or reconnecting, or once it has stopped or ended. Put nothing
-  there that must stay on screen, such as a display of the game's state.
+  The row is hidden, but stays mounted, while the viewer may not act: for a
+  watcher, while the match is paused or reconnecting, and once it has stopped
+  or ended. Put nothing there that must stay on screen, such as a display of
+  the game's state.
 
   Place controls that swap sides for a left-handed player by
   `useHandedness()` from `boardsmith/ui`, a ref of `'right'` or `'left'`. While
-  a control that calls it has been mounted, the controls menu offers
-  Right-handed or Left-handed under Preferences, also while paused. The choice swaps the controls at once and is
+  a control that calls it is mounted, the controls menu offers Right-handed or
+  Left-handed under Preferences. The choice swaps the controls at once and is
   kept across reloads for every BoardSmith game. The scaffold's
   `TouchControls.vue` does this:
 
