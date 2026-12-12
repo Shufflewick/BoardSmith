@@ -32,6 +32,11 @@ export interface RealtimeStep<Input extends InputValue> {
   readonly revealRandom: WholeRandom;
 }
 
+/** How a match ended: the seats that won, several for a tie, none when nobody won. */
+export interface RealtimeOutcome {
+  readonly winners: readonly number[];
+}
+
 /**
  * A real-time game: a pure step function over the game's own state. The next state comes
  * only from the current state and that step's inputs, so every browser running the same
@@ -44,6 +49,12 @@ export interface RealtimeGame<State, Input extends InputValue> {
   readonly seats: { readonly min: number; readonly max: number };
   setup(setup: RealtimeSetup): State;
   step(state: State, step: RealtimeStep<Input>): State;
+  /**
+   * Null while the match plays, or how it ended, derived from the state alone. Once it names an outcome the match
+   * takes no more steps, so the result stands. A game that never ends returns null.
+   * The page shows the result, and a host that frames the page hears it, so it can offer the players another match.
+   */
+  outcome(state: State): RealtimeOutcome | null;
 }
 
 /** One step as the relay sends it, and as an input log records it. */
@@ -119,20 +130,37 @@ export function startState<State, Input extends InputValue>(game: RealtimeGame<S
   return game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
 }
 
+// A match that has ended takes no more steps, so the result it named cannot change.
 export function runStep<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
-  { seed, seats }: RealtimeMatch,
+  match: RealtimeMatch,
   state: State,
   record: StepRecord<Input>,
   index: number,
 ): State {
+  const { seed, seats } = match;
   const inputs = stepInputs<Input>(record, index, seats);
   checkReveal(record.reveal, index);
+  if (outcomeOf(game, match, state) !== null) return state;
   return game.step(state, {
     inputs,
     publicRandom: wholeRandom(['public', seed, index]),
     revealRandom: wholeRandom(['reveal', seed, index, record.reveal]),
   });
+}
+
+export function outcomeOf<State, Input extends InputValue>(game: RealtimeGame<State, Input>, { seats }: RealtimeMatch, state: State): RealtimeOutcome | null {
+  const outcome = game.outcome(state);
+  if (outcome === null) return null;
+  const winners: unknown = typeof outcome === 'object' ? outcome.winners : undefined;
+  const isSeat = (winner: unknown) => Number.isInteger(winner) && (winner as number) >= 1 && (winner as number) <= seats;
+  if (!Array.isArray(winners) || !winners.every(isSeat) || new Set(winners).size !== winners.length) {
+    throw new Error(
+      `realtimeGame.outcome must return null while the match plays, or { winners } once it ends, each winner a seat from 1 to ${seats} named once ` +
+        `(none when nobody wins), but it returned ${JSON.stringify(outcome)}.`,
+    );
+  }
+  return outcome;
 }
 
 /** Play a real-time game headless from its seed and input log, and return the state after the last step. */

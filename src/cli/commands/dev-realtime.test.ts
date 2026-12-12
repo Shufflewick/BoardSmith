@@ -20,7 +20,7 @@ function realtimeProject(): string {
   mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
   writeFileSync(
     join(cwd, 'src', 'rules', 'index.ts'),
-    'export const realtimeGame = { seats: { min: 1, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }) };\n',
+    'export const realtimeGame = { seats: { min: 1, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }), outcome: () => null };\n',
   );
   return cwd;
 }

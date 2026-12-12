@@ -74,4 +74,5 @@ export const shove: RealtimeGame<ShoveState, ShoveInput> = {
     const kept = state.gem !== null && !scored.some((pawn) => sameCell(pawn, state.gem!));
     return { pawns: scored, gem: kept ? state.gem : revealGem(scored, revealRandom) };
   },
+  outcome: () => null,
 };

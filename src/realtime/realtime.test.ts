@@ -25,6 +25,7 @@ const race: RealtimeGame<Race, Move> = {
     publicDraws: [...state.publicDraws, publicRandom.int(1000)],
     revealDraws: [...state.revealDraws, revealRandom.int(1000)],
   }),
+  outcome: () => null,
 };
 
 const log = (overrides: Partial<InputLog<Move>> = {}): InputLog<Move> => ({
@@ -79,6 +80,12 @@ describe('playRealtime', () => {
     const steps = log().steps;
     const base = { step: 0, state: playRealtime(race, log({ steps: steps.slice(0, 1) })) };
     expect(playRealtime(race, log({ base, steps: steps.slice(1) }))).toEqual(playRealtime(race, log()));
+  });
+
+  it('plays no step once the match has ended, so the result it named cannot change', () => {
+    const endsAfterAPush: RealtimeGame<Race, Move> = { ...race, outcome: (state) => (state.pushes > 0 ? { winners: [3] } : null) };
+    const ended = playRealtime(endsAfterAPush, log({ steps: log().steps.slice(0, 1) }));
+    expect(playRealtime(endsAfterAPush, log())).toEqual(ended);
   });
 
   describe('refuses a log it cannot play, saying what is wrong', () => {

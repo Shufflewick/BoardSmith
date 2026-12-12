@@ -1,5 +1,5 @@
 import { stateChecksum } from './checksum.js';
-import { runStep, startState, type InputValue, type RealtimeGame, type StepRecord } from './game.js';
+import { outcomeOf, runStep, startState, type InputValue, type RealtimeGame, type RealtimeOutcome, type StepRecord } from './game.js';
 import {
   baseStep,
   INPUT_DELAY_STEPS,
@@ -11,6 +11,7 @@ import {
   REALTIME_RELAY_PATH,
   snapshotStateProblem,
   type ControlCommand,
+  type GameOver,
   type HeldState,
   type MatchIdentity,
   type PageMessage,
@@ -38,6 +39,8 @@ export interface RealtimeView<State> {
   /** "paused" while a player has paused the match or the relay is putting pages back in step; "reconnecting" while the page has lost the relay. */
   readonly status: 'playing' | 'paused' | 'reconnecting';
   readonly stepsPerSecond: number;
+  /** Null while the match plays, or how it ended, from `current`. */
+  readonly outcome: RealtimeOutcome | null;
 }
 
 export interface RealtimeClientOptions<State, Input extends InputValue> {
@@ -72,6 +75,7 @@ interface Match<State, Input extends InputValue> extends MatchIdentity {
   current: State;
   checksum: number | null;
   steppedAt: number | null;
+  outcome: RealtimeOutcome | null;
 }
 
 function sameOriginRelay(): WebSocket {
@@ -134,6 +138,8 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   let retry: ReturnType<typeof setTimeout> | null = null;
   let match: Match<State, Input> | null = null;
   let running = true;
+  // The winners last told to the host, so it hears each outcome once per snapshot installed.
+  let announced: string | null = null;
 
   const send = (message: PageMessage<Input>) => socket!.send(JSON.stringify(message));
   const fail = (error: unknown) => {
@@ -180,6 +186,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     if (message.type === 'refused') throw new Error(message.reason);
     if (message.type === 'snapshot') {
       match = installed(options.game, match, message);
+      announced = null;
       snapshots += 1;
       tries = 0;
       return;
@@ -258,16 +265,28 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   };
   reopen();
 
+  const announce = (outcome: RealtimeOutcome | null) => {
+    const said = outcome === null ? null : JSON.stringify(outcome.winners);
+    if (said === announced || !hosted) return;
+    announced = said;
+    if (outcome === null) return;
+    const { winners } = outcome;
+    const message: GameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners };
+    window.parent.postMessage(message, '*');
+  };
+
   const frame = guarded((now: number) => {
     if (!running) return;
     if (match !== null) {
       const from = match.played;
       const connected = snapshots > 0;
       if (connected) catchUp(options.game, match, now, (checksums) => send({ type: 'checksums', snapshot: snapshots, from, checksums }));
+      announce(match.outcome);
       const still = !connected || match.status.paused || match.steppedAt === null;
       const alpha = still ? 1 : Math.min(1, ((now - match.steppedAt!) * match.status.stepsPerSecond) / 1000);
       const status = connected ? (match.status.paused ? 'paused' : 'playing') : 'reconnecting';
-      options.draw({ previous: match.previous, current: match.current, alpha, seat: match.seat, seats: match.seats, status, stepsPerSecond: match.status.stepsPerSecond });
+      const { previous, current, seat, seats, outcome } = match;
+      options.draw({ previous, current, alpha, seat, seats, status, stepsPerSecond: match.status.stepsPerSecond, outcome });
     }
     requestAnimationFrame(frame);
   });
@@ -292,7 +311,18 @@ function installed<State, Input extends InputValue>(game: RealtimeGame<State, In
   const state = baseState(game, held, match, base, 'snapshot');
   if (base.from === 'held') return { ...held!, seat, status, queue: [...steps] };
   const step = baseStep(base);
-  return { ...match, seat, status, queue: [...steps], played: step + 1, previous: state, current: state, checksum: base.from === 'setup' ? null : base.checksum, steppedAt: null };
+  return {
+    ...match,
+    seat,
+    status,
+    queue: [...steps],
+    played: step + 1,
+    previous: state,
+    current: state,
+    checksum: base.from === 'setup' ? null : base.checksum,
+    steppedAt: null,
+    outcome: outcomeOf(game, match, state),
+  };
 }
 
 const BASE_WORDING = {
@@ -342,5 +372,6 @@ function catchUp<State, Input extends InputValue>(
     checksums.push(match.checksum);
   }
   match.steppedAt = now;
+  match.outcome = outcomeOf(game, match, match.current);
   ran(checksums);
 }

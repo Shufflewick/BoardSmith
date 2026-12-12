@@ -71,6 +71,14 @@ export const realtimeGame: RealtimeGame<PaintState, PaintInput> = {
     });
     return { pawns, cells };
   },
+
+  // The match ends once every cell is painted, won by the seats that painted the most, so tied seats share the win.
+  outcome: (state) => {
+    if (state.cells.includes(0)) return null;
+    const painted = scores(state);
+    const best = Math.max(...painted);
+    return { winners: painted.flatMap((score, index) => (score === best ? [index + 1] : [])) };
+  },
 };
 `;
 }
@@ -293,6 +301,9 @@ const held = (input: PaintInput, steps: number) => Array.from({ length: steps },
 
 const play = (steps: StepRecord<PaintInput>[], seats = 2) => playRealtime(realtimeGame, { seed, seats, steps });
 
+// A run of cells one seat painted.
+const painted = (seat: number, cells: number) => Array.from({ length: cells }, () => seat);
+
 describe('the real-time game', () => {
   it('starts each seat in its own corner of an unpainted 8 by 8 board', () => {
     const state = play([]);
@@ -336,6 +347,21 @@ describe('the real-time game', () => {
     const state = play([step({ 1: { move: 'sideways' } as unknown as PaintInput, 2: 7 as unknown as PaintInput })]);
     expect(state).toEqual(play([]));
   });
+
+  it('plays on while any cell is unpainted', () => {
+    expect(realtimeGame.outcome(play([]))).toBeNull();
+    expect(realtimeGame.outcome({ ...play([]), cells: [0, ...painted(1, 63)] })).toBeNull();
+  });
+
+  it('ends once every cell is painted, won by the seat that painted the most', () => {
+    const pawns = play([], 3).pawns;
+    expect(realtimeGame.outcome({ pawns, cells: [...painted(2, 30), ...painted(1, 20), ...painted(3, 14)] })).toEqual({ winners: [2] });
+  });
+
+  it('shares the win between the seats that tie for the most', () => {
+    const pawns = play([], 3).pawns;
+    expect(realtimeGame.outcome({ pawns, cells: [...painted(3, 30), ...painted(1, 30), ...painted(2, 4)] })).toEqual({ winners: [1, 3] });
+  });
 });
 `;
 }
@@ -377,7 +403,7 @@ const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => 0);
 cells[0] = 1; // seat 1 painted the top left cell, then moved right
 cells[1] = 2; // seat 2 painted the cell seat 1 now stands on
 const state: PaintState = { pawns: [{ x: 1, y: 0 }, { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 }], cells };
-const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, status: 'playing', stepsPerSecond: 10 };
+const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, status: 'playing', stepsPerSecond: 10, outcome: null };
 
 function board() {
   return mount(PaintBoard, { props: { view, held: [], hold: vi.fn() } });

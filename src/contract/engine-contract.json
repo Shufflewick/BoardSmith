@@ -1,5 +1,5 @@
 {
-  "revision": 688,
+  "revision": 689,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4069,6 +4069,12 @@
       "date": "2026-12-11",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "gameDefinition.scenarios names start positions for table games: each runs on the board the constructor dealt, before the flow opens. The boardsmith dev lobby lists them and starts from the one picked, and createTestGame's scenario option starts a test from one (#1988)."
+    },
+    {
+      "revision": 689,
+      "date": "2026-12-12",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Real-time protocol version 4: realtimeGame declares outcome(state), null while the match plays or { winners } once it ends, after which the match takes no more steps; RealtimeView carries it, RealtimeShell names the winners and offers no more controls, and a page under a host posts it a game-over message (read with parsePageBridgeMessage, which replaces parseRelayAddressRequest) (#1991)."
     }
   ]
 }

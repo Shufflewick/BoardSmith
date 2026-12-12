@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
 import {
   parsePageMessage,
   parseRelayAddressAnswer,
-  parseRelayAddressRequest,
+  parsePageBridgeMessage,
   parseRelayMessage,
   REALTIME_BRIDGE_SOURCE,
   REALTIME_PROTOCOL_VERSION,
   snapshotStateProblem,
   stateChecksum,
   type InputValue,
+  type PageBridgeMessage,
   type PageMessage,
   type RelayAddressAnswer,
   type RelayAddressRequest,
@@ -76,6 +77,11 @@ const json = (value: unknown) => JSON.stringify(value);
 
 const source = REALTIME_BRIDGE_SOURCE;
 const addressRequest: RelayAddressRequest = { source, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId: 'relay-0' };
+const gameOvers: PageBridgeMessage[] = [
+  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [2] },
+  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1, 3] },
+  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [] },
+];
 const addressAnswers: RelayAddressAnswer[] = [
   { source, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/t-1?code=abc' },
   { source, type: 'relay-address', requestId: 'relay-1', url: 'ws://localhost:8787/relay' },
@@ -143,21 +149,21 @@ describe('the real-time message format', () => {
 });
 
 describe('the host bridge messages', () => {
-  it('reads back a page\'s request for the relay address, as its host receives it, and every answer, as the page receives it', () => {
-    expect(parseRelayAddressRequest(addressRequest)).toEqual(addressRequest);
+  it('reads back a page\'s request for the relay address and its game over, as its host receives them, and every answer, as the page receives it', () => {
+    expect([addressRequest, ...gameOvers].map(parsePageBridgeMessage)).toEqual([addressRequest, ...gameOvers]);
     expect(addressAnswers.map(parseRelayAddressAnswer)).toEqual(addressAnswers);
   });
 
   it('passes over a message that is not part of the bridge, since a window hears messages from many senders', () => {
     for (const other of [null, 'relay-request', [source], { source: 'shufflewick-game', type: 'server_request' }, { type: 'relay-address' }]) {
-      expect(parseRelayAddressRequest(other), json(other)).toBeNull();
+      expect(parsePageBridgeMessage(other), json(other)).toBeNull();
       expect(parseRelayAddressAnswer(other), json(other)).toBeNull();
     }
   });
 
   it('refuses a bridge message of the wrong kind or shape, naming what it takes', () => {
-    expect(() => parseRelayAddressRequest(addressAnswers[0])).toThrow(
-      `A real-time page's host takes "relay-request" messages, got ${json(addressAnswers[0])}.`,
+    expect(() => parsePageBridgeMessage(addressAnswers[0])).toThrow(
+      `A real-time page's host takes "relay-request" and "game-over" messages, got ${json(addressAnswers[0])}.`,
     );
     expect(() => parseRelayAddressAnswer(addressRequest)).toThrow(
       `A real-time page takes "relay-address" and "relay-refused" messages, got ${json(addressRequest)}.`,
@@ -170,7 +176,13 @@ describe('the host bridge messages', () => {
       { source, type: 'relay-refused', requestId: 'relay-2' },
     ];
     for (const message of refusedByPage) expect(() => parseRelayAddressAnswer(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
-    expect(() => parseRelayAddressRequest({ ...addressRequest, requestId: 7 })).toThrow(
+    for (const winners of [[0], [1.5], ['1'], [2, 2], 2, null]) {
+      const message = { ...gameOvers[0], winners };
+      expect(() => parsePageBridgeMessage(message), json(message)).toThrow(
+        `A real-time page's host takes { "source": "${source}", "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, "winners": [<seat number>, ...] with no seat twice }, got ${json(message)}.`,
+      );
+    }
+    expect(() => parsePageBridgeMessage({ ...addressRequest, requestId: 7 })).toThrow(
       `A real-time page's host takes { "source": "${source}", "type": "relay-request", "version": ${REALTIME_PROTOCOL_VERSION}, "requestId": <text> }, got `,
     );
   });
@@ -184,7 +196,7 @@ describe('the host bridge messages', () => {
   });
 
   it('refuses a request from a page of another protocol version, saying what to do', () => {
-    expect(() => parseRelayAddressRequest({ ...addressRequest, version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow(
+    expect(() => parsePageBridgeMessage({ ...addressRequest, version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow(
       `A real-time page's host takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "relay-request" message for version ${REALTIME_PROTOCOL_VERSION - 1}. ` +
         'The game page and its host come from different BoardSmith versions: reload the page, and if this stays, publish the game again.',
     );
@@ -210,6 +222,6 @@ describe('snapshotStateProblem', () => {
 
 describe('docs/realtime-games.md', () => {
   it('describes every message kind of the format, for a platform relay to follow', () => {
-    for (const { type } of [...pageMessages, ...relayMessages, addressRequest, ...addressAnswers]) expect(guide).toContain(`- \`${type}\`:`);
+    for (const { type } of [...pageMessages, ...relayMessages, addressRequest, ...gameOvers, ...addressAnswers]) expect(guide).toContain(`- \`${type}\`:`);
   });
 });

@@ -15,9 +15,17 @@ board, the touch D-pad and action button, a test that plays an input log
 with `playRealtime`, and the smoke spec below.
 
 - **Rules.** The rules entry (`src/rules/index.ts`, or `paths.rules`) exports
-  the game as `realtimeGame`: `{ seats: { min, max }, setup, step }` from
-  `boardsmith/realtime`. `step` takes the state and that step's inputs and
+  the game as `realtimeGame`: `{ seats: { min, max }, setup, step, outcome }`
+  from `boardsmith/realtime`. `step` takes the state and that step's inputs and
   returns the next state, using whole numbers only.
+- **End.** `outcome(state)` returns null while the match plays, and
+  `{ winners }` once the state says it has ended: the seats that won, several
+  for a tie, none when nobody won. Once it names an outcome, the match takes
+  no more steps (in `playRealtime` too), so the result stands. A game that
+  never ends returns null. The page stops if it names a seat the match does
+  not have, or one seat twice.
+  The scaffold's game ends once every cell is painted, won by the seats that
+  painted the most.
   `boardsmith lint` and `boardsmith validate` enforce this with the
   whole-number rules (`configs.realtime` in `boardsmith/eslint-plugin`).
 - **Seats.** `seats` is the range a host seats the game at. `boardsmith build`
@@ -152,8 +160,12 @@ the panel redraws only when a step changes it.
 ### While nobody can play
 
 The panel shows the controls only while the viewer holds a seat and the match
-is playing. While it is paused or reconnecting, and for a watcher, the panel is
-empty, every hold lets go, and a status line over the board says why. A hold
+is playing. While it is paused or reconnecting, once it has ended, and for a
+watcher, the panel is empty, every hold lets go, and a status line over the
+board says why. Once the match has ended, the line names the winners:
+`Game over. Seat 2 wins.`, `Game over. Seats 1 and 3 win.` or
+`Game over. Nobody wins.` A board reads the same result from its view's
+`outcome`. A hold
 also lets go when its touch is cancelled, its button loses focus, or the page
 loses focus. When the game stops, the page says why in text and in a toast.
 
@@ -313,9 +325,19 @@ Every bridge message has `source: "boardsmith-realtime"`
 (`REALTIME_BRIDGE_SOURCE`). `boardsmith/realtime/protocol` defines them, and
 `REALTIME_PROTOCOL_VERSION` names their format with the relay messages.
 
-- `relay-request`: from the page, `{ version, requestId }`. A host reads it
-  with `parseRelayAddressRequest`, which returns null for a message that is
-  not part of the bridge and refuses one from another protocol version.
+- `relay-request`: from the page, `{ version, requestId }`. A host reads it,
+  and `game-over`, with `parsePageBridgeMessage`, which returns null for a
+  message that is not part of the bridge and refuses one from another protocol
+  version.
+- `game-over`: from the page, `{ version, winners }`, when the game's
+  `outcome` first names its winners. The winners are seat numbers, several
+  for a tie, none when nobody won. A host can then show the result and offer
+  another match. A page posts it again after each snapshot that leaves the
+  match ended (a reload, a reconnect, a desync repair), so a host should take
+  a repeat as the same result; a page given the next match posts that match's
+  end afresh. The page posts it from the
+  frame that draws the end, so a hidden page posts once it is shown again.
+  The relay hears nothing of it.
 - `relay-address`: from the host, `{ requestId, url }`. The `url` is a `ws:` or
   `wss:` address with no `#fragment`, freshly authorised for this one try (on
   a platform, a new one-time code, say). The page reads it with

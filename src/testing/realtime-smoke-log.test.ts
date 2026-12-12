@@ -9,6 +9,7 @@ const counter: RealtimeGame<number, number> = {
   seats: { min: 1, max: 2 },
   setup: () => 0,
   step: (state, { inputs }) => state + (inputs.get(1) ?? 0),
+  outcome: () => null,
 };
 
 const match = { id: 'm', seed: 's', seats: 2 };

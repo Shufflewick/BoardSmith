@@ -20,6 +20,8 @@ const match = { id: 'm-1', seed: 's', seats: 2 };
 const playing = { paused: false, stepsPerSecond: 20 };
 const after = (steps: Step[]) => playRealtime(shove, { seed: 's', seats: 2, steps });
 const checksumAfter = (steps: Step[]) => stateChecksum(after(steps));
+// Ends once seat 1's pawn has left its start, naming seat 1 the winner.
+const ended: RealtimeGame<ShoveState, ShoveInput> = { ...shove, outcome: (state) => (state.pawns[0].x > 0 ? { winners: [1] } : null) };
 
 function page(
   held: ShoveInput | null = null,
@@ -251,6 +253,33 @@ describe('startRealtime, the client runtime', () => {
     socket().open();
     expect(asked.sent).toEqual([]);
     expect(socket().sent.map((message) => (message as { type: string }).type)).toEqual(['hello']);
+  });
+
+  it('draws the game\'s outcome from the state each step leaves: null while it plays, its winners once it ends', () => {
+    const { socket, frame, views } = page(null, ended);
+    joined(socket(), 1);
+    frame(10);
+    socket().receive({ type: 'step', index: 0, step: right });
+    frame(20);
+    expect(views.map((view) => view.outcome)).toEqual([null, { winners: [1] }]);
+  });
+
+  it('draws the outcome of a match that ended before the page joined, from the snapshot it installs', () => {
+    const { socket, frame, views } = page(null, ended);
+    joined(socket(), null, [], { from: 'state', step: 0, checksum: checksumAfter([right]), state: after([right]) });
+    frame(10);
+    expect(views[0].outcome).toEqual({ winners: [1] });
+  });
+
+  it('stops, saying what it takes, when the game names a winner that is not a seat of the match, or one twice', () => {
+    for (const winners of [[3], [0], [1, 1], [1.5]]) {
+      const { socket, frame, stops } = page(null, { ...shove, outcome: () => ({ winners }) });
+      joined(socket(), 1);
+      frame(10);
+      expect(stops).toEqual([
+        `realtimeGame.outcome must return null while the match plays, or { winners } once it ends, each winner a seat from 1 to 2 named once (none when nobody wins), but it returned ${JSON.stringify({ winners })}.`,
+      ]);
+    }
   });
 
   it('stops, saying where, when a step leaves a state it cannot check against the other pages', () => {
@@ -491,10 +520,10 @@ describe('a real-time page its host frames', () => {
   const request = (requestId: string) => ({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId });
   const address = (requestId: string, url: string) => ({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-address', requestId, url });
 
-  function hosted(href = HOSTED, framed = true) {
+  function hosted(href = HOSTED, framed = true, game = shove) {
     const browser = fakeBrowser(href, framed);
     const stops: string[] = [];
-    const client = startRealtime({ game: shove, readInput: () => null, draw: () => {}, stopped: (error) => stops.push(error.message) });
+    const client = startRealtime({ game, readInput: () => null, draw: () => {}, stopped: (error) => stops.push(error.message) });
     const lastId = () => (browser.posted.at(-1) as { requestId: string }).requestId;
     return { ...browser, stops, lastId, client };
   }
@@ -582,6 +611,40 @@ describe('a real-time page its host frames', () => {
     expect(stops).toEqual([
       `This page's address has ${REALTIME_HOST_PARAM}, so it asks the page that frames it for the relay's address, but no page frames it. Open the game from its host, or without ${REALTIME_HOST_PARAM}.`,
     ]);
+  });
+
+  it('tells the window that frames it once when the game ends, with its winners', async () => {
+    vi.useFakeTimers();
+    const { posted, message, lastId, frame } = hosted(HOSTED, true, ended);
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    frame(10);
+    FakeSocket.opened[0].receive({ type: 'step', index: 0, step: right });
+    frame(20);
+    FakeSocket.opened[0].receive({ type: 'step', index: 1, step: still });
+    frame(30);
+    expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
+  });
+
+  it('tells the host again after a new snapshot, as when the next match ends with the same winners', async () => {
+    vi.useFakeTimers();
+    const { posted, message, lastId, frame } = hosted(HOSTED, true, ended);
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1, [right]);
+    frame(10);
+    FakeSocket.opened[0].receive({ ...snapshot(1, [right]), match: { ...match, id: 'm-2' } });
+    frame(20);
+    const gameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] };
+    expect(posted.slice(1)).toEqual([gameOver, gameOver]);
+  });
+
+  it('tells no window of the game\'s end when no host frames it', () => {
+    const { posted, socket, frame } = hosted('https://games.example/g/index.html', true, ended);
+    joined(socket(), 1, [right]);
+    frame(10);
+    expect(posted).toEqual([]);
   });
 
   it('opens the relay on its own host when its address has no host marker, even inside a frame', () => {

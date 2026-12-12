@@ -10,11 +10,11 @@ export type RealtimeWire = typeof protocol;
 interface RealtimeProtocol {
   pageMessage: protocol.PageMessage<protocol.InputValue>;
   relayMessage: protocol.RelayMessage<protocol.InputValue>;
-  relayAddressRequest: protocol.RelayAddressRequest;
+  pageBridgeMessage: protocol.PageBridgeMessage;
   relayAddressAnswer: protocol.RelayAddressAnswer;
   parsePageMessage: typeof protocol.parsePageMessage;
   parseRelayMessage: typeof protocol.parseRelayMessage;
-  parseRelayAddressRequest: typeof protocol.parseRelayAddressRequest;
+  parsePageBridgeMessage: typeof protocol.parsePageBridgeMessage;
   parseRelayAddressAnswer: typeof protocol.parseRelayAddressAnswer;
   stateChecksum: typeof protocol.stateChecksum;
 }
@@ -32,6 +32,7 @@ const STATUS = { paused: false, stepsPerSecond: protocol.STEPS_PER_SECOND };
 const HELLO = { type: 'hello', version: VERSION, match: MATCH, seat: 1, held: HELD };
 const SNAPSHOT = { type: 'snapshot', version: VERSION, match: MATCH, seat: 1, base: { from: 'setup' }, steps: [STEP], status: STATUS };
 const REQUEST = { source: SOURCE_FIELD, type: 'relay-request', version: VERSION, requestId: 'r' };
+const GAME_OVER = { source: SOURCE_FIELD, type: 'game-over', version: VERSION, winners: [2] };
 const ADDRESS = { source: SOURCE_FIELD, type: 'relay-address', requestId: 'r', url: 'wss://relay.example/play?match=m' };
 
 // A type fingerprint cannot see what a parser accepts, so these pin each parser at the edges of what it takes.
@@ -143,6 +144,16 @@ const REQUEST_CASES: readonly unknown[] = [
   { ...REQUEST, version: VERSION + 1 },
   { ...REQUEST, requestId: '' },
   { ...REQUEST, source: 'another-sender' },
+  GAME_OVER,
+  { ...GAME_OVER, winners: [] },
+  { ...GAME_OVER, winners: [1, 3] },
+  { ...GAME_OVER, winners: [2, 2] },
+  { ...GAME_OVER, winners: [0] },
+  { ...GAME_OVER, winners: [1.5] },
+  { ...GAME_OVER, winners: ['1'] },
+  { ...GAME_OVER, winners: 1 },
+  { ...GAME_OVER, winners: undefined },
+  { ...GAME_OVER, version: VERSION - 1 },
   { ...ADDRESS },
   { type: 'relay-request', version: VERSION, requestId: 'r' },
   'relay-request',
@@ -192,7 +203,7 @@ export function realtimeFingerprint(wire: RealtimeWire, types: string): string {
     constants,
     page: cases(PAGE_CASES, (message) => wire.parsePageMessage(asText(message))),
     relay: cases(RELAY_CASES, (message) => wire.parseRelayMessage(asText(message))),
-    request: cases(REQUEST_CASES, wire.parseRelayAddressRequest),
+    request: cases(REQUEST_CASES, wire.parsePageBridgeMessage),
     answer: cases(ANSWER_CASES, wire.parseRelayAddressAnswer),
     checksums: STATES.map((state) => wire.stateChecksum(state)),
   };
