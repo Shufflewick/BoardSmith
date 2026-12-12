@@ -20,8 +20,10 @@ with `playRealtime`, and the smoke spec below.
   returns the next state, using whole numbers only.
 - **End.** `outcome(state)` returns null while the match plays, and
   `{ winners }` once the state says it has ended: the seats that won, several
-  for a tie, none when nobody won. A game that never ends returns null. The
-  page stops if it names a seat the match does not have, or one seat twice.
+  for a tie, none when nobody won. Once it names an outcome, the match takes
+  no more steps (in `playRealtime` too), so the result stands. A game that
+  never ends returns null. The page stops if it names a seat the match does
+  not have, or one seat twice.
   The scaffold's game ends once every cell is painted, won by the seats that
   painted the most.
   `boardsmith lint` and `boardsmith validate` enforce this with the
@@ -328,11 +330,12 @@ Every bridge message has `source: "boardsmith-realtime"`
   message that is not part of the bridge and refuses one from another protocol
   version.
 - `game-over`: from the page, `{ version, winners }`, when the game's
-  `outcome` first names its winners, and again if a later state names
-  different ones. The winners are seat numbers, several for a tie, none when
-  nobody won. A host can then show the result and offer another match. A page
-  that reloads or reconnects into a match that has ended posts it again, so a
-  host should take a repeat as the same result. The page posts it from the
+  `outcome` first names its winners. The winners are seat numbers, several
+  for a tie, none when nobody won. A host can then show the result and offer
+  another match. A page posts it again after each snapshot that leaves the
+  match ended (a reload, a reconnect, a desync repair), so a host should take
+  a repeat as the same result; a page given the next match posts that match's
+  end afresh. The page posts it from the
   frame that draws the end, so a hidden page posts once it is shown again.
   The relay hears nothing of it.
 - `relay-address`: from the host, `{ requestId, url }`. The `url` is a `ws:` or

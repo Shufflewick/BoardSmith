@@ -282,7 +282,7 @@ describe('startRealtime, the client runtime', () => {
     }
   });
 
-    it('stops, saying where, when a step leaves a state it cannot check against the other pages', () => {
+  it('stops, saying where, when a step leaves a state it cannot check against the other pages', () => {
     const fractional: RealtimeGame<ShoveState, ShoveInput> = {
       ...shove,
       step: (state) => ({ ...state, pawns: state.pawns.map((pawn) => ({ ...pawn, x: pawn.x + 0.5 })) }),
@@ -627,6 +627,19 @@ describe('a real-time page its host frames', () => {
     expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
   });
 
+  it('tells the host again after a new snapshot, as when the next match ends with the same winners', async () => {
+    vi.useFakeTimers();
+    const { posted, message, lastId, frame } = hosted(HOSTED, true, ended);
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1, [right]);
+    frame(10);
+    FakeSocket.opened[0].receive({ ...snapshot(1, [right]), match: { ...match, id: 'm-2' } });
+    frame(20);
+    const gameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] };
+    expect(posted.slice(1)).toEqual([gameOver, gameOver]);
+  });
+
   it('tells no window of the game\'s end when no host frames it', () => {
     const { posted, socket, frame } = hosted('https://games.example/g/index.html', true, ended);
     joined(socket(), 1, [right]);
@@ -634,7 +647,7 @@ describe('a real-time page its host frames', () => {
     expect(posted).toEqual([]);
   });
 
-    it('opens the relay on its own host when its address has no host marker, even inside a frame', () => {
+  it('opens the relay on its own host when its address has no host marker, even inside a frame', () => {
     const { posted } = hosted('https://games.example/g/index.html?seat=2');
     expect(posted).toEqual([]);
     expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://games.example/__boardsmith/realtime']);

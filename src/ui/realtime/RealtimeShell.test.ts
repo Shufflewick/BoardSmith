@@ -292,7 +292,7 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(await step()).toBeNull();
   });
 
-    it('says in text why the game stopped', async () => {
+  it('says in text why the game stopped', async () => {
     const shell = await joined(1);
     socket().receive({ type: 'refused', reason: 'This match is full.' });
     await frame();

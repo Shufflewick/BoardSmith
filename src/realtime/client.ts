@@ -138,7 +138,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   let retry: ReturnType<typeof setTimeout> | null = null;
   let match: Match<State, Input> | null = null;
   let running = true;
-  // The winners last told to the host, so it hears each outcome once.
+  // The winners last told to the host, so it hears each outcome once per snapshot installed.
   let announced: string | null = null;
 
   const send = (message: PageMessage<Input>) => socket!.send(JSON.stringify(message));
@@ -186,6 +186,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     if (message.type === 'refused') throw new Error(message.reason);
     if (message.type === 'snapshot') {
       match = installed(options.game, match, message);
+      announced = null;
       snapshots += 1;
       tries = 0;
       return;
@@ -278,7 +279,8 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       const from = match.played;
       const connected = snapshots > 0;
       if (connected) catchUp(options.game, match, now, (checksums) => send({ type: 'checksums', snapshot: snapshots, from, checksums }));
-      if (hosted && match.outcome !== null) announce(match.outcome);
+      if (match.outcome === null) announced = null;
+      else if (hosted) announce(match.outcome);
       const still = !connected || match.status.paused || match.steppedAt === null;
       const alpha = still ? 1 : Math.min(1, ((now - match.steppedAt!) * match.status.stepsPerSecond) / 1000);
       const status = connected ? (match.status.paused ? 'paused' : 'playing') : 'reconnecting';

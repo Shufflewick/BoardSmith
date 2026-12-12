@@ -50,7 +50,8 @@ export interface RealtimeGame<State, Input extends InputValue> {
   setup(setup: RealtimeSetup): State;
   step(state: State, step: RealtimeStep<Input>): State;
   /**
-   * Null while the match plays, or how it ended, derived from the state alone. A game that never ends returns null.
+   * Null while the match plays, or how it ended, derived from the state alone. Once it names an outcome the match
+   * takes no more steps, so the result stands. A game that never ends returns null.
    * The page shows the result, and a host that frames the page hears it, so it can offer the players another match.
    */
   outcome(state: State): RealtimeOutcome | null;
@@ -129,15 +130,18 @@ export function startState<State, Input extends InputValue>(game: RealtimeGame<S
   return game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
 }
 
+// A match that has ended takes no more steps, so the result it named cannot change.
 export function runStep<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
-  { seed, seats }: RealtimeMatch,
+  match: RealtimeMatch,
   state: State,
   record: StepRecord<Input>,
   index: number,
 ): State {
+  const { seed, seats } = match;
   const inputs = stepInputs<Input>(record, index, seats);
   checkReveal(record.reveal, index);
+  if (outcomeOf(game, match, state) !== null) return state;
   return game.step(state, {
     inputs,
     publicRandom: wholeRandom(['public', seed, index]),

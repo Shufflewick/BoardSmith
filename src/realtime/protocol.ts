@@ -109,7 +109,7 @@ export interface RelayAddressRequest {
   readonly requestId: string;
 }
 
-/** What a page under a host posts the window that frames it when its game ends, and again if the winners change. */
+/** What a page under a host posts the window that frames it when its game ends, and again after each snapshot that leaves it ended. */
 export interface GameOver {
   readonly source: typeof REALTIME_BRIDGE_SOURCE;
   readonly type: 'game-over';

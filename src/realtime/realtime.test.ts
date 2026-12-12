@@ -82,6 +82,12 @@ describe('playRealtime', () => {
     expect(playRealtime(race, log({ base, steps: steps.slice(1) }))).toEqual(playRealtime(race, log()));
   });
 
+  it('plays no step once the match has ended, so the result it named cannot change', () => {
+    const endsAfterAPush: RealtimeGame<Race, Move> = { ...race, outcome: (state) => (state.pushes > 0 ? { winners: [3] } : null) };
+    const ended = playRealtime(endsAfterAPush, log({ steps: log().steps.slice(0, 1) }));
+    expect(playRealtime(endsAfterAPush, log())).toEqual(ended);
+  });
+
   describe('refuses a log it cannot play, saying what is wrong', () => {
     const refusals: Array<[string, InputLog<Move>, RegExp]> = [
       ['a seat count below one', log({ seats: 0 }), /seats must be a whole number of at least 1, got 0/],
