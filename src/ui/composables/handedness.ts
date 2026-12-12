@@ -1,4 +1,4 @@
-import { computed, inject, onScopeDispose, readonly, ref, type InjectionKey, type Ref } from 'vue';
+import { computed, inject, readonly, ref, type InjectionKey, type Ref } from 'vue';
 import { handedness, type Handedness } from '../../client/handedness.js';
 
 let shared: Ref<Handedness> | undefined;
@@ -10,18 +10,16 @@ function sharedHand(): Ref<Handedness> {
   return hand;
 }
 
-export const HANDED_CONTROLS_KEY: InjectionKey<Ref<number>> = Symbol('boardsmith:handed-controls');
+export const HANDED_CONTROLS_KEY: InjectionKey<Ref<boolean>> = Symbol('boardsmith:handed-controls');
 
 /**
  * The player's handedness, `'right'` or `'left'`, for placing touch controls. Under RealtimeShell, calling it in a
- * touch control's `setup` also makes the controls menu offer the player the choice.
+ * touch control's `setup` also makes the controls menu offer the player the choice, and it stays offered while the
+ * touch controls are away, such as while paused.
  */
 export function useHandedness(): Readonly<Ref<Handedness>> {
   const handed = inject(HANDED_CONTROLS_KEY, null);
-  if (handed) {
-    handed.value++;
-    onScopeDispose(() => handed.value--);
-  }
+  if (handed) handed.value = true;
   return readonly(sharedHand());
 }
 

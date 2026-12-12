@@ -171,7 +171,7 @@ const menuCommands = createMenuCommands();
 provide(MENU_COMMANDS_KEY, menuCommands);
 const hideChrome = createHideChrome();
 provide(HIDE_CHROME_KEY, hideChrome);
-const handedControls = ref(0);
+const handedControls = ref(false);
 provide(HANDED_CONTROLS_KEY, handedControls);
 const mobileExpanded = ref(false);
 const toast = useToast();
@@ -283,11 +283,11 @@ onUnmounted(() => {
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
       <template #board><Surface /></template>
-      <template v-if="$slots['touch-controls']" #touch-controls>
+      <template v-if="mayAct && $slots['touch-controls']" #touch-controls>
         <slot name="touch-controls" :held="state.held.value" :hold="hold"></slot>
       </template>
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">
