@@ -133,6 +133,10 @@ the panel redraws only when a step changes it.
   controls and the action bar, its backdrop leaves them usable, and a tap on
   the backdrop closes it. On a screen too short for a seat card above the
   controls, the list covers their top.
+  The row is hidden, but stays mounted, while the viewer may not act: for a
+  watcher, while the match is paused or reconnecting, and once it has stopped
+  or ended. Put nothing there that must stay on screen, such as a display of
+  the game's state.
 
   Place controls that swap sides for a left-handed player by
   `useHandedness()` from `boardsmith/ui`, a ref of `'right'` or `'left'`. While
