@@ -1,6 +1,6 @@
 import { defineComponent, h, onMounted, onUnmounted, ref } from 'vue';
 import {
-  parseRelayAddressRequest,
+  parsePageBridgeMessage,
   REALTIME_BRIDGE_SOURCE,
   REALTIME_HOST_PARAM,
   REALTIME_RELAY_PATH,
@@ -54,8 +54,9 @@ export default defineComponent((props: { game: string }) => {
   function offerRelay(event: MessageEvent): void {
     const page = frame.value?.contentWindow;
     if (!page || event.source !== page || event.origin !== location.origin) return;
-    const request = parseRelayAddressRequest(event.data);
-    if (request === null) return;
+    const request = parsePageBridgeMessage(event.data);
+    // The page shows its own result, so the dev host has nothing to do when its game ends.
+    if (request?.type !== 'relay-request') return;
     const answer: RelayAddressAnswer = {
       source: REALTIME_BRIDGE_SOURCE,
       type: 'relay-address',

@@ -8,7 +8,7 @@ export type { InputValue, StepRecord };
  * The version of the messages below. A page sends it in its `hello` and a relay in its `snapshot`; a side that
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  */
-export const REALTIME_PROTOCOL_VERSION = 3;
+export const REALTIME_PROTOCOL_VERSION = 4;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -108,6 +108,18 @@ export interface RelayAddressRequest {
   readonly version: typeof REALTIME_PROTOCOL_VERSION;
   readonly requestId: string;
 }
+
+/** What a page under a host posts the window that frames it when its game ends, and again if the winners change. */
+export interface GameOver {
+  readonly source: typeof REALTIME_BRIDGE_SOURCE;
+  readonly type: 'game-over';
+  readonly version: typeof REALTIME_PROTOCOL_VERSION;
+  /** The seats that won, several for a tie, none when nobody won. */
+  readonly winners: readonly number[];
+}
+
+/** What a page under a host posts the window that frames it. */
+export type PageBridgeMessage = RelayAddressRequest | GameOver;
 
 /** The host's answer to one request: a freshly authorised relay address, or why the page may not play. */
 export type RelayAddressAnswer =
@@ -210,11 +222,16 @@ const PAGE_KINDS: Readonly<Record<PageMessage<InputValue>['type'], Kind>> = {
 
 const BRIDGE = `"source": "${REALTIME_BRIDGE_SOURCE}"`;
 
-const REQUEST_KINDS: Readonly<Record<RelayAddressRequest['type'], Kind>> = {
+const PAGE_BRIDGE_KINDS: Readonly<Record<PageBridgeMessage['type'], Kind>> = {
   'relay-request': {
     versioned: true,
     shape: `{ ${BRIDGE}, "type": "relay-request", "version": ${REALTIME_PROTOCOL_VERSION}, "requestId": <text> }`,
     valid: ({ requestId }) => isId(requestId),
+  },
+  'game-over': {
+    versioned: true,
+    shape: `{ ${BRIDGE}, "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, "winners": [<seat number>, ...] with no seat twice }`,
+    valid: ({ winners }) => Array.isArray(winners) && winners.every(isSeat) && new Set(winners).size === winners.length,
   },
 };
 
@@ -291,11 +308,11 @@ export function parseRelayMessage(data: string): RelayMessage<InputValue> {
 
 /**
  * Read a message a host's window receives, as the host of a real-time page does: a page's request for its relay's
- * address, or null for a message that is not part of the bridge. The host answers each request from the page's frame
- * with a freshly authorised address or a refusal, posted to that frame with the same `requestId`.
+ * address, its game's end, or null for a message that is not part of the bridge. The host answers each request from
+ * the page's frame with a freshly authorised address or a refusal, posted to that frame with the same `requestId`.
  */
-export function parseRelayAddressRequest(message: unknown): RelayAddressRequest | null {
-  return bridged(message, { kinds: REQUEST_KINDS, takes: "A real-time page's host takes", peer: 'its host' }) as RelayAddressRequest | null;
+export function parsePageBridgeMessage(message: unknown): PageBridgeMessage | null {
+  return bridged(message, { kinds: PAGE_BRIDGE_KINDS, takes: "A real-time page's host takes", peer: 'its host' }) as PageBridgeMessage | null;
 }
 
 /** Read a message a real-time page's window receives from its host: an answer to its request, or null for a message that is not part of the bridge. */

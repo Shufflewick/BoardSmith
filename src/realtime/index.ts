@@ -3,6 +3,7 @@ export {
   REVEAL_LIMIT,
   type InputLog,
   type RealtimeGame,
+  type RealtimeOutcome,
   type RealtimeSetup,
   type RealtimeStep,
   type WholeRandom,

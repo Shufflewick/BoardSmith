@@ -161,10 +161,10 @@ async function importRealtimeGame(rulesPath: string, tempDir: string, context: '
   const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'realtime', context, exports: ['export const realtimeGame = rules.realtimeGame;'] });
   const { realtimeGame } = await importBundle(bundlePath);
   const game = realtimeGame as Partial<RealtimeGame<unknown, InputValue>> | undefined;
-  if (typeof game !== 'object' || game === null || typeof game.setup !== 'function' || typeof game.step !== 'function') {
+  if (typeof game !== 'object' || game === null || typeof game.setup !== 'function' || typeof game.step !== 'function' || typeof game.outcome !== 'function') {
     throw new Error(
       `boardsmith.json declares "backend": "realtime", so ${join(rulesPath, 'index.ts')} must export the game as realtimeGame: ` +
-        '`export const realtimeGame = { seats: { min, max }, setup, step }`, the same export the game\'s page imports.',
+        '`export const realtimeGame = { seats: { min, max }, setup, step, outcome }`, the same export the game\'s page imports.',
     );
   }
   return game as RealtimeGame<unknown, InputValue>;

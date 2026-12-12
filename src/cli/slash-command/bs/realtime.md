@@ -107,6 +107,15 @@ them do not apply. The Action Panel rule does, in this form:
   tree on purpose: the panel's buttons and the keys reach the same controls.
 - **Hidden information** is tested as `## Visibility` below says.
 
+## Game End
+
+`realtimeGame.outcome(state)` is how the game ends: null while the match plays, `{ winners }`
+once the rules end it (several seats for a tie, none when nobody wins). The chunk that builds the
+game's end and scoring replaces the scaffold's paint-board end with the rulebook's, and its rules
+tests call `outcome` on the states that end the match, a tie included, and on one just before.
+`RealtimeShell` says who won, and a host that frames the page hears it to offer another match. A
+game whose rules never end it returns null.
+
 ## Visibility
 
 Every page holds the whole state, so there is no per-seat view, and `diffPlayerViews`,

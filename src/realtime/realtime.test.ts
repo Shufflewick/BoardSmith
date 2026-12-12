@@ -25,6 +25,7 @@ const race: RealtimeGame<Race, Move> = {
     publicDraws: [...state.publicDraws, publicRandom.int(1000)],
     revealDraws: [...state.revealDraws, revealRandom.int(1000)],
   }),
+  outcome: () => null,
 };
 
 const log = (overrides: Partial<InputLog<Move>> = {}): InputLog<Move> => ({

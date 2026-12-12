@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
-import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeView } from '../../realtime/index.js';
+import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
 import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
@@ -100,8 +100,9 @@ const seat = ref<number | null>(null);
 const seats = ref(0);
 const status = ref<RealtimeView<State>['status']>('reconnecting');
 const stopped = ref<string | null>(null);
+const outcome = shallowRef<RealtimeOutcome | null>(null);
 
-const mayAct = computed(() => seat.value !== null && status.value === 'playing' && stopped.value === null);
+const mayAct = computed(() => seat.value !== null && status.value === 'playing' && stopped.value === null && outcome.value === null);
 // Holds only while the player may act, and lets go of everything the moment they may not.
 function hold(holder: string, control: string | readonly string[] | null): void {
   if (control === null || mayAct.value) state.value.hold(holder, control);
@@ -143,9 +144,16 @@ const players = computed<Player[]>(() => {
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === seat.value) ?? null);
 
+function gameOver(winners: readonly number[]): string {
+  if (winners.length === 0) return 'Game over. Nobody wins.';
+  if (winners.length === 1) return `Game over. Seat ${winners[0]} wins.`;
+  return `Game over. Seats ${winners.slice(0, -1).join(', ')} and ${winners.at(-1)} win.`;
+}
+
 const notice = computed(() => {
   if (stopped.value !== null) return '';
   if (status.value === 'reconnecting') return 'Lost the game. Reconnecting...';
+  if (outcome.value !== null) return gameOver(outcome.value.winners);
   if (status.value === 'paused') return 'The game is paused.';
   return seat.value === null ? 'You are watching.' : '';
 });
@@ -225,6 +233,7 @@ onMounted(() => {
       seat.value = drawn.seat;
       seats.value = drawn.seats;
       status.value = drawn.status;
+      outcome.value = drawn.outcome;
     },
     stopped: (error) => {
       stopped.value = error.message;

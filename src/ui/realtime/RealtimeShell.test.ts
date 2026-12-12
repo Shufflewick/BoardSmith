@@ -277,7 +277,22 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe('You are watching.');
   });
 
-  it('says in text why the game stopped', async () => {
+  it.each([
+    [[1], 'Game over. Seat 1 wins.'],
+    [[1, 2], 'Game over. Seats 1 and 2 win.'],
+    [[], 'Game over. Nobody wins.'],
+  ])('says in text who won once the game ends with winners %j, and offers no more controls', async (winners, said) => {
+    const ends = { ...shove, outcome: (state: ShoveState) => (state.pawns[0].x > 0 ? { winners } : null) };
+    const shell = await joined(1, { props: { game: ends } });
+    pointer('pointerdown', button(shell, 'right').element);
+    await step({ 1: { move: 'right' } });
+    expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
+    expect(shell.find('[data-bs-control]').exists()).toBe(false);
+    expect(board(shell).attributes('data-held')).toBe('');
+    expect(await step()).toBeNull();
+  });
+
+    it('says in text why the game stopped', async () => {
     const shell = await joined(1);
     socket().receive({ type: 'refused', reason: 'This match is full.' });
     await frame();
