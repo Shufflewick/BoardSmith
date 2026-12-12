@@ -265,10 +265,12 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   };
   reopen();
 
-  const announce = ({ winners }: RealtimeOutcome) => {
-    const said = JSON.stringify(winners);
-    if (said === announced) return;
+  const announce = (outcome: RealtimeOutcome | null) => {
+    const said = outcome === null ? null : JSON.stringify(outcome.winners);
+    if (said === announced || !hosted) return;
     announced = said;
+    if (outcome === null) return;
+    const { winners } = outcome;
     const message: GameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners };
     window.parent.postMessage(message, '*');
   };
@@ -279,8 +281,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       const from = match.played;
       const connected = snapshots > 0;
       if (connected) catchUp(options.game, match, now, (checksums) => send({ type: 'checksums', snapshot: snapshots, from, checksums }));
-      if (match.outcome === null) announced = null;
-      else if (hosted) announce(match.outcome);
+      announce(match.outcome);
       const still = !connected || match.status.paused || match.steppedAt === null;
       const alpha = still ? 1 : Math.min(1, ((now - match.steppedAt!) * match.status.stepsPerSecond) / 1000);
       const status = connected ? (match.status.paused ? 'paused' : 'playing') : 'reconnecting';
