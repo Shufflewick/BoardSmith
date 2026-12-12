@@ -149,7 +149,6 @@ export function runStep<State, Input extends InputValue>(
   });
 }
 
-/** The game's outcome for a state of this match, checked: each winner a seat of the match, named once. */
 export function outcomeOf<State, Input extends InputValue>(game: RealtimeGame<State, Input>, { seats }: RealtimeMatch, state: State): RealtimeOutcome | null {
   const outcome = game.outcome(state);
   if (outcome === null) return null;
