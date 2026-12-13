@@ -32,8 +32,7 @@ const ABOVE_FLOOR_SCRIPT =
 const fix = 'Rewrite it with what those browsers have; docs/custom-ui-guide.md, "Check it on a real phone", states the floor.';
 
 async function jsProblem(file: string, code: string): Promise<string | undefined> {
-  // esbuild lowers only what its target lacks, so output that changes under the floor used something newer.
-  // esbuild's table counts newer property names against all property escapes, so the floor keeps them and ABOVE_FLOOR_SCRIPT checks the names (#1994).
+  // Output that changes under the floor used something newer; esbuild wrongly lowers every property escape, so ABOVE_FLOOR_SCRIPT checks their names (#1994).
   const [floor, latest] = (
     await Promise.all([transform(code, { target: BROWSER_FLOOR, supported: { 'regexp-unicode-property-escapes': true } }), transform(code, { target: 'esnext' })])
   ).map((result) => result.code);
