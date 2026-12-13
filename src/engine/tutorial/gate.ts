@@ -74,15 +74,17 @@ export function getActionLevelDisabledReasons(
     return result;
   }
 
-  const names = Object.keys(allowed);
-  const reason = names.length === 1
-    ? `Tutorial step requires using the "${names[0]}" action`
-    : `Tutorial step allows only the ${names.map(n => `"${n}"`).join(', ')} actions`;
+  const reason = allowListReason(Object.keys(allowed));
   for (const actionName of availableActionNames) {
     if (!Object.hasOwn(allowed, actionName)) setOwnValue(result, actionName, reason);
   }
 
   return result;
+}
+
+function allowListReason(names: string[]): string {
+  if (names.length === 1) return `Tutorial step requires using the "${names[0]}" action`;
+  return `Tutorial step allows only the ${names.map(n => `"${n}"`).join(', ')} actions`;
 }
 
 // Both buildPlayerState and createPlayerView call this, so the two projections cannot drift.

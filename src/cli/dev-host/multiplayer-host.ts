@@ -742,7 +742,7 @@ export class MultiplayerHost {
     const info = this.seats.get(msg.seat);
     if (!info) return `Seat ${msg.seat} does not exist.`;
     if (this.pinnedToBot(msg.seat)) {
-      return `Seat ${msg.seat} is played by the bot in a tutorial game. Take seat ${this.opts.tutorial?.learnerSeat}, the learner's.`;
+      return `Seat ${msg.seat} is played by the bot in a tutorial game. Take seat ${this.tutorialLearner()}, the learner's.`;
     }
     if (info.clientId && info.clientId !== clientId && info.connected) return `Seat ${msg.seat} is taken.`;
     if (![msg.name, msg.color].every((text) => text === undefined || typeof text === 'string')) {
@@ -907,8 +907,12 @@ export class MultiplayerHost {
   }
 
   // In a tutorial game the bot plays every seat but the learner's, so no page may hold one.
+  private tutorialLearner(): number | undefined {
+    return this.opts.tutorial?.learnerSeat;
+  }
+
   private pinnedToBot(seat: number): boolean {
-    const learner = this.opts.tutorial?.learnerSeat;
+    const learner = this.tutorialLearner();
     return learner !== undefined && seat !== learner;
   }
 

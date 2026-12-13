@@ -12,9 +12,9 @@ import { gameStatus } from './game-status.js';
 import { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';
 import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
-import { validateGameTutorial, autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
-import { chooseTutorial, tutorialOutcome } from '../engine/tutorial/lesson.js';
-import { startTutorialMode, scriptedTutorialMove } from '../engine/tutorial/start.js';
+import { autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
+import { tutorialOutcome } from '../engine/tutorial/lesson.js';
+import { startTutorialMode, scriptedTutorialMove, tutorialToPlay, type ChosenTutorial } from '../engine/tutorial/start.js';
 import type { DebugEditable, GameElement } from '../engine/element/game-element.js';
 import { isRecord } from '../utils/is-record.js';
 import {
@@ -938,8 +938,6 @@ function startNewGame(
   };
 }
 
-type ChosenTutorial = { lesson: TutorialDefinition; lessonId?: string };
-
 // The tutorial a tutorial-mode game plays, or why this game cannot be created in tutorial mode.
 function tutorialModeTutorial(
   def: RunnerDef,
@@ -958,14 +956,7 @@ function tutorialModeTutorial(
   if (!shipsBot(def)) {
     return `Game "${def.gameType}" has no bot, so it cannot be created in tutorial mode: a bot plays every seat but the learner's. Add a bot to its game definition.`;
   }
-  try {
-    validateGameTutorial(def.tutorial);
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  const lesson = chooseTutorial<TutorialDefinition>(def.tutorial, choice);
-  if (typeof lesson === 'string') return lesson;
-  return { lesson, ...(choice !== true && { lessonId: choice.lesson }) };
+  return tutorialToPlay(def.tutorial, choice);
 }
 
 function advanceRunningTutorials(game: Game): void {

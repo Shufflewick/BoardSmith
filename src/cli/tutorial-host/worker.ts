@@ -3,9 +3,8 @@ import { ErrorCode } from '../../types/protocol.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { mintSeed } from '../../utils/random.js';
 import { createDevSession } from '../dev-host/bridge.js';
-import { chooseTutorial } from '../../engine/tutorial/lesson.js';
-import { validateGameTutorial } from '../../engine/tutorial/progress.js';
-import type { TutorialDefinition } from '../../engine/tutorial/types.js';
+import { tutorialProblem, tutorialToPlay } from '../../engine/tutorial/start.js';
+import type { GameTutorial, TutorialChoice, TutorialDefinition } from '../../engine/tutorial/types.js';
 
 export type TutorialStartOptions = { playerCount: number } & Record<string, unknown>;
 
@@ -29,29 +28,14 @@ const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel
 // Runs one tutorial-mode game inside a browser worker; nothing it plays is recorded or leaves the page.
 // startOptions holds the table for each seat a learner may play, keyed by that seat.
 export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat: Record<number, TutorialStartOptions>, scope: TutorialWorkerScope): void {
-  const { tutorial } = definition;
-  if (tutorial === undefined) {
-    scope.postMessage({ type: 'tutorial-failed', message: 'This game has no tutorial, so there is nothing to play here.' });
+  const served = definition.tutorial === undefined
+    ? { type: 'tutorial-failed' as const, message: 'This game has no tutorial, so there is nothing to play here.' }
+    : lessonToServe(definition.tutorial, scope.location?.search ?? '');
+  if ('type' in served) {
+    scope.postMessage(served);
     return;
   }
-  try {
-    validateGameTutorial(tutorial);
-  } catch (error) {
-    scope.postMessage({ type: 'tutorial-failed', message: error instanceof Error ? error.message : String(error) });
-    return;
-  }
-  const lessonId = new URLSearchParams(scope.location?.search ?? '').get('lesson');
-  if (lessonId === null && 'lessons' in tutorial) {
-    scope.postMessage({ type: 'tutorial-lessons', lessons: tutorial.lessons.map(({ id, title, chapter }) => ({ id, title, ...(chapter !== undefined && { chapter }) })) });
-    return;
-  }
-  const choice = lessonId === null ? true : { lesson: lessonId };
-  const chosen = chooseTutorial<TutorialDefinition>(tutorial, choice);
-  if (typeof chosen === 'string') {
-    scope.postMessage({ type: 'tutorial-failed', message: chosen });
-    return;
-  }
-  const { learnerSeat } = chosen;
+  const { choice, lesson: { learnerSeat } } = served;
   const startOptions = startOptionsBySeat[learnerSeat];
   const { playerCount } = startOptions;
   const startGameOptions = { ...startOptions, seed: mintSeed() };
@@ -110,6 +94,19 @@ export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat
       else if (message.type === 'game_ready' || message.type === 'request-state') showSeat();
     });
   };
+}
+
+// A course with no lesson named is listed for the learner to pick from.
+function lessonToServe(tutorial: GameTutorial, search: string): { choice: TutorialChoice; lesson: TutorialDefinition } | TutorialWorkerMessage {
+  const lessonId = new URLSearchParams(search).get('lesson');
+  if (lessonId === null && 'lessons' in tutorial) {
+    const problem = tutorialProblem(tutorial);
+    if (problem !== undefined) return { type: 'tutorial-failed', message: problem };
+    return { type: 'tutorial-lessons', lessons: tutorial.lessons.map(({ id, title, chapter }) => ({ id, title, ...(chapter !== undefined && { chapter }) })) };
+  }
+  const choice: TutorialChoice = lessonId === null ? true : { lesson: lessonId };
+  const chosen = tutorialToPlay(tutorial, choice);
+  return typeof chosen === 'string' ? { type: 'tutorial-failed', message: chosen } : { choice, lesson: chosen.lesson };
 }
 
 // Only the table page's own messages reach the table; anything else posted to the worker is ignored.
