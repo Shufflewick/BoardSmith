@@ -3,8 +3,10 @@ import type { TutorialDefinition, TutorialScriptedMove } from './types.js';
 import { changing } from '../element/state-version.js';
 import { autoAdvanceTutorial, initialProgress } from './progress.js';
 import { getActiveStep } from './gate.js';
+import { tutorialLearner } from './lesson.js';
 
-export function startTutorialMode(game: Game, tutorial: TutorialDefinition): string | undefined {
+// lessonId names the course lesson `tutorial` is, so every later op finds the same lesson again.
+export function startTutorialMode(game: Game, tutorial: TutorialDefinition, lessonId?: string): string | undefined {
   const { learnerSeat } = tutorial;
   if (learnerSeat > game.players.length) {
     return `This tutorial is for seat ${learnerSeat}, but this table has ${game.players.length} seats. ` +
@@ -16,13 +18,13 @@ export function startTutorialMode(game: Game, tutorial: TutorialDefinition): str
     // The opening already offered the due seat its actions, from the board before setup changed it.
     game.refreshAwaitingActions();
   }
-  game.tutorialProgress.set(learnerSeat, initialProgress(tutorial));
+  game.tutorialProgress.set(learnerSeat, { ...initialProgress(tutorial), ...(lessonId !== undefined && { lessonId }) });
   autoAdvanceTutorial(game, learnerSeat);
   return undefined;
 }
 
 export function scriptedTutorialMove(game: Game, seat: number): TutorialScriptedMove | undefined {
-  const learnerSeat = game.tutorialDefinition?.learnerSeat;
+  const learnerSeat = tutorialLearner(game);
   if (learnerSeat === undefined || learnerSeat === seat) return undefined;
   return getActiveStep(game, learnerSeat)?.scriptedMove?.({ game, seat });
 }

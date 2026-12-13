@@ -112,6 +112,19 @@ export interface TutorialGateAllowList {
 }
 
 /**
+ * Declarative allow-list gate for a step where the learner may use any of several actions, each
+ * with its own optional per-selection restrictions as in `TutorialGateAllowList.selections`. Every
+ * action not named here is blocked.
+ *
+ * @example
+ * // Place only the tank, reposition freely, or check in:
+ * { actions: { place: { selections: { piece: { value: 'tank' } } }, reposition: {}, checkIn: {} } }
+ */
+export interface TutorialGateActionSet {
+  actions: Record<string, { selections?: Record<string, SelectionMatcher> }>;
+}
+
+/**
  * Labeled predicate gate: each key is a human-readable label describing the condition, and each
  * value is a predicate that returns `true` when permitted.
  *
@@ -132,7 +145,7 @@ export type TutorialGateCondition = Record<string, (ctx: TutorialGateContext) =>
  * on a given step. Either a declarative allow-list (pit-of-success) or a
  * labeled predicate condition (escape hatch).
  */
-export type TutorialGate = TutorialGateAllowList | TutorialGateCondition;
+export type TutorialGate = TutorialGateAllowList | TutorialGateActionSet | TutorialGateCondition;
 
 /**
  * Labeled predicate record for `advanceWhen` on a tutorial step. Same shape and evaluation as
@@ -305,6 +318,39 @@ export interface TutorialDefinition {
 }
 
 /**
+ * One lesson of a `TutorialCourse`: a whole tutorial of its own, with its own learner seat, seed,
+ * setup and steps, played in a game of its own. Step ids need only be unique within the lesson.
+ */
+export interface TutorialLesson extends TutorialDefinition {
+  /** Stable id a host starts the lesson by. Unique within the course. */
+  id: string;
+  /** What the lesson teaches, as a learner reads it in a list of lessons. */
+  title: string;
+  /** The chapter the lesson belongs to. A chapter's lessons sit next to each other in `lessons`. */
+  chapter?: string;
+}
+
+/**
+ * A tutorial split into independent lessons, in their suggested order. The order is advice only:
+ * any lesson can be started first, and finishing one says nothing about the others.
+ */
+export interface TutorialCourse {
+  lessons: TutorialLesson[];
+}
+
+/** What a `GameDefinition.tutorial` holds: one tutorial, or a course of lessons. */
+export type GameTutorial = TutorialDefinition | TutorialCourse;
+
+/** Which tutorial a game created in tutorial mode plays: `true` for a single tutorial, or one lesson of a course. */
+export type TutorialChoice = true | { lesson: string };
+
+/**
+ * How a tutorial game stands for its learner. Only `'completed'` is a success: a game that ends
+ * before the steps do is `'defeated'`, whoever won it.
+ */
+export type TutorialOutcome = 'running' | 'completed' | 'defeated' | 'exited';
+
+/**
  * Per-seat tutorial progress, stored in the serialized game state as `Game.tutorialProgress` (seat
  * to progress). JSON-plain (no functions, no element refs), so it round-trips without special
  * handling.
@@ -324,6 +370,9 @@ export interface TutorialProgress {
    *   - `'exited'`    – learner explicitly skipped/exited; the game is over.
    */
   status: 'running' | 'completed' | 'exited';
+
+  /** The lesson being played, when the game's tutorial is a `TutorialCourse`. */
+  lessonId?: string;
 }
 
 /**

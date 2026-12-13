@@ -1,5 +1,5 @@
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage } from '../../ui/tableProtocol.js';
-import type { TutorialWorkerMessage } from './worker.js';
+import type { TutorialLessonEntry, TutorialWorkerMessage } from './worker.js';
 
 const HEARTBEAT_MS = 3000;
 
@@ -9,7 +9,8 @@ game.src = './index.html';
 game.title = document.title;
 document.body.append(game);
 
-const worker = new Worker('./tutorial-worker.js');
+const lesson = new URLSearchParams(window.location.search).get('lesson');
+const worker = new Worker(lesson === null ? './tutorial-worker.js' : `./tutorial-worker.js?${new URLSearchParams({ lesson }).toString()}`);
 const framed = window.parent !== window;
 
 function toGame(message: TableHostMessage): void {
@@ -24,8 +25,37 @@ function fail(message: string): void {
   document.body.replaceChildren(notice);
 }
 
+// A course with no lesson named lists its lessons by chapter; each opens this page again on that lesson.
+function chooseLesson(lessons: TutorialLessonEntry[]): void {
+  worker.terminate();
+  const nav = document.createElement('nav');
+  nav.setAttribute('aria-label', 'Lessons');
+  let list: HTMLOListElement | undefined;
+  let chapter: string | undefined;
+  for (const entry of lessons) {
+    if (list === undefined || entry.chapter !== chapter) {
+      chapter = entry.chapter;
+      if (chapter !== undefined) {
+        const heading = document.createElement('h2');
+        heading.textContent = chapter;
+        nav.append(heading);
+      }
+      list = document.createElement('ol');
+      nav.append(list);
+    }
+    const link = document.createElement('a');
+    link.href = `?${new URLSearchParams({ lesson: entry.id }).toString()}`;
+    link.textContent = entry.title;
+    const item = document.createElement('li');
+    item.append(link);
+    list.append(item);
+  }
+  document.body.replaceChildren(nav);
+}
+
 worker.onmessage = ({ data }: MessageEvent<TutorialWorkerMessage>) => {
   if (data.type === 'tutorial-failed') fail(data.message);
+  else if (data.type === 'tutorial-lessons') chooseLesson(data.lessons);
   else toGame(data);
 };
 worker.onerror = (event) => fail(`The tutorial stopped: ${event.message}`);

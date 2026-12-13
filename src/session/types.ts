@@ -1,7 +1,7 @@
 import type { FlowState, Game, GameClass, AnimationEvent } from '../engine/index.js';
 import type { PlayerStateView } from '../engine/utils/index.js';
 import type { BotStrategy } from '../bot/index.js';
-import type { TutorialDefinition, TutorialStepView, Annotation } from '../engine/tutorial/types.js';
+import type { GameTutorial, TutorialStepView, Annotation } from '../engine/tutorial/types.js';
 import type { FollowUpOffer, PendingActionState } from '../engine/action/types.js';
 import type { CheckpointPolicy, UndoPolicy, GameMetrics, ExternalWork } from '../engine/index.js';
 import type { WorldDefinition } from '../world/definition.js';
@@ -93,12 +93,13 @@ export interface GameDefinition {
    */
   colorPalette?: ReadonlyArray<{ id: string; hex: string; label: string }>;
   /**
-   * Optional tutorial definition for this game.
+   * Optional tutorial for this game: one tutorial, or a course of lessons
+   * (`{ lessons: [...] }`) a learner can start in any order.
    *
    * Static config (step ids, gates, reserved content), passed un-serialized to
    * the engine through the `start` op and never serialized.
    */
-  tutorial?: TutorialDefinition;
+  tutorial?: GameTutorial;
   /**
    * How many per-action undo checkpoints this game retains.
    *

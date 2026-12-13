@@ -236,6 +236,8 @@ boardsmith dev --lock-teaching
 # Play the game's tutorial: every game is created in tutorial mode, with the
 # bot at every seat but the learner's, and ends with the tutorial
 boardsmith dev --tutorial
+# ...or one lesson of a tutorial split into lessons
+boardsmith dev --tutorial <lesson-id>
 
 # Keep the Debug panel on with several people seated. Without it, debugging is
 # on only while one browser holds every human seat (solo or hot-seat play).

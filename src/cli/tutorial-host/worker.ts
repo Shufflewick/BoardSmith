@@ -3,26 +3,49 @@ import { ErrorCode } from '../../types/protocol.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { mintSeed } from '../../utils/random.js';
 import { createDevSession } from '../dev-host/bridge.js';
+import { chooseTutorial } from '../../engine/tutorial/lesson.js';
+import type { TutorialDefinition } from '../../engine/tutorial/types.js';
 
 export type TutorialStartOptions = { playerCount: number } & Record<string, unknown>;
 
-export type TutorialWorkerMessage = TableHostMessage | { type: 'tutorial-failed'; message: string };
+export type TutorialLessonEntry = { id: string; title: string; chapter?: string };
+
+export type TutorialWorkerMessage =
+  | TableHostMessage
+  | { type: 'tutorial-failed'; message: string }
+  | { type: 'tutorial-lessons'; lessons: TutorialLessonEntry[] };
 
 export interface TutorialWorkerScope {
   postMessage(message: TutorialWorkerMessage): void;
   onmessage: ((event: { data: unknown }) => void) | null;
+  // The page starts the worker at `tutorial-worker.js?lesson=<id>` to play one lesson of a course.
+  location?: { search: string };
 }
 
 // The page holds the whole game, seed and hidden cards included, so it may only play the lesson: no debug, hint or demo op.
 const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel_action', 'undo']);
 
 // Runs one tutorial-mode game inside a browser worker; nothing it plays is recorded or leaves the page.
-export function serveTutorial(definition: GameDefinitionLike, startOptions: TutorialStartOptions, scope: TutorialWorkerScope): void {
-  const learnerSeat = definition.tutorial?.learnerSeat;
-  if (learnerSeat === undefined) {
+// startOptions holds the table for each seat a learner may play, keyed by that seat.
+export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat: Record<number, TutorialStartOptions>, scope: TutorialWorkerScope): void {
+  const { tutorial } = definition;
+  if (tutorial === undefined) {
     scope.postMessage({ type: 'tutorial-failed', message: 'This game has no tutorial, so there is nothing to play here.' });
     return;
   }
+  const lessonId = new URLSearchParams(scope.location?.search ?? '').get('lesson');
+  if (lessonId === null && 'lessons' in tutorial) {
+    scope.postMessage({ type: 'tutorial-lessons', lessons: tutorial.lessons.map(({ id, title, chapter }) => ({ id, title, ...(chapter !== undefined && { chapter }) })) });
+    return;
+  }
+  const choice = lessonId === null ? true : { lesson: lessonId };
+  const chosen = chooseTutorial<TutorialDefinition>(tutorial, choice);
+  if (typeof chosen === 'string') {
+    scope.postMessage({ type: 'tutorial-failed', message: chosen });
+    return;
+  }
+  const { learnerSeat } = chosen;
+  const startOptions = startOptionsBySeat[learnerSeat];
   const { playerCount } = startOptions;
   const startGameOptions = { ...startOptions, seed: mintSeed() };
   const frame = (content: { view: unknown } | Omit<SeatPush, 'seat'>, meta: { winners: number[]; isDraw: boolean }) =>
@@ -33,7 +56,7 @@ export function serveTutorial(definition: GameDefinitionLike, startOptions: Tuto
   const session = createDevSession({
     playerCount,
     botSeats: Array.from({ length: playerCount }, (_, i) => ({ seat: i + 1 })).filter(({ seat }) => seat !== learnerSeat),
-    tutorial: true,
+    tutorial: choice,
     debug: () => false,
     executeOp: (snapshot, pendingState, op) =>
       executeOp(definition, op.type === 'start' ? startGameOptions : { playerCount }, snapshot, pendingState, op, { now: Date.now() }),

@@ -44,6 +44,27 @@ export const GO_FISH_TUTORIAL: TutorialDefinition = {
 };
 ```
 
+### A course of lessons
+
+A game can split its tutorial into independent lessons, so a learner can go straight to an advanced lesson without playing the earlier ones. Give the `tutorial` field a `TutorialCourse` instead of a single `TutorialDefinition`:
+
+```typescript
+// src/engine/tutorial/types.ts
+export interface TutorialLesson extends TutorialDefinition {
+  id: string;        // stable id a host starts the lesson by; unique within the course
+  title: string;     // what the lesson teaches, as a list of lessons shows it
+  chapter?: string;  // the chapter it belongs to
+}
+
+export interface TutorialCourse {
+  lessons: TutorialLesson[];
+}
+```
+
+Each lesson is a whole tutorial: its own `learnerSeat`, `seed`, `setup` and `steps`, the same gates, annotations and scripted moves, and the game's bot at every other seat. Step ids need only be unique within a lesson. The order of `lessons` is the suggested order and nothing more: any lesson can be started first, and finishing one says nothing about the others. A chapter's lessons sit next to each other in `lessons`, in the order the chapters come. Creating a tutorial-mode game is refused when two lessons share an id or a chapter is split by other lessons.
+
+Every lesson plays in a game of its own, started with `{ type: 'start', tutorial: { lesson: '<id>' } }` (see [Tutorial lifecycle](#tutorial-lifecycle)). Retrying a lesson is starting it again, from a fresh game. A single tutorial needs no change: it is still started with `tutorial: true`.
+
 ### TutorialStep fields
 
 Each step is a `TutorialStep`:
@@ -81,6 +102,14 @@ export interface TutorialGateAllowList {
 ```
 
 `action` is the only action name permitted on this step. `selections` optionally restricts individual selection values. Each value in `selections` is a `SelectionMatcher`: field-equality matching against the selection value.
+
+**Action set (TutorialGateActionSet)** — for a step where the learner may use any of several actions, such as a deployment step where they place a piece, reposition it and check in:
+
+```typescript
+gate: { actions: { place: { selections: { piece: { value: 'tank' } } }, reposition: {}, checkIn: {} } }
+```
+
+Each key of `actions` is a permitted action, with its own optional `selections` as in the allow-list. Every other action is disabled, in the action panel and in the rules alike.
 
 **SelectionMatcher matching rules** (from `src/engine/tutorial/gate.ts`, `selectionMatchesValue`):
 
@@ -147,11 +176,12 @@ export interface TutorialGateContext {
 A game is created in tutorial mode by its `start` op, which a host sends through `executeOp` (`src/session/stateless-ops.ts`):
 
 ```typescript
-{ type: 'start', tutorial: true }       // runs the game's opening, then the tutorial's setup, and activates step 1 for the learner
-{ type: 'exitTutorial', player: seat }  // the learner leaves the tutorial early; the game ends
+{ type: 'start', tutorial: true }                  // runs the game's opening, then the tutorial's setup, and activates step 1 for the learner
+{ type: 'start', tutorial: { lesson: 'capture' } } // the same, for one lesson of a course
+{ type: 'exitTutorial', player: seat }             // the learner leaves the tutorial early; the game ends
 ```
 
-`SnapshotSessionHost.start({ tutorial: true })` sends the first; state every seat but the learner's as a bot (`setBotSeats`) before it. `createHeadlessSession(definition, { playerCount, tutorial: true })` and `boardsmith dev --tutorial` do both for you. Creating a tutorial-mode game is refused, with an error that says why, when the game defines no tutorial or no bot, when the table has no learner seat, when teaching is locked, and when the host passes a `seedSnapshot`.
+`SnapshotSessionHost.start({ tutorial })` sends the first; state every seat but the learner's as a bot (`setBotSeats`) before it. `createHeadlessSession(definition, { playerCount, tutorial })` and `boardsmith dev --tutorial` (`--tutorial <lesson>` for a course) do both for you. A course refuses `tutorial: true` and a lesson it lacks, listing its lessons, and a single tutorial refuses a lesson. Creating a tutorial-mode game is refused, with an error that says why, when the game defines no tutorial or no bot, when the table has no learner seat, when teaching is locked, and when the host passes a `seedSnapshot`.
 
 No op enters a tutorial in a game created without one, and `exitTutorial` is refused for a seat that is not playing one, so no seat can end an ordinary game with it.
 
@@ -159,9 +189,11 @@ There is no op to advance a step. After every move, `executeOp` runs the auto-ad
 
 `TutorialProgress.status` progresses through: `'running'` → `'completed'` (all steps passed) or `'exited'` (learner quit early). Gate enforcement is active only while it is `'running'`. When it leaves `'running'`, the engine ends the game (`game.finish()`, which names winners only if the game overrides `getWinners()`), so no seat can play on past the tutorial.
 
+Every op's `status.tutorial` tells the host how a tutorial-mode game stands: `{ lesson?, outcome }`, where `lesson` is the course lesson being played and `outcome` is `'running'`, `'completed'`, `'defeated'` or `'exited'`. A game that ends on its own before the steps do is `'defeated'`, whoever won it: game over alone is never a success. Only `'completed'` earns a lesson's completion, and only for the lesson it names.
+
 ### Playing a tutorial in the browser, with no server
 
-For a game that defines a tutorial, `boardsmith build` also writes `dist/ui/tutorial.html`, `tutorial.js` and `tutorial-worker.js`. Opened from the same origin as the game's `index.html`, `tutorial.html` frames that page and runs the rules and the bot in a Web Worker, so a visitor plays the tutorial with no account and no server. The worker seats the fewest players the game takes, as `boardsmith dev --tutorial` does. It creates the game in tutorial mode and nothing else. It offers the page only the play ops (`action`, `selection_step`, `resolve_choices`, `cancel_action`, `undo`) and records nothing.
+For a game that defines a tutorial, `boardsmith build` also writes `dist/ui/tutorial.html`, `tutorial.js` and `tutorial-worker.js`. Opened from the same origin as the game's `index.html`, `tutorial.html` frames that page and runs the rules and the bot in a Web Worker, so a visitor plays the tutorial with no account and no server. The worker seats the fewest players the game takes, as `boardsmith dev --tutorial` does. For a course, `tutorial.html` lists the lessons by chapter, and `tutorial.html?lesson=<id>` plays that lesson; a host can link straight to one. It creates the game in tutorial mode and nothing else. It offers the page only the play ops (`action`, `selection_step`, `resolve_choices`, `cancel_action`, `undo`) and records nothing.
 
 The browser holds the whole game, seed and hidden cards included, so nothing a browser-hosted tutorial plays may become a real game or count toward anything. To a host that frames it, `tutorial.html` is a table page: it passes the game's `game_ready` and `game_over_shown` up and the host's `safe_area` down, and the game ends when the tutorial does.
 

@@ -1414,7 +1414,7 @@ describe('MultiplayerHost in tutorial mode (boardsmith dev --tutorial)', () => {
       minPlayers: 1,
       maxPlayers: def.maxPlayers,
       makeSeed: () => 'tutorial',
-      tutorialLearnerSeat: 2,
+      tutorial: { choice: true, learnerSeat: 2 },
       executeOp: (gameOptions, snap, pend, op, hostOptions) => executeOp(tutorialDef, gameOptions, snap, pend, op, hostOptions),
       send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
     });

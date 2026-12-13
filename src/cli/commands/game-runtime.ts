@@ -292,7 +292,7 @@ const TUTORIAL_HTML = [
   '<meta charset="utf-8">',
   '<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<title>Tutorial</title>',
-  '<style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}p{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif}</style>',
+  '<style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}p,nav{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif}</style>',
   '</head>',
   '<body>',
   '<script src="./tutorial.js"></script>',
@@ -313,7 +313,10 @@ export async function buildTutorialSurface(args: {
   const { tutorial } = args.definition;
   // The worker hosts a table, so a world game's rules would run on the wrong host.
   if (tutorial === undefined || args.backend !== 'table') return undefined;
-  const startOptions = tutorialStartOptions({ ...args.definition, tutorial }, args.config);
+  const learners = 'lessons' in tutorial ? tutorial.lessons : [tutorial];
+  const startOptions = Object.fromEntries(
+    learners.map(({ learnerSeat }) => [learnerSeat, tutorialStartOptions({ ...args.definition, tutorial: { learnerSeat } }, args.config)]),
+  );
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
     'tutorial.html': TUTORIAL_HTML,

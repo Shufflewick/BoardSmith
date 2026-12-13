@@ -42,6 +42,22 @@ const TUTORIAL_RULES = [
   '',
 ].join('\n');
 
+const COURSE_RULES = [
+  GAME,
+  'const tutorial = {',
+  '  lessons: [',
+  "    { id: 'basics', title: 'Your first move', chapter: 'Moving', learnerSeat: 1, steps: [",
+  "      { id: 'go', gate: { action: 'move' }, advanceWhen: { 'moved': (ctx: { game: Game }) => moves(ctx.game) >= 1 } },",
+  '    ] },',
+  "    { id: 'second-seat', title: 'Moving second', chapter: 'Moving', learnerSeat: 2, steps: [",
+  "      { id: 'go', gate: { action: 'move' }, advanceWhen: { 'moved': (ctx: { game: Game }) => moves(ctx.game) >= 2 } },",
+  '    ] },',
+  '  ],',
+  '};',
+  "export const gameDefinition = { gameClass: LessonGame, gameType: 'lesson', minPlayers: 2, maxPlayers: 2, bot: {}, tutorial };",
+  '',
+].join('\n');
+
 const NO_TUTORIAL_RULES = [
   GAME,
   "export const gameDefinition = { gameClass: LessonGame, gameType: 'lesson', minPlayers: 2, maxPlayers: 2, bot: {} };",
@@ -60,16 +76,19 @@ const built = lesson.files;
 if (built === undefined) throw new Error('The tutorial surface was not built for a game with a tutorial.');
 const workerCode = built['tutorial-worker.js'];
 const noTutorialFiles = (await surface('bs-tutorial-surface-none-', NO_TUTORIAL_RULES)).files;
+const courseFiles = (await surface('bs-tutorial-surface-course-', COURSE_RULES)).files;
+if (courseFiles === undefined) throw new Error('The tutorial surface was not built for a game with a course of lessons.');
 
 type Posted = { type: string; [key: string]: unknown };
 type View = { flowState?: BoundaryKeyState; state: { phase: string; tutorial?: { stepId: string } } };
 
 // Runs the worker bundle as a browser runs a worker script: `self` is the only way in and out.
-function startWorker(code: string) {
+function startWorker(code: string, search = '') {
   const posted: Posted[] = [];
   let view: View | undefined;
   const waiters: Array<() => void> = [];
-  const scope: { postMessage(message: unknown): void; onmessage: ((event: { data: unknown }) => void) | null } = {
+  const scope: { postMessage(message: unknown): void; onmessage: ((event: { data: unknown }) => void) | null; location: { search: string } } = {
+    location: { search },
     postMessage(message) {
       const copy = structuredClone(message) as Posted;
       posted.push(copy);
@@ -137,6 +156,29 @@ describe('a browser-hosted tutorial (#1954)', () => {
       worker.send({ source: TABLE_PAGE_SOURCE, type: 'server_request', requestId: op, op, payload: {} });
       expect(await worker.message('server_response', op)).toMatchObject({ result: { success: false, errorCode: 'UNKNOWN_OP' } });
     }
+  });
+
+  it('lists a course\'s lessons by chapter when the page names no lesson, and starts no game', () => {
+    const worker = startWorker(courseFiles['tutorial-worker.js']);
+
+    expect(worker.posted).toEqual([{
+      type: 'tutorial-lessons',
+      lessons: [{ id: 'basics', title: 'Your first move', chapter: 'Moving' }, { id: 'second-seat', title: 'Moving second', chapter: 'Moving' }],
+    }]);
+  });
+
+  it('plays the lesson the page names, at that lesson\'s own learner seat', async () => {
+    const worker = startWorker(courseFiles['tutorial-worker.js'], '?lesson=second-seat');
+    worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+
+    expect(await worker.message('init')).toMatchObject({ seat: 2 });
+    expect((await worker.viewWhere((v) => v.state.tutorial?.stepId === 'go')).state.tutorial?.stepId).toBe('go');
+  });
+
+  it('says which lessons there are when the page names one the course lacks', async () => {
+    const worker = startWorker(courseFiles['tutorial-worker.js'], '?lesson=nope');
+
+    expect(await worker.message('tutorial-failed')).toMatchObject({ message: expect.stringContaining('basics, second-seat') });
   });
 
   it('is not built for a game with no tutorial, so no page can play one outside tutorial mode', () => {

@@ -16,6 +16,7 @@ import {
 } from '../../session/index.js';
 import { record, getEntries } from './log-capture.js';
 import { pageText } from './socket-message.js';
+import type { TutorialChoice } from '../../engine/tutorial/types.js';
 import { ErrorCode, type WarningEntry } from '../../types/protocol.js';
 
 function warningsOf(result: OpResult): readonly WarningEntry[] {
@@ -56,7 +57,7 @@ export interface DevSessionOptions {
   playerCount: number;
   botSeats?: BotSeat[];
   teachingDisabled?: boolean;
-  tutorial?: boolean;
+  tutorial?: TutorialChoice;
   // Asked per request since who sits at the table can change mid-game; executeOp's hostOptions.debug must get the same answer.
   debug: () => boolean;
   executeOp: ExecuteOpAdapter;
@@ -356,7 +357,7 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
 
   return {
     host,
-    start: () => host.start(opts.tutorial ? { tutorial: true } : {}),
+    start: () => host.start(opts.tutorial === undefined ? {} : { tutorial: opts.tutorial }),
     handleServerRequest,
     viewForSeat: (seat: number) => lastPlayerViews?.[seat - 1],
     meta: () => ({ isComplete, winners, isDraw }),

@@ -1,4 +1,4 @@
-import type { Game, GameClass, TutorialDefinition, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
+import type { Game, GameClass, GameTutorial, TutorialChoice, TutorialDefinition, TutorialOutcome, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
 import type { ExternalRefusal } from '../engine/flow/external-result.js';
 import type { ExternalWork } from '../engine/flow/types.js';
 import { refuseUnlistedWork } from './external-report.js';
@@ -12,7 +12,8 @@ import { gameStatus } from './game-status.js';
 import { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';
 import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
-import { validateTutorialDefinition, autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
+import { validateGameTutorial, autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
+import { chooseTutorial, tutorialOutcome } from '../engine/tutorial/lesson.js';
 import { startTutorialMode, scriptedTutorialMove } from '../engine/tutorial/start.js';
 import type { DebugEditable, GameElement } from '../engine/element/game-element.js';
 import { isRecord } from '../utils/is-record.js';
@@ -80,7 +81,7 @@ export interface BoundaryStamped {
  */
 export type ExecutorOp =
   // Tutorial mode is fixed at creation, so no op enters or leaves it later.
-  | { type: 'start'; tutorial?: true }
+  | { type: 'start'; tutorial?: TutorialChoice }
   | ({
       type: 'action';
       actionName: string;
@@ -379,6 +380,11 @@ export interface GameStatus {
    * applies a reported result with `externalApply`, or computes it with `externalAdvance`.
    */
   external?: PendingExternalWork;
+  /**
+   * How a tutorial-mode game stands for its learner, and the lesson it plays when its tutorial is a
+   * course. Only `outcome: 'completed'` earns a lesson's completion. Absent outside tutorial mode.
+   */
+  tutorial?: { lesson?: string; outcome: TutorialOutcome };
 }
 
 /**
@@ -652,10 +658,12 @@ export interface GameDefinitionLike {
   minPlayers?: number;
   maxPlayers?: number;
   /**
-   * Optional tutorial definition, passed un-serialized into every runner an op
-   * builds. A `start` op with `tutorial: true` plays it.
+   * Optional tutorial, one tutorial or a course of lessons, passed
+   * un-serialized into every runner an op builds. A `start` op with
+   * `tutorial: true` plays a single tutorial, and with `tutorial: { lesson }`
+   * one lesson of a course.
    */
-  tutorial?: TutorialDefinition;
+  tutorial?: GameTutorial;
   /**
    * Optional bot configuration, passed to `createBot` by every op that builds a
    * bot: botSuggest, hint and heatmapToggle. Provides the MCTS hooks
@@ -748,9 +756,10 @@ function buildEnvelope(runner: GameRunner, playerCount: number, def: Pick<Runner
   const spectatorView = buildSpectatorView(runner);
   const reofferAt = runner.reofferAt();
   const snapshot = reofferAt === undefined ? taken : { ...taken, reofferAt };
+  const tutorial = tutorialOutcome(runner.game as Game);
   return {
     snapshot,
-    status: gameStatus(snapshot),
+    status: { ...gameStatus(snapshot), ...(tutorial && { tutorial }) },
     ...(def.measureSnapshot === true ? { snapshotSize: measureSnapshotSize(snapshot) } : {}),
     playerViews,
     spectatorView,
@@ -879,8 +888,8 @@ function startMode(
   def: RunnerDef,
   op: Extract<Op, { type: 'start' }>,
   hostOptions: ExecuteOpHostOptions | null | undefined,
-): { tutorial?: TutorialDefinition; scenario?: string } | string {
-  const tutorial = op.tutorial === true ? tutorialModeTutorial(def, hostOptions) : undefined;
+): { tutorial?: ChosenTutorial; scenario?: string } | string {
+  const tutorial = op.tutorial !== undefined ? tutorialModeTutorial(def, op.tutorial, hostOptions) : undefined;
   if (typeof tutorial === 'string') return tutorial;
   const scenario = hostOptions?.scenario;
   if (scenario === undefined) return { tutorial };
@@ -893,13 +902,13 @@ function startMode(
 function startNewGame(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
-  tutorial: TutorialDefinition | undefined,
+  tutorial: ChosenTutorial | undefined,
   scenario: string | undefined,
 ): OpResultFor<'start'> {
   const effectiveOptions = {
     ...gameOptions,
     ...(def.tutorial && { tutorial: def.tutorial }),
-    ...(tutorial?.seed !== undefined && { seed: tutorial.seed }),
+    ...(tutorial?.lesson.seed !== undefined && { seed: tutorial.lesson.seed }),
   };
   const runner = new GameRunner({
     GameClass: def.gameClass,
@@ -919,7 +928,7 @@ function startNewGame(
 
   runner.start();
   if (tutorial) {
-    const refusal = startTutorialMode(runner.game as Game, tutorial);
+    const refusal = startTutorialMode(runner.game as Game, tutorial.lesson, tutorial.lessonId);
     if (refusal) return errorResult(refusal, 'protocol');
   }
 
@@ -929,11 +938,14 @@ function startNewGame(
   };
 }
 
+type ChosenTutorial = { lesson: TutorialDefinition; lessonId?: string };
+
 // The tutorial a tutorial-mode game plays, or why this game cannot be created in tutorial mode.
 function tutorialModeTutorial(
   def: RunnerDef,
+  choice: TutorialChoice,
   hostOptions: ExecuteOpHostOptions | null | undefined,
-): TutorialDefinition | string {
+): ChosenTutorial | string {
   if (hostOptions?.teachingDisabled === true) {
     return TEACHING_LOCKED;
   }
@@ -947,11 +959,13 @@ function tutorialModeTutorial(
     return `Game "${def.gameType}" has no bot, so it cannot be created in tutorial mode: a bot plays every seat but the learner's. Add a bot to its game definition.`;
   }
   try {
-    validateTutorialDefinition(def.tutorial);
+    validateGameTutorial(def.tutorial);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  return def.tutorial;
+  const lesson = chooseTutorial<TutorialDefinition>(def.tutorial, choice);
+  if (typeof lesson === 'string') return lesson;
+  return { lesson, ...(choice !== true && { lessonId: choice.lesson }) };
 }
 
 function advanceRunningTutorials(game: Game): void {
