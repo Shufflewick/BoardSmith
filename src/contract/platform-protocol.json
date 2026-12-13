@@ -77,6 +77,12 @@
       "date": "2026-12-13",
       "protocolHash": "2793bfdc2d722a5c59aa1ab01eec9e61217e9bd8196878259363020f5f8df1b6",
       "summary": "debugEditOptions results drop spaceClasses and gain seats (each seat and its player name); each class's editable list becomes a map of attribute name to the kind it takes (number, text, boolean or seat); a debugEdit setAttribute value may be null, meaning no seat (#1993)"
+    },
+    {
+      "version": 14,
+      "date": "2026-12-13",
+      "protocolHash": "f96aa06b6c340615d6307823e490cb48a8aab2fbc52bb2979d884cb810583448",
+      "summary": "The start op's tutorial may now be { lesson: '<id>' } to play one lesson of a game whose tutorial is a course of lessons, and GameStatus carries tutorial: { lesson?, outcome } in tutorial mode, where outcome is running, completed, defeated or exited and only completed earns a lesson's completion (#1996)."
     }
   ]
 }

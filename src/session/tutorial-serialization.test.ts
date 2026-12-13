@@ -125,8 +125,7 @@ describe('tutorialProgress serialization round-trip', () => {
 
   it('tutorialDefinition is NOT in the snapshot (must not serialize)', () => {
     const runner = buildRunner(true );
-    expect(runner.game.tutorialDefinition).toBeDefined();
-    expect(runner.game.tutorialDefinition?.steps).toHaveLength(2);
+    expect(runner.game.tutorialDefinition).toBe(TUTORIAL_DEF);
 
     const snapshot = runner.getSnapshot();
     const snapshotJson = JSON.parse(JSON.stringify(snapshot));
@@ -246,8 +245,6 @@ describe('tutorialDefinition threading', () => {
 
     expect(runner.game.tutorialDefinition).toBeDefined();
     expect(runner.game.tutorialDefinition).toBe(TUTORIAL_DEF);
-    expect(runner.game.tutorialDefinition?.steps).toHaveLength(2);
-    expect(runner.game.tutorialDefinition?.steps[0]?.id).toBe('s1');
   });
 
   it('game.tutorialDefinition is undefined when no tutorial in options', () => {

@@ -12,7 +12,7 @@ import type {
   TurnBoundary,
 } from './stateless-ops.js';
 import { closesSeat, debugOpRefusal, isReadOnlyOp, type DebugHistoryEntry } from './stateless-ops.js';
-import type { Annotation } from '../engine/index.js';
+import type { Annotation, TutorialChoice } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode } from '../types/protocol.js';
@@ -819,11 +819,12 @@ export class SnapshotSessionHost {
   }
 
   /**
-   * Create the game. With `tutorial: true` it is created in tutorial mode, so
-   * state every seat but the tutorial's learner as a bot ({@link setBotSeats})
-   * first: the game's bot plays them.
+   * Create the game. With `tutorial: true` (or `tutorial: { lesson }` for one
+   * lesson of a course) it is created in tutorial mode, so state every seat but
+   * the tutorial's learner as a bot ({@link setBotSeats}) first: the game's bot
+   * plays them.
    */
-  async start(options: { tutorial?: true } = {}): Promise<void> {
+  async start(options: { tutorial?: TutorialChoice } = {}): Promise<void> {
     const res = await this.adapters.executeOp(null, null, { type: 'start', ...options });
     if (!res.success) throw new Error(res.error);
     await this.apply(res);

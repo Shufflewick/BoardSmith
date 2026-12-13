@@ -36,7 +36,7 @@ import {
 - `HostRestore` - What `SnapshotSessionHost.restore` takes: the durable state, the last views and the bot roster
 - `BotSeat` - A seat a bot plays, and how strongly: `{ seat, level? }`
 - `PublishMeta` - Handed beside every record and push: `cause`, `isComplete`, `winners`, `isDraw`, `turnBoundary`
-- `GameStatus` - What the engine reports about the game after an op: `turnBoundary`, `isComplete`, `winners`, `isDraw`, `places`, `yetToMove`, `history`. Read the game from this, never from inside the snapshot
+- `GameStatus` - What the engine reports about the game after an op: `turnBoundary`, `isComplete`, `winners`, `isDraw`, `places`, `yetToMove`, `history`, and in tutorial mode `tutorial` (`{ lesson?, outcome }`; only `outcome: 'completed'` earns a lesson's completion). Read the game from this, never from inside the snapshot
 - `isBotRunRefusedError()`, `isGameOptionSelectionError()` - Recognise these errors by name, whichever copy of BoardSmith threw them (`isWorldRefusal()` in `boardsmith/world` likewise); `instanceof` misses an error from the engine a game's bundle carries
 - `StatePushGate` - Decides per connection whether a frame is news, and turns it into a patch against the last one sent, for a host that pushes outside `SnapshotSessionHost`
 - `SeatPush` - One seat's push: `{ seat, view }` the first time, then `{ seat, patch }`
@@ -67,7 +67,7 @@ The rules `boardsmith build` publishes carry the whole list on their `gameDefini
 - `executeOp(definition, gameOptions, snapshot, pendingState, op, hostOptions?)` - Run one op against a snapshot, statelessly
 - `parseExecutorOp(value)` - Check a value read off a wire is an `ExecutorOp`; returns `{ ok: true, op }` or `{ ok: false, error }`
 - `ParsedExecutorOp` - What `parseExecutorOp` returns
-- `ExecutorOp` - The ops a platform executor runs: `start` (with `tutorial: true`, a tutorial-mode game), `action`, `expireSeat`, `selectionStep`, `resolveChoices`, `cancelAction`, `undo`, `reoffer`, `exitTutorial`, `botSuggest`, `botPosition`, and the host's external-result ops `externalCheck`, `externalApply`, `externalAdvance` (see `externalResult` in actions-and-flow.md)
+- `ExecutorOp` - The ops a platform executor runs: `start` (with `tutorial: true`, a tutorial-mode game, or `tutorial: { lesson }`, one lesson of a course), `action`, `expireSeat`, `selectionStep`, `resolveChoices`, `cancelAction`, `undo`, `reoffer`, `exitTutorial`, `botSuggest`, `botPosition`, and the host's external-result ops `externalCheck`, `externalApply`, `externalAdvance` (see `externalResult` in actions-and-flow.md)
 - `buildExternalReport(definition, work)` - Build the report a seat's browser sends for pending external work, from the definition's `externalWork` and the seat's `flowState.external`, with no snapshot. Throws for a step the definition does not list or another version of it
 - `DevOp` - Ops `executeOp` runs only inside `boardsmith dev` (the `debug*` family, `restoreEarlier`, `hint`, `heatmapToggle`)
 - `HostOp` - Lifecycle ops `SnapshotSessionHost.handleOp` handles itself and `executeOp` never sees (`demoStart`, `demoStop`, `demoControl`, `convertSeatToBot`)

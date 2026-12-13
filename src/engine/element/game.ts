@@ -52,7 +52,7 @@ import type { ActionDefinition, ActionResult, ActionTrace, ActionDebugInfo, Pick
 import { ActionExecutor, offering, readingCondition, runningExecute, type AcceptedArgs, type PerformOptions } from '../action/action.js';
 import { hasActionTemp, settingsForSeat } from '../action/helpers.js';
 import type { ExternalWork, FlowDefinition, FlowState, FlowDebugInfo, JsonValue } from '../flow/types.js';
-import type { TutorialDefinition, TutorialProgress } from '../tutorial/types.js';
+import type { GameTutorial, TutorialProgress } from '../tutorial/types.js';
 import type { MetricSink } from '../metrics.js';
 import { getActionLevelDisabledReasons } from '../tutorial/gate.js';
 import { availableActionsForSeat } from '../flow/index.js';
@@ -191,10 +191,10 @@ export type GameOptions = {
    */
   colorLabels?: Record<string, string>;
   /**
-   * Tutorial definition (static config, never serialized). Stored in
-   * `Game.tutorialDefinition`.
+   * Tutorial definition, one tutorial or a course of lessons (static config,
+   * never serialized). Stored in `Game.tutorialDefinition`.
    */
-  tutorial?: TutorialDefinition;
+  tutorial?: GameTutorial;
   /**
    * Whether this session may consume randomness at all (host policy, never
    * serialized). Default: `'allowed'`.
@@ -951,7 +951,7 @@ export class Game<
    * in `unserializableAttributes`, so it is re-supplied each time a runner is
    * constructed.
    */
-  tutorialDefinition?: TutorialDefinition = undefined;
+  tutorialDefinition?: GameTutorial = undefined;
 
   static override unserializableAttributes = [
     ...Space.unserializableAttributes,

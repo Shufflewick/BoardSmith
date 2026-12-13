@@ -23,6 +23,7 @@ import { isReadOnlyOp } from '../../session/stateless-ops.js';
 import { heldClock, type RulesReloadNotice } from './rules-reload-queue.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
+import type { TutorialChoice } from '../../engine/tutorial/types.js';
 import { selectDesignerGameOptions, type GameOptionSelection } from '../../session/game-option-selection.js';
 import { dealSeatColors } from '../../session/colors.js';
 import type { GameOptionDefinition, PlayerOptionDefinition } from '../../session/types.js';
@@ -146,7 +147,8 @@ export interface MultiplayerHostOptions {
   scenarios?: readonly string[];
   seatSetup?: SeatSetup[];
   teachingDisabled?: boolean;
-  tutorialLearnerSeat?: number;
+  // The tutorial every game plays, and the learner seat it plays at.
+  tutorial?: { choice: TutorialChoice; learnerSeat: number };
   debug?: boolean;
   seedSnapshot?: GameStateSnapshot;
   executeOp: <T extends ExecutableOp['type']>(
@@ -482,7 +484,7 @@ export class MultiplayerHost {
       return 'This `boardsmith dev` starts every game from the recorded state its `--seed <file>` names, so it cannot start ' +
         'from a scenario. Start `boardsmith dev` without `--seed` to pick one.';
     }
-    if (this.opts.tutorialLearnerSeat !== undefined) {
+    if (this.opts.tutorial !== undefined) {
       return 'This `boardsmith dev` plays the tutorial, whose setup places the board, so it cannot start from a scenario. ' +
         'Start `boardsmith dev` without `--tutorial` to pick one.';
     }
@@ -668,7 +670,7 @@ export class MultiplayerHost {
       this.send(clientId, { type: 'error', message: 'Take a seat before enabling follow-active-seat.' });
       return;
     }
-    if (this.opts.tutorialLearnerSeat !== undefined) {
+    if (this.opts.tutorial !== undefined) {
       this.send(clientId, { type: 'error', message: 'Follow active seat is off in a tutorial game: the bot plays every seat but the learner\'s.' });
       return;
     }
@@ -740,7 +742,7 @@ export class MultiplayerHost {
     const info = this.seats.get(msg.seat);
     if (!info) return `Seat ${msg.seat} does not exist.`;
     if (this.pinnedToBot(msg.seat)) {
-      return `Seat ${msg.seat} is played by the bot in a tutorial game. Take seat ${this.opts.tutorialLearnerSeat}, the learner's.`;
+      return `Seat ${msg.seat} is played by the bot in a tutorial game. Take seat ${this.tutorialLearner()}, the learner's.`;
     }
     if (info.clientId && info.clientId !== clientId && info.connected) return `Seat ${msg.seat} is taken.`;
     if (![msg.name, msg.color].every((text) => text === undefined || typeof text === 'string')) {
@@ -905,8 +907,12 @@ export class MultiplayerHost {
   }
 
   // In a tutorial game the bot plays every seat but the learner's, so no page may hold one.
+  private tutorialLearner(): number | undefined {
+    return this.opts.tutorial?.learnerSeat;
+  }
+
   private pinnedToBot(seat: number): boolean {
-    const learner = this.opts.tutorialLearnerSeat;
+    const learner = this.tutorialLearner();
     return learner !== undefined && seat !== learner;
   }
 
@@ -1064,7 +1070,7 @@ export class MultiplayerHost {
       playerCount,
       botSeats: this.botSeats,
       teachingDisabled: this.opts.teachingDisabled,
-      tutorial: this.opts.tutorialLearnerSeat !== undefined,
+      tutorial: this.opts.tutorial?.choice,
       debug: () => this.debugOn(),
       executeOp,
       hostWork: this.opts.hostWork ?? runsAtOnce,
@@ -1165,7 +1171,7 @@ export class MultiplayerHost {
         {
           teachingDisabled: this.opts.teachingDisabled,
           now: this.now(),
-          tutorial: this.opts.tutorialLearnerSeat !== undefined,
+          tutorial: this.opts.tutorial !== undefined,
           scenario: fromScenario,
         },
       );
@@ -1537,7 +1543,7 @@ export class MultiplayerHost {
       playerCount: this.opts.playerCount,
       gameOptions: this.appliedGameOptions,
       // A --seed or tutorial table already places the board, so its lobby offers none.
-      scenarios: this.opts.seedSnapshot === undefined && this.opts.tutorialLearnerSeat === undefined ? this.scenarioNames : [],
+      scenarios: this.opts.seedSnapshot === undefined && this.opts.tutorial === undefined ? this.scenarioNames : [],
       scenario: this.scenario,
     };
   }

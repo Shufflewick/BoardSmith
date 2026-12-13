@@ -8,7 +8,8 @@ import {
   type OpResultFor,
 } from '../session/stateless-ops.js';
 import { runnerFromSnapshot } from '../session/runner-from-snapshot.js';
-import type { Game, GameClass } from '../engine/index.js';
+import type { Game, GameClass, TutorialChoice } from '../engine/index.js';
+import { chooseTutorial } from '../engine/tutorial/lesson.js';
 import type { BotSeat, SeatOpType, SeatPush, SnapshotSessionAdapters } from '../session/snapshot-session-host.js';
 import { fillGameOptionDefaults, type GameOptionSelection } from '../session/game-option-selection.js';
 import { projectColorOptions, projectGameOptions } from '#testing/project-game-options';
@@ -57,11 +58,11 @@ export interface HeadlessGameOptions {
    */
   teachingDisabled?: boolean;
   /**
-   * Create the game in tutorial mode: the game's tutorial runs for its
-   * learner seat and the game's bot plays every other seat, so pass no bot
-   * seats of your own.
+   * Create the game in tutorial mode: the game's tutorial (`true`), or one
+   * lesson of its course (`{ lesson: '<id>' }`), runs for its learner seat and
+   * the game's bot plays every other seat, so pass no bot seats of your own.
    */
-  tutorial?: true;
+  tutorial?: TutorialChoice;
   /**
    * Keep every per-action checkpoint, as `boardsmith dev` does, so debug time
    * travel and rewind reach the first action. Off by default: the session
@@ -128,8 +129,10 @@ export function createHeadlessSession<G extends Game = Game>(
   const metas: BroadcastMeta[] = [];
   const pushes: Array<ReadonlyArray<SeatPush>> = [];
   const spectatorViews: unknown[] = [];
-  const learnerSeat = def.tutorial?.learnerSeat;
-  const botRoster: BotSeat[] = tutorial && learnerSeat !== undefined
+  // A choice the game cannot play seats no bot, and start() then says why.
+  const chosen = tutorial && def.tutorial ? chooseTutorial(def.tutorial, tutorial) : undefined;
+  const learnerSeat = typeof chosen === 'object' ? chosen.learnerSeat : undefined;
+  const botRoster: BotSeat[] = learnerSeat !== undefined
     ? Array.from({ length: table.playerCount }, (_, i) => ({ seat: i + 1 })).filter(({ seat }) => seat !== learnerSeat)
     : [...botSeats];
   const host = new SnapshotSessionHost({

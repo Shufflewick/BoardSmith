@@ -295,9 +295,6 @@
       }
     },
     "src/engine/tutorial/progress.ts": {
-      "complexity_high": {
-        "count": 1
-      },
       "complexity_moderate": {
         "count": 1
       }

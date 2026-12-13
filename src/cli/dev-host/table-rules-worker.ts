@@ -4,13 +4,15 @@ import { executeOp, type GameDefinition } from '../../session/index.js';
 import type { MultiplayerHostOptions, TableRules } from './multiplayer-host.js';
 import { serveRules } from './rules-worker.js';
 import { reloadTableRules } from './table-rules-reload.js';
+import type { GameTutorial } from '../../engine/tutorial/types.js';
 
 export type TableDefinition = Pick<
   GameDefinition,
   'gameType' | 'displayName' | 'minPlayers' | 'maxPlayers' | 'presets' | 'playerOptions' | 'colorPalette' | 'persistence'
 > & {
   readonly declaredGameOptions?: ReturnType<typeof declaredGameOptionsOf>;
-  readonly tutorialLearnerSeat?: number;
+  // Each lesson's id and learner seat only: the steps are functions, which cannot leave the worker.
+  readonly tutorial?: { learnerSeat: number } | { lessons: { id: string; learnerSeat: number }[] };
   // Names only: the scenarios are functions, which cannot leave the worker.
   readonly scenarios: readonly string[];
 };
@@ -35,7 +37,7 @@ export function serveTableRules(rules: GameDefinition | undefined): void {
       colorPalette: definition.colorPalette,
       persistence: definition.persistence,
       declaredGameOptions: declaredGameOptionsOf(definition),
-      tutorialLearnerSeat: definition.tutorial?.learnerSeat,
+      tutorial: definition.tutorial && tutorialSeats(definition.tutorial),
       scenarios: Object.keys(definition.scenarios ?? {}),
     };
     return {
@@ -48,4 +50,9 @@ export function serveTableRules(rules: GameDefinition | undefined): void {
       },
     };
   });
+}
+
+function tutorialSeats(tutorial: GameTutorial): TableDefinition['tutorial'] {
+  if (!('lessons' in tutorial)) return { learnerSeat: tutorial.learnerSeat };
+  return { lessons: tutorial.lessons.map(({ id, learnerSeat }) => ({ id, learnerSeat })) };
 }

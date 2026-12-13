@@ -1,7 +1,8 @@
 import type { Game } from '../element/game.js';
-import type { SelectionMatcher, TutorialGate, TutorialGateAllowList, TutorialStep, TutorialStepView } from './types.js';
+import type { SelectionMatcher, TutorialGate, TutorialGateActionSet, TutorialGateAllowList, TutorialGateCondition, TutorialStep, TutorialStepView } from './types.js';
 import { evaluateConditionWithTrace } from '../action/action.js';
-import { setOwnValue } from '../../utils/own-key.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
+import { tutorialOf } from './lesson.js';
 
 // Ref precedence (id, then notation, then name) must mirror matchesRef in useBoardInteraction.
 function selectionMatchesValue(matcher: SelectionMatcher, value: unknown): boolean {
@@ -17,19 +18,20 @@ function selectionMatchesValue(matcher: SelectionMatcher, value: unknown): boole
   return Object.entries(matcher).every(([k, v]) => val[k] === v);
 }
 
-function isAllowListGate(gate: TutorialGate): gate is TutorialGateAllowList {
-  return typeof (gate as TutorialGateAllowList).action === 'string';
+// The actions an allow-list gate permits, each with its selection restrictions; undefined for a predicate gate.
+function allowedActions(gate: TutorialGate): TutorialGateActionSet['actions'] | undefined {
+  const { action, actions } = gate as { action?: unknown; actions?: unknown };
+  if (typeof action === 'string') return { [action]: { selections: (gate as TutorialGateAllowList).selections } };
+  if (typeof actions === 'object' && actions !== null) return (gate as TutorialGateActionSet).actions;
+  return undefined;
 }
 
 export function getActiveStep(game: Game, seat: number): TutorialStep | null {
-  const { tutorialDefinition, tutorialProgress } = game;
-  if (!tutorialDefinition) return null;
-
-  const progress = tutorialProgress.get(seat);
+  const progress = game.tutorialProgress.get(seat);
   if (!progress || progress.status !== 'running') return null;
   if (progress.stepId === null) return null;
 
-  return tutorialDefinition.steps.find(s => s.id === progress.stepId) ?? null;
+  return tutorialOf(game, seat)?.steps.find(s => s.id === progress.stepId) ?? null;
 }
 
 export function getGateReasonForValue(
@@ -38,18 +40,9 @@ export function getGateReasonForValue(
   value: unknown,
   selectionName: string,
 ): string | null {
-  const { gate } = step;
-
-  if (!isAllowListGate(gate)) {
-    return null;
-  }
-
-  if (gate.action !== actionName) {
-    return null;
-  }
-
-  if (gate.selections && Object.hasOwn(gate.selections, selectionName)) {
-    const matcher = gate.selections[selectionName];
+  const selections = ownValue(allowedActions(step.gate) ?? {}, actionName)?.selections;
+  if (selections && Object.hasOwn(selections, selectionName)) {
+    const matcher = selections[selectionName];
     if (selectionMatchesValue(matcher, value)) return null;
     return `Tutorial step requires a specific ${selectionName}: ${JSON.stringify(matcher)}`;
   }
@@ -67,9 +60,10 @@ export function getActionLevelDisabledReasons(
 
   const { gate } = step;
   const result: Record<string, string> = {};
+  const allowed = allowedActions(gate);
 
-  if (!isAllowListGate(gate)) {
-    const { passed, details } = evaluateConditionWithTrace(gate, { game, seat }, 'a tutorial gate');
+  if (allowed === undefined) {
+    const { passed, details } = evaluateConditionWithTrace(gate as TutorialGateCondition, { game, seat }, 'a tutorial gate');
     if (!passed) {
       const failingLabel = details.find(d => !d.passed)?.label
         ?? 'tutorial gate condition not met';
@@ -80,13 +74,17 @@ export function getActionLevelDisabledReasons(
     return result;
   }
 
+  const reason = allowListReason(Object.keys(allowed));
   for (const actionName of availableActionNames) {
-    if (actionName !== gate.action) {
-      setOwnValue(result, actionName, `Tutorial step requires using the "${gate.action}" action`);
-    }
+    if (!Object.hasOwn(allowed, actionName)) setOwnValue(result, actionName, reason);
   }
 
   return result;
+}
+
+function allowListReason(names: string[]): string {
+  if (names.length === 1) return `Tutorial step requires using the "${names[0]}" action`;
+  return `Tutorial step allows only the ${names.map(n => `"${n}"`).join(', ')} actions`;
 }
 
 // Both buildPlayerState and createPlayerView call this, so the two projections cannot drift.

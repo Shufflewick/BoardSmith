@@ -1,6 +1,7 @@
 import type { Game } from '../element/game.js';
-import type { TutorialDefinition, TutorialProgress } from './types.js';
+import type { GameTutorial, TutorialDefinition, TutorialLesson, TutorialProgress, TutorialStep } from './types.js';
 import { getActiveStep } from './gate.js';
+import { tutorialOf } from './lesson.js';
 import { evaluateConditionWithTrace } from '../action/action.js';
 
 export function initialProgress(def: TutorialDefinition): TutorialProgress {
@@ -53,7 +54,7 @@ export function autoAdvanceTutorial(
   game: Game,
   seat: number,
 ): { advanced: boolean; finalStepId: string | null } {
-  const def = game.tutorialDefinition;
+  const def = tutorialOf(game, seat);
   if (!def) return { advanced: false, finalStepId: null };
 
   const initial = game.tutorialProgress.get(seat);
@@ -70,7 +71,7 @@ export function autoAdvanceTutorial(
     if (!fired) break;
 
     const current = game.tutorialProgress.get(seat)!;
-    const next = nextProgress(def, current.stepId);
+    const next = { ...current, ...nextProgress(def, current.stepId) };
     game.tutorialProgress.set(seat, next);
     advanced = true;
 
@@ -90,7 +91,7 @@ export function exitTutorial(game: Game, seat: number): string | undefined {
   if (progress?.status !== 'running') {
     return `Seat ${seat} is not playing a tutorial, so there is no tutorial to exit.`;
   }
-  game.tutorialProgress.set(seat, { stepId: progress.stepId, status: 'exited' });
+  game.tutorialProgress.set(seat, { ...progress, status: 'exited' });
   endTutorialGame(game);
   return undefined;
 }
@@ -99,6 +100,44 @@ export function exitTutorial(game: Game, seat: number): string | undefined {
 function endTutorialGame(game: Game): void {
   if (!game.isFinished()) game.finish();
   game.endFlow();
+}
+
+export function validateGameTutorial(tutorial: GameTutorial): void {
+  if (!('lessons' in tutorial)) {
+    validateTutorialDefinition(tutorial);
+    return;
+  }
+  if (tutorial.lessons.length === 0) {
+    throw new Error('Tutorial course has no lessons. Add at least one lesson to its lessons, or give the game a single tutorial instead.');
+  }
+  const ids = new Set<string>();
+  for (const lesson of tutorial.lessons) {
+    if (ids.has(lesson.id)) {
+      throw new Error(`Tutorial lesson id '${lesson.id}' is used by more than one lesson. Give every lesson in the course its own id.`);
+    }
+    ids.add(lesson.id);
+    try {
+      validateTutorialDefinition(lesson);
+    } catch (error) {
+      throw new Error(`Tutorial lesson '${lesson.id}': ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  validateChapters(tutorial.lessons);
+}
+
+function validateChapters(lessons: readonly TutorialLesson[]): void {
+  const closed = new Set<string>();
+  lessons.forEach((lesson, i) => {
+    const previous = lessons[i - 1]?.chapter;
+    if (lesson.chapter === previous) return;
+    if (previous !== undefined) closed.add(previous);
+    if (lesson.chapter !== undefined && closed.has(lesson.chapter)) {
+      throw new Error(
+        `Tutorial lesson '${lesson.id}' is in chapter '${lesson.chapter}', but other lessons come between it and that chapter's earlier lessons. ` +
+        'Keep each chapter\'s lessons next to each other in lessons.'
+      );
+    }
+  });
 }
 
 export function validateTutorialDefinition(def: TutorialDefinition): void {
@@ -116,9 +155,19 @@ export function validateTutorialDefinition(def: TutorialDefinition): void {
     );
   }
 
-  // Progress moves to the step after the FIRST step with the current id, so a repeated id loops forever (#782).
-  const seenIds = new Set<string>();
+  validateStepIds(def.steps);
+
   for (const step of def.steps) {
+    if (step.gate !== null && typeof step.gate === 'object') validateGate(step.id, step.gate);
+
+    if (step.advanceWhen !== undefined) validateAdvanceWhen(step.id, step.advanceWhen);
+  }
+}
+
+// Progress moves to the step after the FIRST step with the current id, so a repeated id loops forever (#782).
+function validateStepIds(steps: readonly TutorialStep[]): void {
+  const seenIds = new Set<string>();
+  for (const step of steps) {
     if (seenIds.has(step.id)) {
       throw new Error(
         `Tutorial step id '${step.id}' is used by more than one step. ` +
@@ -127,40 +176,64 @@ export function validateTutorialDefinition(def: TutorialDefinition): void {
     }
     seenIds.add(step.id);
   }
+}
 
-  for (const step of def.steps) {
-    if (step.gate !== null && typeof step.gate === 'object') {
-      const asAllowList = step.gate as { action?: unknown };
-      if (typeof asAllowList.action !== 'string') {
-        for (const [label, value] of Object.entries(step.gate)) {
-          if (typeof value !== 'function') {
-            throw new Error(
-              `Tutorial step '${step.id}' gate['${label}'] must be a function, ` +
-              `got ${typeof value}. ` +
-              `Each gate label must map to a predicate: (ctx: TutorialGateContext) => boolean.`
-            );
-          }
-        }
-      }
+function validateAdvanceWhen(stepId: string, advanceWhen: unknown): void {
+  if (typeof advanceWhen !== 'object' || advanceWhen === null) {
+    throw new Error(
+      `Tutorial step '${stepId}' advanceWhen must be an object of labeled predicate functions, ` +
+      `got ${typeof advanceWhen}. ` +
+      `Use a labeled record: { 'condition label': (ctx) => boolean }.`
+    );
+  }
+  for (const [label, value] of Object.entries(advanceWhen as Record<string, unknown>)) {
+    if (typeof value !== 'function') {
+      throw new Error(
+        `Tutorial step '${stepId}' advanceWhen['${label}'] must be a function, ` +
+        `got ${typeof value}. ` +
+        `Each advanceWhen label must map to a predicate: (ctx: TutorialGateContext) => boolean.`
+      );
     }
+  }
+}
 
-    if (step.advanceWhen !== undefined) {
-      if (typeof step.advanceWhen !== 'object' || step.advanceWhen === null) {
-        throw new Error(
-          `Tutorial step '${step.id}' advanceWhen must be an object of labeled predicate functions, ` +
-          `got ${typeof step.advanceWhen}. ` +
-          `Use a labeled record: { 'condition label': (ctx) => boolean }.`
-        );
-      }
-      for (const [label, value] of Object.entries(step.advanceWhen as Record<string, unknown>)) {
-        if (typeof value !== 'function') {
-          throw new Error(
-            `Tutorial step '${step.id}' advanceWhen['${label}'] must be a function, ` +
-            `got ${typeof value}. ` +
-            `Each advanceWhen label must map to a predicate: (ctx: TutorialGateContext) => boolean.`
-          );
-        }
-      }
+function validateGate(stepId: string, gate: object): void {
+  const { action, actions } = gate as { action?: unknown; actions?: unknown };
+  if (action !== undefined && actions !== undefined) {
+    throw new Error(
+      `Tutorial step '${stepId}' gate sets both action and actions. ` +
+      'Use action for a single action, or actions for a set of them, not both.'
+    );
+  }
+  if (typeof actions === 'object' && actions !== null) {
+    validateActionSet(stepId, actions as Record<string, unknown>);
+    return;
+  }
+  if (typeof action === 'string') return;
+  for (const [label, value] of Object.entries(gate)) {
+    if (typeof value !== 'function') {
+      throw new Error(
+        `Tutorial step '${stepId}' gate['${label}'] must be a function, ` +
+        `got ${typeof value}. ` +
+        `Each gate label must map to a predicate: (ctx: TutorialGateContext) => boolean.`
+      );
+    }
+  }
+}
+
+function validateActionSet(stepId: string, actions: Record<string, unknown>): void {
+  if (Object.keys(actions).length === 0) {
+    throw new Error(
+      `Tutorial step '${stepId}' gate.actions names no action, so the learner could do nothing. ` +
+      'Name at least one action, for example { actions: { place: {} } }.'
+    );
+  }
+  for (const [name, entry] of Object.entries(actions)) {
+    if (typeof entry !== 'object' || entry === null) {
+      throw new Error(
+        `Tutorial step '${stepId}' gate.actions['${name}'] must be an object, got ${entry === null ? 'null' : typeof entry}. ` +
+        `Use {} to allow '${name}' with any choices, or { selections: { ... } } to restrict them.`
+      );
     }
   }
 }

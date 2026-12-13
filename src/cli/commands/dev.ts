@@ -10,6 +10,8 @@ import { capabilityContradictions, resolveCapabilities, maxWatchSecondsProblem, 
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { MultiplayerHost } from '../dev-host/multiplayer-host.js';
 import type { TableDefinition } from '../dev-host/table-rules-worker.js';
+import type { TutorialChoice } from '../../engine/tutorial/types.js';
+import { chooseTutorial } from '../../engine/tutorial/lesson.js';
 import { claimDevHostSocket, logMessageFailure } from '../dev-host/connection-handler.js';
 import { devStorePath, loadDevStore } from '../dev-host/persistence-file-store.js';
 import { resetWorldStore, worldResetNotice, worldStoreDir } from '../dev-host/world-store.js';
@@ -55,7 +57,7 @@ interface DevOptions {
   bot?: string[];
   botLevel?: string;
   lockTeaching?: boolean;
-  tutorial?: boolean;
+  tutorial?: boolean | string;
   debug?: boolean;
   open?: boolean;
   watch?: boolean;
@@ -75,6 +77,18 @@ const REALTIME_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]>
   ['debug', '--debug'],
   ['reset', '--reset'],
 ];
+
+// `--tutorial` plays a single tutorial, and `--tutorial <lesson>` one lesson of a course.
+function devTutorial(flag: DevOptions['tutorial'], definition: TableDefinition): { choice: TutorialChoice; learnerSeat: number } | undefined {
+  if (flag === undefined || flag === false) return undefined;
+  if (definition.tutorial === undefined) {
+    throw new Error(`--tutorial plays the game's tutorial, but ${definition.gameType} defines none. Add a tutorial to its game definition, or leave --tutorial out.`);
+  }
+  const choice: TutorialChoice = flag === true ? true : { lesson: flag };
+  const chosen = chooseTutorial(definition.tutorial, choice);
+  if (typeof chosen === 'string') throw new Error(`--tutorial: ${chosen} Pass --tutorial <lesson id>, or --tutorial alone for a single tutorial.`);
+  return { choice, learnerSeat: chosen.learnerSeat };
+}
 
 function refuseTableFlags(options: DevOptions): void {
   const refused = REALTIME_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
@@ -565,10 +579,8 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
           botLevel: options.botLevel,
         })
       : undefined;
-  const learnerSeat = options.tutorial === true ? gameDefinition.tutorialLearnerSeat : undefined;
-  if (options.tutorial === true && learnerSeat === undefined) {
-    throw new Error(`--tutorial plays the game's tutorial, but ${gameDefinition.gameType} defines none. Add a tutorial to its game definition, or leave --tutorial out.`);
-  }
+  const tutorial = devTutorial(options.tutorial, gameDefinition);
+  const learnerSeat = tutorial?.learnerSeat;
   const botSeats = learnerSeat !== undefined
     ? Array.from({ length: effectivePlayerCount }, (_, i) => i + 1).filter((seat) => seat !== learnerSeat)
     : seatSetup ? seatSetup.flatMap((seat, index) => (seat.isBot ? [index + 1] : [])) : botPlayers;
@@ -632,7 +644,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       presets: devConfig.presets,
       scenarios: gameDefinition.scenarios,
       teachingDisabled,
-      tutorialLearnerSeat: learnerSeat,
+      tutorial,
       debug: options.debug === true,
       seedSnapshot,
       idleAction: config.idleAction,
@@ -714,8 +726,9 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     if (teachingDisabled) {
       console.log(styleText('yellow', `  Teaching lockout active (--lock-teaching): hint, heatmap, demo, and tutorial are disabled.`));
     }
-    if (options.tutorial === true) {
-      console.log(styleText('cyan', `  Tutorial mode (--tutorial): every game plays the game's tutorial, with the bot at every seat but the learner's, and ends with it.`));
+    if (tutorial !== undefined) {
+      const which = tutorial.choice === true ? "the game's tutorial" : `lesson '${tutorial.choice.lesson}'`;
+      console.log(styleText('cyan', `  Tutorial mode (--tutorial): every game plays ${which}, with the bot at every seat but the learner's, and ends with it.`));
     }
     console.log(
       options.debug === true

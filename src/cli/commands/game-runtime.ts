@@ -292,7 +292,7 @@ const TUTORIAL_HTML = [
   '<meta charset="utf-8">',
   '<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<title>Tutorial</title>',
-  '<style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}p{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif}</style>',
+  '<style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}p,nav{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif}</style>',
   '</head>',
   '<body>',
   '<script src="./tutorial.js"></script>',
@@ -313,7 +313,12 @@ export async function buildTutorialSurface(args: {
   const { tutorial } = args.definition;
   // The worker hosts a table, so a world game's rules would run on the wrong host.
   if (tutorial === undefined || args.backend !== 'table') return undefined;
-  const startOptions = tutorialStartOptions({ ...args.definition, tutorial }, args.config);
+  const seated = (learnerSeat: number) => tutorialStartOptions({ ...args.definition, tutorial: { learnerSeat } }, args.config);
+  const startOptions = Object.fromEntries(
+    'lessons' in tutorial
+      ? tutorial.lessons.map(({ id, learnerSeat }) => [learnerSeat, withLessonNamed(id, () => seated(learnerSeat))])
+      : [[tutorial.learnerSeat, seated(tutorial.learnerSeat)]],
+  );
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
     'tutorial.html': TUTORIAL_HTML,
@@ -335,6 +340,14 @@ export async function buildTutorialSurface(args: {
       format: 'iife',
     }),
   };
+}
+
+function withLessonNamed<T>(lessonId: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new Error(`Tutorial lesson '${lessonId}': ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 // The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.

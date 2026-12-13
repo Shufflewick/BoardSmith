@@ -1,4 +1,4 @@
-import type { Game, GameClass, TutorialDefinition } from '../engine/index.js';
+import type { Game, GameClass, GameTutorial } from '../engine/index.js';
 import {
   GameRunner,
   type GameStateSnapshot,
@@ -12,7 +12,7 @@ interface RunnerPolicies {
   gameClass: GameClass;
   checkpoints?: RunnerCheckpointPolicy;
   undo?: UndoPolicy;
-  tutorial?: TutorialDefinition;
+  tutorial?: GameTutorial;
   readonly randomness: RandomnessPolicy;
   readonly now?: number;
 }
