@@ -25,10 +25,11 @@ type Relay = ReturnType<typeof createRealtimeRelay>;
 const devMatch = (seats: number): MatchIdentity => ({ id: 'dev-match', seed: 'dev-seed', seats });
 const playing = { paused: false, stepsPerSecond: 20 };
 
-function relayOf(seats: number, desynced: (report: DesyncReport) => void = () => {}, match = devMatch(seats)) {
+function relayOf(seats: number, desynced: (report: DesyncReport) => void = () => {}, match = devMatch(seats), supportsBots = false) {
   let reveal = 100;
-  return createRealtimeRelay({ match, reveal: () => (reveal += 1), desynced });
+  return createRealtimeRelay({ match, supportsBots, reveal: () => (reveal += 1), desynced });
 }
+const botRelayOf = (seats: number, desynced: (report: DesyncReport) => void = () => {}) => relayOf(seats, desynced, devMatch(seats), true);
 
 const send = (value: unknown) => JSON.stringify(value);
 const hello = (match: MatchIdentity | null = null, seat: number | null = null, held: HeldState | null = null) =>
@@ -578,6 +579,85 @@ describe('describeDesync', () => {
   });
 });
 
+describe('the dev relay\'s bots', () => {
+  const down = send({ type: 'input', step: 1, input: { move: 'down' } });
+
+  it('names every bot seat on each step, in seat order, and leaves the list out of a step no bot plays', () => {
+    const relay = botRelayOf(3);
+    const page = enter(relay);
+    relay.tick();
+    relay.setBots([3, 2]);
+    relay.tick();
+    expect(steps(page.heard)).toEqual([{ inputs: {}, reveal: 101 }, { inputs: {}, bots: [2, 3], reveal: 102 }]);
+  });
+
+  it('hands a seat to its bot and back only at a step boundary, dropping the inputs its page had waiting', () => {
+    const relay = botRelayOf(1);
+    const page = enter(relay);
+    page.receive(down);
+    relay.setBots([1]);
+    relay.tick();
+    relay.tick();
+    page.receive(send({ type: 'input', step: 2, input: { move: 'left' } }));
+    relay.setBots([]);
+    relay.tick();
+    page.receive(send({ type: 'input', step: 4, input: { move: 'right' } }));
+    relay.tick();
+    relay.tick();
+    expect(steps(page.heard)).toEqual([
+      { inputs: {}, bots: [1], reveal: 101 },
+      { inputs: {}, bots: [1], reveal: 102 },
+      { inputs: {}, reveal: 103 },
+      { inputs: {}, reveal: 104 },
+      { inputs: { 1: { move: 'right' } }, reveal: 105 },
+    ]);
+  });
+
+  it('never hands an idle seat to a bot: a seat whose page sends nothing stays its own', () => {
+    const relay = botRelayOf(2);
+    enter(relay);
+    const watcher = enter(relay);
+    for (let step = 0; step < 5; step += 1) relay.tick();
+    expect(steps(watcher.heard).every((step) => !('bots' in step))).toBe(true);
+  });
+
+  it('keeps a bot seat from pages: a new page takes the next seat, and one claiming the bot seat watches', () => {
+    const relay = botRelayOf(2);
+    relay.setBots([1]);
+    expect(snapshotOf(enter(relay).heard)).toMatchObject({ seat: 2 });
+    expect(snapshotOf(enter(relay, hello(devMatch(2), 1, null)).heard)).toMatchObject({ seat: null });
+  });
+
+  it('leaves a page in the seat its bot plays, so no page claiming that seat can push it out', () => {
+    const relay = botRelayOf(1);
+    const holder = enter(relay);
+    relay.setBots([1]);
+    const claimant = enter(relay, hello(devMatch(1), 1, null));
+    expect(snapshotOf(claimant.heard)).toMatchObject({ seat: null });
+    expect(of(holder.heard, 'refused')).toEqual([]);
+    relay.setBots([]);
+    holder.receive(down);
+    relay.tick();
+    relay.tick();
+    expect(steps(holder.heard).at(-1)).toEqual({ inputs: { 1: { move: 'down' } }, reveal: 102 });
+  });
+
+  it('takes bot seats only from its host, never from a page', () => {
+    const relay = botRelayOf(2);
+    const page = enter(relay);
+    expect(() => page.receive(send({ type: 'bots', seats: [2] }))).toThrow(/^The relay takes "hello", "input", "checksums", "state" and "control" messages/);
+  });
+
+  it('refuses bot seats it cannot play, saying why', () => {
+    expect(() => relayOf(2).setBots([1])).toThrow('This game defines no botInput, so no seat can be given to a bot.');
+    expect(() => relayOf(2).setBots([])).not.toThrow();
+    const relay = botRelayOf(2);
+    for (const seats of [[3], [0], [1.5], [1, 1]]) {
+      expect(() => relay.setBots(seats), JSON.stringify(seats)).toThrow(`Bot seats must be seats from 1 to 2, each once, got ${JSON.stringify(seats)}.`);
+    }
+  });
+});
+
 describe('pages on the dev relay', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -588,11 +668,15 @@ describe('pages on the dev relay', () => {
   function plug(relay: Relay, socket: FakeSocket) {
     const connection = relay.join((message) => socket.receive(message));
     socket.open();
+    const delivered: unknown[] = [];
     const deliver = () => {
-      for (const sent of socket.sent.splice(0)) connection.receive(JSON.stringify(sent));
+      for (const sent of socket.sent.splice(0)) {
+        delivered.push(sent);
+        connection.receive(JSON.stringify(sent));
+      }
     };
     deliver();
-    return { socket, deliver, leave: connection.leave };
+    return { socket, deliver, delivered, leave: connection.leave };
   }
 
   // Wrongly scores a point for pawn 2 on the step pawn 1 reaches row 3.
@@ -710,6 +794,58 @@ describe('pages on the dev relay', () => {
     expect(reports).toHaveLength(1);
     expect(reports[0].step).toBe(driftStep(steps(watcher.heard) as StepRecord<ShoveInput>[]));
     expectReported(reports[0], 3);
+  });
+
+  // Each bot walks its pawn down to row 4, then right.
+  const walking: RealtimeGame<ShoveState, ShoveInput> = {
+    ...shove,
+    botInput: (state, { seat }) => ({ move: state.pawns[seat - 1].y < 4 ? 'down' : 'right' }),
+  };
+  const driftingWalker: RealtimeGame<ShoveState, ShoveInput> = { ...drifting, botInput: walking.botInput };
+
+  it('play a seat its bot takes over and hands back alike, a page that joins late, reconnects or is captured included', () => {
+    vi.useFakeTimers();
+    const browser = fakeBrowser();
+    const reports: DesyncReport[] = [];
+    const relay = botRelayOf(2, (report) => reports.push(report));
+    const human = pageOf(browser, relay, walking, { move: 'down' });
+    const handedOver = pageOf(browser, relay, driftingWalker, { move: 'up' });
+    const watcher = enter(relay);
+    const inputsSent = () => handedOver.delivered.filter((message) => (message as { type: string }).type === 'input').length;
+    let now = 0;
+    const play = (count: number, pages: Array<{ deliver(): void }>) => {
+      for (let step = 0; step < count; step += 1) {
+        relay.tick();
+        browser.frame((now += 50));
+        pages.forEach((page) => page.deliver());
+        pages.forEach((page) => page.deliver());
+      }
+    };
+    play(1, [human, handedOver]);
+    relay.setBots([2]);
+    play(1, [human, handedOver]);
+    const beforeBot = inputsSent();
+    play(4, [human, handedOver]);
+    expect(inputsSent()).toBe(beforeBot);
+    expect(handedOver.views.at(-1)!.bots).toEqual([2]);
+    expect(reports).toHaveLength(1);
+    expect(reports[0].steps.some((step) => step.bots !== undefined)).toBe(true);
+    expect(reports[0].pages.map((page) => ('state' in page ? page.state : page.missing))).toEqual(
+      [playRealtime(walking, reports[0]), playRealtime(driftingWalker, reports[0])],
+    );
+    relay.setBots([]);
+    play(3, [human, handedOver]);
+    expect(inputsSent()).toBeGreaterThan(beforeBot);
+    expect(handedOver.views.at(-1)!.bots).toEqual([]);
+    human.socket.close();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    const back = plug(relay, FakeSocket.opened.at(-1)!);
+    const late = pageOf(browser, relay, walking, {});
+    play(2, [back, handedOver, late]);
+    const played = steps(watcher.heard) as StepRecord<ShoveInput>[];
+    expect(played.filter((step) => step.bots !== undefined)).toHaveLength(5);
+    const expected = playRealtime(walking, { seed: 'dev-seed', seats: 2, steps: played });
+    expect([human, handedOver, late].map((page) => page.views.at(-1)!.current)).toEqual([expected, expected, expected]);
   });
 
   it('carry on the same match through a relay restart, from the state they hold', () => {

@@ -120,9 +120,9 @@ async function joined(seat: number | null, { status = { paused: false, stepsPerS
 }
 
 // The relay's next step, with what each seat sent for it, and the input this page sent in answer, if any.
-async function step(inputs: Record<number, ShoveInput> = {}): Promise<ShoveInput | null> {
+async function step(inputs: Record<number, ShoveInput> = {}, bots: readonly number[] = []): Promise<ShoveInput | null> {
   const before = socket().sent.length;
-  socket().receive({ type: 'step', index: stepIndex, step: { inputs, reveal: 0 } });
+  socket().receive({ type: 'step', index: stepIndex, step: { inputs, ...(bots.length === 0 ? {} : { bots }), reveal: 0 } });
   stepIndex += 1;
   await frame();
   const sent = socket().sent.slice(before) as Array<{ type: string; step: number; input: ShoveInput }>;
@@ -595,6 +595,30 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
       },
     });
     expect(shell.get('.sidebar-extra').text()).toBe('Seat 1/Seat 2 2');
+  });
+});
+
+describe('RealtimeShell names the seats bots play (#1995)', () => {
+  const withBots = { game: { ...shove, botInput: () => ({ move: 'down' as const }) } };
+  const names = (shell: VueWrapper) => shell.findAll('.side-scroll .player-card .player-name').map((name) => name.text());
+
+  it('names a bot\'s seat as a bot in the player list, and drops the name once the seat is handed back', async () => {
+    const shell = await joined(1, { props: withBots });
+    await step({}, [2]);
+    expect(names(shell)).toEqual(['Seat 1', 'Seat 2 (bot)']);
+    await step();
+    expect(names(shell)).toEqual(['Seat 1', 'Seat 2']);
+  });
+
+  it('offers the viewer no controls and sends no input while a bot plays their seat, and says so', async () => {
+    const shell = await joined(1, { props: withBots });
+    pointer('pointerdown', button(shell, 'down').element);
+    expect(await step({}, [1])).toBeNull();
+    expect(shell.find('[data-bs-control]').exists()).toBe(false);
+    expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe('A bot plays your seat.');
+    await step();
+    pointer('pointerdown', button(shell, 'down').element);
+    expect(await step()).toEqual({ move: 'down' });
   });
 });
 

@@ -24,8 +24,9 @@ export function isGameBackend(value: unknown): value is GameBackend {
  * members: a table's or a real-time game's range is `playerCount` and a
  * world's ceiling is `world.maxPlayers`, each already carried by the manifest.
  * A real-time game runs in its players' browsers in step with a relay, so it
- * answers false to everything but `spectators`: a page past the last seat
- * watches the steps the relay sends.
+ * answers false to everything but `spectators` and `bots`: a page past the
+ * last seat watches the steps the relay sends, and a game that defines
+ * `botInput` lets its host give seats to bots.
  */
 export interface GameCapabilities {
   /**
@@ -67,6 +68,7 @@ export interface GameCapabilities {
    * from the code, never from a flag.
    * world: false, since a world has no turn to take and no terminal state to
    * search toward, which is what an MCTS bot needs.
+   * realtime: true exactly when the compiled `realtimeGame.botInput` exists.
    */
   bots: boolean;
   /**
@@ -128,8 +130,8 @@ interface TableCompiledRules {
 
 interface RealtimeCompiledRules {
   backend: 'realtime';
-  /** The rules entry's `realtimeGame`, whose `seats` is the range a host seats it at. */
-  definition: { seats?: unknown };
+  /** The rules entry's `realtimeGame`, whose `seats` is the range a host seats it at and whose `botInput` lets bots play. */
+  definition: { seats?: unknown; botInput?: unknown };
 }
 
 /** The `boardsmith.json` fields a capability or contradiction reads. */
@@ -313,7 +315,8 @@ export function shipsBot(definition: { bot?: unknown }): boolean {
  */
 export function resolveCapabilities(inputs: CapabilityInputs): GameCapabilities {
   if (inputs.backend === 'realtime') {
-    return { table: false, world: false, undo: false, spectators: true, bots: false, crossSessionState: false, timedSteps: false };
+    const bots = typeof inputs.definition.botInput === 'function';
+    return { table: false, world: false, undo: false, spectators: true, bots, crossSessionState: false, timedSteps: false };
   }
   const { backend, definition, declared } = inputs;
   const isWorld = backend === 'world';
@@ -418,12 +421,17 @@ function realtimeSeatProblem(seats: unknown): string | undefined {
 // A real-time game runs on its relay's clock in every browser at once, so a policy about turns or rounds governs nothing.
 function realtimeContradictions(definition: RealtimeCompiledRules['definition'], declared: DeclaredFields): string[] {
   const seatProblem = realtimeSeatProblem(definition.seats);
+  const { botInput } = definition;
+  const botProblem = botInput === undefined || typeof botInput === 'function'
+    ? []
+    : [`realtimeGame.botInput is ${botInput === null ? 'null' : typeof botInput === 'object' ? 'an object' : `a ${typeof botInput}`}, but it must be a function, ` +
+      '(state, { seat, random }) => input or null, or be left out for a game without bots.'];
   const fields = (['roundDeadline', 'idleAction', 'maxWatchSeconds'] as const)
     .filter((key) => declared[key] !== undefined)
     .map((key) =>
       `boardsmith.json declares "${key}" on a game whose backend is "realtime". That is a turn and round policy, ` +
       `and a real-time game has neither: every seat plays every step on the relay's clock. Delete "${key}".`);
-  return [...(seatProblem === undefined ? [] : [seatProblem]), ...fields];
+  return [...(seatProblem === undefined ? [] : [seatProblem]), ...botProblem, ...fields];
 }
 
 function tableContradictions(definition: TableCompiledRules['definition']): string[] {

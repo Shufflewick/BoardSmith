@@ -100,6 +100,10 @@ describe('resolveCapabilities — the realtime backend', () => {
       table: false, world: false, undo: false, spectators: true, bots: false, crossSessionState: false, timedSteps: false,
     });
   });
+
+  it('offers bots exactly when the game defines botInput', () => {
+    expect(capabilities('realtime', { seats: { min: 1, max: 4 }, botInput: () => null }).bots).toBe(true);
+  });
 });
 
 describe('capabilityContradictions — the realtime backend', () => {
@@ -113,6 +117,12 @@ describe('capabilityContradictions — the realtime backend', () => {
     expect(realtime(undefined)).toEqual([expect.stringContaining('declares no usable seat range. Declare it as whole numbers, e.g. `seats: { min: 1, max: 4 }`')]);
     expect(realtime({ min: 0, max: 2 })).toEqual(['realtimeGame.seats.min is 0, but a game needs at least one seat. Set it to 1 or more.']);
     expect(realtime({ min: 3, max: 2 })).toEqual([expect.stringContaining('realtimeGame.seats.min (3) is more than seats.max (2)')]);
+  });
+
+  it('refuses a botInput that is not a function, since a host would seat bots that cannot play', () => {
+    expect(capabilityContradictions({ backend: 'realtime', definition: { seats: { min: 1, max: 2 }, botInput: { level: 3 } }, declared: {} })).toEqual([
+      'realtimeGame.botInput is an object, but it must be a function, (state, { seat, random }) => input or null, or be left out for a game without bots.',
+    ]);
   });
 
   it('refuses the turn and round policies a real-time game has nothing to apply to', () => {

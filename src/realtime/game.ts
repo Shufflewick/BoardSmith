@@ -32,6 +32,13 @@ export interface RealtimeStep<Input extends InputValue> {
   readonly revealRandom: WholeRandom;
 }
 
+/** What `botInput` knows besides the state: the seat it plays and its own draws. */
+export interface RealtimeBot {
+  readonly seat: number;
+  /** Drawn from the shared seed, this step and its relay number, apart for each bot seat, so every browser draws the same. */
+  readonly random: WholeRandom;
+}
+
 /** How a match ended: the seats that won, several for a tie, none when nobody won. */
 export interface RealtimeOutcome {
   readonly winners: readonly number[];
@@ -55,12 +62,20 @@ export interface RealtimeGame<State, Input extends InputValue> {
    * The page shows the result, and a host that frames the page hears it, so it can offer the players another match.
    */
   outcome(state: State): RealtimeOutcome | null;
+  /**
+   * The input a bot sends for `bot.seat` this step, or null for none, read from the state before the step. Every
+   * browser runs it for every bot seat the relay names, so write it with whole-number math only, as `step` is. A
+   * game without it has no bots, and a host may give it none.
+   */
+  botInput?(state: State, bot: RealtimeBot): Input | null;
 }
 
 /** One step as the relay sends it, and as an input log records it. */
 export interface StepRecord<Input extends InputValue> {
   /** Each seat's input for this step, keyed by seat number. A seat that sent nothing is left out. */
   readonly inputs: { readonly [seat: number]: Input };
+  /** Every seat a bot plays this step, in seat order, so a replay from any step needs no earlier record. Left out when no bot plays. */
+  readonly bots?: readonly number[];
   /** A fresh random whole number from 0 to 2^32 - 1, drawn by the relay for this step. */
   readonly reveal: number;
 }
@@ -112,6 +127,25 @@ function stepInputs<Input extends InputValue>(record: StepRecord<Input>, index: 
   return inputs;
 }
 
+// Every bot seat once, in order and within the match, so pages that read one record alike compute the same bot inputs.
+function stepBots<State, Input extends InputValue>(game: RealtimeGame<State, Input>, record: StepRecord<Input>, index: number, seats: number): readonly number[] {
+  const { bots } = record;
+  if (bots === undefined) return [];
+  if (!Array.isArray(bots) || bots.length === 0) {
+    throw new Error(`Cannot play this input log: step ${index}'s bots must be left out when no bot plays, or list the bot seats.`);
+  }
+  const inOrder = bots.every((seat, at) => Number.isInteger(seat) && seat >= 1 && seat <= seats && (at === 0 || seat > bots[at - 1]));
+  if (!inOrder) {
+    throw new Error(`Cannot play this input log: step ${index}'s bots must list seats from 1 to ${seats} in order, each once, got ${JSON.stringify(bots)}.`);
+  }
+  if (game.botInput === undefined) {
+    throw new Error(`Cannot play this input log: step ${index} names bot seats ${bots.join(', ')}, but this game has no botInput, so no bot can play it.`);
+  }
+  const played = bots.find((seat) => Object.hasOwn(record.inputs, seat));
+  if (played !== undefined) throw new Error(`Cannot play this input log: step ${index} has an input for seat ${played}, which a bot plays.`);
+  return bots;
+}
+
 export interface RealtimeMatch {
   readonly seed: string;
   readonly seats: number;
@@ -140,8 +174,14 @@ export function runStep<State, Input extends InputValue>(
 ): State {
   const { seed, seats } = match;
   const inputs = stepInputs<Input>(record, index, seats);
+  const bots = stepBots(game, record, index, seats);
   checkReveal(record.reveal, index);
   if (outcomeOf(game, match, state) !== null) return state;
+  // Every bot reads the state before the step, so no bot sees another's input for it.
+  for (const seat of bots) {
+    const input = game.botInput!(state, { seat, random: wholeRandom(['bot', seed, index, seat, record.reveal]) });
+    if (input !== null) inputs.set(seat, input);
+  }
   return game.step(state, {
     inputs,
     publicRandom: wholeRandom(['public', seed, index]),

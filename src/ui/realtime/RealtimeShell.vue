@@ -99,11 +99,13 @@ const view = shallowRef<RealtimeView<State> | null>(null);
 const current = shallowRef<State | null>(null);
 const seat = ref<number | null>(null);
 const seats = ref(0);
+const bots = shallowRef<readonly number[]>([]);
+const botPlaysMine = computed(() => seat.value !== null && bots.value.includes(seat.value));
 const status = ref<RealtimeView<State>['status']>('reconnecting');
 const stopped = ref<string | null>(null);
 const outcome = shallowRef<RealtimeOutcome | null>(null);
 
-const mayAct = computed(() => seat.value !== null && status.value === 'playing' && stopped.value === null && outcome.value === null);
+const mayAct = computed(() => seat.value !== null && !botPlaysMine.value && status.value === 'playing' && stopped.value === null && outcome.value === null);
 // Holds only while the player may act, and lets go of everything the moment they may not.
 function hold(holder: string, control: string | readonly string[] | null): void {
   if (control === null || mayAct.value) state.value.hold(holder, control);
@@ -133,7 +135,8 @@ const outLabels = computed<readonly (string | null)[]>((previous) => {
 });
 
 function seatPlayer(seatNumber: number): Player {
-  const player: Player = { seat: seatNumber, name: `Seat ${seatNumber}`, color: props.seatColors[seatNumber - 1] };
+  const name = bots.value.includes(seatNumber) ? `Seat ${seatNumber} (bot)` : `Seat ${seatNumber}`;
+  const player: Player = { seat: seatNumber, name, color: props.seatColors[seatNumber - 1] };
   const out = outLabels.value[seatNumber - 1] ?? null;
   return out === null ? player : { ...player, out };
 }
@@ -156,6 +159,7 @@ const notice = computed(() => {
   if (status.value === 'reconnecting') return 'Lost the game. Reconnecting...';
   if (outcome.value !== null) return gameOver(outcome.value.winners);
   if (status.value === 'paused') return 'The game is paused.';
+  if (botPlaysMine.value) return 'A bot plays your seat.';
   return seat.value === null ? 'You are watching.' : '';
 });
 
@@ -233,6 +237,7 @@ onMounted(() => {
       current.value = drawn.current;
       seat.value = drawn.seat;
       seats.value = drawn.seats;
+      if (drawn.bots.join() !== bots.value.join()) bots.value = drawn.bots;
       status.value = drawn.status;
       outcome.value = drawn.outcome;
     },

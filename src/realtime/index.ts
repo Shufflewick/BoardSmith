@@ -2,6 +2,7 @@ export {
   playRealtime,
   REVEAL_LIMIT,
   type InputLog,
+  type RealtimeBot,
   type RealtimeGame,
   type RealtimeOutcome,
   type RealtimeSetup,
