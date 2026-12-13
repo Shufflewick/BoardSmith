@@ -34,9 +34,9 @@ const fix = 'Rewrite it with what those browsers have; docs/custom-ui-guide.md, 
 async function jsProblem(file: string, code: string): Promise<string | undefined> {
   // esbuild lowers only what its target lacks, so output that changes under the floor used something newer.
   // esbuild's table counts newer property names against all property escapes, so the floor keeps them and ABOVE_FLOOR_SCRIPT checks the names (#1994).
-  const [floor, latest] = await Promise.all(
-    [{ target: BROWSER_FLOOR, supported: { 'regexp-unicode-property-escapes': true } }, { target: 'esnext' }].map(async (options) => (await transform(code, options)).code),
-  );
+  const [floor, latest] = (
+    await Promise.all([transform(code, { target: BROWSER_FLOOR, supported: { 'regexp-unicode-property-escapes': true } }), transform(code, { target: 'esnext' })])
+  ).map((result) => result.code);
   let at = latest.search(ABOVE_FLOOR_SCRIPT);
   if (at === -1 && latest !== floor) {
     at = 0;
