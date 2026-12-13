@@ -1286,7 +1286,8 @@ export class MultiplayerHost {
 
   private observeBoundary(session: DevSession, boundary: TurnBoundary): void {
     const open = this.window;
-    const timed = boundary.timed === true;
+    // A lesson is untimed, as the browser tutorial that has no clock plays it.
+    const timed = boundary.timed === true && this.opts.tutorial === undefined;
     if (
       open?.session === session &&
       open.boundary.key === boundary.key &&
