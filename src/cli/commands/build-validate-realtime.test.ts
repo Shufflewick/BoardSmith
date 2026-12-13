@@ -37,6 +37,11 @@ const project = realtimeProject();
 const firstBuild = await quietly(() => buildProject(project, {}));
 const secondBuild = await quietly(() => buildProject(project, {}));
 const validated = await quietly(() => validateProject(project, 'boardsmith validate'));
+// Each bot walks its pawn down, so validate plays it with a bot at every seat.
+const BOT_RULE = "  outcome: () => null,\n  botInput: (state, { seat }) => (state.pawns[seat - 1].y < 7 ? { move: 'down' } : null),";
+const botProject = realtimeProject(withRules('  outcome: () => null,', BOT_RULE));
+const botBuild = await quietly(() => buildProject(botProject, {}));
+const botValidated = await quietly(() => validateProject(botProject, 'boardsmith validate'));
 
 describe('a real-time game through build and validate', () => {
   it('builds twice in a row, the second over the first build\'s output', () => {
@@ -69,6 +74,20 @@ describe('a real-time game through build and validate', () => {
     expect(validated.thrown).toBeUndefined();
     expect(validated.printed).toMatch(/Real-time smoke check: PASS/);
     expect(validated.printed).toMatch(/Rules agree with boardsmith.json: PASS/);
+  });
+
+  it('publishes bots for a game with botInput, and validates it with a bot at every seat', () => {
+    expect(botBuild.thrown).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(botProject, 'dist', 'manifest.json'), 'utf-8')).capabilities).toMatchObject({ bots: true });
+    expect(botValidated.thrown).toBeUndefined();
+    expect(botValidated.printed).toMatch(/Real-time smoke check: PASS/);
+  });
+
+  it('fails a game whose botInput can give a fraction, as it would its step', async () => {
+    const fractional = realtimeProject(withRules('  outcome: () => null,', BOT_RULE.replace('y < 7', 'y / 2 < 3')));
+    const result = await quietly(() => validateProject(fractional, 'boardsmith validate'));
+    expect(result.thrown).toBeInstanceOf(Error);
+    expect(result.printed).toContain('`/` can give a fraction, and real-time game rules use whole numbers only.');
   });
 
   it('fails a game whose step can give a fraction, naming the whole-number rule', async () => {

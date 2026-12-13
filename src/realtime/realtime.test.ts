@@ -88,6 +88,66 @@ describe('playRealtime', () => {
     expect(playRealtime(endsAfterAPush, log())).toEqual(ended);
   });
 
+  describe('with bots', () => {
+    // Each bot moves toward the seat after it, reading the state before the step and its own draw.
+    const chasing: RealtimeGame<Race, Move> = {
+      ...race,
+      botInput: (state, { seat, random }) => {
+        const target = state.positions[seat % state.positions.length];
+        const here = state.positions[seat - 1];
+        return here === target ? null : { dx: Math.sign(target - here), push: random.int(2) === 1 };
+      },
+    };
+    const botLog = (steps: InputLog<Move>['steps']) => log({ steps });
+
+    it('gives each bot seat the input botInput reads from the state before the step, beside the humans\' inputs', () => {
+      const start = playRealtime(chasing, log({ steps: [] }));
+      const end = playRealtime(chasing, botLog([{ inputs: { 1: { dx: 3 } }, bots: [2, 3], reveal: 9 }]));
+      const toward = (seat: number) => Math.sign(start.positions[seat % 3] - start.positions[seat - 1]);
+      expect(end.positions).toEqual([start.positions[0] + 3, start.positions[1] + toward(2), start.positions[2] + toward(3)]);
+    });
+
+    it('hands step the inputs in seat order, bots and humans alike, as a game that settles a contest by order reads them', () => {
+      let seen: number[] = [];
+      const ordered: RealtimeGame<Race, Move> = { ...chasing, botInput: () => ({ dx: 1 }), step: (state, step) => ((seen = [...step.inputs.keys()]), race.step(state, step)) };
+      playRealtime(ordered, botLog([{ inputs: { 2: { dx: 1 } }, bots: [1, 3], reveal: 1 }]));
+      expect(seen).toEqual([1, 2, 3]);
+    });
+
+    it('plays the same bot steps to the same state every time, the bots drawing only from the match', () => {
+      const steps = Array.from({ length: 6 }, (_, index) => ({ inputs: {}, bots: [1, 2, 3], reveal: index }));
+      expect(playRealtime(chasing, botLog(steps))).toEqual(playRealtime(chasing, botLog(steps)));
+    });
+
+    it('plays a step whose bots list is left out with no bots, so a seat leaves its bot at a step boundary', () => {
+      const handedBack = botLog([{ inputs: {}, bots: [2], reveal: 1 }, { inputs: { 2: { dx: 5 } }, reveal: 2 }]);
+      const humanOnly = botLog([{ inputs: {}, bots: [2], reveal: 1 }]);
+      expect(playRealtime(chasing, handedBack).positions[1]).toBe(playRealtime(chasing, humanOnly).positions[1] + 5);
+    });
+
+    it('asks no bot for an input once the match has ended', () => {
+      let asked = 0;
+      const ends: RealtimeGame<Race, Move> = { ...chasing, outcome: () => ({ winners: [] }), botInput: () => (asked += 1, null) };
+      playRealtime(ends, botLog([{ inputs: {}, bots: [1], reveal: 1 }]));
+      expect(asked).toBe(0);
+    });
+
+    const refusals: Array<[string, RealtimeGame<Race, Move>, InputLog<Move>['steps'][number], RegExp]> = [
+      ['bots in a game without botInput', race, { inputs: {}, bots: [1], reveal: 1 }, /step 0 names bot seats 1, but this game has no botInput/],
+      ['an empty bots list, which must be left out', chasing, { inputs: {}, bots: [], reveal: 1 }, /step 0's bots must be left out when no bot plays/],
+      ['bots out of order', chasing, { inputs: {}, bots: [3, 1], reveal: 1 }, /step 0's bots must list seats from 1 to 3 in order, each once, got \[3,1\]/],
+      ['a bot seat twice', chasing, { inputs: {}, bots: [2, 2], reveal: 1 }, /step 0's bots must list seats from 1 to 3 in order, each once, got \[2,2\]/],
+      ['a bot seat past the last', chasing, { inputs: {}, bots: [4], reveal: 1 }, /got \[4\]/],
+      ['a fractional bot seat', chasing, { inputs: {}, bots: [1.5], reveal: 1 }, /got \[1\.5\]/],
+      ['a human input for a bot seat', chasing, { inputs: { 2: { dx: 1 } }, bots: [2], reveal: 1 }, /step 0 has an input for seat 2, which a bot plays/],
+    ];
+    for (const [what, game, step, message] of refusals) {
+      it(`refuses ${what}`, () => {
+        expect(() => playRealtime(game, botLog([step]))).toThrow(message);
+      });
+    }
+  });
+
   describe('refuses a log it cannot play, saying what is wrong', () => {
     const refusals: Array<[string, InputLog<Move>, RegExp]> = [
       ['a seat count below one', log({ seats: 0 }), /seats must be a whole number of at least 1, got 0/],

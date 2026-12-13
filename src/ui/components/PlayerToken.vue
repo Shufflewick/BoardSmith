@@ -57,7 +57,7 @@ const shape = computed(() => SHAPES_BY_SEAT[props.seat - 1] ?? ROUNDED_SQUARE);
 function initial(): string {
   if (props.glyph !== undefined) return props.glyph;
   const trimmed = props.name.trim();
-  const generic = trimmed.match(/^(?:player|seat)\s*(\d+)$/i);
+  const generic = trimmed.match(/^(?:player|seat)\s*(\d+)(?:\s*\([^)]*\))?$/i);
   if (generic) return generic[1];
   return (trimmed[0] ?? '?').toUpperCase();
 }

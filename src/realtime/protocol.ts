@@ -8,7 +8,7 @@ export type { InputValue, StepRecord };
  * The version of the messages below. A page sends it in its `hello` and a relay in its `snapshot`; a side that
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  */
-export const REALTIME_PROTOCOL_VERSION = 4;
+export const REALTIME_PROTOCOL_VERSION = 5;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -147,10 +147,16 @@ const shaped = (checks: Record<string, Check>): Check => (value) => isFields(val
 const isMatch = (value: unknown) => shaped({ id: isText, seed: isText, seats: isSeat })(value);
 const isHeld = shaped({ step: isStep, checksum: isChecksum });
 const isStatus = shaped({ paused: (value) => typeof value === 'boolean', stepsPerSecond: isSpeed });
-const isStepRecord = shaped({
-  inputs: (inputs) => isFields(inputs) && Object.keys(inputs).every((key) => /^[1-9]\d*$/.test(key)),
-  reveal: whole(0, REVEAL_LIMIT),
-});
+// Left out when no bot plays, so a record has one form; a seat a bot plays has no input of its own.
+const isBots = (bots: unknown, inputs: unknown) =>
+  bots === undefined ||
+  (Array.isArray(bots) && bots.length > 0 && bots.every((seat, at) => isSeat(seat) && (at === 0 || seat > bots[at - 1])) &&
+    bots.every((seat) => !Object.hasOwn(inputs as Fields, seat)));
+const isStepRecord: Check = (step) =>
+  shaped({
+    inputs: (inputs) => isFields(inputs) && Object.keys(inputs).every((key) => /^[1-9]\d*$/.test(key)),
+    reveal: whole(0, REVEAL_LIMIT),
+  })(step) && isBots((step as Fields).bots, (step as Fields).inputs);
 const isBase: Check = (base) =>
   isFields(base) &&
   (base.from === 'setup' || (base.from === 'held' && isHeld(base)) || (base.from === 'state' && isHeld(base) && isPresent(base.state)));
@@ -158,6 +164,8 @@ const isSteps: Check = (steps) => Array.isArray(steps) && steps.every(isStepReco
 /** The step a base is the state after: -1 for the match's setup. */
 export const baseStep = (base: SnapshotBase): number => (base.from === 'setup' ? -1 : base.step);
 const seatWithin = (seat: unknown, match: unknown) => seat === null || (seat as number) <= (match as MatchIdentity).seats;
+const stepsWithin = (steps: unknown, match: unknown) =>
+  (steps as StepRecord<InputValue>[]).every(({ inputs, bots = [] }) => [...Object.keys(inputs).map(Number), ...bots].every((seat) => seatWithin(seat, match)));
 
 interface Kind {
   readonly shape: string;
@@ -168,7 +176,9 @@ interface Kind {
 
 const HELD_SHAPE = '{ "step": <whole number of at least 0>, "checksum": <checksum> }';
 const MATCH_SHAPE = '{ "id": <text>, "seed": <text>, "seats": <whole number of at least 1> }';
-const STEP_SHAPE = '{ "inputs": { <seat number>: <value>, ... }, "reveal": <whole number from 0 to 4294967295> }';
+const STEP_SHAPE =
+  '{ "inputs": { <seat number>: <value>, ... }, "bots": [<seat number>, ...] in seat order, each once, with no input, left out when none, ' +
+  '"reveal": <whole number from 0 to 4294967295> }';
 const BASE_SHAPE = '{ "from": "setup" } or { "from": "state", "step", "checksum", "state" } or { "from": "held", "step", "checksum" }';
 const STATUS_SHAPE = `{ "paused": <true or false>, "stepsPerSecond": <whole number from 1 to ${MAX_STEPS_PER_SECOND}> }`;
 
@@ -177,9 +187,9 @@ const RELAY_KINDS: Readonly<Record<RelayMessage<InputValue>['type'], Kind>> = {
     versioned: true,
     shape:
       `{ "type": "snapshot", "version": ${REALTIME_PROTOCOL_VERSION}, "match": ${MATCH_SHAPE}, "seat": <seat number up to the match's seats, or null>, ` +
-      `"base": ${BASE_SHAPE}, "steps": [${STEP_SHAPE}, ...], "status": ${STATUS_SHAPE} }`,
+      `"base": ${BASE_SHAPE}, "steps": [${STEP_SHAPE} with seats up to the match's seats, ...], "status": ${STATUS_SHAPE} }`,
     valid: ({ match, seat, base, steps, status }) =>
-      isMatch(match) && orNull(isSeat)(seat) && seatWithin(seat, match) && isBase(base) && isSteps(steps) && isStatus(status),
+      isMatch(match) && orNull(isSeat)(seat) && seatWithin(seat, match) && isBase(base) && isSteps(steps) && stepsWithin(steps, match) && isStatus(status),
   },
   step: {
     shape: `{ "type": "step", "index": <whole number of at least 0>, "step": ${STEP_SHAPE} }`,

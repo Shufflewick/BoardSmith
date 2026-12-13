@@ -52,6 +52,9 @@ export async function startRealtimeDevServer(options: {
   readonly displayName: string;
   readonly seats: number;
   readonly lobbyMaxSeats?: number;
+  readonly bots: readonly number[];
+  // A lobby fills the seats no player checked in for with bots only for a game that defines botInput.
+  readonly supportsBots: boolean;
   readonly port: number;
   readonly host: string;
   readonly holdings: HostHoldings;
@@ -76,13 +79,18 @@ export async function startRealtimeDevServer(options: {
       styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
     );
   };
-  const makeRelay = (seats: number) => {
+  const makeRelay = (seats: number, bots: readonly number[]) => {
     const match = { id: randomUUID(), seed: randomUUID(), seats };
     console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${seats} seat(s), seed ${match.seed}.`));
-    return createRealtimeRelay({ match, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
+    if (bots.length > 0) console.log(styleText('dim', `  Bots play seat${bots.length === 1 ? '' : 's'} ${bots.join(', ')}.`));
+    const relay = createRealtimeRelay({ match, supportsBots: options.supportsBots, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
+    relay.setBots(bots);
+    return relay;
   };
-  const lobby = options.lobbyMaxSeats === undefined ? null : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: [] }, makeRelay);
-  const immediateRelay = lobby === null ? makeRelay(options.seats) : null;
+  const lobby = options.lobbyMaxSeats === undefined
+    ? null
+    : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: options.bots }, options.supportsBots, makeRelay);
+  const immediateRelay = lobby === null ? makeRelay(options.seats, options.bots) : null;
   const activeRelay = () => immediateRelay ?? lobby?.relay ?? null;
   let clock: { readonly timer: NodeJS.Timeout; readonly ms: number } | null = null;
   // The clock runs only while a page plays and nobody has paused, so a page that opens later does not replay hours of idle steps.
@@ -151,7 +159,7 @@ export async function startRealtimeDevServer(options: {
   });
   console.log(styleText('dim', lobby === null
     ? `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each new page takes the lowest free seat; a page past the last seat watches.`
-    : '  The first browser to check in can start the match. Browsers without a seat watch.'));
+    : `  The first browser to check in can start the match.${options.supportsBots ? " The game's bots play the seats no browser checked in for." : ''} Browsers without a seat watch.`));
   console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where, saves the input log and each page\'s state in .boardsmith/desyncs/, and puts the pages back in step.'));
   console.log(styleText('dim', '  A page that loses the relay reconnects and keeps its seat and state. Restarting this host reloads open pages, which start a new match.'));
   if (options.openBrowser) await open(served.localUrl);

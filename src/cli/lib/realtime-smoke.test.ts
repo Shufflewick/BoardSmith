@@ -46,6 +46,28 @@ describe('realtimeSmokeProblems', () => {
     ]);
   });
 
+  it('plays a game with botInput again with a bot at every seat, so the bots\' own determinism is checked', () => {
+    const asked = new Set<number>();
+    const chasing = asChecked({
+      ...shove,
+      seats: { min: 2, max: 3 },
+      botInput: (_state, { seat, random }) => {
+        asked.add(seat);
+        return { move: (['up', 'down', 'left', 'right'] as const)[random.int(4)] };
+      },
+    });
+    expect(realtimeSmokeProblems(chasing)).toEqual([]);
+    expect([...asked].sort()).toEqual([1, 2, 3]);
+  });
+
+  it('names the first step two plays with bots split on, as a bot that reads outside the state does', () => {
+    let calls = 0;
+    const restless = asChecked({ ...shove, seats: { min: 1, max: 1 }, botInput: () => ({ move: (calls += 1) % 3 === 0 ? 'down' : 'right' }) });
+    expect(realtimeSmokeProblems(restless)).toEqual([
+      expect.stringMatching(/^At 1 seat\(s\) with a bot at every seat, playing the same seed and steps twice gave different states after step \d+/),
+    ]);
+  });
+
   it('reports a step that throws or a state that is not whole-number JSON, rather than stopping', () => {
     const fractional = asChecked({ ...shove, seats: { min: 1, max: 1 }, step: (state) => ({ ...state, gem: { x: 0.5, y: 0 } }) });
     expect(realtimeSmokeProblems(fractional)).toEqual([expect.stringMatching(/^At 1 seat\(s\), playing 200 steps with no input failed: .* but state\.gem\.x is 0\.5\.$/)]);

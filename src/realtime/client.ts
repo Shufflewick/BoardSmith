@@ -36,6 +36,8 @@ export interface RealtimeView<State> {
   readonly alpha: number;
   readonly seat: number | null;
   readonly seats: number;
+  /** The seats bots played on the last step, in seat order. A page whose own seat is among them sends no input. */
+  readonly bots: readonly number[];
   /** "paused" while a player has paused the match or the relay is putting pages back in step; "reconnecting" while the page has lost the relay. */
   readonly status: 'playing' | 'paused' | 'reconnecting';
   readonly stepsPerSecond: number;
@@ -74,6 +76,7 @@ interface Match<State, Input extends InputValue> extends MatchIdentity {
   previous: State;
   current: State;
   checksum: number | null;
+  bots: readonly number[];
   steppedAt: number | null;
   outcome: RealtimeOutcome | null;
 }
@@ -178,7 +181,8 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       throw new Error(`The relay sent step ${index}, but this page expected ${snapshots > 0 ? `step ${expected}` : 'a snapshot of the match'} next.`);
     }
     held.queue.push(step);
-    const input = held.seat === null ? null : options.readInput();
+    // The relay drops a bot seat's input, and the step that hands the seat back arrives before any it would apply to.
+    const input = held.seat === null || step.bots?.includes(held.seat) ? null : options.readInput();
     if (input !== null) send({ type: 'input', step: index + INPUT_DELAY_STEPS, input });
   };
 
@@ -285,8 +289,8 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       const still = !connected || match.status.paused || match.steppedAt === null;
       const alpha = still ? 1 : Math.min(1, ((now - match.steppedAt!) * match.status.stepsPerSecond) / 1000);
       const status = connected ? (match.status.paused ? 'paused' : 'playing') : 'reconnecting';
-      const { previous, current, seat, seats, outcome } = match;
-      options.draw({ previous, current, alpha, seat, seats, status, stepsPerSecond: match.status.stepsPerSecond, outcome });
+      const { previous, current, seat, seats, bots, outcome } = match;
+      options.draw({ previous, current, alpha, seat, seats, bots, status, stepsPerSecond: match.status.stepsPerSecond, outcome });
     }
     requestAnimationFrame(frame);
   });
@@ -320,6 +324,7 @@ function installed<State, Input extends InputValue>(game: RealtimeGame<State, In
     previous: state,
     current: state,
     checksum: base.from === 'setup' ? null : base.checksum,
+    bots: [],
     steppedAt: null,
     outcome: outcomeOf(game, match, state),
   };
@@ -369,6 +374,7 @@ function catchUp<State, Input extends InputValue>(
     match.current = runStep(game, match, match.current, step, match.played);
     match.played += 1;
     match.checksum = stateChecksum(match.current);
+    match.bots = step.bots ?? [];
     checksums.push(match.checksum);
   }
   match.steppedAt = now;

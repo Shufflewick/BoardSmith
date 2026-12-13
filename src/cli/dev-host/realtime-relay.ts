@@ -100,8 +100,8 @@ function recoveryVote(voters: readonly RelayPage[]): RelayPage {
   return voters.reduce((best, page) => (counts.get(key(page))! > counts.get(key(best))! ? page : best));
 }
 
-// Like the platform's relay it stands in for, it never reads an input or a state, only carries, compares and checks them.
-export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): number; desynced(report: DesyncReport): void }) {
+// Like the platform's relay it stands in for, it never reads an input or a state, and only the host, through `setBots`, gives a seat to a bot.
+export function createRealtimeRelay(options: { match: MatchIdentity; supportsBots: boolean; reveal(): number; desynced(report: DesyncReport): void }) {
   const pages = new Set<RelayPage>();
   let phase: Phase = { kind: 'open' };
   let match = options.match;
@@ -110,6 +110,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   const played: StepRecord<InputValue>[] = [];
   // Inputs by step, then by seat, for steps not played yet.
   const waiting = new Map<number, Map<number, InputValue>>();
+  // The seats bots play from the next step on, in seat order.
+  let bots: readonly number[] = [];
   // The checksum pages agree the state after each step has: one a step, kept so a late or lagging page can be compared on any step.
   const agreed = new Map<number, number>();
   let joined = 0;
@@ -132,7 +134,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   };
 
   const seatFor = (wanted: number | null): number | null => {
-    const taken = new Set(inMatch().map((page) => page.seat));
+    const taken = new Set<number | null>([...inMatch().map((page) => page.seat), ...bots]);
     if (wanted !== null && wanted <= match.seats && !taken.has(wanted)) return wanted;
     for (let seat = 1; seat <= match.seats; seat += 1) if (!taken.has(seat)) return seat;
     return null;
@@ -190,7 +192,9 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
       page.send({ type: 'refused', reason: `This page holds match ${holds.id}, but the relay now plays match ${match.id}. Reload the page to join it.` });
       return;
     }
-    const wanted = page.reservedSeat === undefined ? claimedSeat(page.hello!) : page.reservedSeat;
+    const named = page.reservedSeat === undefined ? claimedSeat(page.hello!) : page.reservedSeat;
+    // A seat a bot plays is the host's to give back, so no page can claim it.
+    const wanted = named !== null && bots.includes(named) ? null : named;
     takeOver(wanted);
     page.seat = page.reservedSeat === null ? null : seatFor(wanted);
     welcome(page);
@@ -228,7 +232,16 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     }
     match = phase.match;
     base = { ...held, state };
+    // The host gave its bot seats for its own match, so seats past the recovered one's last cannot apply.
+    const dropped = bots.filter((seat) => seat > match.seats);
+    bots = bots.filter((seat) => seat <= match.seats);
     startPlaying();
+    if (dropped.length > 0) {
+      throw new Error(
+        `The relay recovered match ${match.id}, which has ${match.seats} seats, so bot seat${dropped.length === 1 ? '' : 's'} ${dropped.join(', ')} ` +
+          `${dropped.length === 1 ? 'does' : 'do'} not fit it and ${dropped.length === 1 ? 'is' : 'are'} left to the players.`,
+      );
+    }
   };
 
   const report = (current: Desync): DesyncPage[] => {
@@ -323,6 +336,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
 
   const takeInput = (page: RelayPage, step: number, input: InputValue) => {
     if (page.seat === null) throw new Error('This page watches without a seat, so the relay takes no input from it.');
+    // A page may have sent this before it heard that a bot took its seat.
+    if (bots.includes(page.seat)) return;
     const next = nextStep();
     const latest = next + INPUT_DELAY_STEPS;
     // A late input never replaces one its seat already has waiting; it plays at the first step free for that seat.
@@ -442,10 +457,24 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
       pages.add(page);
       return { receive: (data) => receive(page, data), leave: () => leave(page) };
     },
+    // Takes effect at the next step, and drops the inputs a seat's page had waiting once a bot plays it.
+    setBots(seats: readonly number[]): void {
+      if (!options.supportsBots && seats.length > 0) throw new Error('This game defines no botInput, so no seat can be given to a bot.');
+      const sorted = [...seats].sort((a, b) => a - b);
+      if (!sorted.every((seat, at) => Number.isInteger(seat) && seat >= 1 && seat <= match.seats && seat !== sorted[at - 1])) {
+        throw new Error(`Bot seats must be seats from 1 to ${match.seats}, each once, got ${JSON.stringify(seats)}.`);
+      }
+      bots = sorted;
+      for (const inputs of waiting.values()) for (const seat of bots) inputs.delete(seat);
+    },
     tick(): void {
       if (stepMs() === null) throw new Error('The relay plays no step while no page is in the match or the match is paused.');
       const index = nextStep();
-      const step: StepRecord<InputValue> = { inputs: Object.fromEntries(waiting.get(index) ?? []), reveal: options.reveal() };
+      const step: StepRecord<InputValue> = {
+        inputs: Object.fromEntries(waiting.get(index) ?? []),
+        ...(bots.length === 0 ? {} : { bots }),
+        reveal: options.reveal(),
+      };
       waiting.delete(index);
       played.push(step);
       broadcast({ type: 'step', index, step });
