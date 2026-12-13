@@ -29,10 +29,16 @@ const fix = 'Rewrite it with what those browsers have; docs/custom-ui-guide.md, 
 
 async function jsProblem(file: string, code: string): Promise<string | undefined> {
   // esbuild lowers only what its target lacks, so output that changes under the floor used something newer.
-  const [floor, latest] = await Promise.all([BROWSER_FLOOR, 'esnext'].map(async (target) => (await transform(code, { target })).code.split('\n')));
+  // esbuild's table counts Unicode 16/17 property names against property escapes, which every floor browser parses (#1994).
+  const [floor, latest] = await Promise.all(
+    [{ target: BROWSER_FLOOR, supported: { 'regexp-unicode-property-escapes': true } }, { target: 'esnext' }].map(async (options) => (await transform(code, options)).code.split('\n')),
+  );
   const at = latest.findIndex((line, i) => line !== floor[i]);
   if (at === -1) return undefined;
-  return `${file} holds JavaScript that ${BROWSER_FLOOR_NAMES} cannot parse: ${latest[at].trim().slice(0, 200)}\n${fix}`;
+  const line = latest[at];
+  let column = 0;
+  while (line[column] === floor[at]?.[column]) column++;
+  return `${file} holds JavaScript that ${BROWSER_FLOOR_NAMES} cannot parse: ${line.slice(Math.max(0, column - 40), column + 160).trim()}\n${fix}`;
 }
 
 function cssProblem(file: string, css: string): string | undefined {

@@ -56,8 +56,12 @@ const shipped = project(
 symlinkSync(join(repo, 'node_modules'), join(shipped, 'node_modules'));
 const shippedError = await build(shipped);
 
-const regexSets = project("console.log(/[\\p{L}--[a-z]]/v.test('é'));\n");
+// The long string puts the regex past the start of the minified line, where the error must still quote it.
+const regexSets = project(`console.log('${'a'.repeat(300)}', /[\\p{L}--[a-z]]/v.test('é'));\n`);
 const regexSetsError = await build(regexSets);
+
+const propertyEscape = project("console.log(/\\p{L}/u.test('é'));\n");
+const propertyEscapeError = await build(propertyEscape);
 
 const startingStyle = project("import './style.css';\n", { 'src/style.css': '.panel { opacity: 1; }\n@starting-style { .panel { opacity: 0; } }\n' });
 const startingStyleError = await build(startingStyle);
@@ -106,7 +110,8 @@ describe('boardsmith build holds the bundle to the browser floor (#1633)', () =>
   });
 
   it('fails on JavaScript syntax newer than the floor, naming the file and the code', () => {
-    expect(String(regexSetsError)).toMatch(/assets\/index-[\w-]+\.js[\s\S]*Safari 16\.4[\s\S]*\/v/);
+    expect(String(regexSetsError)).toMatch(/assets\/index-[\w-]+\.js[\s\S]*Safari 16\.4/);
+    expect(String(regexSetsError)).toContain('/[\\p{L}--[a-z]]/v');
   });
 
   it('fails on CSS newer than the floor, naming the file and the rule', () => {
@@ -133,6 +138,11 @@ describe('boardsmith build holds the bundle to the browser floor (#1633)', () =>
   it('leaves syntax the floor has as written, such as a class static block', () => {
     expect(staticBlockError).toBeUndefined();
     expect(built(staticBlock, '.js')).toMatch(/static\{/);
+  });
+
+  it('leaves a Unicode property escape, which every floor browser parses, as written (#1994)', () => {
+    expect(propertyEscapeError).toBeUndefined();
+    expect(built(propertyEscape, '.js')).toContain('/\\p{L}/u');
   });
 
   it('rewrites CSS the floor lacks but can be lowered to, such as nesting', () => {
