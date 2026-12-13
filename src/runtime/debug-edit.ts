@@ -3,7 +3,7 @@ import type { DebugEditable, DebugEditableKind, GameElement } from '../engine/el
 import { Space } from '../engine/element/space.js';
 import { childrenChanged } from '../engine/element/cell-index.js';
 import { changing } from '../engine/element/state-version.js';
-import type { DebugEdit } from '../engine/action/types.js';
+import type { DebugAttributeValue, DebugEdit } from '../engine/action/types.js';
 
 export type DebugEditResult = { success: true } | { success: false; error: string };
 
@@ -75,42 +75,39 @@ function reorder(game: Game, edit: Extract<DebugEdit, { type: 'reorder' }>): str
 const KIND_WORDS = { number: 'a number', text: 'text', boolean: 'true or false' } as const;
 const KIND_TYPES = { number: 'number', text: 'string', boolean: 'boolean' } as const;
 
+type Parsed = { value: unknown } | { refusal: string };
+
 function setAttribute(game: Game, edit: Extract<DebugEdit, { type: 'setAttribute' }>): string | undefined {
   const element = game.getElementById(edit.elementId);
   if (!element) return `Element not found: ${edit.elementId}`;
   const listed = debugEditableOf(element.constructor as typeof GameElement);
-  const kind = Object.hasOwn(listed, edit.attribute) ? listed[edit.attribute]! : undefined;
-  if (kind === undefined) return unlistedRefusal(element, edit.attribute, Object.keys(listed));
-  const label = `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`}`;
-  const target = element as unknown as Record<string, unknown>;
-  if (kind === 'seat') {
-    if (edit.value === null) {
-      target[edit.attribute] = undefined;
-      return undefined;
-    }
-    const player = typeof edit.value === 'number' ? game.getPlayer(edit.value) : undefined;
-    if (!player) {
-      return `${label} takes a seat in ${edit.attribute}, and this game has no seat ${JSON.stringify(edit.value)}. ` +
-        `Give a seat from 1 to ${game.players.length}, or none.`;
-    }
-    target[edit.attribute] = player;
-    return undefined;
-  }
-  const value = edit.value;
-  if (typeof value !== KIND_TYPES[kind] || (typeof value === 'number' && !Number.isFinite(value))) {
-    return `${label} takes ${KIND_WORDS[kind]} in ${edit.attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${KIND_WORDS[kind]}.`;
-  }
-  target[edit.attribute] = value;
+  if (!Object.hasOwn(listed, edit.attribute)) return unlistedRefusal(element, edit.attribute, Object.keys(listed));
+  const kind = listed[edit.attribute]!;
+  const parsed = kind === 'seat' ? seatOf(game, edit.attribute, edit.value) : valueOf(kind, edit.attribute, edit.value);
+  if ('refusal' in parsed) return `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`} ${parsed.refusal}`;
+  (element as unknown as Record<string, unknown>)[edit.attribute] = parsed.value;
   return undefined;
 }
 
-const KINDS_WORDS = "'number', 'text', 'boolean' or 'seat'";
+function seatOf(game: Game, attribute: string, value: DebugAttributeValue): Parsed {
+  if (value === null) return { value: undefined };
+  const player = typeof value === 'number' ? game.getPlayer(value) : undefined;
+  if (player) return { value: player };
+  return { refusal: `takes a seat in ${attribute}, and this game has no seat ${JSON.stringify(value)}. Give a seat from 1 to ${game.players.length}, or none.` };
+}
+
+function valueOf(kind: Exclude<DebugEditableKind, 'seat'>, attribute: string, value: DebugAttributeValue): Parsed {
+  if (typeof value === KIND_TYPES[kind] && (typeof value !== 'number' || Number.isFinite(value))) return { value };
+  return { refusal: `takes ${KIND_WORDS[kind]} in ${attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${KIND_WORDS[kind]}.` };
+}
 
 function unlistedRefusal(element: GameElement, attribute: string, listed: string[]): string {
   return `${element.constructor.name} does not let the debug panel edit "${attribute}". ` + (listed.length
     ? `It lists ${listed.join(', ')} in static debugEditable; add "${attribute}" there to edit it.`
     : `It lists no attributes; add static debugEditable = { ${attribute}: <kind> } as const to the class, where the kind is ${KINDS_WORDS}.`);
 }
+
+const KINDS_WORDS = "'number', 'text', 'boolean' or 'seat'";
 
 const KINDS: ReadonlySet<unknown> = new Set<DebugEditableKind>(['number', 'text', 'boolean', 'seat']);
 

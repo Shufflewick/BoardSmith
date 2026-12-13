@@ -17,6 +17,8 @@ const emit = defineEmits<{ edited: [] }>();
 
 const bridge = useDebugBridge();
 
+const INPUT_TYPES = { number: 'number', text: 'text', boolean: 'checkbox' } as const;
+
 const drafts = ref<Record<string, DebugAttributeValue>>({});
 const moveTargetId = ref<number | null>(null);
 const editError = ref<string | null>(null);
@@ -74,22 +76,8 @@ function moveElement(): Promise<void> {
 
     <div v-for="(kind, name) in editable" :key="name" class="edit-row">
       <label :for="`element-attribute-${name}`">{{ name }}</label>
-      <input
-        v-if="kind === 'number'"
-        :id="`element-attribute-${name}`"
-        v-model.number="drafts[name]"
-        type="number"
-        :data-testid="`element-attribute-${name}`"
-      />
-      <input
-        v-else-if="kind === 'boolean'"
-        :id="`element-attribute-${name}`"
-        v-model="drafts[name]"
-        type="checkbox"
-        :data-testid="`element-attribute-${name}`"
-      />
       <select
-        v-else-if="kind === 'seat'"
+        v-if="kind === 'seat'"
         :id="`element-attribute-${name}`"
         v-model="drafts[name]"
         :data-testid="`element-attribute-${name}`"
@@ -101,7 +89,7 @@ function moveElement(): Promise<void> {
         v-else
         :id="`element-attribute-${name}`"
         v-model="drafts[name]"
-        type="text"
+        :type="INPUT_TYPES[kind]"
         :data-testid="`element-attribute-${name}`"
       />
       <DebugButton size="small" :disabled="busy" :label="`Set ${name}`" @click="setAttribute(name)">Set</DebugButton>
