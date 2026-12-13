@@ -52,9 +52,8 @@ export async function startRealtimeDevServer(options: {
   readonly displayName: string;
   readonly seats: number;
   readonly lobbyMaxSeats?: number;
-  /** The seats --bot gives to the game's bots. */
   readonly bots: readonly number[];
-  /** Whether the game defines botInput, which lets a lobby fill the seats no player checked in for with bots. */
+  // A lobby fills the seats no player checked in for with bots only for a game that defines botInput.
   readonly supportsBots: boolean;
   readonly port: number;
   readonly host: string;

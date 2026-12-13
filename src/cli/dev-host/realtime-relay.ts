@@ -100,8 +100,7 @@ function recoveryVote(voters: readonly RelayPage[]): RelayPage {
   return voters.reduce((best, page) => (counts.get(key(page))! > counts.get(key(best))! ? page : best));
 }
 
-// Like the platform's relay it stands in for, it never reads an input or a state, only carries, compares and checks them.
-// `supportsBots` says whether the game defines botInput; only the host, through `setBots`, gives a seat to a bot.
+// Like the platform's relay it stands in for, it never reads an input or a state, and only the host, through `setBots`, gives a seat to a bot.
 export function createRealtimeRelay(options: { match: MatchIdentity; supportsBots: boolean; reveal(): number; desynced(report: DesyncReport): void }) {
   const pages = new Set<RelayPage>();
   let phase: Phase = { kind: 'open' };

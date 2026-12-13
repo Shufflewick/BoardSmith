@@ -403,7 +403,7 @@ const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => 0);
 cells[0] = 1; // seat 1 painted the top left cell, then moved right
 cells[1] = 2; // seat 2 painted the cell seat 1 now stands on
 const state: PaintState = { pawns: [{ x: 1, y: 0 }, { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 }], cells };
-const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, status: 'playing', stepsPerSecond: 10, outcome: null };
+const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, bots: [], status: 'playing', stepsPerSecond: 10, outcome: null };
 
 function board() {
   return mount(PaintBoard, { props: { view, held: [], hold: vi.fn() } });
