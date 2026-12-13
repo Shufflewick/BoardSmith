@@ -1355,6 +1355,7 @@ function handleExternalApply(
   const runner = runnerFromSnapshot(snapshot, def);
   const applied = runner.applyExternalResult(op.id, op.report);
   if (!applied.ok) return externalRefusal(applied);
+  advanceRunningTutorials(runner.game as Game);
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), digest: applied.digest };
 }
 
@@ -1367,6 +1368,8 @@ function handleExternalAdvance(
   const runner = runnerFromSnapshot(snapshot, def);
   const advanced = runner.advanceExternalWork(op.id);
   if (!advanced.ok) return externalRefusal(advanced);
+  // A step's advanceWhen may wait on the result, as it waits on a move.
+  if (advanced.applied) advanceRunningTutorials(runner.game as Game);
   return {
     success: true,
     ...stateEnvelope(runner, gameOptions.playerCount, def),

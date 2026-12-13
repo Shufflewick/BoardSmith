@@ -1,45 +1,78 @@
 import { executeOp, type GameDefinitionLike, type PublishMeta, type SeatPush } from '../../session/index.js';
 import { ErrorCode } from '../../types/protocol.js';
-import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage } from '../../ui/tableProtocol.js';
+import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage, type TutorialEnding, type TutorialLessonEntry } from '../../ui/tableProtocol.js';
 import { mintSeed } from '../../utils/random.js';
 import { createDevSession } from '../dev-host/bridge.js';
+import { ExternalWorkDriver } from '../dev-host/external-work-driver.js';
 import { tutorialProblem, tutorialToPlay } from '../../engine/tutorial/start.js';
-import type { GameTutorial, TutorialChoice, TutorialDefinition } from '../../engine/tutorial/types.js';
+import type { TutorialChoice } from '../../engine/tutorial/types.js';
 
 export type TutorialStartOptions = { playerCount: number } & Record<string, unknown>;
-
-export type TutorialLessonEntry = { id: string; title: string; chapter?: string };
 
 export type TutorialWorkerMessage =
   | TableHostMessage
   | { type: 'tutorial-failed'; message: string }
-  | { type: 'tutorial-lessons'; lessons: TutorialLessonEntry[] };
+  // `lessons` is null for a single tutorial, which has none to list.
+  | { type: 'tutorial-course'; lessons: TutorialLessonEntry[] | null }
+  | { type: 'tutorial-outcome'; outcome: TutorialEnding };
+
+// What the page sends the worker besides the table page's own messages: the one lesson this worker plays.
+export type TutorialWorkerCommand = { type: 'tutorial-start'; lesson?: string };
 
 export interface TutorialWorkerScope {
   postMessage(message: TutorialWorkerMessage): void;
   onmessage: ((event: { data: unknown }) => void) | null;
-  // The page starts the worker at `tutorial-worker.js?lesson=<id>` to play one lesson of a course.
-  location?: { search: string };
 }
 
 // The page holds the whole game, seed and hidden cards included, so it may only play the lesson: no debug, hint or demo op.
 const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel_action', 'undo']);
 
-// Runs one tutorial-mode game inside a browser worker; nothing it plays is recorded or leaves the page.
+// Lists the game's tutorial, then plays the one lesson the page starts; nothing it plays is recorded or leaves the page.
 export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat: Record<number, TutorialStartOptions>, scope: TutorialWorkerScope): void {
-  const served = definition.tutorial === undefined
-    ? { type: 'tutorial-failed' as const, message: 'This game has no tutorial, so there is nothing to play here.' }
-    : lessonToServe(definition.tutorial, scope.location?.search ?? '');
-  if ('type' in served) {
-    scope.postMessage(served);
+  const { tutorial } = definition;
+  const problem = tutorial === undefined ? 'This game has no tutorial, so there is nothing to play here.' : tutorialProblem(tutorial);
+  if (tutorial === undefined || problem !== undefined) {
+    scope.postMessage({ type: 'tutorial-failed', message: problem! });
     return;
   }
-  const { choice, lesson: { learnerSeat } } = served;
+  scope.postMessage({
+    type: 'tutorial-course',
+    lessons: 'lessons' in tutorial ? tutorial.lessons.map(({ id, title, chapter }) => ({ id, title, ...(chapter !== undefined && { chapter }) })) : null,
+  });
+
+  let lesson: ((message: TablePageMessage) => void) | undefined;
+  scope.onmessage = ({ data }) => {
+    const command = data as Partial<TutorialWorkerCommand> | null;
+    if (lesson === undefined && command?.type === 'tutorial-start') {
+      const choice: TutorialChoice = typeof command.lesson === 'string' ? { lesson: command.lesson } : true;
+      lesson = playLesson(definition, startOptionsBySeat, choice, scope);
+      return;
+    }
+    const message = pageMessage(data);
+    if (message !== undefined) lesson?.(message);
+  };
+}
+
+// A worker plays one lesson: a retry starts a fresh worker, so nothing from an earlier attempt can reach the new one.
+function playLesson(
+  definition: GameDefinitionLike,
+  startOptionsBySeat: Record<number, TutorialStartOptions>,
+  choice: TutorialChoice,
+  scope: TutorialWorkerScope,
+): (message: TablePageMessage) => void {
+  const chosen = tutorialToPlay(definition.tutorial!, choice);
+  if (typeof chosen === 'string') {
+    scope.postMessage({ type: 'tutorial-failed', message: chosen });
+    return () => {};
+  }
+  const { learnerSeat } = chosen.lesson;
   const startOptions = startOptionsBySeat[learnerSeat];
   const { playerCount } = startOptions;
   const startGameOptions = { ...startOptions, seed: mintSeed() };
   const frame = (content: { view: unknown } | Omit<SeatPush, 'seat'>, meta: { winners: number[]; isDraw: boolean }) =>
     ({ source: TABLE_HOST_SOURCE, type: 'game_state', winners: meta.winners, isDraw: meta.isDraw, ...content }) as TableHostMessage;
+  const externalWork = new ExternalWorkDriver((_host, message) => scope.postMessage({ type: 'tutorial-failed', message }));
+  let ended = false;
 
   // A view before the page says it is ready would reach it before init names its seat.
   let pageReady = false;
@@ -50,6 +83,13 @@ export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat
     debug: () => false,
     executeOp: (snapshot, pendingState, op) =>
       executeOp(definition, op.type === 'start' ? startGameOptions : { playerCount }, snapshot, pendingState, op, { now: Date.now() }),
+    observeChange: () => {
+      externalWork.observe(session.host);
+      const outcome = session.host.status?.tutorial?.outcome;
+      if (ended || outcome === undefined || outcome === 'running') return;
+      ended = true;
+      scope.postMessage({ type: 'tutorial-outcome', outcome });
+    },
     postGameState: (push: SeatPush, meta: PublishMeta) => {
       if (!pageReady || push.seat !== learnerSeat) return;
       const { seat: _seat, ...content } = push;
@@ -84,28 +124,13 @@ export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat
     scope.postMessage({ source: TABLE_HOST_SOURCE, type: 'server_response', requestId, result: { success: false, error, errorCode: ErrorCode.UNKNOWN_OP } });
   };
 
-  scope.onmessage = ({ data }) => {
-    const message = pageMessage(data);
-    if (message === undefined) return;
+  return (message) => {
     void started.then((ok) => {
       if (!ok) return;
       if (message.type === 'server_request') serve(message.requestId, message.op, message.payload);
       else if (message.type === 'game_ready' || message.type === 'request-state') showSeat();
     });
   };
-}
-
-// A course with no lesson named is listed for the learner to pick from.
-function lessonToServe(tutorial: GameTutorial, search: string): { choice: TutorialChoice; lesson: TutorialDefinition } | TutorialWorkerMessage {
-  const lessonId = new URLSearchParams(search).get('lesson');
-  if (lessonId === null && 'lessons' in tutorial) {
-    const problem = tutorialProblem(tutorial);
-    if (problem !== undefined) return { type: 'tutorial-failed', message: problem };
-    return { type: 'tutorial-lessons', lessons: tutorial.lessons.map(({ id, title, chapter }) => ({ id, title, ...(chapter !== undefined && { chapter }) })) };
-  }
-  const choice: TutorialChoice = lessonId === null ? true : { lesson: lessonId };
-  const chosen = tutorialToPlay(tutorial, choice);
-  return typeof chosen === 'string' ? { type: 'tutorial-failed', message: chosen } : { choice, lesson: chosen.lesson };
 }
 
 // Only the table page's own messages reach the table; anything else posted to the worker is ignored.

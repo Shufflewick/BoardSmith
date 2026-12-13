@@ -11,7 +11,7 @@ import type { buildExternalReport } from '../session/external-report.js';
 import type { ExecutorOp, OpResultFor, StateEnvelope } from '../session/stateless-ops.js';
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
-import type { TableHostMessage, TablePageMessage } from '../ui/tableProtocol.js';
+import type { TableHostMessage, TablePageMessage, TutorialHostMessage, TutorialPageMessage } from '../ui/tableProtocol.js';
 import type { WorldHostMessage, WorldUiMessage } from '../ui/world/worldProtocol.js';
 import type { WORLD_ENGINE_METHODS, WorldCommand, WorldCommandResult, WorldRefusalCode } from '../world/index.js';
 
@@ -33,6 +33,8 @@ interface PlatformProtocol {
   worldUiMessage: WorldUiMessage;
   tableHostMessage: TableHostMessage;
   tablePageMessage: TablePageMessage;
+  tutorialHostMessage: TutorialHostMessage;
+  tutorialPageMessage: TutorialPageMessage;
   tableRequest: TableRequest;
   tableResult: TableResult;
   worldChildHost: WorldChildHost;

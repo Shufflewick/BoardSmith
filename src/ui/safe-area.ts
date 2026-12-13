@@ -4,18 +4,27 @@ import type { TableHostMessageOf, Unchecked } from './tableProtocol.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
-export function applySafeAreaInsets(message: Unchecked<TableHostMessageOf<'safe_area'>>): void {
+export type SafeAreaInsets = Record<(typeof SIDES)[number], number>;
+
+// The insets a host's safe_area message carries, or why the page ignores it.
+export function readSafeAreaInsets(message: Unchecked<TableHostMessageOf<'safe_area'>>): SafeAreaInsets | string {
   const bad = SIDES.filter((side) => {
     const value = message[side];
     return typeof value !== 'number' || !Number.isFinite(value) || value < 0;
   });
   if (bad.length > 0) {
-    console.error(
-      `[boardsmith] The host's safe_area message was ignored, so the game keeps the safe areas it had: ` +
-        `${bad.join(', ')} must each be a number of CSS pixels, 0 or more. ` +
-        `Send all four of top, right, bottom, left, e.g. { type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 }.`,
-    );
+    return `[boardsmith] The host's safe_area message was ignored, so the page keeps the safe areas it had: ` +
+      `${bad.join(', ')} must each be a number of CSS pixels, 0 or more. ` +
+      `Send all four of top, right, bottom, left, e.g. { type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 }.`;
+  }
+  return Object.fromEntries(SIDES.map((side) => [side, message[side] as number])) as SafeAreaInsets;
+}
+
+export function applySafeAreaInsets(message: Unchecked<TableHostMessageOf<'safe_area'>>): void {
+  const insets = readSafeAreaInsets(message);
+  if (typeof insets === 'string') {
+    console.error(insets);
     return;
   }
-  for (const side of SIDES) document.documentElement.style.setProperty(`--bsg-safe-${side}`, `${message[side] as number}px`);
+  for (const side of SIDES) document.documentElement.style.setProperty(`--bsg-safe-${side}`, `${insets[side]}px`);
 }

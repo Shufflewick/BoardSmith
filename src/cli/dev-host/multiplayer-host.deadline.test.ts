@@ -610,3 +610,15 @@ describe('MultiplayerHost stamps every op with its clock (#1532)', () => {
   });
 });
 
+
+describe('MultiplayerHost in tutorial mode (#1997)', () => {
+  it('opens no deadline on a timed step, so a lesson waits for its learner as the browser tutorial does', async () => {
+    const lesson = { ...fixedDeployDefinition, bot: {}, tutorial: { learnerSeat: 1, steps: [{ id: 'commit', gate: { action: 'commit' } }] } };
+    const h = makeHost(lesson, { tutorial: { choice: true, learnerSeat: 1 } });
+
+    await h.host.handleMessage('A', { type: 'hello' });
+
+    expect(h.lastFrame('A').deadlineAt).toBeNull();
+    expect(h.clock.armedDelay).toBeNull();
+  });
+});
