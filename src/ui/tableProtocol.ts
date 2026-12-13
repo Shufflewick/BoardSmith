@@ -47,6 +47,24 @@ export type TablePageMessage =
       payload: Record<string, unknown>;
     };
 
+// A lesson of a game's tutorial course, as tutorial.html lists it to its host.
+export type TutorialLessonEntry = { id: string; title: string; chapter?: string };
+
+// How one attempt at a lesson ended. Only 'completed' earns the lesson.
+export type TutorialEnding = 'completed' | 'defeated' | 'exited';
+
+// What a host may send tutorial.html besides safe_area: a lesson to start, and the lessons its learner completed before.
+export type TutorialHostMessage =
+  | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_select'; lesson: string }
+  | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_progress'; completed: string[] };
+
+// What tutorial.html tells its host besides game_ready. Its game_over_shown means the whole course is done, never one lesson's game.
+export type TutorialPageMessage =
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_course'; lessons: TutorialLessonEntry[] }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_started'; attempt: number; lesson?: string }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_ended'; attempt: number; lesson?: string; outcome: TutorialEnding }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_play_requested' };
+
 // Only `boardsmith dev` and the shell it frames exchange these, so they stay out of the platform protocol.
 export type DevHostMessage =
   | { source: typeof TABLE_HOST_SOURCE; type: 'dev-ui-select'; name: string }

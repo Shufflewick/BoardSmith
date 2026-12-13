@@ -19,6 +19,7 @@ import {
 import type { ViewPatch } from '../../session/view-patch.js';
 import { createNodeWorldClock, type WorldHostClock } from './node-world-clock.js';
 import { runsAtOnce, type HostWorkGate } from '../../session/host-work-gate.js';
+import { ExternalWorkDriver } from './external-work-driver.js';
 import { isReadOnlyOp } from '../../session/stateless-ops.js';
 import { heldClock, type RulesReloadNotice } from './rules-reload-queue.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
@@ -253,7 +254,9 @@ export class MultiplayerHost {
   private readonly clock: WorldHostClock;
   private skippedMs = 0;
   private window: StepWindow | null = null;
-  private externalWork: { session: DevSession; id: string } | null = null;
+  private readonly externalWork = new ExternalWorkDriver((host, message) => {
+    if (this.session?.host === host) this.reportTableFailure(message);
+  });
   private executeOp: MultiplayerHostOptions['executeOp'];
   private stranded: string | null = null;
 
@@ -1011,7 +1014,7 @@ export class MultiplayerHost {
     this.skippedMs = 0;
     this.session?.dispose();
     this.session = null;
-    this.externalWork = null;
+    this.externalWork.drop();
     const { playerCount } = this.opts;
     // Count only heldByHuman seats, never any claimed seat, or a gone tab's seat has no driver and the game waits forever (BUG-12).
     const humanSeats = new Set(
@@ -1076,7 +1079,7 @@ export class MultiplayerHost {
       hostWork: this.opts.hostWork ?? runsAtOnce,
       observeChange: (meta) => {
         this.observeBoundary(session, meta.turnBoundary);
-        this.computeExternalWork(session);
+        this.externalWork.observe(session.host);
         if (this.session === session) this.followActiveSeat(meta);
       },
       postGameState: (push, meta) => this.deliverGameState(push, meta),
@@ -1478,37 +1481,6 @@ export class MultiplayerHost {
         'still owes a move. "idleAction" must name an action that completes a seat\'s turn in ' +
         'every timed step.',
     );
-  }
-
-  // No seat here reports a result, so the dev host computes each one the trusted way, as the platform does when reports never come.
-  private computeExternalWork(session: DevSession): void {
-    const work = session.host.status?.external;
-    if (!work || (this.externalWork?.session === session && this.externalWork.id === work.id)) return;
-    const hand = { session, id: work.id };
-    this.externalWork = hand;
-    void this.advanceUntilApplied(hand, work.step);
-  }
-
-  // A new game drops the hand, so a loop left from the old game stops, even when the new one waits on the same work.
-  private async advanceUntilApplied(hand: { session: DevSession; id: string }, step: string): Promise<void> {
-    const failure = await this.advanceWhileInHand(hand).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
-    if (this.externalWork === hand) this.externalWork = null;
-    if (failure !== undefined && this.session === hand.session) {
-      this.reportTableFailure(
-        `Step '${step}' could not compute its result: ${failure}. The game waits on that step until the rules are fixed.`,
-      );
-    }
-  }
-
-  // The failure's message, or undefined once the work is applied, gone stale, or out of hand.
-  private async advanceWhileInHand(hand: { session: DevSession; id: string }): Promise<string | undefined> {
-    const { session, id } = hand;
-    while (this.externalWork === hand && session.host.status?.external?.id === id) {
-      const advanced = await session.host.advanceExternalWork(id);
-      if (advanced.success) continue;
-      return advanced.errorCode === ErrorCode.STALE_SUBMISSION ? undefined : advanced.error;
-    }
-    return undefined;
   }
 
   private reportTableFailure(message: string): void {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { rulesProject } from '../dev-host/rules-project.test-helper.js';
 import { buildTutorialSurface, loadGameDefinition } from './game-runtime.js';
-import { serveTutorial, type TutorialWorkerMessage } from '../tutorial-host/worker.js';
+import { serveTutorial, type TutorialWorkerCommand, type TutorialWorkerMessage } from '../tutorial-host/worker.js';
 import { toCloneablePayload } from '../../ui/components/platformRequestClone.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
@@ -59,6 +59,48 @@ const COURSE_RULES = [
   '',
 ].join('\n');
 
+const BATTLE_RULES = [
+  "import { Game, Player, Action, loop, sequence, simultaneousActionStep, externalResult, externalWork } from 'boardsmith';",
+  'type Input = { strengths: number[] };',
+  'type Result = { winner: number };',
+  'const winner = (input: Input) => ({ winner: input.strengths[0] >= input.strengths[1] ? 1 : 2 });',
+  'const battle = externalWork<Input, Result, never>({',
+  "  name: 'battle', version: 1,",
+  '  validate: (report) => ({ result: report as Result }),',
+  '  advance: (input) => ({ result: winner(input) }),',
+  '  report: winner,',
+  '});',
+  'export class BattleGame extends Game<BattleGame, Player> {',
+  '  round = 1;',
+  '  deployed: Record<string, number> = {};',
+  '  battles: number[] = [];',
+  '  constructor(options: ConstructorParameters<typeof Game>[0]) {',
+  '    super(options);',
+  "    this.registerAction(Action.create<BattleGame>('deploy').chooseFrom('strength', { choices: [1, 2, 3] })",
+  '      .execute((args, ctx) => { ctx.game.deployed = { ...ctx.game.deployed, [ctx.player.seat]: args.strength as number }; }));',
+  '    this.setFlow({ root: loop<BattleGame>({ maxIterations: 3, while: (ctx) => ctx.game.round <= 2, do: sequence<BattleGame>(',
+  "      simultaneousActionStep<BattleGame>({ name: 'deployment', actions: ['deploy'], playerDone: (ctx, player) => ctx.game.deployed[player.seat] !== undefined }),",
+  '      externalResult<BattleGame, Input, Result, never>({',
+  '        work: battle,',
+  '        input: (ctx) => ({ strengths: [ctx.game.deployed[1], ctx.game.deployed[2]] }),',
+  '        apply: (ctx, result) => { ctx.game.battles.push(result.winner); ctx.game.deployed = {}; ctx.game.round += 1; },',
+  '      }),',
+  '    ) }) });',
+  '  }',
+  '}',
+  'const fought = (game: Game) => (game as BattleGame).battles.length;',
+  'const tutorial = {',
+  '  lessons: [',
+  "    { id: 'battle', title: 'Your first battle', learnerSeat: 1, steps: [",
+  "      { id: 'deploy', gate: { action: 'deploy' }, advanceWhen: { 'the battle was fought': (ctx: { game: Game }) => fought(ctx.game) >= 1 } },",
+  "      { id: 'deploy-again', gate: { action: 'deploy' }, advanceWhen: { 'the second battle was fought': (ctx: { game: Game }) => fought(ctx.game) >= 2 } },",
+  '    ] },',
+  '  ],',
+  '};',
+  "export const gameDefinition = { gameClass: BattleGame, gameType: 'battle', minPlayers: 2, maxPlayers: 2, bot: {}, externalWork: [battle], tutorial };",
+  '',
+].join('\n');
+
 const NO_TUTORIAL_RULES = [
   GAME,
   "export const gameDefinition = { gameClass: LessonGame, gameType: 'lesson', minPlayers: 2, maxPlayers: 2, bot: {} };",
@@ -81,17 +123,18 @@ const course = await surface('bs-tutorial-surface-course-', COURSE_RULES);
 const courseFiles = course.files;
 const courseDefinition = course.definition;
 if (courseFiles === undefined) throw new Error('The tutorial surface was not built for a game with a course of lessons.');
+const battleFiles = (await surface('bs-tutorial-surface-battle-', BATTLE_RULES)).files;
+if (battleFiles === undefined) throw new Error('The tutorial surface was not built for a game whose rounds wait on external work.');
 
 type Posted = { type: string; [key: string]: unknown };
 type View = { flowState?: BoundaryKeyState; state: { phase: string; tutorial?: { stepId: string } } };
 
 // Runs the worker bundle as a browser runs a worker script: `self` is the only way in and out.
-function startWorker(code: string, search = '') {
+function startWorker(code: string, start?: { lesson?: string }) {
   const posted: Posted[] = [];
   let view: View | undefined;
   const waiters: Array<() => void> = [];
-  const scope: { postMessage(message: unknown): void; onmessage: ((event: { data: unknown }) => void) | null; location: { search: string } } = {
-    location: { search },
+  const scope: { postMessage(message: unknown): void; onmessage: ((event: { data: unknown }) => void) | null } = {
     postMessage(message) {
       const copy = structuredClone(message) as Posted;
       posted.push(copy);
@@ -102,7 +145,8 @@ function startWorker(code: string, search = '') {
     onmessage: null,
   };
   compileFunction(code, ['self'])(scope);
-  const send = (message: TablePageMessage) => scope.onmessage!({ data: structuredClone(message) });
+  const send = (message: TablePageMessage | TutorialWorkerCommand) => scope.onmessage!({ data: structuredClone(message) });
+  if (start !== undefined) send({ type: 'tutorial-start', ...start });
   async function until<T>(read: () => T | undefined): Promise<T> {
     for (;;) {
       const found = read();
@@ -118,7 +162,7 @@ function startWorker(code: string, search = '') {
 
 describe('a browser-hosted tutorial (#1954)', () => {
   it('plays the tutorial from the first move to the end of the game, the bot replying in the worker', async () => {
-    const worker = startWorker(workerCode);
+    const worker = startWorker(workerCode, {});
     worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
 
     expect(await worker.message('init')).toMatchObject({ source: TABLE_HOST_SOURCE, seat: 1 });
@@ -143,15 +187,15 @@ describe('a browser-hosted tutorial (#1954)', () => {
   });
 
   it('names the learner\'s seat before it shows the page any view, so no view is drawn for no seat', async () => {
-    const worker = startWorker(workerCode);
+    const worker = startWorker(workerCode, {});
     worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
     await worker.viewWhere(() => true);
 
-    expect(worker.posted[0]).toMatchObject({ type: 'init', seat: 1 });
+    expect(worker.posted.find((m) => m.source === TABLE_HOST_SOURCE)).toMatchObject({ type: 'init', seat: 1 });
   });
 
   it('refuses every op but play, so nothing outside the lesson runs in the page', async () => {
-    const worker = startWorker(workerCode);
+    const worker = startWorker(workerCode, {});
     worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
     await worker.viewWhere(() => true);
 
@@ -161,17 +205,58 @@ describe('a browser-hosted tutorial (#1954)', () => {
     }
   });
 
-  it('lists a course\'s lessons by chapter when the page names no lesson, and starts no game', () => {
+  it('lists a course\'s lessons by chapter, and starts no game until the page names one', () => {
     const worker = startWorker(courseFiles['tutorial-worker.js']);
 
     expect(worker.posted).toEqual([{
-      type: 'tutorial-lessons',
+      type: 'tutorial-course',
       lessons: [{ id: 'basics', title: 'Your first move', chapter: 'Moving' }, { id: 'second-seat', title: 'Moving second', chapter: 'Moving' }],
     }]);
   });
 
+  it('says a single tutorial has no lessons to list', () => {
+    expect(startWorker(workerCode).posted).toEqual([{ type: 'tutorial-course', lessons: null }]);
+  });
+
+  it('tells the page how the lesson ended once the tutorial is done', async () => {
+    const worker = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'basics' });
+    worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    const view = await worker.viewWhere((v) => v.state.tutorial?.stepId === 'go');
+
+    worker.send({
+      source: TABLE_PAGE_SOURCE,
+      type: 'server_request',
+      requestId: 'go',
+      op: 'action',
+      payload: toCloneablePayload('action', { actionName: 'move', args: { target: 'a' } }, view.flowState),
+    });
+
+    expect(await worker.message('tutorial-outcome')).toEqual({ type: 'tutorial-outcome', outcome: 'completed' });
+  });
+
+  it('computes a round\'s external work itself, so a lesson plays on through the battle to the next deployment', async () => {
+    const worker = startWorker(battleFiles['tutorial-worker.js'], { lesson: 'battle' });
+    worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    const deploy = async (stepId: string) => {
+      const view = await worker.viewWhere((v) => v.state.tutorial?.stepId === stepId);
+      worker.send({
+        source: TABLE_PAGE_SOURCE,
+        type: 'server_request',
+        requestId: stepId,
+        op: 'action',
+        payload: toCloneablePayload('action', { actionName: 'deploy', args: { strength: 3 } }, view.flowState),
+      });
+      expect(await worker.message('server_response', stepId)).toMatchObject({ result: { success: true } });
+    };
+
+    await deploy('deploy');
+    await deploy('deploy-again');
+
+    expect(await worker.message('tutorial-outcome')).toMatchObject({ outcome: 'completed' });
+  });
+
   it('plays the lesson the page names, at that lesson\'s own learner seat', async () => {
-    const worker = startWorker(courseFiles['tutorial-worker.js'], '?lesson=second-seat');
+    const worker = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'second-seat' });
     worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
 
     expect(await worker.message('init')).toMatchObject({ seat: 2 });
@@ -179,9 +264,20 @@ describe('a browser-hosted tutorial (#1954)', () => {
   });
 
   it('says which lessons there are when the page names one the course lacks', async () => {
-    const worker = startWorker(courseFiles['tutorial-worker.js'], '?lesson=nope');
+    const worker = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'nope' });
 
     expect(await worker.message('tutorial-failed')).toMatchObject({ message: expect.stringContaining('basics, second-seat') });
+  });
+
+  it('refuses the ops a host keeps to itself, such as computing external work', async () => {
+    const worker = startWorker(battleFiles['tutorial-worker.js'], { lesson: 'battle' });
+    worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    await worker.viewWhere(() => true);
+
+    for (const op of ['external_advance', 'externalAdvance', 'exitTutorial']) {
+      worker.send({ source: TABLE_PAGE_SOURCE, type: 'server_request', requestId: op, op, payload: {} });
+      expect(await worker.message('server_response', op)).toMatchObject({ result: { success: false, errorCode: 'UNKNOWN_OP' } });
+    }
   });
 
   it('says what is wrong with a broken course rather than listing its lessons', () => {
