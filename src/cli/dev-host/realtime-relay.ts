@@ -233,7 +233,16 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
     }
     match = phase.match;
     base = { ...held, state };
+    // The host gave its bot seats for its own match, so seats past the recovered one's last cannot apply.
+    const dropped = bots.filter((seat) => seat > match.seats);
+    bots = bots.filter((seat) => seat <= match.seats);
     startPlaying();
+    if (dropped.length > 0) {
+      throw new Error(
+        `The relay recovered match ${match.id}, which has ${match.seats} seats, so bot seat${dropped.length === 1 ? '' : 's'} ${dropped.join(', ')} ` +
+          `${dropped.length === 1 ? 'does' : 'do'} not fit it and ${dropped.length === 1 ? 'is' : 'are'} left to the players.`,
+      );
+    }
   };
 
   const report = (current: Desync): DesyncPage[] => {

@@ -41,7 +41,7 @@ function problemAt(game: RealtimeGame<unknown, InputValue>, seats: number, withB
   );
 }
 
-// With no inputs this reaches no input-dependent code, so the whole-number lint stays the real guard against Math.random.
+// Without bots this reaches no input-dependent code, and bots reach only what botInput sends, so the lint stays the real guard against Math.random.
 export function realtimeSmokeProblems(game: RealtimeGame<unknown, InputValue>): string[] {
   const seatCounts = [...new Set([game.seats.min, game.seats.max])];
   const plays = game.botInput === undefined ? [false] : [false, true];

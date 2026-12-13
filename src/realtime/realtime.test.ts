@@ -107,6 +107,13 @@ describe('playRealtime', () => {
       expect(end.positions).toEqual([start.positions[0] + 3, start.positions[1] + toward(2), start.positions[2] + toward(3)]);
     });
 
+    it('hands step the inputs in seat order, bots and humans alike, as a game that settles a contest by order reads them', () => {
+      let seen: number[] = [];
+      const ordered: RealtimeGame<Race, Move> = { ...chasing, botInput: () => ({ dx: 1 }), step: (state, step) => ((seen = [...step.inputs.keys()]), race.step(state, step)) };
+      playRealtime(ordered, botLog([{ inputs: { 2: { dx: 1 } }, bots: [1, 3], reveal: 1 }]));
+      expect(seen).toEqual([1, 2, 3]);
+    });
+
     it('plays the same bot steps to the same state every time, the bots drawing only from the match', () => {
       const steps = Array.from({ length: 6 }, (_, index) => ({ inputs: {}, bots: [1, 2, 3], reveal: index }));
       expect(playRealtime(chasing, botLog(steps))).toEqual(playRealtime(chasing, botLog(steps)));

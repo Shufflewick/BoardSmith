@@ -515,6 +515,19 @@ describe('a restarted dev relay', () => {
     expect(of(fresh.heard, 'refused')).toEqual([]);
   });
 
+  it('keeps the bot seats the returning match has, and says which it had to drop', () => {
+    const relay = botRelayOf(4);
+    relay.setBots([2, 4]);
+    const back = enter(relay, null);
+    back.receive(hello(returning, 1, at(7, { x: 1 })));
+    expect(() => back.receive(stateMessage(7, { x: 1 }))).toThrow(
+      'The relay recovered match before-restart, which has 3 seats, so bot seat 4 does not fit it and is left to the players.',
+    );
+    expect(snapshotOf(back.heard)).toMatchObject({ match: returning, seat: 1 });
+    relay.tick();
+    expect(back.heard.at(-1)).toEqual({ type: 'step', index: 8, step: { inputs: {}, bots: [2], reveal: 101 } });
+  });
+
   it('plays its own match from setup when the pages that held another all leave', () => {
     const relay = relayOf(2);
     const [holder, fresh] = [enter(relay, null), enter(relay, null)];

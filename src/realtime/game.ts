@@ -182,8 +182,9 @@ export function runStep<State, Input extends InputValue>(
     const input = game.botInput!(state, { seat, random: wholeRandom(['bot', seed, index, seat, record.reveal]) });
     if (input !== null) inputs.set(seat, input);
   }
+  // In seat order, as the record's keys give it, since a game may settle a contest by which input it reads first.
   return game.step(state, {
-    inputs,
+    inputs: new Map([...inputs].sort(([a], [b]) => a - b)),
     publicRandom: wholeRandom(['public', seed, index]),
     revealRandom: wholeRandom(['reveal', seed, index, record.reveal]),
   });
