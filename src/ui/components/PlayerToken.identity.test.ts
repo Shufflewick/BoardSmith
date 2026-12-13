@@ -61,9 +61,10 @@ describe('PlayerToken shape is derived from seat, not render position', () => {
   it.each([
     ['Player 2', '2'],
     ['Seat 12', '12'],
+    ['Seat 2 (bot)', '2'],
     ['Alice', 'A'],
     ['seat', 'S'],
-  ])('draws %j as the glyph %j: default seat names show their number (#1044, #1140)', (name, glyph) => {
+  ])('draws %j as the glyph %j: default seat names show their number, a note in brackets after it too (#1044, #1140, #1995)', (name, glyph) => {
     expect(mount(PlayerToken, { props: { name, seat: 2 } }).find('.tok').text()).toBe(glyph);
   });
 
