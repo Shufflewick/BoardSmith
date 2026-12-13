@@ -47,6 +47,9 @@ const ENDING_TITLES: Record<TutorialEnding, string> = {
   exited: 'You left the lesson',
 };
 
+// The lesson a message names: none for a single tutorial.
+const lessonField = (lesson: TutorialLessonEntry | null) => (lesson === null ? {} : { lesson: lesson.id });
+
 // The page a learner plays a game's tutorial on: it lists a course's lessons, plays each in a fresh game, and reports to the host that frames it.
 export function mountTutorialPage(env: TutorialPageEnv): void {
   const { root, window, host } = env;
@@ -109,18 +112,22 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (ended === null) return false;
     attempt = null;
     ended.worker.terminate();
-    const { lesson } = ended;
     const outcome = ended.outcome ?? 'exited';
-    const wasComplete = lesson === null ? false : courseComplete();
-    if (outcome === 'completed' && lesson !== null) completed.add(lesson.id);
-    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_ended', attempt: ended.id, ...(lesson !== null && { lesson: lesson.id }), outcome });
-    const finishedCourse = outcome === 'completed' && (lesson === null || (!wasComplete && courseComplete()));
+    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_ended', attempt: ended.id, ...lessonField(ended.lesson), outcome });
+    return outcome === 'completed' && earn(ended.lesson);
+  }
+
+  // Counts a completed lesson; true when that finished the whole tutorial.
+  function earn(lesson: TutorialLessonEntry | null): boolean {
+    const wasComplete = lesson !== null && courseComplete();
+    if (lesson !== null) completed.add(lesson.id);
+    const finished = !wasComplete && courseComplete();
     // A host takes game_over_shown from this page as the end of the whole tutorial, so one lesson's game never sends it.
-    if (finishedCourse && !courseAnnounced) {
+    if (finished && !courseAnnounced) {
       courseAnnounced = true;
       toHost({ source: TABLE_PAGE_SOURCE, type: 'game_over_shown' });
     }
-    return finishedCourse;
+    return finished;
   }
 
   function showLessons(notice?: string): void {
@@ -140,23 +147,30 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (next !== undefined && completed.size > 0) start.append(action(`Continue: ${next.title}`, () => play(next)));
     view.append(start);
     if (next === undefined) view.append(element('p', 'You have finished every lesson.'));
+    appendChapters(view, next);
+    show(view);
+  }
+
+  // A chapter's lessons sit next to each other in the course, so a new chapter starts a new list.
+  function appendChapters(view: HTMLElement, next: TutorialLessonEntry | undefined): void {
     let list: HTMLOListElement | undefined;
-    let chapter: string | undefined;
-    for (const lesson of lessons!) {
-      if (list === undefined || lesson.chapter !== chapter) {
-        chapter = lesson.chapter;
-        if (chapter !== undefined) view.append(element('h2', chapter));
+    for (const [index, lesson] of lessons!.entries()) {
+      if (list === undefined || lesson.chapter !== lessons![index - 1].chapter) {
+        if (lesson.chapter !== undefined) view.append(element('h2', lesson.chapter));
         list = element('ol');
         view.append(list);
       }
-      const item = element('li');
-      item.dataset.lesson = lesson.id;
-      item.append(action(lesson.title, () => play(lesson)));
-      const status = completed.has(lesson.id) ? 'Completed' : lesson === next ? 'Recommended' : undefined;
-      if (status !== undefined) item.append(' ', element('span', status));
-      list.append(item);
+      list.append(lessonItem(lesson, next));
     }
-    show(view);
+  }
+
+  function lessonItem(lesson: TutorialLessonEntry, next: TutorialLessonEntry | undefined): HTMLLIElement {
+    const item = element('li');
+    item.dataset.lesson = lesson.id;
+    item.append(action(lesson.title, () => play(lesson)));
+    const status = completed.has(lesson.id) ? 'Completed' : lesson === next ? 'Recommended' : undefined;
+    if (status !== undefined) item.append(' ', element('span', status));
+    return item;
   }
 
   function lessonNamed(id: string): void {
@@ -174,6 +188,14 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     tries.set(lesson?.id ?? '', tried);
     const current: Attempt = { id: ++attempts, lesson, worker: worker ?? env.createWorker(), frame, playedBack: false };
     attempt = current;
+    listen(current);
+    current.worker.postMessage({ type: 'tutorial-start', ...lessonField(lesson) });
+    root.replaceChildren(lessonBar(current, tried), frame);
+    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_started', attempt: current.id, ...lessonField(lesson) });
+  }
+
+  // Only the running attempt's worker is heard, so nothing late from a replaced one reaches the page.
+  function listen(current: Attempt): void {
     current.worker.onmessage = ({ data }) => {
       if (attempt !== current) return;
       if (data.type === 'tutorial-failed') fail(data.message);
@@ -185,14 +207,15 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     current.worker.onerror = (event) => {
       if (attempt === current) fail(`The tutorial stopped: ${event.message}`);
     };
-    current.worker.postMessage({ type: 'tutorial-start', ...(lesson !== null && { lesson: lesson.id }) });
+  }
 
+  function lessonBar(current: Attempt, tried: number): HTMLElement {
+    const { lesson } = current;
     const bar = element('header');
     bar.className = 'tutorial-bar';
     const where = lesson === null ? 'Tutorial' : [lesson.chapter, lesson.title].filter((part) => part !== undefined).join(': ');
     bar.append(element('span', `${where}. Attempt ${tried}`), action(lesson === null ? 'Leave tutorial' : 'Leave lesson', () => finish(current)));
-    root.replaceChildren(bar, frame);
-    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_started', attempt: current.id, ...(lesson !== null && { lesson: lesson.id }) });
+    return bar;
   }
 
   // Leaving once the lesson is won still counts it: the worker has said how it ended, and only the reveal was left.
@@ -207,6 +230,11 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     view.append(heading(lesson === null && outcome === 'completed' ? 'Tutorial complete' : ENDING_TITLES[outcome]));
     if (lesson !== null) view.append(element('p', lesson.title));
     if (lesson !== null && finishedCourse) view.append(element('p', 'You have finished every lesson.'));
+    view.append(resultActions(lesson));
+    show(view);
+  }
+
+  function resultActions(lesson: TutorialLessonEntry | null): HTMLElement {
     const actions = element('p');
     actions.className = 'tutorial-actions';
     actions.append(action('Retry', () => play(lesson)));
@@ -214,8 +242,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (next !== undefined) actions.append(action(`Next lesson: ${next.title}`, () => play(next)));
     if (lesson !== null) actions.append(action('All lessons', () => showLessons()));
     if (host !== null) actions.append(action('Play a real game', () => toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_play_requested' })));
-    view.append(actions);
-    show(view);
+    return actions;
   }
 
   function fromGame(message: TablePageMessage): void {
@@ -234,29 +261,35 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   }
 
   function fromHost(message: Partial<TutorialHostMessage | TableHostMessage>): void {
-    if (message.type === 'safe_area') {
-      const read = readSafeAreaInsets(message);
-      if (typeof read === 'string') return console.error(read);
-      insets = read;
-      // The page's own bar takes the top edge, so the game below it is clear of the host there.
-      for (const [side, inset] of Object.entries(insets)) root.style.setProperty(`--safe-${side}`, `${inset}px`);
-      toGame({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insets, top: 0 });
-    } else if (message.type === 'tutorial_progress' && Array.isArray(message.completed)) {
-      completed = new Set(message.completed.filter((id): id is string => typeof id === 'string'));
-      if (lessons && attempt === null && root.querySelector('[data-lesson]') !== null) showLessons();
-    } else if (message.type === 'tutorial_select' && typeof message.lesson === 'string') {
+    if (message.type === 'safe_area') takeInsets(message);
+    else if (message.type === 'tutorial_progress' && Array.isArray(message.completed)) takeProgress(message.completed);
+    else if (message.type === 'tutorial_select' && typeof message.lesson === 'string') {
       requested = message.lesson;
       if (lessons) lessonNamed(message.lesson);
     }
   }
 
+  function takeInsets(message: Partial<TableHostMessage>): void {
+    const read = readSafeAreaInsets(message);
+    if (typeof read === 'string') return console.error(read);
+    insets = read;
+    // The page's own bar takes the top edge, so the game below it is clear of the host there.
+    for (const [side, inset] of Object.entries(insets)) root.style.setProperty(`--safe-${side}`, `${inset}px`);
+    toGame({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insets, top: 0 });
+  }
+
+  function takeProgress(ids: unknown[]): void {
+    completed = new Set(ids.filter((id): id is string => typeof id === 'string'));
+    if (lessons && attempt === null && root.querySelector('[data-lesson]') !== null) showLessons();
+  }
+
+  const isFromGame = (event: MessageEvent<Posted>) =>
+    attempt !== null && event.source === attempt.frame.contentWindow && event.origin === window.location.origin && event.data?.source === TABLE_PAGE_SOURCE;
+  const isFromHost = (event: MessageEvent<Posted>) => host !== null && event.source === host && event.data?.source === TABLE_HOST_SOURCE;
+
   window.addEventListener('message', (event: MessageEvent<Posted>) => {
-    const { data } = event;
-    if (attempt !== null && event.source === attempt.frame.contentWindow && event.origin === window.location.origin && data?.source === TABLE_PAGE_SOURCE) {
-      fromGame(data as TablePageMessage);
-    } else if (host !== null && event.source === host && data?.source === TABLE_HOST_SOURCE) {
-      fromHost(data as Partial<TutorialHostMessage | TableHostMessage>);
-    }
+    if (isFromGame(event)) fromGame(event.data as TablePageMessage);
+    else if (isFromHost(event)) fromHost(event.data as Partial<TutorialHostMessage | TableHostMessage>);
   });
 
   // The first worker says what the tutorial is; a single tutorial, or the lesson asked for, plays in it.
