@@ -25,7 +25,6 @@ export interface TutorialWorkerScope {
 // The page holds the whole game, seed and hidden cards included, so it may only play the lesson: no debug, hint or demo op.
 const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel_action', 'undo']);
 
-// Runs one tutorial-mode game inside a browser worker; nothing it plays is recorded or leaves the page.
 // startOptions holds the table for each seat a learner may play, keyed by that seat.
 export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat: Record<number, TutorialStartOptions>, scope: TutorialWorkerScope): void {
   const served = definition.tutorial === undefined
