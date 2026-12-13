@@ -20,7 +20,15 @@ export function tutorialOf(game: Game, seat: number): TutorialDefinition | null 
   const progress = game.tutorialProgress.get(seat);
   if (!tutorial || !progress) return null;
   if (!('lessons' in tutorial)) return tutorial;
-  return tutorial.lessons.find((l) => l.id === progress.lessonId) ?? null;
+  const lesson = tutorial.lessons.find((l) => l.id === progress.lessonId);
+  // Without its lesson the game would run on with no gates, so a renamed or removed lesson stops it.
+  if (!lesson) {
+    throw new Error(
+      `This game plays tutorial lesson '${progress.lessonId ?? '(none)'}', which the game's course no longer has. ` +
+      `Start a new game, or restore the lesson. Its lessons are: ${tutorial.lessons.map((l) => l.id).join(', ')}.`
+    );
+  }
+  return lesson;
 }
 
 // A tutorial-mode game has one learner, the only seat with progress.

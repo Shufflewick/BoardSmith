@@ -4,6 +4,7 @@ import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type Table
 import { mintSeed } from '../../utils/random.js';
 import { createDevSession } from '../dev-host/bridge.js';
 import { chooseTutorial } from '../../engine/tutorial/lesson.js';
+import { validateGameTutorial } from '../../engine/tutorial/progress.js';
 import type { TutorialDefinition } from '../../engine/tutorial/types.js';
 
 export type TutorialStartOptions = { playerCount: number } & Record<string, unknown>;
@@ -31,6 +32,12 @@ export function serveTutorial(definition: GameDefinitionLike, startOptionsBySeat
   const { tutorial } = definition;
   if (tutorial === undefined) {
     scope.postMessage({ type: 'tutorial-failed', message: 'This game has no tutorial, so there is nothing to play here.' });
+    return;
+  }
+  try {
+    validateGameTutorial(tutorial);
+  } catch (error) {
+    scope.postMessage({ type: 'tutorial-failed', message: error instanceof Error ? error.message : String(error) });
     return;
   }
   const lessonId = new URLSearchParams(scope.location?.search ?? '').get('lesson');

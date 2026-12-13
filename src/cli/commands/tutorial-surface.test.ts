@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { rulesProject } from '../dev-host/rules-project.test-helper.js';
 import { buildTutorialSurface, loadGameDefinition } from './game-runtime.js';
+import { serveTutorial, type TutorialWorkerMessage } from '../tutorial-host/worker.js';
 import { toCloneablePayload } from '../../ui/components/platformRequestClone.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
@@ -76,7 +77,9 @@ const built = lesson.files;
 if (built === undefined) throw new Error('The tutorial surface was not built for a game with a tutorial.');
 const workerCode = built['tutorial-worker.js'];
 const noTutorialFiles = (await surface('bs-tutorial-surface-none-', NO_TUTORIAL_RULES)).files;
-const courseFiles = (await surface('bs-tutorial-surface-course-', COURSE_RULES)).files;
+const course = await surface('bs-tutorial-surface-course-', COURSE_RULES);
+const courseFiles = course.files;
+const courseDefinition = course.definition;
 if (courseFiles === undefined) throw new Error('The tutorial surface was not built for a game with a course of lessons.');
 
 type Posted = { type: string; [key: string]: unknown };
@@ -179,6 +182,16 @@ describe('a browser-hosted tutorial (#1954)', () => {
     const worker = startWorker(courseFiles['tutorial-worker.js'], '?lesson=nope');
 
     expect(await worker.message('tutorial-failed')).toMatchObject({ message: expect.stringContaining('basics, second-seat') });
+  });
+
+  it('says what is wrong with a broken course rather than listing its lessons', () => {
+    const lesson = { title: 'Twice', learnerSeat: 1, steps: [{ id: 'go', gate: { action: 'move' } }] };
+    const posted: TutorialWorkerMessage[] = [];
+    const definition = { ...courseDefinition, tutorial: { lessons: [{ ...lesson, id: 'same' }, { ...lesson, id: 'same' }] } };
+
+    serveTutorial(definition, {}, { postMessage: (message) => posted.push(message), onmessage: null });
+
+    expect(posted).toEqual([{ type: 'tutorial-failed', message: expect.stringMatching(/lesson id 'same' is used by more than one lesson/) }]);
   });
 
   it('is not built for a game with no tutorial, so no page can play one outside tutorial mode', () => {

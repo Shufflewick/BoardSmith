@@ -192,6 +192,19 @@ describe('a game whose tutorial is a course of lessons', () => {
     expect(learner.tutorial).toEqual({ stepId: 'go', content: [{ text: 'Deploy, then check in.' }] });
     expect(moved.status.tutorial).toEqual({ lesson: 'full-deployment', outcome: 'running' });
   });
+  it('fails loud when a game is restored onto a course that lacks its lesson, rather than dropping the gates', async () => {
+    const started = await executeOp(definition, gameOptions, null, null, { type: 'start', tutorial: { lesson: 'full-deployment' } });
+    if (!started.success) throw new Error(started.error);
+    const renamed = { ...definition, tutorial: { lessons: COURSE.lessons.filter((l) => l.id !== 'full-deployment') } };
+
+    const moved = await executeOp(renamed, gameOptions, started.snapshot, null, {
+      type: 'action', actionName: 'attack', player: 1, args: {}, boundaryKey: boundaryKeyOf(started.snapshot),
+    });
+
+    expect(moved.success).toBe(false);
+    if (moved.success) return;
+    expect(moved.error).toContain("lesson 'full-deployment'");
+  });
 });
 
 describe('a deployment step that allows a subset of actions', () => {
@@ -255,6 +268,16 @@ describe('choosing a lesson', () => {
 });
 
 describe('a gate that allows a set of actions', () => {
+  it('is refused when it also names a single action, since only one of the two could apply', async () => {
+    const both = { ...definition, tutorial: { learnerSeat: 1, steps: [{ id: 'both', gate: { action: 'place', actions: { place: {}, checkIn: {} } } }] } };
+
+    const result = await executeOp(both, gameOptions, null, null, { type: 'start', tutorial: true });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error).toMatch(/both action and actions/);
+  });
+
   it('is refused when it names no action, since the learner could do nothing', async () => {
     const empty = { ...definition, tutorial: { learnerSeat: 1, steps: [{ id: 'stuck', gate: { actions: {} } }] } };
 

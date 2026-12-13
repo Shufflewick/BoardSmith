@@ -313,9 +313,11 @@ export async function buildTutorialSurface(args: {
   const { tutorial } = args.definition;
   // The worker hosts a table, so a world game's rules would run on the wrong host.
   if (tutorial === undefined || args.backend !== 'table') return undefined;
-  const learners = 'lessons' in tutorial ? tutorial.lessons : [tutorial];
+  const seated = (learnerSeat: number) => tutorialStartOptions({ ...args.definition, tutorial: { learnerSeat } }, args.config);
   const startOptions = Object.fromEntries(
-    learners.map(({ learnerSeat }) => [learnerSeat, tutorialStartOptions({ ...args.definition, tutorial: { learnerSeat } }, args.config)]),
+    'lessons' in tutorial
+      ? tutorial.lessons.map(({ id, learnerSeat }) => [learnerSeat, withLessonNamed(id, () => seated(learnerSeat))])
+      : [[tutorial.learnerSeat, seated(tutorial.learnerSeat)]],
   );
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
@@ -338,6 +340,14 @@ export async function buildTutorialSurface(args: {
       format: 'iife',
     }),
   };
+}
+
+function withLessonNamed<T>(lessonId: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new Error(`Tutorial lesson '${lessonId}': ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 // The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.

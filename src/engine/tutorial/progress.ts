@@ -166,6 +166,12 @@ export function validateTutorialDefinition(def: TutorialDefinition): void {
   for (const step of def.steps) {
     if (step.gate !== null && typeof step.gate === 'object') {
       const { action, actions } = step.gate as { action?: unknown; actions?: unknown };
+      if (action !== undefined && actions !== undefined) {
+        throw new Error(
+          `Tutorial step '${step.id}' gate sets both action and actions. ` +
+          'Use action for a single action, or actions for a set of them, not both.'
+        );
+      }
       if (typeof actions === 'object' && actions !== null) {
         validateActionSet(step.id, actions as Record<string, unknown>);
       } else if (typeof action !== 'string') {
