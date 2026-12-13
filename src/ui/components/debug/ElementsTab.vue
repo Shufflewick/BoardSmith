@@ -4,6 +4,7 @@ import {
   groupElementsByClass,
   filterElementGroups,
   getElementDisplayName,
+  moveTargetsFor,
   type GroupedElement,
 } from './debug-view-tree.js';
 import DebugButton from './DebugButton.vue';
@@ -40,12 +41,8 @@ watch(table, async (shown) => {
 
 const groupedElements = computed(() => groupElementsByClass(table.value));
 
-const moveTargets = computed(() => {
-  const spaces = new Set(editOptions.value?.spaceClasses ?? []);
-  return Object.values(groupedElements.value).flat()
-    .filter((element) => spaces.has(element.className) && element.id !== selectedElementId.value)
-    .map((element) => ({ id: element.id, label: `${element.name ?? element.notation ?? element.className} #${element.id}` }));
-});
+const moveTargets = computed(() =>
+  selectedElementId.value === null ? [] : moveTargetsFor(table.value, selectedElementId.value));
 
 const filteredElementGroups = computed(() =>
   filterElementGroups(groupedElements.value, elementSearchQuery.value)
@@ -157,7 +154,8 @@ async function copyElementToClipboard(element: GroupedElement) {
             <ElementEditor
               v-if="historyIndex === null && editOptions"
               :element="selectedElement"
-              :editable="editOptions.editable[selectedElement.className] ?? []"
+              :editable="editOptions.editable[selectedElement.className] ?? {}"
+              :seats="editOptions.seats"
               :move-targets="moveTargets"
               @edited="fetchTable"
             />

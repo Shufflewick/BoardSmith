@@ -272,7 +272,7 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
   debugTransfer: outcomeOnly,
   debugShuffle: outcomeOnly,
   debugSetAttribute: outcomeOnly,
-  debugEditOptions: (r) => (r.success ? { success: true, editable: r.editable, spaceClasses: r.spaceClasses } : refusal(r)),
+  debugEditOptions: (r) => (r.success ? { success: true, editable: r.editable, seats: r.seats } : refusal(r)),
   debugSaveState: (r) => (r.success ? { success: true, state: r.state } : refusal(r)),
   debugLoadState: outcomeOnly,
   debugDeckView: (r) => (r.success ? { success: true, view: r.view } : refusal(r)),

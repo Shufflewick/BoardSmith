@@ -5,7 +5,7 @@ import { refuseUnlistedWork } from './external-report.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
 import type { DebugEdit, HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
-import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, Space, toPublicFlowState } from '../engine/index.js';
+import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, toPublicFlowState } from '../engine/index.js';
 import { withDevDetail } from '../engine/action/rules-error.js';
 import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js';
 import { gameStatus } from './game-status.js';
@@ -14,7 +14,7 @@ import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
 import { validateTutorialDefinition, autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
 import { startTutorialMode, scriptedTutorialMove } from '../engine/tutorial/start.js';
-import type { GameElement } from '../engine/element/game-element.js';
+import type { DebugEditable, GameElement } from '../engine/element/game-element.js';
 import { isRecord } from '../utils/is-record.js';
 import {
   GameRunner,
@@ -24,6 +24,7 @@ import {
   type UndoPolicy,
 } from '../runtime/index.js';
 import { restoreEarlierSnapshot, describeCheckpointAbsence } from '../runtime/runner.js';
+import { debugEditableOf } from '../runtime/debug-edit.js';
 import type { RandomnessPolicy } from '../engine/element/game.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { createBot, parseBotLevel } from '../bot/index.js';
@@ -499,10 +500,9 @@ export interface OpSuccessFields {
   debugSetAttribute: Record<never, never>;
   /**
    * Each element class that lists attributes in `static debugEditable`, by
-   * class name, with that list; and the names of the classes that are spaces,
-   * which an element can be moved into.
+   * class name, with that list; and the seats an element can be given to.
    */
-  debugEditOptions: { editable: Record<string, readonly string[]>; spaceClasses: string[] };
+  debugEditOptions: { editable: Record<string, DebugEditable>; seats: Array<{ seat: number; name: string }> };
   /** The whole game state, unfiltered: the snapshot `boardsmith dev --seed` reads. */
   debugSaveState: { state: GameStateSnapshot };
   debugLoadState: Record<never, never>;
@@ -1621,8 +1621,8 @@ function handleDebugSetAttribute(
   snapshot: GameStateSnapshot,
   { elementId, attribute, value }: Extract<Op, { type: 'debugSetAttribute' }>,
 ): OpResultFor<'debugSetAttribute'> {
-  if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
-    return errorResult(`The debug panel sets an attribute to a number, text or true/false, not ${JSON.stringify(value)}.`, 'protocol');
+  if (value !== null && typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
+    return errorResult(`The debug panel sets an attribute to a number, text, true/false or a seat, not ${JSON.stringify(value)}.`, 'protocol');
   }
   return handleDebugEdit(def, gameOptions, snapshot, { type: 'setAttribute', elementId, attribute, value });
 }
@@ -1633,14 +1633,17 @@ function handleDebugEditOptions(
   snapshot: GameStateSnapshot,
 ): OpResultFor<'debugEditOptions'> {
   const runner = runnerFromSnapshot(snapshot, def);
-  const editable: Record<string, readonly string[]> = {};
-  const spaceClasses: string[] = [];
-  for (const [name, cls] of runner.game._ctx.classRegistry) {
-    const listed = (cls as typeof GameElement).debugEditable;
-    if (listed?.length) editable[name] = listed;
-    if (cls === Space || cls.prototype instanceof Space) spaceClasses.push(name);
+  const editable: Record<string, DebugEditable> = {};
+  try {
+    for (const [name, cls] of runner.game._ctx.classRegistry) {
+      const listed = debugEditableOf(cls as typeof GameElement);
+      if (Object.keys(listed).length) editable[name] = listed;
+    }
+  } catch (err) {
+    return errorResult(err);
   }
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), editable, spaceClasses };
+  const seats = runner.game.players.map((player) => ({ seat: player.seat, name: player.name }));
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), editable, seats };
 }
 
 function handleDebugSaveState(

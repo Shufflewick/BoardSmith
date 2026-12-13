@@ -245,6 +245,12 @@ export type SeatAttributeDerivation<E extends GameElement = any> = (
   seat: number | null,
 ) => unknown;
 
+/** The kind of value the debug panel sets an attribute listed in `static debugEditable` to. */
+export type DebugEditableKind = 'number' | 'text' | 'boolean' | 'seat';
+
+/** What `static debugEditable` lists: each attribute the debug panel may set, with the kind of value it takes. */
+export type DebugEditable = Readonly<Record<string, DebugEditableKind>>;
+
 function assertSeatAttributeName(element: GameElement, name: string, className: string): void {
   const engineOwned = engineOwnedAttributes(element);
   if (name.startsWith('_') || name.startsWith('$') || engineOwned.has(name)) {
@@ -390,16 +396,20 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
   /**
    * The attributes the `boardsmith dev` debug panel may set on this class's
-   * elements, so a playtest can reach a case without playing up to it. Each
-   * must hold a number, text or true/false. The panel edits no other attribute.
+   * elements, so a playtest can reach a case without playing up to it, each
+   * with the kind of value it takes: a number, text, true/false, or a seat
+   * (an attribute holding a Player, such as `player`, set to a seat or none).
+   * The kind is named so an attribute can be set while it still holds nothing.
+   * The panel edits no other attribute.
    *
    * @example
    * class Unit extends Piece<MyGame> {
    *   health = 3;
-   *   static debugEditable = ['health'];
+   *   damage?: number;
+   *   static debugEditable = { health: 'number', damage: 'number', player: 'seat' } as const;
    * }
    */
-  static debugEditable: readonly string[] | undefined = undefined;
+  static debugEditable: DebugEditable | undefined = undefined;
 
   /**
    * Attributes computed for the seat receiving this element.

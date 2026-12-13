@@ -72,6 +72,20 @@ export function groupElementsByClass(view: unknown): Record<string, GroupedEleme
   return groups;
 }
 
+export function moveTargetsFor(view: unknown, elementId: number): Array<{ id: number; label: string }> {
+  const targets: Array<{ id: number; label: string }> = [];
+  const visit = (node: unknown): void => {
+    const obj = asNode(node);
+    if (!obj || obj.id === elementId) return;
+    if (typeof obj.id === 'number') {
+      targets.push({ id: obj.id, label: `${(obj.name ?? obj.notation ?? obj.className) as string} #${obj.id}` });
+    }
+    for (const child of childrenOf(obj)) visit(child);
+  };
+  visit(view);
+  return targets;
+}
+
 export function discoverDecks(view: unknown): DeckInfo[] {
   const decks: DeckInfo[] = [];
 

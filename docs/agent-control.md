@@ -448,7 +448,7 @@ the Debug panel is hidden. It comes back as soon as only one person is seated.
 the Decks tab can list and edit face-down cards by their real ids (#898).
 `debug:deck-view-at` returns the same unfiltered table as it stood after a past
 action, for the Decks tab while time travelling (#1071). The Elements tab
-lists the same unfiltered table, so it can move any element into any space.
+lists the same unfiltered table, so it can move any element into any other.
 
 Every edit the panel makes (a move, shuffle or reorder, and
 `debug:set-attribute`, which sets an attribute the element's class lists in

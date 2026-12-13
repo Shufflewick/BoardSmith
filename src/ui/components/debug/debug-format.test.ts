@@ -135,5 +135,6 @@ describe('formatHistoryEntry', () => {
     expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'shuffle', spaceId: 9 } })).toBe('Debug: shuffled #9');
     expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'reorder', elementId: 4, targetIndex: 0 } })).toBe('Debug: put #4 at place 1');
     expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'setAttribute', elementId: 4, attribute: 'health', value: 1 } })).toBe('Debug: set health of #4 to 1');
+    expect(formatHistoryEntry({ kind: 'debugEdit', edit: { type: 'setAttribute', elementId: 4, attribute: 'player', value: null } })).toBe('Debug: set player of #4 to none');
   });
 });

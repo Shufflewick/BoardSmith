@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
-import { useDebugBridge } from '../../composables/useDebugBridge.js';
+import { useDebugBridge, type DebugEditOptions } from '../../composables/useDebugBridge.js';
+import type { DebugAttributeValue } from '../../../engine/action/types.js';
+import type { DebugEditable, DebugEditableKind } from '../../../engine/element/game-element.js';
 import type { GroupedElement } from './debug-view-tree.js';
 import DebugButton from './DebugButton.vue';
 
 const props = defineProps<{
   element: GroupedElement;
-  editable: readonly string[];
+  editable: DebugEditable;
+  seats: DebugEditOptions['seats'];
   moveTargets: ReadonlyArray<{ id: number; label: string }>;
 }>();
 
@@ -14,20 +17,30 @@ const emit = defineEmits<{ edited: [] }>();
 
 const bridge = useDebugBridge();
 
-type Editable = string | number | boolean;
-const isEditable = (value: unknown): value is Editable =>
-  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+const INPUT_TYPES = { number: 'number', text: 'text', boolean: 'checkbox' } as const;
 
-const drafts = ref<Record<string, Editable>>({});
+const drafts = ref<Record<string, DebugAttributeValue>>({});
 const moveTargetId = ref<number | null>(null);
 const editError = ref<string | null>(null);
 const busy = ref(false);
 
-const current = computed(() => Object.fromEntries(props.editable.map((name) => [name, props.element.attributes[name]])));
+const current = computed(() => Object.fromEntries(Object.keys(props.editable).map((name) => [name, props.element.attributes[name]])));
+
+function draftOf(kind: DebugEditableKind, value: unknown): DebugAttributeValue {
+  switch (kind) {
+    case 'number': return typeof value === 'number' ? value : null;
+    case 'text': return typeof value === 'string' ? value : '';
+    case 'boolean': return value === true;
+    case 'seat': {
+      const seat = (value as { seat?: unknown } | undefined)?.seat;
+      return typeof seat === 'number' ? seat : null;
+    }
+  }
+}
 
 // Reset only when the element or a value the host holds changes, so a state push for anything else keeps what is being typed.
 watch(() => [props.element.id, JSON.stringify(current.value)], () => {
-  drafts.value = Object.fromEntries(Object.entries(current.value).filter(([, value]) => isEditable(value))) as Record<string, Editable>;
+  drafts.value = Object.fromEntries(Object.entries(props.editable).map(([name, kind]) => [name, draftOf(kind, current.value[name])]));
   editError.value = null;
 }, { immediate: true });
 
@@ -47,7 +60,7 @@ async function edit(run: () => Promise<void>): Promise<void> {
 }
 
 function setAttribute(name: string): Promise<void> {
-  return edit(() => bridge.setAttribute(props.element.id, name, drafts.value[name]!));
+  return edit(() => bridge.setAttribute(props.element.id, name, drafts.value[name] ?? null));
 }
 
 function moveElement(): Promise<void> {
@@ -55,55 +68,42 @@ function moveElement(): Promise<void> {
   if (target === null) return Promise.resolve();
   return edit(() => bridge.transferCard(props.element.id, target, 'last'));
 }
-
-function kindOf(value: unknown): string {
-  if (value === undefined) return 'nothing';
-  return value === null ? 'null' : typeof value;
-}
 </script>
 
 <template>
   <div class="element-edit" data-testid="element-edit">
     <h5 class="edit-title">Change the live game</h5>
 
-    <div v-for="name in editable" :key="name" class="edit-row">
+    <div v-for="(kind, name) in editable" :key="name" class="edit-row">
       <label :for="`element-attribute-${name}`">{{ name }}</label>
-      <template v-if="name in drafts">
-        <input
-          v-if="typeof current[name] === 'number'"
-          :id="`element-attribute-${name}`"
-          v-model.number="drafts[name]"
-          type="number"
-          :data-testid="`element-attribute-${name}`"
-        />
-        <input
-          v-else-if="typeof current[name] === 'boolean'"
-          :id="`element-attribute-${name}`"
-          v-model="drafts[name]"
-          type="checkbox"
-          :data-testid="`element-attribute-${name}`"
-        />
-        <input
-          v-else
-          :id="`element-attribute-${name}`"
-          v-model="drafts[name]"
-          type="text"
-          :data-testid="`element-attribute-${name}`"
-        />
-        <DebugButton size="small" :disabled="busy" :label="`Set ${name}`" @click="setAttribute(name)">Set</DebugButton>
-      </template>
-      <span v-else class="edit-hint">holds {{ kindOf(current[name]) }}, so it cannot be edited here</span>
+      <select
+        v-if="kind === 'seat'"
+        :id="`element-attribute-${name}`"
+        v-model="drafts[name]"
+        :data-testid="`element-attribute-${name}`"
+      >
+        <option :value="null">None</option>
+        <option v-for="seat in seats" :key="seat.seat" :value="seat.seat">{{ seat.name }} (seat {{ seat.seat }})</option>
+      </select>
+      <input
+        v-else
+        :id="`element-attribute-${name}`"
+        v-model="drafts[name]"
+        :type="INPUT_TYPES[kind]"
+        :data-testid="`element-attribute-${name}`"
+      />
+      <DebugButton size="small" :disabled="busy" :label="`Set ${name}`" @click="setAttribute(name)">Set</DebugButton>
     </div>
-    <p v-if="editable.length === 0" class="edit-hint">
+    <p v-if="Object.keys(editable).length === 0" class="edit-hint">
       {{ element.className }} lists no attributes to edit. Name them in <code>static debugEditable</code> on the class.
     </p>
 
     <div class="edit-row">
       <label for="element-move-target">Move into</label>
       <select id="element-move-target" v-model="moveTargetId" data-testid="element-move-target">
-        <option v-for="space in moveTargets" :key="space.id" :value="space.id">{{ space.label }}</option>
+        <option v-for="target in moveTargets" :key="target.id" :value="target.id">{{ target.label }}</option>
       </select>
-      <DebugButton size="small" :disabled="busy || moveTargetId === null" label="Move into the space picked" @click="moveElement">Move</DebugButton>
+      <DebugButton size="small" :disabled="busy || moveTargetId === null" label="Move into the element picked" @click="moveElement">Move</DebugButton>
     </div>
 
     <div v-if="editError" class="edit-error" role="alert" data-testid="element-edit-error">{{ editError }}</div>

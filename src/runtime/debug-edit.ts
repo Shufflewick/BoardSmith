@@ -1,11 +1,9 @@
 import type { Game } from '../engine/element/game.js';
-import type { GameElement } from '../engine/element/game-element.js';
+import type { DebugEditable, DebugEditableKind, GameElement } from '../engine/element/game-element.js';
 import { Space } from '../engine/element/space.js';
 import { childrenChanged } from '../engine/element/cell-index.js';
 import { changing } from '../engine/element/state-version.js';
-import type { DebugEdit } from '../engine/action/types.js';
-
-type DebugEditValue = Extract<DebugEdit, { type: 'setAttribute' }>['value'];
+import type { DebugAttributeValue, DebugEdit } from '../engine/action/types.js';
 
 export type DebugEditResult = { success: true } | { success: false; error: string };
 
@@ -74,34 +72,57 @@ function reorder(game: Game, edit: Extract<DebugEdit, { type: 'reorder' }>): str
   return undefined;
 }
 
-const KIND_WORDS = { number: 'a number', string: 'text', boolean: 'true or false' } as const;
+const KIND_WORDS = { number: 'a number', text: 'text', boolean: 'true or false' } as const;
+const KIND_TYPES = { number: 'number', text: 'string', boolean: 'boolean' } as const;
+
+type Parsed = { value: unknown } | { refusal: string };
 
 function setAttribute(game: Game, edit: Extract<DebugEdit, { type: 'setAttribute' }>): string | undefined {
   const element = game.getElementById(edit.elementId);
   if (!element) return `Element not found: ${edit.elementId}`;
-  const refusal = unlistedRefusal(element, edit.attribute) ?? valueRefusal(element, edit.attribute, edit.value);
-  if (refusal !== undefined) return refusal;
-  (element as unknown as Record<string, unknown>)[edit.attribute] = edit.value;
+  const listed = debugEditableOf(element.constructor as typeof GameElement);
+  if (!Object.hasOwn(listed, edit.attribute)) return unlistedRefusal(element, edit.attribute, Object.keys(listed));
+  const kind = listed[edit.attribute]!;
+  const parsed = kind === 'seat' ? seatOf(game, edit.attribute, edit.value) : valueOf(kind, edit.attribute, edit.value);
+  if ('refusal' in parsed) return `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`} ${parsed.refusal}`;
+  (element as unknown as Record<string, unknown>)[edit.attribute] = parsed.value;
   return undefined;
 }
 
-function unlistedRefusal(element: GameElement, attribute: string): string | undefined {
-  const listed = (element.constructor as typeof GameElement).debugEditable ?? [];
-  if (listed.includes(attribute)) return undefined;
-  return `${element.constructor.name} does not let the debug panel edit "${attribute}". ` + (listed.length
-    ? `It lists ${listed.join(', ')} in static debugEditable; add "${attribute}" there to edit it.`
-    : `It lists no attributes; add static debugEditable = ['${attribute}'] to the class to edit it.`);
+function seatOf(game: Game, attribute: string, value: DebugAttributeValue): Parsed {
+  if (value === null) return { value: undefined };
+  const player = typeof value === 'number' ? game.getPlayer(value) : undefined;
+  if (player) return { value: player };
+  return { refusal: `takes a seat in ${attribute}, and this game has no seat ${JSON.stringify(value)}. Give a seat from 1 to ${game.players.length}, or none.` };
 }
 
-function valueRefusal(element: GameElement, attribute: string, value: DebugEditValue): string | undefined {
-  const held = (element as unknown as Record<string, unknown>)[attribute];
-  const label = `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`}`;
-  const kind = typeof held;
-  if (!Object.hasOwn(KIND_WORDS, kind)) {
-    return `${label} holds ${held === undefined ? 'nothing' : `a${kind === 'object' ? 'n' : ''} ${kind}`} in ${attribute}, so the debug panel ` +
-      'cannot edit it. List only attributes that hold a number, text or true/false in static debugEditable.';
+function valueOf(kind: Exclude<DebugEditableKind, 'seat'>, attribute: string, value: DebugAttributeValue): Parsed {
+  if (typeof value === KIND_TYPES[kind] && (typeof value !== 'number' || Number.isFinite(value))) return { value };
+  return { refusal: `takes ${KIND_WORDS[kind]} in ${attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${KIND_WORDS[kind]}.` };
+}
+
+function unlistedRefusal(element: GameElement, attribute: string, listed: string[]): string {
+  return `${element.constructor.name} does not let the debug panel edit "${attribute}". ` + (listed.length
+    ? `It lists ${listed.join(', ')} in static debugEditable; add "${attribute}" there to edit it.`
+    : `It lists no attributes; add static debugEditable = { ${attribute}: <kind> } as const to the class, where the kind is ${KINDS_WORDS}.`);
+}
+
+const KINDS_WORDS = "'number', 'text', 'boolean' or 'seat'";
+
+const KINDS: ReadonlySet<unknown> = new Set<DebugEditableKind>(['number', 'text', 'boolean', 'seat']);
+
+// A JS game or a cast can list a kind the types refuse, so name the mistake rather than garble every refusal after it.
+export function debugEditableOf(cls: typeof GameElement): DebugEditable {
+  const listed: unknown = cls.debugEditable ?? {};
+  const example = `such as static debugEditable = { hp: 'number' } as const`;
+  if (typeof listed !== 'object' || listed === null || Array.isArray(listed)) {
+    throw new Error(`${cls.name} lists static debugEditable as ${JSON.stringify(listed)}. Name each attribute with one of the kinds ${KINDS_WORDS}, ${example}.`);
   }
-  const words = KIND_WORDS[kind as keyof typeof KIND_WORDS];
-  if (typeof value === kind && (typeof value !== 'number' || Number.isFinite(value))) return undefined;
-  return `${label} holds ${words} in ${attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${words}.`;
+  for (const [attribute, kind] of Object.entries(listed)) {
+    if (!KINDS.has(kind)) {
+      throw new Error(`${cls.name} lists ${JSON.stringify(kind)} as the kind of ${attribute} in static debugEditable. ` +
+        `Give each attribute one of the kinds ${KINDS_WORDS}, ${example.replace('hp', attribute)}.`);
+    }
+  }
+  return listed as DebugEditable;
 }
