@@ -63,6 +63,9 @@ const regexSetsError = await build(regexSets);
 const propertyEscape = project("console.log(/\\p{L}/u.test('é'));\n");
 const propertyEscapeError = await build(propertyEscape);
 
+const newerScript = project("console.log(/\\p{Script=Garay}/u.test('é'));\n");
+const newerScriptError = await build(newerScript);
+
 const startingStyle = project("import './style.css';\n", { 'src/style.css': '.panel { opacity: 1; }\n@starting-style { .panel { opacity: 0; } }\n' });
 const startingStyleError = await build(startingStyle);
 
@@ -143,6 +146,10 @@ describe('boardsmith build holds the bundle to the browser floor (#1633)', () =>
   it('leaves a Unicode property escape, which every floor browser parses, as written (#1994)', () => {
     expect(propertyEscapeError).toBeUndefined();
     expect(built(propertyEscape, '.js')).toContain('/\\p{L}/u');
+  });
+
+  it('fails on a property escape naming a script newer than the floor (#1994)', () => {
+    expect(String(newerScriptError)).toMatch(/assets\/index-[\w-]+\.js[\s\S]*Safari 16\.4[\s\S]*\\p\{Script=Garay\}/);
   });
 
   it('rewrites CSS the floor lacks but can be lowered to, such as nesting', () => {
