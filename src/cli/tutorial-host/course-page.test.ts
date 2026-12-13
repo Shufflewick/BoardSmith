@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { mountTutorialPage, type TutorialWorkerLike } from './course-page.js';
+import type { TutorialWorkerCommand, TutorialWorkerMessage } from './worker.js';
+import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TutorialLessonEntry } from '../../ui/tableProtocol.js';
+
+const COURSE: TutorialLessonEntry[] = [
+  { id: 'basics', title: 'Your first move', chapter: 'Moving' },
+  { id: 'capture', title: 'Capturing', chapter: 'Moving' },
+  { id: 'endgame', title: 'Winning the game', chapter: 'Winning' },
+];
+
+type FakeWorker = TutorialWorkerLike & { sent: unknown[]; terminated: boolean; emit(message: TutorialWorkerMessage): void };
+
+let workers: FakeWorker[];
+let root: HTMLElement;
+let hostFrame: HTMLIFrameElement;
+let toHost: unknown[];
+
+function fakeWorker(lessons: TutorialLessonEntry[] | null): FakeWorker {
+  const worker: FakeWorker = {
+    sent: [],
+    terminated: false,
+    onmessage: null,
+    onerror: null,
+    postMessage(message: TutorialWorkerCommand) {
+      this.sent.push(message);
+    },
+    terminate() {
+      this.terminated = true;
+    },
+    emit(message) {
+      worker.onmessage?.(new MessageEvent('message', { data: message }));
+    },
+  };
+  queueMicrotask(() => worker.emit({ type: 'tutorial-course', lessons }));
+  return worker;
+}
+
+beforeEach(() => {
+  document.body.replaceChildren();
+  workers = [];
+  toHost = [];
+  root = document.createElement('main');
+  hostFrame = document.createElement('iframe');
+  document.body.append(root, hostFrame);
+  vi.spyOn(hostFrame.contentWindow!, 'postMessage').mockImplementation((message: unknown) => void toHost.push(message));
+});
+
+async function mount(options: { lessons?: TutorialLessonEntry[] | null; search?: string; framed?: boolean } = {}) {
+  const { lessons = COURSE, search = '', framed = true } = options;
+  mountTutorialPage({
+    root,
+    window,
+    search,
+    host: framed ? hostFrame.contentWindow : null,
+    createWorker: () => {
+      const worker = fakeWorker(lessons);
+      workers.push(worker);
+      return worker;
+    },
+  });
+  await settle();
+}
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const current = () => workers.at(-1)!;
+const frame = () => root.querySelector('iframe')!;
+const button = (name: string | RegExp) => {
+  const found = [...root.querySelectorAll('button')].find((b) => (typeof name === 'string' ? b.textContent === name : name.test(b.textContent ?? '')));
+  if (found === undefined) throw new Error(`No button ${String(name)} among: ${[...root.querySelectorAll('button')].map((b) => b.textContent).join(' | ')}`);
+  return found;
+};
+const startCommand = () => current().sent.find((m) => (m as { type?: string }).type === 'tutorial-start');
+const sentToHost = (type: string) => toHost.filter((m) => (m as { type?: string }).type === type);
+
+function fromGame(type: 'game_ready' | 'game_over_shown', source: Window | null = frame().contentWindow) {
+  const data = type === 'game_ready' ? { source: TABLE_PAGE_SOURCE, type, revealsGameOver: true } : { source: TABLE_PAGE_SOURCE, type };
+  window.dispatchEvent(new MessageEvent('message', { data, origin: window.location.origin, source }));
+}
+
+function fromHost(data: Record<string, unknown>) {
+  window.dispatchEvent(new MessageEvent('message', { data: { source: TABLE_HOST_SOURCE, ...data }, source: hostFrame.contentWindow }));
+}
+
+async function finishLesson(outcome: 'completed' | 'defeated') {
+  current().emit({ type: 'tutorial-outcome', outcome });
+  fromGame('game_over_shown');
+  await settle();
+}
+
+describe('the browser tutorial page for a course of lessons (#1997)', () => {
+  it('lists the lessons by chapter, recommends the first, and tells the host which lessons there are', async () => {
+    await mount();
+
+    expect([...root.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Moving', 'Winning']);
+    expect(root.querySelector('[data-lesson="basics"]')?.textContent).toContain('Recommended');
+    expect(button('Start from the beginning')).toBeDefined();
+    expect(sentToHost('tutorial_course')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons: COURSE }]);
+  });
+
+  it('starts the lesson a link names, ahead of the progress the host restores', async () => {
+    await mount({ search: '?lesson=endgame' });
+    fromHost({ type: 'tutorial_progress', completed: ['basics'] });
+
+    expect(startCommand()).toEqual({ type: 'tutorial-start', lesson: 'endgame' });
+    expect(frame()).not.toBeNull();
+    expect(sentToHost('tutorial_started')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_started', attempt: 1, lesson: 'endgame' }]);
+  });
+
+  it('explains a lesson id the course lacks, and offers the list', async () => {
+    await mount({ search: '?lesson=nope' });
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("no lesson 'nope'");
+    expect(button('Your first move')).toBeDefined();
+    expect(workers.every((w) => w.terminated)).toBe(true);
+  });
+
+  it('shows a lesson\'s result only once its game has played back, tied to that attempt', async () => {
+    await mount({ search: '?lesson=basics' });
+    current().emit({ type: 'tutorial-outcome', outcome: 'completed' });
+    await settle();
+
+    expect(frame()).not.toBeNull();
+    fromGame('game_over_shown');
+    await settle();
+
+    expect(root.querySelector('h1')?.textContent).toBe('Lesson complete');
+    expect(sentToHost('tutorial_ended')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_ended', attempt: 1, lesson: 'basics', outcome: 'completed' }]);
+    expect(sentToHost('game_over_shown')).toEqual([]);
+    expect(button('Next lesson: Capturing')).toBeDefined();
+    expect(button('Retry')).toBeDefined();
+    expect(button('All lessons')).toBeDefined();
+  });
+
+  it('tells a defeat and leaving apart from success, and earns no completion for either', async () => {
+    await mount({ search: '?lesson=basics' });
+    await finishLesson('defeated');
+    expect(root.querySelector('h1')?.textContent).toBe('The game ended before the lesson did');
+
+    button('Retry').click();
+    await settle();
+    button(/Leave lesson/).click();
+    await settle();
+    expect(root.querySelector('h1')?.textContent).toBe('You left the lesson');
+
+    button('All lessons').click();
+    expect(root.querySelector('[data-lesson="basics"]')?.textContent).not.toContain('Completed');
+    expect(sentToHost('tutorial_ended').map((m) => (m as { outcome: string }).outcome)).toEqual(['defeated', 'exited']);
+  });
+
+  it('runs a retry in a fresh worker and frame, where nothing late from the replaced attempt can end it', async () => {
+    await mount({ search: '?lesson=basics' });
+    const first = current();
+    const oldFrame = frame().contentWindow;
+    await finishLesson('defeated');
+
+    button('Retry').click();
+    await settle();
+    expect(first.terminated).toBe(true);
+    expect(current()).not.toBe(first);
+
+    first.emit({ type: 'tutorial-outcome', outcome: 'completed' });
+    fromGame('game_over_shown', oldFrame);
+    await settle();
+
+    expect(frame()).not.toBeNull();
+    expect(sentToHost('tutorial_started').map((m) => (m as { attempt: number }).attempt)).toEqual([1, 2]);
+    expect(root.textContent).toContain('Attempt 2');
+  });
+
+  it('completes the course only when every lesson is done, in any order, and says so to the host once', async () => {
+    await mount({ search: '?lesson=endgame' });
+    await finishLesson('completed');
+    expect(sentToHost('game_over_shown')).toEqual([]);
+
+    button('All lessons').click();
+    expect(root.querySelector('[data-lesson="basics"]')?.textContent).toContain('Recommended');
+    expect(root.querySelector('[data-lesson="endgame"]')?.textContent).toContain('Completed');
+    button(/^Continue/).click();
+    await settle();
+    expect(startCommand()).toEqual({ type: 'tutorial-start', lesson: 'basics' });
+    await finishLesson('completed');
+    button('Next lesson: Capturing').click();
+    await settle();
+    await finishLesson('completed');
+
+    expect(root.textContent).toContain('You have finished every lesson');
+    expect(sentToHost('game_over_shown')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'game_over_shown' }]);
+  });
+
+  it('marks the lessons the host restores as completed, recommends the earliest unfinished one, and starts the lesson the host selects', async () => {
+    await mount();
+    fromHost({ type: 'tutorial_progress', completed: ['basics', 'retired-lesson'] });
+
+    expect(root.querySelector('[data-lesson="basics"]')?.textContent).toContain('Completed');
+    expect(root.querySelector('[data-lesson="capture"]')?.textContent).toContain('Recommended');
+
+    fromHost({ type: 'tutorial_select', lesson: 'endgame' });
+    await settle();
+    expect(startCommand()).toEqual({ type: 'tutorial-start', lesson: 'endgame' });
+  });
+
+  it('asks the host for a real game when the learner wants one, and offers none standalone', async () => {
+    await mount({ search: '?lesson=basics' });
+    await finishLesson('completed');
+    button('Play a real game').click();
+    expect(sentToHost('tutorial_play_requested')).toHaveLength(1);
+
+    root.replaceChildren();
+    await mount({ search: '?lesson=basics', framed: false });
+    await finishLesson('completed');
+    expect(() => button('Play a real game')).toThrow();
+  });
+
+  it('passes the game\'s game_ready up and the host\'s safe area down to the game', async () => {
+    await mount({ search: '?lesson=basics' });
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+    fromGame('game_ready');
+    fromHost({ type: 'safe_area', top: 10, right: 0, bottom: 20, left: 0 });
+
+    expect(sentToHost('game_ready')).toHaveLength(1);
+    expect(toGame).toHaveBeenCalledWith(expect.objectContaining({ type: 'safe_area', bottom: 20 }), window.location.origin);
+    expect(current().sent).toContainEqual(expect.objectContaining({ type: 'game_ready' }));
+  });
+});
+
+describe('the browser tutorial page for a single tutorial (#1997)', () => {
+  it('starts the tutorial at once and tells the host it is complete, as before', async () => {
+    await mount({ lessons: null });
+    expect(startCommand()).toEqual({ type: 'tutorial-start' });
+
+    await finishLesson('completed');
+
+    expect(root.querySelector('h1')?.textContent).toBe('Tutorial complete');
+    expect(sentToHost('game_over_shown')).toHaveLength(1);
+    expect(() => button('All lessons')).toThrow();
+  });
+
+  it('offers a retry after a defeat, and does not call it complete', async () => {
+    await mount({ lessons: null });
+    await finishLesson('defeated');
+
+    expect(sentToHost('game_over_shown')).toEqual([]);
+    expect(button('Retry')).toBeDefined();
+  });
+});

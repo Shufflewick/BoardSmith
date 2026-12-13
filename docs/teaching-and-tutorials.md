@@ -193,9 +193,25 @@ Every op's `status.tutorial` tells the host how a tutorial-mode game stands: `{ 
 
 ### Playing a tutorial in the browser, with no server
 
-For a game that defines a tutorial, `boardsmith build` also writes `dist/ui/tutorial.html`, `tutorial.js` and `tutorial-worker.js`. Opened from the same origin as the game's `index.html`, `tutorial.html` frames that page and runs the rules and the bot in a Web Worker, so a visitor plays the tutorial with no account and no server. The worker seats the fewest players the game takes, as `boardsmith dev --tutorial` does. For a course, `tutorial.html` lists the lessons by chapter, and `tutorial.html?lesson=<id>` plays that lesson; a host can link straight to one. It creates the game in tutorial mode and nothing else. It offers the page only the play ops (`action`, `selection_step`, `resolve_choices`, `cancel_action`, `undo`) and records nothing.
+For a game that defines a tutorial, `boardsmith build` also writes `dist/ui/tutorial.html`, `tutorial.js` and `tutorial-worker.js`. Opened from the same origin as the game's `index.html`, `tutorial.html` frames that page and runs the rules and the bot in a Web Worker, so a visitor plays the tutorial with no account and no server. The worker seats the fewest players the game takes, as `boardsmith dev --tutorial` does. It creates the game in tutorial mode and nothing else. It offers the page only the play ops (`action`, `selection_step`, `resolve_choices`, `cancel_action`, `undo`) and records nothing. It computes each `externalResult` step itself, as `boardsmith dev` does, so a lesson plays on through a battle to the next deployment. A lesson has no clock in either host: a timed step waits for the learner.
 
-The browser holds the whole game, seed and hidden cards included, so nothing a browser-hosted tutorial plays may become a real game or count toward anything. To a host that frames it, `tutorial.html` is a table page: it passes the game's `game_ready` and `game_over_shown` up and the host's `safe_area` down, and the game ends when the tutorial does.
+A single tutorial starts at once. A course opens on its lesson list: chapters, each lesson's title, which lessons are completed, and the earliest unfinished one recommended, with "Start from the beginning" and "Continue". Every lesson can be started, completed ones again. `tutorial.html?lesson=<id>` starts that lesson straight away, ahead of any progress; an id the course lacks is named and the list shown.
+
+Every attempt runs in a fresh worker and game frame, so a retry starts from a fresh game and nothing late from the replaced attempt reaches it. A bar above the game names the lesson and the attempt and offers "Leave lesson". When the lesson ends, the page waits for the game to show its end, then says how it went: complete, defeated (the game ended before the lesson did) or left. Only a completed lesson counts. It offers Retry, the next lesson, the lesson list and, when framed, "Play a real game".
+
+The browser holds the whole game, seed and hidden cards included, so nothing a browser-hosted tutorial plays may become a real game or count toward anything. To a host that frames it, `tutorial.html` is a table page: it passes each game's `game_ready` up and the host's `safe_area` down. These messages (`TutorialHostMessage` and `TutorialPageMessage` in `src/ui/tableProtocol.ts`) are what it adds:
+
+| Message | Direction | Meaning |
+|---|---|---|
+| `tutorial_course { lessons }` | page to host | The course's lessons `{ id, title, chapter? }`, sent once they are known. A single tutorial sends none. |
+| `tutorial_started { attempt, lesson? }` | page to host | An attempt began. `attempt` numbers the attempts on this page. |
+| `tutorial_ended { attempt, lesson?, outcome }` | page to host | That attempt ended, after its game played back: `completed`, `defeated` or `exited`. |
+| `game_over_shown` | page to host | The whole tutorial is done: every lesson of the course completed, in any order, or the single tutorial completed. It is sent once, never for one lesson's game or a defeat. |
+| `tutorial_play_requested` | page to host | The learner asked for a real game. |
+| `tutorial_progress { completed }` | host to page | Lesson ids the learner completed before; the list marks them. |
+| `tutorial_select { lesson }` | host to page | Start that lesson now, or name it and show the list when the course lacks it. |
+
+Opened on its own, the page keeps progress only while it stays open.
 
 ### Scripted moves for the bot seats
 
