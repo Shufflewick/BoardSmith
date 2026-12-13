@@ -25,14 +25,24 @@ const FLOOR_AT_RULES = new Set([
 // A hand list of the likeliest newer CSS; check MDN's compat data instead when the floor moves or one slips past.
 const ABOVE_FLOOR_CSS = /light-dark\(|:user-(?:valid|invalid)\b|:popover-open\b|:state\(|::details-content\b/i;
 
+// The scripts Unicode added after 14.0 (PropertyValueAliases.txt); the floor's regex engines may not know them (#1994).
+const ABOVE_FLOOR_SCRIPT =
+  /\\[pP]\{(?:Script|sc|Script_Extensions|scx)=(?:Kawi|Nag_Mundari|Nagm|Garay|Gara|Gurung_Khema|Gukh|Kirat_Rai|Krai|Ol_Onal|Onao|Sunuwar|Sunu|Todhri|Todr|Tulu_Tigalari|Tutg|Beria_Erfe|Berf|Chisoi|Chis|Sidetic|Sidt|Tai_Yo|Tayo|Tolong_Siki|Tols)\}/;
+
 const fix = 'Rewrite it with what those browsers have; docs/custom-ui-guide.md, "Check it on a real phone", states the floor.';
 
 async function jsProblem(file: string, code: string): Promise<string | undefined> {
-  // esbuild lowers only what its target lacks, so output that changes under the floor used something newer.
-  const [floor, latest] = await Promise.all([BROWSER_FLOOR, 'esnext'].map(async (target) => (await transform(code, { target })).code.split('\n')));
-  const at = latest.findIndex((line, i) => line !== floor[i]);
+  // Output that changes under the floor used something newer; esbuild wrongly lowers every property escape, so ABOVE_FLOOR_SCRIPT checks their names (#1994).
+  const [floor, latest] = (
+    await Promise.all([transform(code, { target: BROWSER_FLOOR, supported: { 'regexp-unicode-property-escapes': true } }), transform(code, { target: 'esnext' })])
+  ).map((result) => result.code);
+  let at = latest.search(ABOVE_FLOOR_SCRIPT);
+  if (at === -1 && latest !== floor) {
+    at = 0;
+    while (latest[at] === floor[at]) at++;
+  }
   if (at === -1) return undefined;
-  return `${file} holds JavaScript that ${BROWSER_FLOOR_NAMES} cannot parse: ${latest[at].trim().slice(0, 200)}\n${fix}`;
+  return `${file} holds JavaScript that ${BROWSER_FLOOR_NAMES} cannot parse: ${latest.slice(Math.max(0, at - 40), at + 160).replace(/\s+/g, ' ').trim()}\n${fix}`;
 }
 
 function cssProblem(file: string, css: string): string | undefined {
