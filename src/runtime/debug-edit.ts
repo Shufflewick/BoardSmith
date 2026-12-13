@@ -111,7 +111,7 @@ const KINDS_WORDS = "'number', 'text', 'boolean' or 'seat'";
 
 const KINDS: ReadonlySet<unknown> = new Set<DebugEditableKind>(['number', 'text', 'boolean', 'seat']);
 
-/** The class's static debugEditable, or none; throws, naming the mistake, when a JS game or a cast lists a kind the panel does not know. */
+// A JS game or a cast can list a kind the types refuse, so name the mistake rather than garble every refusal after it.
 export function debugEditableOf(cls: typeof GameElement): DebugEditable {
   const listed: unknown = cls.debugEditable ?? {};
   const example = `such as static debugEditable = { hp: 'number' } as const`;

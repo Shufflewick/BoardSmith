@@ -72,7 +72,6 @@ export function groupElementsByClass(view: unknown): Record<string, GroupedEleme
   return groups;
 }
 
-/** Every element of the view, in tree order, that the element picked can move into: all but it and what it holds. */
 export function moveTargetsFor(view: unknown, elementId: number): Array<{ id: number; label: string }> {
   const targets: Array<{ id: number; label: string }> = [];
   const visit = (node: unknown): void => {
