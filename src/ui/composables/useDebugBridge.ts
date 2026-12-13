@@ -2,7 +2,8 @@ import { inject } from 'vue';
 import { GAME_CONTEXT_KEYS } from './useGameContext.js';
 import { readHostReply } from './usePlatformTransport.js';
 import type { ElementDiff } from '../../session/stateless-ops.js';
-import type { DebugEdit } from '../../engine/action/types.js';
+import type { DebugAttributeValue, DebugEdit } from '../../engine/action/types.js';
+import type { DebugEditable } from '../../engine/element/game-element.js';
 import type { PlayerGameState } from '../../session/types.js';
 import { isRecord } from '../../utils/is-record.js';
 
@@ -118,14 +119,14 @@ export interface DebugBridge {
   shuffleDeck(deckId: number): Promise<void>;
   deckView(actionIndex: number | null): Promise<Record<string, unknown>>;
   editOptions(): Promise<DebugEditOptions>;
-  setAttribute(elementId: number, attribute: string, value: string | number | boolean): Promise<void>;
+  setAttribute(elementId: number, attribute: string, value: DebugAttributeValue): Promise<void>;
   saveState(): Promise<Record<string, unknown>>;
   loadState(state: unknown): Promise<void>;
 }
 
 export interface DebugEditOptions {
-  editable: Record<string, readonly string[]>;
-  spaceClasses: readonly string[];
+  editable: Record<string, DebugEditable>;
+  seats: ReadonlyArray<{ seat: number; name: string }>;
 }
 
 export function createDebugBridge(platformRequest: PlatformRequest | null): DebugBridge {
@@ -227,10 +228,10 @@ export function createDebugBridge(platformRequest: PlatformRequest | null): Debu
 
     async editOptions() {
       const data = await send('debug:edit-options', {}, 'Failed to fetch what the panel may edit');
-      if (!isRecord(data.editable) || !Array.isArray(data.spaceClasses)) {
-        throw new Error('The host answered debug:edit-options without the editable attributes and space classes.');
+      if (!isRecord(data.editable) || !Array.isArray(data.seats)) {
+        throw new Error('The host answered debug:edit-options without the editable attributes and the seats.');
       }
-      return { editable: data.editable as DebugEditOptions['editable'], spaceClasses: data.spaceClasses as string[] };
+      return { editable: data.editable as DebugEditOptions['editable'], seats: data.seats as DebugEditOptions['seats'] };
     },
 
     async setAttribute(elementId, attribute, value) {

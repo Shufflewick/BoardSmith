@@ -71,6 +71,12 @@
       "date": "2026-12-11",
       "protocolHash": "9cb11e653aaec21365d82e31b5064af9dc21f7546834b94da91fcc8a3973f619",
       "summary": "History entries gain a debugEdit kind (a debug panel move, shuffle, reorder or attribute set, which undo and replay treat as a step), and dev-only debug ops gain debugSetAttribute, debugEditOptions, debugSaveState and debugLoadState (#1989)"
+    },
+    {
+      "version": 13,
+      "date": "2026-12-13",
+      "protocolHash": "2793bfdc2d722a5c59aa1ab01eec9e61217e9bd8196878259363020f5f8df1b6",
+      "summary": "debugEditOptions results drop spaceClasses and gain seats (each seat and its player name); each class's editable list becomes a map of attribute name to the kind it takes (number, text, boolean or seat); a debugEdit setAttribute value may be null, meaning no seat (#1993)"
     }
   ]
 }

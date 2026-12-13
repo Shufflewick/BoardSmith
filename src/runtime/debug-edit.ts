@@ -5,8 +5,6 @@ import { childrenChanged } from '../engine/element/cell-index.js';
 import { changing } from '../engine/element/state-version.js';
 import type { DebugEdit } from '../engine/action/types.js';
 
-type DebugEditValue = Extract<DebugEdit, { type: 'setAttribute' }>['value'];
-
 export type DebugEditResult = { success: true } | { success: false; error: string };
 
 export function executeDebugEdit(game: Game, edit: DebugEdit): DebugEditResult {
@@ -74,34 +72,40 @@ function reorder(game: Game, edit: Extract<DebugEdit, { type: 'reorder' }>): str
   return undefined;
 }
 
-const KIND_WORDS = { number: 'a number', string: 'text', boolean: 'true or false' } as const;
+const KIND_WORDS = { number: 'a number', text: 'text', boolean: 'true or false' } as const;
+const KIND_TYPES = { number: 'number', text: 'string', boolean: 'boolean' } as const;
 
 function setAttribute(game: Game, edit: Extract<DebugEdit, { type: 'setAttribute' }>): string | undefined {
   const element = game.getElementById(edit.elementId);
   if (!element) return `Element not found: ${edit.elementId}`;
-  const refusal = unlistedRefusal(element, edit.attribute) ?? valueRefusal(element, edit.attribute, edit.value);
-  if (refusal !== undefined) return refusal;
-  (element as unknown as Record<string, unknown>)[edit.attribute] = edit.value;
+  const listed = (element.constructor as typeof GameElement).debugEditable ?? {};
+  const kind = Object.hasOwn(listed, edit.attribute) ? listed[edit.attribute]! : undefined;
+  if (kind === undefined) return unlistedRefusal(element, edit.attribute, Object.keys(listed));
+  const label = `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`}`;
+  const target = element as unknown as Record<string, unknown>;
+  if (kind === 'seat') {
+    if (edit.value === null) {
+      target[edit.attribute] = undefined;
+      return undefined;
+    }
+    const player = typeof edit.value === 'number' ? game.getPlayer(edit.value) : undefined;
+    if (!player) {
+      return `${label} takes a seat in ${edit.attribute}, and this game has no seat ${JSON.stringify(edit.value)}. ` +
+        `Give a seat from 1 to ${game.players.length}, or none.`;
+    }
+    target[edit.attribute] = player;
+    return undefined;
+  }
+  const value = edit.value;
+  if (typeof value !== KIND_TYPES[kind] || (typeof value === 'number' && !Number.isFinite(value))) {
+    return `${label} takes ${KIND_WORDS[kind]} in ${edit.attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${KIND_WORDS[kind]}.`;
+  }
+  target[edit.attribute] = value;
   return undefined;
 }
 
-function unlistedRefusal(element: GameElement, attribute: string): string | undefined {
-  const listed = (element.constructor as typeof GameElement).debugEditable ?? [];
-  if (listed.includes(attribute)) return undefined;
+function unlistedRefusal(element: GameElement, attribute: string, listed: string[]): string {
   return `${element.constructor.name} does not let the debug panel edit "${attribute}". ` + (listed.length
     ? `It lists ${listed.join(', ')} in static debugEditable; add "${attribute}" there to edit it.`
-    : `It lists no attributes; add static debugEditable = ['${attribute}'] to the class to edit it.`);
-}
-
-function valueRefusal(element: GameElement, attribute: string, value: DebugEditValue): string | undefined {
-  const held = (element as unknown as Record<string, unknown>)[attribute];
-  const label = `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`}`;
-  const kind = typeof held;
-  if (!Object.hasOwn(KIND_WORDS, kind)) {
-    return `${label} holds ${held === undefined ? 'nothing' : `a${kind === 'object' ? 'n' : ''} ${kind}`} in ${attribute}, so the debug panel ` +
-      'cannot edit it. List only attributes that hold a number, text or true/false in static debugEditable.';
-  }
-  const words = KIND_WORDS[kind as keyof typeof KIND_WORDS];
-  if (typeof value === kind && (typeof value !== 'number' || Number.isFinite(value))) return undefined;
-  return `${label} holds ${words} in ${attribute}, so it cannot be set to ${JSON.stringify(value)}. Give ${words}.`;
+    : `It lists no attributes; add static debugEditable = { ${attribute}: 'number' } as const to the class to edit it.`);
 }

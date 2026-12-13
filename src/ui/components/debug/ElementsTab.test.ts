@@ -27,11 +27,19 @@ const VIEW = {
       name: 'My Hand',
       children: [{ id: 12, className: 'Card', name: 'Queen' }],
     },
-    { id: 4, className: 'Piece', notation: 'a1', attributes: { color: 'red', strength: 2, ready: false } },
+    {
+      id: 4,
+      className: 'Piece',
+      notation: 'a1',
+      attributes: { color: 'red', strength: 2, ready: false, player: { __playerRef: 2, seat: 2, color: '#00f', name: 'Bo' } },
+    },
   ],
 };
 
-const EDIT_OPTIONS = { editable: { Piece: ['color', 'strength', 'ready'] }, spaceClasses: ['Board', 'MainDeck', 'Hand'] };
+const EDIT_OPTIONS = {
+  editable: { Piece: { color: 'text', strength: 'number', ready: 'boolean', charge: 'number', player: 'seat' } },
+  seats: [{ seat: 1, name: 'Ann' }, { seat: 2, name: 'Bo' }],
+};
 
 let table: unknown = VIEW;
 const answers = (overrides: Record<string, Record<string, unknown>> = {}): Op => async (op) => {
@@ -173,17 +181,47 @@ describe('ElementsTab edits (#1989)', () => {
     expect(vm.groupedElements.Card.map((e: { id: number }) => e.id).sort()).toEqual([10, 11, 12]);
   });
 
-  it('moves the selected element into the space chosen, as the last element there', async () => {
+  it('moves the selected element into the element chosen, as the last element there', async () => {
     const { wrapper, platformRequest } = await selectPiece();
-    const options = wrapper.findAll('[data-testid="element-move-target"] option').map((option) => option.text());
-    expect(options).toEqual(['Board #1', 'Draw #2', 'My Hand #3']);
     await wrapper.get('[data-testid="element-move-target"]').setValue('3');
-    await wrapper.get('button[aria-label="Move into the space picked"]').trigger('click');
+    await wrapper.get('button[aria-label="Move into the element picked"]').trigger('click');
     await flushPromises();
     expect(editSent(platformRequest, 'debug:transfer-card')).toEqual([{ cardId: 4, targetDeckId: 3, position: 'last' }]);
   });
 
-  it('sets each attribute the class lists, as the type it holds', async () => {
+  it('offers every element as a place to move into except the one picked and what it holds (#1993)', async () => {
+    const { wrapper, vm } = track(await mountElements());
+    vm.selectElement(vm.groupedElements.MainDeck[0]);
+    await flushPromises();
+    const options = wrapper.findAll('[data-testid="element-move-target"] option').map((option) => option.text());
+    expect(options).toEqual(['Board #1', 'My Hand #3', 'Queen #12', 'a1 #4']);
+  });
+
+  it("gives the selected element to a seat or to no one, showing who owns it now (#1993)", async () => {
+    const { wrapper, platformRequest } = await selectPiece();
+    const owner = wrapper.get<HTMLSelectElement>('[data-testid="element-attribute-player"]');
+    expect(owner.findAll('option').map((option) => option.text())).toEqual(['None', 'Ann (seat 1)', 'Bo (seat 2)']);
+    expect(owner.element.value).toBe('2');
+    await owner.setValue('1');
+    await wrapper.get('button[aria-label="Set player"]').trigger('click');
+    await owner.setValue('');
+    await wrapper.get('button[aria-label="Set player"]').trigger('click');
+    await flushPromises();
+    expect(editSent(platformRequest, 'debug:set-attribute')).toEqual([
+      { elementId: 4, attribute: 'player', value: 1 },
+      { elementId: 4, attribute: 'player', value: null },
+    ]);
+  });
+
+  it('sets a number attribute that holds nothing yet (#1993)', async () => {
+    const { wrapper, platformRequest } = await selectPiece();
+    await wrapper.get('[data-testid="element-attribute-charge"]').setValue('4');
+    await wrapper.get('button[aria-label="Set charge"]').trigger('click');
+    await flushPromises();
+    expect(editSent(platformRequest, 'debug:set-attribute')).toEqual([{ elementId: 4, attribute: 'charge', value: 4 }]);
+  });
+
+  it('sets each attribute the class lists, as the kind it lists', async () => {
     const { wrapper, platformRequest } = await selectPiece();
     await wrapper.get('[data-testid="element-attribute-color"]').setValue('blue');
     await wrapper.get('button[aria-label="Set color"]').trigger('click');
@@ -200,12 +238,12 @@ describe('ElementsTab edits (#1989)', () => {
   });
 
   it("says why the host refused an edit", async () => {
-    const mounted = track(await mountElements(answers({ 'debug:set-attribute': { success: false, error: 'Piece holds a number in strength' } })));
+    const mounted = track(await mountElements(answers({ 'debug:set-attribute': { success: false, error: 'Piece takes a number in strength' } })));
     mounted.vm.selectElement(mounted.vm.groupedElements.Piece[0]);
     await flushPromises();
     await mounted.wrapper.get('button[aria-label="Set strength"]').trigger('click');
     await flushPromises();
-    expect(mounted.wrapper.get('[data-testid="element-edit-error"]').text()).toContain('Piece holds a number in strength');
+    expect(mounted.wrapper.get('[data-testid="element-edit-error"]').text()).toContain('Piece takes a number in strength');
   });
 
   it('says how to make an attribute editable when the class lists none', async () => {

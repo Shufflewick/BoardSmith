@@ -11,7 +11,8 @@ class Unit extends Piece<SquadGame> {
   health = 3;
   role = 'medic';
   wounded = false;
-  static debugEditable = ['health', 'role', 'wounded'];
+  damage?: number;
+  static debugEditable = { health: 'number', role: 'text', wounded: 'boolean', damage: 'number', player: 'seat' } as const;
 }
 
 class Weapon extends Piece<SquadGame> {
@@ -160,30 +161,48 @@ describe('debugSetAttribute (#1989)', () => {
     expect(named(await board(rewound), 'surgeon').attributes!.health).toBe(3);
   });
 
+  it('sets a number attribute that holds nothing yet (#1993)', async () => {
+    const res = succeeded(await setAttribute(await started(), 'surgeon', 'damage', 2));
+    expect(named(await board(res.snapshot), 'surgeon').attributes!.damage).toBe(2);
+  });
+
+  it('gives an element to a seat, and takes it back to no owner (#1993)', async () => {
+    const owned = succeeded(await setAttribute(await started(), 'surgeon', 'player', 2)).snapshot;
+    const replay = (snapshot: GameStateSnapshot) =>
+      GameRunner.replay({ GameClass: SquadGame, gameType: 'squad', gameOptions: { ...options, ...snapshot.gameOptions } }, snapshot).game;
+    expect(replay(owned).first(Unit, 'surgeon')!.player?.seat).toBe(2);
+    const unowned = succeeded(await setAttribute(owned, 'surgeon', 'player', null)).snapshot;
+    expect(replay(unowned).first(Unit, 'surgeon')!.player).toBeUndefined();
+  });
+
+  it('refuses a seat the game does not have (#1993)', async () => {
+    const res = refused(await setAttribute(await started(), 'surgeon', 'player', 3));
+    expect(res.error).toBe('Unit "surgeon" takes a seat in player, and this game has no seat 3. Give a seat from 1 to 2, or none.');
+  });
+
   it('refuses an attribute the class does not list, naming the ones it does', async () => {
     const res = refused(await setAttribute(await started(), 'surgeon', 'name', 'medic'));
     expect(res.error).toBe(
-      'Unit does not let the debug panel edit "name". It lists health, role, wounded in static debugEditable; add "name" there to edit it.',
+      'Unit does not let the debug panel edit "name". It lists health, role, wounded, damage, player in static debugEditable; add "name" there to edit it.',
     );
   });
 
   it('refuses every attribute of a class that lists none', async () => {
     const res = refused(await setAttribute(await started(), 'rifle', 'dice', 3));
     expect(res.error).toBe(
-      'Weapon does not let the debug panel edit "dice". It lists no attributes; add static debugEditable = [\'dice\'] to the class to edit it.',
+      'Weapon does not let the debug panel edit "dice". It lists no attributes; add static debugEditable = { dice: \'number\' } as const to the class to edit it.',
     );
   });
 
-  it('refuses a value of another type than the attribute holds', async () => {
+  it('refuses a value of another kind than the class lists for the attribute', async () => {
     const res = refused(await setAttribute(await started(), 'surgeon', 'health', 'full'));
-    expect(res.error).toBe('Unit "surgeon" holds a number in health, so it cannot be set to "full". Give a number.');
+    expect(res.error).toBe('Unit "surgeon" takes a number in health, so it cannot be set to "full". Give a number.');
   });
 
-  it('lists what each element class lets the panel edit, and which classes are spaces an element can move into', async () => {
+  it('lists what each element class lets the panel edit, and the seats an element can be given to', async () => {
     const res = succeeded(await run(await started(), { type: 'debugEditOptions' }));
-    expect(res.editable).toEqual({ Unit: ['health', 'role', 'wounded'] });
-    expect(res.spaceClasses).toContain('Area');
-    expect(res.spaceClasses).not.toContain('Unit');
+    expect(res.editable).toEqual({ Unit: { health: 'number', role: 'text', wounded: 'boolean', damage: 'number', player: 'seat' } });
+    expect(res.seats).toEqual([{ seat: 1, name: 'Player 1' }, { seat: 2, name: 'Player 2' }]);
   });
 });
 

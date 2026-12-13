@@ -871,14 +871,18 @@ bundle. A test that drives it imports it from `boardsmith/ui/debug`, not
 `boardsmith/ui`, so the barrel never carries its stylesheet into a player bundle.
 
 It can change the live game, to reach a case without playing up to it (#1989).
-The Elements tab moves the element picked into any space, and sets the
-attributes its class lists in `static debugEditable`, each holding a number,
-text or true/false:
+The Elements tab moves the element picked into any other element (a space, or
+a piece that holds cards), and sets the attributes its class lists in
+`static debugEditable`, each with the kind of value it takes: `'number'`,
+`'text'`, `'boolean'`, or `'seat'` for an attribute holding a Player, such as
+`player`, which the panel sets to a seat or none. Naming the kind lets the
+panel set an attribute that still holds nothing (#1993):
 
 ```ts
 class Unit extends Piece<MyGame> {
   health = 3;
-  static debugEditable = ['health'];
+  damage?: number;
+  static debugEditable = { health: 'number', damage: 'number', player: 'seat' } as const;
 }
 ```
 

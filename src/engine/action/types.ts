@@ -867,7 +867,10 @@ export type DebugEdit =
   | { type: 'move'; elementId: number; destinationId: number; position?: 'first' | 'last' }
   | { type: 'shuffle'; spaceId: number }
   | { type: 'reorder'; elementId: number; targetIndex: number }
-  | { type: 'setAttribute'; elementId: number; attribute: string; value: string | number | boolean };
+  | { type: 'setAttribute'; elementId: number; attribute: string; value: DebugAttributeValue };
+
+/** A value the debug panel sets an attribute to: a seat number for a `seat` attribute, or null for no seat. */
+export type DebugAttributeValue = string | number | boolean | null;
 
 /**
  * A debug panel edit, recorded so undo, rewind and replay treat it as one step

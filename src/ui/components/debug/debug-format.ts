@@ -53,7 +53,7 @@ function describeDebugEdit(edit: DebugEdit): string {
     case 'move': return `moved #${edit.elementId} into #${edit.destinationId}`;
     case 'shuffle': return `shuffled #${edit.spaceId}`;
     case 'reorder': return `put #${edit.elementId} at place ${edit.targetIndex + 1}`;
-    case 'setAttribute': return `set ${edit.attribute} of #${edit.elementId} to ${JSON.stringify(edit.value)}`;
+    case 'setAttribute': return `set ${edit.attribute} of #${edit.elementId} to ${edit.value === null ? 'none' : JSON.stringify(edit.value)}`;
   }
 }
 
