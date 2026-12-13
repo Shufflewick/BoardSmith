@@ -24,6 +24,7 @@ import {
   type UndoPolicy,
 } from '../runtime/index.js';
 import { restoreEarlierSnapshot, describeCheckpointAbsence } from '../runtime/runner.js';
+import { debugEditableOf } from '../runtime/debug-edit.js';
 import type { RandomnessPolicy } from '../engine/element/game.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { createBot, parseBotLevel } from '../bot/index.js';
@@ -1633,9 +1634,13 @@ function handleDebugEditOptions(
 ): OpResultFor<'debugEditOptions'> {
   const runner = runnerFromSnapshot(snapshot, def);
   const editable: Record<string, DebugEditable> = {};
-  for (const [name, cls] of runner.game._ctx.classRegistry) {
-    const listed = (cls as typeof GameElement).debugEditable;
-    if (listed && Object.keys(listed).length) editable[name] = listed;
+  try {
+    for (const [name, cls] of runner.game._ctx.classRegistry) {
+      const listed = debugEditableOf(cls as typeof GameElement);
+      if (Object.keys(listed).length) editable[name] = listed;
+    }
+  } catch (err) {
+    return errorResult(err);
   }
   const seats = runner.game.players.map((player) => ({ seat: player.seat, name: player.name }));
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def), editable, seats };

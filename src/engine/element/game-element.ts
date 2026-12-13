@@ -240,16 +240,16 @@ const RESERVED_KEY_REASONS: Record<string, string> = {
  * The element parameter defaults to `any` so a class can type its own
  * derivations against itself (`(character: Character) => ...`).
  */
+export type SeatAttributeDerivation<E extends GameElement = any> = (
+  element: E,
+  seat: number | null,
+) => unknown;
+
 /** The kind of value the debug panel sets an attribute listed in `static debugEditable` to. */
 export type DebugEditableKind = 'number' | 'text' | 'boolean' | 'seat';
 
 /** What `static debugEditable` lists: each attribute the debug panel may set, with the kind of value it takes. */
 export type DebugEditable = Readonly<Record<string, DebugEditableKind>>;
-
-export type SeatAttributeDerivation<E extends GameElement = any> = (
-  element: E,
-  seat: number | null,
-) => unknown;
 
 function assertSeatAttributeName(element: GameElement, name: string, className: string): void {
   const engineOwned = engineOwnedAttributes(element);

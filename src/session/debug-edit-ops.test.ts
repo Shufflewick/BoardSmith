@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, Piece, Space, actionStep, loop, type GameOptions } from '../engine/index.js';
+import type { GameElement } from '../engine/element/game-element.js';
 import type { GameStateSnapshot } from '../engine/utils/snapshot.js';
 import { decideUndo } from './utils.js';
 import { GameRunner } from '../runtime/runner.js';
@@ -190,7 +191,7 @@ describe('debugSetAttribute (#1989)', () => {
   it('refuses every attribute of a class that lists none', async () => {
     const res = refused(await setAttribute(await started(), 'rifle', 'dice', 3));
     expect(res.error).toBe(
-      'Weapon does not let the debug panel edit "dice". It lists no attributes; add static debugEditable = { dice: \'number\' } as const to the class to edit it.',
+      'Weapon does not let the debug panel edit "dice". It lists no attributes; add static debugEditable = { dice: <kind> } as const to the class, where the kind is \'number\', \'text\', \'boolean\' or \'seat\'.',
     );
   });
 
@@ -203,6 +204,38 @@ describe('debugSetAttribute (#1989)', () => {
     const res = succeeded(await run(await started(), { type: 'debugEditOptions' }));
     expect(res.editable).toEqual({ Unit: { health: 'number', role: 'text', wounded: 'boolean', damage: 'number', player: 'seat' } });
     expect(res.seats).toEqual([{ seat: 1, name: 'Player 1' }, { seat: 2, name: 'Player 2' }]);
+  });
+});
+
+class Mislisted extends Piece<SquadGame> {
+  hp = 3;
+  static debugEditable = { hp: 'string' } as unknown as typeof GameElement.debugEditable;
+}
+
+class MislistedGame extends SquadGame {
+  constructor(options: GameOptions) {
+    super(options);
+    this.create(Mislisted, 'golem');
+  }
+}
+
+describe('a debugEditable listing with a kind the panel does not know (#1993 review F1)', () => {
+  const mislisted: GameDefinitionLike = { gameClass: MislistedGame, gameType: 'squad', minPlayers: 1, maxPlayers: 3 };
+  const runMislisted = <T extends ExecutableOp['type']>(snapshot: GameStateSnapshot | null, op: OpOfType<T>) =>
+    executeOp(mislisted, options, snapshot, null, op, debug);
+  const message = 'Mislisted lists "string" as the kind of hp in static debugEditable. ' +
+    "Give each attribute one of the kinds 'number', 'text', 'boolean' or 'seat', such as static debugEditable = { hp: 'number' } as const.";
+
+  it('is refused by name when the panel asks what it may edit', async () => {
+    const snapshot = succeeded(await runMislisted(null, { type: 'start' })).snapshot;
+    expect(refused(await runMislisted(snapshot, { type: 'debugEditOptions' })).error).toBe(message);
+  });
+
+  it('is refused by name when the panel sets the attribute', async () => {
+    const snapshot = succeeded(await runMislisted(null, { type: 'start' })).snapshot;
+    const view = succeeded(await runMislisted(snapshot, { type: 'debugDeckView' })).view as unknown as Node;
+    const res = refused(await runMislisted(snapshot, { type: 'debugSetAttribute', elementId: named(view, 'golem').id, attribute: 'hp', value: 1 }));
+    expect(res.error).toBe(message);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Game } from '../engine/element/game.js';
-import type { GameElement } from '../engine/element/game-element.js';
+import type { DebugEditable, DebugEditableKind, GameElement } from '../engine/element/game-element.js';
 import { Space } from '../engine/element/space.js';
 import { childrenChanged } from '../engine/element/cell-index.js';
 import { changing } from '../engine/element/state-version.js';
@@ -78,7 +78,7 @@ const KIND_TYPES = { number: 'number', text: 'string', boolean: 'boolean' } as c
 function setAttribute(game: Game, edit: Extract<DebugEdit, { type: 'setAttribute' }>): string | undefined {
   const element = game.getElementById(edit.elementId);
   if (!element) return `Element not found: ${edit.elementId}`;
-  const listed = (element.constructor as typeof GameElement).debugEditable ?? {};
+  const listed = debugEditableOf(element.constructor as typeof GameElement);
   const kind = Object.hasOwn(listed, edit.attribute) ? listed[edit.attribute]! : undefined;
   if (kind === undefined) return unlistedRefusal(element, edit.attribute, Object.keys(listed));
   const label = `${element.constructor.name} ${element.name ? `"${element.name}"` : `#${element.id}`}`;
@@ -104,8 +104,28 @@ function setAttribute(game: Game, edit: Extract<DebugEdit, { type: 'setAttribute
   return undefined;
 }
 
+const KINDS_WORDS = "'number', 'text', 'boolean' or 'seat'";
+
 function unlistedRefusal(element: GameElement, attribute: string, listed: string[]): string {
   return `${element.constructor.name} does not let the debug panel edit "${attribute}". ` + (listed.length
     ? `It lists ${listed.join(', ')} in static debugEditable; add "${attribute}" there to edit it.`
-    : `It lists no attributes; add static debugEditable = { ${attribute}: 'number' } as const to the class to edit it.`);
+    : `It lists no attributes; add static debugEditable = { ${attribute}: <kind> } as const to the class, where the kind is ${KINDS_WORDS}.`);
+}
+
+const KINDS: ReadonlySet<unknown> = new Set<DebugEditableKind>(['number', 'text', 'boolean', 'seat']);
+
+/** The class's static debugEditable, or none; throws, naming the mistake, when a JS game or a cast lists a kind the panel does not know. */
+export function debugEditableOf(cls: typeof GameElement): DebugEditable {
+  const listed: unknown = cls.debugEditable ?? {};
+  const example = `such as static debugEditable = { hp: 'number' } as const`;
+  if (typeof listed !== 'object' || listed === null || Array.isArray(listed)) {
+    throw new Error(`${cls.name} lists static debugEditable as ${JSON.stringify(listed)}. Name each attribute with one of the kinds ${KINDS_WORDS}, ${example}.`);
+  }
+  for (const [attribute, kind] of Object.entries(listed)) {
+    if (!KINDS.has(kind)) {
+      throw new Error(`${cls.name} lists ${JSON.stringify(kind)} as the kind of ${attribute} in static debugEditable. ` +
+        `Give each attribute one of the kinds ${KINDS_WORDS}, ${example.replace('hp', attribute)}.`);
+    }
+  }
+  return listed as DebugEditable;
 }
