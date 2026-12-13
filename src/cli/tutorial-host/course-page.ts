@@ -8,6 +8,7 @@ import {
   type TutorialLessonEntry,
   type TutorialPageMessage,
 } from '../../ui/tableProtocol.js';
+import { readSafeAreaInsets, type SafeAreaInsets } from '../../ui/safe-area.js';
 import type { TutorialWorkerCommand, TutorialWorkerMessage } from './worker.js';
 
 const HEARTBEAT_MS = 3000;
@@ -39,7 +40,6 @@ type Attempt = {
 };
 
 type Posted = { source?: unknown; type?: unknown } | null;
-type Insets = { top: number; right: number; bottom: number; left: number };
 
 const ENDING_TITLES: Record<TutorialEnding, string> = {
   completed: 'Lesson complete',
@@ -58,7 +58,8 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   let attempts = 0;
   const tries = new Map<string, number>();
   let attempt: Attempt | null = null;
-  let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  let insets: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+  let readyTold = false;
 
   const toHost = (message: TutorialPageMessage | TablePageMessage) => host?.postMessage(message, '*');
   const toGame = (message: TableHostMessage) => attempt?.frame.contentWindow?.postMessage(message, window.location.origin);
@@ -90,15 +91,36 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   }
 
   function fail(message: string): void {
+    const failed = attempt;
     endAttempt();
+    if (lessons) return showLessons(message);
     const notice = element('p', message);
     notice.setAttribute('role', 'alert');
-    show(notice);
+    if (lessons === undefined || failed === null) return show(notice);
+    const view = element('section');
+    view.className = 'tutorial-view';
+    view.append(notice, action('Retry', () => play(null)));
+    show(view);
   }
 
-  function endAttempt(): void {
-    attempt?.worker.terminate();
+  // Ends the running attempt, if any, and tells the host how it went; true when it finished the whole tutorial.
+  function endAttempt(): boolean {
+    const ended = attempt;
+    if (ended === null) return false;
     attempt = null;
+    ended.worker.terminate();
+    const { lesson } = ended;
+    const outcome = ended.outcome ?? 'exited';
+    const wasComplete = lesson === null ? false : courseComplete();
+    if (outcome === 'completed' && lesson !== null) completed.add(lesson.id);
+    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_ended', attempt: ended.id, ...(lesson !== null && { lesson: lesson.id }), outcome });
+    const finishedCourse = outcome === 'completed' && (lesson === null || (!wasComplete && courseComplete()));
+    // A host takes game_over_shown from this page as the end of the whole tutorial, so one lesson's game never sends it.
+    if (finishedCourse && !courseAnnounced) {
+      courseAnnounced = true;
+      toHost({ source: TABLE_PAGE_SOURCE, type: 'game_over_shown' });
+    }
+    return finishedCourse;
   }
 
   function showLessons(notice?: string): void {
@@ -157,7 +179,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
       if (data.type === 'tutorial-failed') fail(data.message);
       else if (data.type === 'tutorial-outcome') {
         current.outcome = data.outcome;
-        if (current.playedBack) finish(current, data.outcome);
+        if (current.playedBack) finish(current);
       } else if (data.type !== 'tutorial-course') toGame(data);
     };
     current.worker.onerror = (event) => {
@@ -168,24 +190,17 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     const bar = element('header');
     bar.className = 'tutorial-bar';
     const where = lesson === null ? 'Tutorial' : [lesson.chapter, lesson.title].filter((part) => part !== undefined).join(': ');
-    bar.append(element('span', `${where}. Attempt ${tried}`), action(lesson === null ? 'Leave tutorial' : 'Leave lesson', () => finish(current, 'exited')));
+    bar.append(element('span', `${where}. Attempt ${tried}`), action(lesson === null ? 'Leave tutorial' : 'Leave lesson', () => finish(current)));
     root.replaceChildren(bar, frame);
     toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_started', attempt: current.id, ...(lesson !== null && { lesson: lesson.id }) });
   }
 
-  function finish(ended: Attempt, outcome: TutorialEnding): void {
+  // Leaving once the lesson is won still counts it: the worker has said how it ended, and only the reveal was left.
+  function finish(ended: Attempt): void {
     if (attempt !== ended) return;
-    endAttempt();
     const { lesson } = ended;
-    const wasComplete = lesson === null ? false : courseComplete();
-    if (outcome === 'completed' && lesson !== null) completed.add(lesson.id);
-    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_ended', attempt: ended.id, ...(lesson !== null && { lesson: lesson.id }), outcome });
-    const finishedCourse = outcome === 'completed' && (lesson === null || (!wasComplete && courseComplete()));
-    // A host takes game_over_shown from this page as the end of the whole tutorial, so one lesson's game never sends it.
-    if (finishedCourse && !courseAnnounced) {
-      courseAnnounced = true;
-      toHost({ source: TABLE_PAGE_SOURCE, type: 'game_over_shown' });
-    }
+    const outcome = ended.outcome ?? 'exited';
+    const finishedCourse = endAttempt();
 
     const view = element('section');
     view.className = 'tutorial-view';
@@ -209,18 +224,20 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (message.type === 'game_ready') {
       toGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' });
       toGame({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insets, top: 0 });
-      toHost(message);
+      // The host hears the tutorial is ready once; each attempt's game is this page's business.
+      if (!readyTold) toHost(message);
+      readyTold = true;
     } else if (message.type === 'game_over_shown') {
       current.playedBack = true;
-      if (current.outcome !== undefined) finish(current, current.outcome);
+      if (current.outcome !== undefined) finish(current);
     }
   }
 
   function fromHost(message: Partial<TutorialHostMessage | TableHostMessage>): void {
     if (message.type === 'safe_area') {
-      const { top, right, bottom, left } = message as Partial<Insets>;
-      if (![top, right, bottom, left].every((inset) => typeof inset === 'number')) return;
-      insets = { top: top!, right: right!, bottom: bottom!, left: left! };
+      const read = readSafeAreaInsets(message);
+      if (typeof read === 'string') return console.error(read);
+      insets = read;
       // The page's own bar takes the top edge, so the game below it is clear of the host there.
       for (const [side, inset] of Object.entries(insets)) root.style.setProperty(`--safe-${side}`, `${inset}px`);
       toGame({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insets, top: 0 });

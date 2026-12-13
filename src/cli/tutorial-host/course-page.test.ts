@@ -226,6 +226,72 @@ describe('the browser tutorial page for a course of lessons (#1997)', () => {
   });
 });
 
+describe('the browser tutorial page keeps the host and the learner in step (#1997 review)', () => {
+  it('counts a lesson the learner finished, even when they leave while its end is still showing', async () => {
+    await mount({ search: '?lesson=basics' });
+    current().emit({ type: 'tutorial-outcome', outcome: 'completed' });
+    await settle();
+
+    button('Leave lesson').click();
+
+    expect(root.querySelector('h1')?.textContent).toBe('Lesson complete');
+    expect(sentToHost('tutorial_ended')).toEqual([expect.objectContaining({ attempt: 1, outcome: 'completed' })]);
+  });
+
+  it('ends the running attempt for the host before it starts the lesson the host selects', async () => {
+    await mount({ search: '?lesson=basics' });
+
+    fromHost({ type: 'tutorial_select', lesson: 'capture' });
+    await settle();
+
+    expect(sentToHost('tutorial_ended')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_ended', attempt: 1, lesson: 'basics', outcome: 'exited' }]);
+    expect(sentToHost('tutorial_started').map((m) => (m as { attempt: number }).attempt)).toEqual([1, 2]);
+  });
+
+  it('shows a lesson that fails over the lesson list, so the learner can pick another', async () => {
+    await mount({ search: '?lesson=basics' });
+
+    current().emit({ type: 'tutorial-failed', message: 'The battle could not be computed.' });
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe('The battle could not be computed.');
+    expect(button('Capturing')).toBeDefined();
+    expect(sentToHost('tutorial_ended')).toEqual([expect.objectContaining({ attempt: 1, outcome: 'exited' })]);
+  });
+
+  it('offers a retry when a single tutorial fails', async () => {
+    await mount({ lessons: null });
+
+    current().emit({ type: 'tutorial-failed', message: 'The battle could not be computed.' });
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe('The battle could not be computed.');
+    expect(button('Retry')).toBeDefined();
+  });
+
+  it('ignores safe area insets that are not pixel counts of 0 or more', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount({ search: '?lesson=basics' });
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromHost({ type: 'safe_area', top: Number.NaN, right: -5, bottom: 0, left: 0 });
+
+    expect(root.style.getPropertyValue('--safe-top')).toBe('');
+    expect(toGame).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('top, right must each be a number'));
+  });
+
+  it('tells the host the tutorial is ready once, not once per attempt', async () => {
+    await mount({ search: '?lesson=basics' });
+    fromGame('game_ready');
+    await finishLesson('defeated');
+    button('Retry').click();
+    await settle();
+
+    fromGame('game_ready');
+
+    expect(sentToHost('game_ready')).toHaveLength(1);
+  });
+});
+
 describe('the browser tutorial page for a single tutorial (#1997)', () => {
   it('starts the tutorial at once and tells the host it is complete, as before', async () => {
     await mount({ lessons: null });
