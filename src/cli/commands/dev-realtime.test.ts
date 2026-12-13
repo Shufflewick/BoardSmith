@@ -13,14 +13,18 @@ import { REALTIME_PROTOCOL_VERSION, stateChecksum, REALTIME_RELAY_PATH, type Pag
 // Each run starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
 
-function realtimeProject(): string {
+const BOT_RULES =
+  'export const realtimeGame = { seats: { min: 2, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }), ' +
+  'outcome: () => null, botInput: () => ({ dx: 1 }) };\n';
+
+function realtimeProject(rules?: string): string {
   const cwd = tempTree('bs-dev-realtime-');
   writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'dash', backend: 'realtime' }));
   writeFileSync(join(cwd, 'index.html'), '<!DOCTYPE html><html><body><canvas id="board"></canvas></body></html>\n');
   mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
   writeFileSync(
     join(cwd, 'src', 'rules', 'index.ts'),
-    'export const realtimeGame = { seats: { min: 1, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }), outcome: () => null };\n',
+    rules ?? 'export const realtimeGame = { seats: { min: 1, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }), outcome: () => null };\n',
   );
   return cwd;
 }
@@ -161,11 +165,85 @@ describe('boardsmith dev on a real-time project', () => {
   });
 
   it('refuses table-only flags, naming them, before reading any of them', async () => {
-    const flags = ['--bot', '2', '--bot-level', 'nope', '--preset', 'quick', '--seed', 'missing.json'];
+    const flags = ['--bot', 'x', '--bot-level', 'nope', '--preset', 'quick', '--seed', 'missing.json'];
     const run = spawnDev(realtimeProject(), await freePort(), flags);
     endsWithTest(run.child);
     const ended = await run.ended;
     expect(ended.code).not.toBe(0);
-    expect(ended.output).toContain('--bot, --bot-level, --preset, --seed do not apply to a real-time game');
+    expect(ended.output).toContain('--bot-level, --preset, --seed do not apply to a real-time game');
+  });
+
+  it('gives the seats --bot names to the game\'s bots on every step, so a page takes the next seat and one past the last watches', async () => {
+    const { run, port } = await startedDev(realtimeProject(BOT_RULES), ['--players', '2', '--bot', '2']);
+    try {
+      expect(run.output()).toContain('Bots play seat 2.');
+      const first = page(port);
+      const second = page(port);
+      await first.until(() => first.heard.some((message) => message.type === 'step'));
+      await second.until(() => second.heard.length > 0);
+      expect(first.heard[0]).toMatchObject({ type: 'snapshot', seat: 1 });
+      expect(second.heard[0]).toMatchObject({ type: 'snapshot', seat: null });
+      expect(first.heard.find((message) => message.type === 'step')).toMatchObject({ step: { inputs: {}, bots: [2] } });
+      first.socket.close();
+      second.socket.close();
+    } finally {
+      run.child.kill('SIGINT');
+      await run.ended;
+    }
+  });
+
+  it('refuses --bot for a game without botInput, and a bot seat past the seats it plays at', async () => {
+    const noBots = spawnDev(realtimeProject(), await freePort(), ['--bot', '1']);
+    endsWithTest(noBots.child);
+    expect((await noBots.ended).output).toContain('--bot gives seats to the game\'s bots, but its realtimeGame defines no botInput.');
+    const past = spawnDev(realtimeProject(BOT_RULES), await freePort(), ['--bot', '3']);
+    endsWithTest(past.child);
+    expect((await past.ended).output).toContain('--bot takes seats from 1 to 2 for this game, got "3".');
+  });
+
+  it('lets one browser start a lobby alone, the game\'s bots filling the seats no player checked in for', async () => {
+    const { run, port } = await startedDev(realtimeProject(BOT_RULES), ['--lobby']);
+    const host = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=browser.host`);
+    try {
+      const [roster] = await once(host, 'message');
+      expect(JSON.parse(String(roster))).toMatchObject({ stage: 'check-in', missing: 0, players: [{ name: 'Player 1' }], bots: [2] });
+      const started = once(host, 'message');
+      host.send(JSON.stringify({ type: 'start' }));
+      await started;
+      const player = page(port, 'browser.host');
+      await player.until(() => player.heard.some((message) => message.type === 'step'));
+      expect(player.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: 1 });
+      expect(player.heard.find((message) => message.type === 'step')).toMatchObject({ step: { bots: [2] } });
+      player.socket.close();
+    } finally {
+      host.close();
+      run.child.kill('SIGINT');
+      await run.ended;
+    }
+  });
+
+  it('seats the players who check in before the bots --bot does not name, around the seats it does', async () => {
+    const { run, port } = await startedDev(realtimeProject(BOT_RULES), ['--lobby', '--bot', '1']);
+    const host = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=browser.host`);
+    try {
+      await once(host, 'message');
+      const combined = once(host, 'message');
+      const guest = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}?check-in=guest`);
+      expect(JSON.parse(String((await combined)[0]))).toMatchObject({ missing: 0, players: [{ name: 'Player 1' }, { name: 'Player 2' }], bots: [1] });
+      const started = once(host, 'message');
+      host.send(JSON.stringify({ type: 'start' }));
+      await started;
+      const players = [page(port, 'browser.host'), page(port, 'guest')];
+      for (const [index, each] of players.entries()) {
+        await each.until(() => each.heard.length > 0);
+        expect(each.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 3 }, seat: index + 2 });
+        each.socket.close();
+      }
+      guest.close();
+    } finally {
+      host.close();
+      run.child.kill('SIGINT');
+      await run.ended;
+    }
   });
 });

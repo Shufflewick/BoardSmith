@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { styleText } from 'node:util';
 import open from 'open';
 
-import { capabilityContradictions, maxWatchSecondsProblem, timePerTurnProblem, type GameDefinition, type TimePerTurn } from '../../session/index.js';
+import { capabilityContradictions, resolveCapabilities, maxWatchSecondsProblem, timePerTurnProblem, type GameDefinition, type TimePerTurn } from '../../session/index.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { MultiplayerHost } from '../dev-host/multiplayer-host.js';
 import type { TableDefinition } from '../dev-host/table-rules-worker.js';
@@ -66,7 +66,6 @@ interface DevOptions {
 }
 
 const REALTIME_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [
-  ['bot', '--bot'],
   ['botLevel', '--bot-level'],
   ['preset', '--preset'],
   ['gameOption', '--game-option'],
@@ -82,7 +81,7 @@ function refuseTableFlags(options: DevOptions): void {
   if (refused.length === 0) return;
   const one = refused.length === 1;
   throw new Error(
-    `${refused.join(', ')} ${one ? 'does' : 'do'} not apply to a real-time game, which has no bots, presets, options or ` +
+    `${refused.join(', ')} ${one ? 'does' : 'do'} not apply to a real-time game, which has no bot levels, presets, options or ` +
       `recorded states yet. Leave ${one ? 'it' : 'them'} out.`,
   );
 }
@@ -402,12 +401,20 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     const contradictions = capabilityContradictions({ backend: 'realtime', definition: game, declared: config });
     if (contradictions.length > 0) throw new Error(contradictions.join('\n\n'));
     const seats = resolvePlayerCount(options.players, game.seats.min, game.seats.max);
+    const lobbyMaxSeats = options.lobby ? (options.players === undefined ? game.seats.max : seats) : undefined;
+    const supportsBots = resolveCapabilities({ backend: 'realtime', definition: game, declared: config }).bots;
+    if (botPlayers.length > 0 && !supportsBots) {
+      throw new Error("--bot gives seats to the game's bots, but its realtimeGame defines no botInput. Add botInput to it, or leave --bot out.");
+    }
+    validateBotSeats(botPlayers, lobbyMaxSeats ?? seats);
     await startRealtimeDevServer({
       cwd,
       uiPath: dirname(realtimePagePath(cwd, config)),
       displayName: config.displayName || config.name,
       seats,
-      lobbyMaxSeats: options.lobby ? (options.players === undefined ? game.seats.max : seats) : undefined,
+      lobbyMaxSeats,
+      bots: [...new Set(botPlayers)].sort((a, b) => a - b),
+      supportsBots,
       port,
       host,
       holdings,

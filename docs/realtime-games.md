@@ -31,14 +31,27 @@ with `playRealtime`, and the smoke spec below.
 - **Seats.** `seats` is the range a host seats the game at. `boardsmith build`
   publishes it as the manifest's `playerCount`. `boardsmith dev` seats
   `seats.min` unless `--players` names a count within the range.
+- **Bots.** `botInput(state, { seat, random })`, optional, returns the input a
+  bot sends for `seat` this step, or null for none. Every page runs it for
+  every seat a bot plays, from the state before the step, so no bot sees
+  another's input for that step, and the whole-number rules apply to it as to
+  `step`. `random` draws from the seed and the step's relay number, apart for
+  each seat. A game with `botInput` publishes `capabilities.bots: true`; one
+  without has no bots, and a host may give it none. Only the host gives a seat
+  to a bot, at a step boundary; a page cannot, and a player who sends nothing
+  keeps their seat. `boardsmith dev --bot 2` gives seat 2 to a bot (there is no
+  `--bot-level`: the game's own `botInput` is the bot), and `--lobby` fills the
+  seats no browser checked in for with bots, after seating every browser, so
+  one person can play alone.
 - **Page.** `index.html`, in `paths.ui` or the project root. Its script mounts
   `RealtimeShell` with the same `realtimeGame` export (see the next section).
   Build bundles the page and the simulation together.
 
 `boardsmith validate` checks the metadata, types, lint, bundle size and
 required files (`package.json`, the rules entry and the page). It loads the
-game headless, checks its seat range, and plays it twice from one seed with no
-input at both ends of the range. It fails if the checksums of the state after
+game headless, checks its seat range and `botInput`, and plays it twice from
+one seed with no input at both ends of the range, and for a game with
+`botInput` twice more with a bot at every seat. It fails if the checksums of the state after
 setup and after every step differ. This is a smoke check. Empty inputs reach no
 input-dependent code, so the lint is the reliable guard against `Math.random`
 and fractions.
@@ -163,6 +176,11 @@ the panel redraws only when a step changes it.
 
 ### While nobody can play
 
+A seat a bot plays is named `Seat 2 (bot)` in the player list. While a bot
+plays the viewer's own seat, the page sends no input, the panel is empty and
+the status line says `A bot plays your seat.` A board reads the bot seats from
+its view's `bots`.
+
 The panel shows the controls only while the viewer holds a seat and the match
 is playing. While it is paused or reconnecting, once it has ended, and for a
 watcher, the panel is empty, every hold lets go, and a status line over the
@@ -197,7 +215,7 @@ files and cover art, and `dist/manifest.json`. It writes no `rules/`.
 
 | Path in the upload | From |
 |---|---|
-| `boardsmith.json` | `dist/manifest.json`: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, and capabilities with every member false except `spectators` |
+| `boardsmith.json` | `dist/manifest.json`: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
 | `index.html` and its assets | `dist/ui/`, at the root |
 | everything else | the rest of `dist/` (public files, cover art), where build wrote it |
 
@@ -251,7 +269,11 @@ What the relay sends:
   After a snapshot, the page plays the steps from the one after the base. Its
   next checksum is for that step, and its inputs are for steps after the ones
   it was given.
-- `step`: the next step, with each seat's input and the relay's number.
+- `step`: the next step, with each seat's input and the relay's number. Its
+  `bots` lists every seat a bot plays that step, in seat order, each once, and
+  is left out when no bot plays. A seat in it has no input of its own. Since
+  every step carries the whole list, a page that starts from any snapshot
+  plays the bots alike without hearing when a seat changed hands.
 - `capture`: asks for the page's state after a step. It carries a `base`, as a
   snapshot does, and every step from the one after the base through the step
   it asks about. The page plays them again from the base, in batches of
@@ -282,6 +304,14 @@ format, and a platform relay must too:
   still compared on every step. Checksums that arrived while the relay was
   paused are compared once play resumes. When no page's state checks out, the
   relay resumes, stops comparing and keeps no more checksums.
+- **Bots.** Only the host gives a seat to a bot or takes it back (the dev
+  relay's `setBots(seats)`); no page message can. A relay for a game whose
+  manifest has `bots: false` refuses any bot seat. A change applies from the
+  next step the relay plays, and the inputs the seat's page had waiting are
+  dropped, as is any input it sends while its bot plays. The page keeps the
+  seat. A new page never takes a seat a bot plays, and a page that names it in
+  its hello watches instead. Silence never gives a seat to a bot: only the
+  host does.
 - **Reconnect.** `startRealtime` takes `connect`, a function that opens a
   freshly authorised socket for each try. Without it, a page under a host asks
   its host for the relay's address on each try (see the next section), and any
