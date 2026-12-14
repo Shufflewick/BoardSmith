@@ -1215,7 +1215,7 @@ onUnmounted(() => {
 
 .table-setup__dl {
   display: grid;
-  grid-template-columns: auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   margin: 0;
   padding: 0;
@@ -1250,17 +1250,34 @@ onUnmounted(() => {
   align-items: center;
 }
 
+.table-setup__scenario select {
+  flex: 1 1 0;
+}
+
+.table-setup select {
+  min-width: 0;
+  max-width: 100%;
+  /* WebKit counts a narrowed select's cut-off text as overflow, which widens the page. */
+  contain: paint;
+}
+
+.table-setup__deal label {
+  max-width: 100%;
+}
+
 .table-setup__row dt {
   font-size: 0.8rem;
   color: var(--bsg-ink-3);
   min-width: 100px;
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .table-setup__row dd {
   font-size: 0.85rem;
   color: var(--bsg-ink);
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
