@@ -314,7 +314,9 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   function takeLook(message: Unchecked<TableLook>): void {
     const read = readLook(message);
     if (typeof read === 'string') return console.error(read);
-    look = { ...look, ...read };
+    // applyTheme never removes a token, so the games get every token the page holds.
+    const theme = { ...look.theme, ...read.theme };
+    look = { ...look, ...read, ...(Object.keys(theme).length > 0 && { theme }) };
     applyTheme(read.theme, { scheme: read.scheme });
     if (attempt?.init !== undefined) toGame({ ...attempt.init, ...look });
   }

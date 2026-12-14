@@ -385,6 +385,22 @@ describe('the browser tutorial page wears the host\'s theme and colour scheme (#
     expect(retried).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'init', seat: 1, scheme: 'dark' }, window.location.origin);
   });
 
+  it('keeps every token the host has sent, as the page does, so a later game wears the same theme as the page (#2001 review F1)', async () => {
+    await mount({ search: '?lesson=basics' });
+    fromHost({ type: 'tutorial_theme', theme: { '--bsg-accent': '#111111', '--bsg-bg': '#222222' } });
+    fromHost({ type: 'tutorial_theme', theme: { '--bsg-accent': '#333333' } });
+    await finishLesson('defeated');
+    button('Retry').click();
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+    init(1);
+
+    expect(html.style.getPropertyValue('--bsg-bg')).toBe('#222222');
+    expect(toGame).toHaveBeenCalledWith(
+      { source: TABLE_HOST_SOURCE, type: 'init', seat: 1, theme: { '--bsg-accent': '#333333', '--bsg-bg': '#222222' } },
+      window.location.origin,
+    );
+  });
+
   it('ignores a scheme it does not know or a theme that is not a map of tokens, and says why', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await mount({ search: '?lesson=basics' });
