@@ -75,9 +75,11 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     return made;
   }
 
-  function action(label: string, run: () => void): HTMLButtonElement {
+  // A view leads with at most one primary action: what the learner most likely does next.
+  function action(label: string, kind: 'primary' | 'secondary', run: () => void): HTMLButtonElement {
     const made = element('button', label);
     made.type = 'button';
+    made.className = `tutorial-${kind}`;
     made.addEventListener('click', run);
     return made;
   }
@@ -99,10 +101,10 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (lessons) return showLessons(message);
     const notice = element('p', message);
     notice.setAttribute('role', 'alert');
-    if (lessons === undefined || failed === null) return show(notice);
     const view = element('section');
     view.className = 'tutorial-view';
-    view.append(notice, action('Retry', () => play(null)));
+    view.append(notice);
+    if (lessons !== undefined && failed !== null) view.append(action('Retry', 'primary', () => play(null)));
     show(view);
   }
 
@@ -143,8 +145,9 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     const next = recommended();
     const start = element('p');
     start.className = 'tutorial-actions';
-    start.append(action('Start from the beginning', () => play(lessons![0])));
-    if (next !== undefined && completed.size > 0) start.append(action(`Continue: ${next.title}`, () => play(next)));
+    const resuming = next !== undefined && completed.size > 0;
+    if (resuming) start.append(action(`Continue: ${next.title}`, 'primary', () => play(next)));
+    start.append(action('Start from the beginning', resuming ? 'secondary' : 'primary', () => play(lessons![0])));
     view.append(start);
     if (next === undefined) view.append(element('p', 'You have finished every lesson.'));
     appendChapters(view, next);
@@ -167,9 +170,12 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   function lessonItem(lesson: TutorialLessonEntry, next: TutorialLessonEntry | undefined): HTMLLIElement {
     const item = element('li');
     item.dataset.lesson = lesson.id;
-    item.append(action(lesson.title, () => play(lesson)));
-    const status = completed.has(lesson.id) ? 'Completed' : lesson === next ? 'Recommended' : undefined;
-    if (status !== undefined) item.append(' ', element('span', status));
+    item.append(action(lesson.title, 'secondary', () => play(lesson)));
+    const status = completed.has(lesson.id) ? 'completed' : lesson === next ? 'recommended' : undefined;
+    if (status === undefined) return item;
+    const badge = element('span', status === 'completed' ? 'Completed' : 'Recommended');
+    badge.className = `tutorial-badge tutorial-badge--${status}`;
+    item.append(' ', badge);
     return item;
   }
 
@@ -214,7 +220,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     const bar = element('header');
     bar.className = 'tutorial-bar';
     const where = lesson === null ? 'Tutorial' : [lesson.chapter, lesson.title].filter((part) => part !== undefined).join(': ');
-    bar.append(element('span', `${where}. Attempt ${tried}`), action(lesson === null ? 'Leave tutorial' : 'Leave lesson', () => finish(current)));
+    bar.append(element('span', `${where}. Attempt ${tried}`), action(lesson === null ? 'Leave tutorial' : 'Leave lesson', 'secondary', () => finish(current)));
     return bar;
   }
 
@@ -230,18 +236,24 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     view.append(heading(lesson === null && outcome === 'completed' ? 'Tutorial complete' : ENDING_TITLES[outcome]));
     if (lesson !== null) view.append(element('p', lesson.title));
     if (lesson !== null && finishedCourse) view.append(element('p', 'You have finished every lesson.'));
-    view.append(resultActions(lesson));
+    view.append(resultActions(lesson, outcome));
     show(view);
   }
 
-  function resultActions(lesson: TutorialLessonEntry | null): HTMLElement {
+  // After a win the learner moves on, to the next lesson or else a real game; after anything else they try again.
+  function resultActions(lesson: TutorialLessonEntry | null, outcome: TutorialEnding): HTMLElement {
     const actions = element('p');
     actions.className = 'tutorial-actions';
-    actions.append(action('Retry', () => play(lesson)));
+    const won = outcome === 'completed';
     const next = lesson === null ? undefined : lessons![lessons!.indexOf(lesson) + 1];
-    if (next !== undefined) actions.append(action(`Next lesson: ${next.title}`, () => play(next)));
-    if (lesson !== null) actions.append(action('All lessons', () => showLessons()));
-    if (host !== null) actions.append(action('Play a real game', () => toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_play_requested' })));
+    if (won && next !== undefined) actions.append(action(`Next lesson: ${next.title}`, 'primary', () => play(next)));
+    actions.append(action('Retry', won ? 'secondary' : 'primary', () => play(lesson)));
+    if (!won && next !== undefined) actions.append(action(`Next lesson: ${next.title}`, 'secondary', () => play(next)));
+    if (lesson !== null) actions.append(action('All lessons', 'secondary', () => showLessons()));
+    if (host !== null) {
+      const real = won && next === undefined ? 'primary' : 'secondary';
+      actions.append(action('Play a real game', real, () => toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_play_requested' })));
+    }
     return actions;
   }
 
