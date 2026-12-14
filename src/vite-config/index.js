@@ -43,9 +43,9 @@ import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, SIM_NAME, TEST_FILE } fro
  * @returns {import('vitest/config').UserConfig}
  */
 export function defineGameViteConfig(overrides = {}) {
-  return mergeConfig(
+  const config = mergeConfig(
     {
-      plugins: [vue({ template: { compilerOptions: { comments: false } } }), rerunTriggers(), testClasses(), simsOnly()],
+      plugins: [vue({ template: { compilerOptions: { comments: false } } }), rerunTriggers(), testClasses()],
       resolve: { dedupe: ['vue'] },
       test: {
         exclude: [...configDefaults.exclude, ...GAME_EXCLUDES],
@@ -53,6 +53,8 @@ export function defineGameViteConfig(overrides = {}) {
     },
     overrides,
   );
+  // After the game's own plugins, so a late plugin of the game's cannot add an include it leaves wide.
+  return { ...config, plugins: [...(config.plugins ?? []), simsOnly()] };
 }
 
 /**
@@ -118,7 +120,7 @@ const classExclude = (mode) => (mode === SIM_MODE ? [] : [SIM_FILES]);
 /**
  * Narrows a `--mode sims` run to the sims among the files its include names (#2003): each include
  * pattern becomes the files it matches whose name is also a sim's, so a project keeps its own files.
- * Runs last, so it narrows the include every other plugin has set.
+ * It comes after the game's own plugins and runs late, so it narrows the include they set.
  *
  * @returns {import('vite').Plugin}
  */
@@ -143,9 +145,32 @@ function simsOnly() {
  */
 function simsPattern(pattern) {
   if (pattern.startsWith('!') && !pattern.startsWith('!(')) return pattern;
-  const slash = pattern.lastIndexOf('/');
+  const slash = lastTopLevelSlash(pattern);
   const name = pattern.slice(slash + 1);
+  if (name.includes('/')) {
+    throw new Error(
+      `The test include '${pattern}' groups a / in its last part, so a sims run cannot narrow it to the sims among its files. Write each alternative as its own include pattern.`,
+    );
+  }
   return name === '**' ? `${pattern}/${SIM_NAME}` : `${pattern.slice(0, slash + 1)}!(!(${name})|!(${SIM_NAME}))`;
+}
+
+/**
+ * The index of the last `/` outside any `{}`, `()` or `[]` group, or -1.
+ *
+ * @param {string} pattern
+ */
+function lastTopLevelSlash(pattern) {
+  let depth = 0;
+  let slash = -1;
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i];
+    if (char === '\\') i++;
+    else if ('{(['.includes(char)) depth++;
+    else if ('})]'.includes(char)) depth--;
+    else if (char === '/' && depth === 0) slash = i;
+  }
+  return slash;
 }
 
 /**
