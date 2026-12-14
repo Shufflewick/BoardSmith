@@ -7,6 +7,7 @@ export type { InputValue, StepRecord };
 /**
  * The version of the messages below. A page sends it in its `hello` and a relay in its `snapshot`; a side that
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
+ * `boardsmith build` stamps it into a real-time manifest as `realtimeProtocol`, so a host can refuse a bundle at upload.
  */
 export const REALTIME_PROTOCOL_VERSION = 5;
 /** How fast a relay plays steps until a player changes the speed. */

@@ -285,7 +285,7 @@ describe('deriveManifest', () => {
     expect(world).not.toHaveProperty('realtimeProtocol');
   });
 
-  it.each(['engineRevision', 'realtimeProtocol'])('refuses a %s in boardsmith.json, which only the building BoardSmith stamps', (key) => {
+  it.each(['engineRevision', 'platformProtocol', 'realtimeProtocol'])('refuses a %s in boardsmith.json, which only the building BoardSmith stamps', (key) => {
     expect(() => derive({ name: 'fixture', [key]: 99 }, makeGameDefinition(2, 2)))
       .toThrow(new RegExp(`Unknown key '${key}'`));
   });

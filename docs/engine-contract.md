@@ -82,7 +82,8 @@ page its relay does not speak, rather than when play starts.
 
 It is a number of its own, not part of the platform protocol, so a real-time
 wire change never moves the table and world version, nor the other way round.
-A table or world manifest carries no `realtimeProtocol`.
+A table or world manifest carries no `realtimeProtocol`, and a real-time
+bundle built before BoardSmith stamped it carries none either.
 
 `src/contract/realtime-protocol.json` records a fingerprint for each version.
 It covers the fields of `RealtimeProtocol` in
@@ -202,8 +203,8 @@ executor's 2 MiB limit on its JSON-encoded size.
 `boardsmith build` stamps `engineRevision`, `platformProtocol` for a table
 or world or `realtimeProtocol` for a real-time game, and, for a world,
 `world.formatHash` into the manifest. Game authors never set them, and
-`boardsmith.json` refuses an `engineRevision` or a `realtimeProtocol` of its
-own. Each is a declaration
+`boardsmith.json` refuses an `engineRevision`, a `platformProtocol` or a
+`realtimeProtocol` of its own. Each is a declaration
 from a conforming build, not a guarantee: a publisher who hand-edits one
 endangers only their own game.
 
