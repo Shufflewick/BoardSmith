@@ -22,7 +22,7 @@ import { mergePlayerOptions } from '../lib/player-options.js';
 import { readWorldDefinition, type WorldDefinition } from '../../world/index.js';
 import type { GameBackend, GameDefinition } from '../../session/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
-import type { InputValue } from '../../realtime/protocol.js';
+import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/protocol.js';
 import {
   GAME_BACKENDS,
   capabilityContradictions,
@@ -181,8 +181,10 @@ export function deriveManifest(
     buildTime: new Date().toISOString(),
     version,
     engineRevision,
-    // A real-time page speaks REALTIME_PROTOCOL_VERSION instead; after the config spread, so only the building BoardSmith sets it.
-    ...(rules.backend === 'realtime' ? {} : { platformProtocol: PLATFORM_PROTOCOL_VERSION }),
+    // After the config spread, so only the building BoardSmith sets it; separate numbers so a real-time-only wire change never bumps table and world (#1999).
+    ...(rules.backend === 'realtime'
+      ? { realtimeProtocol: REALTIME_PROTOCOL_VERSION }
+      : { platformProtocol: PLATFORM_PROTOCOL_VERSION }),
     // Last, after the config spread, so the derived seat range overwrites any stale hand-edited one; absent for a world-only bundle.
     ...(playerCount === undefined ? {} : { playerCount }),
   };

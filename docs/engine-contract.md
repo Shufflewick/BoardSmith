@@ -21,7 +21,7 @@ What the two sides must still agree on is recorded in `src/contract/`:
 | Record | Lives in | Moves when | Who reads it |
 |---|---|---|---|
 | platform protocol version | `src/contract/platform-protocol.json` | a shape that crosses the wire between a bundle and the platform changes | stamped into a table or world manifest as `platformProtocol`; the platform refuses a bundle built for another one |
-| real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | a real-time page and its relay each refuse a message for another version |
+| real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
 | `formatHash` | `src/contract/engine-contract.json` | the engine reads or writes a world's stored partitions differently | stamped into a world manifest as `world.formatHash`; the platform moves a world only onto a bundle declaring its format |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update`, which a `formatHash` change requires | information only (see [The engine revision](#the-engine-revision)) |
 
@@ -37,8 +37,9 @@ CLI, the docs or the UI moves none of them, so it needs no contract step.
 `PLATFORM_PROTOCOL_VERSION` moves only when what crosses the wire between a
 game's bundle and the platform changes. `boardsmith build` stamps it into a
 table or world manifest as `platformProtocol`; a real-time manifest carries
-none, since a real-time page speaks `REALTIME_PROTOCOL_VERSION` (see
-[realtime-games.md](./realtime-games.md)).
+none, since a real-time page speaks `REALTIME_PROTOCOL_VERSION` and its
+manifest says so in `realtimeProtocol` (see
+[The real-time protocol version](#the-real-time-protocol-version)).
 
 The shapes it covers are the fields of `PlatformProtocol` in
 `src/contract/protocol-fingerprint.ts`: the executor ops and their parser, op
@@ -75,7 +76,13 @@ the messages a real-time page, its relay and its host exchange (see
 [realtime-games.md](./realtime-games.md)). The platform's relay imports
 `boardsmith/realtime/protocol` from its host library, so a page and a relay
 built with different BoardSmith copies can both claim one version. They must
-then read every message alike.
+then read every message alike. `boardsmith build` stamps it into a real-time
+manifest as `realtimeProtocol`, so a host can refuse at upload a bundle whose
+page its relay does not speak, rather than when play starts.
+
+It is a number of its own, not part of the platform protocol, so a real-time
+wire change never moves the table and world version, nor the other way round.
+A table or world manifest carries no `realtimeProtocol`.
 
 `src/contract/realtime-protocol.json` records a fingerprint for each version.
 It covers the fields of `RealtimeProtocol` in
@@ -147,9 +154,9 @@ every test run, and `boardsmith contract` checks it in verify.
 `ENGINE_REVISION` is information only: nothing on the platform runs a game on
 a particular revision. It is read in three places:
 
-- `boardsmith build` stamps it into every manifest as `engineRevision`.
-  ShufflewickPub holds a real-time game to a minimum revision, the first whose
-  page reaches its relay.
+- `boardsmith build` stamps it into every manifest as `engineRevision`. It
+  moves on releases that leave every wire alone, so a host gates a bundle on
+  `platformProtocol` or `realtimeProtocol`, never on this.
 - A chunk's `Verified Against` block records it (`boardsmith chunk-check`).
 - `boardsmith validate`, when a game's code stops compiling after a BoardSmith
   change, shows the summaries of the revisions recorded since the game was last
@@ -192,9 +199,11 @@ executor's 2 MiB limit on its JSON-encoded size.
 
 ## Publishing a game
 
-`boardsmith build` stamps `engineRevision`, `platformProtocol` and, for a
-world, `world.formatHash` into the manifest. Game authors never set them, and
-`boardsmith.json` refuses an `engineRevision` of its own. Each is a declaration
+`boardsmith build` stamps `engineRevision`, `platformProtocol` for a table
+or world or `realtimeProtocol` for a real-time game, and, for a world,
+`world.formatHash` into the manifest. Game authors never set them, and
+`boardsmith.json` refuses an `engineRevision` or a `realtimeProtocol` of its
+own. Each is a declaration
 from a conforming build, not a guarantee: a publisher who hand-edits one
 endangers only their own game.
 

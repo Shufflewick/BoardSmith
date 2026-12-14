@@ -276,15 +276,18 @@ describe('deriveManifest', () => {
     expect(() => new Date(manifest.buildTime as string).toISOString()).not.toThrow();
   });
 
-  it('stamps the platform protocol version on a table and a world manifest (#1946)', () => {
-    expect(derive({ name: 'fixture' }).platformProtocol).toBe(PLATFORM_PROTOCOL_VERSION);
+  it('stamps the platform protocol version and no real-time protocol on a table and a world manifest (#1946, #1999)', () => {
+    const table = derive({ name: 'fixture' });
+    expect(table.platformProtocol).toBe(PLATFORM_PROTOCOL_VERSION);
+    expect(table).not.toHaveProperty('realtimeProtocol');
     const world = manifestOf({ name: 'fixture', backend: 'world' }, PKG, makeWorldDefinition(), 7, { tableUi: false, worldUi: true });
     expect(world.platformProtocol).toBe(PLATFORM_PROTOCOL_VERSION);
+    expect(world).not.toHaveProperty('realtimeProtocol');
   });
 
-  it('refuses an engineRevision in boardsmith.json, which only the building BoardSmith stamps', () => {
-    expect(() => derive({ name: 'fixture', engineRevision: 99 }, makeGameDefinition(2, 2)))
-      .toThrow(/Unknown key 'engineRevision'/);
+  it.each(['engineRevision', 'realtimeProtocol'])('refuses a %s in boardsmith.json, which only the building BoardSmith stamps', (key) => {
+    expect(() => derive({ name: 'fixture', [key]: 99 }, makeGameDefinition(2, 2)))
+      .toThrow(new RegExp(`Unknown key '${key}'`));
   });
 
   it('passes the taxonomy fields (audience/tags/playtime/cooperative) through to the manifest', () => {
