@@ -1215,7 +1215,7 @@ onUnmounted(() => {
 
 .table-setup__dl {
   display: grid;
-  grid-template-columns: auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   margin: 0;
   padding: 0;
@@ -1250,6 +1250,11 @@ onUnmounted(() => {
   align-items: center;
 }
 
+.table-setup__scenario select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .table-setup__row dt {
   font-size: 0.8rem;
   color: var(--bsg-ink-3);
@@ -1261,6 +1266,8 @@ onUnmounted(() => {
   font-size: 0.85rem;
   color: var(--bsg-ink);
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
