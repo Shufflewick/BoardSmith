@@ -352,19 +352,19 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     delete stack.opening;
     this.ensureHeadCheckpoint();
     const viewers = [0, ...this.game.players.map((player) => player.seat)].filter((viewer) => viewer !== seat);
-    const viewsBefore = viewers.map((viewer) => JSON.stringify(this.getPlayerView(viewer).state));
+    const view = (viewer: number) => JSON.stringify(this.game.toJSONForPlayer(viewer));
+    const viewsBefore = viewers.map(view);
     const tree = treeWithSeatRestored(this.game, seat, entry);
     const flow = withHeldFollowUp(this.game.getFlowState()!, seat, entry.followUp);
     this.game.withdrawMessages(entry.lines);
     this.restoreGame(tree, this.game.messages, flow, this.game._ctx.sequence, this.game.getRandomState());
+    // Compared before the reopen, which can end the step and run the flow on: those changes are moves, not the undo.
+    viewers.forEach((viewer, i) => {
+      if (view(viewer) !== viewsBefore[i]) this.othersUndoEpochs[String(viewer)] = this.othersUndoEpochFor(viewer) + 1;
+    });
     this.game.reopenSimultaneousSeat(seat);
     this.actionHistory.push({ kind: 'seatUndo', player: seat });
     this.seatRestoreEpochs[String(seat)] = (this.seatRestoreEpochs[String(seat)] ?? 0) + 1;
-    viewers.forEach((viewer, i) => {
-      if (JSON.stringify(this.getPlayerView(viewer).state) !== viewsBefore[i]) {
-        this.othersUndoEpochs[String(viewer)] = this.othersUndoEpochFor(viewer) + 1;
-      }
-    });
   }
 
   /**

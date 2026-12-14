@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Action, Game, Player, sequence, simultaneousActionStep, actionStep, checkpointCount, type GameOptions } from '../engine/index.js';
+import { Action, Game, Player, sequence, simultaneousActionStep, actionStep, execute, checkpointCount, type GameOptions } from '../engine/index.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { GameRunner, restoreEarlierSnapshot, type RunnerCheckpointPolicy } from './runner.js';
 import { buildPlayerState, decideUndo } from '../session/utils.js';
@@ -185,6 +185,31 @@ class SecretGame extends Game<SecretGame, SecretSeat> {
   }
 }
 
+class RevealGame extends Game<RevealGame, SecretSeat> {
+  static PlayerClass = SecretSeat;
+  revealed = false;
+
+  constructor(options: GameOptions) {
+    super(options);
+    this.registerActions(
+      Action.create<RevealGame>('place').execute((_args, ctx) => { ctx.player.placed += 1; }),
+      Action.create<RevealGame>('pass').execute(() => {}),
+    );
+    this.setFlow({
+      root: sequence(
+        simultaneousActionStep({
+          name: 'race',
+          actions: ['place'],
+          allDone: (ctx) => ctx.game.players.some((p) => p.placed === 0) && ctx.game.players.some((p) => p.placed >= 2),
+          seatUndo: true,
+        }),
+        execute(() => { this.revealed = true; }),
+        actionStep({ name: 'after', actions: ['pass'], player: (ctx) => ctx.game.getPlayer(1)! }),
+      ),
+    });
+  }
+}
+
 const undoEpochs = (r: GameRunner, seats: number[]) => seats.map((n) => {
   const { restoreEpoch, othersUndoEpoch } = buildPlayerState(r, n);
   return { seat: n, restoreEpoch, othersUndoEpoch };
@@ -207,6 +232,15 @@ describe("telling the other seats about a seat's undo they can see (#1998)", () 
     r.start();
     expect(r.performAction('place', 1, {}).success).toBe(true);
     r.undoSeatAction(1);
+    expect(undoEpochs(r, [2, 0]).map((s) => s.othersUndoEpoch)).toEqual([0, 0]);
+  });
+
+  it('does not count what the flow did after the undo ended the step', () => {
+    const r = new GameRunner({ GameClass: RevealGame, gameType: 'reveal-game', gameOptions: { playerCount: 2, seed: 'reveal' } });
+    r.start();
+    for (const n of [1, 2, 2]) expect(r.performAction('place', n, {}).success).toBe(true);
+    r.undoSeatAction(1);
+    expect(r.game.revealed).toBe(true);
     expect(undoEpochs(r, [2, 0]).map((s) => s.othersUndoEpoch)).toEqual([0, 0]);
   });
 

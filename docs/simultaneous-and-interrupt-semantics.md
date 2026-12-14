@@ -76,8 +76,9 @@ Concretely:
   seat's own last action and leaves the round open, so the key does not move
   and no other seat's submission goes stale. The host keeps every other seat's
   half-made picks, pushes the undo to the undoing seat alone, and bumps only
-  that seat's `restoreEpoch`; each other seat that can see the change has its
-  `othersUndoEpoch` bumped instead (#1998). A seat's undo stops at its own last action that
+  that seat's `restoreEpoch`. Another seat that can see the change gets it
+  with its next state and its `othersUndoEpoch` bumped; one that cannot is
+  told nothing (#1998). A seat's undo stops at its own last action that
   changed anything outside its own `Player`, drew a random number, or wrote a
   log line or animation another seat receives, and at the host closing its part
   at a deadline (a seat expiry). Another seat's actions never move it, except

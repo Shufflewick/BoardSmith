@@ -338,7 +338,7 @@ export interface PlayerGameState {
    * How many times another seat took back its own action in a step that
    * undoes per seat, in a way this seat can see (`runner.othersUndoEpochFor`).
    * When it rises, the frame carries a change that went back, not a move, so
-   * a board shows it at once rather than animating it forward. Element ids
+   * a board can show it at once rather than animate it forward. Element ids
    * stay valid and open picks stay, unlike a `restoreEpoch` change.
    */
   othersUndoEpoch: number;
