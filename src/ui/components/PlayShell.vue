@@ -743,6 +743,8 @@ const mobileToggleLabel = computed(() => {
   box-sizing: content-box;
   /* Pinch and pan here are useBoardZoom's: iOS will not let a page turn its own pinch off (#1609). */
   touch-action: none;
+  /* The game's own scroll is the only scroll: anchoring jumped the board when content above shrank, and a game cannot opt out (#2006). */
+  overflow-anchor: none;
   padding: var(--bsg-s1);
   padding-bottom: var(--bsg-panel-reserved);
   scroll-padding-bottom: calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + var(--bsg-touch-clearance));
