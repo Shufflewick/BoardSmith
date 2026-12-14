@@ -89,6 +89,12 @@
       "date": "2026-12-13",
       "protocolHash": "0700c0686bcb47abfea7f5b11215e24d82a6514fdc1d166713db34f2f1383477",
       "summary": "tutorial.html gains its own messages with the host: the host may send tutorial_select { lesson } and tutorial_progress { completed }, and the page sends tutorial_course { lessons }, tutorial_started { attempt, lesson? }, tutorial_ended { attempt, lesson?, outcome } and tutorial_play_requested. Its game_over_shown now means the whole tutorial is done (every lesson of a course, or a single tutorial completed), never one lesson's game or a defeat (#1997)."
+    },
+    {
+      "version": 16,
+      "date": "2026-12-14",
+      "protocolHash": "ed63388648f5d65cc972bd2d0965120a9741e25b74c8c53bc5c0e16d72662ddb",
+      "summary": "PlayerGameState gains othersUndoEpoch: how many other seats' per-seat undos changed what this seat sees, so a board can show such a frame at once; GameStateSnapshot gains optional othersUndoEpochs (#1998)."
     }
   ]
 }

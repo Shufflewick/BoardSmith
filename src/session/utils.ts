@@ -414,6 +414,7 @@ export function buildPlayerState(
     messages: playerView.messages.length > 0 ? playerView.messages : undefined,
     messageOffset: playerView.messageOffset,
     restoreEpoch: runner.restoreEpochFor(playerPosition),
+    othersUndoEpoch: runner.othersUndoEpochFor(playerPosition),
     gameInstanceId: runner.gameInstanceId,
     viewerSeat: playerPosition,
   };

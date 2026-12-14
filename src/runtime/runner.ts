@@ -285,6 +285,13 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   seatRestoreEpochs: Record<string, number> = {};
 
   /**
+   * How many other seats' undos in steps that undo per seat changed what each
+   * seat (0 for the spectator) sees, keyed by seat. Seat N is told
+   * `othersUndoEpochs[N]`. See `GameStateSnapshot.othersUndoEpochs`.
+   */
+  othersUndoEpochs: Record<string, number> = {};
+
+  /**
    * Each seat's own undo in the open step that undoes per seat. Read it
    * through {@link seatUndoStack}, which drops it once its step is over.
    * Carried through `getSnapshot`/`fromSnapshot`; a checkpoint restore starts
@@ -295,6 +302,11 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   /** The restore count `seat` is told: every restore, and its own undos in steps that undo per seat. */
   restoreEpochFor(seat: number): number {
     return this.restoreEpoch + (this.seatRestoreEpochs[String(seat)] ?? 0);
+  }
+
+  /** How many other seats' undos changed what `seat` sees. */
+  othersUndoEpochFor(seat: number): number {
+    return this.othersUndoEpochs[String(seat)] ?? 0;
   }
 
   /** `seat`'s own undo in the open step that undoes per seat, or none when no such step is open. */
@@ -326,7 +338,8 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * the seat's own `Player` and follow-up back as they were before it, and the
    * board elements a `.seatUndoable()` action changed, withdraw the log lines
    * it wrote to the seat, and leave everything else as it is. Recorded as a
-   * history entry, and told to `seat` alone through its restore epoch. Throws
+   * history entry, and told to `seat` through its restore epoch and to each
+   * other seat that sees the change through its `othersUndoEpoch`. Throws
    * when the seat has nothing to take back.
    */
   undoSeatAction(seat: number): void {
@@ -338,10 +351,17 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     this.game.withdrawMessages(stack.opening?.lines ?? []);
     delete stack.opening;
     this.ensureHeadCheckpoint();
+    const viewers = [0, ...this.game.players.map((player) => player.seat)].filter((viewer) => viewer !== seat);
+    const view = (viewer: number) => JSON.stringify(this.game.toJSONForPlayer(viewer));
+    const viewsBefore = viewers.map(view);
     const tree = treeWithSeatRestored(this.game, seat, entry);
     const flow = withHeldFollowUp(this.game.getFlowState()!, seat, entry.followUp);
     this.game.withdrawMessages(entry.lines);
     this.restoreGame(tree, this.game.messages, flow, this.game._ctx.sequence, this.game.getRandomState());
+    // Compared before the reopen, which can end the step and run the flow on: those changes are moves, not the undo.
+    viewers.forEach((viewer, i) => {
+      if (view(viewer) !== viewsBefore[i]) this.othersUndoEpochs[String(viewer)] = this.othersUndoEpochFor(viewer) + 1;
+    });
     this.game.reopenSimultaneousSeat(seat);
     this.actionHistory.push({ kind: 'seatUndo', player: seat });
     this.seatRestoreEpochs[String(seat)] = (this.seatRestoreEpochs[String(seat)] ?? 0) + 1;
@@ -1228,6 +1248,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       executeBarrierIndex: this.executeBarrierIndex,
       restoreEpoch: this.restoreEpoch,
       ...(Object.keys(this.seatRestoreEpochs).length > 0 && { seatRestoreEpochs: { ...this.seatRestoreEpochs } }),
+      ...(Object.keys(this.othersUndoEpochs).length > 0 && { othersUndoEpochs: { ...this.othersUndoEpochs } }),
       ...(this.seatUndo && seatUndoStepStart(this.game, this.actionCount) === this.seatUndo.stepStart && { seatUndo: structuredClone(this.seatUndo) }),
       gameInstanceId: this.gameInstanceId,
     };
@@ -1360,6 +1381,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     // Not advanced here: only real restores bump the epoch, so reloading a snapshot never looks like a restore to clients.
     runner.restoreEpoch = snapshot.restoreEpoch ?? 0;
     runner.seatRestoreEpochs = { ...snapshot.seatRestoreEpochs };
+    runner.othersUndoEpochs = { ...snapshot.othersUndoEpochs };
     runner.seatUndo = snapshot.seatUndo && structuredClone(snapshot.seatUndo);
 
     if (snapshot.gameInstanceId !== undefined) runner.gameInstanceId = snapshot.gameInstanceId;
@@ -1450,6 +1472,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
         executeBarrierIndex,
         restoreEpoch: (snapshot.restoreEpoch ?? 0) + 1,
         seatRestoreEpochs: snapshot.seatRestoreEpochs,
+        othersUndoEpochs: snapshot.othersUndoEpochs,
         gameInstanceId: snapshot.gameInstanceId,
       },
       GameClass,
@@ -1478,7 +1501,7 @@ export function restoreEarlierSnapshot<G extends Game>(
     );
   }
   const runner = GameRunner.fromSnapshot(
-    { ...earlier, restoreEpoch: (live.restoreEpoch ?? 0) + 1, seatRestoreEpochs: live.seatRestoreEpochs },
+    { ...earlier, restoreEpoch: (live.restoreEpoch ?? 0) + 1, seatRestoreEpochs: live.seatRestoreEpochs, othersUndoEpochs: live.othersUndoEpochs },
     GameClass,
     { ...options, animationFloor: animationFloorOf(snapshotTree(live)) },
   );

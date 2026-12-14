@@ -1,5 +1,10 @@
 # Migration Guide
 
+## `PlayerGameState.othersUndoEpoch` says another seat took back a change you saw (#1998)
+
+- A seat's undo in a `seatUndo: true` step raises `othersUndoEpoch` for every other seat (and the spectator) that can see what it changed. Compare it the way you compare `restoreEpoch` to show such a frame at once instead of animating it as a move. It does not invalidate element ids or open picks.
+- `PlayerGameState` requires the field, so a hand-built state in a test adds `othersUndoEpoch: 0`.
+
 ## A tutorial is a way a game starts, not a menu item (#1953)
 
 - The controls menu has no "Start tutorial" or "Exit tutorial" item, and the `startTutorial` op, `PlayerGameState.hasTutorial` and `Game.restartFlowForTutorial` are removed. A game is created in tutorial mode with `{ type: 'start', tutorial: true }` (`SnapshotSessionHost.start({ tutorial: true })`, `createHeadlessSession(def, { ..., tutorial: true })`, `boardsmith dev --tutorial`), and nothing in an ordinary game can enter one.

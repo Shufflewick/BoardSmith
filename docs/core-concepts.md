@@ -741,8 +741,12 @@ Undo is the other thing a secret move must not give away. Declare the step
 `simultaneousActionStep({ ..., seatUndo: true })` (#1526) and each seat's undo
 takes back its own last action, one at a time, whatever the other seats did
 since. A seat's Undo control and its count of actions follow its own actions
-alone, and when it undoes, no other seat is sent anything: only the undoing
-seat's `restoreEpoch` rises.
+alone, and its undo is pushed to it alone, with its `restoreEpoch` risen. A
+seat that cannot see what the undo changed is never told of it. One that can
+finds the change in its next state with its `othersUndoEpoch` risen, which a
+board compares the way it compares `restoreEpoch` to show the change at once
+rather than animate it as a move; `useFLIP({ auto: true })` animates every
+change it is given, so leave such a frame out of it (#1998).
 
 That holds for an action that changes only the seat's own `Player` (its
 attributes and the elements inside it), draws no random number, and writes
