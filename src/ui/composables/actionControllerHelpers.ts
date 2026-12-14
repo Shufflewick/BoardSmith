@@ -72,6 +72,7 @@ export function multiSelectFullReason(max: number | undefined, count: number, he
 
 export function orderedListFullReason(max: number | undefined, count: number): string | undefined {
   if (max === undefined || count < max) return undefined;
+  if (max === 0) return 'This list allows no entries.';
   return max === 1
     ? 'The list holds one entry. Remove it to choose differently.'
     : `The list is full at ${max} entries. Remove one to add another.`;
