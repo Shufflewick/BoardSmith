@@ -235,5 +235,6 @@ describe("a seat's undo of a shared-board action at a hosted table (#1787)", () 
 
     succeeded(await table.host.handleOp(1, { type: 'undo', player: 1 }));
     expect(squadNames(2)).toEqual(before);
+    expect(seatState(2)).toMatchObject({ restoreEpoch: 0, othersUndoEpoch: 1 });
   });
 });

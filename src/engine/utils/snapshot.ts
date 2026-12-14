@@ -172,6 +172,15 @@ interface SnapshotFields {
   seatRestoreEpochs?: Record<string, number>;
 
   /**
+   * How many times another seat's undo in a step that undoes per seat changed
+   * what each seat (0 for the spectator) sees, keyed by seat. Published to
+   * seat N as `PlayerGameState.othersUndoEpoch`. A seat that cannot see the
+   * change is not counted, so a secret round stays secret. Never reset.
+   * Absent: no such undo yet.
+   */
+  othersUndoEpochs?: Record<string, number>;
+
+  /**
    * Each seat's own undo in the open simultaneous step that undoes per seat.
    * Server-side state: no seat or bot copy is sent it. Absent when no such step
    * is open.

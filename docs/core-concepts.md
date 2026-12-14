@@ -742,7 +742,10 @@ Undo is the other thing a secret move must not give away. Declare the step
 takes back its own last action, one at a time, whatever the other seats did
 since. A seat's Undo control and its count of actions follow its own actions
 alone, and when it undoes, no other seat is sent anything: only the undoing
-seat's `restoreEpoch` rises.
+seat's `restoreEpoch` rises. A seat that can see what the undo changed finds
+it in its next state, with its `othersUndoEpoch` risen, so its board can show
+the change at once rather than animate it as a move; a seat that cannot see
+it is told nothing (#1998).
 
 That holds for an action that changes only the seat's own `Player` (its
 attributes and the elements inside it), draws no random number, and writes

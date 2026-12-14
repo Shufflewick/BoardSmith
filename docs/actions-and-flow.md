@@ -2423,7 +2423,10 @@ each seat's Undo takes back its own last action, one at a time, back to the
 start of the step or to the last action it cannot take back, whatever the
 other seats did since (#1526). `canUndo` and `actionsThisTurn` count that
 seat's own actions alone, and an undo is told to the undoing seat alone (its
-`restoreEpoch`), so it gives nothing away about a secret round. An undo after
+`restoreEpoch`), so it gives nothing away about a secret round. A seat that
+can see what the undo changed gets it with its next state, its
+`othersUndoEpoch` risen so its board shows it at once rather than animating
+it (#1998). An undo after
 the action that ended the seat's part (`playerDone`) puts the seat back in the
 step.
 

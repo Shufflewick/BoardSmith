@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { Action, Game, Player, sequence, simultaneousActionStep, actionStep, checkpointCount, type GameOptions } from '../engine/index.js';
 import { snapshotTree } from '../engine/utils/index.js';
-import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
-import { decideUndo } from '../session/utils.js';
+import { GameRunner, restoreEarlierSnapshot, type RunnerCheckpointPolicy } from './runner.js';
+import { buildPlayerState, decideUndo } from '../session/utils.js';
 
 class Seat extends Player<PlanGame, Seat> {
   placed = 0;
@@ -167,5 +167,58 @@ describe('GameRunner per-seat undo and the end of the step (#1526)', () => {
     r.undoSeatAction(1);
     expect(r.getFlowState()?.currentPlayer).toBe(1);
     expect(r.getFlowState()?.awaitingPlayers).toBeUndefined();
+  });
+});
+
+class SecretSeat extends Player<SecretGame, SecretSeat> {
+  placed = 0;
+  static visibleAttributes: string[] = [];
+}
+
+class SecretGame extends Game<SecretGame, SecretSeat> {
+  static PlayerClass = SecretSeat;
+
+  constructor(options: GameOptions) {
+    super(options);
+    this.registerActions(Action.create<SecretGame>('place').execute((_args, ctx) => { ctx.player.placed += 1; }));
+    this.setFlow({ root: simultaneousActionStep({ name: 'plan', actions: ['place'], seatUndo: true }) });
+  }
+}
+
+const undoEpochs = (r: GameRunner, seats: number[]) => seats.map((n) => {
+  const { restoreEpoch, othersUndoEpoch } = buildPlayerState(r, n);
+  return { seat: n, restoreEpoch, othersUndoEpoch };
+});
+
+describe("telling the other seats about a seat's undo they can see (#1998)", () => {
+  it("raises othersUndoEpoch for every seat that sees the change, and the spectator, and leaves their restoreEpoch", () => {
+    const r = runner();
+    act(r, 1, 'place');
+    r.undoSeatAction(1);
+    expect(undoEpochs(r, [1, 2, 0])).toEqual([
+      { seat: 1, restoreEpoch: 1, othersUndoEpoch: 0 },
+      { seat: 2, restoreEpoch: 0, othersUndoEpoch: 1 },
+      { seat: 0, restoreEpoch: 0, othersUndoEpoch: 1 },
+    ]);
+  });
+
+  it('tells no other seat of an undo it cannot see, so a secret round stays secret', () => {
+    const r = new GameRunner({ GameClass: SecretGame, gameType: 'secret-game', gameOptions: { playerCount: 2, seed: 'secret' } });
+    r.start();
+    expect(r.performAction('place', 1, {}).success).toBe(true);
+    r.undoSeatAction(1);
+    expect(undoEpochs(r, [2, 0]).map((s) => s.othersUndoEpoch)).toEqual([0, 0]);
+  });
+
+  it('keeps the count across a snapshot and a later restore, so it never repeats', () => {
+    let r = runner();
+    const start = r.getSnapshot();
+    act(r, 1, 'place');
+    r.undoSeatAction(1);
+    r = GameRunner.fromSnapshot(JSON.parse(JSON.stringify(r.getSnapshot())), PlanGame);
+    expect(buildPlayerState(r, 2).othersUndoEpoch).toBe(1);
+
+    const restored = restoreEarlierSnapshot(r.getSnapshot(), start, PlanGame);
+    expect(buildPlayerState(restored, 2).othersUndoEpoch).toBe(1);
   });
 });
