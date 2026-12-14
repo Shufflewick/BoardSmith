@@ -1,8 +1,9 @@
+import { readdirSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { parseAst } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
-import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE } from './test-files.js';
+import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE, UNIT_FILES } from './test-files.js';
 
 /**
  * A game's whole vite and vitest config. A game's `vite.config.ts` is
@@ -84,11 +85,40 @@ const SIM_TOOLS = {
   'boardsmith/bot': ['createBot', 'MCTSBot'],
 };
 
+const WORKSPACE_FILE = /^vitest\.(workspace|projects)\.([cm]?[jt]s|json)$/;
+
+/**
+ * Gives each inline test project the run's test class (#2003). vitest starts an inline project in its
+ * own mode, not the run's, and a project may extend a config without this plugin, so the class's
+ * exclude goes on the project itself. A project named by a path builds a config this cannot reach.
+ *
+ * @param {import('vitest/config').TestProjectConfiguration} project
+ * @param {string} mode
+ * @returns {import('vitest/config').TestProjectConfiguration}
+ */
+function classedProject(project, mode) {
+  if (typeof project === 'string') {
+    throw new Error(
+      `The test project '${project}' is named by a path, so its tests would not keep to the run's test class: a plain run would run its sims, and \`boardsmith test --sims\` would skip them. ` +
+        `Write it inline in test.projects in vite.config.ts, extending its config file: { extends: './<its config file>' }.`,
+    );
+  }
+  if (typeof project === 'function') return async (env) => classedProject(await project(env), mode);
+  return Promise.resolve(project).then((inline) => ({
+    ...inline,
+    mode,
+    test: { ...inline.test, exclude: [...configDefaults.exclude, ...GAME_EXCLUDES, ...(inline.test?.exclude ?? []), classExclude(mode)] },
+  }));
+}
+
+/** @param {string} mode */
+const classExclude = (mode) => (mode === SIM_MODE ? UNIT_FILES : SIM_FILES);
+
 /**
  * A game's test classes by file name (#1494): a unit test is `*.test.ts`, a sim is `*.sim.test.ts`.
  * Sims never run automatically: a plain run (`boardsmith test`, `verify`, the mutation runner,
  * agent-policy's `vitest run --changed` and suite slices) leaves them out, and `vitest --mode sims`
- * (`boardsmith test --sims`) runs only them.
+ * (`boardsmith test --sims`) runs only them, in every inline test project, each keeping its own include.
  *
  * A test file outside `*.sim.test.ts` that imports a sim tool (`SIM_TOOLS`) fails as vitest loads
  * it, naming the file and its new name, so a slow test cannot drift back into the automated suite.
@@ -102,9 +132,15 @@ function testClasses() {
   return {
     name: 'boardsmith:test-classes',
     config(config, { mode }) {
-      if (mode !== SIM_MODE) return { test: { exclude: [SIM_FILES] } };
-      // Set, not returned: vite would add a game's own include beside it, and run its unit tests too.
-      config.test = { ...config.test, include: [SIM_FILES] };
+      const projectRoot = resolve(config.root || process.cwd());
+      if (config.test?.workspace !== undefined || (!config.test?.projects && readdirSync(projectRoot).some((name) => WORKSPACE_FILE.test(name)))) {
+        throw new Error(
+          "A Vitest workspace (test.workspace, or a vitest.workspace or vitest.projects file) builds configs that would not keep to the run's test class. " +
+            'List the projects inline in test.projects in vite.config.ts instead, and delete the workspace.',
+        );
+      }
+      if (config.test?.projects) config.test.projects = config.test.projects.map((project) => classedProject(project, mode));
+      return { test: { exclude: [classExclude(mode)] } };
     },
     configResolved(config) {
       root = config.root;
