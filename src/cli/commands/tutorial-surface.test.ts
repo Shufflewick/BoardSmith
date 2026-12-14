@@ -8,6 +8,7 @@ import { serveTutorial, type TutorialWorkerCommand, type TutorialWorkerMessage }
 import { toCloneablePayload } from '../../ui/components/platformRequestClone.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
+import { themeCSS } from '../../ui/theme.js';
 import type { BoundaryKeyState } from '../../engine/flow/boundary-key.js';
 
 // The bundles build these entry points by path; this links these tests to it, loading nothing (#1415).
@@ -107,10 +108,12 @@ const NO_TUTORIAL_RULES = [
   '',
 ].join('\n');
 
-async function surface(prefix: string, rules: string) {
+const GAME_THEME = 'html[data-theme=dark]{--bsg-accent:#e0b04a}';
+
+async function surface(prefix: string, rules: string, gameTheme?: string) {
   const project = rulesProject(prefix, rules);
   const definition = await loadGameDefinition(project.rulesPath, project.tempDir, 'standalone', undefined);
-  return { project, definition, files: await buildTutorialSurface({ ...project, context: 'standalone', backend: 'table', config: {}, definition }) };
+  return { project, definition, files: await buildTutorialSurface({ ...project, context: 'standalone', backend: 'table', config: {}, definition, gameTheme }) };
 }
 
 // Bundled once here, at collection, where no test timeout applies; bundling is the slow part (#363).
@@ -119,7 +122,7 @@ const built = lesson.files;
 if (built === undefined) throw new Error('The tutorial surface was not built for a game with a tutorial.');
 const workerCode = built['tutorial-worker.js'];
 const noTutorialFiles = (await surface('bs-tutorial-surface-none-', NO_TUTORIAL_RULES)).files;
-const course = await surface('bs-tutorial-surface-course-', COURSE_RULES);
+const course = await surface('bs-tutorial-surface-course-', COURSE_RULES, GAME_THEME);
 const courseFiles = course.files;
 const courseDefinition = course.definition;
 if (courseFiles === undefined) throw new Error('The tutorial surface was not built for a game with a course of lessons.');
@@ -299,12 +302,27 @@ describe('a browser-hosted tutorial (#1954)', () => {
     expect(undefinedTokens).toEqual([]);
   });
 
+  it('paints with the game\'s own theme.css over Slate, before the page\'s own rules, so the lesson list wears the game\'s colours (#2001)', () => {
+    const html = courseFiles['tutorial.html'];
+    const slate = html.indexOf(themeCSS);
+    const game = html.indexOf(GAME_THEME);
+
+    expect(slate).toBeGreaterThan(-1);
+    expect(game).toBeGreaterThan(slate);
+    expect(html.indexOf('html,body{')).toBeGreaterThan(game);
+    expect(built['tutorial.html']).not.toContain(GAME_THEME);
+  });
+
+  it('marks its Slate tokens as the ones applyTheme injects, so a host\'s theme adds no second copy (#2001)', () => {
+    expect(built['tutorial.html']).toContain(`<style id="bsg-tokens">\n${themeCSS}\n</style>`);
+  });
+
   it('is not built for a game with no tutorial, so no page can play one outside tutorial mode', () => {
     expect(noTutorialFiles).toBeUndefined();
   });
 
   it('is not built for a world game, whose rules a table host cannot run', async () => {
-    const files = await buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'world', config: {}, definition: lesson.definition });
+    const files = await buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'world', config: {}, definition: lesson.definition, gameTheme: undefined });
 
     expect(files).toBeUndefined();
   });
@@ -312,7 +330,7 @@ describe('a browser-hosted tutorial (#1954)', () => {
   it('refuses at build time a tutorial whose learner has no seat at the table it seats', async () => {
     const definition = { ...lesson.definition, tutorial: { ...lesson.definition.tutorial!, learnerSeat: 3 } };
 
-    await expect(buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'table', config: {}, definition })).rejects.toThrow(
+    await expect(buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'table', config: {}, definition, gameTheme: undefined })).rejects.toThrow(
       /seat 3.*2 players/,
     );
   });

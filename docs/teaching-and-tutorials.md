@@ -210,8 +210,11 @@ The browser holds the whole game, seed and hidden cards included, so nothing a b
 | `tutorial_play_requested` | page to host | The learner asked for a real game. |
 | `tutorial_progress { completed }` | host to page | Lesson ids the learner completed before; the list marks them. |
 | `tutorial_select { lesson }` | host to page | Start that lesson now, or name it and show the list when the course lacks it. |
+| `tutorial_theme { theme?, scheme? }` | host to page | The `theme` and `scheme` an `init` carries, accepted at any time. The page wears them, lesson list included, and passes them in each game's `init` with the learner's seat, again whenever they change. |
 
 Opened on its own, the page keeps progress only while it stays open.
+
+The page paints with the game shell's tokens and the game's own `src/ui/theme.css`, which `build` inlines into it, so the lesson list and the lesson bar wear the game's colours before any game frame exists. A palette set only through `applyTheme()` in code reaches the games but not this page; move it to `theme.css` (see "A game's `theme.css`" in [ui-components.md](./ui-components.md)).
 
 ### Scripted moves for the bot seats
 
