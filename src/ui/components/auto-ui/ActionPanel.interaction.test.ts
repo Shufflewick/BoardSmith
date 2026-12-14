@@ -335,6 +335,25 @@ describe('ActionPanel interaction tests', () => {
     expect(controller.currentPick.value?.name).toBe('message');
   });
 
+  it('a multiSelect allowing no picks says so on each choice (#2004)', async () => {
+    const keep: EnrichedActionMetadata = {
+      name: 'keep',
+      prompt: 'Keep',
+      selections: [{ name: 'picks', type: 'choice', prompt: 'Keep', multiSelect: { min: 0, max: 0 }, choices: [{ value: 'a', display: 'a' }] }],
+    };
+    const controller = useActionController({
+      sendAction, availableActions: ref(['keep']), actionMetadata: ref({ keep }), isMyTurn: ref(true), autoFill: false, autoExecute: false,
+    });
+    await controller.start('keep');
+    const wrapper = mount(ActionPanel, {
+      global: { provide: { [GAME_CONTEXT_KEYS.actionController as symbol]: controller } },
+      props: { availableActions: ['keep'], isMyTurn: true },
+    });
+    await nextTick();
+
+    expect(wrapper.find('label.multi-select-choice').attributes('data-bs-disabled-reason')).toBe('This choice allows no picks.');
+  });
+
   it('a fixed-count multiSelect with confirm waits for Done after the last tick (#1789)', async () => {
     const discard: EnrichedActionMetadata = {
       name: 'discard',
