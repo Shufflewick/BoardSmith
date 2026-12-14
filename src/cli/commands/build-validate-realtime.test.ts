@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
+import { REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import { bundleDigest, readDistDir } from '../lib/zip.js';
 import { buildProject } from './build.js';
 import { validateProject } from './validate.js';
@@ -56,7 +57,8 @@ describe('a real-time game through build and validate', () => {
       playerCount: { min: 1, max: 4 },
       capabilities: { table: false, world: false, undo: false, spectators: true, bots: false, crossSessionState: false, timedSteps: false },
     });
-    // A real-time page speaks REALTIME_PROTOCOL_VERSION, never the table and world protocol (#1946).
+    // A real-time page speaks REALTIME_PROTOCOL_VERSION, never the table and world protocol (#1946, #1999).
+    expect(manifest.realtimeProtocol).toBe(REALTIME_PROTOCOL_VERSION);
     expect(manifest).not.toHaveProperty('platformProtocol');
   });
 

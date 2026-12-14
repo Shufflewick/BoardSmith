@@ -215,7 +215,7 @@ files and cover art, and `dist/manifest.json`. It writes no `rules/`.
 
 | Path in the upload | From |
 |---|---|
-| `boardsmith.json` | `dist/manifest.json`: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
+| `boardsmith.json` | `dist/manifest.json`: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, `realtimeProtocol` (the `REALTIME_PROTOCOL_VERSION` its page speaks, where a table or world manifest has `platformProtocol`), and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
 | `index.html` and its assets | `dist/ui/`, at the root |
 | everything else | the rest of `dist/` (public files, cover art), where build wrote it |
 
