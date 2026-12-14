@@ -3,7 +3,7 @@ import { relative, resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { parseAst } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
-import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE, UNIT_FILES } from './test-files.js';
+import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, SIM_NAME, TEST_FILE } from './test-files.js';
 
 /**
  * A game's whole vite and vitest config. A game's `vite.config.ts` is
@@ -45,7 +45,7 @@ import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE, UNIT_FILES } f
 export function defineGameViteConfig(overrides = {}) {
   return mergeConfig(
     {
-      plugins: [vue({ template: { compilerOptions: { comments: false } } }), rerunTriggers(), testClasses()],
+      plugins: [vue({ template: { compilerOptions: { comments: false } } }), rerunTriggers(), testClasses(), simsOnly()],
       resolve: { dedupe: ['vue'] },
       test: {
         exclude: [...configDefaults.exclude, ...GAME_EXCLUDES],
@@ -90,7 +90,7 @@ const WORKSPACE_FILE = /^vitest\.(workspace|projects)\.([cm]?[jt]s|json)$/;
 /**
  * Gives each inline test project the run's test class (#2003). vitest starts an inline project in its
  * own mode, not the run's, and a project may extend a config without this plugin, so the class's
- * exclude goes on the project itself. A project named by a path builds a config this cannot reach.
+ * exclude and `simsOnly` go on the project itself. A project named by a path builds a config this cannot reach.
  *
  * @param {import('vitest/config').TestProjectConfiguration} project
  * @param {string} mode
@@ -107,12 +107,46 @@ function classedProject(project, mode) {
   return Promise.resolve(project).then((inline) => ({
     ...inline,
     mode,
-    test: { ...inline.test, exclude: [...configDefaults.exclude, ...GAME_EXCLUDES, ...(inline.test?.exclude ?? []), classExclude(mode)] },
+    plugins: [...(inline.plugins ?? []), simsOnly()],
+    test: { ...inline.test, exclude: [...configDefaults.exclude, ...GAME_EXCLUDES, ...(inline.test?.exclude ?? []), ...classExclude(mode)] },
   }));
 }
 
 /** @param {string} mode */
-const classExclude = (mode) => (mode === SIM_MODE ? UNIT_FILES : SIM_FILES);
+const classExclude = (mode) => (mode === SIM_MODE ? [] : [SIM_FILES]);
+
+/**
+ * Narrows a `--mode sims` run to the sims among the files its include names (#2003): each include
+ * pattern becomes the files it matches whose name is also a sim's, so a project keeps its own files.
+ * Runs last, so it narrows the include every other plugin has set.
+ *
+ * @returns {import('vite').Plugin}
+ */
+function simsOnly() {
+  return {
+    name: 'boardsmith:sims-only',
+    enforce: 'post',
+    config(config, { mode }) {
+      if (mode !== SIM_MODE) return;
+      // Set, not returned: vite would add the narrowed patterns beside the game's own.
+      config.test = { ...config.test, include: (config.test?.include ?? configDefaults.include).map(simsPattern) };
+    },
+  };
+}
+
+/**
+ * The sims among the files `pattern` matches: a last segment of `**` gains a sim's name, and any other
+ * last segment must match both itself and a sim's name (`!(!(a)|!(b))` is a and b). A negated pattern
+ * only removes files, so it stays as it is.
+ *
+ * @param {string} pattern
+ */
+function simsPattern(pattern) {
+  if (pattern.startsWith('!') && !pattern.startsWith('!(')) return pattern;
+  const slash = pattern.lastIndexOf('/');
+  const name = pattern.slice(slash + 1);
+  return name === '**' ? `${pattern}/${SIM_NAME}` : `${pattern.slice(0, slash + 1)}!(!(${name})|!(${SIM_NAME}))`;
+}
 
 /**
  * A game's test classes by file name (#1494): a unit test is `*.test.ts`, a sim is `*.sim.test.ts`.
@@ -140,7 +174,7 @@ function testClasses() {
         );
       }
       if (config.test?.projects) config.test.projects = config.test.projects.map((project) => classedProject(project, mode));
-      return { test: { exclude: [classExclude(mode)] } };
+      return { test: { exclude: classExclude(mode) } };
     },
     configResolved(config) {
       root = config.root;

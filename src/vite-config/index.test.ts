@@ -28,7 +28,7 @@ function packedGame(prefix: string, within = ''): string {
 describe('defineGameViteConfig', () => {
   it('gives a game the Vue plugin and one Vue runtime', () => {
     const config = defineGameViteConfig();
-    expect(config.plugins?.flat().map((p) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes']);
+    expect(config.plugins?.flat().map((p) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes', 'boardsmith:sims-only']);
     expect(config.resolve?.dedupe).toEqual(['vue']);
   });
 
@@ -93,16 +93,22 @@ describe('defineGameViteConfig', () => {
     expect(listed.status).toBe(0);
   }, 60_000);
 
-  it("runs only the sims under --mode sims, whatever include the game passes in (#1494)", () => {
+  it.each([
+    ["{ include: ['tests/**/*.test.ts'] }", 'tests/b.sim.test.ts'],
+    ["{ include: ['tests/**/*.ts'] }", 'tests/b.sim.test.ts'],
+    ["{ include: ['tests/**'] }", 'tests/b.sim.test.ts'],
+    ["{ projects: [{ extends: true, test: { name: 'p', include: ['tests/**/*.ts'] } }] }", '[p] tests/b.sim.test.ts'],
+  ])('runs only the sims under --mode sims, whatever include the game passes in: %s (#1494, #2003)', (test, expected) => {
     const game = packedGameWith('bs-vite-config-classes-include-', {
-      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { include: ['tests/**/*.test.ts'] } });\n",
+      'vite.config.ts': `import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: ${test} });\n`,
       'tests/a.test.ts': PASSING,
       'tests/b.sim.test.ts': PASSING,
+      'tests/rules.check.ts': PASSING,
     });
 
     const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', '--mode', 'sims'], { cwd: game, encoding: 'utf-8' });
 
-    expect(`${listed.stdout}${listed.stderr}`.trim()).toBe('tests/b.sim.test.ts');
+    expect(`${listed.stdout}${listed.stderr}`.trim()).toBe(expected);
     expect(listed.status).toBe(0);
   }, 60_000);
 
