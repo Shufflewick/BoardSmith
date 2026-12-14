@@ -64,6 +64,7 @@ export function resolvePickCounts(
 
 export function multiSelectFullReason(max: number | undefined, count: number, held: boolean): string | undefined {
   if (max === undefined || held || count < max) return undefined;
+  if (max === 0) return 'This choice allows no picks.';
   return max === 1
     ? 'You can pick only one — deselect the other first.'
     : `You have already picked ${max}. Deselect one to change your mind.`;

@@ -903,6 +903,18 @@ describe('useBoardActionBridge selection limit (#1688)', () => {
     expect(controller.lastError.value).toBe(reason);
   });
 
+  it('says a multiSelect allowing no picks allows none, not that 0 were already picked (#2004)', async () => {
+    const { controller, board } = wire({ name: 'cards', type: 'choice', prompt: 'Keep', multiSelect: { min: 0, max: 0 }, choices });
+    await controller.start('take');
+    await nextTick();
+
+    const reason = 'This choice allows no picks.';
+    expect(board.isDisabledElement({ id: 11 })).toBe(reason);
+
+    await controller.toggleMultiSelect('cards', 'a');
+    expect(controller.lastError.value).toBe(reason);
+  });
+
   it('disables the other copy of a value offered twice once one copy fills the pick', async () => {
     const { controller, board } = wire({
       name: 'cards', type: 'choice', prompt: 'Take', multiSelect: { min: 0, max: 1 }, choices: [anchored('x', 11), anchored('x', 12)],
