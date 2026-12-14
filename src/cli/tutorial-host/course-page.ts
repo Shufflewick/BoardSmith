@@ -240,7 +240,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     show(view);
   }
 
-  // After a win the learner moves on, to the next lesson or else a real game; after anything else they try again.
+  // After a win the primary action moves on, to the next lesson or else to a real game when a host offers one; after anything else it is a retry.
   function resultActions(lesson: TutorialLessonEntry | null, outcome: TutorialEnding): HTMLElement {
     const actions = element('p');
     actions.className = 'tutorial-actions';
