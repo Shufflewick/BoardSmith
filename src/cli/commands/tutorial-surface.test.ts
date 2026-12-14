@@ -313,6 +313,15 @@ describe('a browser-hosted tutorial (#1954)', () => {
     expect(built['tutorial.html']).not.toContain(GAME_THEME);
   });
 
+  it('sets its own colour-scheme before the game\'s theme.css, so a game that fixes its scheme keeps it (#2002)', () => {
+    const html = courseFiles['tutorial.html'];
+    const game = html.indexOf(GAME_THEME);
+    const schemeRules = [...html.matchAll(/(?<!-)color-scheme:/g)].map(({ index }) => index);
+
+    expect(schemeRules.length).toBeGreaterThan(0);
+    expect(schemeRules.filter((index) => index > game)).toEqual([]);
+  });
+
   it('marks its Slate tokens as the ones applyTheme injects, so a host\'s theme adds no second copy (#2001)', () => {
     expect(built['tutorial.html']).toContain(`<style id="bsg-tokens">\n${themeCSS}\n</style>`);
   });
