@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname, extname, sep } from 'node:path';
 import { build, type Plugin as EsbuildPlugin } from 'esbuild';
-import { build as viteBuild, type Rollup } from 'vite';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { compileFunction } from 'node:vm';
 
@@ -14,7 +13,6 @@ import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 import { tutorialStartOptions } from '../lib/player-options.js';
 import { themeCSS } from '../../ui/theme.js';
-import { floorBuildOptions } from '../lib/browser-floor.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
 const __filename = fileURLToPath(import.meta.url);
@@ -348,13 +346,14 @@ const tutorialHtml = (gameTheme: string | undefined) => [
 
 // The files that play a game's tutorial in the browser with no server, beside its index.html; none for a game with no tutorial (#1954).
 export async function buildTutorialSurface(args: {
-  cwd: string;
   rulesPath: string;
   tempDir: string;
   context: 'monorepo' | 'standalone';
   backend: 'table' | 'world';
   config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown };
   definition: GameDefinition;
+  // The game's own theme.css, built, so its palette reaches the lesson list (#2001).
+  gameTheme: string | undefined;
 }): Promise<Record<'tutorial.html' | 'tutorial.js' | 'tutorial-worker.js', string> | undefined> {
   const { tutorial } = args.definition;
   // The worker hosts a table, so a world game's rules would run on the wrong host.
@@ -367,7 +366,7 @@ export async function buildTutorialSurface(args: {
   );
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
-    'tutorial.html': tutorialHtml(await inlinedGameTheme(args.cwd)),
+    'tutorial.html': tutorialHtml(args.gameTheme),
     'tutorial.js': await bundleForRelease({
       name: 'tutorial-page',
       entry: [`import ${JSON.stringify(toPosix(cliSourceFile('tutorial-host/page.ts')))};`],
@@ -386,22 +385,6 @@ export async function buildTutorialSurface(args: {
       format: 'iife',
     }),
   };
-}
-
-// A game's theme.css as Vite builds it for the game, with the files it names carried inside it, since the page that inlines it sits elsewhere.
-async function inlinedGameTheme(cwd: string): Promise<string | undefined> {
-  const path = join(cwd, 'src', 'ui', 'theme.css');
-  if (!existsSync(path)) return undefined;
-  const built = (await viteBuild({
-    configFile: false,
-    root: cwd,
-    logLevel: 'silent',
-    build: { ...floorBuildOptions, write: false, assetsInlineLimit: () => true, rollupOptions: { input: path } },
-  })) as Rollup.RollupOutput;
-  // An empty theme.css builds to no stylesheet at all.
-  const css = built.output.find((file): file is Rollup.OutputAsset => file.type === 'asset' && file.fileName.endsWith('.css'));
-  // A `</style` anywhere in it, even in a string, would end the page's style element early.
-  return css && String(css.source).replace(/<\/style/gi, '<\\/style');
 }
 
 function withLessonNamed<T>(lessonId: string, run: () => T): T {

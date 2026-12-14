@@ -17,6 +17,7 @@ import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
 import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
+import { inlinedGameTheme } from '../lib/game-theme.js';
 import { parseGameOptionList } from '../../session/game-option-selection.js';
 import { mergePlayerOptions } from '../lib/player-options.js';
 import { readWorldDefinition, type WorldDefinition } from '../../world/index.js';
@@ -259,9 +260,10 @@ async function buildTableSurfaces(
 
 // Written beside the table page it frames; false when the game has no tutorial to play there.
 async function writeTutorialSurface(
-  args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir'> & { outDir: string },
+  args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir' | 'gameTheme'> & { cwd: string; outDir: string },
 ): Promise<boolean> {
-  const files = await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir }));
+  const gameTheme = await inlinedGameTheme(args.cwd);
+  const files = await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir, gameTheme }));
   for (const [file, text] of Object.entries(files ?? {})) writeFileSync(join(args.outDir, 'ui', file), text);
   return files !== undefined;
 }
