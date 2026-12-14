@@ -3,7 +3,7 @@
 export const SIM_MODE = 'sims';
 
 export const SIM_FILES = '**/*.sim.{test,spec}.?(c|m)[jt]s?(x)';
-export const UNIT_FILES = '**/!(*.sim).{test,spec}.?(c|m)[jt]s?(x)';
+export const UNIT_FILES = '**/!(*.sim.{test,spec}.?(c|m)[jt]s?(x))*.{test,spec}.?(c|m)[jt]s?(x)';
 export const SIM_FILE = /\.sim\.(test|spec)\.[cm]?[jt]sx?$/;
 
 export const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;

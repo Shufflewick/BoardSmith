@@ -107,16 +107,18 @@ describe('defineGameViteConfig', () => {
   }, 60_000);
 
   it.each([
-    [[], ['[node] tests/a.test.ts', '[ui] ui/c.test.ts']],
+    [[], ['[node] tests/a.test.ts', '[node] tests/foo.simulate.test.ts', '[ui] ui/c.test.ts']],
     [['--mode', 'sims'], ['[node] tests/b.sim.test.ts', '[ui] ui/d.sim.test.ts']],
   ])('selects each test class inside inline projects, keeping each project its own files, in vitest %j (#2003)', (args, expected) => {
+    // The ui project extends a config without the game's plugin, as a browser project's config may.
     const game = packedGameWith('bs-vite-config-classes-projects-', {
       'vite.config.ts':
         "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: [\n" +
-        "  { extends: true, test: { name: 'node', exclude: ['ui/**'] } },\n" +
+        "  async () => ({ extends: true, test: { name: 'node', exclude: ['ui/**'] } }),\n" +
         "  { extends: './vitest.ui.config.ts', test: { name: 'ui' } },\n] } });\n",
-      'vitest.ui.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { include: ['ui/**/*.test.ts'] } });\n",
+      'vitest.ui.config.ts': "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['ui/**/*.test.ts'] } });\n",
       'tests/a.test.ts': PASSING,
+      'tests/foo.simulate.test.ts': PASSING,
       'tests/b.sim.test.ts': PASSING,
       'ui/c.test.ts': PASSING,
       'ui/d.sim.test.ts': PASSING,
@@ -128,18 +130,19 @@ describe('defineGameViteConfig', () => {
     expect(listed.status).toBe(0);
   }, 60_000);
 
-  it.each(["'tests'", "{ test: { name: 'bare' } }"])('refuses a sims run with a project %s that does not extend the game config (#2003)', (project) => {
-    const game = packedGameWith('bs-vite-config-classes-project-refused-', {
-      'vite.config.ts': `import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: [${project}] } });\n`,
-      'tests/b.sim.test.ts': PASSING,
-    });
+  it.each([
+    [{ 'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n" }, "The test project 'tests' is named by a path"],
+    [{ 'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { workspace: [{ extends: true }] } });\n" }, 'A Vitest workspace'],
+    [{ 'vitest.workspace.ts': 'export default [{ extends: true }];\n' }, 'A Vitest workspace'],
+  ])('refuses test projects it cannot hold to the test classes, in a plain run and a sims run: %j (#2003)', (files, refusal) => {
+    const game = packedGameWith('bs-vite-config-classes-project-refused-', { ...files, 'tests/b.sim.test.ts': PASSING });
 
-    const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', '--mode', 'sims'], { cwd: game, encoding: 'utf-8' });
+    for (const args of [[], ['--mode', 'sims']]) {
+      const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
 
-    expect(`${listed.stdout}${listed.stderr}`).toContain(
-      'Sims run only in test projects written inline in vite.config.ts that extend a game config (`extends: true`, or the path of one), which carries the sims selection.',
-    );
-    expect(listed.status).not.toBe(0);
+      expect(`${listed.stdout}${listed.stderr}`).toContain(refusal);
+      expect(listed.status).not.toBe(0);
+    }
   }, 60_000);
 
   it('refuses a plain test file that calls simulateRandomGames, telling them to rename it (#1494)', () => {
