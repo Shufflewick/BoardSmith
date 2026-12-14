@@ -1252,14 +1252,24 @@ onUnmounted(() => {
 
 .table-setup__scenario select {
   flex: 1 1 0;
+}
+
+.table-setup select {
   min-width: 0;
+  max-width: 100%;
+  /* WebKit counts a narrowed select's cut-off text as overflow, which widens the page. */
+  contain: paint;
+}
+
+.table-setup__deal label {
+  max-width: 100%;
 }
 
 .table-setup__row dt {
   font-size: 0.8rem;
   color: var(--bsg-ink-3);
   min-width: 100px;
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .table-setup__row dd {
