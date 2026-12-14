@@ -244,16 +244,13 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   function resultActions(lesson: TutorialLessonEntry | null, outcome: TutorialEnding): HTMLElement {
     const actions = element('p');
     actions.className = 'tutorial-actions';
-    const won = outcome === 'completed';
     const next = lesson === null ? undefined : lessons![lessons!.indexOf(lesson) + 1];
-    if (won && next !== undefined) actions.append(action(`Next lesson: ${next.title}`, 'primary', () => play(next)));
-    actions.append(action('Retry', won ? 'secondary' : 'primary', () => play(lesson)));
-    if (!won && next !== undefined) actions.append(action(`Next lesson: ${next.title}`, 'secondary', () => play(next)));
+    const lead = outcome !== 'completed' ? 'retry' : next !== undefined ? 'next' : 'real game';
+    const kind = (offer: typeof lead) => (offer === lead ? 'primary' : 'secondary');
+    if (next !== undefined) actions.append(action(`Next lesson: ${next.title}`, kind('next'), () => play(next)));
+    actions.append(action('Retry', kind('retry'), () => play(lesson)));
     if (lesson !== null) actions.append(action('All lessons', 'secondary', () => showLessons()));
-    if (host !== null) {
-      const real = won && next === undefined ? 'primary' : 'secondary';
-      actions.append(action('Play a real game', real, () => toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_play_requested' })));
-    }
+    if (host !== null) actions.append(action('Play a real game', kind('real game'), () => toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_play_requested' })));
     return actions;
   }
 
