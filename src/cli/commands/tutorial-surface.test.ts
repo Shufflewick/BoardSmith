@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { compileFunction } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
@@ -8,6 +10,7 @@ import { serveTutorial, type TutorialWorkerCommand, type TutorialWorkerMessage }
 import { toCloneablePayload } from '../../ui/components/platformRequestClone.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
+import { themeCSS } from '../../ui/theme.js';
 import type { BoundaryKeyState } from '../../engine/flow/boundary-key.js';
 
 // The bundles build these entry points by path; this links these tests to it, loading nothing (#1415).
@@ -107,8 +110,15 @@ const NO_TUTORIAL_RULES = [
   '',
 ].join('\n');
 
-async function surface(prefix: string, rules: string) {
-  const project = rulesProject(prefix, rules);
+const GAME_THEME = 'html[data-theme="dark"] { --bsg-accent: #e0b04a; }';
+
+async function surface(prefix: string, rules: string, gameTheme?: string) {
+  const { rulesPath, tempDir } = rulesProject(prefix, rules);
+  const project = { rulesPath, tempDir, cwd: dirname(dirname(rulesPath)) };
+  if (gameTheme !== undefined) {
+    mkdirSync(join(project.cwd, 'src', 'ui'), { recursive: true });
+    writeFileSync(join(project.cwd, 'src', 'ui', 'theme.css'), gameTheme);
+  }
   const definition = await loadGameDefinition(project.rulesPath, project.tempDir, 'standalone', undefined);
   return { project, definition, files: await buildTutorialSurface({ ...project, context: 'standalone', backend: 'table', config: {}, definition }) };
 }
@@ -119,7 +129,7 @@ const built = lesson.files;
 if (built === undefined) throw new Error('The tutorial surface was not built for a game with a tutorial.');
 const workerCode = built['tutorial-worker.js'];
 const noTutorialFiles = (await surface('bs-tutorial-surface-none-', NO_TUTORIAL_RULES)).files;
-const course = await surface('bs-tutorial-surface-course-', COURSE_RULES);
+const course = await surface('bs-tutorial-surface-course-', COURSE_RULES, GAME_THEME);
 const courseFiles = course.files;
 const courseDefinition = course.definition;
 if (courseFiles === undefined) throw new Error('The tutorial surface was not built for a game with a course of lessons.');
@@ -297,6 +307,21 @@ describe('a browser-hosted tutorial (#1954)', () => {
     expect(pageRule).toContain('color:var(--bsg-ink)');
     const undefinedTokens = [...html.matchAll(/var\((--bsg-[a-z0-9-]+)/g)].map(([, name]) => name).filter((name) => !html.includes(`${name}:`));
     expect(undefinedTokens).toEqual([]);
+  });
+
+  it('paints with the game\'s own theme.css over Slate, before the page\'s own rules, so the lesson list wears the game\'s colours (#2001)', () => {
+    const html = courseFiles['tutorial.html'];
+    const slate = html.indexOf(themeCSS);
+    const game = html.indexOf(GAME_THEME);
+
+    expect(slate).toBeGreaterThan(-1);
+    expect(game).toBeGreaterThan(slate);
+    expect(html.indexOf('html,body{')).toBeGreaterThan(game);
+    expect(built['tutorial.html']).not.toContain(GAME_THEME);
+  });
+
+  it('marks its Slate tokens as the ones applyTheme injects, so a host\'s theme adds no second copy (#2001)', () => {
+    expect(built['tutorial.html']).toContain(`<style id="bsg-tokens">\n${themeCSS}\n</style>`);
   });
 
   it('is not built for a game with no tutorial, so no page can play one outside tutorial mode', () => {

@@ -340,3 +340,63 @@ describe('the browser tutorial page for a single tutorial (#1997)', () => {
     expect(button('Retry')).toBeDefined();
   });
 });
+
+describe('the browser tutorial page wears the host\'s theme and colour scheme (#2001)', () => {
+  const html = document.documentElement;
+  const init = (seat: number) => current().emit({ source: TABLE_HOST_SOURCE, type: 'init', seat });
+
+  beforeEach(() => {
+    html.removeAttribute('data-theme');
+    html.removeAttribute('style');
+  });
+
+  it('paints the lesson list in the host\'s theme and scheme, and starts each game in them at the learner\'s seat', async () => {
+    await mount();
+    fromHost({ type: 'tutorial_theme', theme: { '--bsg-accent': '#123456' }, scheme: 'light' });
+
+    expect(html.getAttribute('data-theme')).toBe('light');
+    expect(html.style.getPropertyValue('--bsg-accent')).toBe('#123456');
+
+    button('Start from the beginning').click();
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+    init(2);
+
+    expect(toGame).toHaveBeenCalledWith(
+      { source: TABLE_HOST_SOURCE, type: 'init', seat: 2, theme: { '--bsg-accent': '#123456' }, scheme: 'light' },
+      window.location.origin,
+    );
+  });
+
+  it('re-themes the running game at once, keeping its seat, and keeps the look for the next attempt', async () => {
+    await mount({ search: '?lesson=basics' });
+    init(1);
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromHost({ type: 'tutorial_theme', scheme: 'dark' });
+
+    expect(html.getAttribute('data-theme')).toBe('dark');
+    expect(toGame).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'init', seat: 1, scheme: 'dark' }, window.location.origin);
+
+    await finishLesson('defeated');
+    button('Retry').click();
+    const retried = vi.spyOn(frame().contentWindow!, 'postMessage');
+    init(1);
+
+    expect(retried).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'init', seat: 1, scheme: 'dark' }, window.location.origin);
+  });
+
+  it('ignores a scheme it does not know or a theme that is not a map of tokens, and says why', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount({ search: '?lesson=basics' });
+    init(1);
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromHost({ type: 'tutorial_theme', scheme: 'sepia' });
+    fromHost({ type: 'tutorial_theme', theme: '--bsg-accent: red' });
+
+    expect(html.hasAttribute('data-theme')).toBe(false);
+    expect(toGame).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("scheme must be 'light', 'dark' or 'auto'"));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('theme must be an object of --bsg-* tokens'));
+  });
+});

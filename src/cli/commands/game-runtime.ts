@@ -286,17 +286,23 @@ export async function buildServerBundle(args: {
   });
 }
 
-// The page frames the game shell, so it paints the shell's own tokens; it runs with no server, so it loads no font.
-const TUTORIAL_HTML = [
+// The page frames the game shell, so it paints the shell's tokens and the game's own theme.css; it runs with no server, so it loads no font.
+const tutorialHtml = (gameTheme: string | undefined) => [
   '<!doctype html>',
   '<html lang="en">',
   '<head>',
   '<meta charset="utf-8">',
   '<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<title>Tutorial</title>',
-  '<style>',
+  // The id is the one applyTheme looks for, so a host's theme adds no second copy of Slate.
+  '<style id="bsg-tokens">',
   themeCSS,
+  '</style>',
+  ...(gameTheme === undefined ? [] : ['<style>', gameTheme, '</style>']),
+  '<style>',
   ':root{color-scheme:light dark}',
+  'html[data-theme=light]{color-scheme:light}',
+  'html[data-theme=dark]{color-scheme:dark}',
   'html,body{margin:0;height:100%;background:var(--bsg-bg);color:var(--bsg-ink)}',
   'body{display:flex;flex-direction:column;font:var(--bsg-text-base)/var(--bsg-line-normal) var(--bsg-font);-webkit-font-smoothing:antialiased}',
   'iframe{display:block;flex:1;min-height:0;width:100%;border:0}',
@@ -340,6 +346,7 @@ const TUTORIAL_HTML = [
 
 // The files that play a game's tutorial in the browser with no server, beside its index.html; none for a game with no tutorial (#1954).
 export async function buildTutorialSurface(args: {
+  cwd: string;
   rulesPath: string;
   tempDir: string;
   context: 'monorepo' | 'standalone';
@@ -357,8 +364,9 @@ export async function buildTutorialSurface(args: {
       : [[tutorial.learnerSeat, seated(tutorial.learnerSeat)]],
   );
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
+  const gameTheme = join(args.cwd, 'src', 'ui', 'theme.css');
   return {
-    'tutorial.html': TUTORIAL_HTML,
+    'tutorial.html': tutorialHtml(existsSync(gameTheme) ? readFileSync(gameTheme, 'utf8') : undefined),
     'tutorial.js': await bundleForRelease({
       name: 'tutorial-page',
       entry: [`import ${JSON.stringify(toPosix(cliSourceFile('tutorial-host/page.ts')))};`],

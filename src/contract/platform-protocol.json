@@ -95,6 +95,12 @@
       "date": "2026-12-14",
       "protocolHash": "ed63388648f5d65cc972bd2d0965120a9741e25b74c8c53bc5c0e16d72662ddb",
       "summary": "PlayerGameState gains othersUndoEpoch: how many other seats' per-seat undos changed what this seat sees, so a board can show such a frame at once; GameStateSnapshot gains optional othersUndoEpochs (#1998)."
+    },
+    {
+      "version": 17,
+      "date": "2026-12-14",
+      "protocolHash": "28b1bc424bd930c5193047fdd77f475c108fce52b76fffc29c24cfb22cc4c713",
+      "summary": "A host may send tutorial.html tutorial_theme { theme?, scheme? } at any time, the same theme and scheme init carries: the page wears them, lesson list included, and passes them in each game's init with the learner's seat, again whenever they change (#2001)."
     }
   ]
 }

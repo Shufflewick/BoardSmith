@@ -2,12 +2,16 @@ import {
   TABLE_HOST_SOURCE,
   TABLE_PAGE_SOURCE,
   type TableHostMessage,
+  type TableHostMessageOf,
+  type TableLook,
   type TablePageMessage,
   type TutorialEnding,
   type TutorialHostMessage,
   type TutorialLessonEntry,
   type TutorialPageMessage,
+  type Unchecked,
 } from '../../ui/tableProtocol.js';
+import { applyTheme } from '../../ui/theme.js';
 import { readSafeAreaInsets, type SafeAreaInsets } from '../../ui/safe-area.js';
 import type { TutorialWorkerCommand, TutorialWorkerMessage } from './worker.js';
 
@@ -35,6 +39,8 @@ type Attempt = {
   lesson: TutorialLessonEntry | null;
   worker: TutorialWorkerLike;
   frame: HTMLIFrameElement;
+  // The seat the worker gave this attempt's game, resent with each change of look.
+  init?: TableHostMessageOf<'init'>;
   outcome?: TutorialEnding;
   playedBack: boolean;
 };
@@ -50,6 +56,18 @@ const ENDING_TITLES: Record<TutorialEnding, string> = {
 // The lesson a message names: none for a single tutorial.
 const lessonField = (lesson: TutorialLessonEntry | null) => (lesson === null ? {} : { lesson: lesson.id });
 
+const SCHEMES: readonly unknown[] = ['light', 'dark', 'auto'] satisfies TableLook['scheme'][];
+
+// The look a host's tutorial_theme message carries, or why the page ignores it.
+function readLook({ theme, scheme }: Unchecked<TableLook>): TableLook | string {
+  const ignored = "[boardsmith] The host's tutorial_theme message was ignored, so the page keeps the look it had: ";
+  if (scheme !== undefined && !SCHEMES.includes(scheme)) return `${ignored}scheme must be 'light', 'dark' or 'auto', not ${JSON.stringify(scheme)}.`;
+  if (theme !== undefined && (typeof theme !== 'object' || theme === null || Array.isArray(theme))) {
+    return `${ignored}theme must be an object of --bsg-* tokens, e.g. { '--bsg-accent': '#00d9ff' }.`;
+  }
+  return { ...(theme !== undefined && { theme: theme as Record<string, string> }), ...(scheme !== undefined && { scheme: scheme as TableLook['scheme'] }) };
+}
+
 // The page a learner plays a game's tutorial on: it lists a course's lessons, plays each in a fresh game, and reports to the host that frames it.
 export function mountTutorialPage(env: TutorialPageEnv): void {
   const { root, window, host } = env;
@@ -63,6 +81,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   let attempt: Attempt | null = null;
   let insets: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   let readyTold = false;
+  let look: TableLook = {};
 
   const toHost = (message: TutorialPageMessage | TablePageMessage) => host?.postMessage(message, '*');
   const toGame = (message: TableHostMessage) => attempt?.frame.contentWindow?.postMessage(message, window.location.origin);
@@ -208,6 +227,9 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
       else if (data.type === 'tutorial-outcome') {
         current.outcome = data.outcome;
         if (current.playedBack) finish(current);
+      } else if (data.type === 'init') {
+        current.init = data;
+        toGame({ ...data, ...look });
       } else if (data.type !== 'tutorial-course') toGame(data);
     };
     current.worker.onerror = (event) => {
@@ -271,6 +293,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
 
   function fromHost(message: Partial<TutorialHostMessage | TableHostMessage>): void {
     if (message.type === 'safe_area') takeInsets(message);
+    else if (message.type === 'tutorial_theme') takeLook(message);
     else if (message.type === 'tutorial_progress' && Array.isArray(message.completed)) takeProgress(message.completed);
     else if (message.type === 'tutorial_select' && typeof message.lesson === 'string') {
       requested = message.lesson;
@@ -285,6 +308,15 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     // The page's own bar takes the top edge, so the game below it is clear of the host there.
     for (const [side, inset] of Object.entries(insets)) root.style.setProperty(`--safe-${side}`, `${inset}px`);
     toGame({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insets, top: 0 });
+  }
+
+  // The lesson list shows before any game, so the page wears the look itself and hands it to every game it starts.
+  function takeLook(message: Unchecked<TableLook>): void {
+    const read = readLook(message);
+    if (typeof read === 'string') return console.error(read);
+    look = { ...look, ...read };
+    applyTheme(read.theme, { scheme: read.scheme });
+    if (attempt?.init !== undefined) toGame({ ...attempt.init, ...look });
   }
 
   function takeProgress(ids: unknown[]): void {

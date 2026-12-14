@@ -259,7 +259,7 @@ async function buildTableSurfaces(
 
 // Written beside the table page it frames; false when the game has no tutorial to play there.
 async function writeTutorialSurface(
-  args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir'> & { cwd: string; outDir: string },
+  args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir'> & { outDir: string },
 ): Promise<boolean> {
   const files = await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir }));
   for (const [file, text] of Object.entries(files ?? {})) writeFileSync(join(args.outDir, 'ui', file), text);

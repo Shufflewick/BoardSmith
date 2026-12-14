@@ -1890,6 +1890,8 @@ html[data-theme="dark"] { --bsg-accent: #e0b04a; --bsg-bg: #17130f; }
 The game's own design tokens (a suit colour, a card back) live in the same file under a game
 prefix such as `--game-*`. The bs skills' design session writes this file from the design the
 designer signed off. A host's `init.theme` still overrides it, through `applyTheme()`.
+`boardsmith build` also inlines this file into a tutorial's `tutorial.html`, which is the only way
+a game's palette reaches the tutorial's lesson list.
 
 ### `applyTheme()`
 
