@@ -72,6 +72,14 @@ const button = (name: string | RegExp) => {
   if (found === undefined) throw new Error(`No button ${String(name)} among: ${[...root.querySelectorAll('button')].map((b) => b.textContent).join(' | ')}`);
   return found;
 };
+// A lesson's status, as its badge's class names it and its text says it.
+const badge = (id: string) => {
+  const shown = root.querySelector(`[data-lesson="${id}"] .tutorial-badge`);
+  if (shown === null) return undefined;
+  const kind = [...shown.classList].find((name) => name.startsWith('tutorial-badge--'))?.slice('tutorial-badge--'.length);
+  return kind === shown.textContent?.toLowerCase() ? shown.textContent : `class ${kind} but text ${shown.textContent}`;
+};
+const primary = () => [...root.querySelectorAll('button.tutorial-primary')].map((b) => b.textContent);
 const startCommand = () => current().sent.find((m) => (m as { type?: string }).type === 'tutorial-start');
 const sentToHost = (type: string) => toHost.filter((m) => (m as { type?: string }).type === type);
 
@@ -95,7 +103,7 @@ describe('the browser tutorial page for a course of lessons (#1997)', () => {
     await mount();
 
     expect([...root.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Moving', 'Winning']);
-    expect(root.querySelector('[data-lesson="basics"]')?.textContent).toContain('Recommended');
+    expect(badge('basics')).toBe('Recommended');
     expect(button('Start from the beginning')).toBeDefined();
     expect(sentToHost('tutorial_course')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons: COURSE }]);
   });
@@ -146,7 +154,7 @@ describe('the browser tutorial page for a course of lessons (#1997)', () => {
     expect(root.querySelector('h1')?.textContent).toBe('You left the lesson');
 
     button('All lessons').click();
-    expect(root.querySelector('[data-lesson="basics"]')?.textContent).not.toContain('Completed');
+    expect(badge('basics')).not.toBe('Completed');
     expect(sentToHost('tutorial_ended').map((m) => (m as { outcome: string }).outcome)).toEqual(['defeated', 'exited']);
   });
 
@@ -176,8 +184,8 @@ describe('the browser tutorial page for a course of lessons (#1997)', () => {
     expect(sentToHost('game_over_shown')).toEqual([]);
 
     button('All lessons').click();
-    expect(root.querySelector('[data-lesson="basics"]')?.textContent).toContain('Recommended');
-    expect(root.querySelector('[data-lesson="endgame"]')?.textContent).toContain('Completed');
+    expect(badge('basics')).toBe('Recommended');
+    expect(badge('endgame')).toBe('Completed');
     button(/^Continue/).click();
     await settle();
     expect(startCommand()).toEqual({ type: 'tutorial-start', lesson: 'basics' });
@@ -194,12 +202,32 @@ describe('the browser tutorial page for a course of lessons (#1997)', () => {
     await mount();
     fromHost({ type: 'tutorial_progress', completed: ['basics', 'retired-lesson'] });
 
-    expect(root.querySelector('[data-lesson="basics"]')?.textContent).toContain('Completed');
-    expect(root.querySelector('[data-lesson="capture"]')?.textContent).toContain('Recommended');
+    expect(badge('basics')).toBe('Completed');
+    expect(badge('capture')).toBe('Recommended');
 
     fromHost({ type: 'tutorial_select', lesson: 'endgame' });
     await settle();
     expect(startCommand()).toEqual({ type: 'tutorial-start', lesson: 'endgame' });
+  });
+
+  it('leads each view with one primary action: the lesson to play next, or a retry after a loss', async () => {
+    await mount();
+    expect(primary()).toEqual(['Start from the beginning']);
+
+    fromHost({ type: 'tutorial_progress', completed: ['basics'] });
+    expect(primary()).toEqual(['Continue: Capturing']);
+
+    button('Continue: Capturing').click();
+    await settle();
+    expect(primary()).toEqual([]);
+    await finishLesson('completed');
+    expect(primary()).toEqual(['Next lesson: Winning the game']);
+
+    button('Next lesson: Winning the game').click();
+    await settle();
+    await finishLesson('defeated');
+    expect(primary()).toEqual(['Retry']);
+    expect([...root.querySelectorAll('button')].filter((b) => !b.matches('.tutorial-primary, .tutorial-secondary'))).toEqual([]);
   });
 
   it('asks the host for a real game when the learner wants one, and offers none standalone', async () => {

@@ -290,6 +290,15 @@ describe('a browser-hosted tutorial (#1954)', () => {
     expect(posted).toEqual([{ type: 'tutorial-failed', message: expect.stringMatching(/lesson id 'same' is used by more than one lesson/) }]);
   });
 
+  it('paints the game shell\'s own opaque page and ink, from theme tokens the page itself defines, so no host page shows through', () => {
+    const html = built['tutorial.html'];
+    const pageRule = /html,body\{[^}]*\}/.exec(html)?.[0] ?? '';
+    expect(pageRule).toContain('background:var(--bsg-bg)');
+    expect(pageRule).toContain('color:var(--bsg-ink)');
+    const undefinedTokens = [...html.matchAll(/var\((--bsg-[a-z0-9-]+)/g)].map(([, name]) => name).filter((name) => !html.includes(`${name}:`));
+    expect(undefinedTokens).toEqual([]);
+  });
+
   it('is not built for a game with no tutorial, so no page can play one outside tutorial mode', () => {
     expect(noTutorialFiles).toBeUndefined();
   });

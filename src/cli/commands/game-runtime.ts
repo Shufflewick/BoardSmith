@@ -12,6 +12,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 import { tutorialStartOptions } from '../lib/player-options.js';
+import { themeCSS } from '../../ui/theme.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
 const __filename = fileURLToPath(import.meta.url);
@@ -285,6 +286,7 @@ export async function buildServerBundle(args: {
   });
 }
 
+// The page frames the game shell, so it paints the shell's own tokens; it runs with no server, so it loads no font.
 const TUTORIAL_HTML = [
   '<!doctype html>',
   '<html lang="en">',
@@ -293,17 +295,40 @@ const TUTORIAL_HTML = [
   '<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<title>Tutorial</title>',
   '<style>',
+  themeCSS,
   ':root{color-scheme:light dark}',
-  'html,body{margin:0;height:100%}',
-  'body{display:flex;flex-direction:column;font:16px/1.5 system-ui,sans-serif}',
+  'html,body{margin:0;height:100%;background:var(--bsg-bg);color:var(--bsg-ink)}',
+  'body{display:flex;flex-direction:column;font:var(--bsg-text-base)/var(--bsg-line-normal) var(--bsg-font);-webkit-font-smoothing:antialiased}',
   'iframe{display:block;flex:1;min-height:0;width:100%;border:0}',
-  '.tutorial-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:calc(6px + var(--safe-top,0px)) calc(12px + var(--safe-right,0px)) 6px calc(12px + var(--safe-left,0px))}',
-  '.tutorial-view,body>p{box-sizing:border-box;flex:1;min-height:0;width:100%;max-width:42rem;margin:0;overflow:auto;padding:calc(16px + var(--safe-top,0px)) calc(16px + var(--safe-right,0px)) calc(16px + var(--safe-bottom,0px)) calc(16px + var(--safe-left,0px))}',
-  '.tutorial-actions{display:flex;flex-wrap:wrap;gap:8px}',
-  'ol{padding-left:1.5rem}li{margin:6px 0}',
-  'button{font:inherit;min-height:44px;padding:8px 12px;cursor:pointer}',
+  // The bar's right padding keeps its controls out of the host's top-right corner, as the game shell does (#1548).
+  '.tutorial-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bsg-s2) var(--bsg-s3);padding:calc(6px + var(--safe-top,0px)) calc(var(--bsg-s3) + var(--safe-right,0px) + var(--bsg-host-corner-width)) 6px calc(var(--bsg-s3) + var(--safe-left,0px));background:var(--bsg-surface);border-bottom:1px solid var(--bsg-line);font-size:var(--bsg-text-sm);color:var(--bsg-ink-2)}',
+  '.tutorial-bar>span{flex:1;min-width:0}',
+  // The view scrolls at the screen edge; its inline padding centers a 42rem column inside it.
+  '.tutorial-view{box-sizing:border-box;flex:1;min-height:0;width:100%;overflow:auto;counter-reset:lesson;padding:calc(var(--bsg-s6) + var(--safe-top,0px)) max(calc(var(--bsg-s4) + var(--safe-right,0px)),calc((100% - 42rem) / 2)) calc(var(--bsg-s6) + var(--safe-bottom,0px)) max(calc(var(--bsg-s4) + var(--safe-left,0px)),calc((100% - 42rem) / 2))}',
+  'h1{margin:0 0 var(--bsg-s5);font:700 var(--bsg-text-2xl)/var(--bsg-line-tight) var(--bsg-display);letter-spacing:-.01em}',
+  'h2{margin:var(--bsg-s6) 0 var(--bsg-s3);font-size:var(--bsg-text-sm);font-weight:600;color:var(--bsg-ink-2)}',
+  '.tutorial-view>p{margin:0 0 var(--bsg-s4);color:var(--bsg-ink-2)}',
+  '.tutorial-view>[role=alert]{padding:var(--bsg-s3) var(--bsg-s4);border-left:3px solid var(--bsg-danger);border-radius:var(--bsg-r-sm);background:var(--bsg-surface);color:var(--bsg-ink)}',
+  '.tutorial-actions{display:flex;flex-wrap:wrap;gap:var(--bsg-s2)}',
+  'button{font:inherit;font-weight:600;min-height:44px;padding:8px var(--bsg-s4);border:1px solid transparent;border-radius:var(--bsg-r-md);cursor:pointer}',
+  '.tutorial-primary{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
+  '.tutorial-primary:hover{background:var(--bsg-accent);background:color-mix(in srgb,var(--bsg-accent-2) 85%,var(--bsg-ink))}',
+  '.tutorial-secondary{background:var(--bsg-surface);color:var(--bsg-ink);border-color:var(--bsg-line-2)}',
+  '.tutorial-secondary:hover{background:var(--bsg-surface-2)}',
+  // A course is a sequence, so each lesson carries its place in it; a completed one shows a check instead.
+  'ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--bsg-s2)}',
+  'li{counter-increment:lesson;position:relative;display:flex;align-items:center;gap:var(--bsg-s3)}',
+  "li::before{content:counter(lesson);flex:none;display:grid;place-items:center;box-sizing:border-box;width:2rem;height:2rem;border:2px solid var(--bsg-line-2);border-radius:var(--bsg-r-pill);font-size:var(--bsg-text-sm);font-weight:700;font-variant-numeric:tabular-nums;color:var(--bsg-ink-2)}",
+  "li:has(.tutorial-badge--completed)::before{content:'\\2713';content:'\\2713' / '';background:var(--bsg-ok);border-color:var(--bsg-ok);color:var(--bsg-bg)}",
+  'li:has(.tutorial-badge--recommended)::before{border-color:var(--bsg-accent);color:var(--bsg-ink)}',
+  'li>button{flex:1;min-width:0;text-align:left}',
+  'li:has(.tutorial-badge)>button{padding-right:7.5rem}',
+  'li:has(.tutorial-badge--recommended)>button{border-color:var(--bsg-accent);box-shadow:inset 3px 0 0 var(--bsg-accent)}',
+  '.tutorial-badge{position:absolute;right:var(--bsg-s3);padding:2px 10px;border-radius:var(--bsg-r-pill);font-size:var(--bsg-text-xs);font-weight:700;pointer-events:none}',
+  '.tutorial-badge--recommended{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
+  '.tutorial-badge--completed{background:var(--bsg-surface-3);background:color-mix(in srgb,var(--bsg-ok) 20%,transparent);color:var(--bsg-ink)}',
   'h1:focus{outline:none}',
-  ':focus-visible{outline:3px solid #2563eb;outline-offset:2px}',
+  ':focus-visible{outline:3px solid var(--bsg-accent);outline-offset:2px}',
   '</style>',
   '</head>',
   '<body>',
