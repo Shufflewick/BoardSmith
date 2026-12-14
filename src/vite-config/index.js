@@ -2,7 +2,7 @@ import { relative, resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { parseAst } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
-import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE } from './test-files.js';
+import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE, UNIT_FILES } from './test-files.js';
 
 /**
  * A game's whole vite and vitest config. A game's `vite.config.ts` is
@@ -85,10 +85,25 @@ const SIM_TOOLS = {
 };
 
 /**
+ * A test project of `--mode sims`, which must extend a game config to select only its sims (#2003).
+ *
+ * @param {unknown} project
+ */
+function simsProject(project) {
+  if (typeof project === 'object' && project !== null && 'extends' in project && (project.extends === true || typeof project.extends === 'string')) {
+    return { ...project, mode: SIM_MODE };
+  }
+  throw new Error(
+    'Sims run only in test projects written inline in vite.config.ts that extend a game config (`extends: true`, or the path of one), ' +
+      `which carries the sims selection. This project does not: ${JSON.stringify(project)}. Write it inline, extending the game config.`,
+  );
+}
+
+/**
  * A game's test classes by file name (#1494): a unit test is `*.test.ts`, a sim is `*.sim.test.ts`.
  * Sims never run automatically: a plain run (`boardsmith test`, `verify`, the mutation runner,
  * agent-policy's `vitest run --changed` and suite slices) leaves them out, and `vitest --mode sims`
- * (`boardsmith test --sims`) runs only them.
+ * (`boardsmith test --sims`) runs only them, in every test project, each keeping its own include.
  *
  * A test file outside `*.sim.test.ts` that imports a sim tool (`SIM_TOOLS`) fails as vitest loads
  * it, naming the file and its new name, so a slow test cannot drift back into the automated suite.
@@ -103,8 +118,9 @@ function testClasses() {
     name: 'boardsmith:test-classes',
     config(config, { mode }) {
       if (mode !== SIM_MODE) return { test: { exclude: [SIM_FILES] } };
-      // Set, not returned: vite would add a game's own include beside it, and run its unit tests too.
-      config.test = { ...config.test, include: [SIM_FILES] };
+      // vitest starts an inline project in its own mode, not this one, unless the project names a mode.
+      if (config.test?.projects) config.test.projects = config.test.projects.map(simsProject);
+      return { test: { exclude: [UNIT_FILES] } };
     },
     configResolved(config) {
       root = config.root;
