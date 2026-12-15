@@ -130,6 +130,10 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
 
     // Checked here, not by filtering the list: filtering would auto-execute a lone pass the moment another action went grey.
     if (actionDisabledReason(action.name)) return;
+    if (action.manual) {
+      autoEndArmed = false;
+      return;
+    }
     if (refused?.action === action.name && refused.offer === actions) return;
     autoStarted = { action: action.name, offer: actions };
 
@@ -138,9 +142,6 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
       void startAction(action.name);
     } else if (!skipNoSelections && actionMetadata.value) {
       autoEndArmed = false;
-      if (action.manual) {
-        return;
-      }
       devWarn(
         `autoexec:manual-hint:${action.name}`,
         `Action "${action.name}" is the only option and was auto-executed for the player. ` +

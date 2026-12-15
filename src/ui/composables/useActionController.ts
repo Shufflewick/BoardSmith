@@ -647,12 +647,10 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     if (!getAutoFill() || isExecuting.value || isViewingHistoryValue()) return true;
     if (actionSnapshot.value?.prefills.has(selection.name)) return true;
 
-    return pickHeldBack(currentActionMeta.value, selection, actionSnapshot.value);
+    return pickHeldBack(selection, actionSnapshot.value);
   }
 
-  function pickHeldBack(action: EnrichedActionMetadata | undefined, selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
-    // A manual action never picks for the player: an auto-fill would make it ready, and auto-execute would play it silently.
-    if (action?.manual) return true;
+  function pickHeldBack(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
     const onlyAnswer = takesOnlyEmptyList(selection, run?.pickSnapshots.get(selection.name)) || skipIsOnlyAnswer(selection, run);
     if (!onlyAnswer && (pickOptional(selection, run) || selection.autoFill === false)) return true;
 
@@ -1343,7 +1341,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     for (const selection of meta.selections) {
       if (finalArgs[selection.name] === undefined) {
         const fetchedFor = run && runAnswered(run, finalArgs) ? run : null;
-        const answer = getAutoFill() && !pickHeldBack(meta, selection, fetchedFor) ? loneAnswer(selection, choicesIn(fetchedFor, finalArgs, selection), fetchedFor) : undefined;
+        const answer = getAutoFill() && !pickHeldBack(selection, fetchedFor) ? loneAnswer(selection, choicesIn(fetchedFor, finalArgs, selection), fetchedFor) : undefined;
         if (answer) {
           finalArgs[selection.name] = answer.value;
           continue;

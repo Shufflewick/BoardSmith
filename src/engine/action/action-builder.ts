@@ -501,17 +501,13 @@ export class Action<
   }
 
   /**
-   * Mark this action as manual: the shell will NOT play it for the player.
-   * The player takes the beat themselves, by tapping the action's button in
+   * Mark this action as manual: the shell never starts or plays it for the
+   * player. The player starts it themselves, by tapping the action's button in
    * the default Action Panel, or a control the game wires up in a custom board
-   * UI. Use for actions like a draw, where the move should never be silently
-   * played.
-   *
-   * - Sole *no-selection* action: the shell does not auto-execute it.
-   * - Action *with selections*: the shell still auto-*starts* it (surfaces its
-   *   prompt), but does NOT auto-fill a single enabled choice, so it never
-   *   silently auto-executes. The player picks every choice deliberately; their
-   *   final pick is what completes the action.
+   * UI. Once started, its picks with one answer fill like any action's, and it
+   * is sent when the last is answered. Use for actions like a draw, where the
+   * move should never be silently played. To have the player answer a pick
+   * that has one answer, declare that pick `autoFill: false`.
    */
   manual(): this {
     this.refuseIfFinished('manual');

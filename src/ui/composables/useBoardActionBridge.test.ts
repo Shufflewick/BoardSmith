@@ -453,8 +453,7 @@ describe('useBoardActionBridge', () => {
       warnSpy.mockRestore();
     });
 
-    it('auto-starts a .manual() selection action without warning it away', async () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('never starts a .manual() selection action for the player (#2008)', async () => {
       const board = createBoardInteraction();
       const { controller, start } = makeController({ pick: null, action: null });
 
@@ -474,12 +473,8 @@ describe('useBoardActionBridge', () => {
       await nextTick();
       await nextTick();
 
-      const relevantCalls = warnSpy.mock.calls.filter(call => String(call[0]).includes('play'));
-      expect(relevantCalls.length).toBe(0);
-      expect(start).toHaveBeenCalled();
-      expect(start.mock.calls[0][0]).toBe('play');
+      expect(start).not.toHaveBeenCalled();
 
-      warnSpy.mockRestore();
     });
   });
 

@@ -93,10 +93,6 @@ const held: Record<string, EnrichedActionMetadata> = {
     name: 'keepNoneYet', prompt: 'Keep none yet',
     selections: [{ name: 'none', type: 'choice', prompt: 'Which?', choices: ONE, multiSelect: { min: 0, max: 0 }, boundsFollowAnswers: true, autoFill: false }],
   },
-  draw: {
-    name: 'draw', prompt: 'Draw', manual: true,
-    selections: [{ name: 'source', type: 'choice', prompt: 'Which?', choices: ONE }],
-  },
 };
 
 async function executedWithNoArgs(action: string, actions: Record<string, EnrichedActionMetadata>) {
@@ -113,11 +109,8 @@ async function executedWithNoArgs(action: string, actions: Record<string, Enrich
 }
 
 describe('execute() fills a missing pick by the same rules as a started action (#1721)', () => {
-  it.each([
-    ['keep', 'a pick declared autoFill: false'],
-    ['draw', 'a pick of a .manual() action'],
-  ])('leaves %s unsent: %s is not filled', async (action) => {
-    expect(await executedWithNoArgs(action, held)).toBeUndefined();
+  it('leaves a pick declared autoFill: false unsent', async () => {
+    expect(await executedWithNoArgs('keep', held)).toBeUndefined();
   });
 
   it.each([

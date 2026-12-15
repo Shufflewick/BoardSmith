@@ -1137,8 +1137,8 @@ The rules, in full:
 Three ways to keep the beat:
 
 ```typescript
-// The player must take the action deliberately, even when it needs no choices
-// at all (e.g. drawing a card — the reveal should be theirs to trigger).
+// The player must start the action themselves, even when it is their only
+// option (e.g. drawing a card: the reveal should be theirs to trigger).
 Action.create('draw').manual().execute(...)
 
 // One pick waits for the player; the others still fill. A lone MERC is chosen
@@ -1149,8 +1149,9 @@ Action.create('equip')
   .execute(...)
 ```
 
-`.manual()` suppresses auto-fill for that action, so the player's own tap is what
-dispatches it. `autoFill: false` (on `chooseFrom`, `chooseElement` and
+`.manual()` keeps the shell from starting or playing that action for the player,
+so it waits for their own tap. Once they start it, its one-answer picks fill and
+it is sent when the last is answered. `autoFill: false` (on `chooseFrom`, `chooseElement` and
 `chooseElements`) holds back only that pick, and unlike `optional` it adds no
 Skip: the pick must still be answered. Tutorials can suppress auto-fill per step instead, when the point
 is for the learner to perform the click — see
@@ -1166,7 +1167,7 @@ Action.create('move')
   .prompt('Move your piece')        // Player-facing prompt
   .help('Moves one space, orthogonally.')  // Help popover text
   .notUndoable()                    // Cannot undo this action
-  .manual()                         // Never auto-execute for the player
+  .manual()                         // Never start or play it for the player
   .destructive()                    // This verb permanently ends something (see below)
   .group('More', 'Empire settings') // Put its start button inside a menu group (see below)
   .order(20)                        // Where its button sits in its level
