@@ -650,4 +650,70 @@ describe('a pick opened while another action is being sent (#2009)', () => {
     expect(controller.currentAction.value).toBe('freeCard');
     expect(controller.currentArgs.value.merc).toBe('Ace');
   });
+
+  function controllerWhileSending(choicesDuringSend: string[], choicesAfter: string[], autoExecute = false) {
+    const reply = deferred<ControllerActionResult>();
+    let sent = false;
+    const playerSeat = ref(1);
+    const sendAction = vi.fn(async (action: string): Promise<ControllerActionResult> => {
+      if (action !== 'form') return { success: true };
+      const result = await reply.promise;
+      sent = true;
+      return result;
+    });
+    const fetchPickChoices = vi.fn(async (_action: string, _pick: string, _player: number): Promise<PickChoicesResult> => ({
+      success: true,
+      choices: (sent ? choicesAfter : choicesDuringSend).map((value) => ({ value, display: value })),
+    }));
+    const controller = useActionController({
+      sendAction,
+      availableActions: ref(['form', 'freeCard', 'next']),
+      actionMetadata: ref(metadata),
+      isMyTurn: ref(true),
+      playerSeat,
+      fetchPickChoices,
+      autoExecute,
+    });
+    return { controller, reply, playerSeat, sendAction, fetchPickChoices };
+  }
+
+  it('fills from the choices the send left, not the ones fetched while it was out', async () => {
+    const { controller, reply } = controllerWhileSending(['Ace', 'Bo'], ['Bo']);
+    const formed = controller.execute('form');
+    await controller.start('freeCard');
+    await flush();
+
+    reply.resolve({ success: true });
+    await formed;
+    await flush();
+
+    expect(controller.currentArgs.value.merc).toBe('Bo');
+  });
+
+  it('leaves the pick alone when the send brings a follow-up, which replaces it', async () => {
+    const { controller, reply, sendAction, fetchPickChoices } = controllerWhileSending(['Ace'], ['Ace'], true);
+    const formed = controller.execute('form');
+    await controller.start('freeCard');
+    await flush();
+    fetchPickChoices.mockClear();
+
+    reply.resolve({ success: true, followUp: { action: 'next' } });
+    await formed;
+    await flush();
+
+    expect(fetchPickChoices.mock.calls.map(([action]) => action)).not.toContain('freeCard');
+    expect(sendAction.mock.calls.map(([action]) => action)).not.toContain('freeCard');
+  });
+
+  it('asks nothing as the new seat when a hotseat switch leaves the seat whose send is out', async () => {
+    const { controller, playerSeat, fetchPickChoices } = controllerWhileSending(['Ace'], ['Ace']);
+    void controller.execute('form');
+    await controller.start('freeCard');
+    await flush();
+
+    playerSeat.value = 2;
+    await flush();
+
+    expect(fetchPickChoices.mock.calls.map(([, , player]) => player)).not.toContain(2);
+  });
 });

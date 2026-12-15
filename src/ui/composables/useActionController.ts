@@ -278,7 +278,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   if (isViewingHistory) {
     watch(isViewingHistory, (browsing) => {
       if (browsing) return;
-      settleHeldPick();
+      settlePickOnReturn();
       if (heldFollowUp) {
         autoStartHeldFollowUp();
         return;
@@ -289,12 +289,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     });
   }
 
-  // A pick whose fill was held back by history or a send is filled once that ends; nothing else would revisit it (#2009).
-  watch(isExecuting, (executing) => {
-    if (!executing) settleHeldPick();
-  });
-
-  function settleHeldPick(): void {
+  function settlePickOnReturn(): void {
     const sel = currentPick.value;
     const snapshot = actionSnapshot.value;
     if (!sel || !snapshot?.pickSnapshots.has(sel.name) || snapshot.choiceFetches.has(sel.name)) return;
@@ -1103,7 +1098,17 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }));
   });
 
-  watch(currentPick, async (sel) => {
+  watch(currentPick, openPick, { immediate: true });
+
+  // A pick opened during a send was skipped by openPick, and its choices may predate the send, so it is asked again (#2009).
+  watch([isExecuting, () => playerSeat?.value], ([executing, seat], [, previousSeat]) => {
+    const sel = currentPick.value;
+    if (executing || seat !== previousSeat || pendingFollowUp.value || !sel) return;
+    forgetPickSnapshot(sel.name);
+    void openPick(sel);
+  });
+
+  async function openPick(sel: EnrichedPickMetadata | null): Promise<void> {
     if (!sel || isExecuting.value) return;
     const seq = actionStartTick.value;
 
@@ -1119,7 +1124,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     if (consumePrefill(sel) || consumeCarriedThing(sel)) return;
 
     tryAutoFillSelection(sel);
-  }, { immediate: true });
+  }
 
   watch(isReady, async (ready) => {
     if (ready && !pendingOnServer.value) await autoExecuteCurrentAction();
