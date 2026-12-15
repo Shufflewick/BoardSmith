@@ -1127,8 +1127,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
   // The setter lets a search write a value it learns; a getter-only property would fail every sandbox write.
   private _redactAttributes(keys: Iterable<string>, reason: RedactionReason): void {
+    // Created even when empty, so toJSON lists exactly what stays withheld and a clone never derives it again (#2011).
+    const redacted = (this._redactedAttributes ??= new Set());
     for (const key of keys) {
-      (this._redactedAttributes ??= new Set()).add(key);
+      redacted.add(key);
       Object.defineProperty(this, key, {
         configurable: true,
         enumerable: false,

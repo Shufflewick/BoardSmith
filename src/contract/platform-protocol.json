@@ -101,6 +101,12 @@
       "date": "2026-12-14",
       "protocolHash": "28b1bc424bd930c5193047fdd77f475c108fce52b76fffc29c24cfb22cc4c713",
       "summary": "A host may send tutorial.html tutorial_theme { theme?, scheme? } at any time, the same theme and scheme init carries: the page wears them, lesson list included, and passes them in each game's init with the learner's seat, again whenever they change (#2001)."
+    },
+    {
+      "version": 18,
+      "date": "2026-12-15",
+      "protocolHash": "cb086e018e7110e7bc93083e43b0c9f223d9e900f3f394cf07416da456f9e74c",
+      "summary": "ElementJSON.redacted is now true or a list of names. A seat's view still sends true; only a redacted copy's own toJSON (a bot's search copy, never sent) lists the withheld names, so a clone keeps an attribute the copy learned as unset (#2011). The platform needs no change."
     }
   ]
 }

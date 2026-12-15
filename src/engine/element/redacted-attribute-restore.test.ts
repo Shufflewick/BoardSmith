@@ -158,7 +158,9 @@ describe('#19 finding 1: a withheld attribute restores as unknown, not as its cl
     const piece = game.create(SecretPiece, 'p1', { armed: true });
     piece.player = game.getPlayer(2)!;
     const sandbox = restoreForSeat(game, 1);
-    sandbox.first(SecretPiece, 'p1')!.armed = undefined;
+    const sandboxPiece = sandbox.first(SecretPiece, 'p1')!;
+    expect(sandboxPiece.isAttributeRedacted('armed')).toBe(true);
+    sandboxPiece.armed = undefined;
 
     const clone = new TestGame({ playerCount: 2, elementIdKey: ID_KEY });
     clone.loadSerializedState(sandbox.toJSON());
