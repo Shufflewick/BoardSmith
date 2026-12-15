@@ -1,5 +1,5 @@
 {
-  "revision": 690,
+  "revision": 691,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4081,6 +4081,12 @@
       "date": "2026-12-15",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Real-time protocol version 6: a host's relay-address answer may carry names, one per seat (null for an unnamed seat); RealtimeView carries names, one per seat with \"Seat N\" for any the host did not name, and RealtimeShell uses them in its player list and game-over line (#2012)."
+    },
+    {
+      "revision": 691,
+      "date": "2026-12-15",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Real-time protocol version 7: RealtimeOutcome is { winners } or { draw: true }, so realtimeGame.outcome can name a draw apart from an end nobody won; the game-over bridge message carries draw: true for one (checked by parsePageBridgeMessage), and RealtimeShell says 'Game over. It is a draw.' (#2014)."
     }
   ]
 }

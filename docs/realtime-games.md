@@ -20,10 +20,12 @@ with `playRealtime`, and the smoke spec below.
   returns the next state, using whole numbers only.
 - **End.** `outcome(state)` returns null while the match plays, and
   `{ winners }` once the state says it has ended: the seats that won, several
-  for a tie, none when nobody won. Once it names an outcome, the match takes
+  for a tie, none when nobody won (a loss for everyone). A game whose rules
+  call an end a draw returns `{ draw: true }` instead, so a host can record it
+  apart from a loss. Once it names an outcome, the match takes
   no more steps (in `playRealtime` too), so the result stands. A game that
   never ends returns null. The page stops if it names a seat the match does
-  not have, or one seat twice.
+  not have, or one seat twice, or a draw with winners.
   The scaffold's game ends once every cell is painted, won by the seats that
   painted the most.
   `boardsmith lint` and `boardsmith validate` enforce this with the
@@ -187,8 +189,8 @@ The panel shows the controls only while the viewer holds a seat and the match
 is playing. While it is paused or reconnecting, once it has ended, and for a
 watcher, the panel is empty, every hold lets go, and a status line over the
 board says why. Once the match has ended, the line names the winners:
-`Game over. Ada wins.`, `Game over. Ada and Seat 3 win.` or
-`Game over. Nobody wins.` A board reads the same result from its view's
+`Game over. Ada wins.`, `Game over. Ada and Seat 3 win.`,
+`Game over. Nobody wins.` or `Game over. It is a draw.` A board reads the same result from its view's
 `outcome`. A hold
 also lets go when its touch is cancelled, its button loses focus, or the page
 loses focus. When the game stops, the page says why in text and in a toast.
@@ -365,9 +367,10 @@ Every bridge message has `source: "boardsmith-realtime"`
   and `game-over`, with `parsePageBridgeMessage`, which returns null for a
   message that is not part of the bridge and refuses one from another protocol
   version.
-- `game-over`: from the page, `{ version, winners }`, when the game's
-  `outcome` first names its winners. The winners are seat numbers, several
-  for a tie, none when nobody won. A host can then show the result and offer
+- `game-over`: from the page, `{ version, winners }` or `{ version, draw: true }`,
+  when the game's `outcome` first names how it ended. The winners are seat
+  numbers, several for a tie, none when nobody won; `draw: true`, with no
+  winners, is a draw. A host can then show the result and offer
   another match. A page posts it again after each snapshot that leaves the
   match ended (a reload, a reconnect, a desync repair), so a host should take
   a repeat as the same result; a page given the next match posts that match's
