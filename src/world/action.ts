@@ -825,7 +825,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     return this;
   }
 
-  /** Surface a no-selection action rather than taking the beat for the player. */
+  /** The shell never starts or plays this action for the player; see `ActionBuilder.manual()`. */
   manual(): this {
     this.refuseIfFinished("manual");
     this.inner.manual();

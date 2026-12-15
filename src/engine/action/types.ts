@@ -202,8 +202,7 @@ export interface AutoFillRule {
   /**
    * `false` keeps this pick from being filled when it offers one enabled
    * choice, so the player takes it with a press, while the action's other
-   * picks still fill. Unlike `optional`, the pick cannot be skipped; unlike
-   * `.manual()`, it holds back only this pick.
+   * picks still fill. Unlike `optional`, the pick cannot be skipped.
    */
   autoFill?: false;
 }
@@ -636,11 +635,10 @@ export interface ActionDefinition {
    */
   seatUndoable?: true;
   /**
-   * When true, a sole no-selection action is still auto-started (surfaced to the
-   * player) but is never auto-executed for them: the player must take the beat
-   * themselves (e.g. a draw). Default false, which auto-executes a sole
-   * no-selection action. Set via `.manual()`. A human-UI hint only: a bot seat
-   * still plays a sole legal move unconditionally.
+   * When true, the shell never starts or plays this action for the player, even
+   * as their only option; once they start it, its one-answer picks still fill.
+   * Set via `.manual()`. A human-UI hint only: a bot seat still plays a sole
+   * legal move unconditionally.
    */
   manual?: boolean;
   /** Things the action is about without picking them, for one seat now; set via `.about()`. */

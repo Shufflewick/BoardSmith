@@ -347,9 +347,8 @@ export interface ActionMetadata<TElement extends ValidElement = ValidElement> {
   /** Help text shown to players on hover/tap. Display-only; never a predicate. */
   help?: string;
   /**
-   * When true, the shell never plays this action for the player: a sole no-selection
-   * action is not auto-executed, and one with selections is auto-started but no choice
-   * is auto-filled. See `ActionBuilder.manual()`.
+   * When true, the shell never starts or plays this action for the player; once they
+   * start it, its one-answer picks still fill. See `ActionBuilder.manual()`.
    */
   manual?: boolean;
   /**

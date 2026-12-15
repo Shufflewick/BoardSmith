@@ -605,149 +605,48 @@ describe('useActionController picks', () => {
     });
   });
 
-  describe('.manual() selection actions (AUTOEXEC-01 / F-02)', () => {
-    function makeDrawMeta(name: string, manual: boolean): Record<string, EnrichedActionMetadata> {
-      return {
-        [name]: {
-          name,
-          prompt: 'Draw',
-          manual,
-          selections: [
-            {
-              name: 'source',
-              type: 'choice',
-              prompt: 'Pick a source',
-              choices: [{ value: 'deck', display: 'Deck' }],
-            },
-          ],
-        },
-      };
-    }
+  it('fills the one-answer picks of a .manual() action the player started, and sends it (#2008)', async () => {
+    actionMetadata.value = {
+      ...createTestMetadata(),
+      allocate: {
+        name: 'allocate',
+        prompt: 'Allocate',
+        manual: true,
+        selections: [
+          { name: 'target', type: 'choice', prompt: 'Pick a target', choices: [{ value: 'a', display: 'A' }, { value: 'b', display: 'B' }] },
+          { name: 'dice', type: 'choice', prompt: 'Pick the dice', dependsOn: 'target', choices: [{ value: 'only', display: 'Only set' }] },
+        ],
+      },
+    };
+    availableActions.value = [...availableActions.value, 'allocate'];
+    const controller = useActionController({ sendAction, availableActions, actionMetadata, isMyTurn, playerSeat: ref(1) });
 
-    it('does NOT auto-fill/auto-execute a single-choice .manual() action', async () => {
-      actionMetadata.value = { ...createTestMetadata(), ...makeDrawMeta('drawManual', true) };
-      availableActions.value = [...availableActions.value, 'drawManual'];
+    await controller.start('allocate');
+    await controller.fill('target', 'a');
+    await nextTick();
 
-      const controller = useActionController({
-        sendAction,
-        availableActions,
-        actionMetadata,
-        isMyTurn,
-        autoExecute: true,
-        autoFill: true,
-        playerSeat: ref(1),
-      });
+    expect(sendAction).toHaveBeenCalledWith('allocate', { target: 'a', dice: 'only' });
+  });
 
-      await controller.start('drawManual');
-      await nextTick();
+  it('asks every pick of a .manual() action a follow-up opened, since the player never pressed it (#2008)', async () => {
+    const pickStep = vi.fn().mockResolvedValue({ success: true, actionComplete: true });
+    actionMetadata.value = {
+      ...createTestMetadata(),
+      draw: {
+        name: 'draw',
+        prompt: 'Draw',
+        manual: true,
+        selections: [{ name: 'source', type: 'choice', prompt: 'Pick a source', choices: [{ value: 'deck', display: 'Deck' }] }],
+      },
+    };
+    sendAction.mockResolvedValueOnce({ success: true, followUp: { action: 'draw' } });
+    const controller = useActionController({ sendAction, availableActions, actionMetadata, isMyTurn, playerSeat: ref(0), pickStep });
 
-      expect(sendAction).not.toHaveBeenCalled();
-      expect(controller.currentArgs.value.source).toBeUndefined();
-      expect(controller.currentAction.value).toBe('drawManual');
+    await controller.execute('endTurn');
+    await vi.waitFor(() => expect(controller.pendingFollowUp.value).toBe(false));
 
-      await controller.fill('source', 'deck');
-      await nextTick();
-      expect(sendAction).toHaveBeenCalledWith('drawManual', { source: 'deck' });
-    });
-
-    it('negative control: a NON-manual single-choice action DOES auto-execute', async () => {
-      actionMetadata.value = { ...createTestMetadata(), ...makeDrawMeta('drawAuto', false) };
-      availableActions.value = [...availableActions.value, 'drawAuto'];
-
-      const controller = useActionController({
-        sendAction,
-        availableActions,
-        actionMetadata,
-        isMyTurn,
-        autoExecute: true,
-        autoFill: true,
-        playerSeat: ref(1),
-      });
-
-      await controller.start('drawAuto');
-      await nextTick();
-
-      expect(sendAction).toHaveBeenCalledWith('drawAuto', { source: 'deck' });
-    });
-
-    function makeTwoStepMeta(manual: boolean): Record<string, EnrichedActionMetadata> {
-      const name = manual ? 'allocateManual' : 'allocateAuto';
-      return {
-        [name]: {
-          name,
-          prompt: 'Allocate',
-          manual,
-          selections: [
-            {
-              name: 'target',
-              type: 'choice',
-              prompt: 'Pick a target',
-              choices: [
-                { value: 'a', display: 'A' },
-                { value: 'b', display: 'B' },
-              ],
-            },
-            {
-              name: 'dice',
-              type: 'choice',
-              prompt: 'Pick the dice',
-              dependsOn: 'target',
-              choices: [{ value: 'only', display: 'Only set' }],
-            },
-          ],
-        },
-      };
-    }
-
-    it('does NOT auto-fill a later single-choice selection reached through fill()', async () => {
-      actionMetadata.value = { ...createTestMetadata(), ...makeTwoStepMeta(true) };
-      availableActions.value = [...availableActions.value, 'allocateManual'];
-
-      const controller = useActionController({
-        sendAction,
-        availableActions,
-        actionMetadata,
-        isMyTurn,
-        autoExecute: true,
-        autoFill: true,
-        playerSeat: ref(1),
-      });
-
-      await controller.start('allocateManual');
-      await nextTick();
-      await controller.fill('target', 'a');
-      await nextTick();
-
-      expect(sendAction).not.toHaveBeenCalled();
-      expect(controller.currentArgs.value.dice).toBeUndefined();
-      expect(controller.currentPick.value?.name).toBe('dice');
-
-      await controller.fill('dice', 'only');
-      await nextTick();
-      expect(sendAction).toHaveBeenCalledWith('allocateManual', { target: 'a', dice: 'only' });
-    });
-
-    it('negative control: a NON-manual action still auto-fills the later single-choice selection', async () => {
-      actionMetadata.value = { ...createTestMetadata(), ...makeTwoStepMeta(false) };
-      availableActions.value = [...availableActions.value, 'allocateAuto'];
-
-      const controller = useActionController({
-        sendAction,
-        availableActions,
-        actionMetadata,
-        isMyTurn,
-        autoExecute: true,
-        autoFill: true,
-        playerSeat: ref(1),
-      });
-
-      await controller.start('allocateAuto');
-      await nextTick();
-      await controller.fill('target', 'a');
-      await nextTick();
-
-      expect(sendAction).toHaveBeenCalledWith('allocateAuto', { target: 'a', dice: 'only' });
-    });
+    expect(pickStep).not.toHaveBeenCalled();
+    expect(controller.currentPick.value?.name).toBe('source');
   });
 
   describe('followUp auto-fill submission (R-04)', () => {

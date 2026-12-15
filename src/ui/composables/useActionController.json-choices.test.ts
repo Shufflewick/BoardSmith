@@ -395,13 +395,13 @@ describe('execute() resolves against the choices of the action it runs (#857)', 
 
   function twoActionTable(autoFill = false) {
     const sendAction = createMockSendAction();
-    const target = (choices?: Array<{ value: unknown; display: string }>) =>
-      [{ name: 'target', type: 'choice' as const, prompt: 'Which?', ...(choices && { choices }) }];
+    const target = (choices?: Array<{ value: unknown; display: string }>, autoFill?: false) =>
+      [{ name: 'target', type: 'choice' as const, prompt: 'Which?', ...(choices && { choices }), ...(autoFill === false && { autoFill }) }];
     const controller = useActionController({
       sendAction,
       availableActions: ref(['scoutA', 'scoutB', 'scoutC']),
       actionMetadata: ref<Record<string, EnrichedActionMetadata>>({
-        scoutA: { name: 'scoutA', prompt: 'A', manual: true, selections: target() },
+        scoutA: { name: 'scoutA', prompt: 'A', selections: target(undefined, false) },
         scoutB: { name: 'scoutB', prompt: 'B', selections: target([{ value: SCOUT_IN_B, display: 'Scout' }]) },
         scoutC: { name: 'scoutC', prompt: 'C', selections: target() },
       }),
