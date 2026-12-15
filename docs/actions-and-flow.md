@@ -1151,7 +1151,8 @@ Action.create('equip')
 
 `.manual()` keeps the shell from starting or playing that action for the player,
 so it waits for their own tap. Once they start it, its one-answer picks fill and
-it is sent when the last is answered. `autoFill: false` (on `chooseFrom`, `chooseElement` and
+it is sent when the last is answered. A follow-up that names it still opens, but
+fills none of its picks. `autoFill: false` (on `chooseFrom`, `chooseElement` and
 `chooseElements`) holds back only that pick, and unlike `optional` it adds no
 Skip: the pick must still be answered. Tutorials can suppress auto-fill per step instead, when the point
 is for the learner to perform the click — see

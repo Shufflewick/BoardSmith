@@ -628,6 +628,27 @@ describe('useActionController picks', () => {
     expect(sendAction).toHaveBeenCalledWith('allocate', { target: 'a', dice: 'only' });
   });
 
+  it('asks every pick of a .manual() action a follow-up opened, since the player never pressed it (#2008)', async () => {
+    const pickStep = vi.fn().mockResolvedValue({ success: true, actionComplete: true });
+    actionMetadata.value = {
+      ...createTestMetadata(),
+      draw: {
+        name: 'draw',
+        prompt: 'Draw',
+        manual: true,
+        selections: [{ name: 'source', type: 'choice', prompt: 'Pick a source', choices: [{ value: 'deck', display: 'Deck' }] }],
+      },
+    };
+    sendAction.mockResolvedValueOnce({ success: true, followUp: { action: 'draw' } });
+    const controller = useActionController({ sendAction, availableActions, actionMetadata, isMyTurn, playerSeat: ref(0), pickStep });
+
+    await controller.execute('endTurn');
+    await vi.waitFor(() => expect(controller.pendingFollowUp.value).toBe(false));
+
+    expect(pickStep).not.toHaveBeenCalled();
+    expect(controller.currentPick.value?.name).toBe('source');
+  });
+
   describe('followUp auto-fill submission (R-04)', () => {
     // Uses pickStep, not sendAction with full args: a full-args doAction would bypass the multi-jump hang.
 

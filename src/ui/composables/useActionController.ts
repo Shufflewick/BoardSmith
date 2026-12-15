@@ -646,6 +646,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function autoFillHeldBack(selection: EnrichedPickMetadata): boolean {
     if (!getAutoFill() || isExecuting.value || isViewingHistoryValue()) return true;
     if (actionSnapshot.value?.prefills.has(selection.name)) return true;
+    // A follow-up is opened by the server, not the player's press, so a manual one fills nothing that would send it.
+    if (pendingOnServer.value && currentActionMeta.value?.manual) return true;
 
     return pickHeldBack(selection, actionSnapshot.value);
   }

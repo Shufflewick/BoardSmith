@@ -505,7 +505,8 @@ export class Action<
    * player. The player starts it themselves, by tapping the action's button in
    * the default Action Panel, or a control the game wires up in a custom board
    * UI. Once started, its picks with one answer fill like any action's, and it
-   * is sent when the last is answered. Use for actions like a draw, where the
+   * is sent when the last is answered. A follow-up that names it still opens,
+   * but fills none of its picks. Use for actions like a draw, where the
    * move should never be silently played. To have the player answer a pick
    * that has one answer, declare that pick `autoFill: false`.
    */

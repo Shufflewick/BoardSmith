@@ -474,7 +474,6 @@ describe('useBoardActionBridge', () => {
       await nextTick();
 
       expect(start).not.toHaveBeenCalled();
-
     });
   });
 
