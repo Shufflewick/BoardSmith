@@ -193,14 +193,14 @@ export function outcomeOf<State, Input extends InputValue>(game: RealtimeGame<St
   if (outcome === null) return null;
   const { winners, draw } = (typeof outcome === 'object' ? outcome : {}) as { winners?: unknown; draw?: unknown };
   const isSeat = (winner: unknown) => Number.isInteger(winner) && (winner as number) >= 1 && (winner as number) <= seats;
-  const isWin = draw === undefined && Array.isArray(winners) && winners.every(isSeat) && new Set(winners).size === winners.length;
-  if (!isWin && !(draw === true && winners === undefined)) {
+  if (draw === true && winners === undefined) return { draw: true };
+  if (draw !== undefined || !Array.isArray(winners) || !winners.every(isSeat) || new Set(winners).size !== winners.length) {
     throw new Error(
       `realtimeGame.outcome must return null while the match plays, or once it ends { winners }, each winner a seat from 1 to ${seats} named once ` +
         `(none when nobody wins), or { draw: true } for a draw, but it returned ${JSON.stringify(outcome)}.`,
     );
   }
-  return outcome;
+  return { winners };
 }
 
 /** Play a real-time game headless from its seed and input log, and return the state after the last step. */

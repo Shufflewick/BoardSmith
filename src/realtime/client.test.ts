@@ -668,6 +668,16 @@ describe('a real-time page its host frames', () => {
     expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, draw: true }]);
   });
 
+  it('tells the host the winners, not a draw, when the game\'s outcome leaves its draw key undefined', async () => {
+    vi.useFakeTimers();
+    const { posted, message, lastId, frame } = hosted(HOSTED, true, { ...shove, outcome: () => ({ winners: [1], draw: undefined }) as unknown as RealtimeOutcome });
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    frame(10);
+    expect(posted.slice(1)).toStrictEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
+  });
+
   it('tells the host again after a new snapshot, as when the next match ends with the same winners', async () => {
     vi.useFakeTimers();
     const { posted, message, lastId, frame } = hosted(HOSTED, true, ended);
