@@ -23,7 +23,7 @@ import {
 class Token extends Piece<PicksGame> {}
 class Pool extends Space<PicksGame> {}
 
-const COLORS = ['red', 'blue'];
+const COLORS = ['red', 'blue', 'green'];
 
 class PicksGame extends Game<PicksGame, Player> {
   done: Array<{ action: string; args: Record<string, unknown> }> = [];
@@ -189,7 +189,7 @@ describe('the Action Panel offers exactly what the engine offers (#407)', () => 
     await expectPanelOffersWhatTheEngineOffers(t, 'paint');
     await choose(t, 'red');
 
-    expect(await expectPanelOffersWhatTheEngineOffers(t, 'paint')).toEqual(['red', 'blue']);
+    expect(await expectPanelOffersWhatTheEngineOffers(t, 'paint')).toEqual(['red', 'blue', 'green']);
     await choose(t, 'red');
 
     expect(t.session.readGame().done).toEqual([{ action: 'paint', args: { first: 'red', second: 'red' } }]);
@@ -200,7 +200,7 @@ describe('the Action Panel offers exactly what the engine offers (#407)', () => 
     await startFromPanel(t, 'mix');
     await choose(t, 'red');
 
-    expect(await expectPanelOffersWhatTheEngineOffers(t, 'mix')).toEqual(['blue']);
+    expect(await expectPanelOffersWhatTheEngineOffers(t, 'mix')).toEqual(['blue', 'green']);
   });
 
   it('offers, on the panel and the board, an element an earlier pick took when the game allows it', async () => {

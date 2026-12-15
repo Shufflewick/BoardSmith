@@ -45,7 +45,7 @@ afterEach(() => {
   EquipGame.cardsAutoFill = undefined;
 });
 
-async function autoModeSeat(cardsAutoFill: false | undefined) {
+async function autoModeSeat(cardsAutoFill: false | undefined, autoEndTurn = true) {
   EquipGame.cardsAutoFill = cardsAutoFill;
   const session = await startTable(EquipGame, 'bs1721');
   const send = vi.spyOn(session, 'send');
@@ -55,7 +55,7 @@ async function autoModeSeat(cardsAutoFill: false | undefined) {
     seat: 1,
     seatState,
     boardInteraction: createBoardInteraction(),
-    autoEndTurn: true,
+    autoEndTurn,
     afterPerform: () => { seatState.value = session.playerState(1); },
   });
   mounted.push(wrapper);
@@ -82,6 +82,18 @@ describe('a pick that opts out of single-choice auto-fill (#1721)', () => {
 
   it('negative control: without it, starting the action takes the lone card at once', async () => {
     const { session } = await autoModeSeat(undefined);
+
+    expect(session.readGame().equipped).toEqual([['knife']]);
+  });
+});
+
+describe('Auto end turn off (#2007)', () => {
+  it('still fills one-answer picks once the player starts the action', async () => {
+    const { session, wiring, sentActions } = await autoModeSeat(undefined, false);
+    expect(sentActions()).toEqual([]);
+
+    await wiring.controller.start('equip');
+    await settle();
 
     expect(session.readGame().equipped).toEqual([['knife']]);
   });

@@ -7,7 +7,7 @@ import type { PlayerGameState } from '../../session/types.js';
 import { createBoardInteraction } from './useBoardInteraction.js';
 import { mountTableWiring, settle, startTable } from './table-wiring.test-helper.js';
 
-const FITS: Record<string, string[]> = { Ring: ['Finger'], Sword: ['Left hand', 'Right hand'] };
+const FITS: Record<string, string[]> = { Ring: ['Finger'], Sword: ['Left hand', 'Right hand'], Cloak: ['Back', 'Shoulders', 'Waist'] };
 const slotsToAsk = (card: unknown): string[] => {
   const fits = FITS[String(card)] ?? [];
   return fits.length > 1 ? fits : [];
@@ -21,12 +21,12 @@ class EquipGame extends Game<EquipGame, Player> {
     const equip = (args: Record<string, unknown>, game: EquipGame) => { game.equipped.push({ ...args }); };
     this.registerActions(
       Action.create<EquipGame>('equip')
-        .chooseFrom('card', { choices: ['Ring', 'Sword'] })
+        .chooseFrom('card', { choices: ['Ring', 'Sword', 'Cloak'] })
         .chooseFrom('slot', {
           prompt: 'Which slot?',
           choices: ({ args }) => slotsToAsk(args.card),
           // Reads the card without a guard, as a game would: it is asked only once the card is picked.
-          optional: ({ args }) => FITS[args.card as string]!.length < 2,
+          optional: ({ args }) => FITS[args.card as string]!.length !== 2,
         })
         .execute((args, ctx) => equip(args, ctx.game)),
       Action.create<EquipGame>('stash')
@@ -58,7 +58,7 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-async function table(options: { autoEndTurn?: boolean; withPickStep?: boolean; before?: (session: Awaited<ReturnType<typeof startTable<EquipGame>>>) => Promise<void> } = {}) {
+async function table(options: { withPickStep?: boolean; before?: (session: Awaited<ReturnType<typeof startTable<EquipGame>>>) => Promise<void> } = {}) {
   const session = await startTable(EquipGame, 'bs1986');
   await options.before?.(session);
   const send = vi.spyOn(session, 'send');
@@ -68,7 +68,7 @@ async function table(options: { autoEndTurn?: boolean; withPickStep?: boolean; b
     seat: 1,
     seatState,
     boardInteraction: createBoardInteraction(),
-    autoEndTurn: options.autoEndTurn ?? true,
+    autoEndTurn: true,
     withPickStep: options.withPickStep,
     afterPerform: () => { seatState.value = session.playerState(1); },
   });
@@ -173,9 +173,9 @@ describe('optional given as a function of the earlier picks (#1986)', () => {
   });
 
   it('is not taken from the answer fetched for an earlier card while the new card is being asked about', async () => {
-    const { session, controller } = await table({ autoEndTurn: false });
+    const { session, controller } = await table();
     await controller.start('equip');
-    await controller.fill('card', 'Ring');
+    await controller.fill('card', 'Cloak');
     await settle();
     expect(controller.currentPick.value?.optional).toBe(true);
 

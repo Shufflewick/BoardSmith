@@ -28,8 +28,8 @@ export interface TableSeatState {
 
 /**
  * The controller options that are not read off the seat state. `autoFill` and
- * `autoExecute` are not among them: a table fills single choices when auto mode
- * is on (`autoEndTurn`) and always executes once every pick is filled.
+ * `autoExecute` are not among them: a table always fills one-answer picks and
+ * executes once every pick is filled, whatever `autoEndTurn` says.
  */
 type ControllerTransportOptions = Omit<
   UseActionControllerOptions,
@@ -47,7 +47,7 @@ export interface TableActionWiringOptions extends ControllerTransportOptions {
   playerSeat: Ref<number>;
   /** The board substrate the bridge feeds. Created with `createBoardInteraction()`. */
   boardInteraction: BoardInteraction;
-  /** Auto mode: auto-fill single choices, auto-start a lone action, auto-execute a no-pick action. */
+  /** Auto end turn: auto-start a lone action and auto-execute a no-pick action. One-answer picks fill either way. */
   autoEndTurn: Ref<boolean>;
   /** True while a debug view shows historical state; nothing commits to the live game then. */
   isViewingHistory: Ref<boolean>;
@@ -110,7 +110,6 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     availableActions,
     isMyTurn,
     playerSeat,
-    autoFill: autoEndTurn,
     autoExecute: true,
     isViewingHistory,
   });

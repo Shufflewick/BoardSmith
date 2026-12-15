@@ -23,7 +23,7 @@ class StoneGame extends Game<StoneGame, Player> {
       Action.create<StoneGame>('mark')
         .condition(heldOnly)
         .chooseFrom<'stones', Stone>('stones', { choices: (ctx) => ctx.game.all(Stone), multiSelect: { min: 0, max: 2 }, validate: exactlyTwo })
-        .chooseFrom('note', { choices: ['done'] })
+        .chooseFrom('note', { choices: ['done', 'later'] })
         .execute(() => ({ success: true })),
       Action.create<StoneGame>('pair')
         .condition(heldOnly)
@@ -32,7 +32,7 @@ class StoneGame extends Game<StoneGame, Player> {
           multiSelect: { min: 2, max: 2 },
           validate: (picked: Stone[]) => picked.every((stone) => stone.player) || 'Only owned stones.',
         })
-        .chooseFrom('note', { choices: ['done'] })
+        .chooseFrom('note', { choices: ['done', 'later'] })
         .execute(() => ({ success: true })),
       Action.create<StoneGame>('beginMark').execute(() => ({ success: true, followUp: { action: 'mark' } })),
       Action.create<StoneGame>('beginPair').execute(() => ({ success: true, followUp: { action: 'pair' } })),

@@ -881,8 +881,9 @@ async function openSeatAction(
     const reason = controller.lastError.value ?? 'it completed or was cancelled as soon as it started';
     throw new Error(
       `"${name}" did not stay open for seat ${seat}: ${reason}. startAction holds an action open so the ` +
-        'board shows its choices, and an action with nothing left to choose completes at once. Open one ' +
-        'with a choice still to make (leave out any `args` that fill its last pick).',
+        'board shows its choices, a pick with one answer is filled for the player, and an action with nothing ' +
+        'left to choose completes at once. Open one with a choice still to make (leave out any `args` that ' +
+        'fill its last pick).',
     );
   }
 }

@@ -37,6 +37,8 @@ export class SecretHandGame extends Game<SecretHandGame, Player> {
           elements: (ctx) => this.all(SecretCard).filter((card) => (card.parent as Hand).player !== ctx.player),
           // Handed a card the seat cannot see, so the engine labels it instead (#1293).
           display: (card) => card.rank,
+          // Its one target would be filled for the player, and renderAsSeat must find the action open.
+          autoFill: false,
         })
         .execute(() => ({ success: true })),
     );
@@ -46,6 +48,7 @@ export class SecretHandGame extends Game<SecretHandGame, Player> {
           elements: (ctx) => this.all(SecretCard).filter((card) => (card.parent as Hand).player === ctx.player),
           // The deliberate leak: a card the seat sees, labelled with the face of one it does not.
           display: (card) => this.all(SecretCard).find((other) => other !== card)!.rank,
+          autoFill: false,
         })
         .execute(() => ({ success: true })),
     );
