@@ -262,7 +262,7 @@ export type ElementJSON = {
    * themselves disclose which optional attributes the owner has set, and they
    * are recoverable from the class's own static whitelist at restore time.
    * A redacted copy's own `toJSON()` carries the list, because the copy may
-   * since have learned an attribute as unset, which the flag cannot say (#2011).
+   * since have learned an attribute as unset, which the flag cannot say.
    */
   redacted?: true | readonly string[];
 };
