@@ -214,8 +214,8 @@ const mutantSeed = (mutants: readonly Mutant[]): string =>
 
 export const sampleChunkMutants = <T extends Mutant>(mutants: readonly T[]): T[] => sampleMutants(mutants, mutantSeed(mutants), CHUNK_SAMPLE_SIZE);
 
-// A sample can hold only mutants no test could catch, so a test it never fails gets more of the code it runs (#1938).
-const FOLLOW_UP_MUTANT_CAP = 30;
+// A sample can hold only mutants no test could catch, so a test it never fails gets more of the code it runs (#1938), a share of its own so many such tests do not crowd one out (#2010).
+const FOLLOW_UP_MUTANTS_PER_TEST = 10;
 
 // A whole game can give thousands of mutants, each one vitest run of the file; the check stops once every test has failed.
 const PIN_MUTANT_CAP = 100;
@@ -863,25 +863,26 @@ async function codeRunByTests(
   }));
 }
 
-async function tryInTurn<T>(
+export async function tryInTurn<T>(
   queues: ReadonlyMap<string, readonly T[]>,
-  limit: number,
+  budget: { total: number } | { perQueue: number },
   killed: ReadonlySet<string>,
   attempt: (item: T, tried: number) => Promise<void>,
 ): Promise<Set<T>> {
+  const total = 'total' in budget ? budget.total : Infinity;
+  const perQueue = 'perQueue' in budget ? budget.perQueue : Infinity;
   const tried = new Set<T>();
-  while (tried.size < limit) {
-    let ranThisRound = false;
+  for (let ranThisRound = true; ranThisRound; ) {
+    ranThisRound = false;
     for (const [key, queue] of queues) {
-      if (tried.size >= limit) break;
+      if (tried.size >= total) return tried;
       if (killed.has(key)) continue;
-      const next = queue.find((item) => !tried.has(item));
+      const next = queue.slice(0, perQueue).find((item) => !tried.has(item));
       if (!next) continue;
       tried.add(next);
       ranThisRound = true;
       await attempt(next, tried.size);
     }
-    if (!ranThisRound) break;
   }
   return tried;
 }
@@ -901,11 +902,11 @@ async function killFollowUps(
     if (!code?.some((r) => sampled.has(r.mutant))) return [];
     return [[testKey(o), code.filter((r) => !sampled.has(r.mutant)).sort((a, b) => a.rank - b.rank).map((r) => r.mutant)] as const];
   }));
-  const limit = Math.min(FOLLOW_UP_MUTANT_CAP, new Set([...queues.values()].flat()).size);
+  const limit = new Set([...queues.values()].flatMap((queue) => queue.slice(0, FOLLOW_UP_MUTANTS_PER_TEST))).size;
   const pathOf = new Map(survivors.map((o) => [testKey(o), o.path]));
-  return tryInTurn(queues, limit, killed, async (mutant, tried) => {
+  return tryInTurn(queues, { perQueue: FOLLOW_UP_MUTANTS_PER_TEST }, killed, async (mutant, tried) => {
     const paths = new Set([...queues].filter(([key, queue]) => !killed.has(key) && queue.includes(mutant)).map(([key]) => pathOf.get(key)));
-    input.log(`follow-up mutant ${tried}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
+    input.log(`follow-up mutant ${tried} of at most ${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
     const failed = await runCounted(run, input.testFiles.filter((f) => paths.has(f.path)), mutant, summary, (o) => o.status === 'failed');
     if (failed === 'timed-out') timedOut.add(mutant);
     else failed.forEach((o) => killed.add(testKey(o)));
@@ -1048,7 +1049,7 @@ async function killPinTests(
   };
   const killed = new Set<string>();
   const limit = Math.min(PIN_MUTANT_CAP, sites.length);
-  const tried = await tryInTurn(queues, limit, killed, async (next, count) => {
+  const tried = await tryInTurn(queues, { total: limit }, killed, async (next, count) => {
     const mutant = { ...mutantAt(next.path, next.text, next.site), absPath: join(realpathSync(input.projectDir), next.path) };
     files.add(next.path);
     input.log(`mutant ${count}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);

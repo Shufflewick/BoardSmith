@@ -11,6 +11,7 @@ import {
   sampleChunkMutants,
   sampleMutants,
   spreadOrder,
+  tryInTurn,
   writeRunConfig,
 } from './test-step-mutation.js';
 import { parseSource } from './test-step-ast.js';
@@ -154,6 +155,35 @@ describe('orderPinSites', () => {
     expect(spreadOrder(0)).toEqual([]);
     expect(spreadOrder(10)).toEqual([5, 2, 8, 1, 4, 7, 9, 0, 3, 6]);
     for (const n of [1, 7, 211, 367]) expect([...spreadOrder(n)].sort((a, b) => a - b)).toEqual([...Array(n).keys()]);
+  });
+});
+
+describe('tryInTurn', () => {
+  const queuesOf = (count: number, length: number) =>
+    new Map(Array.from({ length: count }, (_, q) => [`test ${q}`, Array.from({ length }, (_, i) => `test ${q} mutant ${i}`)] as const));
+
+  it('gives every surviving test its own share of its queue, so many survivors do not crowd one out of the code it checks (#2010)', async () => {
+    const queues = queuesOf(40, 15);
+    const killed = new Set<string>();
+    await tryInTurn(queues, { perQueue: 10 }, killed, async (mutant) => {
+      const [, test, index] = mutant.match(/^(test \d+) mutant (\d+)$/)!;
+      if (Number(index) === 9) killed.add(test);
+    });
+    expect(killed.size).toBe(40);
+  });
+
+  it("tries each test's own first mutants, so what other tests tried deeper in its queue does not use up its share (#2010)", async () => {
+    const queues = new Map([
+      ['a', ['a 0', 'a 1', 'b 0', 'b 1', 'a 2']],
+      ['b', ['b 0', 'b 1', 'b 2']],
+    ]);
+    const tried = await tryInTurn(queues, { perQueue: 2 }, new Set(), async () => {});
+    expect([...tried].sort()).toEqual(['a 0', 'a 1', 'b 0', 'b 1']);
+  });
+
+  it('stops at a total budget, shared by the tests in turn, as a pinning file has (#2010 review)', async () => {
+    const tried = await tryInTurn(queuesOf(3, 5), { total: 4 }, new Set(), async () => {});
+    expect([...tried].sort()).toEqual(['test 0 mutant 0', 'test 0 mutant 1', 'test 1 mutant 0', 'test 2 mutant 0']);
   });
 });
 
@@ -381,7 +411,7 @@ it('claim 2 — b runs', () => { b(); expect(true).toBe(true); });
       'claim-survives-mutation claim 2',
       `test-survives-mutation ${path} > claim 2 — b runs`,
     ]);
-    expect(result.findings[1].detail).toMatch(/^This test passed under all 60 small breaks the check tried in this chunk's code that it runs: src\/two\.ts:5 [^;]+(; src\/two\.ts:5 [^;]+){9}; and 50 more\. /);
+    expect(result.findings[1].detail).toMatch(/^This test passed under all 40 small breaks the check tried in this chunk's code that it runs: src\/two\.ts:5 [^;]+(; src\/two\.ts:5 [^;]+){9}; and 30 more\. /);
     expect(logged).toContain(`Not judged, as no sampled mutant was in code they run, or each one that was timed out: ${path} > claim 1 — a returns its argument`);
   }, 180_000);
 
