@@ -278,11 +278,12 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
   });
 
   it.each([
-    [[1], 'Game over. Seat 1 wins.'],
-    [[1, 2], 'Game over. Seat 1 and Seat 2 win.'],
-    [[], 'Game over. Nobody wins.'],
-  ])('says in text who won once the game ends with winners %j, and offers no more controls', async (winners, said) => {
-    const ends = { ...shove, outcome: (state: ShoveState) => (state.pawns[0].x > 0 ? { winners } : null) };
+    [{ winners: [1] }, 'Game over. Seat 1 wins.'],
+    [{ winners: [1, 2] }, 'Game over. Seat 1 and Seat 2 win.'],
+    [{ winners: [] }, 'Game over. Nobody wins.'],
+    [{ draw: true as const }, 'Game over. It is a draw.'],
+  ])('says in text who won once the game ends as %j, and offers no more controls', async (end, said) => {
+    const ends = { ...shove, outcome: (state: ShoveState) => (state.pawns[0].x > 0 ? end : null) };
     const shell = await joined(1, { props: { game: ends } });
     pointer('pointerdown', button(shell, 'right').element);
     await step({ 1: { move: 'right' } });

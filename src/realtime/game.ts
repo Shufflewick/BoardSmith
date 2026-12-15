@@ -39,10 +39,8 @@ export interface RealtimeBot {
   readonly random: WholeRandom;
 }
 
-/** How a match ended: the seats that won, several for a tie, none when nobody won. */
-export interface RealtimeOutcome {
-  readonly winners: readonly number[];
-}
+/** How a match ended: the seats that won, several for a tie, none when nobody won; or a draw, which is not a loss for everyone. */
+export type RealtimeOutcome = { readonly winners: readonly number[] } | { readonly draw: true };
 
 /**
  * A real-time game: a pure step function over the game's own state. The next state comes
@@ -193,15 +191,16 @@ export function runStep<State, Input extends InputValue>(
 export function outcomeOf<State, Input extends InputValue>(game: RealtimeGame<State, Input>, { seats }: RealtimeMatch, state: State): RealtimeOutcome | null {
   const outcome = game.outcome(state);
   if (outcome === null) return null;
-  const winners: unknown = typeof outcome === 'object' ? outcome.winners : undefined;
+  const { winners, draw } = (typeof outcome === 'object' ? outcome : {}) as { winners?: unknown; draw?: unknown };
   const isSeat = (winner: unknown) => Number.isInteger(winner) && (winner as number) >= 1 && (winner as number) <= seats;
-  if (!Array.isArray(winners) || !winners.every(isSeat) || new Set(winners).size !== winners.length) {
+  if (draw === true && winners === undefined) return { draw: true };
+  if (draw !== undefined || !Array.isArray(winners) || !winners.every(isSeat) || new Set(winners).size !== winners.length) {
     throw new Error(
-      `realtimeGame.outcome must return null while the match plays, or { winners } once it ends, each winner a seat from 1 to ${seats} named once ` +
-        `(none when nobody wins), but it returned ${JSON.stringify(outcome)}.`,
+      `realtimeGame.outcome must return null while the match plays, or once it ends { winners }, each winner a seat from 1 to ${seats} named once ` +
+        `(none when nobody wins), or { draw: true } for a draw, but it returned ${JSON.stringify(outcome)}.`,
     );
   }
-  return outcome;
+  return { winners };
 }
 
 /** Play a real-time game headless from its seed and input log, and return the state after the last step. */

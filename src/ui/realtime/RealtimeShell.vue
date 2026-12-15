@@ -150,7 +150,9 @@ const players = computed<Player[]>(() => {
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === seat.value) ?? null);
 
-function gameOver(winners: readonly number[]): string {
+function gameOver(end: RealtimeOutcome): string {
+  if ('draw' in end) return 'Game over. It is a draw.';
+  const { winners } = end;
   if (winners.length === 0) return 'Game over. Nobody wins.';
   const named = winners.map((winner) => names.value[winner - 1]!);
   if (named.length === 1) return `Game over. ${named[0]} wins.`;
@@ -160,7 +162,7 @@ function gameOver(winners: readonly number[]): string {
 const notice = computed(() => {
   if (stopped.value !== null) return '';
   if (status.value === 'reconnecting') return 'Lost the game. Reconnecting...';
-  if (outcome.value !== null) return gameOver(outcome.value.winners);
+  if (outcome.value !== null) return gameOver(outcome.value);
   if (status.value === 'paused') return 'The game is paused.';
   if (botPlaysMine.value) return 'A bot plays your seat.';
   return seat.value === null ? 'You are watching.' : '';

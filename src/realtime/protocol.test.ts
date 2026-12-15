@@ -82,6 +82,7 @@ const gameOvers: PageBridgeMessage[] = [
   { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [2] },
   { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1, 3] },
   { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [] },
+  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, draw: true },
 ];
 const addressAnswers: RelayAddressAnswer[] = [
   { source, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/t-1?code=abc' },
@@ -187,10 +188,16 @@ describe('the host bridge messages', () => {
       ...[[], [''], ['  '], [1], 'Ada', null].map((names) => ({ ...addressAnswers[0], names })),
     ];
     for (const message of refusedByPage) expect(() => parseRelayAddressAnswer(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
-    for (const winners of [[0], [1.5], ['1'], [2, 2], 2, null]) {
-      const message = { ...gameOvers[0], winners };
+    const refusedEnds = [
+      ...[[0], [1.5], ['1'], [2, 2], 2, null].map((winners) => ({ ...gameOvers[0], winners })),
+      { ...gameOvers[0], draw: true },
+      { ...gameOvers[0], winners: [], draw: true },
+      ...[false, 'true', null].map((draw) => ({ ...gameOvers[3], draw })),
+    ];
+    for (const message of refusedEnds) {
       expect(() => parsePageBridgeMessage(message), json(message)).toThrow(
-        `A real-time page's host takes { "source": "${source}", "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, "winners": [<seat number>, ...] with no seat twice }, got ${json(message)}.`,
+        `A real-time page's host takes { "source": "${source}", "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, ` +
+          `"winners": [<seat number>, ...] with no seat twice } or { ..., "draw": true } with no winners, got ${json(message)}.`,
       );
     }
     expect(() => parsePageBridgeMessage({ ...addressRequest, requestId: 7 })).toThrow(

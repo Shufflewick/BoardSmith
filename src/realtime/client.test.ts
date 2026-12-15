@@ -10,7 +10,7 @@ import {
 } from './index.js';
 import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION, stateChecksum, type SnapshotBase, type StepRecord } from './protocol.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
-import type { RealtimeGame } from './index.js';
+import type { RealtimeGame, RealtimeOutcome } from './index.js';
 import { fakeBrowser, FakeSocket } from './fake-browser.test-helper.js';
 
 type Step = StepRecord<ShoveInput>;
@@ -271,13 +271,15 @@ describe('startRealtime, the client runtime', () => {
     expect(views[0].outcome).toEqual({ winners: [1] });
   });
 
-  it('stops, saying what it takes, when the game names a winner that is not a seat of the match, or one twice', () => {
-    for (const winners of [[3], [0], [1, 1], [1.5]]) {
-      const { socket, frame, stops } = page(null, { ...shove, outcome: () => ({ winners }) });
+  it('stops, saying what it takes, when the game names a winner that is not a seat of the match, or one twice, or a draw with winners', () => {
+    const outcomes = [{ winners: [3] }, { winners: [0] }, { winners: [1, 1] }, { winners: [1.5] }, { draw: true, winners: [] }, { draw: false }, { draw: 'yes' }];
+    for (const outcome of outcomes) {
+      const { socket, frame, stops } = page(null, { ...shove, outcome: () => outcome as RealtimeOutcome });
       joined(socket(), 1);
       frame(10);
       expect(stops).toEqual([
-        `realtimeGame.outcome must return null while the match plays, or { winners } once it ends, each winner a seat from 1 to 2 named once (none when nobody wins), but it returned ${JSON.stringify({ winners })}.`,
+        'realtimeGame.outcome must return null while the match plays, or once it ends { winners }, each winner a seat from 1 to 2 named once ' +
+          `(none when nobody wins), or { draw: true } for a draw, but it returned ${JSON.stringify(outcome)}.`,
       ]);
     }
   });
@@ -654,6 +656,26 @@ describe('a real-time page its host frames', () => {
     FakeSocket.opened[0].receive({ type: 'step', index: 1, step: still });
     frame(30);
     expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
+  });
+
+  it('tells the window that frames it when the game ends in a draw, apart from an end nobody won', async () => {
+    vi.useFakeTimers();
+    const { posted, message, lastId, frame } = hosted(HOSTED, true, { ...shove, outcome: () => ({ draw: true }) });
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    frame(10);
+    expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, draw: true }]);
+  });
+
+  it('tells the host the winners, not a draw, when the game\'s outcome leaves its draw key undefined', async () => {
+    vi.useFakeTimers();
+    const { posted, message, lastId, frame } = hosted(HOSTED, true, { ...shove, outcome: () => ({ winners: [1], draw: undefined }) as unknown as RealtimeOutcome });
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    frame(10);
+    expect(posted.slice(1)).toStrictEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
   });
 
   it('tells the host again after a new snapshot, as when the next match ends with the same winners', async () => {

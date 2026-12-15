@@ -1,5 +1,5 @@
 import { stateChecksum } from './checksum.js';
-import { REVEAL_LIMIT, type InputValue, type StepRecord } from './game.js';
+import { REVEAL_LIMIT, type InputValue, type RealtimeOutcome, type StepRecord } from './game.js';
 
 export { stateChecksum };
 export type { InputValue, StepRecord };
@@ -9,7 +9,7 @@ export type { InputValue, StepRecord };
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  * `boardsmith build` stamps it into a real-time manifest as `realtimeProtocol`, so a host can refuse a bundle at upload.
  */
-export const REALTIME_PROTOCOL_VERSION = 6;
+export const REALTIME_PROTOCOL_VERSION = 7;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -110,14 +110,15 @@ export interface RelayAddressRequest {
   readonly requestId: string;
 }
 
-/** What a page under a host posts the window that frames it when its game ends, and again after each snapshot that leaves it ended. */
-export interface GameOver {
+/**
+ * What a page under a host posts the window that frames it when its game ends, and again after each snapshot that leaves it ended:
+ * the seats that won (several for a tie, none when nobody won), or `draw: true` for a draw.
+ */
+export type GameOver = {
   readonly source: typeof REALTIME_BRIDGE_SOURCE;
   readonly type: 'game-over';
   readonly version: typeof REALTIME_PROTOCOL_VERSION;
-  /** The seats that won, several for a tie, none when nobody won. */
-  readonly winners: readonly number[];
-}
+} & RealtimeOutcome;
 
 /** What a page under a host posts the window that frames it. */
 export type PageBridgeMessage = RelayAddressRequest | GameOver;
@@ -253,8 +254,11 @@ const PAGE_BRIDGE_KINDS: Readonly<Record<PageBridgeMessage['type'], Kind>> = {
   },
   'game-over': {
     versioned: true,
-    shape: `{ ${BRIDGE}, "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, "winners": [<seat number>, ...] with no seat twice }`,
-    valid: ({ winners }) => Array.isArray(winners) && winners.every(isSeat) && new Set(winners).size === winners.length,
+    shape:
+      `{ ${BRIDGE}, "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, "winners": [<seat number>, ...] with no seat twice } ` +
+      'or { ..., "draw": true } with no winners',
+    valid: ({ winners, draw }) =>
+      draw === undefined ? Array.isArray(winners) && winners.every(isSeat) && new Set(winners).size === winners.length : draw === true && winners === undefined,
   },
 };
 

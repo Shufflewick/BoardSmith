@@ -152,7 +152,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   let retry: ReturnType<typeof setTimeout> | null = null;
   let match: Match<State, Input> | null = null;
   let running = true;
-  // The winners last told to the host, so it hears each outcome once per snapshot installed.
+  // The outcome last told to the host, so it hears each outcome once per snapshot installed.
   let announced: string | null = null;
 
   const send = (message: PageMessage<Input>) => socket!.send(JSON.stringify(message));
@@ -281,12 +281,11 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   reopen();
 
   const announce = (outcome: RealtimeOutcome | null) => {
-    const said = outcome === null ? null : JSON.stringify(outcome.winners);
+    const said = outcome === null ? null : JSON.stringify(outcome);
     if (said === announced || !hosted) return;
     announced = said;
     if (outcome === null) return;
-    const { winners } = outcome;
-    const message: GameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners };
+    const message: GameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, ...outcome };
     window.parent.postMessage(message, '*');
   };
 
