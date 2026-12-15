@@ -99,6 +99,7 @@ const view = shallowRef<RealtimeView<State> | null>(null);
 const current = shallowRef<State | null>(null);
 const seat = ref<number | null>(null);
 const seats = ref(0);
+const names = shallowRef<readonly string[]>([]);
 const bots = shallowRef<readonly number[]>([]);
 const botPlaysMine = computed(() => seat.value !== null && bots.value.includes(seat.value));
 const status = ref<RealtimeView<State>['status']>('reconnecting');
@@ -135,7 +136,8 @@ const outLabels = computed<readonly (string | null)[]>((previous) => {
 });
 
 function seatPlayer(seatNumber: number): Player {
-  const name = bots.value.includes(seatNumber) ? `Seat ${seatNumber} (bot)` : `Seat ${seatNumber}`;
+  const named = names.value[seatNumber - 1]!;
+  const name = bots.value.includes(seatNumber) ? `${named} (bot)` : named;
   const player: Player = { seat: seatNumber, name, color: props.seatColors[seatNumber - 1] };
   const out = outLabels.value[seatNumber - 1] ?? null;
   return out === null ? player : { ...player, out };
@@ -150,8 +152,9 @@ const panelToken = computed(() => players.value.find((player) => player.seat ===
 
 function gameOver(winners: readonly number[]): string {
   if (winners.length === 0) return 'Game over. Nobody wins.';
-  if (winners.length === 1) return `Game over. Seat ${winners[0]} wins.`;
-  return `Game over. Seats ${winners.slice(0, -1).join(', ')} and ${winners.at(-1)} win.`;
+  const named = winners.map((winner) => names.value[winner - 1]!);
+  if (named.length === 1) return `Game over. ${named[0]} wins.`;
+  return `Game over. ${named.slice(0, -1).join(', ')} and ${named.at(-1)} win.`;
 }
 
 const notice = computed(() => {
@@ -237,6 +240,7 @@ onMounted(() => {
       current.value = drawn.current;
       seat.value = drawn.seat;
       seats.value = drawn.seats;
+      names.value = drawn.names;
       if (drawn.bots.join() !== bots.value.join()) bots.value = drawn.bots;
       status.value = drawn.status;
       outcome.value = drawn.outcome;

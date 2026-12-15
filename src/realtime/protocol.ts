@@ -9,7 +9,7 @@ export type { InputValue, StepRecord };
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  * `boardsmith build` stamps it into a real-time manifest as `realtimeProtocol`, so a host can refuse a bundle at upload.
  */
-export const REALTIME_PROTOCOL_VERSION = 5;
+export const REALTIME_PROTOCOL_VERSION = 6;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -122,9 +122,19 @@ export interface GameOver {
 /** What a page under a host posts the window that frames it. */
 export type PageBridgeMessage = RelayAddressRequest | GameOver;
 
+/** Each seat's player name, seat 1 first, one for every seat of the match; null for a seat the host does not name. */
+export type SeatNames = readonly (string | null)[];
+
 /** The host's answer to one request: a freshly authorised relay address, or why the page may not play. */
 export type RelayAddressAnswer =
-  | { readonly source: typeof REALTIME_BRIDGE_SOURCE; readonly type: 'relay-address'; readonly requestId: string; readonly url: string }
+  | {
+      readonly source: typeof REALTIME_BRIDGE_SOURCE;
+      readonly type: 'relay-address';
+      readonly requestId: string;
+      readonly url: string;
+      /** Left out to name no seat. */
+      readonly names?: SeatNames;
+    }
   | { readonly source: typeof REALTIME_BRIDGE_SOURCE; readonly type: 'relay-refused'; readonly requestId: string; readonly reason: string };
 
 type Fields = Record<string, unknown>;
@@ -143,6 +153,8 @@ const isPresent = (value: unknown) => value !== undefined;
 const isId = (value: unknown) => isText(value) && value !== '';
 // A browser refuses a WebSocket address with a fragment.
 const isRelayUrl = (value: unknown) => isText(value) && /^wss?:\/\/[^\s/?#]+[^\s#]*$/.test(value);
+const isName = (value: unknown) => isText(value) && value.trim() !== '';
+const isNames = (value: unknown) => value === undefined || (Array.isArray(value) && value.length > 0 && value.every(orNull(isName)));
 const shaped = (checks: Record<string, Check>): Check => (value) => isFields(value) && Object.entries(checks).every(([key, check]) => check(value[key]));
 
 const isMatch = (value: unknown) => shaped({ id: isText, seed: isText, seats: isSeat })(value);
@@ -248,8 +260,10 @@ const PAGE_BRIDGE_KINDS: Readonly<Record<PageBridgeMessage['type'], Kind>> = {
 
 const ANSWER_KINDS: Readonly<Record<RelayAddressAnswer['type'], Kind>> = {
   'relay-address': {
-    shape: `{ ${BRIDGE}, "type": "relay-address", "requestId": <text>, "url": <ws:// or wss:// address with no #fragment> }`,
-    valid: ({ requestId, url }) => isId(requestId) && isRelayUrl(url),
+    shape:
+      `{ ${BRIDGE}, "type": "relay-address", "requestId": <text>, "url": <ws:// or wss:// address with no #fragment>, ` +
+      '"names": [<player name that is not blank, or null>, ...] one for each seat, left out to name none }',
+    valid: ({ requestId, url, names }) => isId(requestId) && isRelayUrl(url) && isNames(names),
   },
   'relay-refused': {
     shape: `{ ${BRIDGE}, "type": "relay-refused", "requestId": <text>, "reason": <text> }`,

@@ -18,6 +18,7 @@ import {
   type RelayAddressRequest,
   type RelayMessage,
   type RelayStatus,
+  type SeatNames,
   type SnapshotBase,
 } from './protocol.js';
 
@@ -36,6 +37,8 @@ export interface RealtimeView<State> {
   readonly alpha: number;
   readonly seat: number | null;
   readonly seats: number;
+  /** Each seat's player name, seat 1 first, as the page's host names them; "Seat N" for a seat it does not name. */
+  readonly names: readonly string[];
   /** The seats bots played on the last step, in seat order. A page whose own seat is among them sends no input. */
   readonly bots: readonly number[];
   /** "paused" while a player has paused the match or the relay is putting pages back in step; "reconnecting" while the page has lost the relay. */
@@ -69,6 +72,7 @@ export interface RealtimeClient {
 
 interface Match<State, Input extends InputValue> extends MatchIdentity {
   seat: number | null;
+  names: readonly string[];
   status: RelayStatus;
   // Steps received but not yet played, from step `played` on. Each is dropped once played, since a capture carries its own.
   queue: StepRecord<Input>[];
@@ -90,7 +94,7 @@ function sameOriginRelay(): WebSocket {
 let relayRequests = 0;
 
 // Resolves null when the host does not answer in time, which counts as a failed try, or answers once the page has stopped.
-function hostRelay(running: () => boolean): Promise<WebSocket | null> {
+function hostRelay(running: () => boolean, named: (names: SeatNames | null) => void): Promise<WebSocket | null> {
   const host = window.parent;
   if (host === window) {
     throw new Error(
@@ -112,7 +116,11 @@ function hostRelay(running: () => boolean): Promise<WebSocket | null> {
         const answer = parseRelayAddressAnswer(event.data);
         if (answer?.requestId !== requestId) return;
         if (!running()) settle(() => resolve(null));
-        else settle(() => (answer.type === 'relay-address' ? resolve(new WebSocket(answer.url)) : reject(new Error(answer.reason))));
+        else if (answer.type === 'relay-refused') settle(() => reject(new Error(answer.reason)));
+        else {
+          named(answer.names ?? null);
+          settle(() => resolve(new WebSocket(answer.url)));
+        }
       } catch (error) {
         settle(() => reject(error));
       }
@@ -133,7 +141,10 @@ const heldOf = (match: Match<unknown, InputValue>): HeldState | null =>
  */
 export function startRealtime<State, Input extends InputValue>(options: RealtimeClientOptions<State, Input>): RealtimeClient {
   const hosted = new URL(location.href).searchParams.has(REALTIME_HOST_PARAM);
-  const connect: () => WebSocket | Promise<WebSocket | null> = options.connect ?? (hosted ? () => hostRelay(() => running) : sameOriginRelay);
+  // The names the host gave with the address the current socket opened, for the snapshot that socket brings.
+  let hostNames: SeatNames | null = null;
+  const connect: () => WebSocket | Promise<WebSocket | null> =
+    options.connect ?? (hosted ? () => hostRelay(() => running, (names) => (hostNames = names)) : sameOriginRelay);
   let socket: WebSocket | null = null;
   // Snapshots installed on this connection: none until the first, and 0 again once it closes.
   let snapshots = 0;
@@ -189,7 +200,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   const receive = (message: RelayMessage<Input>) => {
     if (message.type === 'refused') throw new Error(message.reason);
     if (message.type === 'snapshot') {
-      match = installed(options.game, match, message);
+      match = installed(options.game, match, message, hostNames);
       announced = null;
       snapshots += 1;
       tries = 0;
@@ -289,8 +300,8 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       const still = !connected || match.status.paused || match.steppedAt === null;
       const alpha = still ? 1 : Math.min(1, ((now - match.steppedAt!) * match.status.stepsPerSecond) / 1000);
       const status = connected ? (match.status.paused ? 'paused' : 'playing') : 'reconnecting';
-      const { previous, current, seat, seats, bots, outcome } = match;
-      options.draw({ previous, current, alpha, seat, seats, bots, status, stepsPerSecond: match.status.stepsPerSecond, outcome });
+      const { previous, current, seat, seats, names, bots, outcome } = match;
+      options.draw({ previous, current, alpha, seat, seats, names, bots, status, stepsPerSecond: match.status.stepsPerSecond, outcome });
     }
     requestAnimationFrame(frame);
   });
@@ -310,14 +321,21 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
 
 type Snapshot<Input extends InputValue> = Extract<RelayMessage<Input>, { type: 'snapshot' }>;
 
-function installed<State, Input extends InputValue>(game: RealtimeGame<State, Input>, held: Match<State, Input> | null, snapshot: Snapshot<Input>): Match<State, Input> {
+function installed<State, Input extends InputValue>(
+  game: RealtimeGame<State, Input>,
+  held: Match<State, Input> | null,
+  snapshot: Snapshot<Input>,
+  hostNames: SeatNames | null,
+): Match<State, Input> {
   const { match, seat, status, base, steps } = snapshot;
   const state = baseState(game, held, match, base, 'snapshot');
-  if (base.from === 'held') return { ...held!, seat, status, queue: [...steps] };
+  const names = seatNames(match, hostNames);
+  if (base.from === 'held') return { ...held!, seat, names, status, queue: [...steps] };
   const step = baseStep(base);
   return {
     ...match,
     seat,
+    names,
     status,
     queue: [...steps],
     played: step + 1,
@@ -328,6 +346,15 @@ function installed<State, Input extends InputValue>(game: RealtimeGame<State, In
     steppedAt: null,
     outcome: outcomeOf(game, match, state),
   };
+}
+
+function seatNames(match: MatchIdentity, named: SeatNames | null): readonly string[] {
+  if (named !== null && named.length !== match.seats) {
+    throw new Error(
+      `The host gave names for ${named.length} seats, but match ${match.id} has ${match.seats}. A host names every seat of the match, in seat order, or none.`,
+    );
+  }
+  return Array.from({ length: match.seats }, (_, index) => named?.[index] ?? `Seat ${index + 1}`);
 }
 
 const BASE_WORDING = {

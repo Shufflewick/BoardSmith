@@ -7,7 +7,7 @@ import PlayShell from '../components/PlayShell.vue';
 import type { RealtimeControl } from './controls.js';
 import { FakeSocket } from '../../realtime/fake-browser.test-helper.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
-import { INPUT_DELAY_STEPS, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
+import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import type { RealtimeView } from '../../realtime/index.js';
 import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
 import { useHideChrome } from '../composables/hideChrome.js';
@@ -279,7 +279,7 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
 
   it.each([
     [[1], 'Game over. Seat 1 wins.'],
-    [[1, 2], 'Game over. Seats 1 and 2 win.'],
+    [[1, 2], 'Game over. Seat 1 and Seat 2 win.'],
     [[], 'Game over. Nobody wins.'],
   ])('says in text who won once the game ends with winners %j, and offers no more controls', async (winners, said) => {
     const ends = { ...shove, outcome: (state: ShoveState) => (state.pawns[0].x > 0 ? { winners } : null) };
@@ -619,6 +619,48 @@ describe('RealtimeShell names the seats bots play (#1995)', () => {
     await step();
     pointer('pointerdown', button(shell, 'down').element);
     expect(await step()).toEqual({ move: 'down' });
+  });
+});
+
+describe('RealtimeShell names each seat as its host does (#2012)', () => {
+  const host = { postMessage: (request: { requestId: string }) => requests.push(request.requestId) };
+  let requests: string[] = [];
+  beforeEach(() => {
+    requests = [];
+    vi.stubGlobal('location', { href: `https://games.example/g/index.html?${REALTIME_HOST_PARAM}` });
+    Object.defineProperty(window, 'parent', { value: host, configurable: true });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, 'parent', { value: window, configurable: true });
+  });
+
+  async function hosted(names: readonly (string | null)[], props: Record<string, unknown> = {}) {
+    const shell = mount(RealtimeShell, { props: { game: shove, displayName: 'Shove', controls: CONTROLS, input, board: Board, ...props }, attachTo: document.body });
+    shells.push(shell);
+    const answer = { source: REALTIME_BRIDGE_SOURCE, type: 'relay-address', requestId: requests.at(-1), url: 'wss://relay.example/t-1', names };
+    window.dispatchEvent(Object.assign(new Event('message'), { data: answer, source: host }));
+    await vi.waitFor(() => expect(FakeSocket.opened).toHaveLength(1));
+    stepIndex = 0;
+    socket().open();
+    socket().receive({ type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: 1, base: { from: 'setup' }, steps: [], status: { paused: false, stepsPerSecond: 20 } });
+    await frame();
+    return shell;
+  }
+  const names = (shell: VueWrapper) => shell.findAll('.side-scroll .player-card .player-name').map((name) => name.text());
+
+  it('lists the players by name, marking a bot\'s seat, and "Seat N" for a seat the host leaves unnamed', async () => {
+    const shell = await hosted(['Ada', null], { game: { ...shove, botInput: () => ({ move: 'down' as const }) } });
+    expect(names(shell)).toEqual(['Ada', 'Seat 2']);
+    await step({}, [1]);
+    expect(names(shell)).toEqual(['Ada (bot)', 'Seat 2']);
+  });
+
+  it.each([
+    [[1], 'Game over. Ada wins.'],
+    [[1, 2], 'Game over. Ada and Grace win.'],
+  ])('names the winners %j once the game ends', async (winners, said) => {
+    const shell = await hosted(['Ada', 'Grace'], { game: { ...shove, outcome: () => ({ winners }) } });
+    expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
   });
 });
 

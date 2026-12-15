@@ -523,10 +523,39 @@ describe('a real-time page its host frames', () => {
   function hosted(href = HOSTED, framed = true, game = shove) {
     const browser = fakeBrowser(href, framed);
     const stops: string[] = [];
-    const client = startRealtime({ game, readInput: () => null, draw: () => {}, stopped: (error) => stops.push(error.message) });
+    const views: RealtimeView<ShoveState>[] = [];
+    const client = startRealtime({ game, readInput: () => null, draw: (view) => views.push(view), stopped: (error) => stops.push(error.message) });
     const lastId = () => (browser.posted.at(-1) as { requestId: string }).requestId;
-    return { ...browser, stops, lastId, client };
+    return { ...browser, stops, views, lastId, client };
   }
+
+  it('names each seat as the host\'s latest answer does, and "Seat N" for a seat it leaves unnamed or when it names none', async () => {
+    vi.useFakeTimers();
+    const { message, lastId, frame, views } = hosted();
+    message({ ...address(lastId(), 'wss://relay.example/t-1'), names: ['Ada', null] });
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    frame(10);
+    expect(views.at(-1)!.names).toEqual(['Ada', 'Seat 2']);
+    FakeSocket.opened[0].close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[1], 1);
+    frame(20);
+    expect(views.at(-1)!.names).toEqual(['Seat 1', 'Seat 2']);
+  });
+
+  it('stops, saying why, when the host names a different number of seats than the match has', async () => {
+    vi.useFakeTimers();
+    const { message, lastId, stops } = hosted();
+    message({ ...address(lastId(), 'wss://relay.example/t-1'), names: ['Ada', 'Grace', 'Edsger'] });
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    expect(stops).toEqual([
+      'The host gave names for 3 seats, but match m-1 has 2. A host names every seat of the match, in seat order, or none.',
+    ]);
+  });
 
   it('asks the window that frames it for the relay address on every try, and opens the address each answer gives', async () => {
     vi.useFakeTimers();

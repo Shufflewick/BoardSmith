@@ -170,7 +170,7 @@ const cells = computed(() => {
   const pawns = new Map(props.view.current.pawns.map((pawn, index) => [cellIndex(pawn), index + 1]));
   return props.view.current.cells.map((painter, index) => ({ painter, pawn: pawns.get(index) ?? 0 }));
 });
-const painted = computed(() => scores(props.view.current).map((score, index) => \`seat \${index + 1}: \${score}\`).join(', '));
+const painted = computed(() => scores(props.view.current).map((score, index) => \`\${props.view.names[index]}: \${score}\`).join(', '));
 </script>
 
 <template>
@@ -403,7 +403,7 @@ const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => 0);
 cells[0] = 1; // seat 1 painted the top left cell, then moved right
 cells[1] = 2; // seat 2 painted the cell seat 1 now stands on
 const state: PaintState = { pawns: [{ x: 1, y: 0 }, { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 }], cells };
-const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, bots: [], status: 'playing', stepsPerSecond: 10, outcome: null };
+const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, names: ['Ada', 'Seat 2'], bots: [], status: 'playing', stepsPerSecond: 10, outcome: null };
 
 function board() {
   return mount(PaintBoard, { props: { view, held: [], hold: vi.fn() } });
@@ -432,8 +432,8 @@ function touchUpOnDpad(wrapper: ReturnType<typeof touchControls>['wrapper']): vo
 }
 
 describe('PaintBoard', () => {
-  it('says each seat\\'s score as text, seat 1 first', () => {
-    expect(board().get('p').text()).toBe('Cells painted: seat 1: 1, seat 2: 1.');
+  it('says each player\\'s score as text, by name, seat 1 first', () => {
+    expect(board().get('p').text()).toBe('Cells painted: Ada: 1, Seat 2: 1.');
   });
 
   it('draws each pawn with its seat, and each painted cell in its painter\\'s colour, with the seat as text where no pawn stands', () => {
