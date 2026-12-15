@@ -1127,8 +1127,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
   // The setter lets a search write a value it learns; a getter-only property would fail every sandbox write.
   private _redactAttributes(keys: Iterable<string>, reason: RedactionReason): void {
+    // Created even when empty, so toJSON lists exactly what stays withheld and a clone never derives it again (#2011).
+    const redacted = (this._redactedAttributes ??= new Set());
     for (const key of keys) {
-      (this._redactedAttributes ??= new Set()).add(key);
+      redacted.add(key);
       Object.defineProperty(this, key, {
         configurable: true,
         enumerable: false,
@@ -1149,7 +1151,8 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Take away every attribute a REDACTED serialization did not carry, and make
    * reading one throw.
    *
-   * The withheld names are not on the wire, so they are derived from what this
+   * A redacted copy's own `toJSON()` lists the withheld names, and that list is
+   * used as is. A seat's view does not, so they are derived from what this
    * copy's class declares against what the JSON carries. `isKnown` answers, for
    * a key the JSON does not carry, whether this copy was told it anyway.
    * Engine-owned structure is never withheld, except a hidden placeholder's
@@ -1163,6 +1166,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     reason: RedactionReason,
     isKnown: (key: string) => boolean,
   ): void {
+    if (Array.isArray(json.redacted)) {
+      element._redactAttributes(json.redacted, reason);
+      return;
+    }
     const Class = element.constructor as typeof GameElement;
     const unserializable = new Set(Class.unserializableAttributes);
     const engineOwned = engineOwnedAttributes(element);
@@ -1256,9 +1263,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     const name = knownName(this);
     if (name) json.name = name;
 
-    if (this._redactedAttributes && this._redactedAttributes.size > 0) {
-      json.redacted = true;
-    }
+    if (this._redactedAttributes) json.redacted = [...this._redactedAttributes];
 
     // A copy: a snapshot sharing the live object would be corrupted by later mutations.
     if (this._visibility) {

@@ -258,11 +258,13 @@ export type ElementJSON = {
    * rather than unset. A restore turns each of those into an attribute that
    * throws on read instead of quietly holding its class-field default.
    *
-   * A flag, never a list: the withheld names would themselves disclose which
-   * optional attributes the owner has set. The names are recoverable from the
-   * class's own static whitelist at restore time.
+   * A seat's view carries a flag, never a list: the withheld names would
+   * themselves disclose which optional attributes the owner has set, and they
+   * are recoverable from the class's own static whitelist at restore time.
+   * A redacted copy's own `toJSON()` carries the list, because the copy may
+   * since have learned an attribute as unset, which the flag cannot say.
    */
-  redacted?: boolean;
+  redacted?: true | readonly string[];
 };
 
 /**

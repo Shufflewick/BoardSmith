@@ -16,6 +16,7 @@ class SecretPiece extends Piece<TestGame> {
   static override visibleAttributes = ['publicField'];
   publicField = 'public';
   charges = 3;
+  armed?: true;
 }
 
 class OpenPiece extends Piece<TestGame> {
@@ -137,7 +138,7 @@ describe('#19 finding 1: a withheld attribute restores as unknown, not as its cl
 
     expect(opponentJson.attributes.loc).toBeUndefined();
     expect(opponentJson.attributes.inv).toBeUndefined();
-    expect(opponentJson.redacted).toBe(true);
+    expect([...(opponentJson.redacted as readonly string[])].sort()).toEqual(['inv', 'loc']);
   });
 
   it('a write makes the attribute known again: the sandbox can move an opponent it learns about', () => {
@@ -151,6 +152,23 @@ describe('#19 finding 1: a withheld attribute restores as unknown, not as its cl
     expect(restored.toJSON().children!.find(
       (c) => c.className === 'SecretPlayer' && c.attributes.seat === 2,
     )!.attributes.loc).toBe(4);
+  });
+
+  it('a write of undefined stays known through re-serialization, so a search clone plays the move its sandbox played (#2011)', () => {
+    const piece = game.create(SecretPiece, 'p1', { armed: true });
+    piece.player = game.getPlayer(2)!;
+    const sandbox = restoreForSeat(game, 1);
+    const sandboxPiece = sandbox.first(SecretPiece, 'p1')!;
+    expect(sandboxPiece.isAttributeRedacted('armed')).toBe(true);
+    sandboxPiece.armed = undefined;
+
+    const clone = new TestGame({ playerCount: 2, elementIdKey: ID_KEY });
+    clone.loadSerializedState(sandbox.toJSON());
+    const clonedPiece = clone.first(SecretPiece, 'p1')!;
+
+    expect(clonedPiece.isAttributeRedacted('armed')).toBe(false);
+    expect(clonedPiece.armed).toBeUndefined();
+    expect(clonedPiece.isAttributeRedacted('charges')).toBe(true);
   });
 
   it('does not redact an element whose class declares no visibleAttributes', () => {
