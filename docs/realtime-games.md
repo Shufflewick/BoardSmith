@@ -61,11 +61,13 @@ and fractions.
 `RealtimeShell` from `boardsmith/ui` is the page a real-time game mounts. It
 calls `startRealtime` once, so it plays the same served directly and inside a
 host's frame (see "Running under a host" below). It shares GameShell's chrome
-through `PlayShell`: a row for each seat (`Seat 1` and so on, with the
-viewer's marked), the connection dot, the controls menu, toasts, the shared
-theme and the Action Panel. Player names, presence, turn status and a log are
-not part of it, since the relay sends none: the drawer and the phone toggle
-name only the players. The scaffold's `src/ui/main.ts` mounts it with the
+through `PlayShell`: a row for each seat, named as the host names its player
+(`Seat 1` and so on for a seat it does not name, see "Running under a host"),
+with the viewer's marked, the connection dot, the controls menu, toasts, the
+shared theme and the Action Panel. Presence, turn status and a log are not part
+of it, since the relay sends none: the drawer and the phone toggle name only the
+players. A board reads the same names from its view's `names`, one per seat,
+seat 1 first. The scaffold's `src/ui/main.ts` mounts it with the
 props below.
 
 - `controls` lists every control a player has, as `{ name, label, keys }`,
@@ -176,16 +178,16 @@ the panel redraws only when a step changes it.
 
 ### While nobody can play
 
-A seat a bot plays is named `Seat 2 (bot)` in the player list. While a bot
-plays the viewer's own seat, the page sends no input, the panel is empty and
-the status line says `A bot plays your seat.` A board reads the bot seats from
-its view's `bots`.
+A seat a bot plays is marked `(bot)` in the player list, as `Seat 2 (bot)`.
+While a bot plays the viewer's own seat, the page sends no input, the panel is
+empty and the status line says `A bot plays your seat.` A board reads the bot
+seats from its view's `bots`.
 
 The panel shows the controls only while the viewer holds a seat and the match
 is playing. While it is paused or reconnecting, once it has ended, and for a
 watcher, the panel is empty, every hold lets go, and a status line over the
 board says why. Once the match has ended, the line names the winners:
-`Game over. Seat 2 wins.`, `Game over. Seats 1 and 3 win.` or
+`Game over. Ada wins.`, `Game over. Ada and Seat 3 win.` or
 `Game over. Nobody wins.` A board reads the same result from its view's
 `outcome`. A hold
 also lets go when its touch is cancelled, its button loses focus, or the page
@@ -372,10 +374,15 @@ Every bridge message has `source: "boardsmith-realtime"`
   end afresh. The page posts it from the
   frame that draws the end, so a hidden page posts once it is shown again.
   The relay hears nothing of it.
-- `relay-address`: from the host, `{ requestId, url }`. The `url` is a `ws:` or
-  `wss:` address with no `#fragment`, freshly authorised for this one try (on
-  a platform, a new one-time code, say). The page reads it with
-  `parseRelayAddressAnswer`.
+- `relay-address`: from the host, `{ requestId, url, names }`. The `url` is a
+  `ws:` or `wss:` address with no `#fragment`, freshly authorised for this one
+  try (on a platform, a new one-time code, say). The page reads it with
+  `parseRelayAddressAnswer`. `names` is each seat's player name, seat 1 first,
+  one for every seat of the match, by the seat numbers the relay plays them
+  under; null names no one, and a name may not be blank. Leave it out to name
+  no seat. The page shows `Seat N` for a seat with no name, takes the names
+  afresh with every answer, and stops, saying why, when they do not cover the
+  match's seats exactly.
 - `relay-refused`: from the host, `{ requestId, reason }`. The page shows the
   reason and does not ask again.
 

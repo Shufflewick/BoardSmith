@@ -1,5 +1,5 @@
 {
-  "revision": 689,
+  "revision": 690,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4075,6 +4075,12 @@
       "date": "2026-12-12",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Real-time protocol version 4: realtimeGame declares outcome(state), null while the match plays or { winners } once it ends, after which the match takes no more steps; RealtimeView carries it, RealtimeShell names the winners and offers no more controls, and a page under a host posts it a game-over message (read with parsePageBridgeMessage, which replaces parseRelayAddressRequest) (#1991)."
+    },
+    {
+      "revision": 690,
+      "date": "2026-12-15",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Real-time protocol version 6: a host's relay-address answer may carry names, one per seat (null for an unnamed seat); RealtimeView carries names, one per seat with \"Seat N\" for any the host did not name, and RealtimeShell uses them in its player list and game-over line (#2012)."
     }
   ]
 }

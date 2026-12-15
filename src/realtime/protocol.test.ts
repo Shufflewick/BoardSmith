@@ -86,6 +86,7 @@ const gameOvers: PageBridgeMessage[] = [
 const addressAnswers: RelayAddressAnswer[] = [
   { source, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/t-1?code=abc' },
   { source, type: 'relay-address', requestId: 'relay-1', url: 'ws://localhost:8787/relay' },
+  { source, type: 'relay-address', requestId: 'relay-3', url: 'wss://relay.example/t-1', names: ['Ada', null, 'Grace'] },
   { source, type: 'relay-refused', requestId: 'relay-2', reason: 'You are no longer seated at this table.' },
 ];
 
@@ -183,6 +184,7 @@ describe('the host bridge messages', () => {
       { ...addressAnswers[0], url: '/relay' },
       { ...addressAnswers[0], requestId: '' },
       { source, type: 'relay-refused', requestId: 'relay-2' },
+      ...[[], [''], ['  '], [1], 'Ada', null].map((names) => ({ ...addressAnswers[0], names })),
     ];
     for (const message of refusedByPage) expect(() => parseRelayAddressAnswer(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
     for (const winners of [[0], [1.5], ['1'], [2, 2], 2, null]) {

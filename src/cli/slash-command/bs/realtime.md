@@ -103,7 +103,8 @@ them do not apply. The Action Panel rule does, in this form:
   spec presses it both ways; a component test of the touch controls, if the game has any, shows each
   one holds through `hold` and draws `held`; text the player needs (the score, anything the board
   shows) is in the board as text, and `RealtimeShell` already says the seat, the connection and why
-  the game stopped; colour never carries information alone; motion respects
+  the game stopped; text that names a player (a result, the board's description, an announcement)
+  takes the name from the view's `names`, never `Seat N`; colour never carries information alone; motion respects
   `prefers-reduced-motion`. The touch D-pad and action button are left out of the accessibility
   tree on purpose: the panel's buttons and the keys reach the same controls.
 - **Hidden information** is tested as `## Visibility` below says.

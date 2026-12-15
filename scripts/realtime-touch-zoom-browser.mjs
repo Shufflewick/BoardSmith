@@ -38,7 +38,7 @@ await runBrowserRegression({ script: 'realtime-touch-zoom-browser.mjs', engines:
       await tapTwice(page.locator('.bs-touch-dpad [data-direction="right"]'), () => startingCell.waitFor({ state: 'detached' }));
     });
     await check('rapid taps on the action button paint a cell and block double-tap zoom', async () => {
-      await tapTwice(page.locator('.bs-touch-action-button'), () => page.getByText('Cells painted: seat 1: 1, seat 2: 0.').waitFor());
+      await tapTwice(page.locator('.bs-touch-action-button'), () => page.getByText('Cells painted: Seat 1: 1, Seat 2: 0.').waitFor());
     });
     await check('taps outside the controls keep their browser default', async () => {
       const count = await page.evaluate(() => window.touchEnds.length);
