@@ -28,8 +28,8 @@ export interface TableSeatState {
 
 /**
  * The controller options that are not read off the seat state. `autoFill` and
- * `autoExecute` are not among them: a table fills single choices when auto mode
- * is on (`autoEndTurn`) and always executes once every pick is filled.
+ * `autoExecute` are not among them: a table fills one-answer picks unless
+ * `fillOneAnswerPicks` is false, and always executes once every pick is filled.
  */
 type ControllerTransportOptions = Omit<
   UseActionControllerOptions,
@@ -47,8 +47,10 @@ export interface TableActionWiringOptions extends ControllerTransportOptions {
   playerSeat: Ref<number>;
   /** The board substrate the bridge feeds. Created with `createBoardInteraction()`. */
   boardInteraction: BoardInteraction;
-  /** Auto mode: auto-fill single choices, auto-start a lone action, auto-execute a no-pick action. */
+  /** Auto end turn: auto-start a lone action and auto-execute a no-pick action. One-answer picks fill either way. */
   autoEndTurn: Ref<boolean>;
+  /** Fill a pick that has one possible answer for the player (default true). A hidden-information scan turns it off so every pick is drawn. */
+  fillOneAnswerPicks?: boolean;
   /** True while a debug view shows historical state; nothing commits to the live game then. */
   isViewingHistory: Ref<boolean>;
 }
@@ -69,7 +71,7 @@ export interface TableActionWiring {
 export type Provision = readonly [key: InjectionKey<unknown>, value: unknown];
 
 export function useTableActionWiring(opts: TableActionWiringOptions): TableActionWiring {
-  const { seatState, boardInteraction, autoEndTurn, isViewingHistory, availableActions, isMyTurn, playerSeat, ...transport } = opts;
+  const { seatState, boardInteraction, autoEndTurn, fillOneAnswerPicks = true, isViewingHistory, availableActions, isMyTurn, playerSeat, ...transport } = opts;
 
   const actionMetadata = computed<Record<string, EnrichedActionMetadata>>(() => seatState.value?.actionMetadata ?? {});
   const actionHolds = createActionHolds();
@@ -110,7 +112,7 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     availableActions,
     isMyTurn,
     playerSeat,
-    autoFill: autoEndTurn,
+    autoFill: fillOneAnswerPicks,
     autoExecute: true,
     isViewingHistory,
   });

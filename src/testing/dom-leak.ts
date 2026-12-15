@@ -698,7 +698,7 @@ async function seatContextFor(
   return wireWorldSeat(shell.world, seat, frame, gameView, boardInteraction);
 }
 
-// Auto mode is off and the transport refuses moves, so a hidden-information scan never changes the game.
+// Auto mode and one-answer filling are off, so every pick of an opened action is drawn, and the transport refuses moves, so a scan never changes the game.
 async function wireTableSeat(
   table: TestGame,
   seat: number,
@@ -734,6 +734,7 @@ async function wireTableSeat(
       isMyTurn: ref(seatState.isMyTurn),
       boardInteraction,
       autoEndTurn: ref(false),
+      fillOneAnswerPicks: false,
       isViewingHistory: ref(false),
       timeTravelDiff: ref(null),
       platformRequest: async (op) => {

@@ -205,7 +205,7 @@ class LabelsGame extends Game<LabelsGame, Player> {
     this.registerAction(
       Action.create<LabelsGame>('made')
         .chooseFrom('pick', { choices: SHAPES })
-        .chooseFrom('then', { choices: ['ok'] })
+        .chooseFrom('then', { choices: ['ok', 'later'] })
         .execute(() => ({ success: true })),
     );
     this.registerAction(
