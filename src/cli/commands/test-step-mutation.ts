@@ -865,16 +865,19 @@ async function codeRunByTests(
 
 export async function tryInTurn<T>(
   queues: ReadonlyMap<string, readonly T[]>,
-  share: number,
+  budget: { total: number } | { perQueue: number },
   killed: ReadonlySet<string>,
   attempt: (item: T, tried: number) => Promise<void>,
 ): Promise<Set<T>> {
+  const total = 'total' in budget ? budget.total : Infinity;
+  const perQueue = 'perQueue' in budget ? budget.perQueue : Infinity;
   const tried = new Set<T>();
   for (let ranThisRound = true; ranThisRound; ) {
     ranThisRound = false;
     for (const [key, queue] of queues) {
+      if (tried.size >= total) return tried;
       if (killed.has(key)) continue;
-      const next = queue.slice(0, share).find((item) => !tried.has(item));
+      const next = queue.slice(0, perQueue).find((item) => !tried.has(item));
       if (!next) continue;
       tried.add(next);
       ranThisRound = true;
@@ -901,7 +904,7 @@ async function killFollowUps(
   }));
   const limit = new Set([...queues.values()].flatMap((queue) => queue.slice(0, FOLLOW_UP_MUTANTS_PER_TEST))).size;
   const pathOf = new Map(survivors.map((o) => [testKey(o), o.path]));
-  return tryInTurn(queues, FOLLOW_UP_MUTANTS_PER_TEST, killed, async (mutant, tried) => {
+  return tryInTurn(queues, { perQueue: FOLLOW_UP_MUTANTS_PER_TEST }, killed, async (mutant, tried) => {
     const paths = new Set([...queues].filter(([key, queue]) => !killed.has(key) && queue.includes(mutant)).map(([key]) => pathOf.get(key)));
     input.log(`follow-up mutant ${tried} of at most ${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
     const failed = await runCounted(run, input.testFiles.filter((f) => paths.has(f.path)), mutant, summary, (o) => o.status === 'failed');
@@ -1046,7 +1049,7 @@ async function killPinTests(
   };
   const killed = new Set<string>();
   const limit = Math.min(PIN_MUTANT_CAP, sites.length);
-  const tried = await tryInTurn(queues, limit, killed, async (next, count) => {
+  const tried = await tryInTurn(queues, { total: limit }, killed, async (next, count) => {
     const mutant = { ...mutantAt(next.path, next.text, next.site), absPath: join(realpathSync(input.projectDir), next.path) };
     files.add(next.path);
     input.log(`mutant ${count}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);

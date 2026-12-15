@@ -165,7 +165,7 @@ describe('tryInTurn', () => {
   it('gives every surviving test its own share of its queue, so many survivors do not crowd one out of the code it checks (#2010)', async () => {
     const queues = queuesOf(40, 15);
     const killed = new Set<string>();
-    await tryInTurn(queues, 10, killed, async (mutant) => {
+    await tryInTurn(queues, { perQueue: 10 }, killed, async (mutant) => {
       const [, test, index] = mutant.match(/^(test \d+) mutant (\d+)$/)!;
       if (Number(index) === 9) killed.add(test);
     });
@@ -177,8 +177,13 @@ describe('tryInTurn', () => {
       ['a', ['a 0', 'a 1', 'b 0', 'b 1', 'a 2']],
       ['b', ['b 0', 'b 1', 'b 2']],
     ]);
-    const tried = await tryInTurn(queues, 2, new Set(), async () => {});
+    const tried = await tryInTurn(queues, { perQueue: 2 }, new Set(), async () => {});
     expect([...tried].sort()).toEqual(['a 0', 'a 1', 'b 0', 'b 1']);
+  });
+
+  it('stops at a total budget, shared by the tests in turn, as a pinning file has (#2010 review)', async () => {
+    const tried = await tryInTurn(queuesOf(3, 5), { total: 4 }, new Set(), async () => {});
+    expect([...tried].sort()).toEqual(['test 0 mutant 0', 'test 0 mutant 1', 'test 1 mutant 0', 'test 2 mutant 0']);
   });
 });
 
