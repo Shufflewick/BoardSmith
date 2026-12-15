@@ -278,7 +278,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   if (isViewingHistory) {
     watch(isViewingHistory, (browsing) => {
       if (browsing) return;
-      settlePickOnReturn();
+      settleHeldPick();
       if (heldFollowUp) {
         autoStartHeldFollowUp();
         return;
@@ -289,7 +289,12 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     });
   }
 
-  function settlePickOnReturn(): void {
+  // A pick whose fill was held back by history or a send is filled once that ends; nothing else would revisit it (#2009).
+  watch(isExecuting, (executing) => {
+    if (!executing) settleHeldPick();
+  });
+
+  function settleHeldPick(): void {
     const sel = currentPick.value;
     const snapshot = actionSnapshot.value;
     if (!sel || !snapshot?.pickSnapshots.has(sel.name) || snapshot.choiceFetches.has(sel.name)) return;

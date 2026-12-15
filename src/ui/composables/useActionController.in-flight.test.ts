@@ -616,3 +616,38 @@ describe('a pick is refused while its own choices are still loading (#1959)', ()
     await resumed;
   });
 });
+
+describe('a pick opened while another action is being sent (#2009)', () => {
+  const metadata: Record<string, EnrichedActionMetadata> = {
+    form: { name: 'form', prompt: 'Form a squad', selections: [] },
+    freeCard: {
+      name: 'freeCard',
+      prompt: 'Take a free card',
+      selections: [{ name: 'merc', type: 'choice', prompt: 'Who takes a free card?', choices: [{ value: 'Ace', display: 'Ace' }] }],
+    },
+  };
+
+  it('fills its one answer once the send finishes', async () => {
+    const reply = deferred<ControllerActionResult>();
+    const controller = useActionController({
+      sendAction: vi.fn(() => reply.promise),
+      availableActions: ref(['form', 'freeCard']),
+      actionMetadata: ref(metadata),
+      isMyTurn: ref(true),
+      fetchPickChoices: vi.fn(async (): Promise<PickChoicesResult> => ({ success: true, choices: [{ value: 'Ace', display: 'Ace' }] })),
+      autoExecute: false,
+    });
+
+    const formed = controller.execute('form');
+    await controller.start('freeCard');
+    await flush();
+    expect(controller.currentArgs.value.merc).toBeUndefined();
+
+    reply.resolve({ success: true });
+    await formed;
+    await flush();
+
+    expect(controller.currentAction.value).toBe('freeCard');
+    expect(controller.currentArgs.value.merc).toBe('Ace');
+  });
+});
