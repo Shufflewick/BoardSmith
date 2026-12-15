@@ -784,9 +784,9 @@ actions with the same function.
 +  });
 ```
 
-`autoFill` and `autoExecute` are gone from the call: a table always fills
-one-answer picks, whatever `autoEndTurn` says, and always executes once every
-pick is filled. Pass the returned `actionMetadata` and `disabledActions` to an
+`autoFill` and `autoExecute` are gone from the call: a table fills one-answer
+picks whatever `autoEndTurn` says (pass `fillOneAnswerPicks: false` to have
+every pick asked), and always executes once every pick is filled. Pass the returned `actionMetadata` and `disabledActions` to an
 `ActionPanel` you mount beside the board. `src/cli/slash-command/bs/build/test.md`
 (the a11y floor, item 1) has the whole test shape.
 

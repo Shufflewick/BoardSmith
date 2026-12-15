@@ -569,9 +569,9 @@ skipped before the next. So put an optional pick that narrows an earlier answer
 A skipped optional pick is absent from `args`, so it is typed `T | undefined`
 in `execute` and in the `validate` of every later pick (#627).
 
-In auto mode an optional pick that offers no choice is skipped for the player,
-the way a lone choice is filled, so the action runs without showing an empty
-pick (#1986). On `chooseFrom`, `chooseElement` and `chooseElements`,
+An optional pick that offers no choice is skipped for the player, the way a
+lone choice is filled, so the action runs without showing an empty pick
+(#1986). Both happen whether or not the player has Auto end turn on (#2007). On `chooseFrom`, `chooseElement` and `chooseElements`,
 `optional` may also be a function of the earlier picks. The Action Panel, a
 custom board and validation all ask it with the picks made, so a pick can be
 skippable only while it has nothing to ask:

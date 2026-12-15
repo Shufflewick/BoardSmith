@@ -945,7 +945,7 @@ export interface PickTrace {
   type: string;
   /** Number of available choices */
   choiceCount: number;
-  /** Whether auto-selected (single choice with Auto mode) */
+  /** Whether auto-selected (a pick with one possible answer) */
   skipped?: boolean;
   /** Whether this pick is optional. If a string, shows that text instead of "Skip". */
   optional?: boolean | string;
