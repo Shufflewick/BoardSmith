@@ -59,26 +59,38 @@ function holdsCode(variable: Scope.Variable): boolean {
   return def?.type === 'ImportBinding' && (def.node.type === 'ImportNamespaceSpecifier' || def.node.type === 'ImportDefaultSpecifier');
 }
 
-// Whether the expression rooted at this identifier changes what the identifier holds: `x.a = 1`, `x.a.push(1)`, `delete x[k]`, `Object.assign(x, o)`.
-function mutates(identifier: Node, code: boolean): boolean {
+// The outermost member expression read through this identifier (`x.a.b` for `x`), and how many members deep it is.
+function memberChain(identifier: Node): { target: Node; depth: number } {
   let target = unwrap(identifier);
   let depth = 0;
   while (target.parent?.type === 'MemberExpression' && target.parent.object === target) {
     target = unwrap(target.parent);
     depth += 1;
   }
+  return { target, depth };
+}
+
+function isMutatingMethod(callee: Node): boolean {
+  return callee.type === 'MemberExpression' && !callee.computed
+    && callee.property.type === 'Identifier' && MUTATING_METHODS.has(callee.property.name);
+}
+
+// Whether the expression rooted at this identifier changes what the identifier holds: `x.a = 1`, `x.a.push(1)`, `delete x[k]`, `Object.assign(x, o)`.
+function mutates(identifier: Node, code: boolean): boolean {
+  const { target, depth } = memberChain(identifier);
   const parent = target.parent;
-  if (!parent) return false;
-  if (parent.type === 'CallExpression') {
-    if (parent.arguments[0] === target && staticCallee(parent.callee as Node)) return true;
-    const callee = target as Node;
-    return depth > (code ? 1 : 0) && parent.callee === callee && callee.type === 'MemberExpression' && !callee.computed
-      && callee.property.type === 'Identifier' && MUTATING_METHODS.has(callee.property.name);
-  }
-  if (depth === 0) return false;
+  if (parent?.type === 'CallExpression') return mutatingCall(parent, target, depth > (code ? 1 : 0));
+  return depth > 0 && parent !== undefined && writesThrough(parent as Node, target);
+}
+
+function mutatingCall(call: Node & { type: 'CallExpression' }, target: Node, onHeldValue: boolean): boolean {
+  if (call.arguments[0] === target && staticCallee(call.callee as Node)) return true;
+  return onHeldValue && call.callee === target && isMutatingMethod(target);
+}
+
+function writesThrough(parent: Node, target: Node): boolean {
   if (parent.type === 'AssignmentExpression') return parent.left === target;
-  if (parent.type === 'UpdateExpression') return true;
-  return parent.type === 'UnaryExpression' && parent.operator === 'delete';
+  return parent.type === 'UpdateExpression' || (parent.type === 'UnaryExpression' && parent.operator === 'delete');
 }
 
 // Its entries are reached only through their keys, so keyed by a game or an element each table's entries are its own.
@@ -124,22 +136,22 @@ export const moduleStateRule: Rule.RuleModule = {
       'Program:exit'() {
         for (const variable of moduleLevelVariables(context.sourceCode.scopeManager.scopes)) {
           if (allowed.has(variable.name)) continue;
-          const weak = isWeakCollection(variable);
-          const code = holdsCode(variable);
           for (const reference of variable.references) {
-            if (!runsAfterLoad(reference.from)) continue;
-            const node = reference.identifier as Node;
-            if (reference.isWrite() && !reference.init) {
-              context.report({ node, messageId: 'reassigned', data: { name: variable.name } });
-            } else if (!weak && reference.isRead() && mutates(node, code)) {
-              context.report({ node, messageId: 'mutated', data: { name: variable.name } });
-            }
+            const messageId = afterLoadChange(variable, reference);
+            if (messageId) context.report({ node: reference.identifier as Node, messageId, data: { name: variable.name } });
           }
         }
       },
     };
   },
 };
+
+function afterLoadChange(variable: Scope.Variable, reference: Scope.Reference): 'reassigned' | 'mutated' | undefined {
+  if (!runsAfterLoad(reference.from)) return undefined;
+  if (reference.isWrite() && !reference.init) return 'reassigned';
+  if (isWeakCollection(variable) || !reference.isRead()) return undefined;
+  return mutates(reference.identifier as Node, holdsCode(variable)) ? 'mutated' : undefined;
+}
 
 const SCRIPT_EXTENSIONS = SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue');
 
