@@ -1,6 +1,7 @@
 import type { GameElement } from './game-element.js';
 import type { ElementClass, ElementFinder, Sorter } from './types.js';
 import { isDevMode, devWarn } from '../../utils/dev.js';
+import { callScoped } from '../../utils/call-scope.js';
 
 /**
  * Array-like collection of GameElements with query methods.
@@ -276,25 +277,17 @@ export class ElementCollection<T extends GameElement = GameElement> extends Arra
       limit,
       fromEnd,
       result,
-      stamp: 0,
+      stamp: null,
       firstSeenUnder: null,
       duplicates: [],
     };
     if ((roots.length > 1 || roots[0]._t.children.length > 0) && isDevMode()) {
       // A nested finder query would restamp what it walks and hide a duplicate, so only the outermost query stamps.
-      if (stamping) query.firstSeenUnder = new Map();
-      else query.stamp = ++lastStamp;
+      if (stamping.get()) query.firstSeenUnder = new Map();
+      else query.stamp = {};
     }
-    if (query.stamp === 0) {
-      walk(roots, query, 0, undefined);
-    } else {
-      stamping = true;
-      try {
-        walk(roots, query, 0, undefined);
-      } finally {
-        stamping = false;
-      }
-    }
+    if (query.stamp === null) walk(roots, query, 0, undefined);
+    else stamping.during(true, () => walk(roots, query, 0, undefined));
     // Throw, not warn: this result feeds snapshots and player views, so returning it poisons every later restore (#45).
     if (query.duplicates.length > 0) throw treeCorruption(query.duplicates);
 
@@ -313,8 +306,7 @@ export function isElementClass<F extends GameElement>(value: unknown): value is 
 
 type Predicate = (el: GameElement) => boolean;
 
-let lastStamp = 0;
-let stamping = false;
+const stamping = callScoped(false);
 
 const NO_PREDICATES: readonly Predicate[] = [];
 
@@ -324,7 +316,7 @@ type Query = {
   limit: number;
   fromEnd: boolean;
   result: GameElement[];
-  stamp: number;
+  stamp: object | null;
   firstSeenUnder: Map<GameElement, GameElement | undefined> | null;
   duplicates: Array<{ id: number; name: string; depth: number; firstUnder: GameElement | undefined; under: GameElement | undefined }>;
 };
@@ -335,7 +327,7 @@ function walk(elements: readonly GameElement[], query: Query, depth: number, und
   for (let i = 0; i < count; i++) {
     if (result.length >= limit) return;
     const el = elements[fromEnd ? count - 1 - i : i];
-    if ((stamp !== 0 || firstSeenUnder) && isRepeatVisit(query, el, depth, under)) continue;
+    if ((stamp !== null || firstSeenUnder) && isRepeatVisit(query, el, depth, under)) continue;
     if (fromEnd) {
       walkChildren(el, query, depth);
       collect(query, el);
@@ -367,7 +359,7 @@ function isRepeatVisit(query: Query, el: GameElement, depth: number, under: Game
   const { stamp } = query;
   let firstUnder: GameElement | undefined;
   // A read-only projection refuses the stamp as a write, so a walk over one keeps the Map (#1791).
-  if (stamp !== 0 && (el.constructor as typeof GameElement)._isLive(el)) {
+  if (stamp !== null && (el.constructor as typeof GameElement)._isLive(el)) {
     if (el._t.visit !== stamp) {
       el._t.visit = stamp;
       el._t.visitedUnder = under;
