@@ -62,6 +62,15 @@ function hookViews(moves: BotMove[], views: Map<BotMove, BotMove>): BotMove[] {
   });
 }
 
+function refuseUnknownActions(game: Game, names: readonly string[]): void {
+  const unknown = names.find((name) => !game.getAction(name));
+  if (unknown === undefined) return;
+  throw new Error(
+    `The bot strategy's candidateMoves: listMoves was asked to leave out "${unknown}", which is not an action of this game. ` +
+      'Name the action as the game registers it.',
+  );
+}
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype;
 }
@@ -779,6 +788,7 @@ export class MCTSBot<G extends Game = Game> {
       const key = JSON.stringify([...except].sort());
       let listing = listings.get(key);
       if (!listing) {
+        refuseUnknownActions(enumerationGame, except);
         listing = this.listSeatMoves(enumerationGame, flowState, seat, options, except);
         listings.set(key, listing);
       }
@@ -809,13 +819,6 @@ export class MCTSBot<G extends Game = Game> {
       throw new Error(
         `The bot was asked for the moves of seat ${seat}, which this game does not have. ` +
           'This is a BoardSmith bug; please report it with the game that triggered it.',
-      );
-    }
-    const unknown = except.find((name) => !enumerationGame.getAction(name));
-    if (unknown !== undefined) {
-      throw new Error(
-        `The bot strategy's candidateMoves: listMoves was asked to leave out "${unknown}", which is not an action of this game. ` +
-          'Name the action as the game registers it.',
       );
     }
 
