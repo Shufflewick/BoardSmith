@@ -782,7 +782,20 @@ export async function validateServerBundle(rules: ProjectRules, backend: 'table'
   } catch (error) {
     return [{ name: 'Server Bundle', passed: false, message: 'rules.js could not be built', details: [(error as Error).message] }];
   }
-  return [checkServerBundleSize(code, backend), checkServerBundleEntries(() => evaluateServerBundle(code), backend)];
+  const entries = checkServerBundleEntries(() => evaluateServerBundle(code), backend);
+  const results = [checkServerBundleSize(code, backend), entries];
+  // A table bundle is marked to run once for many tables (#2016); a world runs one world per copy.
+  if (entries.passed && backend === 'table') results.push(await validateSharedCopy(code));
+  return results;
+}
+
+async function validateSharedCopy(code: string): Promise<ValidationResult> {
+  const { checkSharedCopy } = await import('./shared-copy-check.js');
+  const name = 'One Copy, Many Tables';
+  const verdict = await checkSharedCopy(code);
+  return verdict.passed
+    ? { name, passed: true, message: '', details: [verdict.summary] }
+    : { name, passed: false, message: verdict.problem, details: verdict.details };
 }
 
 function findAbsolutePathIssues(cwd: string, files: string[], publicDirs: string[]): string[] {

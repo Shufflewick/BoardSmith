@@ -411,7 +411,8 @@ function withLessonNamed<T>(lessonId: string, run: () => T): T {
 }
 
 // The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.
-export function evaluateServerBundle(code: string): Record<string, unknown> {
+// The host's crypto by default; a check that compares copies passes one whose bytes it chooses.
+export function evaluateServerBundle(code: string, crypto: Pick<Crypto, 'getRandomValues'> = globalThis.crypto): Record<string, unknown> {
   const module: { exports: Record<string, unknown> } = { exports: {} };
   const refuse = (id: string): never => {
     throw new Error(
@@ -419,7 +420,7 @@ export function evaluateServerBundle(code: string): Record<string, unknown> {
         'the engine and every dependency must be inside it. Rebuild it with `boardsmith build`.',
     );
   };
-  compileFunction(code, ['module', 'exports', 'require'], { filename: 'rules.js' })(module, module.exports, refuse);
+  compileFunction(code, ['module', 'exports', 'require', 'crypto'], { filename: 'rules.js' })(module, module.exports, refuse, crypto);
   return module.exports;
 }
 
