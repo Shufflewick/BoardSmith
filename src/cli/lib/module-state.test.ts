@@ -24,6 +24,12 @@ ruleTester.run('module-state', moduleStateRule, {
     { code: 'const byGame = new WeakMap(); export function f(game) { byGame.set(game, 1); }' },
     { code: 'const seen = new WeakSet(); export function f(element) { seen.add(element); }' },
     { code: 'const shown = new Set(); export function warn(k) { shown.add(k); }', options: [{ allowed: ['shown'] }] },
+    { code: 'const BY_NAME = new Map(); ["a", "b"].forEach((c) => BY_NAME.set(c, 1)); [1].map(function (n) { BY_NAME.set(String(n), n); });' },
+    { code: 'class Vec { static add(a, b) { return a + b; } } export const f = (p, d) => Vec.add(p, d);' },
+    { code: 'function sort(xs) { return xs; } sort.push = () => 0; export const f = () => sort.push();' },
+    { code: 'import * as R from "ramda"; export const f = (xs) => R.sort((a, b) => a - b, xs);' },
+    { code: 'import _ from "lodash"; export const f = (o) => _.set(o, "a", 1);' },
+    { code: 'const REG = new Map(); class Board { static INDEX = REG.set("a", 1); }' },
   ],
   invalid: [
     { code: 'let count = 0; export function next() { count += 1; return count; }', errors: [{ messageId: 'reassigned' }] },
@@ -42,6 +48,10 @@ ruleTester.run('module-state', moduleStateRule, {
     { code: 'import { registry } from "./registry"; export function f(k) { registry.set(k, 1); }', errors: [{ messageId: 'mutated' }] },
     { code: 'class Counter { static made = 0; constructor() { Counter.made++; } }', errors: [{ messageId: 'mutated' }] },
     { code: 'const memo = new Map(); class Board { field = memo.set("a", 1); }', errors: [{ messageId: 'mutated' }] },
+    { code: 'const BY_NAME = new Map(); export const later = (xs) => xs.forEach((c) => BY_NAME.set(c, 1));', errors: [{ messageId: 'mutated' }] },
+    { code: 'const BY_NAME = new Map(); export const later = [(c) => BY_NAME.set(c, 1)].map((f) => f);', errors: [{ messageId: 'mutated' }] },
+    { code: 'class Holder { static registry = new Map(); static add(k) { Holder.registry.set(k, 1); } }', errors: [{ messageId: 'mutated' }] },
+    { code: 'import _ from "lodash"; export const f = () => { _.cache = 1; };', errors: [{ messageId: 'mutated' }] },
     { code: 'let byGame = new WeakMap(); export function f(game) { byGame = new WeakMap(); }', errors: [{ messageId: 'reassigned' }] },
     { code: 'const shown = new Set(); export function warn(k) { shown.add(k); }', options: [{ allowed: ['other'] }], errors: [{ messageId: 'mutated' }] },
   ],
@@ -63,14 +73,25 @@ describe('moduleStateViolations', () => {
     expect(found[0]!.message).toContain('cache');
   });
 
+  it('checks a file installed under node_modules, as an engine or a package a game installs is', () => {
+    dir = mkdtempSync(join(tmpdir(), 'module-state-'));
+    mkdirSync(join(dir, 'node_modules', 'pkg'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'pkg', 'index.js'), 'const memo = new Map();\nexport const f = (k) => memo.set(k, 1);\n');
+
+    const found = moduleStateViolations([join(dir, 'node_modules', 'pkg', 'index.js')], dir, join(dir, 'engine'));
+
+    expect(found.map(({ file, line }) => `${file}:${line}`)).toEqual([join('node_modules', 'pkg', 'index.js') + ':2']);
+  });
+
   it("lets only the engine's own record of warnings shown stay at module level, since it changes only what dev mode logs", () => {
     dir = mkdtempSync(join(tmpdir(), 'module-state-'));
+    const engine = join(dir, 'engine [v2]');
     const warnings = 'const shownWarnings = new Set<string>();\nexport const warn = (k: string) => shownWarnings.add(k);\n';
-    mkdirSync(join(dir, 'engine', 'utils'), { recursive: true });
-    writeFileSync(join(dir, 'engine', 'utils', 'dev.ts'), warnings);
+    mkdirSync(join(engine, 'utils'), { recursive: true });
+    writeFileSync(join(engine, 'utils', 'dev.ts'), warnings);
     writeFileSync(join(dir, 'dev.ts'), warnings);
 
-    const found = moduleStateViolations([join(dir, 'engine', 'utils', 'dev.ts'), join(dir, 'dev.ts')], dir, join(dir, 'engine'));
+    const found = moduleStateViolations([join(engine, 'utils', 'dev.ts'), join(dir, 'dev.ts')], dir, engine);
 
     expect(found.map(({ file, line }) => `${file}:${line}`)).toEqual(['dev.ts:2']);
   });

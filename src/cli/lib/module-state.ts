@@ -18,14 +18,24 @@ const WHY =
   'A platform may load a game\'s bundle once and play many tables with it, so this would carry from one table to the next: '
   + 'one table\'s hidden information could reach another, and results would depend on which table ran first.';
 
-// A function runs after load unless it is called where it is written at load time, as an IIFE is.
+const SYNCHRONOUS_ITERATORS = new Set(['forEach', 'map', 'flatMap', 'filter', 'reduce', 'reduceRight', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex']);
+
+// Called where it is written: an IIFE, or a callback handed straight to an array method that calls it before returning.
+function calledInPlace(block: Node): boolean {
+  const call = block.parent;
+  if (call?.type !== 'CallExpression') return false;
+  if (call.callee === block) return true;
+  const { callee } = call;
+  return call.arguments[0] === block && callee.type === 'MemberExpression' && !callee.computed
+    && callee.property.type === 'Identifier' && SYNCHRONOUS_ITERATORS.has(callee.property.name);
+}
+
+// A static field's initializer runs once, when its class is defined; an instance field's runs with each new instance.
 function runsAfterLoad(scope: Scope.Scope): boolean {
   for (let s: Scope.Scope | null = scope; s !== null && s.type !== 'module' && s.type !== 'global'; s = s.upper) {
-    if (s.type === 'class-field-initializer') return true;
-    if (s.type !== 'function') continue;
     const block = s.block as Node;
-    const isIife = block.parent?.type === 'CallExpression' && (block.parent as { callee: unknown }).callee === block;
-    if (!isIife) return true;
+    if (s.type === 'class-field-initializer' && !(block.parent as { static?: boolean } | undefined)?.static) return true;
+    if (s.type === 'function' && !calledInPlace(block)) return true;
   }
   return false;
 }
@@ -42,8 +52,15 @@ function staticCallee(callee: Node): boolean {
   return MUTATING_STATICS[callee.object.name]?.has(callee.property.name) ?? false;
 }
 
+// A method called straight on a class, a function or an imported module is its own code, not a collection's mutator.
+function holdsCode(variable: Scope.Variable): boolean {
+  const def = variable.defs[0];
+  if (def?.type === 'ClassName' || def?.type === 'FunctionName') return true;
+  return def?.type === 'ImportBinding' && (def.node.type === 'ImportNamespaceSpecifier' || def.node.type === 'ImportDefaultSpecifier');
+}
+
 // Whether the expression rooted at this identifier changes what the identifier holds: `x.a = 1`, `x.a.push(1)`, `delete x[k]`, `Object.assign(x, o)`.
-function mutates(identifier: Node): boolean {
+function mutates(identifier: Node, code: boolean): boolean {
   let target = unwrap(identifier);
   let depth = 0;
   while (target.parent?.type === 'MemberExpression' && target.parent.object === target) {
@@ -55,7 +72,7 @@ function mutates(identifier: Node): boolean {
   if (parent.type === 'CallExpression') {
     if (parent.arguments[0] === target && staticCallee(parent.callee as Node)) return true;
     const callee = target as Node;
-    return depth > 0 && parent.callee === callee && callee.type === 'MemberExpression' && !callee.computed
+    return depth > (code ? 1 : 0) && parent.callee === callee && callee.type === 'MemberExpression' && !callee.computed
       && callee.property.type === 'Identifier' && MUTATING_METHODS.has(callee.property.name);
   }
   if (depth === 0) return false;
@@ -108,12 +125,13 @@ export const moduleStateRule: Rule.RuleModule = {
         for (const variable of moduleLevelVariables(context.sourceCode.scopeManager.scopes)) {
           if (allowed.has(variable.name)) continue;
           const weak = isWeakCollection(variable);
+          const code = holdsCode(variable);
           for (const reference of variable.references) {
             if (!runsAfterLoad(reference.from)) continue;
             const node = reference.identifier as Node;
             if (reference.isWrite() && !reference.init) {
               context.report({ node, messageId: 'reassigned', data: { name: variable.name } });
-            } else if (!weak && reference.isRead() && mutates(node)) {
+            } else if (!weak && reference.isRead() && mutates(node, code)) {
               context.report({ node, messageId: 'mutated', data: { name: variable.name } });
             }
           }
@@ -126,16 +144,22 @@ export const moduleStateRule: Rule.RuleModule = {
 const SCRIPT_EXTENSIONS = SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue');
 
 // Inline disable comments are ignored: a bundle that passes is run once for many tables, so no file may opt out.
-const CONFIG: Linter.Config[] = [{
-  files: SCRIPT_EXTENSIONS.map((ext) => `**/*.${ext}`),
-  linterOptions: { noInlineConfig: true },
-  languageOptions: {
-    parser: tsParser as unknown as Linter.Parser,
-    parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
-  },
-  plugins: { bundle: { rules: { 'module-state': moduleStateRule } } },
-  rules: { 'bundle/module-state': 'error' },
-}];
+function configFor(allowed: readonly string[]): Linter.Config[] {
+  return [
+    // ESLint skips node_modules by default, which is where a game's engine and packages are installed.
+    { ignores: ['!**/node_modules/'] },
+    {
+      files: SCRIPT_EXTENSIONS.map((ext) => `**/*.${ext}`),
+      linterOptions: { noInlineConfig: true },
+      languageOptions: {
+        parser: tsParser as unknown as Linter.Parser,
+        parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      },
+      plugins: { bundle: { rules: { 'module-state': moduleStateRule } } },
+      rules: { 'bundle/module-state': ['error', { allowed }] },
+    },
+  ];
+}
 
 export interface ModuleStateViolation {
   file: string;
@@ -145,20 +169,18 @@ export interface ModuleStateViolation {
 }
 
 // Which warnings were shown changes only what dev mode logs, never what an op answers, and a published bundle runs in production mode.
-const ENGINE_ALLOWED = [{ file: join('utils', 'dev.ts'), names: ['shownWarnings'] }];
+const ENGINE_ALLOWED: Readonly<Record<string, readonly string[]>> = { [join('utils', 'dev.ts')]: ['shownWarnings'] };
+
+const INLINE_CONFIG_IGNORED = /has no effect because you have 'noInlineConfig'/;
 
 // The files a bundle was built from that keep state at module level; files are absolute and reported relative to root.
 export function moduleStateViolations(files: readonly string[], root: string, engineSrc: string): ModuleStateViolation[] {
   return files.flatMap((file) => {
     if (!SCRIPT_EXTENSIONS.some((ext) => file.endsWith(`.${ext}`)) || !existsSync(file)) return [];
-    const fsRoot = parse(file).root;
-    const config: Linter.Config[] = [...CONFIG, ...ENGINE_ALLOWED.map(({ file: under, names }) => ({
-      files: [relative(fsRoot, join(engineSrc, under))],
-      rules: { 'bundle/module-state': ['error', { allowed: names }] } satisfies Linter.RulesRecord,
-    }))];
-    const messages = new Linter({ cwd: fsRoot }).verify(readFileSync(file, 'utf-8'), config, file);
-    const fatal = messages.find((m) => m.fatal);
-    if (fatal) throw new Error(`${file} could not be read to check it for module-level state: ${fatal.message}`);
+    const config = configFor(ENGINE_ALLOWED[relative(engineSrc, file)] ?? []);
+    const messages = new Linter({ cwd: parse(file).root }).verify(readFileSync(file, 'utf-8'), config, file);
+    const unchecked = messages.find((m) => m.ruleId !== 'bundle/module-state' && !INLINE_CONFIG_IGNORED.test(m.message));
+    if (unchecked) throw new Error(`${file} could not be checked for module-level state: ${unchecked.message}`);
     return messages
       .filter((m) => m.ruleId === 'bundle/module-state')
       .map((m) => ({ file: relative(root, file), line: m.line, column: m.column, message: m.message }));
