@@ -427,7 +427,12 @@ The two layers that *do* provide safety have distinct, non-overlapping jobs:
   a host it may load that `rules.js` once and run many tables of the game with it;
   a manifest without it must be loaded afresh for every op. Like the lint, it reads
   the code and can be fooled (state held in a closure, or a mutation through an
-  alias), so it catches mistakes, not a determined author.
+  alias), so it catches mistakes, not a determined author. `boardsmith validate`
+  (and so `boardsmith verify`) backs it with a behaviour check for a table game:
+  it plays three seeded games, each in a freshly loaded copy of `rules.js`, then
+  the same moves taking turns in one copy, and fails on the first move whose
+  state or any seat's view differs, naming the game and the move. That catches a
+  leak the source check cannot see, wherever the games' moves reach it.
 
 ## See Also
 

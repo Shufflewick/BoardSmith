@@ -259,11 +259,30 @@ const oversized = await validated(rulesProject('bs-server-bundle-big-', OVERSIZE
 const undefinedGame = await validated(rulesProject('bs-server-bundle-none-', "export const rules = 1;\n").rulesPath, 'table');
 const cachingValidated = await validated(caching.rulesPath, 'table');
 const tableValidated = await validated(table.rulesPath, 'table');
+
+// Each passes the source check: an alias whose init is not a literal, and a helper handed the array, are changes it cannot see.
+const ALIAS_LEAK = TABLE_RULES
+  .replace('count = 0; }', 'count = 0; seen = 0; }')
+  .replace('export class TallyGame', 'const totals: number[] = [];\nconst alias = totals;\nexport class TallyGame')
+  .replace('return { success: true };', 'alias.push(args.amount as number);\n          ctx.game.first(Pile)!.seen = alias.length;\n          return { success: true };');
+const aliasLeak = await validated(rulesProject('bs-server-bundle-alias-', ALIAS_LEAK).rulesPath, 'table');
+const helperProject = rulesProject('bs-server-bundle-helper-', ALIAS_LEAK
+  .replace('const alias = totals;', "import { remember } from './remember.js';")
+  .replace('alias.push(args.amount as number);\n          ctx.game.first(Pile)!.seen = alias.length;', 'ctx.game.first(Pile)!.seen = remember(totals, args.amount as number);'));
+writeFileSync(join(helperProject.rulesPath, 'remember.ts'), 'export function remember(list: number[], n: number): number {\n  list.push(n);\n  return list.length;\n}\n');
+const helperLeak = await validated(helperProject.rulesPath, 'table');
+// A package may name things with crypto.randomUUID, which the platform's runtime has.
+const uuidAnswer = await validated(rulesProject('bs-server-bundle-uuid-', TABLE_RULES
+  .replace('count = 0; }', 'count = 0; label = crypto.randomUUID(); }')).rulesPath, 'table');
+// Each copy defines its own classes, so an instance one copy answers with is not the same kind of object as another's; the host reads only its JSON.
+const instanceAnswer = await validated(rulesProject('bs-server-bundle-instance-', TABLE_RULES
+  .replace('export class TallyGame', 'class Marker { amount = 1; }\nexport class TallyGame')
+  .replace('return { success: true };', 'return { success: true, data: { marker: new Marker() } };')).rulesPath, 'table');
 const worldValidated = await validated(world.rulesPath, 'world');
 
 describe('boardsmith validate checks the server bundle the game publishes (#1948)', () => {
   it('passes a table and a world whose bundles load with nothing to require', () => {
-    expect(tableValidated.map((result) => result.passed)).toEqual([true, true]);
+    expect(tableValidated.map((result) => result.passed)).toEqual([true, true, true]);
     expect(worldValidated.map((result) => result.passed)).toEqual([true, true]);
   });
 
@@ -274,6 +293,26 @@ describe('boardsmith validate checks the server bundle the game publishes (#1948
   it('fails rules that keep state at module level, naming the file (#2016)', () => {
     expect(cachingValidated[0]).toMatchObject({ name: 'Server Bundle', passed: false });
     expect(cachingValidated[0]!.details!.join('\n')).toContain('src/rules/index.ts:4:');
+  });
+
+  it.each([['an alias', () => aliasLeak], ['a helper in another file', () => helperLeak]])(
+    'fails rules whose tables leak into each other through %s, naming the move that first differed (#2017)',
+    (_how, results) => {
+      const shared = results().find((result) => result.name === 'One Copy, Many Tables');
+      expect(shared).toMatchObject({ passed: false });
+      const said = [shared!.message, ...shared!.details!].join('\n');
+      expect(said).toContain('Game 2 of 3');
+      expect(said).toContain('move 1');
+      expect(said).toMatch(/seen.*was 1 in a fresh copy and 2 in the shared copy/);
+    },
+  );
+
+  it('passes rules that call crypto.randomUUID, as the platform runs them (#2017 review F2)', () => {
+    expect(uuidAnswer.find((result) => result.name === 'One Copy, Many Tables')).toMatchObject({ passed: true });
+  });
+
+  it('passes rules that answer with an instance of their own class, which each copy defines anew (#2017)', () => {
+    expect(instanceAnswer.find((result) => result.name === 'One Copy, Many Tables')).toMatchObject({ passed: true });
   });
 
   it('fails a bundle with no gameDefinition for the platform to run', () => {
