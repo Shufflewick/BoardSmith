@@ -13,6 +13,7 @@ import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 import { tutorialStartOptions } from '../lib/player-options.js';
 import { moduleStateViolations } from '../lib/module-state.js';
+import { classNamesPlugin } from '../lib/class-names.js';
 import { themeCSS } from '../../ui/theme.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
@@ -254,15 +255,14 @@ async function bundleForRelease(args: {
     format: args.format,
     platform: 'browser',
     minify: true,
-    // A snapshot names each element by its class's `name`, so minifying must not rename a class (#1549).
-    keepNames: true,
     // A published game always runs in production mode, whatever the host's environment says.
     define: {
       'import.meta.env': JSON.stringify({ MODE: 'production', DEV: false, PROD: true }),
       'process.env.NODE_ENV': JSON.stringify('production'),
     },
     logLevel: 'silent',
-    plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
+    // A snapshot names each element by its class's `name`, so minifying must not rename a class (#1549).
+    plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin, classNamesPlugin],
   });
   const inputs = Object.keys(metafile.inputs).map((input) => resolve(workingDir, input));
   if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(args.rulesPath, inputs);
@@ -460,8 +460,6 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
     format: 'esm',
     platform: 'node',
     outfile: bundlePath,
-    // A snapshot names each element by its class's `name`, so a class esbuild renames apart must keep it, as `build` does (#1549).
-    keepNames: true,
     sourcemap: 'inline',
     sourcesContent: false,
     logLevel: 'silent',
@@ -469,6 +467,8 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
       ...(redirects.size > 0 ? [redirectPlugin(redirects, redirected)] : []),
       boardsmithResolvePlugin(args.context),
       rawImportPlugin,
+      // A snapshot names each element by its class's `name`, so a class esbuild renames apart must keep it, as `build` does (#1549).
+      classNamesPlugin,
     ],
   });
   const unused = [...redirects.keys()].filter((path) => !redirected.has(path));

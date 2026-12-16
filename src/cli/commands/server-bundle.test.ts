@@ -38,6 +38,7 @@ const TABLE_RULES = [
   '  }',
   '}',
   "export const gameDefinition = { gameClass: TallyGame, gameType: 'tally', minPlayers: 2, maxPlayers: 2 };",
+  'export class LeftOver extends Space<TallyGame> {}',
   '',
 ].join('\n');
 
@@ -125,6 +126,29 @@ describe('a table server bundle (#1948)', () => {
       now: 2,
     });
     expect(moved.success).toBe(true);
+  });
+
+  it('leaves out a class nothing uses, which naming every class at load would keep (#2018)', () => {
+    expect(tableCode.includes('"Pile"')).toBe(true);
+    expect(tableCode.includes('LeftOver')).toBe(false);
+  });
+
+  it('names no function while it runs an op, which cost 3 to 9% of every op when every closure was wrapped to keep its name (#2018)', async () => {
+    const defineProperty = Object.defineProperty;
+    let named = 0;
+    Object.defineProperty = ((target: object, key: PropertyKey, descriptor: PropertyDescriptor) => {
+      if (key === 'name' && typeof target === 'function') named += 1;
+      return defineProperty(target, key, descriptor);
+    }) as typeof Object.defineProperty;
+    try {
+      const run = evaluateServerBundle(tableCode).execute as Execute;
+      named = 0;
+      const started = await run({ gameOptions, snapshot: null, op: { type: 'start' }, now: 1 });
+      await run({ gameOptions, snapshot: started.snapshot, op: { type: 'action', actionName: 'add', player: 1, args: { amount: 2 } }, now: 2 });
+    } finally {
+      Object.defineProperty = defineProperty;
+    }
+    expect(named).toBe(0);
   });
 
   it("passes a game's refusal through as the engine answered it", async () => {
