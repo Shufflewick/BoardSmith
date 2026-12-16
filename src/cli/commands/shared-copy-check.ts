@@ -126,12 +126,7 @@ function differed(games: readonly PlayedGame[], index: number, move: number, dif
   };
 }
 
-/**
- * Plays seeded games each in a freshly loaded copy of rules.js, then the same
- * moves interleaved in one copy, and compares every op's answer (state, status
- * and every seat's view). A leak the source check cannot see (an alias, a
- * helper in another file, a package) changes an answer here.
- */
+// Catches what the source check cannot see (an alias, a helper in another file, a package), wherever the games' moves reach it.
 export async function checkSharedCopy(code: string): Promise<SharedCopyVerdict> {
   const { gameDefinition } = evaluateServerBundle(code) as { gameDefinition: { minPlayers?: number; maxPlayers?: number } };
   const { minPlayers, maxPlayers } = gameDefinition;
