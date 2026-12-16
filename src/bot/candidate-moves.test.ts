@@ -88,4 +88,41 @@ describe('candidateMoves narrows every listing the search makes (#1387)', () => 
     const move = await search({ candidateMoves: (_game, seat, listMoves) => (seat === 2 ? [] : listMoves()) });
     expect(move).not.toBeNull();
   });
+
+  it('leaves an action out of every listing without enumerating its args (#2015)', async () => {
+    let wideListings = 0;
+    class WideGame extends Game<WideGame, Player> {
+      constructor(options: GameOptions) {
+        super(options);
+        this.registerAction(
+          Action.create('wide')
+            .chooseFrom('pick', { prompt: 'Pick', choices: ['a', 'b'] })
+            .chooseFrom('then', { prompt: 'Then', choices: () => (wideListings++, ['c', 'd']) })
+            .execute(() => {}),
+        );
+        this.registerAction(
+          Action.create('step')
+            .chooseFrom('option', { prompt: 'Step', choices: ['a', 'b', 'c'] })
+            .execute((args) => {
+              made.push(`step:${String(args.option)}`);
+            }),
+        );
+        this.setFlow({ root: loop({ maxIterations: 20, do: eachPlayer({ do: actionStep({ actions: ['wide', 'step'] }) }) }) });
+      }
+    }
+    const game = new WideGame({ playerCount: 2, playerNames: ['A', 'B'], seed: 'wide' });
+    game.startFlow();
+    const strategy: BotStrategy = { candidateMoves: (_game, _seat, listMoves) => listMoves({ except: ['wide'] }) };
+    const bot = new MCTSBot(game, WideGame, 'wide', 1, { iterations: 60, seed: 's', timeout: Infinity }, strategy);
+    wideListings = 0;
+    expect((await bot.play())?.action).toBe('step');
+    expect(made.length).toBeGreaterThan(1);
+    expect(wideListings).toBe(0);
+  });
+
+  it('refuses to leave out an action the game does not have, naming it (#2015)', async () => {
+    await expect(search({ candidateMoves: (_game, _seat, listMoves) => listMoves({ except: ['reEquip'] }) })).rejects.toThrow(
+      /listMoves was asked to leave out "reEquip", which is not an action of this game/,
+    );
+  });
 });
