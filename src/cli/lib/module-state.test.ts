@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { RuleTester } from 'eslint';
 import tseslintParser from '@typescript-eslint/parser';
 import { moduleStateRule, moduleStateViolations } from './module-state.js';
+import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const ruleTester = new RuleTester({
   languageOptions: { parser: tseslintParser, parserOptions: { ecmaVersion: 'latest', sourceType: 'module' } },
@@ -59,11 +59,8 @@ ruleTester.run('module-state', moduleStateRule, {
 });
 
 describe('moduleStateViolations', () => {
-  let dir: string;
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
   it('names each file and line that keeps mutable module state, skips non-script inputs, and ignores a disable comment', () => {
-    dir = mkdtempSync(join(tmpdir(), 'module-state-'));
+    const dir = tempTree('module-state-');
     writeFileSync(join(dir, 'clean.ts'), 'export const LIMIT = 3;\n');
     writeFileSync(join(dir, 'cache.ts'), '\n// eslint-disable-next-line\nconst cache = new Map<string, number>();\nexport const f = (k: string) => cache.set(k, 1);\n');
     writeFileSync(join(dir, 'data.json'), '{"a": 1}');
@@ -75,7 +72,7 @@ describe('moduleStateViolations', () => {
   });
 
   it('checks a file installed under node_modules, as an engine or a package a game installs is', () => {
-    dir = mkdtempSync(join(tmpdir(), 'module-state-'));
+    const dir = tempTree('module-state-');
     mkdirSync(join(dir, 'node_modules', 'pkg'), { recursive: true });
     writeFileSync(join(dir, 'node_modules', 'pkg', 'index.js'), 'const memo = new Map();\nexport const f = (k) => memo.set(k, 1);\n');
 
@@ -85,7 +82,7 @@ describe('moduleStateViolations', () => {
   });
 
   it("lets only the engine's own record of warnings shown stay at module level, since it changes only what dev mode logs", () => {
-    dir = mkdtempSync(join(tmpdir(), 'module-state-'));
+    const dir = tempTree('module-state-');
     const engine = join(dir, 'engine [v2]');
     const warnings = 'const shownWarnings = new Set<string>();\nexport const warn = (k: string) => shownWarnings.add(k);\n';
     mkdirSync(join(engine, 'utils'), { recursive: true });

@@ -54,8 +54,7 @@ function staticCallee(callee: Node): boolean {
 
 const COLLECTION_INITS = new Set(['ArrayExpression', 'ObjectExpression', 'NewExpression']);
 
-// How deep a mutating method call must reach to change what this variable holds: a literal or a new object is changed
-// by x.push(), a class by X.registry.set(). Undefined when the value is opaque, as a call's result or an import is.
+// A literal or new object changes by x.push(), a class by X.registry.set(); a call's result or an import is opaque.
 function methodDepth(variable: Scope.Variable): number | undefined {
   const def = variable.defs[0];
   if (def?.type === 'ClassName') return 2;
