@@ -792,7 +792,7 @@ export class MCTSBot<G extends Game = Game> {
       return hookViews(listing.moves, listing.views);
     });
     const listed = [...listings.values()];
-    const views = new Map(listed.flatMap((listing) => [...listing.views]));
+    const views = listed.length === 1 ? listed[0].views : new Map(listed.flatMap((listing) => [...listing.views]));
     return { moves: this.fromHook(picked, views, enumerationGame, seat), sampled: listed.some((listing) => listing.sampled), views };
   }
 

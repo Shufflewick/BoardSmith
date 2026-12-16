@@ -215,7 +215,7 @@ export function get<GameName>UctConstant(
 export function get<GameName>CandidateMoves(
   game: Game,
   seat: number,
-  listMoves: () => BotMove[]
+  listMoves: (options?: { except?: readonly string[] }) => BotMove[]
 ): BotMove[] { ... }
 ```
 
@@ -443,7 +443,7 @@ export function getMoveOrdering(
 export function getCandidateMoves(
   game: Game,
   seat: number,
-  listMoves: () => BotMove[]
+  listMoves: (options?: { except?: readonly string[] }) => BotMove[]
 ): BotMove[] {
   const moves = listMoves();
   // Game-specific: drop moves that are legal but never worth searching
@@ -453,8 +453,8 @@ export function getCandidateMoves(
 ```
 
 - Return only legal moves, in wire form (element ids). The bot can play any move it is given.
-- Return at least one move whenever `listMoves()` returns any. An empty list throws.
-- For an action with a large or open-ended set of args, build the game's own short list of sensible moves, covering every action the seat can take, instead of calling `listMoves`, which spares the full enumeration.
+- Return at least one move whenever `listMoves()` returns any, unless the seat should wait: an empty list makes the seat wait.
+- For an action with a large or open-ended set of args, list the rest with `listMoves({ except: ['thatAction'] })` and add the game's own short list of sensible moves for that action, which spares its full enumeration.
 
 ---
 
