@@ -55,6 +55,18 @@ describe('scanSandboxViolations', () => {
     );
   });
 
+  it('stops on a file it cannot parse, naming it, instead of passing it unread (#2019)', () => {
+    write('src/rules/broken.ts', 'export const x = Math.random(;\n');
+    expect(() => scanSandboxViolations(dir, false)).toThrow(
+      /^src\/rules\/broken\.ts:1:\d+ could not be checked for forbidden APIs: Parsing error: .+\. Fix the file so it parses, then run this again\.$/,
+    );
+  });
+
+  it('stops on a string concatenation too long for the parser, instead of passing it unread (#2019)', () => {
+    write('src/rules/names.ts', `export const S = ${Array.from({ length: 2000 }, () => '"a"').join(' + ')};\nexport const r = Math.random();\n`);
+    expect(() => scanSandboxViolations(dir, false)).toThrow(/^src\/rules\/names\.ts could not be checked for forbidden APIs: Parsing error: Maximum call stack size exceeded/);
+  });
+
   it('scans a linked file under src as the file it points to, under the link\'s path', () => {
     write('outside/sneaky.ts', 'export const t = fetch("/x");\n');
     symlinkSync(join(dir, 'outside', 'sneaky.ts'), join(dir, 'src', 'rules', 'linked.ts'));

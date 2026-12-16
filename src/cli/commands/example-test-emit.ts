@@ -346,18 +346,9 @@ function countTranslatedTests(executable: readonly TranslatedRecord[], relTestFi
   let testBlockCount = 0;
   for (const record of executable) {
     const { testCode, imports } = record.translation;
-    const violations = scanGeneratedTestCode([...imports, testCode].join('\n'), relTestFilePath);
-    if (violations.length > 0) {
-      const v = violations[0];
-      throw new Error(
-        `Translated test code for ${record.slicePath}:${record.lineNumber} (id ` +
-          `"${record.exampleId}") violates ${v.ruleId} at line ${v.line} of its own translated ` +
-          `snippet (imports+code): ${v.message}\nRe-dispatch the translator and record its ` +
-          `return again; writing nothing.`,
-      );
-    }
+    const snippet = [...imports, testCode].join('\n');
 
-    const shape = checkTopLevelTestBlock(testCode);
+    const shape = checkTopLevelTestBlock(snippet);
     if (!shape.ok) {
       throw new Error(
         `Translated test code for ${record.slicePath}:${record.lineNumber} (id ` +
@@ -367,6 +358,17 @@ function countTranslatedTests(executable: readonly TranslatedRecord[], relTestFi
           `reports "No test found in suite" for a file whose assertions all passed. Return the ` +
           `whole example inside a single self-contained it('...', () => { ... }) block.\n` +
           `Re-dispatch the translator and record its return again; writing nothing.`,
+      );
+    }
+
+    const violations = scanGeneratedTestCode(snippet, relTestFilePath);
+    if (violations.length > 0) {
+      const v = violations[0];
+      throw new Error(
+        `Translated test code for ${record.slicePath}:${record.lineNumber} (id ` +
+          `"${record.exampleId}") violates ${v.ruleId} at line ${v.line} of its own translated ` +
+          `snippet (imports+code): ${v.message}\nRe-dispatch the translator and record its ` +
+          `return again; writing nothing.`,
       );
     }
     testBlockCount += shape.count;

@@ -64,6 +64,13 @@ export function scanSourceForSandboxViolations(
 
   const messages = linter.verify(code, sandboxLintConfig(realtime), relPath);
   for (const m of messages) {
+    if (m.fatal) {
+      // A parser crash such as a stack overflow comes with no position.
+      const where = m.line ? `${relPath}:${m.line}:${m.column}` : relPath;
+      throw new Error(
+        `${where} could not be checked for forbidden APIs: ${m.message.replace(/\.$/, '')}. Fix the file so it parses, then run this again.`,
+      );
+    }
     // `eslint-disable` comments (e.g. `@typescript-eslint/no-unused-vars`);
     if (!m.ruleId?.startsWith('boardsmith/')) continue;
     if (ruleIds && !ruleIds.includes(m.ruleId)) continue;
