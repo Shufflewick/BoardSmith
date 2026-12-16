@@ -213,7 +213,9 @@ export interface BotStrategy {
    * Narrow the listing (`listMoves().filter(...)`) to leave a move out of the
    * search entirely, or return the game's own short list of sensible moves
    * without calling `listMoves`, which spares the full enumeration of an
-   * action with a large or open-ended set of args. In the moves this hook,
+   * action with a large or open-ended set of args. To spare only some
+   * actions, list the rest with `listMoves({ except: ['reEquip'] })` and add
+   * those actions' moves yourself. In the moves this hook,
    * `moveOrdering`, `playoutPolicy` and `threatResponseMoves` see, a
    * `chooseElement(s)` pick is the element's id, and a `chooseFrom` value holds
    * the search copy's element itself; build a move the same way. The bot hands
@@ -229,9 +231,9 @@ export interface BotStrategy {
    *
    * @param game - The search's copy of the game at this position
    * @param seat - The seat whose moves are listed, which is not always the bot's
-   * @param listMoves - Lists every move the search would otherwise consider, on first call
+   * @param listMoves - Lists every move the search would otherwise consider, leaving out the actions named in `except`; each distinct call lists once
    */
-  candidateMoves?: (game: Game, seat: number, listMoves: () => BotMove[]) => BotMove[];
+  candidateMoves?: (game: Game, seat: number, listMoves: (options?: { except?: readonly string[] }) => BotMove[]) => BotMove[];
 
   /**
    * Optional function to map the chosen move to its target element for hint and

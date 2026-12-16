@@ -186,7 +186,11 @@ It is handed the search's copy of the game, the seat whose moves are listed
 (not always the bot's own) and `listMoves`, which lists every move the search
 would otherwise consider. Filter that listing to leave moves out, or return the
 game's own short list without calling `listMoves`, which spares the full
-enumeration of an action with a large or open-ended set of args. In the moves
+enumeration of an action with a large or open-ended set of args. To spare only
+such an action, list the rest with `listMoves({ except: ['reEquip'] })` and add
+that action's moves yourself (#2015): a wide pick listed in full at every node
+and playout step can cost more than the rest of the search. Naming an action
+the game does not have throws. In the moves
 this hook, `moveOrdering`, `playoutPolicy` and `threatResponseMoves` see, a
 `chooseElement` or `chooseElements` pick is the element's id, and a `chooseFrom`
 value holds the search copy's element itself, so a hook reads its fields; build

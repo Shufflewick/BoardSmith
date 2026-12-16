@@ -1,5 +1,5 @@
 {
-  "revision": 691,
+  "revision": 692,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4087,6 +4087,12 @@
       "date": "2026-12-15",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Real-time protocol version 7: RealtimeOutcome is { winners } or { draw: true }, so realtimeGame.outcome can name a draw apart from an end nobody won; the game-over bridge message carries draw: true for one (checked by parsePageBridgeMessage), and RealtimeShell says 'Game over. It is a draw.' (#2014)."
+    },
+    {
+      "revision": 692,
+      "date": "2026-12-16",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "A bot strategy's candidateMoves can list a seat's moves without some actions, listMoves({ except: ['reEquip'] }), and add those actions' moves itself, so a wide pick is not enumerated at every node and playout step; naming an action the game lacks throws (#2015)."
     }
   ]
 }

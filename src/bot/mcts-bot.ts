@@ -774,14 +774,26 @@ export class MCTSBot<G extends Game = Game> {
     const enumerationGame: G = this.inPlayedSimultaneousStep(flowState)
       ? this.seatGameInStep(seat) ?? this.simultaneousBaseline!
       : game;
-    let listed: SeatMoves | undefined;
-    const list = () => (listed ??= this.listSeatMoves(enumerationGame, flowState, seat, options));
+    const listings = new Map<string, SeatMoves>();
+    const list = (except: readonly string[] = []): SeatMoves => {
+      const key = JSON.stringify([...except].sort());
+      let listing = listings.get(key);
+      if (!listing) {
+        listing = this.listSeatMoves(enumerationGame, flowState, seat, options, except);
+        listings.set(key, listing);
+      }
+      return listing;
+    };
     if (!this.candidateMoves) return list();
 
     // Every listing goes through the game's candidateMoves; an empty list means the seat waits here (#1387, #1537).
-    const picked = this.candidateMoves(enumerationGame, seat, () => hookViews(list().moves, list().views));
-    const views = listed?.views ?? new Map<BotMove, BotMove>();
-    return { moves: this.fromHook(picked, views, enumerationGame, seat), sampled: listed?.sampled ?? false, views };
+    const picked = this.candidateMoves(enumerationGame, seat, (listOptions) => {
+      const listing = list(listOptions?.except);
+      return hookViews(listing.moves, listing.views);
+    });
+    const listed = [...listings.values()];
+    const views = new Map(listed.flatMap((listing) => [...listing.views]));
+    return { moves: this.fromHook(picked, views, enumerationGame, seat), sampled: listed.some((listing) => listing.sampled), views };
   }
 
   // One sampled world offering a single move says nothing about the others (#73), but the real game's list is the seat's own: its action panel shows it (#1930).
@@ -790,13 +802,20 @@ export class MCTSBot<G extends Game = Game> {
     return real.length === 1 && this.getMoveKey(real[0]) === this.getMoveKey(move);
   }
 
-  private listSeatMoves(enumerationGame: G, flowState: FlowState, seat: number, options: { sample: boolean }): SeatMoves {
+  private listSeatMoves(enumerationGame: G, flowState: FlowState, seat: number, options: { sample: boolean }, except: readonly string[] = []): SeatMoves {
     // Player and action definitions must come from the same game instance the args are enumerated against: their closures are bound to it.
     const player = enumerationGame.getPlayer(seat);
     if (!player) {
       throw new Error(
         `The bot was asked for the moves of seat ${seat}, which this game does not have. ` +
           'This is a BoardSmith bug; please report it with the game that triggered it.',
+      );
+    }
+    const unknown = except.find((name) => !enumerationGame.getAction(name));
+    if (unknown !== undefined) {
+      throw new Error(
+        `The bot strategy's candidateMoves: listMoves was asked to leave out "${unknown}", which is not an action of this game. ` +
+          'Name the action as the game registers it.',
       );
     }
 
@@ -818,10 +837,10 @@ export class MCTSBot<G extends Game = Game> {
 
     for (const actionName of availableActionsForSeat(flowState, seat)) {
       const actionDef = enumerationGame.getAction(actionName);
-      if (actionDef) add(actionDef);
+      if (actionDef && !except.includes(actionName)) add(actionDef);
     }
     const followUp = followUpForSeat(flowState, seat);
-    const followUpDef = followUp && enumerationGame.getAction(followUp.action);
+    const followUpDef = followUp && !except.includes(followUp.action) && enumerationGame.getAction(followUp.action);
     if (followUp && followUpDef) add(followUpDef, followUp);
 
     return { moves, sampled, views };
