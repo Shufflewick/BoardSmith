@@ -52,11 +52,15 @@ function staticCallee(callee: Node): boolean {
   return MUTATING_STATICS[callee.object.name]?.has(callee.property.name) ?? false;
 }
 
-// A method called straight on a class, a function or an imported module is its own code, not a collection's mutator.
-function holdsCode(variable: Scope.Variable): boolean {
+const COLLECTION_INITS = new Set(['ArrayExpression', 'ObjectExpression', 'NewExpression']);
+
+// How deep a mutating method call must reach to change what this variable holds: a literal or a new object is changed
+// by x.push(), a class by X.registry.set(). Undefined when the value is opaque, as a call's result or an import is.
+function methodDepth(variable: Scope.Variable): number | undefined {
   const def = variable.defs[0];
-  if (def?.type === 'ClassName' || def?.type === 'FunctionName') return true;
-  return def?.type === 'ImportBinding' && (def.node.type === 'ImportNamespaceSpecifier' || def.node.type === 'ImportDefaultSpecifier');
+  if (def?.type === 'ClassName') return 2;
+  if (def?.type === 'Variable' && def.node.init && COLLECTION_INITS.has(def.node.init.type)) return 1;
+  return undefined;
 }
 
 // The outermost member expression read through this identifier (`x.a.b` for `x`), and how many members deep it is.
@@ -76,10 +80,10 @@ function isMutatingMethod(callee: Node): boolean {
 }
 
 // Whether the expression rooted at this identifier changes what the identifier holds: `x.a = 1`, `x.a.push(1)`, `delete x[k]`, `Object.assign(x, o)`.
-function mutates(identifier: Node, code: boolean): boolean {
+function mutates(identifier: Node, minMethodDepth: number | undefined): boolean {
   const { target, depth } = memberChain(identifier);
   const parent = target.parent;
-  if (parent?.type === 'CallExpression') return mutatingCall(parent, target, depth > (code ? 1 : 0));
+  if (parent?.type === 'CallExpression') return mutatingCall(parent, target, minMethodDepth !== undefined && depth >= minMethodDepth);
   return depth > 0 && parent !== undefined && writesThrough(parent as Node, target);
 }
 
@@ -150,7 +154,7 @@ function afterLoadChange(variable: Scope.Variable, reference: Scope.Reference): 
   if (!runsAfterLoad(reference.from)) return undefined;
   if (reference.isWrite() && !reference.init) return 'reassigned';
   if (isWeakCollection(variable) || !reference.isRead()) return undefined;
-  return mutates(reference.identifier as Node, holdsCode(variable)) ? 'mutated' : undefined;
+  return mutates(reference.identifier as Node, methodDepth(variable)) ? 'mutated' : undefined;
 }
 
 const SCRIPT_EXTENSIONS = SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue');

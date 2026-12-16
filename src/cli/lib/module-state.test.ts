@@ -29,6 +29,7 @@ ruleTester.run('module-state', moduleStateRule, {
     { code: 'function sort(xs) { return xs; } sort.push = () => 0; export const f = () => sort.push();' },
     { code: 'import * as R from "ramda"; export const f = (xs) => R.sort((a, b) => a - b, xs);' },
     { code: 'import _ from "lodash"; export const f = (o) => _.set(o, "a", 1);' },
+    { code: 'const metrics = defineMetrics(); export const f = (game) => metrics.added.add(game, "1");' },
     { code: 'const REG = new Map(); class Board { static INDEX = REG.set("a", 1); }' },
   ],
   invalid: [
@@ -45,7 +46,7 @@ ruleTester.run('module-state', moduleStateRule, {
     { code: 'const grid = { rows: [] }; export function f(r) { grid.rows.push(r); }', errors: [{ messageId: 'mutated' }] },
     { code: 'const opts = {}; export function f(o) { Object.assign(opts, o); }', errors: [{ messageId: 'mutated' }] },
     { code: 'const cache = new Map(); export function f(k: string) { cache!.set(k, 1); }', errors: [{ messageId: 'mutated' }] },
-    { code: 'import { registry } from "./registry"; export function f(k) { registry.set(k, 1); }', errors: [{ messageId: 'mutated' }] },
+    { code: 'import { registry } from "./registry"; export function f(k) { registry.last = k; }', errors: [{ messageId: 'mutated' }] },
     { code: 'class Counter { static made = 0; constructor() { Counter.made++; } }', errors: [{ messageId: 'mutated' }] },
     { code: 'const memo = new Map(); class Board { field = memo.set("a", 1); }', errors: [{ messageId: 'mutated' }] },
     { code: 'const BY_NAME = new Map(); export const later = (xs) => xs.forEach((c) => BY_NAME.set(c, 1));', errors: [{ messageId: 'mutated' }] },
