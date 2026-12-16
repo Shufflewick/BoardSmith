@@ -185,7 +185,8 @@ export function deriveManifest(
     // After the config spread, so only the building BoardSmith sets it; separate numbers so a real-time-only wire change never bumps table and world (#1999).
     ...(rules.backend === 'realtime'
       ? { realtimeProtocol: REALTIME_PROTOCOL_VERSION }
-      : { platformProtocol: PLATFORM_PROTOCOL_VERSION }),
+      // buildServerBundle refuses rules that keep module-level state, so a host may run this rules.js once for many tables (#2016).
+      : { platformProtocol: PLATFORM_PROTOCOL_VERSION, moduleState: 'none' }),
     // Last, after the config spread, so the derived seat range overwrites any stale hand-edited one; absent for a world-only bundle.
     ...(playerCount === undefined ? {} : { playerCount }),
   };

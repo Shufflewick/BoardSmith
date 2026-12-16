@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { rulesProject } from '../dev-host/rules-project.test-helper.js';
+import { buildFailure, rulesProject } from '../dev-host/rules-project.test-helper.js';
 import { buildServerBundle, evaluateServerBundle } from './game-runtime.js';
 import { runOp } from './run-op.js';
 import { projectRules, validateServerBundle } from './validate.js';
@@ -83,6 +83,22 @@ const tableCode = await buildServerBundle({ ...table, context: 'standalone', bac
 
 const world = rulesProject('bs-server-bundle-world-', WORLD_RULES);
 const worldCode = await buildServerBundle({ ...world, context: 'standalone', backend: 'world', gameOptions: undefined });
+
+const cachingRules = TABLE_RULES.replace(
+  'export class TallyGame',
+  'const seen = new Set<number>();\nexport function remember(n: number) { seen.add(n); }\nexport class TallyGame',
+);
+const caching = rulesProject('bs-server-bundle-cache-', cachingRules);
+const cachingRefusal = await buildFailure(() =>
+  buildServerBundle({ ...caching, context: 'standalone', backend: 'table', gameOptions: undefined }));
+
+describe('a server bundle keeps no state at module level (#2016)', () => {
+  it('refuses rules that change module-level state after load, naming the file, the line and the fix', () => {
+    expect(cachingRefusal.message).toContain('src/rules/index.ts:4:');
+    expect(cachingRefusal.message).toContain('`seen` is declared at module level and changed here');
+    expect(cachingRefusal.message).toContain('Keep per-game state on the game');
+  });
+});
 
 describe('a table server bundle (#1948)', () => {
   const bundle = evaluateServerBundle(tableCode);
@@ -241,6 +257,7 @@ const OVERSIZED_RULES = TABLE_RULES.replace(
 );
 const oversized = await validated(rulesProject('bs-server-bundle-big-', OVERSIZED_RULES).rulesPath, 'table');
 const undefinedGame = await validated(rulesProject('bs-server-bundle-none-', "export const rules = 1;\n").rulesPath, 'table');
+const cachingValidated = await validated(caching.rulesPath, 'table');
 const tableValidated = await validated(table.rulesPath, 'table');
 const worldValidated = await validated(world.rulesPath, 'world');
 
@@ -252,6 +269,11 @@ describe('boardsmith validate checks the server bundle the game publishes (#1948
 
   it('fails a table bundle over the executor limit, engine included', () => {
     expect(oversized[0]).toMatchObject({ name: 'Server Bundle Size', passed: false });
+  });
+
+  it('fails rules that keep state at module level, naming the file (#2016)', () => {
+    expect(cachingValidated[0]).toMatchObject({ name: 'Server Bundle', passed: false });
+    expect(cachingValidated[0]!.details!.join('\n')).toContain('src/rules/index.ts:4:');
   });
 
   it('fails a bundle with no gameDefinition for the platform to run', () => {

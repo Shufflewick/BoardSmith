@@ -60,6 +60,8 @@ describe('a real-time game through build and validate', () => {
     // A real-time page speaks REALTIME_PROTOCOL_VERSION, never the table and world protocol (#1946, #1999).
     expect(manifest.realtimeProtocol).toBe(REALTIME_PROTOCOL_VERSION);
     expect(manifest).not.toHaveProperty('platformProtocol');
+    // It has no rules bundle for a host to run, so it makes no claim about one (#2016).
+    expect(manifest).not.toHaveProperty('moduleState');
   });
 
   it('bundles the page with the simulation and no server rules, which verify and publish can hash', () => {

@@ -12,6 +12,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 import { tutorialStartOptions } from '../lib/player-options.js';
+import { moduleStateViolations } from '../lib/module-state.js';
 import { themeCSS } from '../../ui/theme.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
@@ -240,7 +241,7 @@ async function bundleForRelease(args: {
   context: 'monorepo' | 'standalone';
   format: 'cjs' | 'iife';
   rulesPath?: string;
-}): Promise<string> {
+}): Promise<{ code: string; inputs: string[] }> {
   const entryPath = join(args.tempDir, `${args.name}-entry.ts`);
   writeFileSync(entryPath, [...args.entry, ''].join('\n'));
   const workingDir = realpathSync(args.tempDir);
@@ -263,10 +264,19 @@ async function bundleForRelease(args: {
     logLevel: 'silent',
     plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
   });
-  if (args.context === 'standalone' && args.rulesPath !== undefined) {
-    requireOneBoardsmith(args.rulesPath, Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
-  }
-  return outputFiles[0]!.text;
+  const inputs = Object.keys(metafile.inputs).map((input) => resolve(workingDir, input));
+  if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(args.rulesPath, inputs);
+  return { code: outputFiles[0]!.text, inputs };
+}
+
+// A host may run a passing bundle once for many tables, which the manifest's moduleState: 'none' tells it, so every file in it is checked, engine included (#2016).
+function requireNoModuleState(inputs: readonly string[]): void {
+  const found = moduleStateViolations(inputs, process.cwd(), packageSrc);
+  if (found.length === 0) return;
+  throw new Error(
+    `The rules bundle keeps state at module level, which a game's rules may not do:\n`
+      + found.map((v) => `  ${v.file}:${v.line}:${v.column} - ${v.message}`).join('\n'),
+  );
 }
 
 // The rules.js a game publishes: its rules, the engine and the platform's entry points, requiring nothing (#1948).
@@ -278,12 +288,14 @@ export async function buildServerBundle(args: {
   gameOptions: unknown;
 }): Promise<string> {
   const glue = JSON.stringify(toPosix(packageSourceFile(`server/${args.backend}.ts`)));
-  return bundleForRelease({
+  const { code, inputs } = await bundleForRelease({
     ...args,
     name: 'server',
     entry: [...definitionExport(args.rulesPath, args.gameOptions), ...SERVER_ENTRIES[args.backend](glue)],
     format: 'cjs',
   });
+  requireNoModuleState(inputs);
+  return code;
 }
 
 // The page frames the game shell, so it paints the shell's tokens and the game's own theme.css; it runs with no server, so it loads no font.
@@ -370,14 +382,14 @@ export async function buildTutorialSurface(args: {
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
     'tutorial.html': tutorialHtml(args.gameTheme),
-    'tutorial.js': await bundleForRelease({
+    'tutorial.js': (await bundleForRelease({
       name: 'tutorial-page',
       entry: [`import ${JSON.stringify(toPosix(cliSourceFile('tutorial-host/page.ts')))};`],
       tempDir: args.tempDir,
       context: args.context,
       format: 'iife',
-    }),
-    'tutorial-worker.js': await bundleForRelease({
+    })).code,
+    'tutorial-worker.js': (await bundleForRelease({
       ...args,
       name: 'tutorial-worker',
       entry: [
@@ -386,7 +398,7 @@ export async function buildTutorialSurface(args: {
         `serveTutorial(gameDefinition, ${JSON.stringify(startOptions)}, self);`,
       ],
       format: 'iife',
-    }),
+    })).code,
   };
 }
 
