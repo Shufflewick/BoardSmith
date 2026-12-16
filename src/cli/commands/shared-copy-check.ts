@@ -84,12 +84,16 @@ interface Difference {
   shared: unknown;
 }
 
+function sameShape(fresh: unknown, shared: unknown): boolean {
+  return typeof fresh === 'object' && fresh !== null && typeof shared === 'object' && shared !== null && Array.isArray(fresh) === Array.isArray(shared);
+}
+
 function firstDifference(fresh: unknown, shared: unknown, path: string): Difference | undefined {
   if (isDeepStrictEqual(fresh, shared)) return undefined;
-  if (typeof fresh === 'object' && fresh !== null && typeof shared === 'object' && shared !== null && Array.isArray(fresh) === Array.isArray(shared)) {
-    for (const key of new Set([...Object.keys(fresh), ...Object.keys(shared)])) {
-      const step = Array.isArray(fresh) ? `[${key}]` : `.${key}`;
-      const found = firstDifference((fresh as Record<string, unknown>)[key], (shared as Record<string, unknown>)[key], `${path}${step}`);
+  if (sameShape(fresh, shared)) {
+    const [a, b] = [fresh as Record<string, unknown>, shared as Record<string, unknown>];
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const found = firstDifference(a[key], b[key], Array.isArray(fresh) ? `${path}[${key}]` : `${path}.${key}`);
       if (found) return found;
     }
   }
