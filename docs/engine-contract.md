@@ -180,8 +180,9 @@ with the revision, so it is also how a format change is recorded. Commit
 
 ## The server bundle
 
-`dist/rules/rules.js` is minified CommonJS with `keepNames` on, because a
-snapshot names each element by its class's `name`. It always runs in
+`dist/rules/rules.js` is minified CommonJS. Every named class keeps the name
+its source gives it, because a snapshot names each element by its class's
+`name`; functions do not keep theirs (#2018). It always runs in
 production mode. A host evaluates it with `module`, `exports` and a `require`
 that refuses every module, and calls what it exports:
 
