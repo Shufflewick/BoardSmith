@@ -55,6 +55,36 @@ describe('scanSandboxViolations', () => {
     );
   });
 
+  it('reports a file it cannot parse as a violation, and still scans the other files (#2019)', () => {
+    write('src/rules/broken.ts', 'export const x = Math.random(;\n');
+    write('src/rules/game.ts', 'export const y = Math.random();\n');
+    expect(scanSandboxViolations(dir, false)).toEqual([
+      {
+        file: 'src/rules/broken.ts',
+        line: 1,
+        column: 29,
+        ruleId: 'parse-error',
+        message: "Could not be checked for forbidden APIs: Parsing error: ')' expected. Fix the file so it parses.",
+      },
+      expect.objectContaining({ file: 'src/rules/game.ts', ruleId: 'boardsmith/no-nondeterministic' }),
+    ]);
+  });
+
+  it('reports a string concatenation too long for the parser instead of passing it unread (#2019)', () => {
+    write('src/rules/names.ts', `export const S = ${Array.from({ length: 2000 }, () => '"a"').join(' + ')};\nexport const r = Math.random();\n`);
+    expect(scanSandboxViolations(dir, false)).toEqual([
+      expect.objectContaining({
+        file: 'src/rules/names.ts',
+        ruleId: 'parse-error',
+        message: 'Could not be checked for forbidden APIs: Parsing error: Maximum call stack size exceeded. Fix the file so it parses.',
+      }),
+    ]);
+  });
+
+  it('reports a file it cannot parse whichever rules the caller asked for (#2019)', () => {
+    expect(scanSourceForSandboxViolations('export const x = (;\n', 'tests/x.test.ts', false, ['boardsmith/no-network']).map((v) => v.ruleId)).toEqual(['parse-error']);
+  });
+
   it('scans a linked file under src as the file it points to, under the link\'s path', () => {
     write('outside/sneaky.ts', 'export const t = fetch("/x");\n');
     symlinkSync(join(dir, 'outside', 'sneaky.ts'), join(dir, 'src', 'rules', 'linked.ts'));

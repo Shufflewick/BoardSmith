@@ -14,6 +14,9 @@ export interface SandboxViolation {
   message: string;
 }
 
+// A file the parser cannot read was never checked, so it is a violation whatever rules the caller asked for (#2019).
+const PARSE_ERROR_RULE = 'parse-error';
+
 const PARSER_CONFIG: Linter.Config = {
   files: SOURCE_EXTENSIONS.map((ext) => `**/*.${ext}`),
   languageOptions: {
@@ -64,6 +67,17 @@ export function scanSourceForSandboxViolations(
 
   const messages = linter.verify(code, sandboxLintConfig(realtime), relPath);
   for (const m of messages) {
+    if (m.fatal) {
+      violations.push({
+        file: relPath,
+        // A parser crash such as a stack overflow has no position, so it is reported at the top of the file.
+        line: m.line ?? 1,
+        column: m.column ?? 1,
+        ruleId: PARSE_ERROR_RULE,
+        message: `Could not be checked for forbidden APIs: ${m.message.replace(/\.$/, '')}. Fix the file so it parses.`,
+      });
+      continue;
+    }
     // `eslint-disable` comments (e.g. `@typescript-eslint/no-unused-vars`);
     if (!m.ruleId?.startsWith('boardsmith/')) continue;
     if (ruleIds && !ruleIds.includes(m.ruleId)) continue;
