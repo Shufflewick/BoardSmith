@@ -416,6 +416,18 @@ The two layers that *do* provide safety have distinct, non-overlapping jobs:
   and `boardsmith validate`, steer authors away from APIs that the real sandbox
   forbids and that break deterministic replay/undo/MCTS. They are a lint, not an
   enforcement boundary, and are correct as such.
+- **The module-state check is what lets a host reuse a loaded bundle.** Building
+  `rules.js` (`boardsmith build`, `validate` and `publish`) refuses it when any
+  file in it, the engine's included, changes state kept at module level after
+  load: a reassigned top-level `let`, or a top-level `Map`, `Set`, array or object
+  changed from inside a function. A `const` built at load and never changed is
+  fine, and so is a module-level `const` `WeakMap` or `WeakSet` keyed by the game
+  or an element, since a table reaches only its own entries. There is no opt-out.
+  Every table and world manifest says so with `"moduleState": "none"`, which tells
+  a host it may load that `rules.js` once and run many tables of the game with it;
+  a manifest without it must be loaded afresh for every op. Like the lint, it reads
+  the code and can be fooled (state held in a closure, or a mutation through an
+  alias), so it catches mistakes, not a determined author.
 
 ## See Also
 

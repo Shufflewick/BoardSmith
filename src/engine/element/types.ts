@@ -219,9 +219,9 @@ export type ElementTree<T extends GameElement = GameElement> = {
   placeholderToken?: number;
   /**
    * Dev mode: the stamp of the last outermost query that visited this element, so a walk spots a
-   * second visit.
+   * second visit. A fresh object per query, so no counter outlives an op.
    */
-  visit?: number;
+  visit?: object;
   /** Dev mode: the container that query first reached this element under (undefined: its roots), for a duplicate's report. */
   visitedUnder?: GameElement;
 };

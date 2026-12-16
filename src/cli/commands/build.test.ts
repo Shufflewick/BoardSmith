@@ -285,7 +285,13 @@ describe('deriveManifest', () => {
     expect(world).not.toHaveProperty('realtimeProtocol');
   });
 
-  it.each(['engineRevision', 'platformProtocol', 'realtimeProtocol'])('refuses a %s in boardsmith.json, which only the building BoardSmith stamps', (key) => {
+  it('marks a table and a world manifest as keeping no module-level state, which every rules bundle is built to (#2016)', () => {
+    expect(derive({ name: 'fixture' }).moduleState).toBe('none');
+    const world = manifestOf({ name: 'fixture', backend: 'world' }, PKG, makeWorldDefinition(), 7, { tableUi: false, worldUi: true });
+    expect(world.moduleState).toBe('none');
+  });
+
+  it.each(['engineRevision', 'platformProtocol', 'realtimeProtocol', 'moduleState'])('refuses a %s in boardsmith.json, which only the building BoardSmith stamps', (key) => {
     expect(() => derive({ name: 'fixture', [key]: 99 }, makeGameDefinition(2, 2)))
       .toThrow(new RegExp(`Unknown key '${key}'`));
   });

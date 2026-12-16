@@ -1,4 +1,5 @@
 import { rulesErrorSentence, withDevDetail } from './rules-error.js';
+import { callScoped } from '../../utils/call-scope.js';
 import type { GameElement } from '../element/game-element.js';
 import { isElement } from '../element/game-element.js';
 import { knownName } from '../element/element-collection.js';
@@ -126,7 +127,7 @@ export class ConditionEvaluationError extends Error {
   }
 }
 
-let conditionDepth = 0;
+const inCondition = callScoped(false);
 
 // A plain record answers only with its own keys (#1900); a class instance, such as an element, may answer through a getter.
 function fieldOf(value: Record<string, unknown>, key: string): unknown {
@@ -135,31 +136,21 @@ function fieldOf(value: Record<string, unknown>, key: string): unknown {
 }
 
 export function readingCondition(): boolean {
-  return conditionDepth > 0;
+  return inCondition.get();
 }
 
-let runningRule: 'execute' | 'offer' | undefined;
-
-function asRule<T>(rule: 'execute' | 'offer', run: () => T): T {
-  const outer = runningRule;
-  runningRule = rule;
-  try {
-    return run();
-  } finally {
-    runningRule = outer;
-  }
-}
+const runningRule = callScoped<'execute' | 'offer' | undefined>(undefined);
 
 export function runningExecute(): boolean {
-  return runningRule === 'execute' && !readingCondition();
+  return runningRule.get() === 'execute' && !readingCondition();
 }
 
 export function executing<T>(run: () => T): T {
-  return asRule('execute', run);
+  return runningRule.during('execute', run);
 }
 
 export function offering<T>(run: () => T): T {
-  return asRule('offer', run);
+  return runningRule.during('offer', run);
 }
 
 export function evaluateConditionWithTrace<Ctx>(
@@ -172,15 +163,12 @@ export function evaluateConditionWithTrace<Ctx>(
 
   for (const [label, predicate] of Object.entries(condition)) {
     let value: unknown;
-    conditionDepth++;
     try {
-      value = predicate(context);
+      value = inCondition.during(true, () => predicate(context));
     } catch (error) {
       // NotSimulableError is the honest answer in a bot's redacted sandbox, not a predicate bug, so it passes through.
       if (error instanceof NotSimulableError) throw error;
       throw new ConditionEvaluationError(label, owner, error);
-    } finally {
-      conditionDepth--;
     }
     const passed = Boolean(value);
     details.push({ label, value, passed });
