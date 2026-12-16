@@ -271,6 +271,9 @@ const helperProject = rulesProject('bs-server-bundle-helper-', ALIAS_LEAK
   .replace('alias.push(args.amount as number);\n          ctx.game.first(Pile)!.seen = alias.length;', 'ctx.game.first(Pile)!.seen = remember(totals, args.amount as number);'));
 writeFileSync(join(helperProject.rulesPath, 'remember.ts'), 'export function remember(list: number[], n: number): number {\n  list.push(n);\n  return list.length;\n}\n');
 const helperLeak = await validated(helperProject.rulesPath, 'table');
+// A package may name things with crypto.randomUUID, which the platform's runtime has.
+const uuidAnswer = await validated(rulesProject('bs-server-bundle-uuid-', TABLE_RULES
+  .replace('count = 0; }', 'count = 0; label = crypto.randomUUID(); }')).rulesPath, 'table');
 // Each copy defines its own classes, so an instance one copy answers with is not the same kind of object as another's; the host reads only its JSON.
 const instanceAnswer = await validated(rulesProject('bs-server-bundle-instance-', TABLE_RULES
   .replace('export class TallyGame', 'class Marker { amount = 1; }\nexport class TallyGame')
@@ -303,6 +306,10 @@ describe('boardsmith validate checks the server bundle the game publishes (#1948
       expect(said).toMatch(/seen.*was 1 in a fresh copy and 2 in the shared copy/);
     },
   );
+
+  it('passes rules that call crypto.randomUUID, as the platform runs them (#2017 review F2)', () => {
+    expect(uuidAnswer.find((result) => result.name === 'One Copy, Many Tables')).toMatchObject({ passed: true });
+  });
 
   it('passes rules that answer with an instance of their own class, which each copy defines anew (#2017)', () => {
     expect(instanceAnswer.find((result) => result.name === 'One Copy, Many Tables')).toMatchObject({ passed: true });

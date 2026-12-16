@@ -412,7 +412,7 @@ function withLessonNamed<T>(lessonId: string, run: () => T): T {
 
 // The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.
 // The host's crypto by default; a check that compares copies passes one whose bytes it chooses.
-export function evaluateServerBundle(code: string, crypto: Pick<Crypto, 'getRandomValues'> = globalThis.crypto): Record<string, unknown> {
+export function evaluateServerBundle(code: string, crypto: Crypto = globalThis.crypto): Record<string, unknown> {
   const module: { exports: Record<string, unknown> } = { exports: {} };
   const refuse = (id: string): never => {
     throw new Error(

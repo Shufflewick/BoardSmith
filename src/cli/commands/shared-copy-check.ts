@@ -24,15 +24,22 @@ interface PlayedGame {
 function loadCopy(code: string): (label: string, request: Record<string, unknown>) => Promise<Result> {
   let label = '';
   let drawn = 0;
-  const crypto = {
-    getRandomValues<T extends ArrayBufferView>(array: T): T {
-      const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-      for (let at = 0; at < bytes.length; at += 32) {
-        bytes.set(createHash('sha256').update(`${label}:${drawn++}`).digest().subarray(0, bytes.length - at), at);
-      }
-      return array;
-    },
+  const getRandomValues = <T extends ArrayBufferView | null>(array: T): T => {
+    const bytes = new Uint8Array(array!.buffer, array!.byteOffset, array!.byteLength);
+    for (let at = 0; at < bytes.length; at += 32) {
+      bytes.set(createHash('sha256').update(`${label}:${drawn++}`).digest().subarray(0, bytes.length - at), at);
+    }
+    return array;
   };
+  // Version 4 layout, from the same bytes.
+  const randomUUID = (): `${string}-${string}-${string}-${string}-${string}` => {
+    const bytes = getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = Buffer.from(bytes).toString('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  };
+  const crypto: Crypto = { getRandomValues, randomUUID, subtle: globalThis.crypto.subtle };
   const execute = evaluateServerBundle(code, crypto).execute as (request: unknown) => Promise<Result>;
   // As a host receives it, over the wire: each copy defines its own classes, so only an answer's JSON can be compared.
   return async (next, request) => {
@@ -54,8 +61,10 @@ async function nextOp(choose: ReturnType<typeof loadCopy>, game: PlayedGame, res
   return { type: 'action', actionName: found.suggestedAction, player: found.botPlayer, args: found.suggestedArgs, boundaryKey: status.turnBoundary.key };
 }
 
-async function playFresh(code: string, choose: ReturnType<typeof loadCopy>, index: number, playerCount: number): Promise<PlayedGame> {
+// The moves come from a copy of the game's own, so another game's state cannot steer which moves are played.
+async function playFresh(code: string, index: number, playerCount: number): Promise<PlayedGame> {
   const run = loadCopy(code);
+  const choose = loadCopy(code);
   const game: PlayedGame = { gameOptions: { playerCount, seed: `shared-copy-${index + 1}` }, ops: [{ type: 'start' }], results: [] };
   let result = await run(`${index}:0`, { gameOptions: game.gameOptions, snapshot: null, op: game.ops[0], now: NOW });
   game.results.push(result);
@@ -120,7 +129,6 @@ function differed(games: readonly PlayedGame[], index: number, move: number, dif
  * helper in another file, a package) changes an answer here.
  */
 export async function checkSharedCopy(code: string): Promise<SharedCopyVerdict> {
-  const choose = loadCopy(code);
   const { gameDefinition } = evaluateServerBundle(code) as { gameDefinition: { minPlayers?: number; maxPlayers?: number } };
   const { minPlayers, maxPlayers } = gameDefinition;
   if (minPlayers === undefined || maxPlayers === undefined) {
@@ -128,7 +136,7 @@ export async function checkSharedCopy(code: string): Promise<SharedCopyVerdict> 
   }
   const games: PlayedGame[] = [];
   for (let index = 0; index < GAMES; index++) {
-    games.push(await playFresh(code, choose, index, minPlayers + (index % (maxPlayers - minPlayers + 1))));
+    games.push(await playFresh(code, index, minPlayers + (index % (maxPlayers - minPlayers + 1))));
     const start = games[index]!.results[0]!;
     if (!start.success) return { passed: false, problem: `Game ${index + 1} could not start, so tables could not be compared`, details: [String(start.error)] };
   }
