@@ -15,7 +15,8 @@ import { TEST_WORLD_ELEMENT_ID_KEY } from '../../engine/element/world-element-id
 
 const TABLE_RULES = [
   "import { Game, Player, Space, Action, loop, eachPlayer, actionStep } from 'boardsmith';",
-  'class Pile extends Space<TallyGame> { count = 0; }',
+  // A class bound to a name rather than naming itself, which a minifier renames with the binding.
+  'const Pile = class extends Space<TallyGame> { count = 0; };',
   'export class TallyGame extends Game<TallyGame, Player> {',
   '  constructor(options: ConstructorParameters<typeof Game>[0]) {',
   '    super(options);',

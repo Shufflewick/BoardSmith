@@ -101,13 +101,8 @@ writeFileSync(
   join(crashingGame, 'src', 'rules', 'index.ts'),
   [
     `import { Game } from 'boardsmith';`,
-    `class CrashGame extends Game {`,
-    `  constructor(options: any) {`,
-    `    super(options);`,
-    `    const deck: any = undefined;`,
-    `    deck.cards.length;`,
-    `  }`,
-    `}`,
+    // On the line that opens the class, so the column is wrong if the build adds anything before the crash.
+    `class CrashGame extends Game { constructor(options: any) { super(options); const deck: any = undefined; deck.cards.length; } }`,
     `export const gameDefinition = { gameClass: CrashGame, gameType: 'crash', displayName: 'Crash', minPlayers: 2, maxPlayers: 2 };`,
   ].join('\n'),
 );
@@ -121,14 +116,15 @@ const crashingRuntime = await importRuntimeBundle({
 });
 
 describe('importRuntimeBundle: a crash names the line in the game it came from (#1103)', () => {
-  it("logs the crash's stack at the game's own source line, not the bundle's", async () => {
+  it("logs the crash's stack at the game's own source line and column, not the bundle's", async () => {
     const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const run = crashingRuntime.executeOp as typeof executeOp;
       const result = await run(crashingRuntime.gameDefinition, { playerCount: 2 }, null, null, { type: 'start' });
       expect(result.success).toBe(false);
       const crash = printed.mock.calls.flat().find((arg): arg is Error => arg instanceof Error);
-      expect(crash?.stack).toContain(`${join(realpathSync(crashingGame), 'src', 'rules', 'index.ts')}:6:`);
+      const column = 'class CrashGame extends Game { constructor(options: any) { super(options); const deck: any = undefined; deck.'.length + 1;
+      expect(crash?.stack).toContain(`${join(realpathSync(crashingGame), 'src', 'rules', 'index.ts')}:2:${column})`);
     } finally {
       printed.mockRestore();
     }
@@ -153,7 +149,7 @@ writeFileSync(
   [
     `import { Game, Space } from 'boardsmith';`,
     `import { Room as OtherRoom } from './other.js';`,
-    `export class Room extends Space<SameNameGame> {}`,
+    `export class Room extends Space<SameNameGame> { size = 1 }`,
     `class SameNameGame extends Game<SameNameGame> {`,
     `  constructor(options: any) {`,
     `    super(options);`,
