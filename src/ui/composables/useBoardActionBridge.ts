@@ -26,6 +26,8 @@ interface BoardActionBridgeOptions {
   isViewingHistory: Ref<boolean> | ComputedRef<boolean>;
   completed?: Ref<boolean | undefined> | ComputedRef<boolean | undefined>;
   runnerIdentity: Ref<RunnerIdentity | undefined> | ComputedRef<RunnerIdentity | undefined>;
+  /** Fires right before the bridge auto-executes a lone no-pick action on behalf of the player. */
+  onAutoExecute?: () => void;
 }
 
 export interface RunnerIdentity {
@@ -147,6 +149,7 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
         `Action "${action.name}" is the only option and was auto-executed for the player. ` +
           `If this action should require a deliberate tap (e.g. a draw), mark it .manual().`,
       );
+      opts.onAutoExecute?.();
       void executeAction(action.name, {});
     }
   }

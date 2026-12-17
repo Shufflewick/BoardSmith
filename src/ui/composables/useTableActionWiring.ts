@@ -1,4 +1,4 @@
-import { computed, provide, type ComputedRef, type InjectionKey, type Ref } from 'vue';
+import { computed, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 import type { FollowUpOffer, TutorialStepView } from '../../engine/index.js';
 import type { ActionMetadata as WireActionMetadata } from '../../types/protocol.js';
 import { BOARD_INTERACTION_KEY, type BoardInteraction } from './useBoardInteraction.js';
@@ -65,6 +65,8 @@ export interface TableActionWiring {
   boardInteraction: BoardInteraction;
   /** What the board injects from this wiring: the board interaction and the action holds. Publish with {@link provideTableActionWiring}. */
   provisions: readonly Provision[];
+  /** Monotonic counter bumped right before the bridge auto-executes a lone no-pick action on the player's behalf. */
+  bridgeAutoExecuteTick: Ref<number>;
 }
 
 /** One value a board below can inject, under its key. */
@@ -117,6 +119,8 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     isViewingHistory,
   });
 
+  const bridgeAutoExecuteTick = ref(0);
+
   useBoardActionBridge({
     controller,
     boardInteraction,
@@ -128,6 +132,9 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     isViewingHistory,
     completed: transport.completed,
     runnerIdentity,
+    onAutoExecute: () => {
+      bridgeAutoExecuteTick.value++;
+    },
   });
 
   const provisions: Provision[] = [
@@ -135,7 +142,7 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     [ACTION_HOLDS_KEY, actionHolds],
   ];
 
-  return { controller, actionMetadata, disabledActions, boardInteraction, provisions };
+  return { controller, actionMetadata, disabledActions, boardInteraction, provisions, bridgeAutoExecuteTick };
 }
 
 /**

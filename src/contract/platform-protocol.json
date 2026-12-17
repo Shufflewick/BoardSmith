@@ -107,6 +107,12 @@
       "date": "2026-12-15",
       "protocolHash": "cb086e018e7110e7bc93083e43b0c9f223d9e900f3f394cf07416da456f9e74c",
       "summary": "ElementJSON.redacted is now true or a list of names. A seat's view still sends true; only a redacted copy's own toJSON (a bot's search copy, never sent) lists the withheld names, so a clone keeps an attribute the copy learned as unset (#2011). The platform needs no change."
+    },
+    {
+      "version": 19,
+      "date": "2026-12-17",
+      "protocolHash": "919e5ebcb34424c27114e0a2eefe47b6dbd7a8b5eeadc2c768951305fc91629a",
+      "summary": "TableHostMessage init gains optional gameId, firstTurnTip, helpUrl, and helpAction fields for Turn 1 onboarding, and TablePageMessage gains help_requested when a player activates the Turn 1 banner's inline help action (#2024). Additive to version 18."
     }
   ]
 }

@@ -32,7 +32,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { runToolCapturingStdout } from '../lib/run-tool.js';
 import { runVueTsc } from '../lib/vue-tsc.js';
 import { resolveRealtimeMode, resolveWorldMode, WORLD_AUTHORING_DOC } from '../lib/world-project.js';
-import { GAME_BACKENDS, capabilityContradictions, isGameBackend, maxWatchSecondsProblem, shipsBot, timePerTurnProblem } from '../../session/index.js';
+import { GAME_BACKENDS, capabilityContradictions, firstTurnTipProblem, isGameBackend, maxWatchSecondsProblem, shipsBot, timePerTurnProblem } from '../../session/index.js';
 import { type TableBuild, constructBuild, describeBuild, tableBuilds } from '../../session/capabilities.js';
 import type { GameDefinition } from '../../session/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
@@ -369,6 +369,8 @@ function checkPlatformBlockShapes(config: Record<string, unknown>): string[] {
   if (timePerTurn !== undefined) issues.push(timePerTurn);
   const maxWatch = maxWatchSecondsProblem(config.maxWatchSeconds);
   if (maxWatch !== undefined) issues.push(maxWatch);
+  const firstTurnTip = firstTurnTipProblem(config.firstTurnTip);
+  if (firstTurnTip !== undefined) issues.push(firstTurnTip);
 
   if (config.idleAction !== undefined) {
     issues.push(...checkNamedActionShape(

@@ -5,6 +5,7 @@ import { declaredGameOptionsOf, selectGameOptions } from './game-option-selectio
 import { timedStepNames } from '../engine/flow/timed-step.js';
 import { constructGame } from '../engine/element/game.js';
 import { paletteGameOptions } from './colors.js';
+import { resolveFirstTurnTip } from './first-turn-tip.js';
 import { ownValue, setOwnValue } from '../utils/own-key.js';
 
 /** The backends one engine runs. */
@@ -125,6 +126,7 @@ interface TableCompiledRules {
     bot?: unknown;
     persistence?: unknown;
     world?: { maxPlayers?: unknown } | null;
+    firstTurnTip?: unknown;
   };
 }
 
@@ -143,6 +145,8 @@ interface DeclaredFields {
   maxWatchSeconds?: unknown;
   /** The seat colours, which each build is constructed with, as a host seats players. */
   colorPalette?: unknown;
+  /** Optional single-sentence Turn 1 onboarding tip (#2024). */
+  firstTurnTip?: unknown;
 }
 
 // 256 covers six seats with five boolean options; ten booleans alone would need 1024.
@@ -509,11 +513,14 @@ function watchTimeContradictions(
 export function capabilityContradictions(inputs: CapabilityInputs): string[] {
   if (inputs.backend === 'realtime') return realtimeContradictions(inputs.definition, inputs.declared);
   const { backend, definition, declared } = inputs;
+  const tipProblem = resolveFirstTurnTip(declared.firstTurnTip, definition.firstTurnTip).problem;
+  const tipIssues = tipProblem === undefined ? [] : [tipProblem];
   return backend === 'world'
-    ? [...worldSeatContradictions(definition), ...worldFieldContradictions(definition, declared)]
+    ? [...worldSeatContradictions(definition), ...worldFieldContradictions(definition, declared), ...tipIssues]
     : [
       ...tableContradictions(definition),
       ...timedStepContradictions(definition, declared),
       ...watchTimeContradictions(definition, declared),
+      ...tipIssues,
     ];
 }

@@ -28,4 +28,8 @@ export interface DevHostConfig {
   startLobby?: boolean;
   // Sent in the init postMessage so gating applies before the first broadcast; state.teachingDisabled is authoritative after.
   teachingDisabled?: boolean;
+  /** Stable per-game id for browser storage (e.g. Turn 1 tip dismissal). */
+  gameId?: string;
+  /** Optional single-sentence Turn 1 onboarding tip (#2024). */
+  firstTurnTip?: string;
 }

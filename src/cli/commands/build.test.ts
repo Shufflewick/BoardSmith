@@ -203,6 +203,20 @@ describe('deriveManifest', () => {
     expect(() => derive({ name: 'fixture', idleAction: { name: 'commit' }, maxWatchSeconds: 301 }, watching)).toThrow(/"maxWatchSeconds".*301/s);
   });
 
+  it('carries firstTurnTip from boardsmith.json or gameDefinition, and refuses disagreement or invalid shapes (#2024)', () => {
+    const tip = 'Place one stone on any empty hex to start connecting your sides.';
+    expect(derive({ name: 'fixture', firstTurnTip: tip }).firstTurnTip).toBe(tip);
+    expect(derive({ name: 'fixture' }, { ...makeGameDefinition(2, 4), firstTurnTip: tip }).firstTurnTip).toBe(tip);
+    expect(derive({ name: 'fixture', firstTurnTip: `  ${tip}  ` }, { ...makeGameDefinition(2, 4), firstTurnTip: tip }).firstTurnTip).toBe(tip);
+    expect(derive({ name: 'fixture' })).not.toHaveProperty('firstTurnTip');
+    expect(() => derive({ name: 'fixture', firstTurnTip: '' })).toThrow(/"firstTurnTip"/);
+    expect(() => derive({ name: 'fixture', firstTurnTip: 'Line 1\nLine 2' })).toThrow(/"firstTurnTip"/);
+    expect(() => derive(
+      { name: 'fixture', firstTurnTip: 'Tip from config.' },
+      { ...makeGameDefinition(2, 4), firstTurnTip: 'Tip from definition.' },
+    )).toThrow(/firstTurnTip/);
+  });
+
   it('refuses a timed game that declares no idleAction, naming the step', () => {
     const timed = fixedDeployDefinition as GameDefinition;
     expect(() => derive({ name: 'fixture' }, timed)).toThrow(/'deploy'.*"idleAction"/s);

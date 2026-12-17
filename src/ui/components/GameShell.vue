@@ -59,6 +59,8 @@ import { seatDisplay } from '../seat-display.js';
 import { actionHelpPreference, hasActionHelp } from '../composables/actionHelp.js';
 import { useActionBarStart } from '../composables/actionBarStart.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
+import FirstTurnTipBanner from './FirstTurnTipBanner.vue';
+import { safeHelpUrl, useFirstTurnTip } from '../composables/useFirstTurnTip.js';
 
 interface GameShellProps {
   /**
@@ -174,6 +176,22 @@ interface GameShellProps {
    * listed in the controls menu. Saved in this browser only.
    */
   preferences?: PlayerPreferences;
+  /**
+   * Optional single-sentence Turn 1 onboarding tip shown before the player's
+   * first move. Also accepted from the host's `init` message (from `boardsmith.json` / `manifest.json`).
+   */
+  firstTurnTip?: string;
+  /**
+   * Optional URL to the game's tutorial or rules, shown as an inline "Tutorial & rules"
+   * link inside the Turn 1 tip banner. Also accepted from the host's `init` message.
+   */
+  helpUrl?: string;
+  /**
+   * Optional handler invoked when the player activates the Turn 1 banner's inline
+   * "Tutorial & rules" link. Over the iframe wire, a host sends `helpAction: true` in `init`
+   * and listens for `{ type: 'help_requested' }`.
+   */
+  onHelp?: () => void;
 }
 
 const props = withDefaults(defineProps<GameShellProps>(), {
@@ -237,6 +255,10 @@ function freezeView(value: unknown): void {
   for (const child of Object.values(value)) freezeView(child);
 }
 const teachingDisabled = ref(false);
+const hostGameId = ref<string | null>(null);
+const hostFirstTurnTip = ref<string | null>(null);
+const hostHelpUrl = ref<string | null>(null);
+const hostHelpAction = ref(false);
 
 const debugExpanded = ref(false);
 const devDebugGate = useDevDebugGate(debugExpanded);
@@ -251,6 +273,7 @@ const mobileExpanded = ref<boolean>(false);
 
 const boardregionEl = computed(() => playShell.value?.boardRegionEl ?? null);
 const zoomContainerEl = computed(() => playShell.value?.zoomContainerEl ?? null);
+const actionBarEl = computed(() => playShell.value?.actionBarEl ?? null);
 const boardBoundary = ref<InstanceType<typeof BoardErrorBoundary> | null>(null);
 const boardFailed = computed(() => boardBoundary.value?.failed ?? false);
 const { zoomLevel, setZoom, resetZoom } = useBoardZoom({ regionEl: boardregionEl, boardEl: zoomContainerEl });
@@ -628,6 +651,38 @@ const { handleTeachingAction } = useTeachingActions({
   toast: { show: toast.show, remove: toast.remove, error: toastError },
 });
 
+const firstTurnTipState = useFirstTurnTip({
+  tip: computed(() => props.firstTurnTip ?? hostFirstTurnTip.value),
+  gameKey: computed(() => hostGameId.value ?? props.preferences?.game ?? gameView.value?.className ?? gameView.value?.name ?? null),
+  isMyTurn: gatedIsMyTurn,
+  completed: myCompleted,
+  availableActions: gatedAvailableActions,
+  actionsThisTurn: computed(() => state.value?.state.actionsThisTurn ?? 0),
+  gameOver: computed(() => state.value?.flowState?.complete === true || gameOverRevealed.value),
+  inTutorial: computed(() => state.value?.state?.tutorial !== undefined),
+  isDemoRunning,
+  isViewingHistory,
+  playerSeat,
+  lastActionResult: actionController.lastActionResult,
+  bridgeAutoExecuteTick: tableSeat.bridgeAutoExecuteTick,
+  currentAction: actionController.currentAction,
+  currentPickName: computed(() => actionController.currentPick.value?.name ?? null),
+  boardInteraction,
+  boardRoot: zoomContainerEl,
+  actionBarRoot: actionBarEl,
+  helpUrl: computed(() => safeHelpUrl(hostHelpUrl.value) ?? safeHelpUrl(props.helpUrl)),
+  hasHelpAction: computed(() => typeof props.onHelp === 'function' || hostHelpAction.value),
+  triggerHelp: () => {
+    if (typeof props.onHelp === 'function') {
+      props.onHelp();
+      return;
+    }
+    if (hostHelpAction.value && inHost) {
+      postToHost({ source: TABLE_PAGE_SOURCE, type: 'help_requested' });
+    }
+  },
+});
+
 // On first load the tree is built detached, so a board mounted in the same pass finds no #bs-game-modal and its Teleport throws.
 const shellMounted = ref(false);
 onMounted(() => {
@@ -668,6 +723,10 @@ if (inHost) {
     if (data.type === 'init') {
       seatFromHost = data.seat;
       teachingDisabled.value = data.teachingDisabled === true;
+      hostGameId.value = typeof data.gameId === 'string' && data.gameId.trim().length > 0 ? data.gameId.trim() : null;
+      hostFirstTurnTip.value = typeof data.firstTurnTip === 'string' ? data.firstTurnTip : null;
+      hostHelpUrl.value = typeof data.helpUrl === 'string' ? data.helpUrl : null;
+      hostHelpAction.value = data.helpAction === true;
       seedActionPanel(data.actionPanel);
       consumeInitMessage(data, { applyTheme });
     }
@@ -926,6 +985,16 @@ defineExpose({
       :phone-strip-extra="props.phoneStripExtra"
       @undo="handleUndo"
     >
+      <template v-if="firstTurnTipState.visible.value && firstTurnTipState.tip.value" #board-notice>
+        <FirstTurnTipBanner
+          :tip="firstTurnTipState.tip.value"
+          :help-url="firstTurnTipState.helpUrl.value"
+          :has-help-action="firstTurnTipState.hasHelpAction.value"
+          @dismiss="firstTurnTipState.dismiss()"
+          @help="firstTurnTipState.triggerHelp()"
+        />
+      </template>
+
       <template #board-overlays>
         <template v-if="gameOverRevealed && !props.providesOwnGameOverUi && !gameOverDismissed">
           <slot
@@ -1174,6 +1243,139 @@ defineExpose({
 
 .sr-skip:focus {
   transform: none;
+}
+
+.bsg-first-turn-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bsg-s2, 8px);
+  padding: 6px 10px 6px calc(12px + var(--bsg-rail-toggle-reach, 0px));
+  background: var(--bsg-surface-2);
+  border-bottom: 1px solid var(--bsg-line-2);
+  border-left: 3px solid var(--bsg-accent);
+  color: var(--bsg-ink);
+  font-family: var(--bsg-font);
+  font-size: var(--bsg-text-sm, 0.875rem);
+  line-height: 1.35;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.bsg-first-turn-tip__body {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  overflow-wrap: break-word;
+}
+
+.bsg-first-turn-tip__text {
+  color: var(--bsg-ink);
+}
+
+.bsg-first-turn-tip__help {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--bsg-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .bsg-first-turn-tip__help:hover {
+    opacity: 0.85;
+  }
+}
+
+.bsg-first-turn-tip__dismiss {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--bsg-r-sm, 6px);
+  color: var(--bsg-ink-2);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .bsg-first-turn-tip__dismiss {
+    min-width: var(--bsg-tap-min, 44px);
+    min-height: var(--bsg-tap-min, 44px);
+  }
+}
+
+@media (hover: hover) {
+  .bsg-first-turn-tip__dismiss:hover {
+    background: var(--bsg-selectable);
+    border-color: var(--bsg-line-2);
+    color: var(--bsg-ink);
+  }
+}
+
+[data-bs-first-turn-pulse]:not(:focus-visible) {
+  animation: bsg-first-turn-pulse 1.8s var(--bsg-ease, ease-in-out) infinite;
+}
+
+svg [data-bs-first-turn-pulse] {
+  animation: bsg-first-turn-pulse-svg 1.8s var(--bsg-ease, ease-in-out) infinite;
+}
+
+@keyframes bsg-first-turn-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px var(--bsg-accent), 0 0 0 2px color-mix(in srgb, var(--bsg-accent) 32%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--bsg-accent), 0 0 0 6px color-mix(in srgb, var(--bsg-accent) 0%, transparent);
+  }
+}
+
+@keyframes bsg-first-turn-pulse-svg {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px var(--bsg-accent));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px var(--bsg-accent));
+  }
+}
+
+.bs-reduce-motion [data-bs-first-turn-pulse]:not(:focus-visible) {
+  animation: none;
+  box-shadow: 0 0 0 2px var(--bsg-accent);
+}
+
+.bs-reduce-motion svg [data-bs-first-turn-pulse] {
+  animation: none;
+  filter: drop-shadow(0 0 3px var(--bsg-accent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-bs-first-turn-pulse]:not(:focus-visible) {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--bsg-accent);
+  }
+
+  svg [data-bs-first-turn-pulse] {
+    animation: none;
+    filter: drop-shadow(0 0 3px var(--bsg-accent));
+  }
 }
 </style>
 

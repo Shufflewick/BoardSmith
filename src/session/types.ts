@@ -39,6 +39,12 @@ export interface GameDefinition {
   minPlayers?: number;
   maxPlayers?: number;
   displayName?: string;
+  /**
+   * Optional single-sentence Turn 1 onboarding tip shown by GameShell before a
+   * new player completes their first move (#2024). May be declared here or in
+   * `boardsmith.json` (carried through `manifest.json`).
+   */
+  firstTurnTip?: string;
   /** bot configuration (objectives and threat response hooks) */
   bot?: BotStrategy;
   /**

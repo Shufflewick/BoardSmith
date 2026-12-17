@@ -554,6 +554,14 @@ describe('platform-consumed blocks', () => {
     expect(boardsmithSchema.properties.maxWatchSeconds).toMatchObject({ type: 'integer', minimum: 1, maximum: WATCH_SECONDS_CEILING });
   });
 
+  it('accepts an optional single-line firstTurnTip and refuses empty, non-string, or multi-line values (#2024)', () => {
+    expect(checkMetadataIssues({ ...validConfig(), firstTurnTip: 'Ask another player for a rank you hold to collect sets of four.' })).toEqual([]);
+    for (const bad of ['', '   ', 42, true, 'First line.\nSecond line.']) {
+      const [message] = checkMetadataIssues({ ...validConfig(), firstTurnTip: bad });
+      expect(message).toContain('"firstTurnTip"');
+    }
+  });
+
   it('accepts a valid idleAction + roundDeadline pair', () => {
     const issues = checkMetadataIssues({
       ...validConfig(),

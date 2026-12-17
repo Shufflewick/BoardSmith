@@ -27,8 +27,10 @@ import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/proto
 import {
   GAME_BACKENDS,
   capabilityContradictions,
+  firstTurnTipProblem,
   isGameBackend,
   resolveCapabilities,
+  resolveFirstTurnTip,
   maxWatchSecondsProblem,
   timePerTurnProblem,
 } from '../../session/index.js';
@@ -105,7 +107,7 @@ function publishedGameOptions(list: unknown): unknown[] {
 export type ManifestRules =
   | {
     backend: 'table' | 'world';
-    definition: Pick<GameDefinition, 'gameClass' | 'minPlayers' | 'maxPlayers' | 'bot' | 'persistence' | 'world' | 'playerOptions'>;
+    definition: Pick<GameDefinition, 'gameClass' | 'minPlayers' | 'maxPlayers' | 'bot' | 'persistence' | 'world' | 'playerOptions' | 'firstTurnTip'>;
   }
   | { backend: 'realtime'; definition: Pick<RealtimeGame<unknown, InputValue>, 'seats'> };
 
@@ -138,6 +140,13 @@ export function deriveManifest(
   if (timePerTurn !== undefined) throw new Error(timePerTurn);
   const maxWatch = maxWatchSecondsProblem(config.maxWatchSeconds);
   if (maxWatch !== undefined) throw new Error(maxWatch);
+  const resolvedTip = rules.backend === 'realtime'
+    ? (() => {
+        const problem = firstTurnTipProblem(config.firstTurnTip);
+        return problem !== undefined ? { problem } : typeof config.firstTurnTip === 'string' ? { tip: config.firstTurnTip.trim() } : {};
+      })()
+    : resolveFirstTurnTip(config.firstTurnTip, rules.definition.firstTurnTip);
+  if (resolvedTip.problem !== undefined) throw new Error(resolvedTip.problem);
 
   // A missing world surface is an error, never a false flag: a host cannot tell a game without one from a failed deploy (ShufflewickPub #128).
   if (backend === 'world' && !artifacts.worldUi) {
@@ -165,13 +174,14 @@ export function deriveManifest(
   const playerCount = seatRange(rules);
 
   const {
-    agents: _agents, platforms: _platforms, publisher: _publisher, gameOptions, playerOptions, ...rest
+    agents: _agents, platforms: _platforms, publisher: _publisher, gameOptions, playerOptions, firstTurnTip: _firstTurnTip, ...rest
   } = config;
   const publishedPlayerOptions = mergePlayerOptions(rules.backend === 'realtime' ? undefined : rules.definition.playerOptions, playerOptions);
 
   return {
     ...rest,
     ...coverArtPaths(config),
+    ...(resolvedTip.tip === undefined ? {} : { firstTurnTip: resolvedTip.tip }),
     ...(gameOptions === undefined ? {} : { gameOptions: publishedGameOptions(gameOptions) }),
     ...(Object.keys(publishedPlayerOptions).length === 0
       ? {}

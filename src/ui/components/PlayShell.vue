@@ -357,7 +357,7 @@ watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, barToggle
 watch(barClearance, measureControls, { flush: 'post' });
 const historyPanel = ref<InstanceType<typeof GameHistory> | null>(null);
 
-defineExpose({ boardRegionEl, zoomContainerEl, historyPanel });
+defineExpose({ boardRegionEl, zoomContainerEl, actionBarEl, historyPanel });
 
 const sideScrollEl = ref<HTMLElement | null>(null);
 

@@ -46,6 +46,12 @@
       "type": "string",
       "description": "Short game description. Scaffold-emitted."
     },
+    "firstTurnTip": {
+      "x-convex-sink": true,
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional single-sentence onboarding tip shown by GameShell on Turn 1 of a player's first run before their first move (#2024). May be declared here or on gameDefinition; carried into dist/manifest.json and forwarded to the platform."
+    },
     "audience": {
       "x-convex-sink": true,
       "type": "string",
