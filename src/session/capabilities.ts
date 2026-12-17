@@ -145,7 +145,7 @@ interface DeclaredFields {
   maxWatchSeconds?: unknown;
   /** The seat colours, which each build is constructed with, as a host seats players. */
   colorPalette?: unknown;
-  /** Optional single-sentence Turn 1 onboarding tip (#2024). */
+  /** Optional single-sentence Turn 1 onboarding tip. */
   firstTurnTip?: unknown;
 }
 

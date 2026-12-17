@@ -1367,19 +1367,6 @@ svg [data-bs-first-turn-pulse]:not(:focus-visible) {
   box-shadow: none;
   filter: drop-shadow(0 0 3px var(--bsg-accent));
 }
-
-@media (prefers-reduced-motion: reduce) {
-  [data-bs-first-turn-pulse]:not(:focus-visible) {
-    animation: none;
-    box-shadow: 0 0 0 2px var(--bsg-accent);
-  }
-
-  svg [data-bs-first-turn-pulse]:not(:focus-visible) {
-    animation: none;
-    box-shadow: none;
-    filter: drop-shadow(0 0 3px var(--bsg-accent));
-  }
-}
 </style>
 
 <style scoped>

@@ -26,7 +26,7 @@ interface BoardActionBridgeOptions {
   isViewingHistory: Ref<boolean> | ComputedRef<boolean>;
   completed?: Ref<boolean | undefined> | ComputedRef<boolean | undefined>;
   runnerIdentity: Ref<RunnerIdentity | undefined> | ComputedRef<RunnerIdentity | undefined>;
-  /** Fires right before and right after the bridge auto-executes a lone no-pick action on behalf of the player. */
+  // Fires right before and right after the bridge auto-executes a lone no-pick action on behalf of the player.
   onAutoExecute?: (phase: 'start' | 'end') => void;
 }
 

@@ -38,7 +38,7 @@ function isSafeRelativeHelpPath(trimmed: string): boolean {
   return parseUrl(trimmed, RELATIVE_URL_BASE)?.origin === RELATIVE_URL_BASE;
 }
 
-/** Accept only http(s) URLs or same-origin relative paths; reject javascript:, data:, protocol-relative //, backslashes, and control characters. */
+// Accept only http(s) URLs or same-origin relative paths; reject javascript:, data:, //, backslashes, and control chars.
 export function safeHelpUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
