@@ -469,8 +469,6 @@ export interface PlayerAwaitingState {
   availableActions: string[];
   /** A player that is not completed is due to act. */
   completed: boolean;
-  /** Keep the seat for undo, but revisit its completion when actions return. */
-  waitingForActions?: true;
 }
 
 /**

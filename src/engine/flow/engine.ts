@@ -183,7 +183,7 @@ interface ExecutionFrame<G extends Game = Game> {
   node: FlowNode<G>;
   index: number;
   completed: boolean;
-  data?: Record<string, unknown>;
+  data?: Record<string, unknown> & { waitingForActions?: Record<number, true> };
 }
 
 // Input and progress are kept as their JSON text, so a restore's element relinking never reads inside them.
@@ -811,7 +811,9 @@ export class FlowEngine<G extends Game = Game> {
       if (player.seat === exceptSeat) continue;
       const existing = this.awaitingPlayers.find((p) => p.playerIndex === player.seat);
       if (existing?.completed) {
-        if (existing.waitingForActions) this.reevaluateSimultaneousSeat(frame, config, existing, player, context);
+        if (frame.data?.waitingForActions?.[player.seat]) {
+          this.reevaluateSimultaneousSeat(frame, config, existing, player, context);
+        }
         continue;
       }
       // The players filter decides who joins, never who is removed.
@@ -855,11 +857,13 @@ export class FlowEngine<G extends Game = Game> {
     context: FlowContext<G>,
   ): void {
     const eligibility = this.seatEligibility(config, context, player, frame);
+    const waiting = frame.data?.waitingForActions;
     if (eligibility === 'skipped') {
-      if (!playerState.waitingForActions) this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
+      // A blocked seat remains a participant for undo even while skipped.
+      if (!waiting?.[player.seat]) this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
       return;
     }
-    delete playerState.waitingForActions;
+    if (waiting) delete waiting[player.seat];
     if (eligibility === 'done') {
       playerState.completed = true;
       return;
@@ -872,7 +876,9 @@ export class FlowEngine<G extends Game = Game> {
       this.warnIfFollowUpStalls(config.name ?? 'simultaneous-action-step', player.seat, followUp);
     } else if (playerState.availableActions.length === 0) {
       playerState.completed = true;
-      if (config.playerDone || config.allDone) playerState.waitingForActions = true;
+      if (config.playerDone || config.allDone) {
+        frame.data = { ...frame.data, waitingForActions: { ...waiting, [player.seat]: true } };
+      }
     }
   }
 
