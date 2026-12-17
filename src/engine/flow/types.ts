@@ -465,16 +465,12 @@ export type FlowNode<G extends Game = Game> =
 export interface PlayerAwaitingState {
   /** Player position */
   playerIndex: number;
-  /**
-   * The step's actions this player may take. Empty only while the player holds
-   * a follow-up (see `FlowState.followUps`), which is then all it can take.
-   */
+  /** A due player with no step actions holds a follow-up instead. */
   availableActions: string[];
-  /**
-   * Whether this player is done with the step. Never true while it holds a
-   * follow-up; a player that is not done is due to act.
-   */
+  /** A player that is not completed is due to act. */
   completed: boolean;
+  /** Keep the seat for undo, but revisit its completion when actions return. */
+  waitingForActions?: true;
 }
 
 /**

@@ -577,7 +577,6 @@ export class FlowEngine<G extends Game = Game> {
       throw new Error(`Seat ${seat} is not part of an open simultaneous step, so it has no action to take back there.`);
     }
     this.countSimultaneousOp(frame, { seat, delta: -1 });
-    playerState.completed = false;
     const config = frame.node.config as SimultaneousActionStepConfig;
     this.reevaluateSimultaneousSeat(frame, config, playerState, player, this.createContext());
     return this.endSimultaneousStepIfAllDone(frame, config);
@@ -811,7 +810,10 @@ export class FlowEngine<G extends Game = Game> {
       if (seat !== undefined && player.seat !== seat) continue;
       if (player.seat === exceptSeat) continue;
       const existing = this.awaitingPlayers.find((p) => p.playerIndex === player.seat);
-      if (existing?.completed) continue;
+      if (existing?.completed) {
+        if (existing.waitingForActions) this.reevaluateSimultaneousSeat(frame, config, existing, player, context);
+        continue;
+      }
       // The players filter decides who joins, never who is removed.
       if (!existing && admissible && !admissible.has(player.seat)) continue;
 
@@ -852,6 +854,7 @@ export class FlowEngine<G extends Game = Game> {
     player: Player,
     context: FlowContext<G>,
   ): void {
+    delete playerState.waitingForActions;
     const eligibility = this.seatEligibility(config, context, player, frame);
     if (eligibility === 'skipped') {
       this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
@@ -862,12 +865,14 @@ export class FlowEngine<G extends Game = Game> {
       return;
     }
 
+    playerState.completed = false;
     playerState.availableActions = this.offeredSimultaneousActions(config, context, player);
     const followUp = this.heldFollowUp(frame, player.seat);
     if (followUp) {
       this.warnIfFollowUpStalls(config.name ?? 'simultaneous-action-step', player.seat, followUp);
     } else if (playerState.availableActions.length === 0) {
       playerState.completed = true;
+      if (config.playerDone) playerState.waitingForActions = true;
     }
   }
 

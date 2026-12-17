@@ -3,6 +3,7 @@ import {
   Game,
   Player,
   Action,
+  dueSeats,
   simultaneousActionStep,
   enumerateLegalMoves,
   type GameOptions,
@@ -29,7 +30,11 @@ class TokenGame extends Game<TokenGame, Player> {
         .condition({ 'seat 2 has a token': (ctx) => ctx.player.seat === 2 && this.seat2Tokens > 0 })
         .execute(() => { this.seat2Tokens--; }),
     );
-    this.setFlow({ root: simultaneousActionStep({ name: 'round', actions: ['take', 'pass', 'give', 'spend'] }) });
+    this.setFlow({ root: simultaneousActionStep({
+      name: 'round',
+      actions: ['take', 'pass', 'give', 'spend'],
+      playerDone: () => false,
+    }) });
   }
 }
 
@@ -54,7 +59,7 @@ describe('a simultaneous step re-derives every seat after any seat acts (#1551)'
     expect(offered(game, 1)!.sort()).toEqual(enumerateLegalMoves(game, 1).map((m) => m.action).sort());
   });
 
-  it('admits a seat another seat gave its only action', () => {
+  it('admits an unfinished seat each time another seat gives it its only action', () => {
     const game = started();
     game.tokens = 0;
     game.passOpen = false;
@@ -64,7 +69,9 @@ describe('a simultaneous step re-derives every seat after any seat acts (#1551)'
     expect(game.continueFlow('give', {}, 1).actionError).toBeUndefined();
 
     expect(offered(game, 2)).toEqual(['spend']);
+    expect(dueSeats(game.continueFlow('spend', {}, 2))).toEqual([1]);
+
+    expect(game.continueFlow('give', {}, 1).actionError).toBeUndefined();
     expect(game.continueFlow('spend', {}, 2).actionError).toBeUndefined();
   });
-
 });
