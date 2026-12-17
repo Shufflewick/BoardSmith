@@ -857,13 +857,13 @@ export class FlowEngine<G extends Game = Game> {
     context: FlowContext<G>,
   ): void {
     const eligibility = this.seatEligibility(config, context, player, frame);
-    const waiting = frame.data?.waitingForActions;
+    const waiting = frame.data?.waitingForActions ?? {};
     if (eligibility === 'skipped') {
       // A blocked seat remains a participant for undo even while skipped.
-      if (!waiting?.[player.seat]) this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
+      if (!waiting[player.seat]) this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
       return;
     }
-    if (waiting) delete waiting[player.seat];
+    delete waiting[player.seat];
     if (eligibility === 'done') {
       playerState.completed = true;
       return;
@@ -874,11 +874,11 @@ export class FlowEngine<G extends Game = Game> {
     const followUp = this.heldFollowUp(frame, player.seat);
     if (followUp) {
       this.warnIfFollowUpStalls(config.name ?? 'simultaneous-action-step', player.seat, followUp);
-    } else if (playerState.availableActions.length === 0) {
-      playerState.completed = true;
-      if (config.playerDone || config.allDone) {
-        frame.data = { ...frame.data, waitingForActions: { ...waiting, [player.seat]: true } };
-      }
+      return;
+    }
+    playerState.completed = playerState.availableActions.length === 0;
+    if (playerState.completed) {
+      frame.data = { ...frame.data, waitingForActions: { ...waiting, [player.seat]: true } };
     }
   }
 
