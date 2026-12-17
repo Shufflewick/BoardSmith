@@ -152,7 +152,7 @@ function createManager() {
 describe('PendingActionManager', () => {
   it('builds no seat view during a pick step: the caller builds every view once (#813)', async () => {
     const { manager, runner } = createManager();
-    const views = vi.spyOn(runner, 'getPlayerView');
+    const views = vi.spyOn(runner.game, 'toJSONForPlayers');
 
     await manager.processSelectionStep(1, 'color', 'red', 'pick');
     const done = await manager.processSelectionStep(1, 'size', 'M');
