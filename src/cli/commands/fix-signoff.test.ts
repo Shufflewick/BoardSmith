@@ -22,7 +22,8 @@ async function signFix(project: string, ...args: string[]): Promise<void> {
 }
 
 async function fixBranch(): Promise<string> {
-  const project = await makeChunkProject(tempTree('bs-fix-signoff-'), slugs.map((slug) => ({
+  const tree = tempTree('bs-fix-signoff-');
+  const project = await makeChunkProject(tree, slugs.map((slug) => ({
     slug,
     manifest: { [helper]: deck },
     interpretation: '1. **Deal two cards.**\n   > Deal two cards.\n   Source: rulebook/01-deal.md §"Deal"',
