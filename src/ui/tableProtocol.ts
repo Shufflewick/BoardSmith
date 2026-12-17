@@ -1,6 +1,7 @@
 // The postMessage wire between a table page and the host that frames it. The platform protocol fingerprint reads these types (#1946).
 
 import type { RunOutcome } from '../engine/index.js';
+import type { GameStateSnapshot } from '../engine/utils/snapshot.js';
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
 
@@ -73,6 +74,36 @@ export type TutorialPageMessage =
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_started'; attempt: number; lesson?: string }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_ended'; attempt: number; lesson?: string; outcome: TutorialEnding }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_play_requested' };
+
+// What a host may send solo.html besides safe_area: start or resume a browser-only solo run, and how the page and its game look.
+export type SoloHostMessage =
+  | ({
+      source: typeof TABLE_HOST_SOURCE;
+      type: 'solo_start';
+      seed?: string;
+      snapshot?: GameStateSnapshot;
+      gameId?: string;
+      firstTurnTip?: string;
+      helpUrl?: string;
+      helpAction?: boolean;
+    } & TableLook)
+  | ({ source: typeof TABLE_HOST_SOURCE; type: 'solo_theme' } & TableLook);
+
+// What solo.html tells its host besides game_ready, game_over_shown and help_requested.
+export type SoloPageMessage =
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'solo_ready' }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'solo_started'; seed: string; restored: boolean }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'solo_snapshot'; seed: string; actionCount: number; snapshot: GameStateSnapshot }
+  | {
+      source: typeof TABLE_PAGE_SOURCE;
+      type: 'solo_ended';
+      seed: string;
+      winners: number[];
+      isDraw: boolean;
+      places: number[][];
+      outcome?: RunOutcome;
+    }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'solo_failed'; message: string };
 
 // Only `boardsmith dev` and the shell it frames exchange these, so they stay out of the platform protocol.
 export type DevHostMessage =

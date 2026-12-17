@@ -119,6 +119,12 @@
       "date": "2026-12-17",
       "protocolHash": "e0360bbf9cf0b0f6dceb45cc7c0f46f227ca5d38f939812beb7826faf91da3ea",
       "summary": "GameStatus and TableHostMessage game_state gain optional outcome ({ score?, summary?, scores? }) reported by a finished game via Game.finish() or getRunOutcome(), so hosts can store and compare solo or shared-seed run outcomes alongside winners, isDraw, and places (#2021). Additive to version 19: games that report no outcome omit the field."
+    },
+    {
+      "version": 21,
+      "date": "2026-12-17",
+      "protocolHash": "f769677a0cb7b42827ec3cc781c0b92add60550203c3d0f6b310c09199fbdc39",
+      "summary": "Add SoloHostMessage (solo_start with optional seed, snapshot, Turn 1 onboarding fields and theme/scheme; solo_theme) and SoloPageMessage (solo_ready, solo_started, solo_snapshot, solo_ended with winners/isDraw/places/outcome, solo_failed) for browser-only solo runs served by solo.html (#2022). Additive to version 20."
     }
   ]
 }

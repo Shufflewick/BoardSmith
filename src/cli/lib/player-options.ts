@@ -249,6 +249,20 @@ export function seatedStartOptions(
   };
 }
 
+function singleHumanStartOptions(
+  gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette'>,
+  config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown },
+  minPlayers: number,
+  humanSeat: number,
+): { playerCount: number } & Record<string, unknown> {
+  const playerOptions = resolveDevPlayerOptions(gameDefinition, config);
+  const seats = defaultSeatOptions(playerOptions, minPlayers).map((values, index) => ({
+    playerOptions: values,
+    isBot: index + 1 !== humanSeat,
+  }));
+  return seatedStartOptions(playerOptions, seats, selectDesignerGameOptions(parseGameOptionList(config.gameOptions), {}));
+}
+
 // A tutorial seats the fewest players the game takes, as `boardsmith dev --tutorial` does, with the bot at every seat but the learner's.
 export function tutorialStartOptions(
   gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette' | 'minPlayers'> & { tutorial: { learnerSeat: number } },
@@ -265,12 +279,19 @@ export function tutorialStartOptions(
         `Set the tutorial's learnerSeat to a seat from 1 to ${minPlayers}.`,
     );
   }
-  const playerOptions = resolveDevPlayerOptions(gameDefinition, config);
-  const seats = defaultSeatOptions(playerOptions, minPlayers).map((values, index) => ({
-    playerOptions: values,
-    isBot: index + 1 !== learnerSeat,
-  }));
-  return seatedStartOptions(playerOptions, seats, selectDesignerGameOptions(parseGameOptionList(config.gameOptions), {}));
+  return singleHumanStartOptions(gameDefinition, config, minPlayers, learnerSeat);
+}
+
+// A browser-side solo run seats the fewest players the game takes, with the human at seat 1 and bots in any remaining seats.
+export function soloStartOptions(
+  gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette' | 'minPlayers'>,
+  config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown },
+): { playerCount: number } & Record<string, unknown> {
+  const { minPlayers } = gameDefinition;
+  if (minPlayers === undefined) {
+    throw new Error('This game declares no minPlayers, so a solo run cannot be seated. Declare minPlayers in your gameDefinition.');
+  }
+  return singleHumanStartOptions(gameDefinition, config, minPlayers, 1);
 }
 
 export interface SeatSetup {

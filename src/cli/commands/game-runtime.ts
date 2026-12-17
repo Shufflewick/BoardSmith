@@ -6,13 +6,14 @@ import { compileFunction } from 'node:vm';
 import ts from 'typescript';
 
 import type { GameDefinition } from '../../session/index.js';
+import { shipsBot } from '../../session/capabilities.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
-import { tutorialStartOptions } from '../lib/player-options.js';
+import { soloStartOptions, tutorialStartOptions } from '../lib/player-options.js';
 import { moduleStateViolations } from '../lib/module-state.js';
 import { themeCSS } from '../../ui/theme.js';
 
@@ -352,77 +353,104 @@ export async function buildServerBundle(args: {
 }
 
 // The page frames the game shell, so it paints the shell's tokens and the game's own theme.css; it runs with no server, so it loads no font.
-const tutorialHtml = (gameTheme: string | undefined) => [
-  '<!doctype html>',
-  '<html lang="en">',
-  '<head>',
-  '<meta charset="utf-8">',
-  '<meta name="viewport" content="width=device-width, initial-scale=1">',
-  '<title>Tutorial</title>',
-  // The id is the one applyTheme looks for, so a host's theme adds no second copy of Slate.
-  '<style id="bsg-tokens">',
-  themeCSS,
-  '</style>',
-  // Before the game's theme.css, so a game that fixes its colour-scheme keeps it (#2002).
-  '<style>',
-  ':root{color-scheme:light dark}',
-  'html[data-theme=light]{color-scheme:light}',
-  'html[data-theme=dark]{color-scheme:dark}',
-  '</style>',
-  ...(gameTheme === undefined ? [] : ['<style>', gameTheme, '</style>']),
-  '<style>',
-  'html,body{margin:0;height:100%;background:var(--bsg-bg);color:var(--bsg-ink)}',
-  'body{display:flex;flex-direction:column;font:var(--bsg-text-base)/var(--bsg-line-normal) var(--bsg-font);-webkit-font-smoothing:antialiased}',
-  'iframe{display:block;flex:1;min-height:0;width:100%;border:0}',
-  // The bar's right padding keeps its controls out of the host's top-right corner, as the game shell does (#1548).
-  '.tutorial-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bsg-s2) var(--bsg-s3);padding:calc(6px + var(--safe-top,0px)) calc(var(--bsg-s3) + var(--safe-right,0px) + var(--bsg-host-corner-width)) 6px calc(var(--bsg-s3) + var(--safe-left,0px));background:var(--bsg-surface);border-bottom:1px solid var(--bsg-line);font-size:var(--bsg-text-sm);color:var(--bsg-ink-2)}',
-  '.tutorial-bar>span{flex:1;min-width:0}',
-  // The view scrolls at the screen edge; its inline padding centers a 42rem column inside it.
-  '.tutorial-view{box-sizing:border-box;flex:1;min-height:0;width:100%;overflow:auto;counter-reset:lesson;padding:calc(var(--bsg-s6) + var(--safe-top,0px)) max(calc(var(--bsg-s4) + var(--safe-right,0px)),calc((100% - 42rem) / 2)) calc(var(--bsg-s6) + var(--safe-bottom,0px)) max(calc(var(--bsg-s4) + var(--safe-left,0px)),calc((100% - 42rem) / 2))}',
-  'h1{margin:0 0 var(--bsg-s5);font:700 var(--bsg-text-2xl)/var(--bsg-line-tight) var(--bsg-display);letter-spacing:-.01em}',
-  'h2{margin:var(--bsg-s6) 0 var(--bsg-s3);font-size:var(--bsg-text-sm);font-weight:600;color:var(--bsg-ink-2)}',
-  '.tutorial-view>p{margin:0 0 var(--bsg-s4);color:var(--bsg-ink-2)}',
-  '.tutorial-view>[role=alert]{padding:var(--bsg-s3) var(--bsg-s4);border-left:3px solid var(--bsg-danger);border-radius:var(--bsg-r-sm);background:var(--bsg-surface);color:var(--bsg-ink)}',
-  '.tutorial-actions{display:flex;flex-wrap:wrap;gap:var(--bsg-s2)}',
-  'button{font:inherit;font-weight:600;min-height:44px;padding:8px var(--bsg-s4);border:1px solid transparent;border-radius:var(--bsg-r-md);cursor:pointer}',
-  '.tutorial-primary{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
-  '.tutorial-primary:hover{background:var(--bsg-accent);background:color-mix(in srgb,var(--bsg-accent-2) 85%,var(--bsg-ink))}',
-  '.tutorial-secondary{background:var(--bsg-surface);color:var(--bsg-ink);border-color:var(--bsg-line-2)}',
-  '.tutorial-secondary:hover{background:var(--bsg-surface-2)}',
-  // A course is a sequence, so each lesson carries its place in it; a completed one shows a check instead.
-  'ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--bsg-s2)}',
-  'li{counter-increment:lesson;position:relative;display:flex;align-items:center;gap:var(--bsg-s3)}',
-  "li::before{content:counter(lesson);flex:none;display:grid;place-items:center;box-sizing:border-box;width:2rem;height:2rem;border:2px solid var(--bsg-line-2);border-radius:var(--bsg-r-pill);font-size:var(--bsg-text-sm);font-weight:700;font-variant-numeric:tabular-nums;color:var(--bsg-ink-2)}",
-  "li:has(.tutorial-badge--completed)::before{content:'\\2713';content:'\\2713' / '';background:var(--bsg-ok);border-color:var(--bsg-ok);color:var(--bsg-bg)}",
-  'li:has(.tutorial-badge--recommended)::before{border-color:var(--bsg-accent);color:var(--bsg-ink)}',
-  'li>button{flex:1;min-width:0;text-align:left}',
-  'li:has(.tutorial-badge)>button{padding-right:7.5rem}',
-  'li:has(.tutorial-badge--recommended)>button{border-color:var(--bsg-accent);box-shadow:inset 3px 0 0 var(--bsg-accent)}',
-  '.tutorial-badge{position:absolute;right:var(--bsg-s3);padding:2px 10px;border-radius:var(--bsg-r-pill);font-size:var(--bsg-text-xs);font-weight:700;pointer-events:none}',
-  '.tutorial-badge--recommended{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
-  '.tutorial-badge--completed{background:var(--bsg-surface-3);background:color-mix(in srgb,var(--bsg-ok) 20%,transparent);color:var(--bsg-ink)}',
-  'h1:focus{outline:none}',
-  ':focus-visible{outline:3px solid var(--bsg-accent);outline-offset:2px}',
-  '</style>',
-  '</head>',
-  '<body>',
-  '<script src="./tutorial.js"></script>',
-  '</body>',
-  '</html>',
-  '',
-].join('\n');
+function browserSurfaceHtml(args: { title: string; gameTheme: string | undefined; extraCss: readonly string[]; script: string }): string {
+  return [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${args.title}</title>`,
+    // The id is the one applyTheme looks for, so a host's theme adds no second copy of Slate.
+    '<style id="bsg-tokens">',
+    themeCSS,
+    '</style>',
+    // Before the game's theme.css, so a game that fixes its colour-scheme keeps it (#2002).
+    '<style>',
+    ':root{color-scheme:light dark}',
+    'html[data-theme=light]{color-scheme:light}',
+    'html[data-theme=dark]{color-scheme:dark}',
+    '</style>',
+    ...(args.gameTheme === undefined ? [] : ['<style>', args.gameTheme, '</style>']),
+    '<style>',
+    'html,body{margin:0;height:100%;background:var(--bsg-bg);color:var(--bsg-ink)}',
+    'body{display:flex;flex-direction:column;font:var(--bsg-text-base)/var(--bsg-line-normal) var(--bsg-font);-webkit-font-smoothing:antialiased}',
+    'iframe{display:block;flex:1;min-height:0;width:100%;border:0}',
+    'button{font:inherit;font-weight:600;min-height:44px;padding:8px var(--bsg-s4);border:1px solid transparent;border-radius:var(--bsg-r-md);cursor:pointer}',
+    ':focus-visible{outline:3px solid var(--bsg-accent);outline-offset:2px}',
+    ...args.extraCss,
+    '</style>',
+    '</head>',
+    '<body>',
+    `<script src="${args.script}"></script>`,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
 
-// The files that play a game's tutorial in the browser with no server, beside its index.html; none for a game with no tutorial (#1954).
-export async function buildTutorialSurface(args: {
+const tutorialHtml = (gameTheme: string | undefined) => browserSurfaceHtml({
+  title: 'Tutorial',
+  gameTheme,
+  script: './tutorial.js',
+  extraCss: [
+    // The bar's right padding keeps its controls out of the host's top-right corner, as the game shell does (#1548).
+    '.tutorial-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bsg-s2) var(--bsg-s3);padding:calc(6px + var(--safe-top,0px)) calc(var(--bsg-s3) + var(--safe-right,0px) + var(--bsg-host-corner-width)) 6px calc(var(--bsg-s3) + var(--safe-left,0px));background:var(--bsg-surface);border-bottom:1px solid var(--bsg-line);font-size:var(--bsg-text-sm);color:var(--bsg-ink-2)}',
+    '.tutorial-bar>span{flex:1;min-width:0}',
+    // The view scrolls at the screen edge; its inline padding centers a 42rem column inside it.
+    '.tutorial-view{box-sizing:border-box;flex:1;min-height:0;width:100%;overflow:auto;counter-reset:lesson;padding:calc(var(--bsg-s6) + var(--safe-top,0px)) max(calc(var(--bsg-s4) + var(--safe-right,0px)),calc((100% - 42rem) / 2)) calc(var(--bsg-s6) + var(--safe-bottom,0px)) max(calc(var(--bsg-s4) + var(--safe-left,0px)),calc((100% - 42rem) / 2))}',
+    'h1{margin:0 0 var(--bsg-s5);font:700 var(--bsg-text-2xl)/var(--bsg-line-tight) var(--bsg-display);letter-spacing:-.01em}',
+    'h2{margin:var(--bsg-s6) 0 var(--bsg-s3);font-size:var(--bsg-text-sm);font-weight:600;color:var(--bsg-ink-2)}',
+    '.tutorial-view>p{margin:0 0 var(--bsg-s4);color:var(--bsg-ink-2)}',
+    '.tutorial-view>[role=alert]{padding:var(--bsg-s3) var(--bsg-s4);border-left:3px solid var(--bsg-danger);border-radius:var(--bsg-r-sm);background:var(--bsg-surface);color:var(--bsg-ink)}',
+    '.tutorial-actions{display:flex;flex-wrap:wrap;gap:var(--bsg-s2)}',
+    '.tutorial-primary{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
+    '.tutorial-primary:hover{background:var(--bsg-accent);background:color-mix(in srgb,var(--bsg-accent-2) 85%,var(--bsg-ink))}',
+    '.tutorial-secondary{background:var(--bsg-surface);color:var(--bsg-ink);border-color:var(--bsg-line-2)}',
+    '.tutorial-secondary:hover{background:var(--bsg-surface-2)}',
+    // A course is a sequence, so each lesson carries its place in it; a completed one shows a check instead.
+    'ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--bsg-s2)}',
+    'li{counter-increment:lesson;position:relative;display:flex;align-items:center;gap:var(--bsg-s3)}',
+    "li::before{content:counter(lesson);flex:none;display:grid;place-items:center;box-sizing:border-box;width:2rem;height:2rem;border:2px solid var(--bsg-line-2);border-radius:var(--bsg-r-pill);font-size:var(--bsg-text-sm);font-weight:700;font-variant-numeric:tabular-nums;color:var(--bsg-ink-2)}",
+    "li:has(.tutorial-badge--completed)::before{content:'\\2713';content:'\\2713' / '';background:var(--bsg-ok);border-color:var(--bsg-ok);color:var(--bsg-bg)}",
+    'li:has(.tutorial-badge--recommended)::before{border-color:var(--bsg-accent);color:var(--bsg-ink)}',
+    'li>button{flex:1;min-width:0;text-align:left}',
+    'li:has(.tutorial-badge)>button{padding-right:7.5rem}',
+    'li:has(.tutorial-badge--recommended)>button{border-color:var(--bsg-accent);box-shadow:inset 3px 0 0 var(--bsg-accent)}',
+    '.tutorial-badge{position:absolute;right:var(--bsg-s3);padding:2px 10px;border-radius:var(--bsg-r-pill);font-size:var(--bsg-text-xs);font-weight:700;pointer-events:none}',
+    '.tutorial-badge--recommended{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
+    '.tutorial-badge--completed{background:var(--bsg-surface-3);background:color-mix(in srgb,var(--bsg-ok) 20%,transparent);color:var(--bsg-ink)}',
+    'h1:focus{outline:none}',
+  ],
+});
+
+const soloHtml = (gameTheme: string | undefined) => browserSurfaceHtml({
+  title: 'Solo Game',
+  gameTheme,
+  script: './solo.js',
+  extraCss: [
+    '.solo-view{box-sizing:border-box;flex:1;min-height:0;width:100%;overflow:auto;padding:calc(var(--bsg-s6) + var(--safe-top,0px)) max(calc(var(--bsg-s4) + var(--safe-right,0px)),calc((100% - 42rem) / 2)) calc(var(--bsg-s6) + var(--safe-bottom,0px)) max(calc(var(--bsg-s4) + var(--safe-left,0px)),calc((100% - 42rem) / 2))}',
+    '.solo-view>[role=alert]{margin:0 0 var(--bsg-s4);padding:var(--bsg-s3) var(--bsg-s4);border-left:3px solid var(--bsg-danger);border-radius:var(--bsg-r-sm);background:var(--bsg-surface);color:var(--bsg-ink)}',
+    '.solo-primary{background:var(--bsg-accent-2);color:var(--bsg-accent-ink)}',
+    '.solo-primary:hover{background:var(--bsg-accent);background:color-mix(in srgb,var(--bsg-accent-2) 85%,var(--bsg-ink))}',
+  ],
+});
+
+interface BrowserSurfaceArgs {
   rulesPath: string;
   tempDir: string;
   context: 'monorepo' | 'standalone';
   backend: 'table' | 'world';
   config: { gameOptions?: unknown; playerOptions?: unknown; colorPalette?: unknown };
   definition: GameDefinition;
-  // The game's own theme.css, built, so its palette reaches the lesson list (#2001).
+  // The game's own theme.css, built, so its palette reaches the host page (#2001).
   gameTheme: string | undefined;
-}): Promise<Record<'tutorial.html' | 'tutorial.js' | 'tutorial-worker.js', string> | undefined> {
+}
+
+// The files that play a game's tutorial in the browser with no server, beside its index.html; none for a game with no tutorial (#1954).
+export async function buildTutorialSurface(
+  args: BrowserSurfaceArgs,
+): Promise<Record<'tutorial.html' | 'tutorial.js' | 'tutorial-worker.js', string> | undefined> {
   const { tutorial } = args.definition;
   // The worker hosts a table, so a world game's rules would run on the wrong host.
   if (tutorial === undefined || args.backend !== 'table') return undefined;
@@ -449,6 +477,45 @@ export async function buildTutorialSurface(args: {
         ...definitionExport(args.rulesPath, args.config.gameOptions),
         `import { serveTutorial } from ${worker};`,
         `serveTutorial(gameDefinition, ${JSON.stringify(startOptions)}, self);`,
+      ],
+      format: 'iife',
+    })).code,
+  };
+}
+
+// The files that play a solo run in the browser with no server, beside index.html; none for a world game or a multiplayer game without bots (#2022).
+export async function buildSoloSurface(
+  args: BrowserSurfaceArgs & { onSkipped?: (warning: string) => void },
+): Promise<Record<'solo.html' | 'solo.js' | 'solo-worker.js', string> | undefined> {
+  if (args.backend !== 'table') return undefined;
+  const { minPlayers } = args.definition;
+  if (!Number.isInteger(minPlayers) || minPlayers! < 1) return undefined;
+  if (minPlayers! > 1 && !shipsBot(args.definition)) return undefined;
+  let startOptions: ReturnType<typeof soloStartOptions>;
+  try {
+    startOptions = soloStartOptions(args.definition, args.config);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    (args.onSkipped ?? ((message: string) => console.warn(message)))(`Skipping solo.html: ${reason}`);
+    return undefined;
+  }
+  const worker = JSON.stringify(toPosix(cliSourceFile('solo-host/worker.ts')));
+  return {
+    'solo.html': soloHtml(args.gameTheme),
+    'solo.js': (await bundleForRelease({
+      name: 'solo-page',
+      entry: [`import ${JSON.stringify(toPosix(cliSourceFile('solo-host/page.ts')))};`],
+      tempDir: args.tempDir,
+      context: args.context,
+      format: 'iife',
+    })).code,
+    'solo-worker.js': (await bundleForRelease({
+      ...args,
+      name: 'solo-worker',
+      entry: [
+        ...definitionExport(args.rulesPath, args.config.gameOptions),
+        `import { serveSolo } from ${worker};`,
+        `serveSolo(gameDefinition, ${JSON.stringify(startOptions)}, self);`,
       ],
       format: 'iife',
     })).code,
