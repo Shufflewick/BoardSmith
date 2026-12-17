@@ -26,12 +26,12 @@ function runnerOf(playerCount: number, GameClass: typeof OutcomeGame = OutcomeGa
 }
 
 describe('a finished game optionally reports a compact run outcome (#2021)', () => {
-  it('attaches score and summary via finish() to getOutcome(), snapshot, and action checkpoint', () => {
+  it('attaches score and summary via finish() to getRunOutcome(), snapshot, and action checkpoint', () => {
     const runner = runnerOf(1);
     const outcome: RunOutcome = { score: 7, summary: '7/8 souls' };
     runner.game.finish([], outcome);
 
-    expect(runner.game.getOutcome()).toEqual({ score: 7, summary: '7/8 souls' });
+    expect(runner.game.getRunOutcome()).toEqual({ score: 7, summary: '7/8 souls' });
     expect(runner.getSnapshot().outcome).toEqual({ score: 7, summary: '7/8 souls' });
     expect(createActionCheckpoint(runner.game).outcome).toEqual({ score: 7, summary: '7/8 souls' });
   });
@@ -44,7 +44,7 @@ describe('a finished game optionally reports a compact run outcome (#2021)', () 
       { summary: '24 to 18', scores: { 1: 18, 2: 24, 3: 18 } },
     );
 
-    expect(game.getOutcome()).toEqual({ summary: '24 to 18', scores: { 1: 18, 2: 24, 3: 18 } });
+    expect(game.getRunOutcome()).toEqual({ summary: '24 to 18', scores: { 1: 18, 2: 24, 3: 18 } });
     expect(runner.getSnapshot()).toMatchObject({
       winners: [2],
       draw: false,
@@ -63,27 +63,27 @@ describe('a finished game optionally reports a compact run outcome (#2021)', () 
 
   it('omits outcome while running and when a finished game reports none', () => {
     const runner = runnerOf(2);
-    expect(runner.game.getOutcome()).toBeUndefined();
+    expect(runner.game.getRunOutcome()).toBeUndefined();
     expect(runner.getSnapshot().outcome).toBeUndefined();
     expect('outcome' in runner.getSnapshot()).toBe(false);
 
     runner.game.finish(runner.game.seats(1));
-    expect(runner.game.getOutcome()).toBeUndefined();
+    expect(runner.game.getRunOutcome()).toBeUndefined();
     expect(runner.getSnapshot().outcome).toBeUndefined();
     expect('outcome' in runner.getSnapshot()).toBe(false);
   });
 
-  it('lets a game override getOutcome() to compute its run outcome on completion', () => {
+  it('lets a game override getRunOutcome() to compute its run outcome on completion', () => {
     class ComputedOutcome extends OutcomeGame {
       souls = 7;
 
-      override getOutcome(): RunOutcome | undefined {
+      override getRunOutcome(): RunOutcome | undefined {
         return { score: this.souls, summary: `${this.souls}/8 souls` };
       }
     }
 
     const runner = runnerOf(1, ComputedOutcome);
-    // Mid-game snapshots do not record an outcome even when getOutcome() omits an isFinished() guard.
+    // Mid-game snapshots do not record an outcome even when getRunOutcome() omits an isFinished() guard.
     expect(runner.getSnapshot().outcome).toBeUndefined();
     expect('outcome' in runner.getSnapshot()).toBe(false);
 
@@ -92,13 +92,27 @@ describe('a finished game optionally reports a compact run outcome (#2021)', () 
     expect(createActionCheckpoint(runner.game).outcome).toEqual({ score: 7, summary: '7/8 souls' });
   });
 
+  it('leaves a game subclass with its own unrelated getOutcome() method untouched (#2021 review F1)', () => {
+    class ChessLikeGame extends OutcomeGame {
+      getOutcome(): { kind: 'checkmate'; winnerSeat: number } {
+        return { kind: 'checkmate', winnerSeat: 1 };
+      }
+    }
+
+    const runner = runnerOf(2, ChessLikeGame);
+    runner.game.finish(runner.game.seats(1));
+    expect(runner.game.getOutcome()).toEqual({ kind: 'checkmate', winnerSeat: 1 });
+    expect(runner.getSnapshot().outcome).toBeUndefined();
+    expect('outcome' in runner.getSnapshot()).toBe(false);
+  });
+
   it('the last finish() decides the outcome, clearing a previous one when omitted', () => {
     const runner = runnerOf(2);
     runner.game.finish(runner.game.seats(1), { score: 10, summary: '10 pts' });
-    expect(runner.game.getOutcome()).toEqual({ score: 10, summary: '10 pts' });
+    expect(runner.game.getRunOutcome()).toEqual({ score: 10, summary: '10 pts' });
 
     runner.game.finish(runner.game.seats(2));
-    expect(runner.game.getOutcome()).toBeUndefined();
+    expect(runner.game.getRunOutcome()).toBeUndefined();
     expect('outcome' in runner.getSnapshot()).toBe(false);
   });
 
@@ -130,7 +144,7 @@ describe('a finished game optionally reports a compact run outcome (#2021)', () 
     expect(snapshot.outcome).toEqual({ score: 9, summary: 'Survived 9 rounds' });
 
     const restored = GameRunner.fromSnapshot(snapshot, ActionFinishGame);
-    expect(restored.game.getOutcome()).toEqual({ score: 9, summary: 'Survived 9 rounds' });
+    expect(restored.game.getRunOutcome()).toEqual({ score: 9, summary: 'Survived 9 rounds' });
     expect(restored.getSnapshot().outcome).toEqual({ score: 9, summary: 'Survived 9 rounds' });
 
     const fromCheckpoint = GameRunner.fromCheckpoint(snapshot, 1, ActionFinishGame);
@@ -178,15 +192,15 @@ describe('a finished game optionally reports a compact run outcome (#2021)', () 
       expect(runner.game.isFinished()).toBe(false);
     });
 
-    it('an invalid outcome returned by an overriding getOutcome()', () => {
+    it('an invalid outcome returned by an overriding getRunOutcome()', () => {
       class BadOutcome extends OutcomeGame {
-        override getOutcome(): RunOutcome | undefined {
+        override getRunOutcome(): RunOutcome | undefined {
           return { score: Number.POSITIVE_INFINITY };
         }
       }
       const runner = runnerOf(1, BadOutcome);
       runner.game.finish();
-      expect(() => runner.getSnapshot()).toThrow(/getOutcome\(\) score must be a finite number/);
+      expect(() => runner.getSnapshot()).toThrow(/getRunOutcome\(\) score must be a finite number/);
     });
   });
 });

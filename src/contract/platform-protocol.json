@@ -112,7 +112,7 @@
       "version": 19,
       "date": "2026-12-17",
       "protocolHash": "6eb97b55f5421762648c8988b0359f7a4e8be56b6635211980bc81aecc53585d",
-      "summary": "GameStatus and TableHostMessage game_state gain optional outcome ({ score?, summary?, scores? }) reported by a finished game via Game.finish() or getOutcome(), so hosts can store and compare solo or shared-seed run outcomes alongside winners, isDraw, and places (#2021). Additive to version 18: games that report no outcome omit the field."
+      "summary": "GameStatus and TableHostMessage game_state gain optional outcome ({ score?, summary?, scores? }) reported by a finished game via Game.finish() or getRunOutcome(), so hosts can store and compare solo or shared-seed run outcomes alongside winners, isDraw, and places (#2021). Additive to version 18: games that report no outcome omit the field."
     }
   ]
 }

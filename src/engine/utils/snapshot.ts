@@ -91,7 +91,7 @@ interface SnapshotFields {
   places: number[][];
 
   /**
-   * Optional compact run outcome reported by a finished game (`game.getOutcome()`):
+   * Optional compact run outcome reported by a finished game (`game.getRunOutcome()`):
    * score, short summary, and/or per-seat scores. Absent while the game runs or
    * when the game reports none. Recorded for the same hosts as `winners`, and
    * likewise not read back.
@@ -570,7 +570,7 @@ function outcomeOf(game: Game): Pick<GameStateSnapshot, 'winners' | 'draw' | 'pl
   }
   const finished = game.isFinished() || game.getFlowState()?.complete === true;
   const outcome = finished
-    ? normalizeRunOutcome(game.getOutcome(), game.players.map((p) => p.seat), 'getOutcome()')
+    ? normalizeRunOutcome(game.getRunOutcome(), game.players.map((p) => p.seat), 'getRunOutcome()')
     : undefined;
   return { winners, draw, places: placesOf(game, winners), ...(outcome !== undefined ? { outcome } : {}) };
 }

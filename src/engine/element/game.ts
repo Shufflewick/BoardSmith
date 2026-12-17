@@ -3304,7 +3304,7 @@ export class Game<
    * `isFinished()` and `getWinners()`; otherwise it returns the outcome passed
    * to `finish()`.
    */
-  getOutcome(): RunOutcome | undefined {
+  getRunOutcome(): RunOutcome | undefined {
     if (!this.isFinished()) return undefined;
     const declared = this.settings.declaredOutcome as RunOutcome | undefined;
     if (declared === undefined) return undefined;

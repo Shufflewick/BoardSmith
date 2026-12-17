@@ -2125,7 +2125,7 @@ and shared-seed challenges need a score or short summary to compare finished
 runs side by side. Pass a second `RunOutcome` argument to `finish()` (`score?:
 number`, `summary?: string`, and/or per-seat `scores?: Record<number, number>`),
 for example `this.finish([], { score: 7, summary: '7/8 souls' })`, or
-override `getOutcome()` on your `Game` subclass. It is strictly optional:
+override `getRunOutcome()` on your `Game` subclass. It is strictly optional:
 games that report none leave `outcome` omitted from snapshots, `GameStatus`,
 `PublishMeta`, and `game_state` frames. When present, `GameOverCard` displays
 `outcome.summary` and passes `outcome` to the `#game-over` slot.
