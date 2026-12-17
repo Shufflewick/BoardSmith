@@ -185,6 +185,27 @@ class SecretGame extends Game<SecretGame, SecretSeat> {
   }
 }
 
+it('keeps undo available when another seat makes the step skip a seat out of actions', () => {
+  class SkippingGame extends SecretGame {
+    constructor(options: GameOptions) {
+      super(options);
+      this.setFlow({ root: simultaneousActionStep<SecretGame>({
+        actions: (_ctx, player) => player.placed === 0 ? ['place'] : [],
+        skipPlayer: (_ctx, player) => player.seat === 1 && this.getPlayerOrThrow(2).placed > 0,
+        playerDone: () => false,
+        seatUndo: true,
+      }) });
+    }
+  }
+
+  const r = new GameRunner({ GameClass: SkippingGame, gameType: 'skipping-game', gameOptions: { playerCount: 3, seed: 'skip' } });
+  r.start();
+  for (const n of [1, 2]) expect(r.performAction('place', n, {}).success).toBe(true);
+
+  r.undoSeatAction(1);
+  expect(r.game.getPlayerOrThrow(1).placed).toBe(0);
+});
+
 class RevealGame extends Game<RevealGame, SecretSeat> {
   static PlayerClass = SecretSeat;
   revealed = false;

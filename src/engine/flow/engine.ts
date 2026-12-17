@@ -33,7 +33,7 @@ import type {
   PlayerAwaitingState,
 } from './types.js';
 import { flowChildCount, flowNodeName, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
-import { resolveWatchSeconds, timedStepFields } from './timed-step.js';
+import { resolveWatchSeconds, timedStepFields, type TimedStepState } from './timed-step.js';
 import { canonicalJson, digestOf, STALE_EXTERNAL_RESULT, type ExternalAccepted, type ExternalRefusal } from './external-result.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
@@ -183,7 +183,7 @@ interface ExecutionFrame<G extends Game = Game> {
   node: FlowNode<G>;
   index: number;
   completed: boolean;
-  data?: Record<string, unknown>;
+  data?: Record<string, unknown> & TimedStepState & { waitingForActions?: Record<number, true> };
 }
 
 // Input and progress are kept as their JSON text, so a restore's element relinking never reads inside them.
@@ -577,7 +577,6 @@ export class FlowEngine<G extends Game = Game> {
       throw new Error(`Seat ${seat} is not part of an open simultaneous step, so it has no action to take back there.`);
     }
     this.countSimultaneousOp(frame, { seat, delta: -1 });
-    playerState.completed = false;
     const config = frame.node.config as SimultaneousActionStepConfig;
     this.reevaluateSimultaneousSeat(frame, config, playerState, player, this.createContext());
     return this.endSimultaneousStepIfAllDone(frame, config);
@@ -811,7 +810,12 @@ export class FlowEngine<G extends Game = Game> {
       if (seat !== undefined && player.seat !== seat) continue;
       if (player.seat === exceptSeat) continue;
       const existing = this.awaitingPlayers.find((p) => p.playerIndex === player.seat);
-      if (existing?.completed) continue;
+      if (existing?.completed) {
+        if (frame.data?.waitingForActions?.[player.seat]) {
+          this.reevaluateSimultaneousSeat(frame, config, existing, player, context);
+        }
+        continue;
+      }
       // The players filter decides who joins, never who is removed.
       if (!existing && admissible && !admissible.has(player.seat)) continue;
 
@@ -853,21 +857,28 @@ export class FlowEngine<G extends Game = Game> {
     context: FlowContext<G>,
   ): void {
     const eligibility = this.seatEligibility(config, context, player, frame);
+    const waiting = frame.data?.waitingForActions ?? {};
     if (eligibility === 'skipped') {
-      this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
+      // A blocked seat remains a participant for undo even while skipped.
+      if (!waiting[player.seat]) this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
       return;
     }
+    delete waiting[player.seat];
     if (eligibility === 'done') {
       playerState.completed = true;
       return;
     }
 
+    playerState.completed = false;
     playerState.availableActions = this.offeredSimultaneousActions(config, context, player);
     const followUp = this.heldFollowUp(frame, player.seat);
     if (followUp) {
       this.warnIfFollowUpStalls(config.name ?? 'simultaneous-action-step', player.seat, followUp);
-    } else if (playerState.availableActions.length === 0) {
-      playerState.completed = true;
+      return;
+    }
+    playerState.completed = playerState.availableActions.length === 0;
+    if (playerState.completed) {
+      frame.data = { ...frame.data, waitingForActions: { ...waiting, [player.seat]: true } };
     }
   }
 
