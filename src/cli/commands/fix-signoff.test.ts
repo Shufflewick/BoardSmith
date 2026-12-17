@@ -82,10 +82,13 @@ it('refuses a fix if an affected chunk has neither tests nor an explicit exempti
   expect(existsSync(join(project, 'design/MERGE-SIGNOFFS.md'))).toBe(false);
 });
 
-it('keeps a chunk commit on the chunk sign-off path', async () => {
+it('keeps a chunk commit on the chunk sign-off path even when a later fix edits the same file', async () => {
   const project = await fixBranch();
   await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n' });
-  commitAll(project, 'chunk-draw/build: change the deck');
+  const chunkCommit = commitAll(project, 'chunk-draw/build: change the deck');
+  await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n\n' });
+  commitAll(project, 'Fix whitespace');
+  await expect(signFix(project, '--base', chunkCommit)).rejects.toThrow(/deck.ts.*before the fix/s);
   await expect(signFix(project)).rejects.toThrow(/chunk-draw\/build.*chunk-signoff draw/s);
   expect(existsSync(join(project, 'design/MERGE-SIGNOFFS.md'))).toBe(false);
 });

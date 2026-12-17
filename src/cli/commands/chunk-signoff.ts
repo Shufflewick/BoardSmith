@@ -30,7 +30,7 @@ import { checkConstraints } from './constraint-check.js';
 import { verifiedProblem } from '../lib/verify-result.js';
 import { escapeRegExp } from '../../utils/regexp.js';
 import { gitOutput as git, gitSucceeds } from '../lib/git-output.js';
-import { type ChunkCommit, commitName } from '../lib/chunk-commits.js';
+import { type ChunkCommit, commitName, fileAtCommit } from '../lib/chunk-commits.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { bodyField } from '../lib/ledger-entries.js';
 import { projectDirOption } from '../lib/user-path.js';
@@ -593,9 +593,24 @@ export async function unaccountedEdits(projectDir: string): Promise<Map<string, 
   return result;
 }
 
-export async function planFixSignoffs(dir: string, changed: Set<string>, fix: string): Promise<MergeSignoff[]> {
+async function fixBaseHash(dir: string, path: string, base: string, fix: string): Promise<string> {
+  const log = await git(dir, ['--literal-pathspecs', 'log', '--full-history', '--format=%H%x09%s', `${base}..${fix}`, '--', path]);
+  for (const line of log.split('\n')) {
+    const [hash, label = ''] = line.split('\t');
+    const slug = /^chunk-([^/]+)\//.exec(label)?.[1];
+    if (slug) {
+      throw new Error(`${commitName({ hash, label })} changed ${path}. Sign off the editing chunk with \`boardsmith chunk-signoff ${slug}\`.`);
+    }
+  }
+  const before = await fileAtCommit(dir, base, path);
+  if (before === undefined) throw new Error(`Cannot read ${path} at ${base}. Pass --base <commit-before-fix> with the signed file.`);
+  return sha256Hex(before);
+}
+
+export async function planFixSignoffs(dir: string, changed: Set<string>, base: string, fix: string): Promise<MergeSignoff[]> {
   const project = await readProjectState(dir);
   const files = new Map<string, MergeSignoff>();
+  const before = new Map<string, string>();
   const affected: ChunkState[] = [];
   const when = new Date().toISOString();
   for (const chunk of project.chunks) {
@@ -607,18 +622,17 @@ export async function planFixSignoffs(dir: string, changed: Set<string>, fix: st
     for (const path of paths) {
       const content = chunk.code[path];
       if (content === MISSING) throw new Error(`Restore ${path} or reopen ${chunk.slug} to update its Build Manifest.`);
+      const original = before.get(path) ?? await fixBaseHash(dir, path, base, fix);
+      before.set(path, original);
+      if (record.code[path] !== original && !coverFor(path, original, chunk, Date.parse(record.when), project)) {
+        throw new Error(`${path} had an unverified edit before the fix. Pass --base at the last signed version or reopen ${chunk.slug}.`);
+      }
       const file = files.get(path) ?? { path, content, chunks: [], fix, when };
       file.chunks.push(chunk.slug);
       files.set(path, file);
     }
   }
   const entries = [...files.values()];
-  for (const { path } of entries) {
-    const editor = await lastChunkEdit(dir, path);
-    if (editor) {
-      throw new Error(`${commitName(editor.commit)} changed ${path}. Sign off the editing chunk with \`boardsmith chunk-signoff ${editor.slug}\`.`);
-    }
-  }
   project.merges.push(...entries);
   for (const chunk of affected) {
     const { problems } = await assessChunk(dir, chunk, project);
