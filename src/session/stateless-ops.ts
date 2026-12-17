@@ -44,7 +44,7 @@ import { setUpScenario, type GameScenarios } from './scenarios.js';
 import {
   offerFollowUp,
   buildPlayerState,
-  buildSpectatorView,
+  buildPlayerStates,
   computeElementDiff,
   type ElementChanges,
   serializeFlowDebugInfo,
@@ -732,18 +732,22 @@ function runnerFromSnapshot(snapshot: GameStateSnapshot, def: RunnerDef): GameRu
 }
 
 /**
- * Each seat's published view, indexed by seat - 1: its cut of the flow state and
- * its state, with each action's opening element pick answered where the seat
- * sees every candidate, so opening it costs no round trip.
+ * Every published view, over one serialization of the tree: each seat's,
+ * indexed by seat - 1, and the spectator's (seat 0). A view is its cut of the
+ * flow state and its state, with each action's opening element pick answered
+ * where the seat sees every candidate, so opening it costs no round trip.
  */
-export function buildViews(runner: GameRunner, playerCount: number): SeatView[] {
+export function buildViews(runner: GameRunner, playerCount: number): { playerViews: SeatView[]; spectatorView: SeatView } {
   const flowState = runner.getFlowState();
   const picks = new PickHandler(runner);
-  return Array.from({ length: playerCount }, (_, i) => {
-    const state = buildPlayerState(runner, i + 1, { includeActionMetadata: true });
-    picks.answerOpeningPicks(i + 1, state.actionMetadata);
-    return { flowState: toPublicFlowState(flowState, i + 1), state };
+  const seats = Array.from({ length: playerCount }, (_, i) => i + 1);
+  const states = buildPlayerStates(runner, [...seats, 0], { includeActionMetadata: true });
+  const views = states.map((state, i) => {
+    const seat = seats[i] ?? 0;
+    picks.answerOpeningPicks(seat, state.actionMetadata);
+    return { flowState: toPublicFlowState(flowState, seat), state };
   });
+  return { playerViews: views.slice(0, playerCount), spectatorView: views[playerCount]! };
 }
 
 function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot' | 'externalWork' | 'phaseClock'>): StateEnvelope {
@@ -754,8 +758,7 @@ function buildEnvelope(runner: GameRunner, playerCount: number, def: Pick<Runner
   // getSnapshot records the op's checkpoint, so it runs before any view reads canUndo (#385).
   const taken = runner.getSnapshot();
   refuseUnlistedWork(def, runner.game.pendingExternalStepWork());
-  const playerViews = buildViews(runner, playerCount);
-  const spectatorView = buildSpectatorView(runner);
+  const { playerViews, spectatorView } = buildViews(runner, playerCount);
   const reofferAt = runner.reofferAt();
   const snapshot = reofferAt === undefined ? taken : { ...taken, reofferAt };
   const tutorial = tutorialOutcome(runner.game as Game);

@@ -750,35 +750,42 @@ export function createPlayerView(
   game: Game,
   playerPosition: number
 ): PlayerStateView {
+  return createPlayerViews(game, [playerPosition])[0]!;
+}
+
+/** `createPlayerView` for each of `seats`, in order, over one serialization of the tree. */
+export function createPlayerViews(game: Game, seats: readonly number[]): PlayerStateView[] {
   const flowState = game.getFlowState();
+  const trees = game.toJSONForPlayers(seats);
+  return seats.map((playerPosition, i) => {
+    const tutorial = playerPosition > 0
+      ? getActiveTutorialStepView(game, playerPosition)
+      : undefined;
+    const disabledActions = playerPosition > 0
+      ? game.getDisabledActions(playerPosition)
+      : undefined;
+    const messageOffset = game.messageOffsetFor(playerPosition);
 
-  const tutorial = playerPosition > 0
-    ? getActiveTutorialStepView(game, playerPosition)
-    : undefined;
-  const disabledActions = playerPosition > 0
-    ? game.getDisabledActions(playerPosition)
-    : undefined;
-  const messageOffset = game.messageOffsetFor(playerPosition);
-
-  return {
-    player: playerPosition,
-    state: game.toJSONForPlayer(playerPosition),
-    flowState: flowState ? {
-      awaitingInput: flowState.awaitingInput,
-      isMyTurn: canSeatAct(flowState, playerPosition),
-      availableActions: availableActionsForSeat(flowState, playerPosition),
-    } : undefined,
-    // This is the wire payload, so other seats' messageTo lines must be withheld here, not in the UI.
-    messages: game.getFormattedMessageEntries(playerPosition),
-    ...(messageOffset > 0 && { messageOffset }),
-    phase: game.phase,
-    complete: flowState?.complete ?? false,
-    winners: flowState?.complete ? game.getWinners().map(p => p.seat) : undefined,
-    ...(tutorial !== undefined ? { tutorial } : {}),
-    ...(disabledActions !== undefined && Object.keys(disabledActions).length > 0 ? { disabledActions } : {}),
-  };
+    return {
+      player: playerPosition,
+      state: trees[i]!,
+      flowState: flowState ? {
+        awaitingInput: flowState.awaitingInput,
+        isMyTurn: canSeatAct(flowState, playerPosition),
+        availableActions: availableActionsForSeat(flowState, playerPosition),
+      } : undefined,
+      // This is the wire payload, so other seats' messageTo lines must be withheld here, not in the UI.
+      messages: game.getFormattedMessageEntries(playerPosition),
+      ...(messageOffset > 0 && { messageOffset }),
+      phase: game.phase,
+      complete: flowState?.complete ?? false,
+      winners: flowState?.complete ? game.getWinners().map(p => p.seat) : undefined,
+      ...(tutorial !== undefined ? { tutorial } : {}),
+      ...(disabledActions !== undefined && Object.keys(disabledActions).length > 0 ? { disabledActions } : {}),
+    };
+  });
 }
 
 export function createAllPlayerViews(game: Game): PlayerStateView[] {
-  return [...game.all(Player)].map((p) => createPlayerView(game, p.seat));
+  return createPlayerViews(game, [...game.all(Player)].map((p) => p.seat));
 }

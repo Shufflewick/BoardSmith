@@ -1,7 +1,8 @@
-import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type PublicFlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
+import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, isSeatUndo, type FlowState, type PublicFlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
 import { buildActionMetadata, buildSingleActionMetadata } from '../engine/element/action-metadata.js';
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
 import { getActiveTutorialStepView } from '../engine/tutorial/gate.js';
+import { createPlayerViews, type PlayerStateView } from '../engine/utils/snapshot.js';
 import { devWarn } from '../utils/dev.js';
 import { describeCheckpointAbsence } from '../runtime/runner.js';
 import { notUndoableMessage } from '../runtime/seat-undo.js';
@@ -331,9 +332,26 @@ export function buildPlayerState(
   playerPosition: number,
   options?: { includeActionMetadata?: boolean }
 ): PlayerGameState {
+  return buildPlayerStates(runner, [playerPosition], options)[0]!;
+}
+
+/** `buildPlayerState` for each of `seats`, in order, over one serialization of the tree. */
+export function buildPlayerStates(
+  runner: GameRunner,
+  seats: readonly number[],
+  options?: { includeActionMetadata?: boolean }
+): PlayerGameState[] {
+  return createPlayerViews(runner.game, seats).map((playerView) => playerStateFrom(runner, playerView, options));
+}
+
+function playerStateFrom(
+  runner: GameRunner,
+  playerView: PlayerStateView,
+  options?: { includeActionMetadata?: boolean }
+): PlayerGameState {
+  const playerPosition = playerView.player;
   const flowState = runner.getFlowState();
 
-  const playerView = runner.getPlayerView(playerPosition);
   const truthView = playerView.state;
 
   const isMyTurn = canSeatAct(flowState, playerPosition);
@@ -529,12 +547,4 @@ export function debuggingOffMessage(requestName: string): string {
 export interface SeatView {
   flowState: PublicFlowState | undefined;
   state: PlayerGameState;
-}
-
-// Seat 0 is the spectator sentinel: no player holds it, so only mode:'all' contents are visible.
-export function buildSpectatorView(runner: GameRunner): SeatView {
-  return {
-    flowState: toPublicFlowState(runner.getFlowState(), 0),
-    state: buildPlayerState(runner, 0, { includeActionMetadata: false }),
-  };
 }
