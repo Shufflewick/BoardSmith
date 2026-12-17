@@ -23,25 +23,29 @@ function normalizeTip(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function parseUrl(input: string, base?: string): URL | null {
+  try {
+    return base ? new URL(input, base) : new URL(input);
+  } catch {
+    return null;
+  }
+}
+
+const RELATIVE_URL_BASE = 'https://boardsmith.invalid';
+const HTTP_PROTOCOLS = new Set(['https:', 'http:']);
+
+function isSafeRelativeHelpPath(trimmed: string): boolean {
+  return parseUrl(trimmed, RELATIVE_URL_BASE)?.origin === RELATIVE_URL_BASE;
+}
+
 /** Accept only http(s) URLs or same-origin relative paths; reject javascript:, data:, protocol-relative //, backslashes, and control characters. */
 export function safeHelpUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (trimmed.length === 0 || /[\\\u0000-\u001F\u007F]/.test(trimmed)) return null;
-  if (trimmed.startsWith('/')) {
-    try {
-      const parsed = new URL(trimmed, 'https://boardsmith.invalid');
-      return parsed.origin === 'https://boardsmith.invalid' ? trimmed : null;
-    } catch {
-      return null;
-    }
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? trimmed : null;
-  } catch {
-    return null;
-  }
+  if (trimmed.startsWith('/')) return isSafeRelativeHelpPath(trimmed) ? trimmed : null;
+  const parsed = parseUrl(trimmed);
+  return parsed !== null && HTTP_PROTOCOLS.has(parsed.protocol) ? trimmed : null;
 }
 
 const storageKeyFor = (gameKey: string) => `${STORAGE_PREFIX}${gameKey}${STORAGE_SUFFIX}`;
