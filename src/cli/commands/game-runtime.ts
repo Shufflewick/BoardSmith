@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname, extname, sep } from 'node:path';
-import { build, type Plugin as EsbuildPlugin } from 'esbuild';
+import { build, type Loader, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { compileFunction } from 'node:vm';
+import ts from 'typescript';
 
 import type { GameDefinition } from '../../session/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
@@ -12,6 +13,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 import { tutorialStartOptions } from '../lib/player-options.js';
+import { moduleStateViolations } from '../lib/module-state.js';
 import { themeCSS } from '../../ui/theme.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
@@ -84,6 +86,59 @@ function boardsmithResolvePlugin(context: 'monorepo' | 'standalone'): EsbuildPlu
     },
   };
 }
+
+const LOADERS: Readonly<Record<string, Loader>> = {
+  '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx',
+};
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
+  ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((m) => m.kind === kind) ?? false);
+
+function namesItself(node: ts.ClassLikeDeclaration): boolean {
+  return node.members.some((member) => hasModifier(member, ts.SyntaxKind.StaticKeyword)
+    && member.name !== undefined && ts.isIdentifier(member.name) && member.name.text === 'name');
+}
+
+// The name JavaScript gives the class: its own, else the binding it is written into, which a minifier renames.
+function sourceName(node: ts.ClassLikeDeclaration): string | undefined {
+  if (node.name !== undefined) return node.name.text;
+  const { parent } = node;
+  if (ts.isClassDeclaration(node)) return hasModifier(node, ts.SyntaxKind.DefaultKeyword) ? 'default' : undefined;
+  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(parent.left)) return parent.left.text;
+  return undefined;
+}
+
+// A snapshot or a UI names a class as its source does; a getter, unlike a static block, lets an unused class be dropped, and before the closing brace it moves no column.
+function withClassNames(path: string, source: string): string {
+  if (!source.includes('class')) return source;
+  const inserts: { at: number; name: string }[] = [];
+  const visit = (node: ts.Node): void => {
+    if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && !hasModifier(node, ts.SyntaxKind.DeclareKeyword) && !namesItself(node)) {
+      const name = sourceName(node);
+      if (name !== undefined) inserts.push({ at: node.end - 1, name });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true));
+  let out = source;
+  for (const { at, name } of inserts.sort((a, b) => b.at - a.at)) {
+    out = `${out.slice(0, at)};static get name(){return ${JSON.stringify(name)}}${out.slice(at)}`;
+  }
+  return out;
+}
+
+// esbuild's keepNames would do this too, but it wraps every function it names, closures made on every op included (#2018).
+const classNamesPlugin: EsbuildPlugin = {
+  name: 'boardsmith-class-names',
+  setup(esbuildBuild) {
+    const extensions = Object.keys(LOADERS).map((ext) => ext.slice(1)).join('|');
+    esbuildBuild.onLoad({ filter: new RegExp(`\\.(${extensions})$`), namespace: 'file' }, (args) => ({
+      contents: withClassNames(args.path, readFileSync(args.path, 'utf8')),
+      loader: LOADERS[extname(args.path)],
+    }));
+  },
+};
 
 const rawImportPlugin: EsbuildPlugin = {
   name: 'boardsmith-raw',
@@ -240,7 +295,7 @@ async function bundleForRelease(args: {
   context: 'monorepo' | 'standalone';
   format: 'cjs' | 'iife';
   rulesPath?: string;
-}): Promise<string> {
+}): Promise<{ code: string; inputs: string[] }> {
   const entryPath = join(args.tempDir, `${args.name}-entry.ts`);
   writeFileSync(entryPath, [...args.entry, ''].join('\n'));
   const workingDir = realpathSync(args.tempDir);
@@ -253,20 +308,28 @@ async function bundleForRelease(args: {
     format: args.format,
     platform: 'browser',
     minify: true,
-    // A snapshot names each element by its class's `name`, so minifying must not rename a class (#1549).
-    keepNames: true,
     // A published game always runs in production mode, whatever the host's environment says.
     define: {
       'import.meta.env': JSON.stringify({ MODE: 'production', DEV: false, PROD: true }),
       'process.env.NODE_ENV': JSON.stringify('production'),
     },
     logLevel: 'silent',
-    plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
+    // A snapshot names each element by its class's `name`, so minifying must not rename a class (#1549).
+    plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin, classNamesPlugin],
   });
-  if (args.context === 'standalone' && args.rulesPath !== undefined) {
-    requireOneBoardsmith(args.rulesPath, Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
-  }
-  return outputFiles[0]!.text;
+  const inputs = Object.keys(metafile.inputs).map((input) => resolve(workingDir, input));
+  if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(args.rulesPath, inputs);
+  return { code: outputFiles[0]!.text, inputs };
+}
+
+// A host may run a passing bundle once for many tables, which the manifest's moduleState: 'none' tells it, so every file in it is checked, engine included (#2016).
+function requireNoModuleState(inputs: readonly string[]): void {
+  const found = moduleStateViolations(inputs, process.cwd(), packageSrc);
+  if (found.length === 0) return;
+  throw new Error(
+    `The rules bundle keeps state at module level, which a game's rules may not do:\n`
+      + found.map((v) => `  ${v.file}:${v.line}:${v.column} - ${v.message}`).join('\n'),
+  );
 }
 
 // The rules.js a game publishes: its rules, the engine and the platform's entry points, requiring nothing (#1948).
@@ -278,12 +341,14 @@ export async function buildServerBundle(args: {
   gameOptions: unknown;
 }): Promise<string> {
   const glue = JSON.stringify(toPosix(packageSourceFile(`server/${args.backend}.ts`)));
-  return bundleForRelease({
+  const { code, inputs } = await bundleForRelease({
     ...args,
     name: 'server',
     entry: [...definitionExport(args.rulesPath, args.gameOptions), ...SERVER_ENTRIES[args.backend](glue)],
     format: 'cjs',
   });
+  requireNoModuleState(inputs);
+  return code;
 }
 
 // The page frames the game shell, so it paints the shell's tokens and the game's own theme.css; it runs with no server, so it loads no font.
@@ -370,14 +435,14 @@ export async function buildTutorialSurface(args: {
   const worker = JSON.stringify(toPosix(cliSourceFile('tutorial-host/worker.ts')));
   return {
     'tutorial.html': tutorialHtml(args.gameTheme),
-    'tutorial.js': await bundleForRelease({
+    'tutorial.js': (await bundleForRelease({
       name: 'tutorial-page',
       entry: [`import ${JSON.stringify(toPosix(cliSourceFile('tutorial-host/page.ts')))};`],
       tempDir: args.tempDir,
       context: args.context,
       format: 'iife',
-    }),
-    'tutorial-worker.js': await bundleForRelease({
+    })).code,
+    'tutorial-worker.js': (await bundleForRelease({
       ...args,
       name: 'tutorial-worker',
       entry: [
@@ -386,7 +451,7 @@ export async function buildTutorialSurface(args: {
         `serveTutorial(gameDefinition, ${JSON.stringify(startOptions)}, self);`,
       ],
       format: 'iife',
-    }),
+    })).code,
   };
 }
 
@@ -399,7 +464,7 @@ function withLessonNamed<T>(lessonId: string, run: () => T): T {
 }
 
 // The platform runs rules.js the same way: as CommonJS with nothing to require, so a bundle that names any module fails here first.
-export function evaluateServerBundle(code: string): Record<string, unknown> {
+export function evaluateServerBundle(code: string, crypto: Crypto = globalThis.crypto): Record<string, unknown> {
   const module: { exports: Record<string, unknown> } = { exports: {} };
   const refuse = (id: string): never => {
     throw new Error(
@@ -407,7 +472,7 @@ export function evaluateServerBundle(code: string): Record<string, unknown> {
         'the engine and every dependency must be inside it. Rebuild it with `boardsmith build`.',
     );
   };
-  compileFunction(code, ['module', 'exports', 'require'], { filename: 'rules.js' })(module, module.exports, refuse);
+  compileFunction(code, ['module', 'exports', 'require', 'crypto'], { filename: 'rules.js' })(module, module.exports, refuse, crypto);
   return module.exports;
 }
 
@@ -448,8 +513,6 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
     format: 'esm',
     platform: 'node',
     outfile: bundlePath,
-    // A snapshot names each element by its class's `name`, so a class esbuild renames apart must keep it, as `build` does (#1549).
-    keepNames: true,
     sourcemap: 'inline',
     sourcesContent: false,
     logLevel: 'silent',
@@ -457,6 +520,8 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
       ...(redirects.size > 0 ? [redirectPlugin(redirects, redirected)] : []),
       boardsmithResolvePlugin(args.context),
       rawImportPlugin,
+      // A snapshot names each element by its class's `name`, so a class esbuild renames apart must keep it, as `build` does (#1549).
+      classNamesPlugin,
     ],
   });
   const unused = [...redirects.keys()].filter((path) => !redirected.has(path));

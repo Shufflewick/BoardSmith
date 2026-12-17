@@ -119,12 +119,13 @@ function readNumber(cell: string, at: string): number {
 function readRecords(text: string, source: string): CsvRecord[] {
   const records: CsvRecord[] = [];
   let fields: string[] = [];
+  const field = new RegExp(FIELD);
   for (let i = 0; ; ) {
-    FIELD.lastIndex = i;
-    const match = FIELD.exec(text);
+    field.lastIndex = i;
+    const match = field.exec(text);
     if (match === null) throw quoteError(text, i, source, records, fields);
     const [, inQuotes, plain, end] = match;
-    i = FIELD.lastIndex;
+    i = field.lastIndex;
     fields.push(inQuotes === undefined ? plain : inQuotes.replaceAll('""', '"'));
     if (end === ',') continue;
     records.push({ fields, blank: fields.length === 1 && plain?.trim() === '' });
@@ -133,17 +134,22 @@ function readRecords(text: string, source: string): CsvRecord[] {
   }
 }
 
+// A copy, since a sticky pattern's lastIndex is state the module would otherwise keep between calls.
+function stickyAt(pattern: RegExp, text: string, at: number): boolean {
+  const copy = new RegExp(pattern);
+  copy.lastIndex = at;
+  return copy.test(text);
+}
+
 function quoteError(text: string, start: number, source: string, records: CsvRecord[], fields: string[]): Error {
   const name = records[0]?.fields[fields.length];
   const at = `${source} row ${records.length + 1}, column ${name === undefined ? fields.length + 1 : `"${name}"`}`;
-  SPACED_QUOTE.lastIndex = start;
-  if (SPACED_QUOTE.test(text)) {
+  if (stickyAt(SPACED_QUOTE, text, start)) {
     return new Error(`${at}: a space before the opening quote, so the quote is read as part of the value. Remove the space after the comma.`);
   }
   if (text[start] !== '"') {
     return new Error(`${at}: a quote inside an unquoted field. Put quotes around the whole field and write each quote in it as "".`);
   }
-  QUOTED.lastIndex = start;
-  if (QUOTED.test(text)) return new Error(`${at}: text after the closing quote. Put the whole value inside the quotes.`);
+  if (stickyAt(QUOTED, text, start)) return new Error(`${at}: text after the closing quote. Put the whole value inside the quotes.`);
   return new Error(`${at}: the quote that opens this field is never closed. Add the closing quote.`);
 }
