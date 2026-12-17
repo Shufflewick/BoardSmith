@@ -581,14 +581,23 @@ interface UnaccountedEdit {
   signed: string;
 }
 
-export async function unaccountedEdits(projectDir: string): Promise<Map<string, UnaccountedEdit[]>> {
-  const project = await readProjectState(resolve(projectDir));
-  const result = new Map<string, UnaccountedEdit[]>();
+function* unaccountedFiles(project: ProjectState) {
   for (const chunk of project.chunks) {
     const record = chunk.parsed.record;
     if (!chunk.status.startsWith(VERIFIED) || !record) continue;
-    const { unaccounted } = signedFileEdits(chunk, record, project);
-    if (unaccounted.length) result.set(chunk.slug, unaccounted.map((path) => ({ path, signed: record.code[path] })));
+    for (const path of signedFileEdits(chunk, record, project).unaccounted) {
+      yield { chunk, record, path };
+    }
+  }
+}
+
+export async function unaccountedEdits(projectDir: string): Promise<Map<string, UnaccountedEdit[]>> {
+  const project = await readProjectState(resolve(projectDir));
+  const result = new Map<string, UnaccountedEdit[]>();
+  for (const { chunk, record, path } of unaccountedFiles(project)) {
+    const edits = result.get(chunk.slug) ?? [];
+    edits.push({ path, signed: record.code[path] });
+    result.set(chunk.slug, edits);
   }
   return result;
 }
@@ -611,26 +620,21 @@ export async function planFixSignoffs(dir: string, changed: Set<string>, base: s
   const project = await readProjectState(dir);
   const files = new Map<string, MergeSignoff>();
   const before = new Map<string, string>();
-  const affected: ChunkState[] = [];
+  const affected = new Set<ChunkState>();
   const when = new Date().toISOString();
-  for (const chunk of project.chunks) {
-    const record = chunk.parsed.record;
-    if (!chunk.status.startsWith(VERIFIED) || !record) continue;
-    const paths = signedFileEdits(chunk, record, project).unaccounted.filter((path) => changed.has(path));
-    if (!paths.length) continue;
-    affected.push(chunk);
-    for (const path of paths) {
-      const content = chunk.code[path];
-      if (content === MISSING) throw new Error(`Restore ${path} or reopen ${chunk.slug} to update its Build Manifest.`);
-      const original = before.get(path) ?? await fixBaseHash(dir, path, base, fix);
-      before.set(path, original);
-      if (record.code[path] !== original && !coverFor(path, original, chunk, Date.parse(record.when), project)) {
-        throw new Error(`${path} had an unverified edit before the fix. Pass --base at the last signed version or reopen ${chunk.slug}.`);
-      }
-      const file = files.get(path) ?? { path, content, chunks: [], fix, when };
-      file.chunks.push(chunk.slug);
-      files.set(path, file);
+  for (const { chunk, record, path } of unaccountedFiles(project)) {
+    if (!changed.has(path)) continue;
+    const content = chunk.code[path];
+    if (content === MISSING) throw new Error(`Restore ${path} or reopen ${chunk.slug} to update its Build Manifest.`);
+    const original = before.get(path) ?? await fixBaseHash(dir, path, base, fix);
+    before.set(path, original);
+    if (record.code[path] !== original && !coverFor(path, original, chunk, Date.parse(record.when), project)) {
+      throw new Error(`${path} had an unverified edit before the fix. Pass --base at the last signed version or reopen ${chunk.slug}.`);
     }
+    const file = files.get(path) ?? { path, content, chunks: [], fix, when };
+    file.chunks.push(chunk.slug);
+    files.set(path, file);
+    affected.add(chunk);
   }
   const entries = [...files.values()];
   project.merges.push(...entries);
