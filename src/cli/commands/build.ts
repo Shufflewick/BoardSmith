@@ -5,7 +5,7 @@ import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
 import { ENGINE_CONTRACT, ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
-import { buildServerBundle, buildTutorialSurface, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
+import { buildServerBundle, buildSoloSurface, buildTutorialSurface, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
@@ -255,7 +255,9 @@ async function buildTableSurfaces(
   const definition = await withCommandBuildDir(cwd, 'build', (tempDir) =>
     loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
   );
-  const tutorial = tableUi && (await writeTutorialSurface({ cwd, outDir, rulesPath, context, backend, config, definition }));
+  const browserLayout = tableUi
+    ? await writeBrowserSurfaces({ cwd, outDir, rulesPath, context, backend, config, definition })
+    : [];
   return {
     rules: { backend, definition },
     artifacts: { tableUi, worldUi: hasWorldUi },
@@ -264,19 +266,26 @@ async function buildTableSurfaces(
       'ui/     - User interface bundle',
       ...(hasWorldUi && tableUi ? ['  index.html - the table surface (GameShell)'] : []),
       ...(hasWorldUi ? ['  world.html - the resident-world surface (WorldShell)'] : []),
-      ...(tutorial ? ['  tutorial.html - the tutorial, played in the browser with no server'] : []),
+      ...browserLayout,
     ],
   };
 }
 
-// Written beside the table page it frames; false when the game has no tutorial to play there.
-async function writeTutorialSurface(
+// Written beside the table page they frame; each is omitted when the game cannot play that surface.
+async function writeBrowserSurfaces(
   args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir' | 'gameTheme'> & { cwd: string; outDir: string },
-): Promise<boolean> {
+): Promise<string[]> {
   const gameTheme = await inlinedGameTheme(args.cwd);
-  const files = await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir, gameTheme }));
-  for (const [file, text] of Object.entries(files ?? {})) writeFileSync(join(args.outDir, 'ui', file), text);
-  return files !== undefined;
+  const writeFiles = (files: Record<string, string> | undefined): boolean => {
+    for (const [file, text] of Object.entries(files ?? {})) writeFileSync(join(args.outDir, 'ui', file), text);
+    return files !== undefined;
+  };
+  const tutorial = writeFiles(await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir, gameTheme })));
+  const solo = writeFiles(await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildSoloSurface({ ...args, tempDir, gameTheme })));
+  return [
+    ...(tutorial ? ['  tutorial.html - the tutorial, played in the browser with no server'] : []),
+    ...(solo ? ['  solo.html - solo play, run in the browser with no server'] : []),
+  ];
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.

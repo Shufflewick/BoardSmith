@@ -63,6 +63,8 @@ export interface DevSessionOptions {
   debug: () => boolean;
   executeOp: ExecuteOpAdapter;
   hostWork?: SnapshotSessionAdapters['hostWork'];
+  persist?: SnapshotSessionAdapters['persist'];
+  onBackgroundError?: (error: unknown) => void;
   observeChange?: (meta: PublishMeta) => void;
   postGameState: (push: SeatPush, meta: PublishMeta) => void;
   postServerResponse: (
@@ -302,9 +304,11 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
     },
     executeOp: opts.executeOp,
     hostWork: opts.hostWork,
+    persist: opts.persist,
     // The bot run a move wakes goes on after the move's reply (#698), so its failure reaches the ring buffer here.
     onBackgroundError: (error) => {
       record('error', error instanceof Error ? error.message : String(error), 'bot');
+      opts.onBackgroundError?.(error);
     },
     record: (views, meta) => {
       lastPlayerViews = views.players;
