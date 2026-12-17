@@ -60,13 +60,17 @@ In canonical enumeration order:
    the whole browser window, per `CLAUDE.md` "`boardsmith dev` host (CLI)"), and confirm:
    - the board is designed portrait one-thumb first (not a shrunken desktop layout) and plays
      cleanly with one thumb at 390×844;
-   - **zero horizontal overflow** — run `npx boardsmith smoke` as part of final acceptance, which
-     runs `sidewaysScrolls()` at 390×844 portrait (and 844×390 landscape) with touch enabled and
-     fails on any sideways-scrolling page or box;
-   - **tap-to-zoom card/component inspection** — cards and components with rules text can be
-     inspected via tap-to-zoom with no pinching or sideways scrolling required to read text;
-   - **one-sentence `firstTurnTip`** — `boardsmith.json` / `gameDefinition` authors a clear
-     one-sentence `firstTurnTip` that fits cleanly on Turn 1 at 390×844 portrait.
+   - **zero horizontal overflow** — after killing the dev host from the capture loop (since
+     `boardsmith smoke` starts its own dev server), run `npx boardsmith smoke` as part of final
+     acceptance, which runs `sidewaysScrolls()` at 390×844 portrait (and 844×390 landscape) with
+     touch enabled and fails on any sideways-scrolling page or box;
+   - **tap-to-zoom card/component inspection** — interactively tap a card or text-heavy component
+     during the 390×844 portrait pass and confirm an enlarged readable view appears with no
+     pinching or sideways scrolling required to read text;
+   - **one-sentence `firstTurnTip`** — confirm a clear one-sentence `firstTurnTip` is authored:
+     wired into `boardsmith.json` / `gameDefinition` and fitting cleanly on Turn 1 at 390×844
+     portrait when the installed BoardSmith declares `firstTurnTip` (#2024), or recorded as
+     authored copy in `DESIGN.md` when the installed schema does not declare it yet.
 
 ## 5-Person Silent Phone Usability Gate
 
@@ -158,11 +162,12 @@ its focused Action Panel button, and check 5 uses a phone viewport instead of sh
 5. Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1
    tip — resize the GameShell iframe to 390×844 portrait via JS iframe-shrink in the page context
    (never the whole browser window), confirm portrait one-thumb playability (not a shrunken
-   desktop layout), confirm tap-to-zoom card/component inspection reads text without pinching or
-   sideways scrolling, confirm a one-sentence `firstTurnTip` is authored in `boardsmith.json` /
-   `gameDefinition`, and run `npx boardsmith smoke` (after killing the dev host, or against the
-   project directly) so its `sidewaysScrolls()` check verifies zero horizontal overflow at 390×844
-   portrait.
+   desktop layout), interactively tap a card/component with text to confirm tap-to-zoom inspection
+   reads text without pinching or sideways scrolling, confirm a one-sentence `firstTurnTip` is
+   authored (in `boardsmith.json` / `gameDefinition` when the installed BoardSmith declares
+   `firstTurnTip`, else recorded in `DESIGN.md`), and after killing the dev host run
+   `npx boardsmith smoke` so its `sidewaysScrolls()` check verifies zero horizontal overflow at
+   390×844 portrait.
 
 Capture at representative widths inside each of the 3 tiers, citing `src/ui/theme.ts`'s
 BREAKPOINTS by name and value (compact: 640, medium: 1024, wide: 1440) — capture at 390×844

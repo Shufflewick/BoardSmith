@@ -276,9 +276,12 @@ designing for desktop and shrinking it down (`node_modules/boardsmith/docs/custo
   `sidewaysScrolls()` check).
 - Provide **tap-to-zoom** inspection for cards and components with text so players read them with
   one tap, never by pinching or scrolling sideways.
-- Author a one-sentence `firstTurnTip` in `boardsmith.json` / `gameDefinition` (landed in the
-  core-loop chunk and updated if Turn 1 changes) so new players understand the goal and their first
-  move immediately on Turn 1.
+- Author a one-sentence `firstTurnTip` (landed in the core-loop chunk and updated if Turn 1
+  changes) so new players understand the goal and their first move immediately on Turn 1. Write it
+  into `boardsmith.json` / `gameDefinition` when the installed BoardSmith's `boardsmith.schema.json`
+  / `GameDefinition` declares `firstTurnTip` (#2024); until then, keep the authored one-sentence
+  copy in `DESIGN.md` and never write an undeclared key into `boardsmith.json` (`boardsmith
+  validate` and `boardsmith dev` reject unknown keys).
 
 ## Downstream Shape (cite, never restate)
 

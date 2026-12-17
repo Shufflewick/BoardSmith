@@ -52,14 +52,15 @@ host with `npx boardsmith dev --no-open`, wait for `Ready! Press Ctrl+C to stop.
 `networkidle`), run the breakpoint × theme capture loop (6 screenshots into a temporary directory
 outside the project, never committed), then kill the dev server before returning.
 
-Judgement checks (the only ones you make): (1) token/craft against DESIGN.md; (2) portrait
+Judgement checks (the only ones you make): (1) token/craft against DESIGN.md plus portrait
 one-thumb phone ergonomics at 390×844 (designed portrait-first rather than a shrunken desktop
-layout, zero horizontal overflow, thumb-sized controls meeting `--bsg-tap-min`, tap-to-zoom
-card/component inspection with no pinching or sideways scrolling to read card text, and a clean
-Turn 1 `firstTurnTip` banner when present); (3) cohesion diff against the most recently verified
-UI chunk, re-rendered from its `## Verified Commit Hash` (or establish the baseline if this is the
-first UI chunk). Delete every screenshot before returning, and cite no screenshot path in a
-finding.
+layout, zero horizontal overflow, thumb-sized controls meeting `--bsg-tap-min`, interactive
+tap-to-zoom card/component inspection verified by tapping a card/component with text during the
+390×844 pass rather than judging from static screenshots alone, and a clean Turn 1 `firstTurnTip`
+banner when the installed BoardSmith renders it); (2) cohesion diff against the most recently
+verified UI chunk, re-rendered from its `## Verified Commit Hash` (or establish the baseline if
+this is the first UI chunk). Delete every screenshot before returning, and cite no screenshot path
+in a finding.
 
 Return exactly: a list of { findingId, lens: 'design', description, citation, severity } — one
 entry per defect found (empty array if none). Use the same stable-ID shape (F1, F2, ...) the
@@ -146,9 +147,10 @@ renders the seat view, so its *own* document — NOT the outer page's
 the iframe content and silently yields same-theme screenshots for both the light and dark
 passes — a broken dark layout would then pass review unseen.
 
-**Iframe-resize caveat.** After setting `iframe.style.width` (and `iframe.style.height` for the
-`compact` 390×844 portrait pass — `390px` wide by `844px` tall), call
-`iframe.contentWindow.location.reload()` so the board remeasures.
+**Iframe-resize caveat.** After setting `iframe.style.width` (and `iframe.style.height = '844px'`
+for the `compact` 390×844 portrait pass), clear `iframe.style.height = ''` when switching to the
+`medium` (800) and `wide` (1440) passes so they render at the host's normal height, and call
+`iframe.contentWindow.location.reload()` after each resize so the board remeasures.
 `ResizeObserver` does not fire on a programmatic iframe resize — skipping the reload captures a
 stale, un-remeasured layout that looks wrong for reasons that have nothing to do with the
 chunk's actual code.
@@ -169,13 +171,16 @@ Two review passes, both performed fresh (never from `## Interpretation`):
 1. **Token/craft and portrait one-thumb review** — read `DESIGN.md`'s `## Chosen Design`, `## Theme File`,
    `## Component Recipes`, and `## Do / Don't` sections and check the 6 screenshots against them
    and against the chosen mocks in `design/gallery/`: no color literal outside the theme file,
-   component recipes followed, the screen matches the signed-off design, the Action Panel is
-   beside the board, Do/Don't items honored. On the `compact` 390×844 portrait captures, verify
+   component recipes followed, the screen matches the signed-off design, the Action Panel stays
+   visible beside the board on `medium`/`wide` and within one-thumb reach (e.g. below the board)
+   on `compact`, and Do/Don't items are honored. During the `compact` 390×844 portrait pass, verify
    the board is designed portrait one-thumb first rather than a shrunken desktop layout: zero
    horizontal overflow (no sideways scroll on the page or board boxes), every interactive control
-   meets `--bsg-tap-min` (44px default, never below 24px), cards/components with text provide
-   tap-to-zoom inspection readable without pinching or sideways scrolling, and the Turn 1
-   `firstTurnTip` banner (when rendered) fits without clipping or crowding primary controls.
+   meets `--bsg-tap-min` (44px default, never below 24px), tapping a card or text-heavy component
+   opens a readable tap-to-zoom inspection view without pinching or sideways scrolling (verify by
+   tapping in the browser during the 390×844 pass, not from static captures alone), and the Turn 1
+   `firstTurnTip` banner (when the installed BoardSmith renders it) fits without clipping or
+   crowding primary controls.
 2. **Cohesion diff** — diff the 6 fresh screenshots against a baseline re-rendered from the most
    recently verified UI chunk (a different `<slug>` whose `ui:` is `touches` or `major`), for
    visual drift: does this chunk's UI still look like it belongs to the same game as

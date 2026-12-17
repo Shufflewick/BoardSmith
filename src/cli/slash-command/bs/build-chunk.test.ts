@@ -2312,5 +2312,13 @@ describe('#2023 — portrait one-thumb phone ergonomics, 5-person usability gate
     expect(designTemplate).toContain('--bsg-tap-min');
     expect(designTemplate).toMatch(/tap-to-zoom/i);
   });
+
+  it('guards writing firstTurnTip to boardsmith.json until the installed schema declares it (#2023 review F1, #2024)', () => {
+    const build = flatRead('build/build.md');
+    expect(build).toMatch(/boardsmith\.schema\.json[^.]{0,160}firstTurnTip|declares `firstTurnTip`/);
+    expect(build).toMatch(/never write an undeclared key/i);
+    const fa = flatRead('build/final-acceptance.md');
+    expect(fa).toMatch(/declares `firstTurnTip`/);
+  });
 });
 

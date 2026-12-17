@@ -57,7 +57,8 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    default, never below 24px), the layout has zero horizontal overflow at 390px, cards and
    components with text offer tap-to-zoom inspection (no pinching or sideways scrolling required
    to read text), and Turn 1 leaves room for the game's compact one-sentence `firstTurnTip`
-   banner. Distinct means different in palette, type and composition, not five tints of one
+   banner (authored in `DESIGN.md` and wired into `boardsmith.json` / `gameDefinition` once the
+   installed BoardSmith supports #2024). Distinct means different in palette, type and composition, not five tints of one
    layout. Span the range the visual survey allows: at least one that wears the physical game's
    palette and mood, and at least one original. A direction that copies the physical game's box
    art or trade dress needs the designer's standing to use it; say so beside it.

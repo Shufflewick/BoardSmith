@@ -100,7 +100,8 @@
   every component.
 - Don't: hardcode a literal color (hex/rgb/hsl) anywhere outside the theme file —
   color literals live only in the theme file, everything else references tokens.
-- Do: keep the Action Panel beside the board on every screen; every action is in it.
+- Do: keep the Action Panel visible on every screen (beside the board at `medium`/`wide`, and
+  within one-thumb reach at `compact` 390×844 portrait); every action is in it.
 - Do: design portrait one-thumb first (390×844), size interactive targets to `--bsg-tap-min`,
   keep zero horizontal overflow, and give cards/components tap-to-zoom inspection so text reads
   without pinching or sideways scrolling.
