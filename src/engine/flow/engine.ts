@@ -33,7 +33,7 @@ import type {
   PlayerAwaitingState,
 } from './types.js';
 import { flowChildCount, flowNodeName, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
-import { resolveWatchSeconds, timedStepFields } from './timed-step.js';
+import { resolveWatchSeconds, timedStepFields, type TimedStepState } from './timed-step.js';
 import { canonicalJson, digestOf, STALE_EXTERNAL_RESULT, type ExternalAccepted, type ExternalRefusal } from './external-result.js';
 import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
@@ -183,7 +183,7 @@ interface ExecutionFrame<G extends Game = Game> {
   node: FlowNode<G>;
   index: number;
   completed: boolean;
-  data?: Record<string, unknown> & { waitingForActions?: Record<number, true> };
+  data?: Record<string, unknown> & TimedStepState & { waitingForActions?: Record<number, true> };
 }
 
 // Input and progress are kept as their JSON text, so a restore's element relinking never reads inside them.
