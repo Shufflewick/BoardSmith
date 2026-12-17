@@ -501,7 +501,7 @@ interface ChunkState {
 export interface SharedEdit {
   path: string;
   coveredBy: string;
-  how: 'signed-off' | 'being-built' | 'merged';
+  how: 'signed-off' | 'being-built' | 'merged' | 'fixed';
 }
 
 interface SignoffAssessment {
@@ -543,10 +543,15 @@ function coverFor(path: string, now: string, self: ChunkState, signedAt: number,
     return record !== undefined && new Date(record.when).getTime() > signedAt && record.code[path] === now;
   });
   if (signed) return { path, coveredBy: signed.slug, how: 'signed-off' };
-  const merged = project.merges.find(
-    (m) => m.path === posix.normalize(path) && m.content === now && new Date(m.when).getTime() > signedAt,
+  const evidence = project.merges.find(
+    (m) => m.path === posix.normalize(path) && m.content === now && new Date(m.when).getTime() > signedAt &&
+      ('merge' in m || m.chunks.includes(self.slug)),
   );
-  if (merged) return { path, coveredBy: merged.chunks.join(', '), how: 'merged' };
+  if (evidence) {
+    return 'fix' in evidence
+      ? { path, coveredBy: evidence.fix, how: 'fixed' }
+      : { path, coveredBy: evidence.chunks.join(', '), how: 'merged' };
+  }
   const building = others.find((c) => BEING_BUILT.has(c.status) && path in c.code);
   return building ? { path, coveredBy: building.slug, how: 'being-built' } : undefined;
 }
@@ -588,6 +593,40 @@ export async function unaccountedEdits(projectDir: string): Promise<Map<string, 
   return result;
 }
 
+export async function planFixSignoffs(dir: string, changed: Set<string>, fix: string): Promise<MergeSignoff[]> {
+  const project = await readProjectState(dir);
+  const files = new Map<string, MergeSignoff>();
+  const affected: ChunkState[] = [];
+  const when = new Date().toISOString();
+  for (const chunk of project.chunks) {
+    const record = chunk.parsed.record;
+    if (!chunk.status.startsWith(VERIFIED) || !record) continue;
+    const paths = signedFileEdits(chunk, record, project).unaccounted.filter((path) => changed.has(path));
+    if (!paths.length) continue;
+    affected.push(chunk);
+    for (const path of paths) {
+      const content = chunk.code[path];
+      if (content === MISSING) throw new Error(`Restore ${path} or reopen ${chunk.slug} to update its Build Manifest.`);
+      const file = files.get(path) ?? { path, content, chunks: [], fix, when };
+      file.chunks.push(chunk.slug);
+      files.set(path, file);
+    }
+  }
+  const entries = [...files.values()];
+  for (const { path } of entries) {
+    const editor = await lastChunkEdit(dir, path);
+    if (editor) {
+      throw new Error(`${commitName(editor.commit)} changed ${path}. Sign off the editing chunk with \`boardsmith chunk-signoff ${editor.slug}\`.`);
+    }
+  }
+  project.merges.push(...entries);
+  for (const chunk of affected) {
+    const { problems } = await assessChunk(dir, chunk, project);
+    if (problems.length) throw new Error(problems.join('\n'));
+  }
+  return entries;
+}
+
 async function lastChunkEdit(dir: string, path: string): Promise<{ slug: string; commit: ChunkCommit } | undefined> {
   if (resolveManifestPath(dir, path) === 'escapes' || !(await gitSucceeds(dir, ['rev-parse', '--verify', 'HEAD^{commit}']))) {
     return undefined;
@@ -619,7 +658,6 @@ function editorRemedy(path: string, editor: { chunk: ChunkState; commit: ChunkCo
   );
 }
 
-// An edit to a signed file is accounted for by a later sign-off that saw it, a chunk still building it, or a merge that vouched for it (#396).
 async function codeAssessment(dir: string, self: ChunkState, record: SignoffRecord, project: ProjectState, resign: string): Promise<SignoffAssessment> {
   const rel = relChunkMdPath(self.slug);
   const problems: string[] = [];
@@ -653,8 +691,8 @@ async function codeAssessment(dir: string, self: ChunkState, record: SignoffReco
   if (unattributed.length) {
     problems.push(
       `${rel}'s sign-off (${record.when}) was for different code: ${listFiles(unattributed)} ` +
-        `changed after it, and no later sign-off or merge saw that change and no chunk being built ` +
-        `names the file. A sign-off applies only to the chunk as it was signed. ${resign}`,
+        `changed after it, and no later sign-off, merge or checked fix covers that change. No chunk being built ` +
+        `names the file. For a fix outside a chunk, run \`boardsmith fix-signoff --base <before-fix>\`. For chunk work, reopen ${self.slug}. ${resign}`,
     );
   }
   return { problems, sharedEdits };

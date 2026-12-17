@@ -236,14 +236,14 @@ interface ChunkClaims {
   superseded: number[];
 }
 
-function manifestShapeFindings(manifest: SpecManifest, claims: ChunkClaims): TestStepFinding[] {
-  if (manifest.exemption !== undefined && claims.inForce.length > 0) {
+function manifestShapeFindings(manifest: SpecManifest, inForce: number[]): TestStepFinding[] {
+  if (manifest.exemption !== undefined && inForce.length > 0) {
     return [{
       kind: 'exemption-with-claims',
       subject: 'Spec Manifest',
       detail:
         `The Spec Manifest marks this chunk exempt ("${manifest.exemption}"), but its Interpretation has ` +
-        `claims ${claims.inForce.join(', ')}. A chunk with claims needs a test for each one: replace the ` +
+        `claims ${inForce.join(', ')}. A chunk with claims needs a test for each one: replace the ` +
         'exempt row with one row per test file (build/spec.md "Exemptions").',
     }];
   }
@@ -257,6 +257,16 @@ function manifestShapeFindings(manifest: SpecManifest, claims: ChunkClaims): Tes
     }];
   }
   return [];
+}
+
+export function ownTestFiles(chunkText: string): string[] | string {
+  try {
+    const manifest = parseSpecManifest(chunkText);
+    const problem = manifestShapeFindings(manifest, claimsInForce(chunkText))[0];
+    return problem?.detail ?? manifest.rows.map((row) => row.testFile);
+  } catch (error) {
+    return (error as Error).message.split('\n')[0];
+  }
 }
 
 async function readRowFile(projectDir: string, row: SpecManifestRow): Promise<ChunkTestFile | undefined> {
@@ -606,7 +616,7 @@ export async function checkTestStep(
   const rows = await manifestRowFindings(dir, manifest, claims);
   const verbs = await definedVerbs(dir, added);
   const findings = [
-    ...manifestShapeFindings(manifest, claims),
+    ...manifestShapeFindings(manifest, claims.inForce),
     ...rows.findings,
     ...uncoveredClaimFindings(manifest, claims),
     ...(await verbFindings(dir, verbs, rows.testFiles)),
