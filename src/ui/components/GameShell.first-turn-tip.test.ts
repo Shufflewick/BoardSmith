@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import gameShellSource from './GameShell.vue?raw';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import {
@@ -432,7 +433,120 @@ describe('GameShell firstTurnTip banner and Turn 1 legal-move pulse (#2024)', ()
     });
     await flushUi();
     expect(withRelative.find('[data-testid="bs-first-turn-tip-help"]').exists()).toBe(false);
+
+    postFromHost({
+      type: 'init',
+      seat: 1,
+      gameId: 'relative-help',
+      firstTurnTip: 'Take a card.',
+      helpUrl: '/\\evil.example/phish',
+    });
+    await flushUi();
+    expect(withRelative.find('[data-testid="bs-first-turn-tip-help"]').exists()).toBe(false);
     withRelative.unmount();
+  });
+
+  it('does not consume the first-turn tip when moves are completed during a tutorial (#2024 review F4)', async () => {
+    const posted = enterIframe();
+    const wrapper = mountPlatformShell({ attachTo: document.body });
+    await nextTick();
+    postFromHost({
+      type: 'init',
+      seat: 1,
+      gameId: 'tutorial-then-real',
+      firstTurnTip: 'Take your first real turn.',
+    });
+    sendState({
+      tutorial: { stepId: 'intro', content: [{ text: 'Welcome to tutorial' }] },
+      actionsThisTurn: 0,
+    });
+    await flushUi();
+    expect(wrapper.find('[data-testid="bs-first-turn-tip"]').exists()).toBe(false);
+
+    // Complete a move during the tutorial.
+    await wrapper.get('[data-bs-action="move"]').trigger('click');
+    await nextTick();
+    const req = posted.find(
+      (m): m is { type: string; requestId: string; op: string } =>
+        typeof m === 'object' && m !== null && (m as { type?: string }).type === 'server_request' && (m as { op?: string }).op === 'action',
+    );
+    postFromHost({
+      type: 'server_response',
+      requestId: req!.requestId,
+      result: { success: true },
+    });
+    sendState({
+      tutorial: { stepId: 'step-2', content: [{ text: 'Next step' }] },
+      actionsThisTurn: 1,
+    });
+    await flushUi();
+    wrapper.unmount();
+    leaveIframe();
+
+    // Now start a real game of the same game: the tip must STILL appear!
+    enterIframe();
+    const realGame = mountPlatformShell({ attachTo: document.body });
+    await nextTick();
+    postFromHost({
+      type: 'init',
+      seat: 1,
+      gameId: 'tutorial-then-real',
+      firstTurnTip: 'Take your first real turn.',
+    });
+    sendState({ gameInstanceId: 'real-run-1', actionsThisTurn: 0 });
+    await flushUi();
+    expect(realGame.find('[data-testid="bs-first-turn-tip"]').exists()).toBe(true);
+    realGame.unmount();
+  });
+
+  it('still dismisses on the player first real move if a bridge auto-execute returns early without resolving (#2024 review F3)', async () => {
+    const posted = enterIframe();
+    const wrapper = mountPlatformShell({ attachTo: document.body });
+    await nextTick();
+    postFromHost({
+      type: 'init',
+      seat: 1,
+      gameId: 'early-refusal-game',
+      firstTurnTip: 'Choose your first move.',
+    });
+    // Simultaneous step already completed -> executeAction refuses locally without calling resolveAction.
+    sendState(
+      {
+        availableActions: ['draw'],
+        actionMetadata: { draw: { name: 'draw', prompt: 'Draw', selections: [] } },
+        actionsThisTurn: 0,
+      },
+      { awaitingPlayers: [{ playerIndex: 1, completed: true, availableActions: ['draw'] }] },
+    );
+    await flushUi();
+
+    // Real Turn 1 opens with player moves.
+    sendState(
+      { ...TWO_ACTIONS, actionsThisTurn: 0 },
+      { awaitingPlayers: undefined },
+    );
+    await flushUi();
+    expect(wrapper.find('[data-testid="bs-first-turn-tip"]').exists()).toBe(true);
+
+    posted.length = 0;
+    await wrapper.get('[data-bs-action="move"]').trigger('click');
+    await nextTick();
+    const moveReq = posted.find(
+      (m): m is { type: string; requestId: string; op: string } =>
+        typeof m === 'object' && m !== null && (m as { type?: string }).type === 'server_request' && (m as { op?: string }).op === 'action',
+    );
+    postFromHost({
+      type: 'server_response',
+      requestId: moveReq!.requestId,
+      result: { success: true },
+    });
+    await flushUi();
+    expect(wrapper.find('[data-testid="bs-first-turn-tip"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('gives SVG pulse rules higher specificity than the generic box-shadow pulse rule (#2024 review F2)', () => {
+    expect(gameShellSource).toContain('svg [data-bs-first-turn-pulse]:not(:focus-visible)');
   });
 
   it('does not auto-dismiss when a lone no-pick Turn 1 action is auto-executed before the player acts', async () => {

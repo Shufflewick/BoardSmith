@@ -664,7 +664,7 @@ const firstTurnTipState = useFirstTurnTip({
   isViewingHistory,
   playerSeat,
   lastActionResult: actionController.lastActionResult,
-  bridgeAutoExecuteTick: tableSeat.bridgeAutoExecuteTick,
+  bridgeAutoExecutingCount: tableSeat.bridgeAutoExecutingCount,
   currentAction: actionController.currentAction,
   currentPickName: computed(() => actionController.currentPick.value?.name ?? null),
   boardInteraction,
@@ -1332,8 +1332,9 @@ defineExpose({
   animation: bsg-first-turn-pulse 1.8s var(--bsg-ease, ease-in-out) infinite;
 }
 
-svg [data-bs-first-turn-pulse] {
+svg [data-bs-first-turn-pulse]:not(:focus-visible) {
   animation: bsg-first-turn-pulse-svg 1.8s var(--bsg-ease, ease-in-out) infinite;
+  box-shadow: none;
 }
 
 @keyframes bsg-first-turn-pulse {
@@ -1361,8 +1362,9 @@ svg [data-bs-first-turn-pulse] {
   box-shadow: 0 0 0 2px var(--bsg-accent);
 }
 
-.bs-reduce-motion svg [data-bs-first-turn-pulse] {
+.bs-reduce-motion svg [data-bs-first-turn-pulse]:not(:focus-visible) {
   animation: none;
+  box-shadow: none;
   filter: drop-shadow(0 0 3px var(--bsg-accent));
 }
 
@@ -1372,8 +1374,9 @@ svg [data-bs-first-turn-pulse] {
     box-shadow: 0 0 0 2px var(--bsg-accent);
   }
 
-  svg [data-bs-first-turn-pulse] {
+  svg [data-bs-first-turn-pulse]:not(:focus-visible) {
     animation: none;
+    box-shadow: none;
     filter: drop-shadow(0 0 3px var(--bsg-accent));
   }
 }

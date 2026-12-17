@@ -65,8 +65,8 @@ export interface TableActionWiring {
   boardInteraction: BoardInteraction;
   /** What the board injects from this wiring: the board interaction and the action holds. Publish with {@link provideTableActionWiring}. */
   provisions: readonly Provision[];
-  /** Monotonic counter bumped right before the bridge auto-executes a lone no-pick action on the player's behalf. */
-  bridgeAutoExecuteTick: Ref<number>;
+  /** Number of lone no-pick bridge auto-executions currently in flight for this seat. */
+  bridgeAutoExecutingCount: Ref<number>;
 }
 
 /** One value a board below can inject, under its key. */
@@ -119,7 +119,7 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     isViewingHistory,
   });
 
-  const bridgeAutoExecuteTick = ref(0);
+  const bridgeAutoExecutingCount = ref(0);
 
   useBoardActionBridge({
     controller,
@@ -132,8 +132,10 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     isViewingHistory,
     completed: transport.completed,
     runnerIdentity,
-    onAutoExecute: () => {
-      bridgeAutoExecuteTick.value++;
+    onAutoExecute: (phase) => {
+      bridgeAutoExecutingCount.value = phase === 'start'
+        ? bridgeAutoExecutingCount.value + 1
+        : Math.max(0, bridgeAutoExecutingCount.value - 1);
     },
   });
 
@@ -142,7 +144,7 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     [ACTION_HOLDS_KEY, actionHolds],
   ];
 
-  return { controller, actionMetadata, disabledActions, boardInteraction, provisions, bridgeAutoExecuteTick };
+  return { controller, actionMetadata, disabledActions, boardInteraction, provisions, bridgeAutoExecutingCount };
 }
 
 /**

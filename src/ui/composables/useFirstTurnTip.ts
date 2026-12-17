@@ -23,12 +23,19 @@ function normalizeTip(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-/** Accept only http(s) URLs or single-slash relative paths; reject javascript:, data:, protocol-relative //, etc. */
+/** Accept only http(s) URLs or same-origin relative paths; reject javascript:, data:, protocol-relative //, backslashes, and control characters. */
 export function safeHelpUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (trimmed.length === 0) return null;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (trimmed.length === 0 || /[\\\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  if (trimmed.startsWith('/')) {
+    try {
+      const parsed = new URL(trimmed, 'https://boardsmith.invalid');
+      return parsed.origin === 'https://boardsmith.invalid' ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? trimmed : null;
@@ -129,7 +136,7 @@ export interface UseFirstTurnTipOptions {
   isViewingHistory: ComputedRef<boolean>;
   playerSeat: Ref<number>;
   lastActionResult: ComputedRef<ResolvedAction | null>;
-  bridgeAutoExecuteTick: Ref<number>;
+  bridgeAutoExecutingCount: Ref<number>;
   currentAction: Ref<string | null> | ComputedRef<string | null>;
   currentPickName: ComputedRef<string | null>;
   boardInteraction: BoardInteraction;
@@ -153,7 +160,6 @@ export function useFirstTurnTip(options: UseFirstTurnTipOptions) {
   });
 
   const dismissed = computed(() => dismissedLocally.value || storedDismissed.value);
-  const pendingBridgeAutoExecutes = ref(0);
   const bridgeAutoExecutedThisTurn = ref(0);
 
   const suppressedByMode = computed(() =>
@@ -164,7 +170,7 @@ export function useFirstTurnTip(options: UseFirstTurnTipOptions) {
   );
 
   const playerMovedThisTurn = computed(() =>
-    options.actionsThisTurn.value > bridgeAutoExecutedThisTurn.value + pendingBridgeAutoExecutes.value,
+    options.actionsThisTurn.value > bridgeAutoExecutedThisTurn.value + options.bridgeAutoExecutingCount.value,
   );
 
   const canShowOnTurnOne = computed(() =>
@@ -178,6 +184,8 @@ export function useFirstTurnTip(options: UseFirstTurnTipOptions) {
     tip.value !== null && !dismissed.value && !suppressedByMode.value && canShowOnTurnOne.value,
   );
 
+  const canAutoDismiss = () => tip.value !== null && !dismissed.value && !suppressedByMode.value;
+
   function dismiss(): void {
     dismissedLocally.value = true;
     const key = options.gameKey.value;
@@ -185,28 +193,23 @@ export function useFirstTurnTip(options: UseFirstTurnTipOptions) {
     storageTick.value++;
   }
 
-  watch(options.bridgeAutoExecuteTick, () => {
-    pendingBridgeAutoExecutes.value++;
-  }, { flush: 'sync' });
-
-  // Persist dismissal as soon as the player completes their first real move (auto-executed bookkeeping and failed attempts do not count).
+  // Sync flush runs inside resolveAction before executeAction's finally decrements bridgeAutoExecutingCount.
   watch(options.lastActionResult, (resolved) => {
     if (!resolved) return;
-    if (pendingBridgeAutoExecutes.value > 0) {
-      pendingBridgeAutoExecutes.value--;
+    if (options.bridgeAutoExecutingCount.value > 0) {
       if (resolved.result.success) bridgeAutoExecutedThisTurn.value++;
       return;
     }
     if (!resolved.result.success || resolved.seat !== options.playerSeat.value) return;
-    if (tip.value !== null && !dismissed.value) dismiss();
-  });
+    if (canAutoDismiss()) dismiss();
+  }, { flush: 'sync' });
 
   watch(options.actionsThisTurn, (count) => {
     if (count === 0) {
       bridgeAutoExecutedThisTurn.value = 0;
       return;
     }
-    if (playerMovedThisTurn.value && options.isMyTurn.value && tip.value !== null && !dismissed.value) dismiss();
+    if (playerMovedThisTurn.value && options.isMyTurn.value && canAutoDismiss()) dismiss();
   });
 
   const stamped = new Set<Element>();
