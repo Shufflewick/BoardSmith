@@ -47,6 +47,8 @@ function readInitExtras(message: Record<string, unknown>): InitExtras {
 export function mountSoloPage(env: SoloPageEnv): void {
   const { root, window, host } = env;
   const document = root.ownerDocument;
+  const rawSeed = new URLSearchParams(env.search).get('seed');
+  const standaloneSeed = rawSeed === null || rawSeed === '' ? undefined : rawSeed;
   let run: SoloRun | null = null;
 
   const toHost = (message: SoloPageMessage | TablePageMessage) => host?.postMessage(message, '*');
@@ -81,7 +83,7 @@ export function mountSoloPage(env: SoloPageEnv): void {
       const retry = createElement(document, 'button', 'Retry');
       retry.type = 'button';
       retry.className = 'solo-primary';
-      retry.addEventListener('click', () => startRun({}));
+      retry.addEventListener('click', () => startRun(standaloneSeed === undefined ? {} : { seed: standaloneSeed }));
       view.append(retry);
     }
     root.replaceChildren(view);
@@ -156,7 +158,6 @@ export function mountSoloPage(env: SoloPageEnv): void {
   if (host !== null) {
     toHost({ source: TABLE_PAGE_SOURCE, type: 'solo_ready' });
   } else {
-    const seed = new URLSearchParams(env.search).get('seed');
-    startRun(seed === null ? {} : { seed });
+    startRun(standaloneSeed === undefined ? {} : { seed: standaloneSeed });
   }
 }

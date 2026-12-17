@@ -157,6 +157,31 @@ const EXTERNAL_WORK_RULES = [
   '',
 ].join('\n');
 
+const SIMUL_RULES = [
+  "import { Game, Player, Action, simultaneousActionStep } from 'boardsmith';",
+  'export class SimulRaceGame extends Game<SimulRaceGame, Player> {',
+  '  done: Record<number, boolean> = {};',
+  '  opens = 0;',
+  '  constructor(options: ConstructorParameters<typeof Game>[0]) {',
+  '    super(options);',
+  '    this.registerActions(',
+  "      Action.create('open').condition({ 'seat 1': (ctx) => ctx.player.seat === 1 && (ctx.game as SimulRaceGame).opens === 0 })",
+  '        .execute((_args, ctx) => { (ctx.game as SimulRaceGame).opens = 1; }),',
+  "      Action.create('humanMove').condition({ 'seat 1': (ctx) => ctx.player.seat === 1 && (ctx.game as SimulRaceGame).opens === 1 })",
+  "        .chooseFrom('a', { choices: ['x', 'y'] }).chooseFrom('b', { choices: ['1', '2'] })",
+  '        .execute((_args, ctx) => { (ctx.game as SimulRaceGame).done[ctx.player.seat] = true; }),',
+  "      Action.create('botFinish').condition({ 'seat 2': (ctx) => ctx.player.seat === 2 && (ctx.game as SimulRaceGame).opens === 1 })",
+  '        .execute((_args, ctx) => { (ctx.game as SimulRaceGame).done[ctx.player.seat] = true; ctx.game.finish([ctx.player]); }),',
+  '    );',
+  '    this.setFlow({',
+  "      root: simultaneousActionStep({ name: 'race', actions: ['open', 'humanMove', 'botFinish'], playerDone: (ctx, p) => (ctx.game as SimulRaceGame).done[p.seat] === true }),",
+  '    });',
+  '  }',
+  '}',
+  "export const gameDefinition = { gameClass: SimulRaceGame, gameType: 'simul-race', minPlayers: 2, maxPlayers: 2, bot: {} };",
+  '',
+].join('\n');
+
 const GAME_THEME = 'html[data-theme=dark]{--bsg-accent:#e0b04a}';
 
 async function surface(prefix: string, rules: string, gameTheme?: string) {
@@ -179,6 +204,8 @@ if (botFirst.files === undefined) throw new Error('The solo surface was not buil
 const noBotMultiplayer = await surface('bs-solo-surface-nobot-', NO_BOT_MULTIPLAYER_RULES);
 const externalSolo = await surface('bs-solo-surface-ext-', EXTERNAL_WORK_RULES);
 if (externalSolo.files === undefined) throw new Error('The solo surface was not built for an external-work solo game.');
+const simulSolo = await surface('bs-solo-surface-simul-', SIMUL_RULES);
+if (simulSolo.files === undefined) throw new Error('The solo surface was not built for a simultaneous solo game.');
 
 type Posted = { type: string; [key: string]: unknown };
 type View = {
@@ -346,12 +373,14 @@ describe('a browser-hosted solo run (#2022)', () => {
     const resumedEnd = await resumed.message('solo-ended');
     expect(resumedEnd).toEqual(baselineEnd);
 
-    // Restoring an already-finished snapshot immediately reports solo-started, solo-snapshot, and solo-ended.
+    // Restoring an already-finished snapshot reports solo-started and renders the finished view, without re-emitting solo-ended (#2022 review F1).
     const latestSnap = resumed.posted.filter((m) => m.type === 'solo-snapshot').at(-1);
     const finalSnap = JSON.parse(JSON.stringify(latestSnap!.snapshot)) as GameStateSnapshot;
     const reopened = startWorker(soloWorker, { snapshot: finalSnap });
+    reopened.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
     expect(await reopened.message('solo-started')).toEqual({ type: 'solo-started', seed: 'resume-seed', restored: true });
-    expect(await reopened.message('solo-ended')).toEqual(baselineEnd);
+    expect((await reopened.viewWhere((v) => v.state.phase === 'finished')).state.phase).toBe('finished');
+    expect(reopened.posted.filter((m) => m.type === 'solo-ended')).toEqual([]);
   });
 
   it('distinguishes loss and draw on game completion and omits outcome when the game reports none', async () => {
@@ -457,10 +486,58 @@ describe('a browser-hosted solo run (#2022)', () => {
     }
   });
 
-  it('is not built for a multiplayer game without bots or for a world game', async () => {
+  it('is not built for a multiplayer game without bots or for a world game, and warns rather than failing build when solo start options are refused (#2022 review F2)', async () => {
     expect(noBotMultiplayer.files).toBeUndefined();
     const worldFiles = await buildSoloSurface({ ...solo.project, context: 'standalone', backend: 'world', config: {}, definition: solo.definition, gameTheme: undefined });
     expect(worldFiles).toBeUndefined();
+
+    const warnings: string[] = [];
+    const mismatchedPalette = {
+      ...solo.definition,
+      colorPalette: [{ id: 'gold', hex: '#d4af37', label: 'Gold' }],
+    };
+    const skipped = await buildSoloSurface({
+      ...solo.project,
+      context: 'standalone',
+      backend: 'table',
+      config: {},
+      definition: mismatchedPalette,
+      gameTheme: undefined,
+      onSkipped: (warning) => warnings.push(warning),
+    });
+    expect(skipped).toBeUndefined();
+    expect(warnings).toEqual([expect.stringMatching(/Skipping solo\.html:.*colorPalette/)]);
+  });
+
+  it('still saves and reports solo-ended when a bot finishes the game while the human has a pending selection (#2022 review F4)', async () => {
+    const worker = startWorker(simulSolo.files!['solo-worker.js'], { seed: 'race-seed' });
+    worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    const v0 = await worker.viewWhere((v) => v.flowState !== undefined);
+    // Human opens the simultaneous step, waking seat 2's bot search outside opChain, then starts a pending selection.
+    worker.send({
+      source: TABLE_PAGE_SOURCE,
+      type: 'server_request',
+      requestId: 'open-1',
+      op: 'action',
+      payload: toCloneablePayload('action', { actionName: 'open', args: {} }, v0.flowState),
+    });
+    worker.send({
+      source: TABLE_PAGE_SOURCE,
+      type: 'server_request',
+      requestId: 's1',
+      op: 'selection_step',
+      payload: toCloneablePayload('selection_step', { actionName: 'humanMove', selectionName: 'a', value: 'x' }, v0.flowState),
+    });
+    expect(await worker.message('server_response', (m) => m.requestId === 'open-1')).toMatchObject({ result: { success: true } });
+    expect(await worker.message('server_response', (m) => m.requestId === 's1')).toMatchObject({ result: { success: true, actionComplete: false } });
+
+    expect(await worker.message('solo-ended')).toMatchObject({
+      type: 'solo-ended',
+      seed: 'race-seed',
+      winners: [2],
+      isDraw: false,
+    });
+    expect(worker.posted.filter((m) => m.type === 'solo-snapshot').at(-1)?.actionCount).toBe(2);
   });
 
   it('paints solo.html with opaque Slate tokens, color-scheme before theme.css, and theme.css before page rules', () => {

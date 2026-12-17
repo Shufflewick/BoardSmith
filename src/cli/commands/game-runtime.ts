@@ -485,13 +485,20 @@ export async function buildTutorialSurface(
 
 // The files that play a solo run in the browser with no server, beside index.html; none for a world game or a multiplayer game without bots (#2022).
 export async function buildSoloSurface(
-  args: BrowserSurfaceArgs,
+  args: BrowserSurfaceArgs & { onSkipped?: (warning: string) => void },
 ): Promise<Record<'solo.html' | 'solo.js' | 'solo-worker.js', string> | undefined> {
   if (args.backend !== 'table') return undefined;
   const { minPlayers } = args.definition;
   if (!Number.isInteger(minPlayers) || minPlayers! < 1) return undefined;
   if (minPlayers! > 1 && !shipsBot(args.definition)) return undefined;
-  const startOptions = soloStartOptions(args.definition, args.config);
+  let startOptions: ReturnType<typeof soloStartOptions>;
+  try {
+    startOptions = soloStartOptions(args.definition, args.config);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    (args.onSkipped ?? ((message: string) => console.warn(message)))(`Skipping solo.html: ${reason}`);
+    return undefined;
+  }
   const worker = JSON.stringify(toPosix(cliSourceFile('solo-host/worker.ts')));
   return {
     'solo.html': soloHtml(args.gameTheme),

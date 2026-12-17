@@ -18,6 +18,10 @@ export type BrowserStartOptions = { playerCount: number } & Record<string, unkno
 // The page holds the whole game, seed and hidden cards included, so it may only play: no debug, hint or demo op.
 const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel_action', 'undo']);
 
+function isTutorialSnapshotStart(tutorial: TutorialChoice | undefined, opType: string, result: { success: boolean }): boolean {
+  return tutorial === undefined && opType === 'start' && result.success && 'status' in result && (result as { status?: { tutorial?: unknown } }).status?.tutorial !== undefined;
+}
+
 export interface BrowserSessionConfig {
   definition: GameDefinitionLike;
   startOptions: BrowserStartOptions;
@@ -56,7 +60,7 @@ export function startBrowserSession(config: BrowserSessionConfig): (message: Tab
         ...(op.type === 'start' && seedSnapshot !== undefined ? { seedSnapshot } : {}),
       };
       const result = await executeOp(definition, op.type === 'start' ? startGameOptions : { playerCount }, snapshot, pendingState, op, hostOptions);
-      if (tutorial === undefined && op.type === 'start' && result.success && 'status' in result && result.status?.tutorial !== undefined) {
+      if (isTutorialSnapshotStart(tutorial, op.type, result)) {
         return { success: false, error: 'That snapshot is from a tutorial, not a solo game. Start a new solo run instead.', category: 'protocol' };
       }
       return result;

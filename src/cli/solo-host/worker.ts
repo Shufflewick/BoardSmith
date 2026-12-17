@@ -58,6 +58,16 @@ function nonEmptySeed(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+function isUnchangedPendingStep(
+  state: SnapshotHostState & { status: GameStatus },
+  actionCount: number,
+  lastActionCount: number,
+  lastBoundary: string | undefined,
+): boolean {
+  if (Object.keys(state.pendingStates).length === 0 || state.status.isComplete) return false;
+  return actionCount === lastActionCount && state.status.turnBoundary.key === lastBoundary;
+}
+
 function soloEndedMessage(seed: string, status: GameStatus): Extract<SoloWorkerMessage, { type: 'solo-ended' }> {
   return {
     type: 'solo-ended',
@@ -114,14 +124,19 @@ function playSolo(
   let announced = false;
   let ended = false;
   let lastEmittedSnapshot: GameStateSnapshot | undefined;
+  let lastEmittedActionCount = -1;
+  let lastEmittedBoundary: string | undefined;
 
   const emitPersisted = (state: SnapshotHostState): void => {
-    // Mid-selection picks are transient; emit only clean completed-action snapshots.
-    if (state.snapshot === null || state.status === null || Object.keys(state.pendingStates).length > 0) return;
+    if (state.snapshot === null || state.status === null) return;
+    const actionCount = state.status.history.base + state.status.history.kept;
+    // Skip transient human selection steps that did not advance or end the game; still save/finish if a bot or host step did.
+    if (isUnchangedPendingStep(state, actionCount, lastEmittedActionCount, lastEmittedBoundary)) return;
     if (state.snapshot === lastEmittedSnapshot) return;
     lastEmittedSnapshot = state.snapshot;
+    lastEmittedActionCount = actionCount;
+    lastEmittedBoundary = state.status.turnBoundary.key;
     runSeed = nonEmptySeed(state.snapshot.seed) ?? runSeed;
-    const actionCount = state.status.history.base + state.status.history.kept;
     scope.postMessage({ type: 'solo-snapshot', seed: runSeed, actionCount, snapshot: state.snapshot });
     if (ended || !state.status.isComplete) return;
     ended = true;
@@ -142,6 +157,8 @@ function playSolo(
     onChange: (session) => {
       if (announced) return;
       announced = true;
+      // A restored snapshot that was already finished must not re-fire solo-ended as a second completion.
+      if (checked.snapshot !== undefined && session.host.isComplete) ended = true;
       runSeed = nonEmptySeed(session.host.snapshot?.seed) ?? runSeed;
       scope.postMessage({ type: 'solo-started', seed: runSeed, restored: checked.snapshot !== undefined });
     },

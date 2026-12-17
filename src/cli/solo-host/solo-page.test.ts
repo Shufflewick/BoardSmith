@@ -197,7 +197,7 @@ describe('the browser solo page (#2022)', () => {
     expect(current().sent).toEqual([{ type: 'solo-start', seed: 'fresh' }]);
   });
 
-  it('starts immediately with ?seed= when opened standalone and offers Retry on failure', () => {
+  it('starts immediately with ?seed= when opened standalone, preserves the seed on Retry, and treats empty ?seed= as no seed (#2022 review F5)', () => {
     mount({ framed: false, search: '?seed=7KDM' });
 
     expect(workers).toHaveLength(1);
@@ -210,6 +210,10 @@ describe('the browser solo page (#2022)', () => {
 
     retry.click();
     expect(workers).toHaveLength(2);
+    expect(current().sent).toEqual([{ type: 'solo-start', seed: '7KDM' }]);
+
+    root.replaceChildren();
+    mount({ framed: false, search: '?seed=' });
     expect(current().sent).toEqual([{ type: 'solo-start' }]);
   });
 });
