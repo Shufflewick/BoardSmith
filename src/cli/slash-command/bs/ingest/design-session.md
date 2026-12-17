@@ -51,11 +51,16 @@ no build step, no request off the machine (system fonts, or font files saved bes
 is not Vue and not the engine, which do not exist yet. One page, `design/gallery/index.html`, has:
 
 1. **Five distinct directions**, each a whole-screen mock of the game's main table: the board,
-   every player area, the current player's hand or supply, and the Action Panel. Distinct means
-   different in palette, type and composition, not five tints of one layout. Span the range the
-   visual survey allows: at least one that wears the physical game's palette and mood, and at
-   least one original. A direction that copies the physical game's box art or trade dress needs
-   the designer's standing to use it; say so beside it.
+   every player area, the current player's hand or supply, and the Action Panel. **Design
+   portrait, one-thumb first (390×844)** rather than shrinking a desktop layout: primary controls
+   and the Action Panel sit within thumb reach, interactive targets meet `--bsg-tap-min` (44px
+   default, never below 24px), the layout has zero horizontal overflow at 390px, cards and
+   components with text offer tap-to-zoom inspection (no pinching or sideways scrolling required
+   to read text), and Turn 1 leaves room for the game's compact one-sentence `firstTurnTip`
+   banner. Distinct means different in palette, type and composition, not five tints of one
+   layout. Span the range the visual survey allows: at least one that wears the physical game's
+   palette and mood, and at least one original. A direction that copies the physical game's box
+   art or trade dress needs the designer's standing to use it; say so beside it.
 2. **A direction switcher** that swaps the whole screen between the five.
 3. **A per-component switcher** for every reusable component the game needs: the card, a player
    area, the board, each modal or dialog, any token, die or track the sketch implies. Each
@@ -66,7 +71,8 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
 4. **The Action Panel in every mock**, beside the custom board, listing the real choices the
    current player has in plain text, since every action a player can take is in the panel.
 5. **Light and dark**, and **1440px and 390px**: a theme toggle and a width toggle that resize the
-   mock's frame, so every option can be seen in all four.
+   mock's frame, so every option can be seen in all four. Treat the 390×844 portrait phone frame
+   as the primary design canvas and expand cleanly to 1440px desktop, never the reverse.
 6. **The current selection in the URL hash** (for example
    `#direction=b&card=d&board=a&theme=dark&width=390`), so a combination survives a reload and
    can be named exactly.
@@ -80,8 +86,9 @@ score changing) the gallery lists the motion intent in one line, such as "card f
 to hand". No animation is built here; the animation chunk builds them later
 (`ingest/sketch-derivation.md` Section 3).
 
-Before showing it, the subagent screenshots every direction at 1440px and 390px in light and
-dark, looks at each, and fixes what is wrong.
+Before showing it, the subagent screenshots every direction at 390×844 portrait and 1440px in
+light and dark, looks at each, and fixes what is wrong (including any horizontal overflow,
+sub-`--bsg-tap-min` touch target, or unreadable card text at 390×844).
 
 ## Iterating With the Designer
 
@@ -99,6 +106,10 @@ asking them to sign it off, in a fresh subagent of the `judgement` role (`Work: 
 logged beside the mock dispatches), with Playwright (a BoardSmith dependency) and axe-core (in
 every game's devDependencies):
 
+- **Portrait one-thumb phone (390×844):** at 390×844 portrait in light and dark, zero horizontal
+  overflow, interactive targets meet `--bsg-tap-min`, primary controls stay in one-thumb reach,
+  card/component text reads via tap-to-zoom without pinching or sideways scrolling, and a
+  one-sentence `firstTurnTip` banner fits cleanly on Turn 1.
 - **Contrast:** axe's `color-contrast` rule over the gallery page set to the chosen combination,
   in light and dark, at 1440px and 390px: zero violations. Text on every ground, the Action
   Panel included.

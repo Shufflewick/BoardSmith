@@ -34,9 +34,10 @@ In canonical enumeration order:
 2. **200% zoom.** Confirm the UI remains usable and nothing clips, overlaps, or becomes
    unreachable at 200% browser zoom.
 
-3. **Compact touch targets.** At the `compact` breakpoint tier, confirm every interactive control
-   meets the minimum touch-target size and nothing is too small or too close to a neighboring
-   control to hit reliably on a real touch screen.
+3. **Compact touch targets (`--bsg-tap-min`).** At the `compact` 390×844 portrait tier, confirm
+   every interactive control meets `--bsg-tap-min` (44px default, never below 24px), is reachable
+   for portrait one-thumb play, and nothing is too small or too close to a neighboring control to
+   hit reliably on a real touch screen.
 
 4. **Colorblind pass on game-added colors.** Any color this game's chunks introduced beyond the
    Slate token system (piece colors, player colors, custom status indicators) is checked under a
@@ -54,11 +55,31 @@ In canonical enumeration order:
    action the finished game contains, confirming none of them regressed to pointer-only across
    the whole build.
 
-7. **Mobile layout via iframe-shrink.** Shrink the GameShell iframe element's width via JS in the
-   page context (not the whole browser window) to reproduce the mobile breakpoint, and confirm the
-   layout holds up — this is the project's own established technique for repro'ing the mobile
-   breakpoint without shrinking the whole dev-host window (see `CLAUDE.md` "`boardsmith dev` host
-   (CLI)").
+7. **Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1 tip.**
+   Resize the GameShell iframe to 390×844 portrait via JS iframe-shrink in the page context (not
+   the whole browser window, per `CLAUDE.md` "`boardsmith dev` host (CLI)"), and confirm:
+   - the board is designed portrait one-thumb first (not a shrunken desktop layout) and plays
+     cleanly with one thumb at 390×844;
+   - **zero horizontal overflow** — run `npx boardsmith smoke` as part of final acceptance, which
+     runs `sidewaysScrolls()` at 390×844 portrait (and 844×390 landscape) with touch enabled and
+     fails on any sideways-scrolling page or box;
+   - **tap-to-zoom card/component inspection** — cards and components with rules text can be
+     inspected via tap-to-zoom with no pinching or sideways scrolling required to read text;
+   - **one-sentence `firstTurnTip`** — `boardsmith.json` / `gameDefinition` authors a clear
+     one-sentence `firstTurnTip` that fits cleanly on Turn 1 at 390×844 portrait.
+
+## 5-Person Silent Phone Usability Gate
+
+Before this final-acceptance chunk closes, run the **5-person silent phone usability gate**
+(`node_modules/boardsmith/docs/custom-ui-guide.md` "Check it on a real phone", also wired into
+`build/playtest.md` for `Milestone: final-acceptance`):
+
+1. Hand a real phone running the game to **5 unfamiliar players**, one at a time.
+2. **Say nothing** — do not explain the rules, point at controls, or rescue a stuck tap.
+3. Record every spot where a player hesitates, mis-taps, or quits.
+4. **Fix anywhere 2+ players hesitate or quit**, then re-test those spots before shipping.
+
+Like VoiceOver and colorblind review, this gate is human-run and never dispatched to an agent.
 
 ## Automated Portion vs. Human-Narrated Portion
 
@@ -69,16 +90,20 @@ split is documented here rather than left implicit):
 - **Agent-dispatched (checks 2, 3, 5, 6, 7):** a single fresh-context dispatch of the `review`
   role's agent (`npx boardsmith agent review`, `routing.md`) handles
   every check that is a screenshot, measurement, or scripted-completion check — 200% zoom, compact
-  touch targets, both themes, drag-drop keyboard alternates end-to-end, and mobile layout via
-  iframe-shrink. This reuses `build/design-review.md`'s "Single Fresh-Context Adversarial
+  `--bsg-tap-min` touch targets, both themes, drag-drop keyboard alternates end-to-end, and
+  390×844 portrait one-thumb mobile layout via iframe-shrink plus `npx boardsmith smoke`'s
+  `sidewaysScrolls()` zero-horizontal-overflow check, tap-to-zoom inspection, and `firstTurnTip`
+  check. This reuses `build/design-review.md`'s "Single Fresh-Context Adversarial
   Dispatch" and "Dev-Host Lifecycle: Serve → Capture → Kill" verbatim — same independence
   discipline (a SEPARATE dispatch with no inherited conversation, and it NEVER reads CHUNK.md's
   `## Interpretation` or any prior framing, even though this is the "final" pass; being last in
   the pipeline is not a reason to relax that discipline), same serve/capture/kill sequence, same
   breakpoint table.
-- **Human-narrated (checks 1, 4):** the screen-reader playthrough (VoiceOver) and the colorblind
-  judgment stay outside the dispatch template, performed and reported by the human directly — a
-  screen reader and colorblind perception are not things an agent dispatch can substitute for.
+- **Human-narrated (checks 1, 4, plus the 5-person silent phone usability gate):** the
+  screen-reader playthrough (VoiceOver), the colorblind judgment, and the 5-person silent phone
+  usability gate stay outside the dispatch template, performed and reported by the human directly —
+  a screen reader, colorblind perception, and real unfamiliar players on a phone are not things an
+  agent dispatch can substitute for.
 
 ### Gate Before Dispatch
 
@@ -123,20 +148,26 @@ scheme, check 4 is every control held from the keyboard, both by its keys and by
 its focused Action Panel button, and check 5 uses a phone viewport instead of shrinking an iframe.
 
 1. 200% zoom — usable, nothing clips or becomes unreachable.
-2. Compact touch targets — at the `compact` breakpoint tier, every interactive control meets the
-   minimum touch-target size.
+2. Compact touch targets (`--bsg-tap-min`) — at 390×844 portrait, every interactive control meets
+   `--bsg-tap-min` (44px default, never below 24px) and is reachable for one-thumb play.
 3. Both Slate themes — set `iframe.contentDocument.documentElement.dataset.theme` to `'light'`
    then `'dark'` and confirm no invisible text or lost contrast in either.
 4. Drag-drop keyboard alternates end-to-end — using `build/test.md` item 1's ActionPanel
    keyboard-only completion pattern (keyboard events only, no pointer/click simulation), complete
    every drag-drop action in the finished game and confirm each has a working keyboard alternate.
-5. Mobile layout via iframe-shrink — shrink the GameShell iframe element's width via JS in the
-   page context (never the whole browser window) to reproduce the mobile breakpoint, and confirm
-   the layout holds up.
+5. Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1
+   tip — resize the GameShell iframe to 390×844 portrait via JS iframe-shrink in the page context
+   (never the whole browser window), confirm portrait one-thumb playability (not a shrunken
+   desktop layout), confirm tap-to-zoom card/component inspection reads text without pinching or
+   sideways scrolling, confirm a one-sentence `firstTurnTip` is authored in `boardsmith.json` /
+   `gameDefinition`, and run `npx boardsmith smoke` (after killing the dev host, or against the
+   project directly) so its `sidewaysScrolls()` check verifies zero horizontal overflow at 390×844
+   portrait.
 
 Capture at representative widths inside each of the 3 tiers, citing `src/ui/theme.ts`'s
-BREAKPOINTS by name and value (compact: 640, medium: 1024, wide: 1440) — capture at 375 (compact),
-800 (medium), and 1440 (wide), per `build/design-review.md`'s existing tier table.
+BREAKPOINTS by name and value (compact: 640, medium: 1024, wide: 1440) — capture at 390×844
+portrait (compact), 800 (medium), and 1440 (wide), per `build/design-review.md`'s existing tier
+table.
 
 Return exactly: a list of { findingId, lens: 'final-acceptance', description, citation, severity }
 — one entry per defect found (empty array if none), same stable-ID shape (F1, F2, ...) the other
@@ -185,9 +216,10 @@ Ledger` / `## Revision Rounds` gives every other heavyweight step):
 - Every agent-dispatch finding lands in `## Findings Ledger` (with its stable `F<n>` id and
   disposition) as it is triaged, before the human-narrated checks run — a crash after the dispatch
   never re-dispatches the serve/capture/kill agent.
-- Each human-narrated check (VoiceOver, colorblind) is recorded as it completes, so a crash after
-  the agent dispatch but before or between the human checks resumes at the first unrecorded human
-  check rather than re-asking the human for checks already done.
+- Each human-narrated check (VoiceOver, colorblind, and the 5-person silent phone usability gate)
+  is recorded as it completes, so a crash after the agent dispatch but before or between the human
+  checks resumes at the first unrecorded human check rather than re-asking the human for checks
+  already done.
 
 The `final-acceptance` content-step Step Checklist item is checked off **only** once all of the
 above have landed; until then a resume re-enters this step and continues from the first unrecorded

@@ -28,7 +28,10 @@ tells that chunk 1 has been over-scoped:
 A static render with no action is NOT a valid first chunk either — a board that only *displays*
 is a screen, not a turn. Pair that first render with the single simplest real action (the one
 that is cheapest to make correct) so the result is a genuine, observable core-loop turn — render
-**plus one simple action**, never render-plus-every-action.
+**plus one simple action**, never render-plus-every-action. Every new game's core-loop chunk also
+authors a one-sentence `firstTurnTip` in `boardsmith.json` / `gameDefinition` (telling a brand-new
+player the goal and first move on Turn 1) and builds its UI portrait one-thumb first at 390×844
+per `DESIGN.md`.
 
 **Milestone flag (SKILLAUTO-01):** set the milestone flag on this chunk — SKETCH.template.md's
 `Milestone:` field, on the Ordered Chunk List entry — to `core-loop` at sketch-derivation time.

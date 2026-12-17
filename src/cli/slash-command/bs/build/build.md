@@ -264,6 +264,22 @@ identically, and one press further away rather than gone. Opening a group is nav
 no order, so it is never a game event and there is nothing to wire. A game that declares no groups
 keeps the flat panel it has. Full rule in `node_modules/boardsmith/docs/actions-and-flow.md`.
 
+### Portrait one-thumb first and Turn 1 onboarding
+
+Build every `ui: touches|major` chunk **portrait, one-thumb first** at 390×844 rather than
+designing for desktop and shrinking it down (`node_modules/boardsmith/docs/custom-ui-guide.md`
+"Playing on a Phone"):
+
+- Size every interactive target to at least `--bsg-tap-min` (44px default, never below 24px) and
+  keep primary controls within one-thumb reach.
+- Keep zero horizontal overflow at 390×844 portrait (enforced by `boardsmith smoke`'s
+  `sidewaysScrolls()` check).
+- Provide **tap-to-zoom** inspection for cards and components with text so players read them with
+  one tap, never by pinching or scrolling sideways.
+- Author a one-sentence `firstTurnTip` in `boardsmith.json` / `gameDefinition` (landed in the
+  core-loop chunk and updated if Turn 1 changes) so new players understand the goal and their first
+  move immediately on Turn 1.
+
 ## Downstream Shape (cite, never restate)
 
 Once this chunk's files are all written (every Build Manifest row `written`) and the test script

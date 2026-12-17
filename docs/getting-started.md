@@ -23,6 +23,17 @@ written.
 - Node.js 22.13+ or 24+ (BoardSmith runs its own copy of ESLint 10 for `boardsmith lint` and `boardsmith validate`, and ESLint 10 supports only those versions; Node 23 is not supported)
 - npm, pnpm, or yarn
 
+## Portrait, One Thumb: The Phone Quality Bar
+
+Most tabletop players try a new game on a phone first. Design your UI **portrait, one thumb** at 390×844 from day one rather than building a desktop layout and shrinking it down:
+
+- **Zero horizontal overflow:** run `boardsmith smoke` to check every turn at 390×844 portrait (and 844×390 landscape) for sideways scrolling.
+- **Thumb-sized controls:** size every interactive target to at least `--bsg-tap-min` (44px default, never below 24px) and keep primary actions within thumb reach.
+- **Tap-to-zoom readability:** let players inspect cards and text-heavy components with one tap, never requiring pinching or sideways scrolling to read card text.
+- **5-person silent phone usability gate:** before launching, hand a real phone running your game to 5 unfamiliar players, say nothing, and fix anywhere 2 or more hesitate or quit.
+
+See [Playing on a Phone](./custom-ui-guide.md#playing-on-a-phone) and [Check it on a real phone](./custom-ui-guide.md#check-it-on-a-real-phone) in the Custom UI Guide for the exact patterns and checks.
+
 ## Quick Start
 
 ### 1. Create a New Game Project
@@ -894,6 +905,7 @@ These issues cause silent failures that are hard to debug. Five minutes reading 
 - Read [Core Concepts](./core-concepts.md) to understand elements, actions, and state mutation
 - Learn about [Actions & Flow](./actions-and-flow.md) for complex game logic
 - Explore [UI Components](./ui-components.md) for building custom UIs
+- Read [Playing on a Phone](./custom-ui-guide.md#playing-on-a-phone) for portrait one-thumb ergonomics and the 5-person usability gate
 - See [Game Examples](./game-examples.md) for real implementations
 - Writing a persistent world? [Persistent worlds](./persistent-worlds.md) says which half is this engine's
 - Reference [Nomenclature](./nomenclature.md) for standard terminology
