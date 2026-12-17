@@ -3,40 +3,36 @@ import { MERGE_SIGNOFFS_MD, designPath } from './project-paths.js';
 import { readIfExists } from './read-if-exists.js';
 import { bodyField } from './ledger-entries.js';
 
-export interface MergeSignoff {
+export type MergeSignoff = {
   path: string;
   content: string;
   chunks: string[];
-  // Names the merge by its two parents, since a merge commit cannot contain its own hash.
-  merge: string;
   when: string;
-}
+} & ({ merge: string } | { fix: string });
 
 const MERGE_CHECKS = 'tests, chunk-check, claim-quote-check';
 
 const HEADER = `# Merge Sign-offs
 
-<!-- MACHINE-OWNED. Written by \`boardsmith chunk-merge\` and by nothing else. Each entry is a
-     source file the merge changed after its chunks signed it off (two chunks built at the same
-     time both edited it, the merge renumbered its ledger citations, or only its vitest test
-     collection changed since a chunk signed it off), as the merge left it.
-     The merge re-ran every named chunk's own checks on the combined file and they passed, so the
-     sign-off check accepts that edit for each chunk whose sign-off names the file. -->
+<!-- MACHINE-OWNED. Written by \`boardsmith chunk-merge\` and \`boardsmith fix-signoff\`.
+     Each entry records a file as it was when the named chunks passed their checks. -->
 `;
 
 function parseEntry(path: string, body: string): MergeSignoff {
   const content = bodyField(body, 'Content');
   const chunks = bodyField(body, 'Chunks');
   const merge = bodyField(body, 'Merge');
+  const fix = bodyField(body, 'Fix');
   const when = bodyField(body, 'When');
-  if (!content || !chunks || !merge || !when) {
+  const source = merge && !fix ? { merge } : fix && !merge ? { fix } : undefined;
+  if (!content || !chunks || !when || !source) {
     throw new Error(
       `design/${MERGE_SIGNOFFS_MD}'s entry for ${path} is missing a Content, Chunks, Merge or When ` +
-        `line, so what the merge vouched for cannot be read. Restore the file from git; it is ` +
-        `written only by \`boardsmith chunk-merge\`.`,
+        `line or has conflicting Merge and Fix lines. Restore the file from git. It is ` +
+        `written by \`boardsmith chunk-merge\` and \`boardsmith fix-signoff\`.`,
     );
   }
-  return { path, content, chunks: chunks.split(',').map((c) => c.trim()), merge, when };
+  return { path, content, chunks: chunks.split(',').map((c) => c.trim()), when, ...source };
 }
 
 export async function readMergeSignoffs(projectDir: string): Promise<MergeSignoff[]> {
@@ -53,9 +49,9 @@ function renderEntry(entry: MergeSignoff): string {
     `### ${entry.path}`,
     `- Content: ${entry.content}`,
     `- Chunks: ${entry.chunks.join(', ')}`,
-    `- Merge: ${entry.merge}`,
+    'fix' in entry ? `- Fix: ${entry.fix}` : `- Merge: ${entry.merge}`,
     `- When: ${entry.when}`,
-    `- Checks: ${MERGE_CHECKS}`,
+    `- Checks: ${MERGE_CHECKS}${'fix' in entry ? ', typecheck' : ''}`,
     '',
   ].join('\n');
 }

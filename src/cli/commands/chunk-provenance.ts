@@ -779,6 +779,7 @@ const SHARED_EDIT_LABEL: Record<SharedEdit['how'], string> = {
   'signed-off': 'signed off with',
   'being-built': 'being built by',
   merged: 'vouched for by the merge of',
+  fixed: 'checked by fix',
 };
 
 export async function chunkProvenanceStatusCommand(
@@ -932,7 +933,8 @@ export async function chunkProvenanceStatusCommand(
       styleText('red',
         `VERIFIED WITHOUT SIGN-OFF: these chunks' Status claims verification that no valid ` +
           `designer sign-off backs. Where another chunk's commit made the edit that voided it, that ` +
-          `chunk names the file and signs off again; otherwise set it back to built and have the ` +
+          `chunk names the file and signs off again. For a fix outside a chunk, run \`boardsmith fix-signoff\`. ` +
+          `Otherwise, reopen the chunk and have the ` +
           `designer sign it off with \`boardsmith chunk-signoff <slug>\`:`,
       ),
     );
@@ -946,7 +948,7 @@ export async function chunkProvenanceStatusCommand(
     console.log('');
     console.log(
       `Shared files edited since sign-off (for information; each sign-off still stands, because ` +
-        `the chunk named signed off the edit or is building it, or the merge named vouched for it):`,
+        `a checked fix covers it, the chunk named signed off the edit or is building it, or the merge named vouched for it):`,
     );
     for (const { slug, edits } of signoffSharedEdits) {
       const described = edits.map((e) =>

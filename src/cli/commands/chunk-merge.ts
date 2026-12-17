@@ -31,7 +31,7 @@ import { chunkVerifyBase } from '../lib/chunk-commits.js';
 import { VERIFIED, assessSignoffs, checkSignoff, chunkCodeFiles, readStatus, unaccountedEdits } from './chunk-signoff.js';
 import { verifiedAgainstIsCurrent } from './chunk-provenance.js';
 import { checkClaimQuotes } from './claim-quotes.js';
-import { parseSpecManifest } from './test-step-check.js';
+import { ownTestFiles } from './test-step-check.js';
 import { besideAnyProblems, pairProblems, readSketchChunks } from './parallel-check.js';
 import { appendCrossChunkEntry, changedSideBetween, crossReferences } from './cross-chunk.js';
 import { takeOsLock } from '../lib/os-lock.js';
@@ -449,14 +449,6 @@ function vouchReason(ctx: MergeContext, file: SharedFile): string {
   }
 }
 
-function ownTestFiles(chunkText: string): string[] | string {
-  try {
-    return parseSpecManifest(chunkText).rows.map((row) => row.testFile);
-  } catch (error) {
-    return (error as Error).message.split('\n')[0];
-  }
-}
-
 // Vitest exits 0 when it skips an excluded named file and also runs files whose path contains a named one, so the run must be exactly these (#479).
 async function ownTestsFailure(
   projectDir: string,
@@ -483,7 +475,7 @@ async function ownTestsFailure(
   ];
 }
 
-async function ownCheckFailures(projectDir: string, slug: string, runTests: TestRunner): Promise<Array<[string, string]>> {
+export async function ownCheckFailures(projectDir: string, slug: string, runTests: TestRunner): Promise<Array<[string, string]>> {
   const text = await fs.readFile(chunkMdPath(projectDir, slug), 'utf-8');
   const failures: Array<[string, string]> = [];
   const tests = ownTestFiles(text);

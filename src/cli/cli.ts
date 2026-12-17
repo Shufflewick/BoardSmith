@@ -25,6 +25,7 @@ import { testStepCheckCommand } from './commands/test-step-check.js';
 import { claimQuoteCheckCommand } from './commands/claim-quotes.js';
 import { constraintCheckCommand } from './commands/constraint-check.js';
 import { chunkReopenCommand, chunkSignoffCommand, chunkWaiverCommand } from './commands/chunk-signoff.js';
+import { fixSignoffCommand } from './commands/fix-signoff.js';
 import { chunkGateTransitionCommand } from './commands/chunk-gate-transition.js';
 import { traceCheckCommand } from './commands/trace-check.js';
 import { driftCheckCommand } from './commands/drift-check.js';
@@ -425,6 +426,13 @@ export function createProgram(): Command {
     .option('--waiver <id>', 'A designer waiver from design/WAIVERS.md that names this chunk, e.g. W2')
     .option('--automated <evidence>', 'For a chunk with no designer playtest: the test and sim pass that stands in')
     .action(chunkSignoffCommand);
+
+  program
+    .command('fix-signoff')
+    .description("Run affected chunks' checks and record the committed fix without reopening those chunks")
+    .option('--project <dir>', 'Project directory (defaults to cwd)')
+    .option('--base <git-ref>', 'Commit before the fix (defaults to the merge base with main or master)')
+    .action(fixSignoffCommand);
 
   program
     .command('chunk-reopen <slug>')

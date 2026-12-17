@@ -1,0 +1,106 @@
+import { expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
+import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { createProgram } from '../cli.js';
+import { generateTsConfig } from '../lib/project-scaffold.js';
+import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
+import { commitAll, git, recordPassingVerify, writeFiles } from '../lib/verify-result.test-helper.js';
+import { makeChunkProject, readChunk } from './chunk-project.test-helper.js';
+import { chunkProvenanceStatusCommand, recordVerifiedAgainst } from './chunk-provenance.js';
+import { recordSignoff } from './chunk-signoff.js';
+
+vi.setConfig({ testTimeout: 120_000 });
+
+const helper = 'tests/support/deck.ts';
+const deck = 'export const cards = [1, 2];\n';
+const slugs = ['deal', 'draw'];
+const status = (project: string) => chunkProvenanceStatusCommand({ project, quiet: true });
+async function signFix(project: string, ...args: string[]): Promise<void> {
+  await createProgram().exitOverride().parseAsync(['fix-signoff', '--project', project, ...args], { from: 'user' });
+}
+
+async function fixBranch(): Promise<string> {
+  const tree = tempTree('bs-fix-signoff-');
+  const project = await makeChunkProject(tree, slugs.map((slug) => ({
+    slug,
+    manifest: { [helper]: deck },
+    interpretation: '1. **Deal two cards.**\n   > Deal two cards.\n   Source: rulebook/01-deal.md §"Deal"',
+  })));
+  await writeFiles(project, {
+    '.gitignore': '.boardsmith/\nnode_modules\n',
+    'boardsmith.json': JSON.stringify({ name: 'cards' }),
+    'package.json': JSON.stringify({ type: 'module' }),
+    'vite.config.ts': GAME_VITE_CONFIG,
+    'tsconfig.json': generateTsConfig(),
+    'design/rulebook/01-deal.md': '# Deal\n\nDeal two cards.\n',
+  });
+  linkGameModules(project);
+  for (const slug of slugs) {
+    const test = `tests/${slug}.test.ts`;
+    await writeFiles(project, {
+      [test]: `import { it, expect } from 'vitest';\nimport { cards } from './support/deck';\n` +
+        `it('${slug}', () => expect(cards${slug === 'deal' ? '.length' : '[1]'}).toBe(2));\n`,
+      [`design/chunks/${slug}/CHUNK.md`]: (await readChunk(project, slug))
+        .replace('<!-- | src/...test.ts | 1, 3, 4 | pending / yes | -->', `| ${test} | 1 | yes |`),
+    });
+    await recordVerifiedAgainst(slug, { project });
+    await recordPassingVerify(project, { chunk: slug });
+    await recordSignoff(slug, { project, by: 'Jane Designer', observed: '1,2', now: new Date('2026-01-01') });
+  }
+  commitAll(project, 'Close both chunks');
+  git(project, 'checkout', '-q', '-b', 'fix-deck');
+  return project;
+}
+
+it('vouches for a committed fix to a shared test helper without replacing either designer sign-off', async () => {
+  const project = await fixBranch();
+  await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n' });
+  const commit = commitAll(project, 'Change first card');
+  expect((await status(project)).verifiedWithoutSignoff.map((c) => c.slug).sort()).toEqual(slugs);
+
+  await signFix(project);
+
+  const after = await status(project);
+  expect(after.verifiedWithoutSignoff).toEqual([]);
+  expect(after.signoffSharedEdits).toEqual(slugs.map((slug) => ({
+    slug, edits: [{ path: helper, how: 'fixed', coveredBy: commit }],
+  })));
+  expect(git(project, 'status', '--porcelain').trim()).toBe('?? design/MERGE-SIGNOFFS.md');
+  await writeFiles(project, { [helper]: 'export const cards = [4, 2];\n' });
+  expect((await status(project)).verifiedWithoutSignoff).toHaveLength(2);
+});
+
+it('refuses a fix if an affected chunk has neither tests nor an explicit exemption', async () => {
+  const project = await fixBranch();
+  await writeFiles(project, {
+    [helper]: 'export const cards = [3, 2];\n',
+    'design/chunks/draw/CHUNK.md': (await readChunk(project, 'draw')).replace('| tests/draw.test.ts | 1 | yes |', ''),
+  });
+  commitAll(project, 'Drop the draw tests from the manifest');
+  await expect(signFix(project)).rejects.toThrow(/draw.*Spec Manifest.*exempt/s);
+  expect(existsSync(join(project, 'design/MERGE-SIGNOFFS.md'))).toBe(false);
+});
+
+it('keeps a chunk commit on the chunk sign-off path even when a later fix edits the same file', async () => {
+  const project = await fixBranch();
+  await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n' });
+  const chunkCommit = commitAll(project, 'chunk-draw/build: change the deck');
+  await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n\n' });
+  commitAll(project, 'Fix whitespace');
+  await expect(signFix(project, '--base', chunkCommit)).rejects.toThrow(/deck.ts.*before the fix/s);
+  await expect(signFix(project)).rejects.toThrow(/chunk-draw\/build.*chunk-signoff draw/s);
+  expect(existsSync(join(project, 'design/MERGE-SIGNOFFS.md'))).toBe(false);
+});
+
+it('refuses a fix that also changes how the tests run beyond file collection', async () => {
+  const project = await fixBranch();
+  await writeFiles(project, {
+    [helper]: 'export const cards = [3, 2];\n',
+    'vite.config.ts': GAME_VITE_CONFIG.replace('defineGameViteConfig()', 'defineGameViteConfig({ test: { globals: true } })'),
+  });
+  commitAll(project, 'Change the card and test environment');
+  await expect(signFix(project)).rejects.toThrow(/vite.config.ts.*test/i);
+  expect(existsSync(join(project, 'design/MERGE-SIGNOFFS.md'))).toBe(false);
+});
