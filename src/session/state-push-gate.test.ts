@@ -126,9 +126,16 @@ describe('StatePushGate pushes what changed', () => {
     expect(applyViewPatch(v2.view, patch)).toStrictEqual(v3.view);
   });
 
-  it('holds back a view whose only change is its rev', () => {
+  it('serializes a stamped view once per push: stamping it, never again to compare it', () => {
+    let serialized = 0;
+    const board = (name: string) => ({ toJSON: () => (serialized++, name) });
     const g = gate();
-    g.toPush('a', stamped('x'));
-    expect(g.toPush('a', { ...stamped('x'), view: { ...stamped('x').view, rev: 'other' } })).toBeUndefined();
+    const push = (name: string): void => {
+      g.toPush('a', { view: stampRev({ state: { board: board(name) } }), serverNow: 1 } as unknown as Frame);
+    };
+    push('x');
+    push('x');
+    push('y');
+    expect(serialized).toBe(3);
   });
 });

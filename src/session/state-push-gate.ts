@@ -108,7 +108,10 @@ export class StatePushGate<R, F extends { view: unknown } = { view: unknown }> {
       keys.add(String(path.at(-1)));
       skipped.set(holder, keys);
     }
+    const rev = revOf(frame.view);
     const text = JSON.stringify(frame, function (this: unknown, key: string, value: unknown) {
+      // A rev already digests its view, less the same animation events.
+      if (rev !== undefined && this === frame && key === 'view') return rev;
       return skipped.get(this)?.has(key) ? undefined : value;
     });
     return { body: digest(text), lastEventId, view: frame.view };
