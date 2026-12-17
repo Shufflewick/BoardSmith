@@ -1449,3 +1449,53 @@ describe('MultiplayerHost in tutorial mode (boardsmith dev --tutorial)', () => {
     expect(lastOfType('A', 'error').message).toMatch(/tutorial/);
   });
 });
+
+describe('MultiplayerHost — run outcome on game_state (#2021)', () => {
+  it('includes outcome on finished game_state frames and omits it while running', async () => {
+    class RunOutcomeGame extends Game<RunOutcomeGame, Player> {
+      constructor(options: GameOptions) {
+        super(options);
+        this.registerAction(
+          Action.create('finish-run').execute(() => {
+            this.finish([], { score: 7, summary: '7/8 souls' });
+          }),
+        );
+        this.setFlow({
+          root: actionStep({ actions: ['finish-run'], player: (ctx) => ctx.game.getPlayer(1)! }),
+        });
+      }
+    }
+    const outcomeDef = {
+      gameClass: RunOutcomeGame,
+      gameType: 'run-outcome',
+      minPlayers: 1,
+      maxPlayers: 1,
+    } satisfies GameDefinitionLike;
+
+    const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
+    const host = new MultiplayerHost({
+      playerCount: 1,
+      minPlayers: 1,
+      maxPlayers: 1,
+      makeSeed: () => 'outcome-seed',
+      executeOp: (gameOptions, snap, pend, op, hostOptions) => executeOp(outcomeDef, gameOptions, snap, pend, op, hostOptions),
+      send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
+    });
+
+    await host.handleMessage('A', { type: 'hello' });
+    const initialFrame = [...sent].reverse().find((e) => e.msg.type === 'game_state')!.msg as Record<string, unknown>;
+    expect(initialFrame.outcome).toBeUndefined();
+    expect('outcome' in initialFrame).toBe(false);
+
+    await host.handleMessage('A', {
+      type: 'server_request',
+      requestId: 'req-1',
+      op: 'action',
+      payload: { actionName: 'finish-run', args: {}, boundaryKey: clientKey('A') },
+    });
+
+    const finalFrame = [...sent].reverse().find((e) => e.msg.type === 'game_state')!.msg as Record<string, unknown>;
+    expect(finalFrame.isComplete).toBe(true);
+    expect(finalFrame.outcome).toEqual({ score: 7, summary: '7/8 souls' });
+  });
+});

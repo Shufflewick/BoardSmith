@@ -12,7 +12,7 @@ import type {
   TurnBoundary,
 } from './stateless-ops.js';
 import { closesSeat, debugOpRefusal, isReadOnlyOp, type DebugHistoryEntry } from './stateless-ops.js';
-import type { Annotation, TutorialChoice } from '../engine/index.js';
+import type { Annotation, RunOutcome, TutorialChoice } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode } from '../types/protocol.js';
@@ -374,6 +374,12 @@ export interface PublishMeta {
    * `[]` while the game runs. Absent before the game starts.
    */
   places?: number[][];
+  /**
+   * Optional compact run outcome reported by a finished game (`score`,
+   * `summary`, and/or per-seat `scores`). Absent while running or when the
+   * game reports none.
+   */
+  outcome?: RunOutcome;
   turnBoundary: TurnBoundary;
 }
 
@@ -668,6 +674,7 @@ export class SnapshotSessionHost {
       winners: this.winners,
       isDraw: status?.isDraw ?? false,
       places: status?.places,
+      ...(status?.outcome !== undefined ? { outcome: status.outcome } : {}),
       turnBoundary: this.turnBoundary(),
     };
     const views = this.mergedViews();

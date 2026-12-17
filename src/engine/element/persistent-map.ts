@@ -9,6 +9,7 @@ export const ENGINE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'winners',
   'declaredDraw',
   'declaredPlaces',
+  'declaredOutcome',
   ACTION_TEMP_KEY,
 ]);
 

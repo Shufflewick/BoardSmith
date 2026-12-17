@@ -375,6 +375,86 @@ export function seatList(seats: readonly number[]): string {
 }
 
 /**
+ * Compact run outcome a finished game optionally reports beside `winners`,
+ * `isDraw`, and `places`, so hosts can display and compare finished runs
+ * (solo scores, daily shared seeds, multiplayer final scores).
+ */
+export interface RunOutcome {
+  /** Primary numeric score for the run (for example a solo or cooperative score). Must be finite. */
+  score?: number;
+  /** Short human-readable summary of the run (for example `"7/8 souls"` or `"Survived 9 rounds"`). */
+  summary?: string;
+  /** Per-seat final scores, keyed by 1-based seat number. Each value must be finite. */
+  scores?: Record<number, number>;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeFiniteScore(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`${label} must be a finite number.`);
+  }
+  return value === 0 ? 0 : value;
+}
+
+function normalizeSummary(value: unknown, source: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`${source} summary must be a non-empty string.`);
+  }
+  return value.trim();
+}
+
+function normalizeSeatEntry(
+  key: string,
+  value: unknown,
+  seats: readonly number[],
+  source: string,
+): [number, number] {
+  const seat = Number(key);
+  if (!Number.isInteger(seat) || String(seat) !== key || !seats.includes(seat)) {
+    throw new Error(`${source} scores names "${key}", which is not a seat of this game (valid seats: ${seats.join(', ')}).`);
+  }
+  return [seat, normalizeFiniteScore(value, `${source} scores[${seat}]`)];
+}
+
+function normalizeSeatScores(scores: unknown, seats: readonly number[], source: string): Record<number, number> {
+  if (!isPlainRecord(scores)) {
+    throw new Error(`${source} scores must be an object mapping seat numbers to finite scores.`);
+  }
+  const entries = Object.entries(scores);
+  if (entries.length === 0) {
+    throw new Error(`${source} scores must include at least one seat, or be omitted.`);
+  }
+  const normalized: Record<number, number> = {};
+  for (const [key, value] of entries) {
+    const [seat, score] = normalizeSeatEntry(key, value, seats, source);
+    normalized[seat] = score;
+  }
+  return normalized;
+}
+
+export function normalizeRunOutcome(
+  outcome: RunOutcome | undefined,
+  seats: readonly number[],
+  source: string,
+): RunOutcome | undefined {
+  if (outcome === undefined) return undefined;
+  if (!isPlainRecord(outcome)) {
+    throw new Error(`${source} must be an object with optional score, summary, and scores.`);
+  }
+  const normalized: RunOutcome = {};
+  if (outcome.score !== undefined) normalized.score = normalizeFiniteScore(outcome.score, `${source} score`);
+  if (outcome.summary !== undefined) normalized.summary = normalizeSummary(outcome.summary, source);
+  if (outcome.scores !== undefined) normalized.scores = normalizeSeatScores(outcome.scores, seats, source);
+  if (Object.keys(normalized).length === 0) {
+    throw new Error(`${source} must set at least one of score, summary, or scores, or be omitted.`);
+  }
+  return normalized;
+}
+
+/**
  * Animation event emitted during game execution.
  * These are UI hints, NOT state mutations. They flow through the session
  * layer to UI consumers who play them back asynchronously.
@@ -3172,6 +3252,9 @@ export class Game<
    *                 winners unless it overrides `getWinners()`, which is a
    *                 loss for everyone, not a draw.
    *
+   * @param outcome - Optional compact run outcome (`score`, `summary`, and/or
+   *                  per-seat `scores`) for hosts to display and compare runs.
+   *
    * @example
    * ```typescript
    * // End with a single winner
@@ -3188,21 +3271,48 @@ export class Game<
    *
    * // End with nobody winning (a solo game lost, a cooperative game lost)
    * this.finish();
+   *
+   * // End a solo run with a score and short summary
+   * this.finish([], { score: 7, summary: '7/8 souls' });
    * ```
    */
-  finish(result?: P[] | 'draw' | { places: P[][] }): void {
+  finish(result?: P[] | 'draw' | { places: P[][] }, outcome?: RunOutcome): void {
+    const seats = this.players.map(p => p.seat);
     const places = result === undefined || result === 'draw' || Array.isArray(result)
       ? null
       : result.places.map(group => group.map(p => p.seat));
     if (places) {
-      const problem = placesProblem(places, this.players.map(p => p.seat));
+      const problem = placesProblem(places, seats);
       if (problem) throw new Error(`finish() was given places ${problem}. ${PLACES_REMEDY}`);
     }
+    const normalizedOutcome = normalizeRunOutcome(outcome, seats, 'finish() outcome');
     this.phase = 'finished';
     stateChanged(this._ctx);
     this.settings.winners = places ? places[0] : Array.isArray(result) ? result.map(p => p.seat) : [];
     this.settings.declaredDraw = result === 'draw';
     this.settings.declaredPlaces = places;
+    if (normalizedOutcome === undefined) delete this.settings.declaredOutcome;
+    else this.settings.declaredOutcome = normalizedOutcome;
+  }
+
+  /**
+   * Optional compact run outcome (`score`, `summary`, and/or per-seat `scores`)
+   * once the game is finished; `undefined` while running or when the game
+   * reports none.
+   *
+   * Override it to compute the outcome from game state on completion, beside
+   * `isFinished()` and `getWinners()`; otherwise it returns the outcome passed
+   * to `finish()`.
+   */
+  getRunOutcome(): RunOutcome | undefined {
+    if (!this.isFinished()) return undefined;
+    const declared = this.settings.declaredOutcome as RunOutcome | undefined;
+    if (declared === undefined) return undefined;
+    return {
+      ...(declared.score !== undefined ? { score: declared.score } : {}),
+      ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
+      ...(declared.scores !== undefined ? { scores: { ...declared.scores } } : {}),
+    };
   }
 
   /**

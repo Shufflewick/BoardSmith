@@ -247,3 +247,20 @@ describe('GameOverCard — a winner looks as they do in the players panel (#904,
     expect(wrapper.findComponent(PlayerToken).find('.ini').text()).toBe('2');
   });
 });
+
+describe('GameOverCard — optional run outcome summary (#2021)', () => {
+  it('renders outcome.summary when provided', () => {
+    const wrapper = mount(GameOverCard, {
+      props: { winnerSeats: [], players: PLAYERS, outcome: { score: 7, summary: '7/8 souls' } },
+    });
+    expect(wrapper.find('.game-over-summary').text()).toBe('7/8 souls');
+  });
+
+  it('omits the summary line when outcome or outcome.summary is absent', () => {
+    const withoutOutcome = mount(GameOverCard, { props: { winnerSeats: [], players: PLAYERS } });
+    expect(withoutOutcome.find('.game-over-summary').exists()).toBe(false);
+
+    const scoreOnly = mount(GameOverCard, { props: { winnerSeats: [], players: PLAYERS, outcome: { score: 42 } } });
+    expect(scoreOnly.find('.game-over-summary').exists()).toBe(false);
+  });
+});

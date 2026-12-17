@@ -2120,6 +2120,16 @@ snapshot of a game whose `getPlaces()` and `getWinners()` disagree throws,
 naming the seats. Snapshots carry the places as `places`, and the session host
 publishes them beside `winners` and `isDraw`.
 
+**Report a compact run outcome when hosts need more than win/loss.** Solo runs
+and shared-seed challenges need a score or short summary to compare finished
+runs side by side. Pass a second `RunOutcome` argument to `finish()` (`score?:
+number`, `summary?: string`, and/or per-seat `scores?: Record<number, number>`),
+for example `this.finish([], { score: 7, summary: '7/8 souls' })`, or
+override `getRunOutcome()` on your `Game` subclass. It is strictly optional:
+games that report none leave `outcome` omitted from snapshots, `GameStatus`,
+`PublishMeta`, and `game_state` frames. When present, `GameOverCard` displays
+`outcome.summary` and passes `outcome` to the `#game-over` slot.
+
 The flow engine checks before every node, so once the game is finished no
 further node runs and no seat is offered an action, not even a `followUp` the
 finishing action asked for. That holds in every construct: `eachPlayer`,

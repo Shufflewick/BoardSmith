@@ -4,10 +4,13 @@ export function announceTurnChange(newIsMyTurn: boolean): string {
   return newIsMyTurn ? YOUR_MOVE : '';
 }
 
-export function announceGameOver(winnerNames: string[], isDraw = false): string {
-  if (winnerNames.length === 0) return isDraw ? 'Game over — Draw' : 'Game over';
-  if (winnerNames.length === 1) return `Game over — ${winnerNames[0]} wins`;
-  return `Game over — ${winnerNames.join(' and ')} win`;
+export function announceGameOver(winnerNames: string[], isDraw = false, summary?: string): string {
+  const base = winnerNames.length === 0
+    ? (isDraw ? 'Game over — Draw' : 'Game over')
+    : winnerNames.length === 1
+      ? `Game over — ${winnerNames[0]} wins`
+      : `Game over — ${winnerNames.join(' and ')} win`;
+  return summary ? `${base} — ${summary}` : base;
 }
 
 export function describePlaying(names: readonly string[]): string {

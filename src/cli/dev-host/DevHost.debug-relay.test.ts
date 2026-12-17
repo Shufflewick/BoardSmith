@@ -399,6 +399,48 @@ describe('DevHost — safe areas (#1611)', () => {
   });
 });
 
+describe('DevHost — run outcome relay (#2021)', () => {
+  it('relays outcome on game_state messages to the iframe and omits it when absent', async () => {
+    const wrapper = await mountAndActivate();
+    const postSpy = spyOnIframePostMessage(wrapper);
+    const ws = mockWsInstance!;
+
+    ws.simulateMessage({
+      type: 'game_state',
+      view: { seat: 1 },
+      isComplete: false,
+      winners: [],
+      isDraw: false,
+      deadlineAt: null,
+      watchEndsAt: null,
+      reofferAt: null,
+      serverNow: 1000,
+      seed: 's1',
+    });
+    const runningMsg = postSpy.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(runningMsg.type).toBe('game_state');
+    expect('outcome' in runningMsg).toBe(false);
+
+    ws.simulateMessage({
+      type: 'game_state',
+      view: { seat: 1 },
+      isComplete: true,
+      winners: [],
+      isDraw: false,
+      outcome: { score: 7, summary: '7/8 souls' },
+      deadlineAt: null,
+      watchEndsAt: null,
+      reofferAt: null,
+      serverNow: 2000,
+      seed: 's1',
+    });
+    const finishedMsg = postSpy.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(finishedMsg.type).toBe('game_state');
+    expect(finishedMsg.outcome).toEqual({ score: 7, summary: '7/8 souls' });
+    wrapper.unmount();
+  });
+});
+
 describe('DevHost — firstTurnTip and gameId in init (#2024)', () => {
   it('forwards gameId and firstTurnTip in init on seat assignment, iframe load, and request-state', async () => {
     const tip = 'Place one stone on any empty hex to connect your sides.';

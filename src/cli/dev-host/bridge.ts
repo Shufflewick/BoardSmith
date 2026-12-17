@@ -16,6 +16,7 @@ import {
 } from '../../session/index.js';
 import { record, getEntries } from './log-capture.js';
 import { pageText } from './socket-message.js';
+import type { RunOutcome } from '../../engine/index.js';
 import type { TutorialChoice } from '../../engine/tutorial/types.js';
 import { ErrorCode, type WarningEntry } from '../../types/protocol.js';
 
@@ -81,7 +82,7 @@ export interface DevSession {
     payload: Record<string, unknown>,
   ): Promise<void>;
   viewForSeat(seat: number): unknown;
-  meta(): { isComplete: boolean; winners: number[]; isDraw: boolean };
+  meta(): { isComplete: boolean; winners: number[]; isDraw: boolean; outcome?: RunOutcome };
   dispose(): void;
 }
 
@@ -291,6 +292,7 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
   let isComplete = false;
   let winners: number[] = [];
   let isDraw = false;
+  let outcome: RunOutcome | undefined;
 
   const host = new SnapshotSessionHost({
     playerCount: opts.playerCount,
@@ -309,6 +311,7 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
       isComplete = meta.isComplete;
       winners = meta.winners;
       isDraw = meta.isDraw;
+      outcome = meta.outcome;
       opts.observeChange?.(meta);
     },
     push: (changed, meta) => {
@@ -360,7 +363,7 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
     start: () => host.start(opts.tutorial === undefined ? {} : { tutorial: opts.tutorial }),
     handleServerRequest,
     viewForSeat: (seat: number) => lastPlayerViews?.[seat - 1],
-    meta: () => ({ isComplete, winners, isDraw }),
+    meta: () => ({ isComplete, winners, isDraw, ...(outcome !== undefined ? { outcome } : {}) }),
     dispose: () => host.dispose(),
   };
 }

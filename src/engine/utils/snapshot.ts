@@ -1,4 +1,4 @@
-import { PLACES_REMEDY, placesProblem, seatList, serializeForSeat, type Game, type MessageEntry, type SeatViewJSON } from '../element/game.js';
+import { normalizeRunOutcome, PLACES_REMEDY, placesProblem, seatList, serializeForSeat, type Game, type MessageEntry, type RunOutcome, type SeatViewJSON } from '../element/game.js';
 import { Player } from '../player/player.js';
 import type { HistoryEntry } from '../action/types.js';
 import type { ElementJSON } from '../element/types.js';
@@ -89,6 +89,14 @@ interface SnapshotFields {
    * and likewise not read back.
    */
   places: number[][];
+
+  /**
+   * Optional compact run outcome reported by a finished game (`game.getRunOutcome()`):
+   * score, short summary, and/or per-seat scores. Absent while the game runs or
+   * when the game reports none. Recorded for the same hosts as `winners`, and
+   * likewise not read back.
+   */
+  outcome?: RunOutcome;
 
   /**
    * Action history: every action taken and every seat the host closed at a
@@ -354,6 +362,9 @@ export interface ActionCheckpoint {
   /** The finishing places at this checkpoint (see `GameStateSnapshot.places`). */
   places: number[][];
 
+  /** Optional run outcome at this checkpoint (see `GameStateSnapshot.outcome`). */
+  outcome?: RunOutcome;
+
   /** Element sequence counter (`game._ctx.sequence`) at this checkpoint. */
   sequence: number;
 
@@ -547,7 +558,7 @@ function snapshotRandom(game: Game, seat: { reseed: string } | undefined): Pick<
   return { randomState: new SeededRandom(seat.reseed).getState(), gameOptions: { ...game.getConstructorOptions(), seed: seat.reseed } };
 }
 
-function outcomeOf(game: Game): Pick<GameStateSnapshot, 'winners' | 'draw' | 'places'> {
+function outcomeOf(game: Game): Pick<GameStateSnapshot, 'winners' | 'draw' | 'places' | 'outcome'> {
   const winners = game.getWinners().map((p) => p.seat);
   const draw = game.isFinished() && game.isDraw();
   if (draw && winners.length > 0) {
@@ -557,7 +568,11 @@ function outcomeOf(game: Game): Pick<GameStateSnapshot, 'winners' | 'draw' | 'pl
         `A draw has no winners: return [] from getWinners() for a draw, or false from isDraw() when someone won.`,
     );
   }
-  return { winners, draw, places: placesOf(game, winners) };
+  const finished = game.isFinished() || game.getFlowState()?.complete === true;
+  const outcome = finished
+    ? normalizeRunOutcome(game.getRunOutcome(), game.players.map((p) => p.seat), 'getRunOutcome()')
+    : undefined;
+  return { winners, draw, places: placesOf(game, winners), ...(outcome !== undefined ? { outcome } : {}) };
 }
 
 function placesOf(game: Game, winners: number[]): number[][] {

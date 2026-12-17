@@ -10,20 +10,30 @@ export function gameStatus(snapshot: GameStateSnapshot): GameStatus {
   const flowState = snapshot.flowState;
   const isComplete = flowState?.complete ?? false;
   return {
-    turnBoundary: {
-      key: flowBoundaryKey(flowState),
-      dueSeats: isComplete ? [] : dueSeats(flowState),
-      ...timedStepFields(flowState),
-      ...(isComplete || snapshot.reofferAt === undefined ? {} : { reofferAt: snapshot.reofferAt }),
-    },
+    turnBoundary: turnBoundaryOf(snapshot, isComplete),
     ...externalWork(flowState),
     isComplete,
     winners: snapshot.winners,
     isDraw: isComplete && snapshot.draw,
     places: snapshot.places,
+    ...outcomeField(isComplete, snapshot.outcome),
     yetToMove: isComplete ? [] : yetToMoveAtOnce(flowState, snapshot.actionHistory),
     history: { kept: snapshot.actionHistory.length, base: snapshot.actionHistoryBase ?? 0 },
   };
+}
+
+function turnBoundaryOf(snapshot: GameStateSnapshot, isComplete: boolean): GameStatus['turnBoundary'] {
+  const flowState = snapshot.flowState;
+  return {
+    key: flowBoundaryKey(flowState),
+    dueSeats: isComplete ? [] : dueSeats(flowState),
+    ...timedStepFields(flowState),
+    ...(isComplete || snapshot.reofferAt === undefined ? {} : { reofferAt: snapshot.reofferAt }),
+  };
+}
+
+function outcomeField(isComplete: boolean, outcome: GameStatus['outcome']): Pick<GameStatus, 'outcome'> {
+  return isComplete && outcome !== undefined ? { outcome } : {};
 }
 
 function externalWork(flowState: FlowState | undefined): Pick<GameStatus, 'external'> {

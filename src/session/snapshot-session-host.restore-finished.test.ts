@@ -1,5 +1,5 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
-import { Game, Player, Action, execute, loop, actionStep, type GameOptions } from '../engine/index.js';
+import { Game, Player, Action, execute, loop, actionStep, type GameOptions, type RunOutcome } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import {
   SnapshotSessionHost,
@@ -30,13 +30,13 @@ function finishedGameDef(winnerSeats: number[], draw = false): GameDefinitionLik
   return { gameClass: FinishedGame, gameType: 'finished', minPlayers: 1, maxPlayers: 4 };
 }
 
-function actionFinishDef(flowEnds: boolean): GameDefinitionLike {
+function actionFinishDef(flowEnds: boolean, outcome?: RunOutcome): GameDefinitionLike {
   class ActionFinishGame extends Game<ActionFinishGame, Player> {
     constructor(options: GameOptions) {
       super(options);
       this.registerAction(
         Action.create('win').execute((_args, ctx) => {
-          this.finish([ctx.player as Player]);
+          this.finish([ctx.player as Player], outcome);
         }),
       );
       this.setFlow({
@@ -228,5 +228,30 @@ describe('a host restored from a finished game publishes its outcome (#490)', ()
     const { seat, host, records } = await restoredFromActionFinish(false);
     expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [seat], isDraw: false });
     expect(host.durableState().status).toMatchObject({ isComplete: true, winners: [seat] });
+  });
+
+  it("publishes a finished game's run outcome in GameStatus and PublishMeta and preserves it across restore (#2021)", async () => {
+    const outcome: RunOutcome = { score: 7, summary: '7/8 souls', scores: { 1: 7, 2: 4, 3: 2 } };
+    const def = actionFinishDef(true, outcome);
+    const first = makeHost(def);
+    await first.host.start();
+    expect(first.records.at(-1)!.meta.outcome).toBeUndefined();
+    expect('outcome' in first.records.at(-1)!.meta).toBe(false);
+
+    const seat = await playWin(first.host, first.records);
+    expect(first.host.durableState().status?.outcome).toEqual(outcome);
+    expect(first.records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [seat], outcome });
+
+    const { host, records } = restoreSecond(def, first);
+    expect(host.durableState().status?.outcome).toEqual(outcome);
+    expect(records.at(-1)!.meta).toMatchObject({ cause: 'restore', isComplete: true, winners: [seat], outcome });
+  });
+
+  it('omits outcome from GameStatus and PublishMeta when a finished game reports none (#2021)', async () => {
+    const { host, records } = await restoredFromFinished([2]);
+    expect(host.durableState().status?.outcome).toBeUndefined();
+    expect('outcome' in host.durableState().status!).toBe(false);
+    expect(records.at(-1)!.meta.outcome).toBeUndefined();
+    expect('outcome' in records.at(-1)!.meta).toBe(false);
   });
 });

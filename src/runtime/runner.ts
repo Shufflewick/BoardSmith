@@ -1461,6 +1461,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
         winners: checkpoint.winners,
         draw: checkpoint.draw,
         places: checkpoint.places,
+        ...(checkpoint.outcome !== undefined ? { outcome: checkpoint.outcome } : {}),
         actionHistory: historyBefore(snapshot, actionIndex),
         actionHistoryBase: snapshot.actionHistoryBase,
         seed: snapshot.seed,

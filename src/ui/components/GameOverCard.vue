@@ -2,12 +2,14 @@
 import { ref, computed, onMounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import PlayerToken from './PlayerToken.vue';
+import type { RunOutcome } from '../../engine/index.js';
 import { seatDisplay, type SeatIdentity } from '../seat-display.js';
 
 const props = withDefaults(defineProps<{
   winnerSeats: number[];
   players: SeatIdentity[];
   isDraw?: boolean;
+  outcome?: RunOutcome;
 }>(), {
   isDraw: false,
 });
@@ -54,6 +56,7 @@ const titleText = computed(() => {
         @click="emit('dismiss')"
       >&times;</button>
       <h2 id="game-over-title" class="game-over-title">{{ titleText }}</h2>
+      <p v-if="outcome?.summary" class="game-over-summary">{{ outcome.summary }}</p>
 
       <div v-if="winners.length > 0" class="winners" aria-label="Winners">
         <div
@@ -129,6 +132,14 @@ const titleText = computed(() => {
   margin: 0;
   line-height: 1.2;
   padding-inline: calc(var(--goc-close) + var(--bsg-s2) - var(--goc-pad-x));
+  overflow-wrap: anywhere;
+}
+
+.game-over-summary {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--bsg-ink-2);
   overflow-wrap: anywhere;
 }
 

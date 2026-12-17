@@ -285,6 +285,7 @@ function onHostMessage(msg: HostOutbound): void {
         winners: msg.winners,
         // isDraw must be relayed, or every real draw renders as Game Over.
         isDraw: msg.isDraw,
+        ...(msg.outcome !== undefined ? { outcome: msg.outcome } : {}),
         // Stamped as the frame comes off the socket and replays forward the same stamp; a stamp at re-post would add the frame's age back on.
         deadlineAt: msg.deadlineAt,
         watchEndsAt: msg.watchEndsAt,

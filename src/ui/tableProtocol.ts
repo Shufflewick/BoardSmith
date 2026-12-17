@@ -1,5 +1,6 @@
 // The postMessage wire between a table page and the host that frames it. The platform protocol fingerprint reads these types (#1946).
 
+import type { RunOutcome } from '../engine/index.js';
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
 
@@ -32,6 +33,7 @@ export type TableHostMessage =
       type: 'game_state';
       winners?: number[];
       isDraw?: boolean;
+      outcome?: RunOutcome;
       deadlineAt?: number | null;
       watchEndsAt?: number | null;
       serverNow?: number;
