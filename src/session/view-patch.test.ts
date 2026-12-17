@@ -90,6 +90,64 @@ describe('diffView and patchView', () => {
   });
 });
 
+// A seeded generator, so a failing case names a seed that reproduces it.
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type ListEdit = 'insert' | 'delete' | 'move' | 'replace' | 'prune';
+
+function listEdit(seed: number, edit: ListEdit): { from: Array<{ card: number }>; to: Array<{ card: number }> } {
+  const next = random(seed);
+  const pick = (n: number) => Math.floor(next() * n);
+  // Few distinct cards, so lists repeat items the way a hand of coppers does.
+  const card = () => ({ card: pick(4) });
+  const from = Array.from({ length: 1 + pick(12) }, card);
+  const to = from.map((item) => ({ ...item }));
+  const index = pick(from.length);
+  if (edit === 'insert') to.splice(pick(from.length + 1), 0, card());
+  if (edit === 'delete') to.splice(index, 1);
+  if (edit === 'move') to.splice(pick(from.length), 0, ...to.splice(index, 1));
+  if (edit === 'replace') to[index] = card();
+  if (edit === 'prune') to.splice(0, 1 + index);
+  if (edit === 'prune') to.push(...Array.from({ length: pick(3) }, card));
+  return { from, to };
+}
+
+describe('diffView over list edits', () => {
+  const seeds = Array.from({ length: 300 }, (_, i) => i + 1);
+  const edits: ListEdit[] = ['insert', 'delete', 'move', 'replace', 'prune'];
+
+  it.each(edits)('rebuilds the new list exactly after a %s, for every seed', (edit) => {
+    for (const seed of seeds) {
+      const { from, to } = listEdit(seed, edit);
+      expect(roundTrip({ hand: from }, { hand: to }), `seed ${seed}`).toEqual({ hand: to });
+    }
+  });
+
+  it('compares each item of a long list a bounded number of times, however its items repeat', () => {
+    let reads = 0;
+    const item = (card: string) => ({
+      get card() {
+        reads++;
+        return card;
+      },
+    });
+    const length = 400;
+    const xs = (n: number) => Array.from({ length: n }, () => item('x'));
+    const from = [item('a'), ...xs(length)];
+    const to = [...xs(length / 2), item('b'), ...xs(length / 2)];
+    diffView({ hand: from }, { hand: to });
+    expect(reads).toBeLessThan(length * 40);
+  });
+});
+
 describe('applyViewPatch', () => {
   const v1 = stampRev({ state: { board: 'a' } });
   const v2 = stampRev({ state: { board: 'b' } });

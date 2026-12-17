@@ -1,4 +1,4 @@
-import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type ViewPatch } from './view-patch.js';
+import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, stampRev, type ViewPatch } from './view-patch.js';
 
 /**
  * Never push a recipient a state identical to the last one it was sent.
@@ -97,19 +97,13 @@ export class StatePushGate<R, F extends { view: unknown } = { view: unknown }> {
 
   #measure(frame: F): Sent {
     const lastEventId = Math.max(...EVENT_PATHS.map((path) => highestEventId(at(frame.view, path))));
-    const skipped = new Map<unknown, Set<string>>([
-      [frame.view, new Set(['rev'])],
-      [frame, new Set(this.#perPush)],
-    ]);
-    for (const path of EVENT_PATHS) {
-      const holder = at(frame.view, path.slice(0, -1));
-      if (!isHolder(holder)) continue;
-      const keys = skipped.get(holder) ?? new Set<string>();
-      keys.add(String(path.at(-1)));
-      skipped.set(holder, keys);
-    }
+    // A rev digests its view less its animation events, so a view recorded without one is named the same way.
+    const rev = revOf(frame.view) ?? revOf(stampRev(frame.view));
+    const perPush = this.#perPush;
     const text = JSON.stringify(frame, function (this: unknown, key: string, value: unknown) {
-      return skipped.get(this)?.has(key) ? undefined : value;
+      if (this !== frame) return value;
+      if (key === 'view' && rev !== undefined) return rev;
+      return perPush.has(key) ? undefined : value;
     });
     return { body: digest(text), lastEventId, view: frame.view };
   }

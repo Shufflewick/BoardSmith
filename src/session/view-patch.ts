@@ -137,14 +137,17 @@ function diffObject(ops: ViewPatchOp[], path: Array<string | number>, from: Hold
 
 // Arrays change at their ends far more than the middle, so shared ends are kept and front-pruned log lines dropped.
 function diffArray(ops: ViewPatchOp[], path: Array<string | number>, from: unknown[], to: unknown[]): void {
-  const dropped = frontDropped(from, to);
-  if (dropped > 0) ops.push(['splice', [...path], 0, dropped, []]);
-  const held = from.length - dropped;
-  const [head, tail] = sharedEnds(from.slice(dropped), to);
-  const removed = held - head - tail;
+  const kept = keptTail(from, to);
+  if (kept > 0) {
+    ops.push(['splice', [...path], 0, from.length - kept, []]);
+    if (to.length > kept) ops.push(['splice', [...path], kept, 0, to.slice(kept)]);
+    return;
+  }
+  const [head, tail] = sharedEnds(from, to);
+  const removed = from.length - head - tail;
   const added = to.length - head - tail;
   if (removed === added) {
-    for (let i = head; i < head + added; i++) diffInto(ops, [...path, i], from[dropped + i], to[i]);
+    for (let i = head; i < head + added; i++) diffInto(ops, [...path, i], from[i], to[i]);
   } else {
     ops.push(['splice', [...path], head, removed, to.slice(head, head + added)]);
   }
@@ -158,16 +161,28 @@ function sharedEnds(a: unknown[], b: unknown[]): [number, number] {
   return [head, tail];
 }
 
-function frontDropped(from: unknown[], to: unknown[]): number {
+// The longest run that ends `from` after dropping at least its first item and starts `to`, found in linear time (Knuth-Morris-Pratt).
+function keptTail(from: unknown[], to: unknown[]): number {
   if (from.length === 0 || to.length === 0 || same(from[0], to[0])) return 0;
-  for (let k = 1; k < from.length; k++) {
-    const rest = from.length - k;
-    if (rest > to.length) continue;
-    let i = 0;
-    while (i < rest && same(from[k + i], to[i])) i++;
-    if (i === rest) return k;
+  const longest = Math.min(to.length, from.length - 1);
+  const border = [0];
+  for (let i = 1, j = 0; i < longest; i++) {
+    j = extend(to[i], to, j, border);
+    border.push(j);
   }
-  return 0;
+  let matched = 0;
+  for (let i = 1; i < from.length; i++) {
+    if (matched === longest) matched = border[matched - 1]!;
+    matched = extend(from[i], to, matched, border);
+  }
+  return matched;
+}
+
+function extend(item: unknown, to: unknown[], matched: number, border: number[]): number {
+  for (let j = matched; ; j = border[j - 1]!) {
+    if (same(item, to[j])) return j + 1;
+    if (j === 0) return 0;
+  }
 }
 
 /**
