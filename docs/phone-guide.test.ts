@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import ts from 'typescript';
 import guide from './custom-ui-guide.md';
+import gettingStarted from './getting-started.md';
 import { themeCSS } from '../src/ui/theme.js';
 
 const sources = import.meta.glob<string>(['/src/ui/**/*.{ts,vue}', '!/src/ui/**/*.test.ts', '!/src/ui/**/*.test-helper.ts'], { query: '?raw', import: 'default', eager: true });
@@ -110,5 +111,32 @@ describe('custom-ui-guide.md "Playing on a Phone" (#1613)', () => {
     const body = subsections.find((sub) => sub.title === title)?.body ?? '';
     const proofs = [...body.matchAll(/\]\(([^)#\s]+)/g)].map(([, url]) => url.slice(REPO.length)).filter((path) => proofFiles.has(path));
     expect(proofs, `"${title}" links no test or browser regression`).not.toEqual([]);
+  });
+
+  it('includes portrait one-thumb ergonomics, tap-to-zoom readability, and the 5-person silent phone usability gate (#2023)', () => {
+    const flatSection = (section ?? '').replace(/\s+/g, ' ');
+    expect(flatSection).toMatch(/portrait.{0,20}one[- ]thumb/i);
+    expect(flatSection).toMatch(/390[×x]844/);
+    expect(flatSection).toMatch(/tap-to-zoom/i);
+    const realPhone = (subsections.find((sub) => sub.title === 'Check it on a real phone')?.body ?? '').replace(/\s+/g, ' ');
+    expect(realPhone).toMatch(/5 unfamiliar players/i);
+    expect(realPhone).toMatch(/say nothing/i);
+    expect(realPhone).toMatch(/2\+|2 or more/i);
+  });
+});
+
+describe('getting-started.md mobile-first bar and usability gate (#2023)', () => {
+  it('puts Portrait, one thumb ergonomics and the 5-person usability gate up front and links to custom-ui-guide.md', () => {
+    const flatGuide = gettingStarted.replace(/\s+/g, ' ');
+    expect(flatGuide).toMatch(/Portrait, one thumb/i);
+    expect(flatGuide).toMatch(/390[×x]844/);
+    expect(flatGuide).toContain('--bsg-tap-min');
+    expect(flatGuide).toMatch(/tap-to-zoom/i);
+    expect(flatGuide).toContain('boardsmith smoke');
+    expect(flatGuide).toMatch(/5 unfamiliar players/i);
+    expect(flatGuide).toMatch(/say nothing/i);
+    expect(flatGuide).toMatch(/2\+|2 or more/i);
+    expect(gettingStarted).toContain('./custom-ui-guide.md#playing-on-a-phone');
+    expect(brokenLink('./custom-ui-guide.md#playing-on-a-phone')).toBeNull();
   });
 });
