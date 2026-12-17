@@ -32,7 +32,7 @@ function readSeatScores(raw: unknown): Record<number, number> | undefined {
   return Object.keys(scores).length > 0 ? scores : undefined;
 }
 
-/** Validate an untrusted `game_state` outcome payload from a framing host. */
+// Any frame can postMessage to the table page, so untrusted outcome fields are checked before rendering.
 export function readRunOutcome(raw: unknown): RunOutcome | undefined {
   if (!isPlainObject(raw)) return undefined;
   const score = readFinite(raw.score);
