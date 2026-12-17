@@ -164,14 +164,15 @@ function sharedEnds(a: unknown[], b: unknown[]): [number, number] {
 // The longest run that ends `from` after dropping at least its first item and starts `to`, found in linear time (Knuth-Morris-Pratt).
 function keptTail(from: unknown[], to: unknown[]): number {
   if (from.length === 0 || to.length === 0 || same(from[0], to[0])) return 0;
+  const longest = Math.min(to.length, from.length - 1);
   const border = [0];
-  for (let i = 1, j = 0; i < to.length; i++) {
+  for (let i = 1, j = 0; i < longest; i++) {
     j = extend(to[i], to, j, border);
     border.push(j);
   }
   let matched = 0;
   for (let i = 1; i < from.length; i++) {
-    if (matched === to.length) matched = border[matched - 1]!;
+    if (matched === longest) matched = border[matched - 1]!;
     matched = extend(from[i], to, matched, border);
   }
   return matched;
