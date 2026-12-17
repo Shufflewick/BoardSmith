@@ -22,6 +22,7 @@ import { runsAtOnce, type HostWorkGate } from '../../session/host-work-gate.js';
 import { ExternalWorkDriver } from './external-work-driver.js';
 import { isReadOnlyOp } from '../../session/stateless-ops.js';
 import { heldClock, type RulesReloadNotice } from './rules-reload-queue.js';
+import type { RunOutcome } from '../../engine/index.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import type { TutorialChoice } from '../../engine/tutorial/types.js';
@@ -58,6 +59,8 @@ const nodeReconnectTimer: ReconnectTimer = (delayMs, fire) => {
   return () => clearTimeout(timer);
 };
 
+type FrameMeta = { isComplete: boolean; winners: number[]; isDraw: boolean; outcome?: RunOutcome };
+
 /** Every `game_state` frame's fields but its view. */
 type GameStateFields = {
   type: 'game_state';
@@ -68,6 +71,8 @@ type GameStateFields = {
    * inferring a draw from an empty `winners` list.
    */
   isDraw: boolean;
+  /** Optional compact run outcome reported by a finished game. */
+  outcome?: RunOutcome;
   /**
    * Host clock, epoch ms, when the open step closes, or null when it
    * declared no time window. The page counts down with `serverNow` and its
@@ -1239,7 +1244,7 @@ export class MultiplayerHost {
 
   private deliverGameState(
     push: SeatPush,
-    meta: { isComplete: boolean; winners: number[]; isDraw: boolean },
+    meta: FrameMeta,
   ): void {
     const info = this.seats.get(push.seat);
     if (!info?.clientId || !info.connected || info.clientId === this.followerClientId) return;
@@ -1247,7 +1252,7 @@ export class MultiplayerHost {
     this.send(info.clientId, { ...this.gameStateFields(meta), ...content });
   }
 
-  private followActiveSeat(meta: { isComplete: boolean; winners: number[]; isDraw: boolean }): void {
+  private followActiveSeat(meta: FrameMeta): void {
     const clientId = this.followerClientId;
     if (clientId === null || !this.connected.has(clientId)) return;
     const active = this.effectiveActiveSeat();
@@ -1265,17 +1270,18 @@ export class MultiplayerHost {
 
   private gameStateFrame(
     view: unknown,
-    meta: { isComplete: boolean; winners: number[]; isDraw: boolean },
+    meta: FrameMeta,
   ): GameStateFrame {
     return { ...this.gameStateFields(meta), view };
   }
 
-  private gameStateFields(meta: { isComplete: boolean; winners: number[]; isDraw: boolean }): GameStateFields {
+  private gameStateFields(meta: FrameMeta): GameStateFields {
     return {
       type: 'game_state',
       isComplete: meta.isComplete,
       winners: meta.winners,
       isDraw: meta.isDraw,
+      ...(meta.outcome !== undefined ? { outcome: meta.outcome } : {}),
       deadlineAt: this.window?.deadlineAt ?? null,
       watchEndsAt: this.window?.watchEndsAt ?? null,
       reofferAt: this.window === null ? null : skipTo(this.window),

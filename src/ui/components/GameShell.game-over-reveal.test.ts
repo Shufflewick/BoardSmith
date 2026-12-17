@@ -361,7 +361,7 @@ describe('the ending offers no restart (#902)', () => {
     expect(labels).toEqual(['Close']);
   });
 
-  it('a #game-over slot is handed winners, players, isDraw and dismiss, and nothing that restarts', async () => {
+  it('a #game-over slot is handed winners, players, isDraw, outcome and dismiss, and nothing that restarts', async () => {
     let handed: Record<string, unknown> = {};
     const shell = await mountShell(PlainBoard, undefined, {
       'game-over': (slotProps) => { handed = slotProps; return h('div', 'custom ending'); },
@@ -369,7 +369,29 @@ describe('the ending offers no restart (#902)', () => {
     await after(shell, complete);
 
     // `key` is Vue's own, added to a slot rendered under v-if.
-    expect(Object.keys(handed).filter((k) => k !== 'key').sort()).toEqual(['dismiss', 'isDraw', 'players', 'winners']);
+    expect(Object.keys(handed).filter((k) => k !== 'key').sort()).toEqual(['dismiss', 'isDraw', 'outcome', 'players', 'winners']);
+    expect(handed.outcome).toBeUndefined();
+  });
+
+  it('forwards run outcome from game_state to GameOverCard, #game-over slot, and live announcement (#2021)', async () => {
+    const outcome = { score: 7, summary: '7/8 souls', scores: { 1: 7 } };
+    const shell = await mountShell(PlainBoard);
+    const result = await after(shell, () => post({ ...completeFrame(), winners: [], outcome }));
+
+    expect(result).toEqual({ announced: ['Game over — 7/8 souls'], card: true });
+    expect(shell.wrapper.find('.game-over-summary').text()).toBe('7/8 souls');
+
+    // A malformed outcome from an untrusted postMessage is ignored rather than crashing or rendering junk.
+    await after(shell, () => post(playingFrame()));
+    await after(shell, () => post({ ...completeFrame(), winners: [], outcome: { score: Number.NaN, summary: '   ' } }));
+    expect(shell.wrapper.find('.game-over-summary').exists()).toBe(false);
+
+    let handed: Record<string, unknown> = {};
+    const customShell = await mountShell(PlainBoard, undefined, {
+      'game-over': (slotProps) => { handed = slotProps; return h('div', 'custom ending'); },
+    });
+    await after(customShell, () => post({ ...completeFrame(), outcome }));
+    expect(handed.outcome).toEqual(outcome);
   });
 });
 

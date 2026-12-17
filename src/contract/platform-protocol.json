@@ -107,6 +107,12 @@
       "date": "2026-12-15",
       "protocolHash": "cb086e018e7110e7bc93083e43b0c9f223d9e900f3f394cf07416da456f9e74c",
       "summary": "ElementJSON.redacted is now true or a list of names. A seat's view still sends true; only a redacted copy's own toJSON (a bot's search copy, never sent) lists the withheld names, so a clone keeps an attribute the copy learned as unset (#2011). The platform needs no change."
+    },
+    {
+      "version": 19,
+      "date": "2026-12-17",
+      "protocolHash": "6eb97b55f5421762648c8988b0359f7a4e8be56b6635211980bc81aecc53585d",
+      "summary": "GameStatus and TableHostMessage game_state gain optional outcome ({ score?, summary?, scores? }) reported by a finished game via Game.finish() or getOutcome(), so hosts can store and compare solo or shared-seed run outcomes alongside winners, isDraw, and places (#2021). Additive to version 18: games that report no outcome omit the field."
     }
   ]
 }

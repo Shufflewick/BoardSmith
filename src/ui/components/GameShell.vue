@@ -2,6 +2,8 @@
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, toRef, nextTick, defineAsyncComponent } from 'vue';
 import { applyTheme } from '../theme.js';
 import { applySafeAreaInsets } from '../safe-area.js';
+import type { RunOutcome } from '../../engine/index.js';
+import { readRunOutcome } from '../run-outcome.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type DevHostMessage, type DevPageMessage, type TableHostMessage, type TableHostMessageOf, type TablePageMessage } from '../tableProtocol.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { consumeInitMessage, isOriginAllowed } from './GameShellInit.js';
@@ -271,6 +273,8 @@ let heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
 const winnerSeats = ref<number[]>([]);
 
 const isDraw = ref(false);
+
+const runOutcome = ref<RunOutcome | undefined>(undefined);
 
 const turnDeadlineFrame = ref<TurnDeadlineFrame | null>(null);
 const turnDeadline = useTurnDeadline(turnDeadlineFrame);
@@ -717,6 +721,7 @@ if (inHost) {
           : [];
 
       isDraw.value = data.isDraw === true;
+      runOutcome.value = readRunOutcome(data.outcome);
 
       const deadline = readTurnDeadlineFrame(data);
       if (deadline.error) console.error(deadline.error);
@@ -807,7 +812,7 @@ watch(
     gameOverAnnounced = true;
     if (inHost) postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_over_shown' });
     const winnerNames = winnerSeats.value.map((seat) => seatDisplay(players.value, seat).name);
-    announcer.announce(announceGameOver(winnerNames, isDraw.value), { assertive: true });
+    announcer.announce(announceGameOver(winnerNames, isDraw.value, runOutcome.value?.summary), { assertive: true });
   },
   { flush: 'post' },
 );
@@ -934,6 +939,7 @@ defineExpose({
             :winners="gameOverWinners"
             :players="players"
             :is-draw="isDraw"
+            :outcome="runOutcome"
             :dismiss="dismissGameOver"
           />
           <GameOverCard
@@ -941,6 +947,7 @@ defineExpose({
             :winner-seats="winnerSeats"
             :players="players"
             :is-draw="isDraw"
+            :outcome="runOutcome"
             @dismiss="dismissGameOver"
           />
         </template>

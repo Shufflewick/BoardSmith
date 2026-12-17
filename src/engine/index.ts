@@ -46,6 +46,7 @@ export type {
   GameOptions,
   GameClass,
   GamePhase,
+  RunOutcome,
   PlayerViewFunction,
   GameRandom,
   ElementLayout,

@@ -1,4 +1,4 @@
-import type { Game, GameClass, GameTutorial, TutorialChoice, TutorialDefinition, TutorialOutcome, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
+import type { Game, GameClass, GameTutorial, RunOutcome, TutorialChoice, TutorialDefinition, TutorialOutcome, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
 import type { ExternalRefusal } from '../engine/flow/external-result.js';
 import type { ExternalWork } from '../engine/flow/types.js';
 import { refuseUnlistedWork } from './external-report.js';
@@ -371,6 +371,8 @@ export interface GameStatus {
   isDraw: boolean;
   /** The seats in each finishing place, best first, tied seats sharing a place: `[]` while the game runs. */
   places: number[][];
+  /** Optional compact run outcome reported by a finished game (`score`, `summary`, and/or per-seat `scores`). Absent while running or when the game reports none. */
+  outcome?: RunOutcome;
   /** The due seats of an open simultaneous step that have not moved in it yet; empty outside one. */
   yetToMove: number[];
   /** How many actions the kept history holds, and the action number of its first (more than 0 once the front was dropped). */

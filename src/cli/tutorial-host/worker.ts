@@ -5,6 +5,7 @@ import { mintSeed } from '../../utils/random.js';
 import { createDevSession } from '../dev-host/bridge.js';
 import { ExternalWorkDriver } from '../dev-host/external-work-driver.js';
 import { tutorialProblem, tutorialToPlay } from '../../engine/tutorial/start.js';
+import type { RunOutcome } from '../../engine/index.js';
 import type { TutorialChoice } from '../../engine/tutorial/types.js';
 
 export type TutorialStartOptions = { playerCount: number } & Record<string, unknown>;
@@ -69,8 +70,8 @@ function playLesson(
   const startOptions = startOptionsBySeat[learnerSeat];
   const { playerCount } = startOptions;
   const startGameOptions = { ...startOptions, seed: mintSeed() };
-  const frame = (content: { view: unknown } | Omit<SeatPush, 'seat'>, meta: { winners: number[]; isDraw: boolean }) =>
-    ({ source: TABLE_HOST_SOURCE, type: 'game_state', winners: meta.winners, isDraw: meta.isDraw, ...content }) as TableHostMessage;
+  const frame = (content: { view: unknown } | Omit<SeatPush, 'seat'>, meta: { winners: number[]; isDraw: boolean; outcome?: RunOutcome }) =>
+    ({ source: TABLE_HOST_SOURCE, type: 'game_state', winners: meta.winners, isDraw: meta.isDraw, ...(meta.outcome !== undefined ? { outcome: meta.outcome } : {}), ...content }) as TableHostMessage;
   const externalWork = new ExternalWorkDriver((_host, message) => scope.postMessage({ type: 'tutorial-failed', message }));
   let ended = false;
 
