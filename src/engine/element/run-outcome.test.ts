@@ -99,7 +99,12 @@ describe('a finished game optionally reports a compact run outcome (#2021)', () 
       }
     }
 
-    const runner = runnerOf(2, ChessLikeGame);
+    const runner = new GameRunner({
+      GameClass: ChessLikeGame,
+      gameType: 'chess-like',
+      gameOptions: { playerCount: 2, seed: 'o2021' },
+    });
+    runner.start();
     runner.game.finish(runner.game.seats(1));
     expect(runner.game.getOutcome()).toEqual({ kind: 'checkmate', winnerSeat: 1 });
     expect(runner.getSnapshot().outcome).toBeUndefined();
