@@ -221,6 +221,15 @@ their `uis.ts` entries are deleted (no dead code), and the choices are recorded 
 still holds for every variant: `build/test.md`'s A11y Floor item 5 pins it by test, so a variant
 that ignores it fails before the designer ever sees it.
 
+## 5-Person Silent Phone Usability Gate (Final Acceptance)
+
+For `Milestone: final-acceptance`, the designer's own playthrough is paired with the **5-person
+silent phone usability gate** (`build/final-acceptance.md`,
+`node_modules/boardsmith/docs/custom-ui-guide.md` "Check it on a real phone"): hand a real phone
+running the game to 5 unfamiliar players, say nothing, and watch them play from Turn 1. Any point
+where 2 or more players hesitate or quit routes to `build/revise.md` and is fixed before closing
+final acceptance.
+
 ## The Verified Gate (Gate-Before-Write) — milestone chunks only
 
 This gate applies to a milestone chunk with visible UI, per the "Milestone/UI Gate" above.

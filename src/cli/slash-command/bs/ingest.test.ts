@@ -865,3 +865,12 @@ describe('the ingest→build seam — ingest-rules.md', () => {
     expect(ingestRules).toMatch(/the designer said stop, or an automated step is stuck\. There is no context stop/);
   });
 });
+
+describe('#2023 — ingest skills require portrait one-thumb first and a one-sentence firstTurnTip', () => {
+  it('sketch-derivation.md requires every new game to author a one-sentence firstTurnTip and build portrait one-thumb first in the core-loop chunk', () => {
+    const sketch = flat(read('ingest/sketch-derivation.md'));
+    expect(sketch).toMatch(/one-sentence `firstTurnTip`/);
+    expect(sketch).toMatch(/portrait.{0,20}one-thumb/i);
+    expect(sketch).toMatch(/390[×x]844/);
+  });
+});

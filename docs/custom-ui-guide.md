@@ -1567,9 +1567,12 @@ Shown working by [the rail toggle regression](https://github.com/Shufflewick/Boa
 
 ## Playing on a Phone
 
-The shell is built for a phone first: its chrome, the Action Panel and the
-auto-UI already play by touch at 390px wide. A custom board has to hold up its
-own end, and these are the rules for it.
+The shell is built for a phone first — **portrait, one thumb** at 390×844: its
+chrome, the Action Panel and the auto-UI already play by touch at 390px wide
+with zero horizontal overflow. Design your custom board portrait one-thumb
+first rather than shrinking a desktop layout, keep every card or component's
+text readable via tap-to-zoom (no pinching or sideways scrolling required to
+read card text), and follow these rules.
 
 ### Touch input: tap first, pointer drag second
 
@@ -1638,9 +1641,13 @@ the way the auto-UI does, and let the region scroll past that:
 `--bsg-tap-min` is 44px. A dense board may lower it, never below 24px, which
 the `max(24px, …)` holds. Anything a finger must hit gets at least that size,
 including the gaps you leave between targets. A content-driven board (a hand, a
-wrapping row) pins itself to the region with `useBoardSize()` instead.
+wrapping row) pins itself to the region with `useBoardSize()` instead. Run
+`boardsmith smoke` to enforce zero horizontal overflow at 390×844 portrait and
+844×390 landscape, and give cards and text-heavy components a tap-to-zoom
+inspection view so players never have to pinch or scroll sideways to read them.
 
-Shown working by [the phone tap-floor regression](https://github.com/Shufflewick/BoardSmith/blob/main/scripts/tap-floor-phone-browser.mjs)
+Shown working by [the phone tap-floor regression](https://github.com/Shufflewick/BoardSmith/blob/main/scripts/tap-floor-phone-browser.mjs),
+[the smoke layout test](https://github.com/Shufflewick/BoardSmith/blob/main/src/cli/commands/smoke-layout.test.ts)
 and [the fluid card test](https://github.com/Shufflewick/BoardSmith/blob/main/src/ui/components/auto-ui/renderers/CardRenderer.fluid.test.ts).
 
 ### The layout size and a phone UI
@@ -1700,6 +1707,12 @@ held both ways, and check what no emulator can show:
 - Dragging by finger feels right, and a drag never pans or pinches the board.
 - Every target is easy to hit with a thumb, and the board stays smooth on a
   mid-range phone.
+
+**5-person silent phone usability gate:** before you launch, hand a real phone
+running your game to 5 unfamiliar players, one at a time, and **say nothing**.
+Do not explain the rules, point at a button, or rescue a missed tap. Watch
+where they hesitate, mis-tap, or quit. Fix anywhere 2 or more players hesitate
+or quit, then re-test those spots before shipping.
 
 [Browser testing](./browser-testing.md#phones-webkit-touch-pointer-drag-and-a-slow-cpu-1604)
 lists what the emulated runs cover, shown in [the touch regression](https://github.com/Shufflewick/BoardSmith/blob/main/scripts/touch-phone-browser.mjs)

@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { styleText } from 'node:util';
 import open from 'open';
 
-import { capabilityContradictions, resolveCapabilities, maxWatchSecondsProblem, timePerTurnProblem, type GameDefinition, type TimePerTurn } from '../../session/index.js';
+import { capabilityContradictions, resolveCapabilities, resolveFirstTurnTip, maxWatchSecondsProblem, timePerTurnProblem, type GameDefinition, type TimePerTurn } from '../../session/index.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { MultiplayerHost } from '../dev-host/multiplayer-host.js';
 import type { TableDefinition } from '../dev-host/table-rules-worker.js';
@@ -198,6 +198,7 @@ interface BoardSmithConfig {
   idleAction?: { name: string; args?: Record<string, unknown> };
   defaultTimePerTurn?: TimePerTurn;
   maxWatchSeconds?: number;
+  firstTurnTip?: unknown;
 }
 
 export function parseGameOptionFlags(raw: string[] | undefined): Record<string, string> {
@@ -323,6 +324,8 @@ function buildDevConfig(args: {
   botLevel: string;
   colorPalette: Array<{ value: string; label: string }>;
   teachingDisabled: boolean;
+  gameId: string;
+  firstTurnTip?: string;
 }): DevHostConfig {
   const gd = args.gameDefinition as TableDefinition & {
     playerOptions?: Record<string, unknown>;
@@ -340,6 +343,8 @@ function buildDevConfig(args: {
     colorPalette: args.colorPalette,
     gameUrl: GAME_IFRAME_PATH,
     teachingDisabled: args.teachingDisabled,
+    gameId: args.gameId,
+    ...(args.firstTurnTip === undefined ? {} : { firstTurnTip: args.firstTurnTip }),
   };
 }
 
@@ -540,9 +545,12 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     const playerOptions = resolveDevPlayerOptions(gameDefinition, config);
     colorPalette = playerOptions.color.choices;
     for (const preset of presets) presetSeatSetup(preset, playerOptions, colorPalette.map((c) => c.value));
+    const resolvedTip = resolveFirstTurnTip(config.firstTurnTip, gameDefinition.firstTurnTip);
+    if (resolvedTip.problem !== undefined) throw new Error(resolvedTip.problem);
 
     gameDefinition = {
       ...gameDefinition,
+      firstTurnTip: resolvedTip.tip,
       minPlayers,
       maxPlayers,
       presets,
@@ -600,6 +608,8 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     botLevel,
     colorPalette,
     teachingDisabled,
+    gameId: typeof config.name === 'string' && config.name ? config.name : gameDefinition.gameType,
+    firstTurnTip: gameDefinition.firstTurnTip,
   });
 
   const devHostDir = resolveDevHostDir(__dirname, 'host-main.ts');

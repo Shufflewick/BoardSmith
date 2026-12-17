@@ -111,8 +111,14 @@
     {
       "version": 19,
       "date": "2026-12-17",
-      "protocolHash": "6eb97b55f5421762648c8988b0359f7a4e8be56b6635211980bc81aecc53585d",
-      "summary": "GameStatus and TableHostMessage game_state gain optional outcome ({ score?, summary?, scores? }) reported by a finished game via Game.finish() or getRunOutcome(), so hosts can store and compare solo or shared-seed run outcomes alongside winners, isDraw, and places (#2021). Additive to version 18: games that report no outcome omit the field."
+      "protocolHash": "919e5ebcb34424c27114e0a2eefe47b6dbd7a8b5eeadc2c768951305fc91629a",
+      "summary": "TableHostMessage init gains optional gameId, firstTurnTip, helpUrl, and helpAction fields for Turn 1 onboarding, and TablePageMessage gains help_requested when a player activates the Turn 1 banner's inline help action (#2024). Additive to version 18."
+    },
+    {
+      "version": 20,
+      "date": "2026-12-17",
+      "protocolHash": "e0360bbf9cf0b0f6dceb45cc7c0f46f227ca5d38f939812beb7826faf91da3ea",
+      "summary": "GameStatus and TableHostMessage game_state gain optional outcome ({ score?, summary?, scores? }) reported by a finished game via Game.finish() or getRunOutcome(), so hosts can store and compare solo or shared-seed run outcomes alongside winners, isDraw, and places (#2021). Additive to version 19: games that report no outcome omit the field."
     }
   ]
 }

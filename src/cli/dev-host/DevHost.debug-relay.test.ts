@@ -440,3 +440,48 @@ describe('DevHost — run outcome relay (#2021)', () => {
     wrapper.unmount();
   });
 });
+
+describe('DevHost — firstTurnTip and gameId in init (#2024)', () => {
+  it('forwards gameId and firstTurnTip in init on seat assignment, iframe load, and request-state', async () => {
+    const tip = 'Place one stone on any empty hex to connect your sides.';
+    const wrapper = mount(DevHost, {
+      props: { config: { ...TEST_CONFIG, gameId: 'hex', firstTurnTip: tip } },
+      attachTo: document.body,
+    });
+    await wrapper.vm.$nextTick();
+    const ws = mockWsInstance!;
+    ws.simulateOpen();
+    await wrapper.vm.$nextTick();
+    ws.simulateMessage(SEAT_LOBBY);
+    await wrapper.vm.$nextTick();
+    ws.simulateMessage({ type: 'init', seat: 1 });
+    await wrapper.vm.$nextTick();
+    const postSpy = spyOnIframePostMessage(wrapper);
+
+    ws.simulateMessage({ type: 'init', seat: 2 });
+    await wrapper.vm.$nextTick();
+    expect(postSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'shufflewick', type: 'init', seat: 2, gameId: 'hex', firstTurnTip: tip }),
+      '*',
+    );
+
+    postSpy.mockClear();
+    await wrapper.find('iframe').trigger('load');
+    expect(postSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'shufflewick', type: 'init', seat: 2, gameId: 'hex', firstTurnTip: tip }),
+      '*',
+    );
+
+    postSpy.mockClear();
+    window.dispatchEvent(new MessageEvent('message', {
+      source: (wrapper.find('iframe').element as HTMLIFrameElement).contentWindow,
+      data: { source: 'shufflewick-game', type: 'request-state' },
+    }));
+    await wrapper.vm.$nextTick();
+    expect(postSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'shufflewick', type: 'init', seat: 2, gameId: 'hex', firstTurnTip: tip }),
+      '*',
+    );
+    wrapper.unmount();
+  });
+});

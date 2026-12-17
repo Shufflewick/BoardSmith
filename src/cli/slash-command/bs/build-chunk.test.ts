@@ -2258,3 +2258,67 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
   });
 });
 
+describe('#2023 — portrait one-thumb phone ergonomics, 5-person usability gate, and firstTurnTip', () => {
+  it('design-review.md captures compact at 390x844 portrait (not 375) and checks one-thumb ergonomics, --bsg-tap-min, zero horizontal overflow, and tap-to-zoom', () => {
+    const dr = flatRead('build/design-review.md');
+    expect(dr).toMatch(/390[×x]844/);
+    expect(dr).not.toMatch(/\b375\b/);
+    expect(dr).toContain('--bsg-tap-min');
+    expect(dr).toMatch(/horizontal overflow|sideways scroll/i);
+    expect(dr).toMatch(/tap-to-zoom/i);
+    expect(dr).toMatch(/portrait.{0,20}one-thumb/i);
+  });
+
+  it('final-acceptance.md checks 390x844 portrait playability, runs boardsmith smoke sidewaysScrolls(), requires --bsg-tap-min, tap-to-zoom, firstTurnTip, and the 5-person silent phone usability gate', () => {
+    const fa = flatRead('build/final-acceptance.md');
+    expect(fa).toMatch(/390[×x]844/);
+    expect(fa).not.toMatch(/\b375\b/);
+    expect(fa).toContain('boardsmith smoke');
+    expect(fa).toContain('sidewaysScrolls()');
+    expect(fa).toContain('--bsg-tap-min');
+    expect(fa).toMatch(/tap-to-zoom/i);
+    expect(fa).toContain('firstTurnTip');
+    expect(fa).toMatch(/5 unfamiliar players/i);
+    expect(fa).toMatch(/say nothing/i);
+    expect(fa).toMatch(/2\+|2 or more/i);
+  });
+
+  it('playtest.md includes the 5-person silent phone usability gate for final acceptance', () => {
+    const playtest = flatRead('build/playtest.md');
+    expect(playtest).toMatch(/5 unfamiliar players/i);
+    expect(playtest).toMatch(/say nothing/i);
+    expect(playtest).toMatch(/2\+|2 or more/i);
+    expect(playtest).toContain('node_modules/boardsmith/docs/custom-ui-guide.md');
+  });
+
+  it('design-session.md, build.md, and DESIGN.template.md design portrait one-thumb first rather than shrinking a desktop layout, and require a one-sentence firstTurnTip', () => {
+    const session = flatRead('ingest/design-session.md');
+    expect(session).toMatch(/portrait.{0,20}one-thumb/i);
+    expect(session).toMatch(/390[×x]844/);
+    expect(session).toContain('--bsg-tap-min');
+    expect(session).toMatch(/tap-to-zoom/i);
+    expect(session).toContain('firstTurnTip');
+
+    const build = flatRead('build/build.md');
+    expect(build).toMatch(/portrait.{0,20}one-thumb/i);
+    expect(build).toMatch(/390[×x]844/);
+    expect(build).toContain('--bsg-tap-min');
+    expect(build).toMatch(/tap-to-zoom/i);
+    expect(build).toContain('firstTurnTip');
+    expect(build).toMatch(/one-sentence `firstTurnTip`/);
+
+    const designTemplate = flatRead('templates/DESIGN.template.md');
+    expect(designTemplate).toMatch(/portrait.{0,20}one-thumb/i);
+    expect(designTemplate).toContain('--bsg-tap-min');
+    expect(designTemplate).toMatch(/tap-to-zoom/i);
+  });
+
+  it('guards writing firstTurnTip to boardsmith.json until the installed schema declares it (#2023 review F1, #2024)', () => {
+    const build = flatRead('build/build.md');
+    expect(build).toMatch(/boardsmith\.schema\.json[^.]{0,160}firstTurnTip|declares `firstTurnTip`/);
+    expect(build).toMatch(/never write an undeclared key/i);
+    const fa = flatRead('build/final-acceptance.md');
+    expect(fa).toMatch(/declares `firstTurnTip`/);
+  });
+});
+

@@ -21,6 +21,10 @@ export type TableHostMessage =
       seat: number;
       teachingDisabled?: boolean;
       actionPanel?: 'open' | 'closed';
+      gameId?: string;
+      firstTurnTip?: string;
+      helpUrl?: string;
+      helpAction?: boolean;
     } & TableLook)
   | { source: typeof TABLE_HOST_SOURCE; type: 'safe_area'; top: number; right: number; bottom: number; left: number }
   | { source: typeof TABLE_HOST_SOURCE; type: 'server_response'; requestId: string; result: Record<string, unknown> }
@@ -42,6 +46,7 @@ export type TablePageMessage =
   | { source: typeof TABLE_PAGE_SOURCE; type: 'game_ready'; revealsGameOver: true }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'request-state' }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'game_over_shown' }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'help_requested' }
   | {
       source: typeof TABLE_PAGE_SOURCE;
       type: 'server_request';

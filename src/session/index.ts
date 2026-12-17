@@ -76,3 +76,8 @@ export {
   timedStepDeadline,
   type TimePerTurn,
 } from './time-per-turn.js';
+
+export {
+  firstTurnTipProblem,
+  resolveFirstTurnTip,
+} from './first-turn-tip.js';
