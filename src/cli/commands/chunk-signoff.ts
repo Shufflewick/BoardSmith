@@ -618,25 +618,26 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
 
 export async function planFixSignoffs(dir: string, changed: Set<string>, base: string, fix: string): Promise<MergeSignoff[]> {
   const project = await readProjectState(dir);
-  const files = new Map<string, MergeSignoff>();
-  const before = new Map<string, string>();
+  const files = new Map<string, { original: string; entry: MergeSignoff }>();
   const affected = new Set<ChunkState>();
   const when = new Date().toISOString();
   for (const { chunk, record, path } of unaccountedFiles(project)) {
     if (!changed.has(path)) continue;
     const content = chunk.code[path];
     if (content === MISSING) throw new Error(`Restore ${path} or reopen ${chunk.slug} to update its Build Manifest.`);
-    const original = before.get(path) ?? await fixBaseHash(dir, path, base, fix);
-    before.set(path, original);
+    const file = files.get(path) ?? {
+      original: await fixBaseHash(dir, path, base, fix),
+      entry: { path, content, chunks: [], fix, when },
+    };
+    const { original } = file;
     if (record.code[path] !== original && !coverFor(path, original, chunk, Date.parse(record.when), project)) {
       throw new Error(`${path} had an unverified edit before the fix. Pass --base at the last signed version or reopen ${chunk.slug}.`);
     }
-    const file = files.get(path) ?? { path, content, chunks: [], fix, when };
-    file.chunks.push(chunk.slug);
+    file.entry.chunks.push(chunk.slug);
     files.set(path, file);
     affected.add(chunk);
   }
-  const entries = [...files.values()];
+  const entries = [...files.values()].map((file) => file.entry);
   project.merges.push(...entries);
   for (const chunk of affected) {
     const { problems } = await assessChunk(dir, chunk, project);
