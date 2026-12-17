@@ -854,12 +854,12 @@ export class FlowEngine<G extends Game = Game> {
     player: Player,
     context: FlowContext<G>,
   ): void {
-    delete playerState.waitingForActions;
     const eligibility = this.seatEligibility(config, context, player, frame);
     if (eligibility === 'skipped') {
-      this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
+      if (!playerState.waitingForActions) this.awaitingPlayers = this.awaitingPlayers.filter((p) => p !== playerState);
       return;
     }
+    delete playerState.waitingForActions;
     if (eligibility === 'done') {
       playerState.completed = true;
       return;
@@ -872,7 +872,7 @@ export class FlowEngine<G extends Game = Game> {
       this.warnIfFollowUpStalls(config.name ?? 'simultaneous-action-step', player.seat, followUp);
     } else if (playerState.availableActions.length === 0) {
       playerState.completed = true;
-      if (config.playerDone) playerState.waitingForActions = true;
+      if (config.playerDone || config.allDone) playerState.waitingForActions = true;
     }
   }
 

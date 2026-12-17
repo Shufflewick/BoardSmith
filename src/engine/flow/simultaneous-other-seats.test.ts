@@ -14,7 +14,7 @@ class TokenGame extends Game<TokenGame, Player> {
   seat2Tokens = 0;
   passOpen = true;
 
-  constructor(options: GameOptions) {
+  constructor(options: GameOptions, done: 'playerDone' | 'allDone') {
     super(options);
     this.registerActions(
       Action.create<TokenGame>('take')
@@ -33,13 +33,13 @@ class TokenGame extends Game<TokenGame, Player> {
     this.setFlow({ root: simultaneousActionStep({
       name: 'round',
       actions: ['take', 'pass', 'give', 'spend'],
-      playerDone: () => false,
+      [done]: () => false,
     }) });
   }
 }
 
-function started(): TokenGame {
-  const game = new TokenGame({ playerCount: 2, seed: 'r' });
+function started(done: 'playerDone' | 'allDone' = 'playerDone'): TokenGame {
+  const game = new TokenGame({ playerCount: 2, seed: 'r' }, done);
   game.startFlow();
   return game;
 }
@@ -59,8 +59,8 @@ describe('a simultaneous step re-derives every seat after any seat acts (#1551)'
     expect(offered(game, 1)!.sort()).toEqual(enumerateLegalMoves(game, 1).map((m) => m.action).sort());
   });
 
-  it('admits an unfinished seat each time another seat gives it its only action', () => {
-    const game = started();
+  it.each(['playerDone', 'allDone'] as const)('readmits a seat each time another restores its only action with %s', (done) => {
+    const game = started(done);
     game.tokens = 0;
     game.passOpen = false;
     game.refreshAwaitingActions();
