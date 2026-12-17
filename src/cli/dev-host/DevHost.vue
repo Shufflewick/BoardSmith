@@ -271,7 +271,7 @@ function onHostMessage(msg: HostOutbound): void {
       if (msg.seat !== lastInitSeat) lastGameState = null;
       lastInitSeat = msg.seat;
       mySeat.value = msg.seat;
-      postToGame({ source: TABLE_HOST_SOURCE, type: 'init', seat: msg.seat, teachingDisabled: cfg.teachingDisabled === true });
+      postToGame(initMessage(msg.seat));
       break;
     case 'game_state': {
       const view = 'patch' in msg ? applyViewPatch(lastGameState?.view, msg.patch) : msg.view;
@@ -325,6 +325,17 @@ function onHostMessage(msg: HostOutbound): void {
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 
+function initMessage(seat: number): TableHostMessageOf<'init'> {
+  return {
+    source: TABLE_HOST_SOURCE,
+    type: 'init',
+    seat,
+    teachingDisabled: cfg.teachingDisabled === true,
+    ...(cfg.gameId ? { gameId: cfg.gameId } : {}),
+    ...(cfg.firstTurnTip ? { firstTurnTip: cfg.firstTurnTip } : {}),
+  };
+}
+
 function postToGame(message: TableHostMessage | DevHostMessage): void {
   const win = iframeRef.value?.contentWindow;
   if (!win) return;
@@ -343,7 +354,7 @@ function onIframeLoad(): void {
   if (heartbeatTimer === null) {
     heartbeatTimer = setInterval(() => postToGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' }), 3000);
   }
-  if (lastInitSeat != null) postToGame({ source: TABLE_HOST_SOURCE, type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
+  if (lastInitSeat != null) postToGame(initMessage(lastInitSeat));
   if (lastGameState) postToGame(lastGameState);
   postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-debug-available', available: debugAvailable.value });
   postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-ui-list-request' });
@@ -380,7 +391,7 @@ function onWindowMessage(event: MessageEvent): void {
     return;
   }
   if (data.type === 'request-state') {
-    if (lastInitSeat != null) postToGame({ source: TABLE_HOST_SOURCE, type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
+    if (lastInitSeat != null) postToGame(initMessage(lastInitSeat));
     if (lastGameState) postToGame(lastGameState);
     postToGame({ source: TABLE_HOST_SOURCE, type: 'dev-debug-available', available: debugAvailable.value });
     return;

@@ -8,7 +8,7 @@ import type { GameTutorial } from '../../engine/tutorial/types.js';
 
 export type TableDefinition = Pick<
   GameDefinition,
-  'gameType' | 'displayName' | 'minPlayers' | 'maxPlayers' | 'presets' | 'playerOptions' | 'colorPalette' | 'persistence'
+  'gameType' | 'displayName' | 'firstTurnTip' | 'minPlayers' | 'maxPlayers' | 'presets' | 'playerOptions' | 'colorPalette' | 'persistence'
 > & {
   readonly declaredGameOptions?: ReturnType<typeof declaredGameOptionsOf>;
   // Each lesson's id and learner seat only: the steps are functions, which cannot leave the worker.
@@ -30,6 +30,7 @@ export function serveTableRules(rules: GameDefinition | undefined): void {
     const ready: TableDefinition = {
       gameType: definition.gameType,
       displayName: definition.displayName,
+      firstTurnTip: definition.firstTurnTip,
       minPlayers: definition.minPlayers,
       maxPlayers: definition.maxPlayers,
       presets: definition.presets,

@@ -58,6 +58,9 @@ interface PlatformShellOptions {
     sidebarStartsCollapsed?: boolean;
     preferences?: PlayerPreferences;
     playerColorMarks?: readonly PlayerColorMark[];
+    firstTurnTip?: string;
+    helpUrl?: string;
+    onHelp?: () => void;
   };
   slots?: Record<string, (slotProps: Record<string, unknown>) => unknown>;
   attachTo?: HTMLElement;
