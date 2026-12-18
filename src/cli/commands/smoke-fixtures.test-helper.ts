@@ -1074,7 +1074,7 @@ describe('the field game', () => {
   };
 }
 
-type CandidateBoard = 'lifts' | 'restless' | 'partlyCovered' | 'coveredAfterPointing' | 'coveredWholeAfterPointing' | 'covered' | 'toast' | 'toastAfterPointing' | 'toastGoneByThePress' | 'restingHelp';
+type CandidateBoard = 'lifts' | 'restless' | 'partlyCovered' | 'coveredAfterPointing' | 'coveredWholeAfterPointing' | 'covered' | 'toast' | 'toastAfterPointing' | 'toastGoneByThePress' | 'restingHelp' | 'confirmsInAPopUp' | 'picksInAPopUp';
 
 const CANDIDATE_BOARDS: Record<CandidateBoard, { template: string; style: string; setup?: string }> = {
   lifts: {
@@ -1100,6 +1100,16 @@ const CANDIDATE_BOARDS: Record<CandidateBoard, { template: string; style: string
   covered: {
     template: `<div v-for="cell in cells" :key="cell" class="slot"><button type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button><div class="tray"></div></div>`,
     style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .tray { position: absolute; inset: 0; background: #888; }`,
+  },
+  confirmsInAPopUp: {
+    setup: `const asking = ref('');`,
+    template: `<div v-for="cell in cells" :key="cell" class="slot"><button type="button" class="card" v-bind="attrs(cell)" @click="choosing && (asking = cell)">{{ cell }}</button><div v-if="asking === cell" class="pop-up" role="dialog" :aria-label="'At ' + cell"><button type="button" @click="asking = ''; claim(cell)">Claim here</button><button type="button" @click="asking = ''">Cancel</button></div></div>`,
+    style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .pop-up { position: absolute; inset: 0; background: #eee; }`,
+  },
+  picksInAPopUp: {
+    setup: `const asking = ref('');`,
+    template: `<div v-for="cell in cells" :key="cell" class="slot"><button type="button" class="card" v-bind="attrs(cell)" @click="choosing && (asking = cell)">{{ cell }}</button><div v-if="asking === cell" class="pop-up" role="dialog" :aria-label="'At ' + cell"><button type="button" @click="asking = ''">Cancel</button><button type="button" v-bind="attrs(cell)" @click="asking = ''; claim(cell)">Claim here</button></div></div>`,
+    style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .pop-up { position: absolute; inset: 0; background: #eee; }`,
   },
   restingHelp: {
     setup: `import { onMounted, onUnmounted } from 'vue';
