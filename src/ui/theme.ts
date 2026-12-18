@@ -76,8 +76,8 @@ const LIGHT_COLOR_TOKENS = `
   --bsg-ink-2: #48515a;
   --bsg-ink-3: #5f6870;
   --bsg-field: rgba(22,27,32,.035);
-  --bsg-accent: #0d9488;
-  --bsg-accent-2: #0f766e;
+  --bsg-accent: #0d7066;
+  --bsg-accent-2: #115e59;
   --bsg-accent-ink: #ffffff;
   --bsg-danger: #c2492f;
   --bsg-ok: #1c8a5a;

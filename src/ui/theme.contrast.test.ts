@@ -69,6 +69,7 @@ const DARK = {
   ink2:      extractHex(DARK_BLOCK, '--bsg-ink-2'),
   ink3:      extractHex(DARK_BLOCK, '--bsg-ink-3'),
   accent:    extractHex(DARK_BLOCK, '--bsg-accent'),
+  accent2:   extractHex(DARK_BLOCK, '--bsg-accent-2'),
   accentInk: extractHex(DARK_BLOCK, '--bsg-accent-ink'),
   ok:        extractHex(DARK_BLOCK, '--bsg-ok'),
   warn:      extractHex(DARK_BLOCK, '--bsg-warn'),
@@ -85,6 +86,7 @@ const LIGHT = {
   ink2:      extractHex(LIGHT_BLOCK, '--bsg-ink-2'),
   ink3:      extractHex(LIGHT_BLOCK, '--bsg-ink-3'),
   accent:    extractHex(LIGHT_BLOCK, '--bsg-accent'),
+  accent2:   extractHex(LIGHT_BLOCK, '--bsg-accent-2'),
   accentInk: extractHex(LIGHT_BLOCK, '--bsg-accent-ink'),
   ok:        extractHex(LIGHT_BLOCK, '--bsg-ok'),
   warn:      extractHex(LIGHT_BLOCK, '--bsg-warn'),
@@ -131,12 +133,12 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
         ).toBeGreaterThanOrEqual(4.5);
       });
 
-      it('Action Panel primary button (--bsg-accent / --bsg-accent-ink) ≥ 3:1 contrast', () => {
+      it('Primary button and info toast label (--bsg-accent / --bsg-accent-ink) ≥ 4.5:1 contrast', () => {
         const ratio = contrastRatio(tokens.accent, tokens.accentInk);
         expect(
           ratio,
-          `${name}: --bsg-accent ${tokens.accent} vs --bsg-accent-ink ${tokens.accentInk} = ${ratio.toFixed(2)}:1 (need ≥ 3:1)`,
-        ).toBeGreaterThanOrEqual(3);
+          `${name}: --bsg-accent ${tokens.accent} vs --bsg-accent-ink ${tokens.accentInk} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: primary buttons and info toasts draw small labels on it)`,
+        ).toBeGreaterThanOrEqual(4.5);
       });
 
       for (const status of ['ok', 'warn', 'danger'] as const) {
@@ -161,13 +163,13 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
     });
 
     const GROUNDS = { bg: '--bsg-bg', bg2: '--bsg-bg-2', surface: '--bsg-surface', surface2: '--bsg-surface-2', surface3: '--bsg-surface-3' } as const;
-    for (const [ink, inkToken] of [['ink2', '--bsg-ink-2'], ['ink3', '--bsg-ink-3']] as const) {
+    for (const [ink, inkToken] of [['ink2', '--bsg-ink-2'], ['ink3', '--bsg-ink-3'], ['accent', '--bsg-accent'], ['accent2', '--bsg-accent-2']] as const) {
       for (const [ground, groundToken] of Object.entries(GROUNDS) as Array<[keyof typeof GROUNDS, string]>) {
         it(`Small text (${inkToken} / ${groundToken}) ≥ 4.5:1 — ${name}`, () => {
           const ratio = contrastRatio(tokens[ink], tokens[ground]);
           expect(
             ratio,
-            `${name}: ${inkToken} ${tokens[ink]} vs ${groundToken} ${tokens[ground]} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: the shell draws small labels, such as the log heading and log times, in it on every ground)`,
+            `${name}: ${inkToken} ${tokens[ink]} vs ${groundToken} ${tokens[ground]} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: the shell draws small labels in it on every ground, such as the log times and the first-turn tip's help link)`,
           ).toBeGreaterThanOrEqual(4.5);
         });
       }

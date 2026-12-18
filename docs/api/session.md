@@ -159,7 +159,8 @@ changes nothing at the table.
 
 To set up a position between moves, use `arrange`. It edits a copy and then
 restores that copy as a debug restore does, so every seat is published the new
-position and the next move plays from it. Every seat's half-made picks are
+position and the next move plays from it. Each seat is offered what that
+position allows, as a move to it would offer. Every seat's half-made picks are
 dropped, as a rewind drops them. When that position is a bot seat's
 turn, the bot has moved before `arrange` resolves, as with `send`.
 

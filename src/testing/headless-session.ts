@@ -236,7 +236,8 @@ export function createHeadlessSession<G extends Game = Game>(
     /**
      * Set up a position between moves: `edit` changes a copy of the game, and
      * the table then restores that copy as a debug restore does, so every
-     * seat is published the new position and the next move plays from it.
+     * seat is published the new position, with the actions it allows, and
+     * the next move plays from it.
      * When the position is a bot seat's turn, the bot has moved before this resolves.
      */
     async arrange(edit: (game: G) => void): Promise<void> {

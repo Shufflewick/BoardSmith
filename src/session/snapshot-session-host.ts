@@ -824,7 +824,9 @@ export class SnapshotSessionHost {
   /**
    * Replace the game with `snapshot`, an earlier or arranged position of this
    * game, as a restore every seat sees, and wake the bots when it is a bot
-   * seat's turn. Host-only: `handleOp` refuses `restoreEarlier` from a seat.
+   * seat's turn. Each seat's offer is worked out again from the position at
+   * the host's instant, as {@link reoffer} does, so a step that leaves nobody
+   * anything to take ends as it would after a move. Host-only: `handleOp` refuses `restoreEarlier` from a seat.
    * Resolves once published; the bots' replies follow ({@link settled}).
    */
   async restoreEarlier(snapshot: GameStateSnapshot): Promise<OpResultFor<'restoreEarlier'>> {
