@@ -455,7 +455,7 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   border: 1px solid color-mix(in srgb, var(--bsg-warn) 50%, transparent);
 }
 .card-item.search-match .card-name {
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
   font-weight: bold;
 }
 .card-position {

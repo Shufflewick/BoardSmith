@@ -65,21 +65,13 @@ const DARK = extractTokens(DARK_BLOCK);
 const LIGHT = extractTokens(LIGHT_BLOCK);
 
 describe('Both-theme WCAG contrast — key surfaces', () => {
-  it('parser extracts solid hex for all five dark tokens', () => {
-    expect(DARK.bg).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(DARK.surface).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(DARK.ink).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(DARK.accent).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(DARK['accent-ink']).toMatch(/^#[0-9a-fA-F]{6}$/);
-  });
-
-  it('parser extracts solid hex for all five light tokens', () => {
-    expect(LIGHT.bg).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(LIGHT.surface).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(LIGHT.ink).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(LIGHT.accent).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(LIGHT['accent-ink']).toMatch(/^#[0-9a-fA-F]{6}$/);
-  });
+  const CHECKED = [...GROUNDS, 'ink', 'ink-2', 'ink-3', 'accent', 'accent-2', 'accent-ink', 'ok', 'warn', 'danger', 'away'];
+  for (const [name, tokens] of [['dark', DARK], ['light', LIGHT]] as const) {
+    it(`parser reads a six-digit hex for every checked token — ${name}`, () => {
+      const unread = CHECKED.filter((token) => !/^#[0-9a-fA-F]{6}$/.test(tokens[token] ?? ''));
+      expect(unread, `${name}: write these tokens in theme.ts as six-digit hex so their contrast can be checked: ${unread.map((t) => `--bsg-${t}`).join(', ')}`).toEqual([]);
+    });
+  }
 
   const SCHEMES: Array<{ name: 'dark' | 'light'; tokens: typeof DARK }> = [
     { name: 'dark', tokens: DARK },
@@ -152,20 +144,33 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
 });
 
 describe('Labels drawn on a tinted background clear 4.5:1 on every ground', () => {
+  const STATUS_TEXT = /^var\(--bsg-(?:ok|warn|danger|away)\)$/;
+  // A label is checked on a tint its own rule paints; a status-coloured one also on a tint painted by a rule its selector extends (`.panel .label`, `.panel__label`).
+  // Other inks are left out of that inference, since a solid panel between label and tint (UnsupportedTopologyPanel's dev aside) cannot be seen from selectors.
   const rules = VUE_FILES.flatMap((file) => {
     const css = styleOf(resolve(__dir, '../..', `.${file}`));
     // A component-local property such as DecksTab's --deck-notice is checked with every value the file gives it.
     const local = [...css.matchAll(/(--(?!bsg-)[\w-]+)\s*:\s*([^;]+);/g)];
-    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selector, body]) => {
-      const tint = /background(?:-color)?\s*:\s*(color-mix\([^;]*,\s*transparent\s*\))/.exec(body)?.[1];
-      const color = /(?:^|[;\s])color\s*:\s*([^;]+?)\s*(?:!important\s*)?;/.exec(body)?.[1];
-      if (!tint || !color) return [];
-      const where = `${file.slice(1)} ${selector.trim().replace(/\s+/g, ' ')}`;
-      const variants = local.filter(([, name]) => tint.includes(`var(${name})`));
-      return variants.length === 0
-        ? [{ where, background: tint, color }]
-        : variants.map(([, name, value]) => ({ where: `${where} (${name}: ${value.trim()})`, background: tint.replace(`var(${name})`, value.trim()), color }));
-    });
+    const parsed = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+      selectors: selector.split(',').map((one) => one.trim().replace(/\s+/g, ' ')),
+      tint: /background(?:-color)?\s*:\s*(color-mix\([^;]*,\s*transparent\s*\))/.exec(body)?.[1],
+      color: /(?:^|[;\s])color\s*:\s*([^;]+?)\s*(?:!important\s*)?;/.exec(body)?.[1],
+    }));
+    return parsed.flatMap(({ selectors: grounds, tint }) =>
+      !tint ? [] : grounds.flatMap((ground) =>
+        parsed.flatMap(({ selectors: labels, color }) =>
+          !color ? [] : labels
+            .filter((label) => label === ground || (STATUS_TEXT.test(color) && (label.startsWith(`${ground} `) || label.startsWith(`${ground}__`))))
+            .flatMap((label) => {
+              const where = `${file.slice(1)} ${label === ground ? label : `${label} on ${ground}`}`;
+              const variants = local.filter(([, name]) => tint.includes(`var(${name})`));
+              return variants.length === 0
+                ? [{ where, background: tint, color }]
+                : variants.map(([, name, value]) => ({ where: `${where} (${name}: ${value.trim()})`, background: tint.replace(`var(${name})`, value.trim()), color }));
+            }),
+        ),
+      ),
+    );
   });
 
   it('finds the tinted labels it checks', () => {
