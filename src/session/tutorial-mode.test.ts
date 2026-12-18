@@ -152,6 +152,14 @@ describe('creating a tutorial-mode game', () => {
     expect(result.error).toMatch(/no bot/i);
   });
 
+  it('starts a solo game with no bot, since no seat is left for one (#2035)', async () => {
+    const { bot: _bot, ...withoutBot } = definition;
+
+    const result = await executeOp({ ...withoutBot, minPlayers: 1, maxPlayers: 1 }, { playerCount: 1 }, null, null, { type: 'start', tutorial: true });
+
+    expect(result.success).toBe(true);
+  });
+
   it('is refused when the game defines no tutorial', async () => {
     const { tutorial: _tutorial, ...withoutTutorial } = definition;
 

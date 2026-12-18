@@ -1172,10 +1172,13 @@ async function validateRulesAgreement(rules: ProjectRules): Promise<ValidationRe
   return result;
 }
 
-export function checkBot(gameDefinition: Pick<GameDefinition, 'bot'>): ValidationResult {
+export function checkBot(gameDefinition: Pick<GameDefinition, 'bot' | 'maxPlayers'>): ValidationResult {
   const name = 'Bot';
   if (shipsBot(gameDefinition)) {
     return { name, passed: true, message: 'Your game ships a bot for the seats no one has taken.' };
+  }
+  if (gameDefinition.maxPlayers === 1) {
+    return { name, passed: true, message: 'Your game seats one player, so no seat is ever left for a bot.' };
   }
   return {
     name,
@@ -1199,7 +1202,7 @@ async function validateBot(rules: ProjectRules): Promise<ValidationResult> {
       message: `Your rules could not be loaded, so their bot could not be checked: ${(error as Error).message}. Fix that error and run boardsmith validate again.`,
     };
   }
-  if (result.passed) spinner.succeed('Bot found');
+  if (result.passed) spinner.succeed(result.message);
   else spinner.fail('No bot');
   return result;
 }

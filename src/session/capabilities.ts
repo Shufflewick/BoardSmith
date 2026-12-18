@@ -307,7 +307,7 @@ export function describeBuild({ playerCount, choices }: TableBuild): string {
 
 /**
  * Whether the compiled definition ships a `bot`: what `bots` is derived from, and what validate
- * requires of a table.
+ * requires of a table of more than one seat.
  */
 export function shipsBot(definition: { bot?: unknown }): boolean {
   return definition.bot !== undefined && definition.bot !== null;

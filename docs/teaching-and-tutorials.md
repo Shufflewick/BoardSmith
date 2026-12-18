@@ -181,7 +181,7 @@ A game is created in tutorial mode by its `start` op, which a host sends through
 { type: 'exitTutorial', player: seat }             // the learner leaves the tutorial early; the game ends
 ```
 
-`SnapshotSessionHost.start({ tutorial })` sends the first; state every seat but the learner's as a bot (`setBotSeats`) before it. `createHeadlessSession(definition, { playerCount, tutorial })` and `boardsmith dev --tutorial` (`--tutorial <lesson>` for a course) do both for you. A course refuses `tutorial: true` and a lesson it lacks, listing its lessons, and a single tutorial refuses a lesson. Creating a tutorial-mode game is refused, with an error that says why, when the game defines no tutorial or no bot, when the table has no learner seat, when teaching is locked, and when the host passes a `seedSnapshot`.
+`SnapshotSessionHost.start({ tutorial })` sends the first; state every seat but the learner's as a bot (`setBotSeats`) before it. `createHeadlessSession(definition, { playerCount, tutorial })` and `boardsmith dev --tutorial` (`--tutorial <lesson>` for a course) do both for you. A course refuses `tutorial: true` and a lesson it lacks, listing its lessons, and a single tutorial refuses a lesson. Creating a tutorial-mode game is refused, with an error that says why, when the game defines no tutorial, when it has no bot and the table seats more than one player, when the table has no learner seat, when teaching is locked, and when the host passes a `seedSnapshot`.
 
 No op enters a tutorial in a game created without one, and `exitTutorial` is refused for a seat that is not playing one, so no seat can end an ordinary game with it.
 

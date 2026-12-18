@@ -374,6 +374,7 @@ describe('WF-07 — the run ends with the bot opponent and final acceptance', ()
     const skill = flat(read('build-game.md'));
     expect(skill).toMatch(/If the sketch has \*\*no\*\* bot-opponent chunk and the game is a table/i);
     expect(skill).toMatch(/insert one before final acceptance without asking/i);
+    expect(skill).toMatch(/A solo game \(`maxPlayers: 1`\) needs no bot-opponent chunk/);
     expect(skill).toMatch(/never edit the ordered chunk list by\s*hand/i);
   });
 

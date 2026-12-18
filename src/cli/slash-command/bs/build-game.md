@@ -344,8 +344,9 @@ bot chunk below, without asking: it is a mandated chunk.
 `${CLAUDE_SKILL_DIR}/../bs-build-bot/SKILL.md` instead of the chunk pipeline (same brief, same return
 shape). It belongs late — after game-end/scoring is verified, since an opponent needs real terminal
 states to evaluate against. If the sketch has **no** bot-opponent chunk and the game is a table
-(not a persistent world), insert one before final acceptance without asking: `boardsmith validate`
-refuses a table game with no bot, since every seat no one has taken is played by one. Dispatch the
+(not a persistent world) of more than one seat, insert one before final acceptance without asking:
+`boardsmith validate` refuses such a game with no bot, since every seat no one has taken is played by
+one. A solo game (`maxPlayers: 1`) needs no bot-opponent chunk: its one seat is the player's. Dispatch the
 `judgement` role's agent (`npx boardsmith agent judgement`) against
 `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md`, on the `insert-chunk-<slug>` branch made from
 `main` first (`state-machine.md` "Branches and Landing"), with the bot chunk's slug as the work package
