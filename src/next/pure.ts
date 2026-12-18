@@ -58,11 +58,7 @@ function guarded<R>(label: string, run: () => R): R {
   }
 }
 
-/**
- * Runs game code as dev and test do: refused if it reaches the clock, randomness, timers or the
- * network, and run twice to catch a result that depends on anything outside the state. A
- * published bundle runs in production mode, where it runs once and unwatched.
- */
+// Dev and test only: a published bundle runs in production mode, once and unwatched, so a sandbox pays nothing for it.
 export function pure<R>(label: string, run: () => R): R {
   // Inside another check the outer one already watches, and names what the author called.
   if (!isDevMode() || (Math.random as { [TRAP]?: true })[TRAP]) return run();

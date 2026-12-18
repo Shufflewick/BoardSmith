@@ -93,7 +93,6 @@ export function view(game: GameRules<unknown>, state: State<unknown>, seat: numb
   return freezeJson({ data: seen, derived: derivedFor(game, spectator, seat === 'spectator' ? undefined : { view: seen, seat }) }, 'view');
 }
 
-/** The derived values one audience is sent: shared ones from the spectator's view, and a seat's own from its view. */
 export function derivedFor(game: GameRules<unknown>, spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json {
   const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, Json>;
   if (seat === undefined) return shared;

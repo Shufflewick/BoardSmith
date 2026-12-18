@@ -51,12 +51,7 @@ export interface PlatformProtocolVersion {
  */
 export const PLATFORM_PROTOCOL_VERSION: number = (protocol.history as PlatformProtocolVersion[]).at(-1)!.version;
 
-/**
- * The version of the wire a rules bundle built from `boardsmith/next` exports (`RulesWire`, in
- * src/next/wire.ts): the newest recorded. Each version only adds members, so a host built for one
- * runs every bundle of that version or later. `boardsmith build` stamps it into the manifest as `rulesWire`.
- */
+// Each version only adds members, so a host built for one runs every bundle of that version or later.
 export const RULES_WIRE_VERSION: number = Math.max(...Object.keys(rulesWire.versions).map(Number));
 
-/** What a rules bundle exports at RULES_WIRE_VERSION, by name. */
 export const RULES_WIRE_MEMBERS: readonly string[] = Object.keys((rulesWire.versions as Record<string, Record<string, string>>)[RULES_WIRE_VERSION]!);

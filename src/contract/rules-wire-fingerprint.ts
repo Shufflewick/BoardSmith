@@ -5,7 +5,7 @@ import { describeMembers } from './protocol-fingerprint.js';
 
 const WIRE_SOURCE = fileURLToPath(new URL('../next/wire.ts', import.meta.url));
 
-/** Each member of RulesWire (src/next/wire.ts), fingerprinted on its own so a version can be checked member by member. */
+// Each member on its own, so a version can be checked member by member.
 export function computeRulesWireMembers(): Record<string, string> {
   return Object.fromEntries(
     Object.entries(describeMembers(WIRE_SOURCE, 'RulesWire'))

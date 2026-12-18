@@ -212,7 +212,7 @@ function recordRealtime(options: ContractOptions): void {
   console.log(styleText('dim', `\nCommit ${REALTIME_PATH}.\n`));
 }
 
-/** Each recorded version of the rules wire, by number, and the fingerprint of each member it has. */
+// Each recorded version of the rules wire, by number, and the fingerprint of each member it has.
 export type RulesWireRecord = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 const RULES_WIRE_PATH = 'src/contract/rules-wire.json';

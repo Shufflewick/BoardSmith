@@ -29,7 +29,7 @@ function accepts(option: GameOption, chosen: unknown): boolean {
   return chosen >= min && chosen <= max && (step === undefined || Number.isInteger((chosen - (Number.isFinite(min) ? min : 0)) / step));
 }
 
-/** Refuses a declaration no lobby could offer, when the game is declared. */
+// Refused when the game is declared, so no lobby is offered an option it cannot show.
 export function checkOptions(options: GameOptions): void {
   for (const [name, option] of Object.entries(options)) {
     if (typeof option.label !== 'string' || option.label.trim() === '') throw new Error(`The option ${name} has no label. Give it the label a player sees.`);
@@ -38,7 +38,6 @@ export function checkOptions(options: GameOptions): void {
   }
 }
 
-/** The options a table plays with: each chosen one checked against its declaration, the rest at their defaults. */
 export function chooseOptions(game: string, options: GameOptions, chosen: Readonly<Record<string, Json>>): Readonly<Record<string, Json>> {
   const stray = Object.keys(chosen).find((name) => !Object.hasOwn(options, name));
   if (stray !== undefined) {

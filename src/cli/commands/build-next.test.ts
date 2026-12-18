@@ -36,8 +36,7 @@ async function built(dir: string): Promise<Error | undefined> {
 
 const manifestOf = (dir: string): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'dist', 'manifest.json'), 'utf8'));
 
-// Loads rules.js where every ambient source of time, chance and I/O throws, as a sandbox that hides them does.
-// A host's values arrive as the sandbox's own JSON, so `sent` parses them there.
+// Loads rules.js where time and chance throw, as a sandbox that hides them does; `sent` parses there, as a host's values arrive.
 function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) => unknown } {
   const context = createContext({ module: { exports: {} } });
   runInContext(
