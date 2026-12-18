@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountTutorialPage, type TutorialWorkerLike } from './course-page.js';
 import type { TutorialWorkerCommand, TutorialWorkerMessage } from './worker.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TutorialLessonEntry } from '../../ui/tableProtocol.js';
+import type { GameStateSnapshot } from '../../engine/utils/snapshot.js';
 
 const COURSE: TutorialLessonEntry[] = [
   { id: 'basics', title: 'Your first move', chapter: 'Moving' },
@@ -338,6 +339,73 @@ describe('the browser tutorial page for a single tutorial (#1997)', () => {
 
     expect(sentToHost('game_over_shown')).toEqual([]);
     expect(button('Retry')).toBeDefined();
+  });
+});
+
+describe('the browser tutorial page saves and resumes a lesson part way through (#2025)', () => {
+  const snapshot = { gameType: 'lesson', stands: 'part way' } as unknown as GameStateSnapshot;
+
+  it('passes each snapshot of the running lesson to the host, naming the attempt and lesson it is from', async () => {
+    await mount({ search: '?lesson=capture' });
+
+    current().emit({ type: 'tutorial-snapshot', actionCount: 3, snapshot });
+
+    expect(sentToHost('tutorial_snapshot')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_snapshot', attempt: 1, lesson: 'capture', actionCount: 3, snapshot }]);
+  });
+
+  it('resumes the lesson the host names from the snapshot it saved, ending the attempt that was running', async () => {
+    await mount({ search: '?lesson=basics' });
+
+    fromHost({ type: 'tutorial_resume', lesson: 'capture', snapshot });
+    await settle();
+
+    expect(startCommand()).toEqual({ type: 'tutorial-start', lesson: 'capture', snapshot });
+    expect(sentToHost('tutorial_ended')).toEqual([expect.objectContaining({ attempt: 1, lesson: 'basics', outcome: 'exited' })]);
+    expect(sentToHost('tutorial_started').at(-1)).toEqual({ source: TABLE_PAGE_SOURCE, type: 'tutorial_started', attempt: 2, lesson: 'capture' });
+  });
+
+  it('resumes from the snapshot a host sends before the page knows its lessons, in the first game it plays', async () => {
+    const mounting = mount({ lessons: null });
+    fromHost({ type: 'tutorial_resume', snapshot });
+    await mounting;
+
+    expect(workers).toHaveLength(1);
+    expect(startCommand()).toEqual({ type: 'tutorial-start', snapshot });
+  });
+
+  it('says a resume sent before the page knew its lessons named none, once it turns out to be a course', async () => {
+    const mounting = mount({ search: '?lesson=basics' });
+    fromHost({ type: 'tutorial_resume', snapshot });
+    await mounting;
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('without naming it');
+    expect(workers.every((w) => w.terminated)).toBe(true);
+  });
+
+  it('starts a retry of a resumed lesson from the beginning', async () => {
+    await mount({ lessons: null });
+    fromHost({ type: 'tutorial_resume', snapshot });
+    await settle();
+    await finishLesson('defeated');
+
+    button('Retry').click();
+    await settle();
+
+    expect(startCommand()).toEqual({ type: 'tutorial-start' });
+  });
+
+  it('names a lesson to resume that the course lacks, or none at all, and shows the list', async () => {
+    await mount();
+
+    fromHost({ type: 'tutorial_resume', lesson: 'nope', snapshot });
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("no lesson 'nope'");
+    expect(workers.every((w) => w.terminated)).toBe(true);
+
+    fromHost({ type: 'tutorial_resume', snapshot });
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('without naming it');
+    expect(workers.every((w) => w.terminated)).toBe(true);
   });
 });
 

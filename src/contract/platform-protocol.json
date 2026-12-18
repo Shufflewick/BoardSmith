@@ -131,6 +131,12 @@
       "date": "2026-12-18",
       "protocolHash": "cdaf678f40ec95a8ad5d89d44aa17452d2b8d32748931106eeffea11fedf3fd6",
       "summary": "No wire change. The fingerprint now reads GameStateSnapshot as opaque also where a message carries it as optional or nullable (SoloHostMessage solo_start, SoloPageMessage), so a change inside the snapshot no longer moves the protocol; it had expanded the snapshot there since version 21. The snapshot itself now stores the flow state once, in its newest checkpoint, when it has checkpoints (#2033). The platform needs no change."
+    },
+    {
+      "version": 23,
+      "date": "2026-12-18",
+      "protocolHash": "921176657ae5713cdbcf04071364ed850f81a163d7d530bd1cde3433ccf842b9",
+      "summary": "Add TutorialHostMessage tutorial_resume { lesson?, snapshot } and TutorialPageMessage tutorial_snapshot { attempt, lesson?, actionCount, snapshot }, so a host can save a browser tutorial lesson after each move and resume it mid-lesson in tutorial.html (#2025). Additive to version 22."
     }
   ]
 }

@@ -1,10 +1,9 @@
-import type { GameDefinitionLike, GameStatus, SnapshotHostState } from '../../session/index.js';
+import type { GameDefinitionLike, GameStatus } from '../../session/index.js';
 import type { RunOutcome } from '../../engine/index.js';
 import type { GameStateSnapshot } from '../../engine/utils/snapshot.js';
 import type { TableHostMessage, TablePageMessage } from '../../ui/tableProtocol.js';
-import { isRecord } from '../../utils/is-record.js';
 import { mintSeed } from '../../utils/random.js';
-import { pageMessage, startBrowserSession, type BrowserStartOptions } from '../browser-host/worker-session.js';
+import { pageMessage, snapshotProblem, snapshotSaver, startBrowserSession, type BrowserStartOptions } from '../browser-host/worker-session.js';
 
 export type SoloStartOptions = BrowserStartOptions;
 
@@ -27,45 +26,14 @@ function seedProblem(seed: unknown): string | undefined {
   return typeof seed === 'string' && seed.length > 0 ? undefined : 'The solo run seed must be a non-empty string.';
 }
 
-function isSnapshotShape(value: unknown): value is Record<string, unknown> & { gameOptions: Record<string, unknown> } {
-  if (!isRecord(value) || !isRecord(value.gameOptions)) return false;
-  if (!Array.isArray(value.actionHistory) || value.randomState === undefined) return false;
-  return value.state !== undefined || value.actionCheckpoints !== undefined;
-}
-
-function snapshotProblem(
-  value: unknown,
-  gameType: string,
-  playerCount: number,
-  seed: string | undefined,
-): string | undefined {
-  if (!isSnapshotShape(value)) {
-    return 'That saved snapshot is missing required game state. Start a new solo run instead.';
-  }
-  if (value.gameType !== gameType) {
-    return `That snapshot is from ${JSON.stringify(value.gameType)}, not ${JSON.stringify(gameType)}.`;
-  }
-  if (value.gameOptions.playerCount !== playerCount) {
-    return `That snapshot is from a ${String(value.gameOptions.playerCount)}-player game, not a ${playerCount}-player solo run.`;
-  }
-  if (seed !== undefined && value.seed !== seed) {
-    return `That snapshot was dealt from seed ${JSON.stringify(value.seed ?? null)}, not ${JSON.stringify(seed)}.`;
-  }
-  return undefined;
+function seedMismatch(snapshot: unknown, seed: string | undefined): string | undefined {
+  const saved = (snapshot as { seed?: unknown }).seed;
+  if (seed === undefined || saved === seed) return undefined;
+  return `That snapshot was dealt from seed ${JSON.stringify(saved ?? null)}, not ${JSON.stringify(seed)}.`;
 }
 
 function nonEmptySeed(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
-}
-
-function isUnchangedPendingStep(
-  state: SnapshotHostState & { status: GameStatus },
-  actionCount: number,
-  lastActionCount: number,
-  lastBoundary: string | undefined,
-): boolean {
-  if (Object.keys(state.pendingStates).length === 0 || state.status.isComplete) return false;
-  return actionCount === lastActionCount && state.status.turnBoundary.key === lastBoundary;
 }
 
 function soloEndedMessage(seed: string, status: GameStatus): Extract<SoloWorkerMessage, { type: 'solo-ended' }> {
@@ -88,7 +56,7 @@ function validateStartCommand(
   if (badSeed !== undefined) return badSeed;
   const seed = command.seed as string | undefined;
   if (command.snapshot !== undefined) {
-    const badSnapshot = snapshotProblem(command.snapshot, gameType, playerCount, seed);
+    const badSnapshot = snapshotProblem(command.snapshot, gameType, playerCount, 'solo run') ?? seedMismatch(command.snapshot, seed);
     if (badSnapshot !== undefined) return badSnapshot;
   }
   return { seed, snapshot: command.snapshot as GameStateSnapshot | undefined };
@@ -123,25 +91,14 @@ function playSolo(
   let runSeed = nonEmptySeed(checked.snapshot?.seed) ?? checked.seed ?? mintSeed();
   let announced = false;
   let ended = false;
-  let lastEmittedSnapshot: GameStateSnapshot | undefined;
-  let lastEmittedActionCount = -1;
-  let lastEmittedBoundary: string | undefined;
 
-  const emitPersisted = (state: SnapshotHostState): void => {
-    if (state.snapshot === null || state.status === null) return;
-    const actionCount = state.status.history.base + state.status.history.kept;
-    // Skip transient human selection steps that did not advance or end the game; still save/finish if a bot or host step did.
-    if (isUnchangedPendingStep(state, actionCount, lastEmittedActionCount, lastEmittedBoundary)) return;
-    if (state.snapshot === lastEmittedSnapshot) return;
-    lastEmittedSnapshot = state.snapshot;
-    lastEmittedActionCount = actionCount;
-    lastEmittedBoundary = state.status.turnBoundary.key;
+  const emitPersisted = snapshotSaver((state, actionCount) => {
     runSeed = nonEmptySeed(state.snapshot.seed) ?? runSeed;
     scope.postMessage({ type: 'solo-snapshot', seed: runSeed, actionCount, snapshot: state.snapshot });
     if (ended || !state.status.isComplete) return;
     ended = true;
     scope.postMessage(soloEndedMessage(runSeed, state.status));
-  };
+  });
 
   return startBrowserSession({
     definition,
@@ -151,6 +108,7 @@ function playSolo(
     seedSnapshot: checked.snapshot,
     teachingDisabled: true,
     label: 'solo game',
+    startRefusal: (status) => (status.tutorial === undefined ? undefined : 'That snapshot is from a tutorial, not a solo game. Start a new solo run instead.'),
     refuseOpMessage: (op) => `A solo game in the browser only accepts play actions, so it does not offer '${op}'.`,
     postTableMessage: (message) => scope.postMessage(message),
     onFailed: (message) => scope.postMessage({ type: 'solo-failed', message }),

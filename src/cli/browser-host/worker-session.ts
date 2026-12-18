@@ -2,6 +2,7 @@ import {
   executeOp,
   type ExecuteOpHostOptions,
   type GameDefinitionLike,
+  type GameStatus,
   type PublishMeta,
   type SeatPush,
   type SnapshotHostState,
@@ -10,6 +11,7 @@ import { ErrorCode } from '../../types/protocol.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TableHostMessage, type TablePageMessage } from '../../ui/tableProtocol.js';
 import type { RunOutcome, TutorialChoice } from '../../engine/index.js';
 import type { GameStateSnapshot } from '../../engine/utils/snapshot.js';
+import { isRecord } from '../../utils/is-record.js';
 import { createDevSession, type DevSession } from '../dev-host/bridge.js';
 import { ExternalWorkDriver } from '../dev-host/external-work-driver.js';
 
@@ -18,8 +20,43 @@ export type BrowserStartOptions = { playerCount: number } & Record<string, unkno
 // The page holds the whole game, seed and hidden cards included, so it may only play: no debug, hint or demo op.
 const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel_action', 'undo']);
 
-function isTutorialSnapshotStart(tutorial: TutorialChoice | undefined, opType: string, result: { success: boolean }): boolean {
-  return tutorial === undefined && opType === 'start' && result.success && 'status' in result && (result as { status?: { tutorial?: unknown } }).status?.tutorial !== undefined;
+function isSnapshotShape(value: unknown): value is Record<string, unknown> & { gameOptions: Record<string, unknown> } {
+  if (!isRecord(value) || !isRecord(value.gameOptions)) return false;
+  if (!Array.isArray(value.actionHistory) || value.randomState === undefined) return false;
+  return value.state !== undefined || value.actionCheckpoints !== undefined;
+}
+
+// Why a snapshot a host saved cannot resume a game of this type and table size; `kind` names what the page plays.
+export function snapshotProblem(value: unknown, gameType: string, playerCount: number, kind: 'solo run' | 'tutorial'): string | undefined {
+  if (!isSnapshotShape(value)) {
+    return `That saved snapshot is missing required game state. Start a new ${kind} instead.`;
+  }
+  if (value.gameType !== gameType) {
+    return `That snapshot is from ${JSON.stringify(value.gameType)}, not ${JSON.stringify(gameType)}.`;
+  }
+  if (value.gameOptions.playerCount !== playerCount) {
+    return `That snapshot is from a ${String(value.gameOptions.playerCount)}-player game, not a ${playerCount}-player ${kind}.`;
+  }
+  return undefined;
+}
+
+type SavedState = Extract<SnapshotHostState, { snapshot: GameStateSnapshot }>;
+
+// Hands `save` the game once per change worth keeping: a pick that only moves the learner's selection along is skipped.
+export function snapshotSaver(save: (state: SavedState, actionCount: number) => void): (state: SnapshotHostState) => void {
+  let lastSnapshot: GameStateSnapshot | undefined;
+  let lastActionCount = -1;
+  let lastBoundary: string | undefined;
+  return (state) => {
+    if (state.snapshot === null || state.snapshot === lastSnapshot) return;
+    const actionCount = state.status.history.base + state.status.history.kept;
+    const midSelection = Object.keys(state.pendingStates).length > 0 && !state.status.isComplete;
+    if (midSelection && actionCount === lastActionCount && state.status.turnBoundary.key === lastBoundary) return;
+    lastSnapshot = state.snapshot;
+    lastActionCount = actionCount;
+    lastBoundary = state.status.turnBoundary.key;
+    save(state, actionCount);
+  };
 }
 
 export interface BrowserSessionConfig {
@@ -31,6 +68,8 @@ export interface BrowserSessionConfig {
   tutorial?: TutorialChoice;
   teachingDisabled?: boolean;
   label: string;
+  // Why the game the start op made cannot be played here, such as a snapshot of the wrong kind of game.
+  startRefusal: (status: GameStatus) => string | undefined;
   refuseOpMessage: (op: string) => string;
   postTableMessage: (message: TableHostMessage) => void;
   onFailed: (message: string) => void;
@@ -60,10 +99,8 @@ export function startBrowserSession(config: BrowserSessionConfig): (message: Tab
         ...(op.type === 'start' && seedSnapshot !== undefined ? { seedSnapshot } : {}),
       };
       const result = await executeOp(definition, op.type === 'start' ? startGameOptions : { playerCount }, snapshot, pendingState, op, hostOptions);
-      if (isTutorialSnapshotStart(tutorial, op.type, result)) {
-        return { success: false, error: 'That snapshot is from a tutorial, not a solo game. Start a new solo run instead.', category: 'protocol' };
-      }
-      return result;
+      const refusal = op.type === 'start' && result.success && 'status' in result ? config.startRefusal(result.status) : undefined;
+      return refusal === undefined ? result : { success: false, error: refusal, category: 'protocol' };
     },
     observeChange: (meta) => {
       externalWork.observe(session.host);
