@@ -53,26 +53,26 @@ function marks(square: string): { target: boolean; picked: boolean } {
 <style scoped>
 .checkers {
   display: grid;
-  grid-template-rows: repeat(8, 1fr);
-  aspect-ratio: 1;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-self: start;
   width: min(100%, 32rem);
 }
 
 .checkers__row {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  display: contents;
 }
 
 .checkers__square {
   display: grid;
   place-items: center;
+  aspect-ratio: 1;
   padding: 0;
   border: 0;
-  background: var(--bsg-bg);
+  background: var(--bsg-surface);
 }
 
 .checkers__square--dark {
-  background: var(--bsg-cell);
+  background: var(--bsg-surface-3);
 }
 
 .checkers__square--target {
