@@ -429,7 +429,7 @@ export function createProgram(): Command {
 
   program
     .command('fix-signoff')
-    .description("Run affected chunks' checks and record the committed fix without reopening those chunks")
+    .description("Run affected chunks' own tests and a type check, and record the committed fix without reopening those chunks")
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .option('--base <git-ref>', 'Commit before the fix (defaults to the merge base with main or master)')
     .action(fixSignoffCommand);
