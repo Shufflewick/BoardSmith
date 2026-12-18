@@ -93,7 +93,8 @@ played until enough people join. `boardsmith validate`, and so `boardsmith
 verify` and publishing, now refuses a table game whose `gameDefinition` has no
 `bot`. Run `/bs-build-bot` in Claude Code to write one. A persistent world has
 no bots and is not asked, nor is a solo game (`maxPlayers: 1`), whose one seat
-is the player's (#2035).
+is the player's (#2035). Tutorial mode likewise starts a one-player table
+without a bot.
 
 ## The seat that acted last can undo after the turn passes on: `actionStep({ handoffUndo: true })` (#1788)
 
