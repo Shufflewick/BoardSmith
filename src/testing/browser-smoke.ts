@@ -1003,8 +1003,6 @@ interface Answering {
   readonly picked: Set<string>;
   readonly refused: Set<string>;
   readonly reopened: boolean;
-  readonly dialogsBefore: ReadonlySet<string>;
-  readonly pressedInDialogs: Set<string>;
   stop?: { readonly wanting: string } | { readonly problem: string };
 }
 
@@ -1019,10 +1017,55 @@ async function unpickedCandidate({ frame, picked }: Answering): Promise<Control 
 
 const nameOf = (control: Control) => (control.label === '' ? control.key : control.label);
 
-async function pressAnswer(answer: Control, { walk, memory, name, step }: Answering): Promise<string> {
+async function pressAnswer(answer: Control, answering: Answering): Promise<string> {
+  const { frame, walk, memory, name, step } = answering;
   narrate(step, `pressing "${nameOf(answer)}" for "${name}"`);
-  await press(answer, `"${nameOf(answer)}" while answering "${name}"`, walk, memory);
-  return nameOf(answer);
+  await markOpenDialogs(frame);
+  if (!(await press(answer, `"${nameOf(answer)}" while answering "${name}"`, walk, memory))) return nameOf(answer);
+  await settle(frame);
+  return (await followIntoAPopUp(answer, answering)) ?? nameOf(answer);
+}
+
+const BOARD_DIALOGS = '[data-testid="bs-board"] :is([role="dialog"], [role="alertdialog"], dialog[open])';
+
+const OPEN_BEFORE = 'data-bs-smoke-open-before';
+
+// Marked on the element, since two dialogs may share a name or have none.
+async function markOpenDialogs(frame: Frame): Promise<void> {
+  await inPageTime(frame.page(), 'marking the dialogs open before the press', () =>
+    frame.locator(BOARD_DIALOGS).evaluateAll((dialogs, mark) => dialogs.forEach((dialog) => dialog.toggleAttribute(mark, dialog.checkVisibility())), OPEN_BEFORE),
+  );
+}
+
+// A board may confirm a pick in a pop-up the press opened over the choice, so the walk finishes it there, as a player would (#2043).
+async function followIntoAPopUp(opener: Control, answering: Answering): Promise<string | undefined> {
+  const { frame, walk, memory, name, step } = answering;
+  const popUp = frame.locator(`${BOARD_DIALOGS}:not([${OPEN_BEFORE}])`).filter({ visible: true }).first();
+  const tried = new Set<string>();
+  let last: string | undefined;
+  for (;;) {
+    const [shown] = await inPageTime(frame.page(), 'looking for a pop-up the press opened', () => popUp.evaluateAll(pageDialogs));
+    if (shown === undefined) return last;
+    const control = await untriedIn(popUp, tried, answering);
+    if (control === undefined) return last;
+    tried.add(control.key);
+    last = nameOf(control);
+    narrate(step, `pressing "${last}" in the pop-up "${shown.name}" for "${name}"`);
+    if (!(await press(control, `"${last}" in the pop-up "${shown.name}" while answering "${name}"`, walk, memory))) return last;
+    await settle(frame);
+    if ((await readOffers(frame, walk)).open !== name) return last;
+    if (await inPageTime(frame.page(), 'looking for the pop-up again', () => popUp.isVisible())) continue;
+    // It closed with the action still open, so the walk opens it again to reach the rest of it.
+    narrate(step, `pressing "${nameOf(opener)}" again for "${name}", to reach what is left in the pop-up it opens`);
+    if (!(await press(opener, `"${nameOf(opener)}" again while answering "${name}"`, walk, memory))) return last;
+    await settle(frame);
+  }
+}
+
+// Its choices go before controls that may only close it, unless `inputs` choose the action's choices.
+async function untriedIn(popUp: Locator, tried: ReadonlySet<string>, { frame, walk, name }: Answering): Promise<Control | undefined> {
+  const untried = async (selector: string) => (await controlsOf(frame, selector, popUp)).find((found) => found.enabled && !tried.has(found.key));
+  return (Object.hasOwn(walk.inputs, name) ? undefined : await untried('[data-bs-candidate]')) ?? untried(BOARD_CONTROLS);
 }
 
 interface ListPick {
@@ -1066,8 +1109,6 @@ async function answerOneChoice(answering: Answering): Promise<string | undefined
   const { frame } = answering;
   const skip = answering.reopened ? await firstPressable(frame, ['.action-config .skip-btn']) : undefined;
   if (skip !== undefined) return pressAnswer(skip, answering);
-  const inADialog = await pressInADialogItOpened(answering);
-  if (inADialog !== undefined) return inADialog;
   await fillAField(answering);
   const given = await pressGivenChoice(answering);
   if (given !== NOT_GIVEN) return given;
@@ -1085,29 +1126,6 @@ async function answerOneChoice(answering: Answering): Promise<string | undefined
       '.action-config .skip-btn',
     ]));
   return target === undefined ? undefined : pressAnswer(target, answering);
-}
-
-// A board may confirm a pick in a pop-up its press opened over the choice, as a player would finish it there (#2043).
-async function pressInADialogItOpened(answering: Answering): Promise<string | undefined> {
-  const { frame, walk, memory, name, step, dialogsBefore, pressedInDialogs } = answering;
-  const dialog = (await boardDialogs(frame)).find((open) => !dialogsBefore.has(open.name));
-  if (dialog === undefined) return undefined;
-  const untried = async (selector: string) => (await controlsOf(frame, selector, dialog.target)).find((found) => found.enabled && !pressedInDialogs.has(found.key));
-  // A choice in it comes before its other controls, which may only close it.
-  const control = (await untried('[data-bs-candidate]')) ?? (await untried(BOARD_CONTROLS));
-  if (control === undefined) return undefined;
-  pressedInDialogs.add(control.key);
-  narrate(step, `pressing "${nameOf(control)}" in the dialog "${dialog.name}" for "${name}"`);
-  await press(control, `"${nameOf(control)}" in the dialog "${dialog.name}" while answering "${name}"`, walk, memory);
-  return nameOf(control);
-}
-
-const BOARD_DIALOGS = '[data-testid="bs-board"] :is([role="dialog"], [role="alertdialog"], dialog[open])';
-
-async function boardDialogs(frame: Frame): Promise<Array<{ name: string; target: Locator }>> {
-  const dialogs = frame.locator(BOARD_DIALOGS).filter({ visible: true });
-  const found = await inPageTime(frame.page(), 'looking for a dialog on the board', () => dialogs.evaluateAll(pageDialogs));
-  return found.map((dialog) => ({ name: dialog.name, target: dialogs.nth(dialog.index) }));
 }
 
 const NOT_GIVEN = Symbol('not given');
@@ -1287,8 +1305,7 @@ async function finishOpenAction(
   otherSeats: readonly number[],
 ): Promise<void> {
   const reopened = play.resolvedOpen === name;
-  const dialogsBefore = new Set((await boardDialogs(frame)).map((dialog) => dialog.name));
-  const answering: Answering = { frame, walk, memory, name, step, otherSeats, picked: new Set(), refused: new Set(), reopened, dialogsBefore, pressedInDialogs: new Set() };
+  const answering: Answering = { frame, walk, memory, name, step, otherSeats, picked: new Set(), refused: new Set(), reopened };
   const where = stepWhere(memory);
   const trail = startAnswering(name, where, await openActionState(frame));
   attemptsIn(memory, frame.page()).typed.delete(name);
