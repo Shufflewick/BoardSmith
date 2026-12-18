@@ -89,7 +89,7 @@ function played(state: State<Data>, seat: number, name: string, picks: Record<st
 }
 
 function inPlay(): State<Data> {
-  return played(played(start(game, { seed: 's', seats: 2 }), 1, 'bid', { tricks: 1 }), 2, 'bid', { tricks: 2 });
+  return played(played(start(game, { seed: 's', seats: 2 }).state, 1, 'bid', { tricks: 1 }), 2, 'bid', { tricks: 2 });
 }
 
 describe('moves', () => {
@@ -125,7 +125,7 @@ describe('moves', () => {
   });
 
   it('runs after once setup is done and after every move, so a game deals and advances on its own', () => {
-    const first = start(game, { seed: 's', seats: 2 });
+    const first = start(game, { seed: 's', seats: 2 }).state;
     expect(first.data.phase).toBe('bid');
     const dealt = inPlay();
     expect(dealt.data.phase).toBe('play');
@@ -134,7 +134,7 @@ describe('moves', () => {
   });
 
   it('offers every seat its moves, with a reason on each move it cannot make', () => {
-    const bidding = start(game, { seed: 's', seats: 2 });
+    const bidding = start(game, { seed: 's', seats: 2 }).state;
     expect(offers(game, bidding)[1]!.moves).toEqual([{ move: 'bid', label: 'Bid', prompt: 'Bid how many tricks you will take', group: 'Bidding', order: 0, available: true }]);
     const onlyTwo = played(bidding, 1, 'bid', { tricks: 0 });
     expect(offers(game, onlyTwo)[1]!.moves).toEqual([]);
@@ -174,13 +174,13 @@ describe('moves', () => {
     expect(refusal(1, 'playCard', { card: a, also: [c, b] })).toMatch(/at most 1/);
     expect(refusal(1, 'playCard', { card: a, also: [b] })).toBe('Two cards of one rank cannot be played together');
     expect(refusal(1, 'playCard', { card: a, also: [c] })).toBe('accepted');
-    const bidding = start(game, { seed: 's', seats: 2 });
+    const bidding = start(game, { seed: 's', seats: 2 }).state;
     const bidResult = play(game, bidding, { seat: 1, move: 'bid', picks: { tricks: 4 }, step: 0 });
     expect(bidResult.ok ? 'accepted' : bidResult.reason).toMatch(/whole number from 0 to 3/);
   });
 
   it('refuses a submission made against an earlier step, but not one a simultaneous choice by another seat left standing', () => {
-    const bidding = start(game, { seed: 's', seats: 2 });
+    const bidding = start(game, { seed: 's', seats: 2 }).state;
     const afterOne = played(bidding, 1, 'bid', { tricks: 1 });
     const again = play(game, afterOne, { seat: 1, move: 'bid', picks: { tricks: 1 }, step: 0 });
     expect(again.ok ? 'accepted' : again.reason).toMatch(/earlier step/);
@@ -219,7 +219,7 @@ describe('moves', () => {
       .text('name', () => ({ minLength: 1, maxLength: 3 }))
       .apply(() => {});
     const placing = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { place } });
-    const state = start(placing, { seed: 's', seats: 1 });
+    const state = start(placing, { seed: 's', seats: 1 }).state;
     const result = play(placing, state, { seat: 1, move: 'place', picks: { at: { col: 2, row: 1 }, name: '😀😀😀' }, step: 0 });
     expect(result.ok ? 'accepted' : result.reason).toBe('accepted');
   });
@@ -229,7 +229,7 @@ describe('moves', () => {
       .chooseMany('two', () => ({ from: ['a', 'a'], min: 2, max: 2 }))
       .apply(() => {});
     const pairing = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { pair } });
-    expect(() => nextPick(pairing, start(pairing, { seed: 's', seats: 1 }), { seat: 1, move: 'pair', picks: {} })).toThrow(/nothing to pick for two/);
+    expect(() => nextPick(pairing, start(pairing, { seed: 's', seats: 1 }).state, { seat: 1, move: 'pair', picks: {} })).toThrow(/nothing to pick for two/);
   });
 
   it('says which move and pick ran out of options when a stage offers none', () => {
@@ -237,7 +237,7 @@ describe('moves', () => {
       .choose('card', ({ state }) => Object.keys(state.table))
       .apply(() => {});
     const bare = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { stuck } });
-    const state = start(bare, { seed: 's', seats: 1 });
+    const state = start(bare, { seed: 's', seats: 1 }).state;
     expect(() => nextPick(bare, state, { seat: 1, move: 'stuck', picks: {} })).toThrow(/"stuck" offers seat 1 nothing to pick for card/);
   });
 });

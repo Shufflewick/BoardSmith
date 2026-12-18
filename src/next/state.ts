@@ -164,6 +164,8 @@ interface Scope {
 interface Finalizing {
   readonly scope: Scope;
   readonly walking: Set<object>;
+  // Copying a value out of a draft, so a draft's fields are read as they are now rather than stored.
+  readonly detach?: boolean;
 }
 
 function seal<O extends object>(value: O): O {
@@ -306,6 +308,7 @@ function isJsonPrimitive(value: unknown): boolean {
 function finalizeValue(value: unknown, where: string, run: Finalizing): unknown {
   const node = nodeOf(value);
   if (node) {
+    if (run.detach) return seal(copyObject(node.proxy, where, run));
     if (node.scope !== run.scope) {
       throw new Error(`Cannot store a draft from another edit at ${where}. Each edit gets its own draft; read the value from this edit's draft or from a state.`);
     }
@@ -343,6 +346,11 @@ function copyObject(record: Readonly<Record<string, unknown>>, where: string, ru
 
 export function freezeJson(value: unknown, where: string): Json {
   return finalizeValue(value, where, { scope: { open: false }, walking: new Set() }) as Json;
+}
+
+/** A frozen plain copy of a value as it is now, which may hold parts of a draft still open. */
+export function detached(value: unknown, where: string): Json {
+  return finalizeValue(value, where, { scope: { open: false }, walking: new Set(), detach: true }) as Json;
 }
 
 function recordChanges(node: Node, path: string[], changes: Change[], inverses: Change[]): void {

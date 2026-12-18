@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, defineSchema, perSeat, piece, rulesFor, value, zone, type Move, type StateOf } from './index.js';
+import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, zone, type Move, type StateOf } from './index.js';
 import { cribbage } from './examples/cribbage.js';
 import { checkers } from './examples/checkers.js';
 
@@ -15,10 +15,10 @@ const schema = defineSchema({
   announced: value<string | null>(),
 });
 type Data = StateOf<typeof schema>;
-const rules = rulesFor(schema);
+const rules = rulesFor(schema, { events: events<{ type: 'drew'; card: StateOf<typeof card> }>() });
 const toMove = (state: { readonly turn: number }) => state.turn;
 
-const draw = rules.move({ label: 'Draw', who: toMove, when: ({ state }) => (state.order.length > 0 ? true : 'The deck is empty') }).apply(({ draft, seat }) => {
+const draw = rules.move({ label: 'Draw', who: toMove, when: ({ state }) => (Object.keys(state.deck).length > 0 ? true : 'The deck is empty') }).apply(({ draft, seat }) => {
   const [top, ...rest] = draft.order;
   draft.hands[seat]![top!] = draft.deck[top!]!;
   delete draft.deck[top!];
@@ -63,7 +63,7 @@ const accuse = rules
   .apply(() => {});
 
 const drawAndDecide = rules
-  .move({ label: 'Draw and decide', who: toMove, when: ({ state }) => (state.order.length > 0 ? true : 'The deck is empty') })
+  .move({ label: 'Draw and decide', who: toMove, when: ({ state }) => (Object.keys(state.deck).length > 0 ? true : 'The deck is empty') })
   .choose('keep', ({ state }) => (state.deck[state.order[0]!]!.rank > 7 ? ['keep', 'discard'] : ['discard']))
   .apply(({ draft, seat, picks }) => {
     const [top, ...rest] = draft.order;
@@ -92,6 +92,15 @@ const announcing = (irreversible?: string) =>
     draft.announced = draft.colours[3 - seat]!;
   });
 
+const drawing = (tell: (told: { log: (text: string, options?: { to: number[] }) => void; emit: (event: { type: 'drew'; card: StateOf<typeof card> }, options?: { to: number[] }) => void }, seat: number, drawn: StateOf<typeof card>) => void) =>
+  rules.move({ label: 'Draw and tell', who: toMove, when: ({ state }) => (Object.keys(state.deck).length > 0 ? true : 'The deck is empty') }).apply(({ draft, seat, log, emit }) => {
+    const [top, ...rest] = draft.order;
+    draft.hands[seat]![top!] = draft.deck[top!]!;
+    delete draft.deck[top!];
+    draft.order = rest;
+    tell({ log, emit }, seat, draft.hands[seat]![top!]!);
+  });
+
 describe('the hidden-information check', () => {
   it('passes a game whose offers depend only on what each seat sees, and says how much it compared', () => {
     const { comparisons } = checkHiddenInformation(withMoves({}), { seats: 2, games: 3, plies: 30 });
@@ -118,6 +127,19 @@ describe('the hidden-information check', () => {
   it('catches a move undo could take back that copies a hidden value into view, and passes it once marked irreversible', () => {
     expect(() => checkHiddenInformation(withMoves({ announce: announcing() }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
     expect(checkHiddenInformation(withMoves({ announce: announcing('An announcement stands.') }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
+  });
+
+  it('catches a public log line or event that names a hidden card, and passes one addressed to the seat that drew it', () => {
+    const publicLine = drawing(({ log }, seat, drawn) => log(`Seat ${seat} drew a ${drawn.rank}.`));
+    expect(() => checkHiddenInformation(withMoves({ publicLine }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "publicLine" by seat \d told seat \d something hidden from it.*drew a/s);
+    const publicEvent = drawing(({ emit }, _seat, drawn) => emit({ type: 'drew', card: drawn }));
+    expect(() => checkHiddenInformation(withMoves({ publicEvent }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "publicEvent" by seat \d told seat \d something hidden from it/);
+    const toTheDrawer = drawing(({ log, emit }, seat, drawn) => {
+      log(`You drew a ${drawn.rank}.`, { to: [seat] });
+      emit({ type: 'drew', card: drawn }, { to: [seat] });
+      log(`Seat ${seat} drew a card.`);
+    });
+    expect(checkHiddenInformation(withMoves({ toTheDrawer }), { seats: 2, games: 5, plies: 30 }).comparisons).toBeGreaterThan(0);
   });
 
   it('checks the start and then plays at most the moves it is given', () => {
