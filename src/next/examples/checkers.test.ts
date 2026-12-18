@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createState, offers, play, start, type State, type StateOf } from '../index.js';
+import { canUndo, createState, offers, play, start, undo, type State, type StateOf, type UndoRow } from '../index.js';
 import { checkers, schema } from './checkers.js';
 import recorded from './checkers.recorded.json';
 
@@ -41,6 +41,27 @@ describe('checkers on plain-data state', () => {
       expect(offers(checkers, state)).toEqual({ 1: { step: state.steps[1], moves: [] }, 2: { step: state.steps[2], moves: [] } });
     },
   );
+
+  it('takes back every move of a recorded game within its turn to the exact earlier position, and no ended turn', () => {
+    const [first] = recorded.games as { moves: Recorded[] }[];
+    let state = start(checkers, { seed: 'checkers', seats: 2 });
+    let rows: UndoRow[] = [];
+    for (const entry of first!.moves) {
+      const picks = entry.move === 'move' ? { piece: Object.keys(state.data.pieces).find((id) => state.data.pieces[id]!.square === entry.from), to: entry.to } : {};
+      const result = play(checkers, state, { seat: entry.seat, move: entry.move, picks, step: state.steps[entry.seat]! });
+      if (!result.ok) throw new Error(result.reason);
+      if (entry.move === 'endTurn') {
+        expect(canUndo([...rows, result.undo], entry.seat)).toMatch(/changed what another player may do|ended the game/);
+      } else {
+        const taken = undo(checkers, result.state, [...rows, result.undo], { seat: entry.seat, step: result.state.steps[entry.seat]! });
+        if (!taken.ok) throw new Error(taken.reason);
+        expect(taken.state.data).toEqual(state.data);
+      }
+      state = result.state;
+      rows = [...rows, result.undo];
+    }
+    expect(canUndo(rows, first!.moves.at(-1)!.seat)).toBe('Your last move ended the game, so it cannot be taken back.');
+  });
 
   it('draws when the same position comes round a third time', () => {
     let state = createState({

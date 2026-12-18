@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../../utils/random.js';
-import { createState, nextPick, offers, play, start, view, type State, type StateOf } from '../index.js';
+import { canUndo, createState, nextPick, offers, play, start, undo, view, type State, type StateOf, type UndoRow } from '../index.js';
 import { cribbage, schema, scoreHand } from './cribbage.js';
 
 type Cribbage = StateOf<typeof schema>;
@@ -54,6 +54,27 @@ describe('cribbage on plain-data state', () => {
     expect(playing.data.phase).toBe('play');
     expect(Object.keys(playing.data.starter)).toHaveLength(1);
     expect(playing.data.turn).toBe(3 - playing.data.dealer);
+  });
+
+  it("lets a seat take back its discard until the other seat's discard cuts the starter", () => {
+    const rows: UndoRow[] = [];
+    const move = (state: State<Cribbage>, seat: number, cards: string[]) => {
+      const result = play(cribbage, state, { seat, move: 'discard', picks: { cards }, step: state.steps[seat]! });
+      if (!result.ok) throw new Error(result.reason);
+      rows.push(result.undo);
+      return result.state;
+    };
+    const dealt = start(cribbage, { seed: 'crib', seats: 2 });
+    const hand = (seat: number) => Object.keys(dealt.data.hands[seat]!);
+    const discarded = move(dealt, 2, hand(2).slice(0, 2));
+    const taken = undo(cribbage, discarded, rows, { seat: 2, step: discarded.steps[2]! });
+    if (!taken.ok) throw new Error(taken.reason);
+    expect(taken.state.data).toEqual(dealt.data);
+    rows.splice(0, rows.length, ...taken.rows);
+    const playing = move(move(taken.state, 2, hand(2).slice(2, 4)), 1, hand(1).slice(0, 2));
+    expect(playing.data.phase).toBe('play');
+    expect(canUndo(rows, 1)).toBe('Your last move led to a random draw, so it cannot be taken back.');
+    expect(canUndo(rows, 2)).toBe('A move since then cannot be taken back, so neither can your earlier ones.');
   });
 
   it('scores the show: the 29 hand, a flush, and a crib flush only with the starter', () => {

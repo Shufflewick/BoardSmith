@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { nextPick, offers, play, start, type GameRules, type PickOffer } from './moves.js';
+import { nextPick, offers, play, start, type GameRules, type PickOffer, type Submission } from './moves.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
@@ -192,8 +192,9 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * Play random games and fail when what a seat is offered (its moves, their reasons, each pick's
  * options and verdicts) depends on what that seat cannot see. At each position it deals the
  * seat's hidden pieces out again, and trades hidden ids, keeping the seat's view the same; any
- * difference in what the seat is offered is a leak. Types protect the UI, not the rules: this is
- * the check for rules code.
+ * difference in what the seat is offered is a leak. It also replays each move undo could take
+ * back on those changed positions, and fails when a seat sees a different result: the move showed
+ * it something undo cannot see. Types protect the UI, not the rules: this is the check for rules code.
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): { readonly positions: number; readonly comparisons: number } {
   const { seats, games = 10, plies = 100, seed = 'hidden-check' } = options;
@@ -206,12 +207,19 @@ export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenChe
     let state = start(game, { seed: gameSeed, seats });
     for (let ply = 0; ; ply += 1) {
       positions += 1;
-      for (let seat = 1; seat <= seats; seat += 1) comparisons += checkSeat(game, state, seat, { held, random, where: `In random game ${g} (seed "${gameSeed}") after ${ply} moves` });
+      const where = `In random game ${g} (seed "${gameSeed}") after ${ply} moves`;
+      const unseenBy = new Map<number, readonly State<T>[]>();
+      for (let seat = 1; seat <= seats; seat += 1) {
+        const checked = checkSeat(game, state, seat, { held, random, where });
+        comparisons += checked.comparisons;
+        unseenBy.set(seat, checked.variants);
+      }
       if (ply === plies) break;
       const next = randomMove(game, state, random);
       if (!next) break;
       const result = play(game, state, { ...next, step: state.steps[next.seat]! });
       if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
+      if (result.undo.fence === undefined) comparisons += checkUndoable(game, result.state, next, unseenBy, where);
       state = result.state;
     }
   }
@@ -248,18 +256,18 @@ function firstDifference(real: readonly string[], changed: readonly string[]): n
   return real.length === changed.length ? null : real.length;
 }
 
-// Compare what the seat is offered now with what it is offered once its hidden pieces and values change; returns how many comparisons it made.
-function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Run): number {
+// Compare what the seat is offered now with what it is offered once its hidden pieces and values change; returns how many comparisons it made, and the changed states.
+function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Run): { readonly comparisons: number; readonly variants: readonly State<T>[] } {
   const unseen: Unseen = { pieces: [], values: [] };
   hiddenSlots(game.schema, state.data, [], '', seat, false, unseen);
   const data = state.data as unknown as Data;
   const seen = JSON.stringify(view(game, state, seat));
   const real = offered(game, state, seat);
-  let comparisons = 0;
+  const variants: State<T>[] = [];
   for (const variant of variantsFor(game, data, unseen, run)) {
     const other = freezeJson({ ...state, data: variant.data }, 'state') as unknown as State<T>;
     if (JSON.stringify(other.data) === JSON.stringify(data) || JSON.stringify(view(game, other, seat)) !== seen) continue;
-    comparisons += 1;
+    variants.push(other);
     const changed = offered(game, other, seat);
     const first = firstDifference(real, changed);
     if (first === null) continue;
@@ -269,6 +277,26 @@ function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Ru
         `  Offered once what it cannot see changed: ${changed[first] ?? '(nothing more)'}\n` +
         "Compute who may move, the reasons a move is unavailable, and each pick's options only from what that seat can see. A move that draws a card and then decides what to do with it is two moves.",
     );
+  }
+  return { comparisons: variants.length, variants };
+}
+
+// A move undo can take back must show no seat anything it could not see: replayed where that seat's hidden pieces and values differ, the seat must see the same result.
+function checkUndoable<T>(game: GameRules<T>, after: State<T>, made: Omit<Submission, 'step'>, unseenBy: ReadonlyMap<number, readonly State<T>[]>, where: string): number {
+  let comparisons = 0;
+  for (const [seat, variants] of unseenBy) {
+    const seen = JSON.stringify(view(game, after, seat));
+    for (const variant of variants) {
+      const replayed = play(game, variant, { ...made, step: variant.steps[made.seat]! });
+      if (!replayed.ok) continue;
+      comparisons += 1;
+      if (JSON.stringify(view(game, replayed.state, seat)) === seen) continue;
+      throw new Error(
+        `${where}, move "${made.move}" by seat ${made.seat} showed seat ${seat} something hidden from it, and seat ${made.seat} could still take the move back. ` +
+          'Undo stops on its own only where a move draws at random or brings a hidden piece into view, and this move copied what it showed instead. ' +
+          'Show hidden information by moving the piece that holds it into view, or give the move `irreversible` with the rules\' reason.',
+      );
+    }
   }
   return comparisons;
 }
