@@ -43,7 +43,7 @@ function pegging(hands: Record<number, string[]>, starter = 'KS'): State<Cribbag
 
 describe('cribbage on plain-data state', () => {
   it('deals six cards each on its own, then cuts and starts the play once both seats discard at the same time', () => {
-    const dealt = start(cribbage, { seed: 'crib', seats: 2 });
+    const dealt = start(cribbage, { seed: 'crib', seats: 2 }).state;
     expect(dealt.data.phase).toBe('discarding');
     expect(Object.keys(dealt.data.hands[1]!)).toHaveLength(6);
     expect(Object.keys(dealt.data.hands[2]!)).toHaveLength(6);
@@ -64,7 +64,7 @@ describe('cribbage on plain-data state', () => {
       rows.push(result.undo);
       return result.state;
     };
-    const dealt = start(cribbage, { seed: 'crib', seats: 2 });
+    const dealt = start(cribbage, { seed: 'crib', seats: 2 }).state;
     const hand = (seat: number) => Object.keys(dealt.data.hands[seat]!);
     const discarded = move(dealt, 2, hand(2).slice(0, 2));
     const taken = undo(cribbage, discarded, rows, { seat: 2, step: discarded.steps[2]! });
@@ -127,7 +127,7 @@ describe('cribbage on plain-data state', () => {
   it('plays whole games to 121 from the moves it offers', () => {
     for (const seed of ['one', 'two', 'three']) {
       const random = new SeededRandom(seed);
-      let state = start(cribbage, { seed, seats: 2 });
+      let state = start(cribbage, { seed, seats: 2 }).state;
       while (state.data.phase !== 'over') {
         const [seat, { moves }] = Object.entries(offers(cribbage, state)).find(([, seatOffers]) => seatOffers.moves.some((offer) => offer.available))!;
         const move = random.pick(moves.filter((offer) => offer.available)).move;

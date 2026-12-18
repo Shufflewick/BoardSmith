@@ -110,7 +110,7 @@ function undone(table: Table, seat: number): Table {
 
 const undoable = (table: Table, seat: number): true | string => canUndo(game, table.state, table.rows, seat);
 
-const begun = (): Table => ({ state: start(game, { seed: 'undo', seats: 3 }), rows: [] });
+const begun = (): Table => ({ state: start(game, { seed: 'undo', seats: 3 }).state, rows: [] });
 const inTurns = (): Table => played(played(played(begun(), 1, 'choose', { colour: 'red' }), 2, 'choose', { colour: 'blue' }), 3, 'choose', { colour: 'red' });
 
 describe('undo', () => {

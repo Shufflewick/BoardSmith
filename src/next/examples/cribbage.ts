@@ -1,4 +1,4 @@
-import { defineSchema, perSeat, piece, rulesFor, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
+import { defineSchema, events, perSeat, piece, rulesFor, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
 
 const card = piece({ rank: value<number>(), suit: value<'H' | 'D' | 'C' | 'S'>() });
 const playedCard = piece({ rank: value<number>(), suit: value<'H' | 'D' | 'C' | 'S'>(), by: value<number>() });
@@ -32,6 +32,7 @@ type Table = Draft<Cribbage>;
 
 const SEATS = [1, 2] as const;
 const points = (c: Card): number => Math.min(c.rank, 10);
+const named = (c: Card): string => `${({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' } as Record<number, string>)[c.rank] ?? c.rank}${c.suit}`;
 const other = (seat: number): number => 3 - seat;
 
 function addPoints(draft: Table, seat: number, scored: number): void {
@@ -166,13 +167,15 @@ function deal(draft: Table, shuffle: <T>(items: readonly T[]) => T[]): void {
   draft.phase = 'discarding';
 }
 
-const rules = rulesFor(schema, { phase: 'phase' });
+const rules = rulesFor(schema, { phase: 'phase', events: events<{ type: 'played'; card: Card; by: number; total: number }>() });
 const pegging = (state: DeepReadonly<Cribbage>): number => state.turn;
 
 const discard = rules
   .move({ label: 'Discard 2 cards to the crib', phase: 'discarding', who: (state) => SEATS.filter((seat) => Object.keys(state.hands[seat]!).length === 6) })
   .chooseMany('cards', ({ state, seat }) => ({ from: Object.keys(state.hands[seat]!), min: 2, max: 2 }), 'Select 2 cards to discard')
-  .apply(({ draft, seat, picks }) => {
+  .apply(({ draft, seat, picks, log }) => {
+    log(`You laid ${picks.cards.map((id) => named(draft.hands[seat]![id]!)).join(' and ')} in the crib.`, { to: [seat] });
+    log(`Seat ${seat} laid 2 cards in the crib.`);
     for (const id of picks.cards) {
       draft.crib[id] = draft.hands[seat]![id]!;
       delete draft.hands[seat]![id];
@@ -182,12 +185,14 @@ const discard = rules
 const playCard = rules
   .move({ label: 'Play a card', phase: 'play', who: pegging, when: ({ state, seat }) => (playable(state, seat).length > 0 ? true : 'Every card you hold would take the count past 31: say Go') })
   .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card to play')
-  .apply(({ draft, seat, picks }) => {
+  .apply(({ draft, seat, picks, emit, log }) => {
     const { rank, suit } = draft.hands[seat]![picks.card]!;
     delete draft.hands[seat]![picks.card];
     draft.played[picks.card] = { rank, suit, by: seat };
     draft.count = [...draft.count, picks.card];
     draft.total += Math.min(rank, 10);
+    emit({ type: 'played', card: { rank, suit }, by: seat, total: draft.total });
+    log(`Seat ${seat} played ${named({ rank, suit })} for ${draft.total}.`);
     draft.lastToPlay = seat;
     addPoints(draft, seat, scorePegging(draft.count.map((id) => draft.played[id]!), draft.total));
     if (draft.total === 31) endCount(draft);

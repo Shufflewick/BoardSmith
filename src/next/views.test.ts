@@ -80,7 +80,7 @@ describe('views', () => {
     const nobodys = defineSchema({ vault: perSeat(zone(card, { see: 'secret' }), { see: 'owner' }) });
     const vaulted = rulesFor(nobodys).game({ setup: ({ perSeat: eachSeat }) => ({ vault: eachSeat(() => ({})) }), moves: {} });
     expectTypeOf<SeatView<typeof vaulted>['data']['vault']>().toEqualTypeOf<{}>();
-    expect(view(vaulted, start(vaulted, { seed: 's', seats: 2 }), 1).data.vault).toEqual({});
+    expect(view(vaulted, start(vaulted, { seed: 's', seats: 2 }).state, 1).data.vault).toEqual({});
     // Compiled, never called: these lines check types only.
     const unread = (seen: Mine, watching: Watching): void => {
       // @ts-expect-error another seat's hand shows only its count
@@ -104,7 +104,7 @@ describe('views', () => {
   });
 
   it('builds each seat\'s view from the state and the declared visibility, with no game code', () => {
-    const first = played(played(start(game, { seed: 's', seats: 2 }), 1, 'draw'), 2, 'peek', { card: '7' });
+    const first = played(played(start(game, { seed: 's', seats: 2 }).state, 1, 'draw'), 2, 'peek', { card: '7' });
     const [drawn] = Object.keys(first.data.hands[1]!);
     expect(view(game, first, 1).data).toEqual({
       deck: { hidden: true, count: 5 },
@@ -125,14 +125,14 @@ describe('views', () => {
   });
 
   it('shows a piece in a zone seen piece by piece to a spectator once every seat has seen it', () => {
-    const seenByOne = played(start(game, { seed: 's', seats: 2 }), 1, 'peek', { card: '8' });
+    const seenByOne = played(start(game, { seed: 's', seats: 2 }).state, 1, 'peek', { card: '8' });
     expect(view(game, seenByOne, 'spectator').data.row).toEqual([{ faceDown: true }, { faceDown: true }, { faceDown: true }]);
     const seenByAll = played(played(seenByOne, 1, 'draw'), 2, 'peek', { card: '8' });
     expect(view(game, seenByAll, 'spectator').data.row[0]).toEqual({ faceDown: false, id: '8', piece: { rank: 8, seenBy: [1, 2] } });
   });
 
   it('sends a seat the diff of its own view: nothing of a hidden card, and nothing when only hidden order or the random state changed', () => {
-    const first = start(game, { seed: 's', seats: 2 });
+    const first = start(game, { seed: 's', seats: 2 }).state;
     const drawn = played(first, 1, 'draw');
     expect(viewChanges(view(game, first, 2), view(game, drawn, 2))).toEqual([
       { op: 'set', path: ['data', 'deck', 'count'], value: 5 },
@@ -145,7 +145,7 @@ describe('views', () => {
   });
 
   it('rebuilds the new view from the old one and its diff', () => {
-    const first = start(game, { seed: 's', seats: 2 });
+    const first = start(game, { seed: 's', seats: 2 }).state;
     const later = played(played(first, 1, 'draw'), 2, 'draw');
     const before = view(game, first, 1);
     const after = view(game, later, 1);
@@ -155,13 +155,13 @@ describe('views', () => {
   it('refuses derived values that would change what is sent, or that use one name twice', () => {
     const base = { setup: game.setup, moves: game.moves };
     const sorting = rules.game({ ...base, derived: { mine: (seen) => { (seen as { turn: number }).turn = 9; return {}; } } });
-    expect(() => view(sorting, start(sorting, { seed: 's', seats: 2 }), 1)).toThrow(TypeError);
+    expect(() => view(sorting, start(sorting, { seed: 's', seats: 2 }).state, 1)).toThrow(TypeError);
     const twice = rules.game({ ...base, derived: { shared: () => ({ score: 1 }), mine: () => ({ score: 2 }) } });
-    expect(() => view(twice, start(twice, { seed: 's', seats: 2 }), 1)).toThrow(/score.*both shared and mine/);
+    expect(() => view(twice, start(twice, { seed: 's', seats: 2 }).state, 1)).toThrow(/score.*both shared and mine/);
   });
 
   it('computes derived values from each audience\'s view', () => {
-    const drawn = played(start(game, { seed: 's', seats: 2 }), 1, 'draw');
+    const drawn = played(start(game, { seed: 's', seats: 2 }).state, 1, 'draw');
     const rank = Object.values(drawn.data.hands[1]!)[0]!.rank;
     expect(view(game, drawn, 1).derived).toEqual({ leader: 1, handTotal: rank });
     expect(view(game, drawn, 2).derived).toEqual({ leader: 1, handTotal: 0 });
