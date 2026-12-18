@@ -362,14 +362,14 @@ describe('#2064: a refusal the page cannot be sent', () => {
     const lines: string[] = [];
     let heard: () => void = () => {};
     const said = new Promise<void>((resolve) => (heard = resolve));
-    const quiet = vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
+    vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
       const line = parts.map(String).join(' ');
       lines.push(line);
       if (line.includes(fragment)) heard();
     });
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    cleanup.push(() => vi.restoreAllMocks());
-    return { lines, said, quiet };
+    cleanup.push(() => void vi.restoreAllMocks());
+    return { lines, said };
   }
 
   it.each([
