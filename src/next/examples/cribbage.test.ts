@@ -13,7 +13,7 @@ function submitted(state: State<Cribbage>, seat: number, move: string, picks: Re
 
 const card = (text: string) => ({ rank: { A: 1, J: 11, Q: 12, K: 13 }[text.slice(0, -1)] ?? Number(text.slice(0, -1)), suit: text.slice(-1) as 'H' });
 
-/** A round already in the play: each seat's four cards, seat 2 dealing, so seat 1 leads. */
+// A round already in the play: each seat's four cards, seat 2 dealing, so seat 1 leads.
 function pegging(hands: Record<number, string[]>, starter = 'KS'): State<Cribbage> {
   return createState({
     schema,

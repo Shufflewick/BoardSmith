@@ -7,13 +7,13 @@ type Outcome = { kind: 'win'; winner: number } | { kind: 'draw'; reason: 'forty-
 export const schema = defineSchema({
   pieces: zone(checker),
   turn: value<number>(),
-  /** The piece that must keep jumping, mid multi-jump. */
+  // The piece that must keep jumping, mid multi-jump.
   continuing: value<string | null>(),
-  /** The seat to move has moved and has only to end its turn. */
+  // The seat to move has moved and has only to end its turn.
   moved: value<boolean>(),
   outcome: value<Outcome | null>(),
   pliesSinceProgress: value<number>(),
-  /** How often each position has occurred since the last capture or man move. */
+  // How often each position has occurred since the last capture or man move.
   positions: value<Record<string, number>>(),
 });
 type Checkers = StateOf<typeof schema>;
@@ -51,7 +51,7 @@ function steps(state: Board, id: string, onlyCaptures: boolean): Step[] {
   );
 }
 
-/** Each piece the seat may move now, with where it may go: captures are mandatory, and a multi-jump continues with its piece. */
+// Each piece the seat may move now, with where it may go: captures are mandatory, and a multi-jump continues with its piece.
 function legal(state: Board, seat: number): Map<string, Step[]> {
   if (state.continuing !== null) return new Map([[state.continuing, steps(state, state.continuing, true)]]);
   const own = Object.keys(state.pieces).filter((id) => state.pieces[id]!.seat === seat);
@@ -65,7 +65,7 @@ function positionKey(pieces: Board['pieces'], toMove: number): string {
   return `${toMove}|${placed.sort().join(',')}`;
 }
 
-/** Settle what can only be judged as the turn reaches a seat: having no move loses, and the two draw rules. */
+// Settle what can only be judged as the turn reaches a seat: having no move loses, and the two draw rules.
 function startTurn(draft: Draft<Checkers>, seat: number): void {
   draft.turn = seat;
   if (legal(draft, seat).size === 0) {
@@ -82,7 +82,7 @@ function startTurn(draft: Draft<Checkers>, seat: number): void {
   if (occurrences >= REPETITION_LIMIT) draft.outcome = { kind: 'draw', reason: 'threefold-repetition' };
 }
 
-/** A capture or a man's move is progress: no earlier position can recur, so the draw counts start again. */
+// A capture or a man's move is progress: no earlier position can recur, so the draw counts start again.
 function countProgress(draft: Draft<Checkers>, progress: boolean): void {
   draft.pliesSinceProgress = progress ? 0 : draft.pliesSinceProgress + 1;
   if (progress) draft.positions = {};

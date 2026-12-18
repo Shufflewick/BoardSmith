@@ -12,15 +12,15 @@ export const schema = defineSchema({
   hands: perSeat(zone(card)),
   crib: zone(card),
   starter: zone(card),
-  /** Every card played this round, with the seat that played it, so the show can score each seat's four. */
+  // Every card played this round, with the seat that played it, so the show can score each seat's four.
   played: zone(playedCard),
-  /** The cards of the current count, in the order played. */
+  // The cards of the current count, in the order played.
   count: value<string[]>(),
   total: value<number>(),
   turn: value<number>(),
   saidGo: perSeat(value<boolean>()),
   lastToPlay: value<number | null>(),
-  /** Each seat's hand and the crib as scored at the show; null outside it. */
+  // Each seat's hand and the crib as scored at the show; null outside it.
   show: value<{ hands: Record<number, number>; crib: number } | null>(),
   acknowledged: perSeat(value<boolean>()),
 });
@@ -62,21 +62,21 @@ function fifteens(cards: readonly Card[]): number {
 
 const pairs = (cards: readonly Card[]): number => cards.reduce((total, c, i) => total + 2 * cards.slice(i + 1).filter((later) => later.rank === c.rank).length, 0);
 
-/** Four of a suit in a hand score 4, or 5 with the starter; the crib scores only all five. */
+// Four of a suit in a hand score 4, or 5 with the starter; the crib scores only all five.
 function flush(hand: readonly Card[], starter: Card, isCrib: boolean): number {
   if (!hand.every((c) => c.suit === hand[0]!.suit)) return 0;
   if (starter.suit === hand[0]!.suit) return 5;
   return isCrib ? 0 : 4;
 }
 
-/** A hand of four (or the crib) with the starter: fifteens, pairs, runs, flush and nobs. */
+// A hand of four (or the crib) with the starter: fifteens, pairs, runs, flush and nobs.
 export function scoreHand(hand: readonly Card[], starter: Card, isCrib: boolean): number {
   const all = [...hand, starter];
   const nobs = hand.some((c) => c.rank === 11 && c.suit === starter.suit) ? 1 : 0;
   return fifteens(all) + pairs(all) + runPoints(all.map((c) => c.rank)) + flush(hand, starter, isCrib) + nobs;
 }
 
-/** What laying the last card of `count` scores: fifteen, thirty-one, pairs and runs. */
+// What laying the last card of `count` scores: fifteen, thirty-one, pairs and runs.
 export function scorePegging(count: readonly Card[], total: number): number {
   let scored = total === 15 || total === 31 ? 2 : 0;
   const last = count[count.length - 1]!;
@@ -115,13 +115,13 @@ function scoreShow(draft: Table): void {
   if (draft.phase !== 'over') draft.phase = 'show';
 }
 
-/** The last to play pegs one for Go or the last card, unless the count reached 31, and a new count starts. */
+// The last to play pegs one for Go or the last card, unless the count reached 31, and a new count starts.
 function closeCount(draft: Table): void {
   if (draft.total > 0 && draft.total < 31) addPoints(draft, draft.lastToPlay!, 1);
   endCount(draft);
 }
 
-/** Pass the count to whoever can act, settling Go, the end of a count and the end of the round on the way. */
+// Pass the count to whoever can act, settling Go, the end of a count and the end of the round on the way.
 function settlePegging(draft: Table): void {
   const holds = (seat: number) => Object.keys(draft.hands[seat]!).length > 0;
   const canAct = (seat: number) => holds(seat) && !draft.saidGo[seat];

@@ -108,7 +108,7 @@ function builder(options: MoveDefinition['options'], stages: readonly StageDefin
 
 type PhaseKey<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T] & string;
 
-export interface Game<T> {
+export interface GameRules<T> {
   readonly schema: Schema<T>;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
@@ -122,7 +122,7 @@ export interface Rules<T, Phase> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}>;
   /** The whole game: its setup, the steps nobody chooses, and its moves. */
-  game(definition: Omit<Game<T>, 'schema' | 'phase'>): Game<T>;
+  game(definition: Omit<GameRules<T>, 'schema' | 'phase'>): GameRules<T>;
 }
 
 /**
@@ -137,7 +137,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
 }
 
 /** Start a game: its setup, then `after`. */
-export function start<T>(game: Game<T>, options: { seed: string; seats: number }): State<T> {
+export function start<T>(game: GameRules<T>, options: { seed: string; seats: number }): State<T> {
   const first = createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
   const { after } = game;
   return after ? edit(first, after).state : first;
@@ -185,12 +185,12 @@ function whoOf(name: string, definition: MoveDefinition, state: State<unknown>):
   return seats;
 }
 
-function inPhase<T>(game: Game<T>, definition: MoveDefinition, state: State<T>): boolean {
+function inPhase<T>(game: GameRules<T>, definition: MoveDefinition, state: State<T>): boolean {
   const { phase } = definition.options;
   return phase === undefined || (game.phase !== undefined && (state.data as Record<string, unknown>)[game.phase] === phase);
 }
 
-function seatMoves<T>(game: Game<T>, state: State<T>, seat: number): Offer[] {
+function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number): Offer[] {
   const listed: Offer[] = [];
   for (const [name, move] of Object.entries(game.moves)) {
     const definition = definitionOf(move as Move<unknown>);
@@ -210,14 +210,14 @@ function seatMoves<T>(game: Game<T>, state: State<T>, seat: number): Offer[] {
 }
 
 /** Every seat's moves now: those it may make, and those it may not with the reason. */
-export function offers<T>(game: Game<T>, state: State<T>): Record<number, SeatOffers> {
+export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
   return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat) }]));
 }
 
 const sortedKeys = (_: string, value: unknown): unknown =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
 
-/** The same text for the same JSON content, whatever order its keys come in. */
+// The same text for the same JSON content, whatever order its keys come in.
 const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
 
 function described(item: unknown): string {
@@ -243,7 +243,6 @@ function manyOf(stage: string, spec: Extract<StageSpec, { kind: 'chooseMany' }>,
 }
 
 interface Kind<S> {
-  /** True when the stage leaves nothing that could be picked. */
   readonly empty: (spec: S) => boolean;
   readonly pick: (stage: string, spec: S, submitted: unknown) => PickResult;
 }
@@ -276,10 +275,9 @@ function specOf(name: string, seat: number, stage: StageDefinition, context: Any
 
 type Walked =
   | { readonly ok: true; readonly picks: Record<string, unknown>; readonly next: PickOffer | null; readonly definition: MoveDefinition }
-  | { readonly ok: false; readonly reason: string };
+  | Refusal;
 
-/** The move, when the seat may make it now: it exists, it is in this phase, the seat is among who, and when allows it. */
-function allowedMove<T>(game: Game<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
+function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
   if (!Object.hasOwn(game.moves, name)) return refuse(`This game has no move named "${name}".`);
   const definition = definitionOf(game.moves[name] as Move<unknown>);
   const { label, when } = definition.options;
@@ -289,7 +287,7 @@ function allowedMove<T>(game: Game<T>, state: State<T>, seat: number, name: stri
   return allowed === true ? { ok: true, definition } : refuse(allowed);
 }
 
-function walk<T>(game: Game<T>, state: State<T>, submission: Omit<Submission, 'step'>): Walked {
+function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submission, 'step'>): Walked {
   const { seat, move: name, picks: submitted } = submission;
   const allowed = allowedMove(game, state, seat, name);
   if (!allowed.ok) return allowed;
@@ -311,13 +309,13 @@ function walk<T>(game: Game<T>, state: State<T>, submission: Omit<Submission, 's
 }
 
 /** The next pick a move needs after the picks so far, or null when the move is ready to submit. */
-export function nextPick<T>(game: Game<T>, state: State<T>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } {
+export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } {
   const walked = walk(game, state, partial);
   return walked.ok ? { ok: true, next: walked.next } : walked;
 }
 
 /** Make a move: refused unless it is one of the seat's legal moves now, then applied and followed by `after`. */
-export function play<T>(game: Game<T>, state: State<T>, submission: Submission): Played<T> {
+export function play<T>(game: GameRules<T>, state: State<T>, submission: Submission): Played<T> {
   const { seat } = submission;
   if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
   if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
