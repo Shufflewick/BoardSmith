@@ -70,7 +70,6 @@ function sightings(schema: Schema<unknown>, state: State<unknown>, changes: read
   return found;
 }
 
-/** Whether a move showed some seat a piece it could not see before: one moved into view, or turned face up for it. */
 export function revealed(schema: Schema<unknown>, before: State<unknown>, after: State<unknown>, changes: readonly Change[]): boolean {
   const seats = Object.keys(before.steps).map(Number);
   const was = sightings(schema, before, changes, seats);

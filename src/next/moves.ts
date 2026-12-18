@@ -380,7 +380,7 @@ function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, rai
   return {};
 }
 
-/** Raise the step of the seat that acted and of each seat whose moves changed; steps only ever go up, so an old submission never matches again. */
+// Steps only ever go up, so a submission made before a move or an undo never matches again.
 export function settle<T>(game: GameRules<T>, before: State<T>, after: State<T>, changes: readonly Change[], seat: number): Settled<T> & { readonly raised: readonly number[] } {
   const was = offers(game, before);
   const now = offers(game, after);
