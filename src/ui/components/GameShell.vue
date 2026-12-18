@@ -918,7 +918,7 @@ defineExpose({
   <div v-if="!inHost" class="game-shell game-shell--outside-host">
     <p class="outside-host">This game runs inside a host. Start it with <code>boardsmith dev</code> or play it on Shufflewick.</p>
   </div>
-  <div v-else class="game-shell" :data-bs-game-over="gameOverRevealed || undefined">
+  <div v-else class="game-shell" :data-bs-game-over="gameOverRevealed || undefined" :data-bs-animating="actionController.animationsPending.value || undefined">
     <a class="sr-skip" href="#main">Skip to game board</a>
 
     <h1 class="vh">BoardSmith — game board</h1>

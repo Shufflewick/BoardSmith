@@ -585,7 +585,7 @@ async function takeWorldSeat(page: Page, seat: number): Promise<void> {
   await chooseFromMenu(menu, pressWithin(page), `choosing seat ${seat}`);
 }
 
-// Read before this, the panel seems to offer nothing: a send greys every button and a world's offers arrive a frame later (#474).
+// Read before this, the panel seems to offer nothing: a send greys every button, a world's offers arrive a frame later (#474), and the panel hides them while animations play.
 async function settle(frame: Frame): Promise<void> {
   await withinPageTime(frame.page(), TURN_WAIT_MS, 'waiting for the panel to send the last action', (timeout) => frame.locator('[data-bs-submitting]').waitFor({ state: 'detached', timeout })).catch(
     saying(`The panel was still sending the last action after ${TURN_WAIT_MS / 1000}s.`),
@@ -593,6 +593,9 @@ async function settle(frame: Frame): Promise<void> {
   await withinPageTime(frame.page(), TURN_WAIT_MS, 'waiting for the panel to load its actions', (timeout) =>
     frame.locator('[data-testid="bs-actions-pending"]').waitFor({ state: 'detached', timeout }),
   ).catch(saying(`The panel was still loading its actions after ${TURN_WAIT_MS / 1000}s.`));
+  await withinPageTime(frame.page(), TURN_WAIT_MS, 'waiting for the animations to play', (timeout) =>
+    frame.locator('[data-bs-animating]').waitFor({ state: 'detached', timeout }),
+  ).catch(saying(`The board was still playing animations after ${TURN_WAIT_MS / 1000}s. Run \`boardsmith dev\` and take the last action to see which animation does not end.`));
   await framesPass(frame);
 }
 
@@ -621,6 +624,7 @@ async function readOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
       greyed: greyed.map((b) => [b.dataset.bsAction ?? '', b.dataset.bsDisabledReason] as const),
       submitting: document.querySelector('[data-bs-submitting]') !== null,
       pending: document.querySelector('[data-testid="bs-actions-pending"]') !== null,
+      animating: document.querySelector('[data-bs-animating]') !== null,
       groups: [...document.querySelectorAll<HTMLElement>('[data-bs-group-path]')].map((g) => g.dataset.bsGroupPath ?? ''),
       things: [...document.querySelectorAll<HTMLElement>('[data-bs-thing]')].map((t) => t.dataset.bsThing ?? ''),
       thingLevel: document.querySelector<HTMLElement>('[data-bs-thing-level]')?.dataset.bsThingLevel,
@@ -636,7 +640,7 @@ async function readOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
     ...offers.groups.map((path) => groupWay(path, offers.thingLevel)),
     ...offers.things.map((mark) => ({ press: attributeIs('data-bs-thing', mark), what: `thing "${mark}"` })),
   ];
-  return { enabled: offers.enabled, greyed: offers.submitting ? [] : offers.greyed.map(([name]) => name), ways, inGroup: offers.inGroup, open: offers.open, settled: !offers.submitting && !offers.pending };
+  return { enabled: offers.enabled, greyed: offers.submitting ? [] : offers.greyed.map(([name]) => name), ways, inGroup: offers.inGroup, open: offers.open, settled: !offers.submitting && !offers.pending && !offers.animating };
 }
 
 // Quoted as a CSS string, since JSON's quoting reads a newline in a game's key as another string.
