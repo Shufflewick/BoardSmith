@@ -73,8 +73,8 @@ describe('cribbage on plain-data state', () => {
     rows.splice(0, rows.length, ...taken.rows);
     const playing = move(move(taken.state, 2, hand(2).slice(2, 4)), 1, hand(1).slice(0, 2));
     expect(playing.data.phase).toBe('play');
-    expect(canUndo(rows, 1)).toBe('Your last move led to a random draw, so it cannot be taken back.');
-    expect(canUndo(rows, 2)).toBe('A move since then cannot be taken back, so neither can your earlier ones.');
+    expect(canUndo(cribbage, playing, rows, 1)).toBe('Your last move led to a random draw, so it cannot be taken back.');
+    expect(canUndo(cribbage, playing, rows, 2)).toBe('A move since then cannot be taken back, so neither can your earlier ones.');
   });
 
   it('scores the show: the 29 hand, a flush, and a crib flush only with the starter', () => {

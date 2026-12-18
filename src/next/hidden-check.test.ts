@@ -87,9 +87,10 @@ const matchColour = rules
   .choose('colour', ({ state, seat }) => [state.colours[3 - seat] ?? 'none'])
   .apply(() => {});
 
-const announce = rules.move({ label: 'Announce the other colour', who: toMove }).apply(({ draft, seat }) => {
-  draft.announced = draft.colours[3 - seat]!;
-});
+const announcing = (irreversible?: string) =>
+  rules.move({ label: 'Announce the other colour', who: toMove, ...(irreversible === undefined ? {} : { irreversible }) }).apply(({ draft, seat }) => {
+    draft.announced = draft.colours[3 - seat]!;
+  });
 
 describe('the hidden-information check', () => {
   it('passes a game whose offers depend only on what each seat sees, and says how much it compared', () => {
@@ -114,8 +115,9 @@ describe('the hidden-information check', () => {
     expect(() => checkHiddenInformation(withMoves({ matchColour }), { seats: 2, games: 5, plies: 30 })).toThrow(/Match a colour/);
   });
 
-  it('catches a move undo could take back that copies a hidden value into view', () => {
-    expect(() => checkHiddenInformation(withMoves({ announce }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
+  it('catches a move undo could take back that copies a hidden value into view, and passes it once marked irreversible', () => {
+    expect(() => checkHiddenInformation(withMoves({ announce: announcing() }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
+    expect(checkHiddenInformation(withMoves({ announce: announcing('An announcement stands.') }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
   });
 
   it('checks the start and then plays at most the moves it is given', () => {

@@ -180,6 +180,10 @@ export interface Submission {
 /** What the host keeps of one move to take it back later: the game state never holds it. Plain JSON. */
 export interface UndoRow {
   readonly seat: number;
+  readonly move: string;
+  readonly picks: Readonly<Record<string, unknown>>;
+  /** The id the move's first new piece got, so replaying it issues the same ids. */
+  readonly nextId: number;
   /** The changes that put the game's data back as it was before the move. */
   readonly inverses: readonly Change[];
   /** The seats whose step the move raised: the mover, and each seat whose moves it changed. */
@@ -249,7 +253,7 @@ const sortedKeys = (_: string, value: unknown): unknown =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
 
 // The same text for the same JSON content, whatever order its keys come in.
-const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
+export const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
 
 function described(item: unknown): string {
   return key(item) ?? String(item);
@@ -359,7 +363,7 @@ export function play<T>(game: GameRules<T>, state: State<T>, submission: Submiss
     game.after?.(draft, tools);
   });
   const { raised, ...settled } = settle(game, state, moved.state, moved.changes, seat);
-  return { ok: true, ...settled, undo: { seat, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...irreversibleOf(walked.definition), ...fenceOf(game, state, settled, raised, seat) } };
+  return { ok: true, ...settled, undo: { seat, move: submission.move, picks: walked.picks, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...irreversibleOf(walked.definition), ...fenceOf(game, state, settled, raised, seat) } };
 }
 
 function irreversibleOf(definition: MoveDefinition): Pick<UndoRow, 'irreversible'> {

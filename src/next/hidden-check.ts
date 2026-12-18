@@ -219,7 +219,7 @@ export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenChe
       if (!next) break;
       const result = play(game, state, { ...next, step: state.steps[next.seat]! });
       if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
-      if (result.undo.fence === undefined) comparisons += checkUndoable(game, result.state, next, unseenBy, where);
+      if (result.undo.fence === undefined && result.undo.irreversible === undefined) comparisons += checkUndoable(game, result.state, next, unseenBy, where);
       state = result.state;
     }
   }

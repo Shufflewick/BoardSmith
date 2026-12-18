@@ -32,6 +32,16 @@ const cheer = move({ label: 'Cheer', phase: 'choose', who: () => SEATS }).apply(
 const promise = move({ label: 'Promise', phase: 'choose', who: () => SEATS, irreversible: 'A promise stands.' }).apply(({ draft, seat }) => {
   draft.marks[seat]! += 1;
 });
+const copyTally = move({ label: 'Copy the tally', phase: 'choose', who: () => SEATS }).apply(({ draft, seat }) => {
+  draft.marks[seat] = draft.tally;
+});
+const drawWhole = move({ label: 'Draw by rebuilding the piles', phase: 'turns', who: toMove }).apply(({ draft, seat }) => {
+  const [top, ...rest] = draft.order;
+  const { [top!]: drawn, ...deck } = draft.deck;
+  draft.deck = deck;
+  draft.hands[seat] = { ...draft.hands[seat], [top!]: drawn! };
+  draft.order = rest;
+});
 const mark = move({ label: 'Mark', phase: 'turns', who: toMove }).apply(({ draft, seat }) => {
   draft.marks[seat]! += 1;
 });
@@ -78,7 +88,7 @@ const game = rules.game({
       draft.phase = 'turns';
     }
   },
-  moves: { choose, cheer, promise, mark, pass, roll, draw, flip, vow },
+  moves: { choose, cheer, copyTally, promise, drawWhole, mark, pass, roll, draw, flip, vow },
 });
 
 interface Table {
@@ -98,6 +108,8 @@ function undone(table: Table, seat: number): Table {
   return { state: result.state, rows: result.rows };
 }
 
+const undoable = (table: Table, seat: number): true | string => canUndo(game, table.state, table.rows, seat);
+
 const begun = (): Table => ({ state: start(game, { seed: 'undo', seats: 3 }), rows: [] });
 const inTurns = (): Table => played(played(played(begun(), 1, 'choose', { colour: 'red' }), 2, 'choose', { colour: 'blue' }), 3, 'choose', { colour: 'red' });
 
@@ -109,9 +121,9 @@ describe('undo', () => {
     expect(once.state.data.marks[2]).toBe(1);
     const back = undone(once, 2);
     expect(back.state.data).toEqual(turnStart.state.data);
-    expect(canUndo(back.rows, 2)).toBe("Another player's move since then changed what you may do, so your earlier moves cannot be taken back.");
+    expect(undoable(back, 2)).toBe("Another player's move since then changed what you may do, so your earlier moves cannot be taken back.");
     const ended = played(twice, 2, 'pass');
-    expect(canUndo(ended.rows, 2)).toBe('Your last move changed what another player may do, so it cannot be taken back.');
+    expect(undoable(ended, 2)).toBe('Your last move changed what another player may do, so it cannot be taken back.');
   });
 
   it('lets each seat take back its own choice in a simultaneous step and leaves the others\' choices in place', () => {
@@ -122,30 +134,32 @@ describe('undo', () => {
     expect(alsoTwo.state.data.choices).toEqual({ 1: null, 2: null, 3: null });
     const all = played(played(withdrawn, 1, 'choose', { colour: 'blue' }), 3, 'choose', { colour: 'red' });
     expect(all.state.data.phase).toBe('turns');
-    for (const seat of SEATS) expect(canUndo(all.rows, seat)).not.toBe(true);
+    for (const seat of SEATS) expect(undoable(all, seat)).not.toBe(true);
   });
 
-  it('refuses to take back a move another seat has since changed the same state on top of', () => {
+  it('refuses to take back a move another seat\'s later move built on, by writing the same state or reading it', () => {
     const both = played(played(begun(), 1, 'cheer'), 2, 'cheer');
-    expect(canUndo(both.rows, 1)).toMatch(/changed the same part of the game/);
+    expect(undoable(played(played(begun(), 1, 'cheer'), 2, 'copyTally'), 1)).toBe("Another player's move since then depends on your last move, so it cannot be taken back.");
+    expect(undoable(both, 1)).toBe("Another player's move since then depends on your last move, so it cannot be taken back.");
     expect(undone(both, 2).state.data.tally).toBe(1);
   });
 
   it('stops at a random draw, with no author setting, and at every move before it', () => {
     const rolled = played(played(played(inTurns(), 1, 'mark'), 1, 'roll'), 1, 'mark');
     const back = undone(rolled, 1);
-    expect(canUndo(back.rows, 1)).toBe('Your last move led to a random draw, so it cannot be taken back.');
+    expect(undoable(back, 1)).toBe('Your last move led to a random draw, so it cannot be taken back.');
   });
 
   it('stops at a move that shows a seat a hidden piece, with no author setting', () => {
-    expect(canUndo(played(inTurns(), 1, 'draw').rows, 1)).toBe('Your last move showed hidden information, so it cannot be taken back.');
-    expect(canUndo(played(inTurns(), 1, 'flip').rows, 1)).toBe('Your last move showed hidden information, so it cannot be taken back.');
+    expect(undoable(played(inTurns(), 1, 'draw'), 1)).toBe('Your last move showed hidden information, so it cannot be taken back.');
+    expect(undoable(played(inTurns(), 1, 'drawWhole'), 1)).toBe('Your last move showed hidden information, so it cannot be taken back.');
+    expect(undoable(played(inTurns(), 1, 'flip'), 1)).toBe('Your last move showed hidden information, so it cannot be taken back.');
   });
 
   it('stops a seat at its own move the author marks irreversible, with the author\'s reason, and no other seat', () => {
-    expect(canUndo(played(inTurns(), 1, 'vow').rows, 1)).toBe('A vow cannot be taken back.');
+    expect(undoable(played(inTurns(), 1, 'vow'), 1)).toBe('A vow cannot be taken back.');
     const promised = played(played(begun(), 1, 'choose', { colour: 'red' }), 2, 'promise');
-    expect(canUndo(promised.rows, 2)).toBe('A promise stands.');
+    expect(undoable(promised, 2)).toBe('A promise stands.');
     expect(undone(promised, 1).state.data.choices[1]).toBeNull();
   });
 
@@ -163,6 +177,6 @@ describe('undo', () => {
   it('keeps undo data out of the game state and returns it as plain rows', () => {
     const marked = played(inTurns(), 1, 'mark');
     expect(Object.keys(marked.state)).toEqual(['data', 'random', 'nextId', 'steps']);
-    expect(JSON.parse(JSON.stringify(marked.rows.at(-1)))).toEqual({ seat: 1, inverses: [{ op: 'set', path: ['data', 'marks', '1'], value: 0 }], raised: [1] });
+    expect(JSON.parse(JSON.stringify(marked.rows.at(-1)))).toEqual({ seat: 1, move: 'mark', picks: {}, nextId: 6, inverses: [{ op: 'set', path: ['data', 'marks', '1'], value: 0 }], raised: [1] });
   });
 });

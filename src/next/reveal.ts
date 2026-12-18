@@ -3,39 +3,61 @@ import type { Change, State } from './state.js';
 
 type Sightings = Map<string, ReadonlySet<number>>;
 
+interface Step {
+  readonly field: Field<unknown> | undefined;
+  readonly seeing: ReadonlySet<number>;
+  readonly piece: boolean;
+}
+
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-// Each piece the path passes through in this state, by id, with the seats that see its contents there.
+const only = (seeing: ReadonlySet<number>, keep: (seat: number) => boolean): ReadonlySet<number> => new Set([...seeing].filter(keep));
+
+// Where one key leads from a field: the field it holds, the seats that see inside it, and whether it is a piece; null inside a plain value.
+function into(field: Field<unknown>, key: string, inner: unknown, seeing: ReadonlySet<number>): Step | null {
+  const declared = declarationOf(field);
+  switch (declared.kind) {
+    case 'value':
+      return null;
+    case 'schema':
+    case 'piece':
+      return { field: declared.fields[key], seeing, piece: false };
+    case 'perSeat':
+      return { field: declared.of, seeing: declared.see === 'owner' ? only(seeing, (seat) => String(seat) === key) : seeing, piece: false };
+    case 'zone': {
+      const seenBy = declared.see === 'each' && isRecord(inner) ? (inner['seenBy'] as readonly number[]) : [];
+      return { field: pieceIn(declared), seeing: declared.see === 'everyone' ? seeing : only(seeing, (seat) => seenBy.includes(seat)), piece: true };
+    }
+  }
+}
+
+// Every piece inside a changed field, for a change that set a whole zone or more at once.
+function sightWithin(field: Field<unknown>, node: unknown, seeing: ReadonlySet<number>, found: Sightings): void {
+  if (!isRecord(node) || declarationOf(field).kind === 'value') return;
+  for (const [key, inner] of Object.entries(node)) {
+    const next = into(field, key, inner, seeing);
+    if (!next?.field) continue;
+    if (next.piece) found.set(key, next.seeing);
+    sightWithin(next.field, inner, next.seeing, found);
+  }
+}
+
+// Each piece the path passes through or holds in this state, by id, with the seats that see its contents there.
 function sightAlong(schema: Schema<unknown>, data: unknown, path: readonly string[], seats: readonly number[], found: Sightings): void {
-  let field: Field<unknown> | undefined = schema;
+  let field: Field<unknown> = schema;
   let node = data;
   let seeing: ReadonlySet<number> = new Set(seats);
   for (const key of path) {
-    if (field === undefined || !isRecord(node) || !Object.hasOwn(node, key)) return;
-    const declared = declarationOf(field);
-    const inner = node[key];
-    switch (declared.kind) {
-      case 'value':
-        return;
-      case 'schema':
-      case 'piece':
-        field = declared.fields[key];
-        break;
-      case 'perSeat':
-        if (declared.see === 'owner') seeing = new Set([...seeing].filter((seat) => String(seat) === key));
-        field = declared.of;
-        break;
-      case 'zone': {
-        const seenBy = declared.see === 'each' ? ((inner as { seenBy: readonly number[] }).seenBy ?? []) : [];
-        if (declared.see !== 'everyone') seeing = new Set([...seeing].filter((seat) => seenBy.includes(seat)));
-        found.set(key, seeing);
-        field = pieceIn(declared);
-      }
-    }
-    node = inner;
+    if (!isRecord(node) || !Object.hasOwn(node, key)) return;
+    const next = into(field, key, node[key], seeing);
+    if (!next?.field) return;
+    if (next.piece) found.set(key, next.seeing);
+    ({ field, seeing } = next);
+    node = node[key];
   }
+  sightWithin(field, node, seeing, found);
 }
 
 function sightings(schema: Schema<unknown>, state: State<unknown>, changes: readonly Change[], seats: readonly number[]): Sightings {

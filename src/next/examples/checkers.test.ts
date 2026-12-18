@@ -51,7 +51,7 @@ describe('checkers on plain-data state', () => {
       const result = play(checkers, state, { seat: entry.seat, move: entry.move, picks, step: state.steps[entry.seat]! });
       if (!result.ok) throw new Error(result.reason);
       if (entry.move === 'endTurn') {
-        expect(canUndo([...rows, result.undo], entry.seat)).toMatch(/changed what another player may do|ended the game/);
+        expect(canUndo(checkers, result.state, [...rows, result.undo], entry.seat)).toMatch(/changed what another player may do|ended the game/);
       } else {
         const taken = undo(checkers, result.state, [...rows, result.undo], { seat: entry.seat, step: result.state.steps[entry.seat]! });
         if (!taken.ok) throw new Error(taken.reason);
@@ -60,7 +60,7 @@ describe('checkers on plain-data state', () => {
       state = result.state;
       rows = [...rows, result.undo];
     }
-    expect(canUndo(rows, first!.moves.at(-1)!.seat)).toBe('Your last move ended the game, so it cannot be taken back.');
+    expect(canUndo(checkers, state, rows, first!.moves.at(-1)!.seat)).toBe('Your last move ended the game, so it cannot be taken back.');
   });
 
   it('draws when the same position comes round a third time', () => {
