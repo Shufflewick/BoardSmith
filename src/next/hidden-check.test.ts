@@ -12,6 +12,7 @@ const schema = defineSchema({
   turn: value<number>(),
   secret: value<number>({ see: 'nobody' }),
   colours: perSeat(value<string | null>(), { see: 'owner' }),
+  announced: value<string | null>(),
 });
 type Data = StateOf<typeof schema>;
 const rules = rulesFor(schema);
@@ -49,7 +50,7 @@ function withMoves(extra: Readonly<Record<string, Move<Data>>>) {
     setup: ({ newId, perSeat: eachSeat, random }) => {
       const deck: Data['deck'] = {};
       for (let rank = 1; rank <= 13; rank += 1) deck[newId()] = { rank };
-      return { deck, order: random.shuffle(Object.keys(deck)), hands: eachSeat(() => ({})), table: {}, turn: 1, secret: 0, colours: eachSeat(() => null) };
+      return { deck, order: random.shuffle(Object.keys(deck)), hands: eachSeat(() => ({})), table: {}, turn: 1, secret: 0, colours: eachSeat(() => null), announced: null };
     },
     moves: { draw, playCard, reroll, pickColour, ...extra },
   });
@@ -86,6 +87,11 @@ const matchColour = rules
   .choose('colour', ({ state, seat }) => [state.colours[3 - seat] ?? 'none'])
   .apply(() => {});
 
+const announcing = (irreversible?: string) =>
+  rules.move({ label: 'Announce the other colour', who: toMove, ...(irreversible === undefined ? {} : { irreversible }) }).apply(({ draft, seat }) => {
+    draft.announced = draft.colours[3 - seat]!;
+  });
+
 describe('the hidden-information check', () => {
   it('passes a game whose offers depend only on what each seat sees, and says how much it compared', () => {
     const { comparisons } = checkHiddenInformation(withMoves({}), { seats: 2, games: 3, plies: 30 });
@@ -107,6 +113,11 @@ describe('the hidden-information check', () => {
   it('catches a reason or an option read from a hidden value', () => {
     expect(() => checkHiddenInformation(withMoves({ guessHigh }), { seats: 2, games: 5, plies: 30 })).toThrow(/Guess high/);
     expect(() => checkHiddenInformation(withMoves({ matchColour }), { seats: 2, games: 5, plies: 30 })).toThrow(/Match a colour/);
+  });
+
+  it('catches a move undo could take back that copies a hidden value into view, and passes it once marked irreversible', () => {
+    expect(() => checkHiddenInformation(withMoves({ announce: announcing() }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
+    expect(checkHiddenInformation(withMoves({ announce: announcing('An announcement stands.') }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
   });
 
   it('checks the start and then plays at most the moves it is given', () => {

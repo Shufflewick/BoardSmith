@@ -1,4 +1,5 @@
 import type { Schema, StateOf, Views, ViewsOf } from './schema.js';
+import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
 
 declare const MOVE: unique symbol;
@@ -39,6 +40,8 @@ export interface MoveOptions<T, Phase> {
   readonly who: (state: DeepReadonly<T>) => number | readonly number[];
   /** Whether the seat may make it now: true, or the reason it may not, shown on the greyed-out move. */
   readonly when?: (context: MoveContext<T>) => true | string;
+  /** Why the rules forbid taking this move back, when they do: told to a seat that tries. */
+  readonly irreversible?: string;
 }
 
 type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key extends K ? V : P[Key & keyof P] };
@@ -174,9 +177,31 @@ export interface Submission {
   readonly step: number;
 }
 
-export type Played<T> =
-  | { readonly ok: true; readonly state: State<T>; readonly changes: readonly Change[]; readonly inverses: readonly Change[]; readonly offers: Readonly<Record<number, SeatOffers>> }
-  | { readonly ok: false; readonly reason: string };
+/** What the host keeps of one move to take it back later: the game state never holds it. Plain JSON. */
+export interface UndoRow {
+  readonly seat: number;
+  readonly move: string;
+  readonly picks: Readonly<Record<string, unknown>>;
+  /** The id the move's first new piece got, so replaying it issues the same ids. */
+  readonly nextId: number;
+  /** The changes that put the game's data back as it was before the move. */
+  readonly inverses: readonly Change[];
+  /** The seats whose step the move raised: the mover, and each seat whose moves it changed. */
+  readonly raised: readonly number[];
+  /** Why no move before this one, by any seat, can be taken back, when none can. */
+  readonly fence?: string;
+  /** The author's reason this seat's moves cannot be taken back past this one, when there is one. */
+  readonly irreversible?: string;
+}
+
+/** The state after a move or an undo, its changes, and every seat's moves now. */
+export interface Settled<T> {
+  readonly state: State<T>;
+  readonly changes: readonly Change[];
+  readonly offers: Readonly<Record<number, SeatOffers>>;
+}
+
+export type Played<T> = ({ readonly ok: true; readonly undo: UndoRow } & Settled<T>) | { readonly ok: false; readonly reason: string };
 
 function definitionOf(move: Move<unknown>): MoveDefinition {
   return move as unknown as MoveDefinition;
@@ -228,7 +253,7 @@ const sortedKeys = (_: string, value: unknown): unknown =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
 
 // The same text for the same JSON content, whatever order its keys come in.
-const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
+export const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
 
 function described(item: unknown): string {
   return key(item) ?? String(item);
@@ -332,26 +357,40 @@ export function play<T>(game: GameRules<T>, state: State<T>, submission: Submiss
   const walked = walk(game, state, submission);
   if (!walked.ok) return walked;
   if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
-  const before = offers(game, state);
   const { effect } = walked.definition;
   const moved = edit(state, (draft, tools) => {
     effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools });
     game.after?.(draft, tools);
   });
-  const after = offers(game, moved.state);
-  const stepChanges: Change[] = [];
-  const stepInverses: Change[] = [];
-  for (const other of seatsOf(state as State<unknown>)) {
-    if (other !== seat && key(before[other]!.moves) === key(after[other]!.moves)) continue;
-    stepChanges.push({ op: 'set', path: ['steps', String(other)], value: state.steps[other]! + 1 });
-    stepInverses.push({ op: 'set', path: ['steps', String(other)], value: state.steps[other]! });
-  }
-  const next = applyChanges(moved.state, stepChanges);
+  const { raised, ...settled } = settle(game, state, moved.state, moved.changes, seat);
+  return { ok: true, ...settled, undo: { seat, move: submission.move, picks: walked.picks, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...irreversibleOf(walked.definition), ...fenceOf(game, state, settled, raised, seat) } };
+}
+
+function irreversibleOf(definition: MoveDefinition): Pick<UndoRow, 'irreversible'> {
+  const { irreversible } = definition.options;
+  return irreversible === undefined ? {} : { irreversible };
+}
+
+// What later moves may have built on, so nothing before it can be taken back: a draw, a reveal, a change to another seat's moves, or the end of the game.
+function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, raised: readonly number[], seat: number): Pick<UndoRow, 'fence'> {
+  if (after.changes.some((change) => change.path[0] === 'random')) return { fence: 'Your last move led to a random draw, so it cannot be taken back.' };
+  if (revealed(game.schema, before, after.state, after.changes)) return { fence: 'Your last move showed hidden information, so it cannot be taken back.' };
+  if (raised.some((other) => other !== seat)) return { fence: 'Your last move changed what another player may do, so it cannot be taken back.' };
+  if (Object.values(after.offers).every(({ moves }) => moves.length === 0)) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
+  return {};
+}
+
+// Steps only ever go up, so a submission made before a move or an undo never matches again.
+export function settle<T>(game: GameRules<T>, before: State<T>, after: State<T>, changes: readonly Change[], seat: number): Settled<T> & { readonly raised: readonly number[] } {
+  const was = offers(game, before);
+  const now = offers(game, after);
+  const raised = seatsOf(before as State<unknown>).filter((other) => other === seat || key(was[other]!.moves) !== key(now[other]!.moves));
+  const raises: Change[] = raised.map((other) => ({ op: 'set', path: ['steps', String(other)], value: after.steps[other]! + 1 }));
+  const next = applyChanges(after, raises);
   return {
-    ok: true,
+    raised,
     state: next,
-    changes: [...moved.changes, ...stepChanges],
-    inverses: [...stepInverses, ...moved.inverses],
-    offers: Object.fromEntries(Object.entries(after).map(([other, { moves }]) => [other, { step: next.steps[Number(other)]!, moves }])),
+    changes: [...changes, ...raises],
+    offers: Object.fromEntries(Object.entries(now).map(([other, { moves }]) => [other, { step: next.steps[Number(other)]!, moves }])),
   };
 }
