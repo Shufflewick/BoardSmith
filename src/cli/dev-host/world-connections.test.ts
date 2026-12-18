@@ -1,10 +1,13 @@
 // The world runs in a worker thread, so the rules talk to the test over a BroadcastChannel.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { bundleWorldRules, openWorldRun, startWorldRuntime } from '../commands/dev-world.js';
 import { rulesProject } from './rules-project.test-helper.js';
+import { createRulesReloadQueue } from './rules-reload-queue.js';
 import { openSocketPage, serveSockets } from './socket-page.test-helper.js';
+import { createWorldConnections } from './world-connections.js';
 
 // The bundle runs the rules worker by its path; this links these tests to it, loading nothing (#1415).
 import.meta.glob('./world-rules-worker.ts');
@@ -339,5 +342,67 @@ describe('#1178: a second hello on one socket naming a different client', () => 
     await gone;
     expect(await presence('w2')).toEqual([1]);
     expect(departures()).toEqual([{ clientId: 'p1' }, { clientId: 'p2' }]);
+  });
+});
+
+describe('#2064: a refusal the page cannot be sent', () => {
+  function unsendablePage() {
+    const listeners = new Map<string, (raw: Buffer) => void>();
+    const socket = {
+      readyState: WebSocket.OPEN,
+      on: (event: string, listener: (raw: Buffer) => void) => void listeners.set(event, listener),
+      send: () => {
+        throw new RangeError('Maximum call stack size exceeded');
+      },
+    };
+    return { socket: socket as unknown as WebSocket, say: (message: unknown) => listeners.get('message')!(Buffer.from(JSON.stringify(message))) };
+  }
+
+  function logged(fragment: string) {
+    const lines: string[] = [];
+    let heard: () => void = () => {};
+    const said = new Promise<void>((resolve) => (heard = resolve));
+    const quiet = vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
+      const line = parts.map(String).join(' ');
+      lines.push(line);
+      if (line.includes(fragment)) heard();
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    cleanup.push(() => vi.restoreAllMocks());
+    return { lines, said, quiet };
+  }
+
+  it.each([
+    {
+      when: 'a held wake meets a failed rules reload',
+      reloadFails: true,
+      host: async () => {},
+    },
+    {
+      when: 'an action fails in the host',
+      reloadFails: false,
+      host: async () => {
+        throw new Error('Your rules stopped running');
+      },
+    },
+  ])('is logged once, and leaves the dev host running, when $when', async ({ reloadFails, host }) => {
+    const { lines, said } = logged('could not be sent');
+    const queue = createRulesReloadQueue<number>({
+      what: 'world',
+      load: async () => {
+        throw new Error('half-typed');
+      },
+      adopt: async () => {},
+      tell: () => {},
+    });
+    const connections = createWorldConnections(() => ({ handleMessage: host, disconnect: async () => {} }), queue, () => {});
+    const page = unsendablePage();
+    connections.accept(page.socket);
+    const reloaded = reloadFails ? queue.saved('src/rules/index.ts') : Promise.resolve();
+    page.say({ type: 'hello', clientId: 'p1' });
+    page.say(reloadFails ? { type: 'wake' } : { type: 'action', requestId: 'r1', name: 'stoke' });
+    await reloaded;
+    await said;
+    expect(lines.filter((line) => line.includes('could not be sent'))).toHaveLength(1);
   });
 });
