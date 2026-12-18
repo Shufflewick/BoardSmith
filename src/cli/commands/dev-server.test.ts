@@ -210,15 +210,28 @@ describe('a dev host stops with a page still connected (#979)', () => {
 
 describe('a dev host stops with an upgraded socket no listener took (#1304)', () => {
   it('ends that socket too, and the HTTP server finishes closing', async () => {
-    const { port } = await serveEmpty(() => {});
+    dir = tempTree('bs-dev-unclaimed-upgrade-');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
+    let upgradeSeen!: () => void;
+    const upgraded = new Promise<void>((resolve) => { upgradeSeen = resolve; });
+    const port = await freePort();
+    const served = await serveVite({
+      config: { root: dir, configFile: false, logLevel: 'silent' },
+      port,
+      host: '127.0.0.1',
+      watch: true,
+      sockets: [{ attach: (httpServer) => httpServer.on('upgrade', () => upgradeSeen()), close: () => {} }],
+      release: () => {},
+    });
+    const teardown = teardownInOrder(served.resources);
+    stopServed = () => teardown.run();
     const raw = createConnection({ port, host: '127.0.0.1' });
     await new Promise<void>((resolve) => raw.once('connect', () => resolve()));
     raw.write('GET /nobody-claims-this HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
       'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
     const ended = new Promise<void>((resolve) => raw.once('close', () => resolve()));
     raw.on('error', () => {});
-    await new Promise((r) => setTimeout(r, 300));
-    process.stderr.write(`DBG destroyed before stop: ${raw.destroyed}\n`);
+    await upgraded;
     const stop = stopServed!;
     stopServed = null;
     await expect(stop()).resolves.toBeUndefined();
