@@ -283,14 +283,19 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (message.type === 'safe_area') bridge.takeInsets(message);
     else if (message.type === 'tutorial_theme') bridge.takeLook(message, 'tutorial_theme');
     else if (message.type === 'tutorial_progress' && Array.isArray(message.completed)) takeProgress(message.completed);
-    else if (message.type === 'tutorial_select' && typeof message.lesson === 'string') {
-      requested = message.lesson;
-      pendingResume = undefined;
-      if (lessons) lessonNamed(message.lesson);
-    } else if (message.type === 'tutorial_resume' && message.snapshot !== undefined) resume(message.lesson, message.snapshot);
+    else if (message.type === 'tutorial_select') select(message.lesson);
+    else if (message.type === 'tutorial_resume') resume(message.lesson, message.snapshot);
+  }
+
+  function select(lesson: unknown): void {
+    if (typeof lesson !== 'string') return;
+    requested = lesson;
+    pendingResume = undefined;
+    if (lessons) lessonNamed(lesson);
   }
 
   function resume(lesson: unknown, snapshot: unknown): void {
+    if (snapshot === undefined) return;
     if (lessons === undefined) pendingResume = { lesson, snapshot };
     else if (lessons === null) play(null, undefined, snapshot);
     else if (typeof lesson === 'string') lessonNamed(lesson, snapshot);
