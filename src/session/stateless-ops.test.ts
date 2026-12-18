@@ -7,12 +7,12 @@ import { playThenAcknowledgeFixtureDefinition } from './testing/fixtures/play-th
 import { botGameDef, botGameOptions } from './testing/fixtures/bot-game-fixture.js';
 import { ErrorCode } from '../types/protocol.js';
 import { succeeded, refused } from './op-result.test-helper.js';
-import { buildPlayerState } from './utils.js';
+import { buildPlayerStates } from './utils.js';
 
 // Pass-through spy so a test can count the views an op builds (#816)
 vi.mock('./utils.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./utils.js')>();
-  return { ...actual, buildPlayerState: vi.fn(actual.buildPlayerState) };
+  return { ...actual, buildPlayerStates: vi.fn(actual.buildPlayerStates) };
 });
 
 // Lets a test run as a deployed host does, where no dev detail travels (#1045)
@@ -710,12 +710,12 @@ describe('executeOp', () => {
         { type: 'heatmapToggle', seat: 1, visible: false },
       ] as const;
       for (const op of ops) {
-        vi.mocked(buildPlayerState).mockClear();
+        vi.mocked(buildPlayerStates).mockClear();
         const res = succeeded(await executeOp(botGameDef, botGameOptions, snapshot, null, op));
         expect(res).not.toHaveProperty('snapshot');
         expect(res).not.toHaveProperty('playerViews');
         expect(res).not.toHaveProperty('spectatorView');
-        expect(buildPlayerState).not.toHaveBeenCalled();
+        expect(buildPlayerStates).not.toHaveBeenCalled();
       }
     });
 
