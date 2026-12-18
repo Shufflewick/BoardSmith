@@ -242,7 +242,7 @@ const emit = defineEmits<{
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: color-mix(in srgb, var(--bsg-accent) 15%, transparent);
+  background: color-mix(in srgb, var(--bsg-accent) 10%, transparent);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;

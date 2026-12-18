@@ -1266,7 +1266,7 @@ defineExpose({
 
 @media (hover: hover) {
   .bsg-first-turn-tip__help:hover {
-    color: var(--bsg-accent-2);
+    text-decoration-thickness: 2px;
   }
 }
 
