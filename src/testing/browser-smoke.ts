@@ -595,7 +595,7 @@ async function settle(frame: Frame): Promise<void> {
   ).catch(saying(`The panel was still loading its actions after ${TURN_WAIT_MS / 1000}s.`));
   await withinPageTime(frame.page(), TURN_WAIT_MS, 'waiting for the animations to play', (timeout) =>
     frame.locator('[data-bs-animating]').waitFor({ state: 'detached', timeout }),
-  ).catch(saying(`The board was still playing animations after ${TURN_WAIT_MS / 1000}s. Run \`boardsmith dev\` and take the last action to see which animation does not end.`));
+  ).catch(saying(`The board was still playing animations after ${TURN_WAIT_MS / 1000}s. An animation handler must end on its own, never wait for a press. Run \`boardsmith dev\` and take the last action to see which animation does not end.`));
   await framesPass(frame);
 }
 
