@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { defineComponent, h, nextTick } from 'vue';
-import { mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
 import CheckersBoard from './CheckersBoard.vue';
 import { checkers } from './checkers.js';
 import ActionPanel from '../ui/ActionPanel.vue';
@@ -25,7 +25,7 @@ async function page(first: ReturnType<typeof opening>) {
   const button = (text: string) => wrapper.findAll('.bs-next-panel button').find((found) => found.text() === text)!;
   const settle = async () => {
     await game.settled();
-    await nextTick();
+    await flushPromises();
   };
   return { game, wrapper, square, marked, button, settle };
 }
@@ -35,7 +35,7 @@ describe('the checkers board and the action panel', () => {
     const { marked, button, wrapper } = await page(opening());
     expect(marked('target')).toEqual(['b6', 'd6', 'f6', 'h6']);
     await button('Move').trigger('click');
-    await nextTick();
+    await flushPromises();
     expect(wrapper.get('.bs-next-panel__prompt').text()).toContain('Move: Select a piece to move');
     expect(marked('target')).toEqual(['b6', 'd6', 'f6', 'h6']);
   });
@@ -44,7 +44,7 @@ describe('the checkers board and the action panel', () => {
     const { game, square, marked, button, wrapper, settle } = await page(opening());
     const piece = pieceOn(game.state, 'b6');
     await square('b6').trigger('click');
-    await nextTick();
+    await flushPromises();
     expect(wrapper.get('.bs-next-panel__prompt').text()).toContain('Move: Select where it moves');
     expect(marked('picked')).toEqual(['b6']);
     expect(marked('target')).toEqual(['a5', 'c5']);
@@ -58,11 +58,11 @@ describe('the checkers board and the action panel', () => {
   it('shows a multi-jump hop by hop on the board and in the panel before it is played', async () => {
     const { game, square, marked, wrapper, settle } = await page(jumpPosition());
     await square('c7').trigger('click');
-    await nextTick();
+    await flushPromises();
     expect(marked('target')).toEqual(['e5']);
     expect(wrapper.findAll('.bs-next-panel__options button').map((found) => found.text())).toEqual(['e5 → c3', 'e5 → g3']);
     await square('e5').trigger('click');
-    await nextTick();
+    await flushPromises();
     expect(marked('picked')).toEqual(['c7', 'e5']);
     expect(marked('target')).toEqual(['c3', 'g3']);
     expect(wrapper.get('.bs-next-panel__path').text()).toBe('So far: e5');
@@ -76,7 +76,7 @@ describe('the checkers board and the action panel', () => {
     const { button, wrapper } = await page(opening());
     expect(wrapper.get('.bs-next-panel__reason').text()).toBe('Move a piece first');
     await button('End Turn').trigger('click');
-    await nextTick();
+    await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toBe('Move a piece first');
   });
 });

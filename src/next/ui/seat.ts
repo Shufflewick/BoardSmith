@@ -104,6 +104,24 @@ function squaresOf(next: PickOffer, path: readonly Json[]): Json[] {
   return path.length > 0 && next.options.some((option) => same(option, path)) ? [...going, path.at(-1)!] : going;
 }
 
+// What adding a square does to a path: picks the path it completes, lengthens it, or nothing when no path goes there.
+function extended(options: readonly Json[], path: readonly Json[], square: Json): { readonly picked: readonly Json[] } | { readonly path: readonly Json[] } | null {
+  if (path.length > 0 && same(path.at(-1), square) && options.some((option) => same(option, path))) return { picked: path };
+  const longer = [...path, square];
+  const going = options.filter((option) => startsWith(option, path) && same(option[path.length], square));
+  if (going.length === 0) return null;
+  return going.length === 1 && same(going[0], longer) ? { picked: longer } : { path: longer };
+}
+
+// The move being made, brought up to what the table now says it may pick next.
+function refreshed(current: Making, again: Next): Making | { readonly dropped: string | null } {
+  if (!again.ok) return { dropped: again.reason };
+  const { next } = again;
+  if (next === null) return { dropped: null };
+  const path = squaresOf(next, current.path).length > 0 ? current.path : [];
+  return { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) };
+}
+
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
 export function createSeat<G>(link: TableLink): Seat<G> {
   const shown = shallowRef<TableView | null>(null);
@@ -181,13 +199,16 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     return starting.length === 1 ? starting[0]! : null;
   };
 
+  // Start the one move whose first pick this fits; false when there is none to make.
+  const begin = async (fits: (first: PickOffer) => boolean): Promise<boolean> => {
+    const move = startedBy(fits);
+    if (move !== null) await start(move);
+    return making.value !== null;
+  };
+
   const pick = async (option: Json): Promise<void> => {
     error.value = null;
-    if (making.value === null) {
-      const move = startedBy((first) => optionsOf(first).some((one) => same(one, option)));
-      if (move === null) return;
-      await start(move);
-    }
+    if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option))))) return;
     const current = making.value!;
     if (current.next.kind !== 'chooseMany') return choose(option);
     const { marked } = current;
@@ -196,20 +217,12 @@ export function createSeat<G>(link: TableLink): Seat<G> {
 
   const extend = async (square: Json): Promise<void> => {
     error.value = null;
-    if (making.value === null) {
-      const move = startedBy((first) => squaresOf(first, []).some((one) => same(one, square)));
-      if (move === null) return;
-      await start(move);
-    }
+    if (making.value === null && !(await begin((first) => squaresOf(first, []).some((one) => same(one, square))))) return;
     const current = making.value!;
-    const { next, path } = current;
-    if (next.kind !== 'choose') return;
-    if (path.length > 0 && same(path.at(-1), square) && next.options.some((option) => same(option, path))) return choose(path);
-    const longer = [...path, square];
-    const going = next.options.filter((option) => startsWith(option, path) && same(option[path.length], square));
-    if (going.length === 0) return;
-    if (going.length === 1 && same(going[0], longer)) return choose(longer);
-    making.value = { ...current, path: longer };
+    const went = current.next.kind === 'choose' ? extended(current.next.options, current.path, square) : null;
+    if (went === null) return;
+    if ('picked' in went) return choose(went.picked);
+    making.value = { ...current, path: went.path };
   };
 
   const back = async (): Promise<void> => {
@@ -242,17 +255,15 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     ]);
     if (asked !== shows) return;
     firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
-    const refused = answers.find(([, answer]) => !answer.ok)?.[1];
-    if (refused !== undefined && !refused.ok) error.value = refused.reason;
+    for (const [, answer] of answers) if (!answer.ok) error.value = answer.reason;
     if (current === null || making.value !== current || again === null) return;
-    if (!again.ok || again.next === null) {
-      making.value = null;
-      if (!again.ok) error.value = again.reason;
+    const now = refreshed(current, again);
+    if (!('dropped' in now)) {
+      making.value = now;
       return;
     }
-    const { next } = again;
-    const path = squaresOf(next, current.path).length > 0 ? current.path : [];
-    making.value = { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) };
+    making.value = null;
+    if (now.dropped !== null) error.value = now.dropped;
   };
 
   const targets = computed(() => {
