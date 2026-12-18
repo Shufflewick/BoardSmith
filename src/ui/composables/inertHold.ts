@@ -1,7 +1,7 @@
 // Several owners (a focus trap, the phone drawer) can make one element inert, so the attribute stays until the last lets go (#2036).
 const holders = new Map<HTMLElement, number>();
 
-/** Make `el` inert until the returned release is called. An `inert` someone else set by hand is left to them. */
+// An inert set by hand, outside any holder, is left to whoever set it.
 export function holdInert(el: HTMLElement): () => void {
   const held = holders.get(el);
   if (held === undefined && el.hasAttribute('inert')) return () => {};
