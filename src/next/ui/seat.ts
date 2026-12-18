@@ -113,13 +113,13 @@ function extended(options: readonly Json[], path: readonly Json[], square: Json)
   return going.length === 1 && same(going[0], longer) ? { picked: longer } : { path: longer };
 }
 
-// The move being made, brought up to what the table now says it may pick next.
-function refreshed(current: Making, again: Next): Making | { readonly dropped: string | null } {
-  if (!again.ok) return { dropped: again.reason };
+// The move being made, brought up to what the table now says it may pick next, or dropped with the table's reason.
+function refreshed(current: Making, again: Next): { readonly making: Making | null; readonly reason?: string } {
+  if (!again.ok) return { making: null, reason: again.reason };
   const { next } = again;
-  if (next === null) return { dropped: null };
+  if (next === null) return { making: null };
   const path = squaresOf(next, current.path).length > 0 ? current.path : [];
-  return { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) };
+  return { making: { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) } };
 }
 
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
@@ -256,14 +256,10 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     if (asked !== shows) return;
     firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
     for (const [, answer] of answers) if (!answer.ok) error.value = answer.reason;
-    if (current === null || making.value !== current || again === null) return;
-    const now = refreshed(current, again);
-    if (!('dropped' in now)) {
-      making.value = now;
-      return;
-    }
-    making.value = null;
-    if (now.dropped !== null) error.value = now.dropped;
+    if (current === null || making.value !== current) return;
+    const now = refreshed(current, again!);
+    making.value = now.making;
+    if (now.reason !== undefined) error.value = now.reason;
   };
 
   const targets = computed(() => {
