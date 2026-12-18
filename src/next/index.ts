@@ -3,7 +3,7 @@ export type { FaceDown, FaceUp, Field, Hidden, PieceKind, Schema, SeatRecord, St
 export { createState, edit, applyChanges } from './state.js';
 export type { State, Draft, DeepReadonly, Json, Change, Edit, Random, Tools, SetupTools } from './state.js';
 export { rulesFor, start, offers, nextPick, play } from './moves.js';
-export type { GameEvent, Move, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, UndoRow, Settled } from './moves.js';
+export type { GameEvent, Move, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, GameDefinition, Players, StartOptions, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, UndoRow, Settled } from './moves.js';
 export { undo, canUndo } from './undo.js';
 export type { Undone } from './undo.js';
 export { view, viewChanges } from './views.js';
@@ -12,3 +12,4 @@ export { checkHiddenInformation } from './hidden-check.js';
 export type { HiddenCheckOptions } from './hidden-check.js';
 export { events, addressedTo } from './events.js';
 export type { Addressed, Effects, EventTypes, Told } from './events.js';
+export type { GameOption, GameOptions, OptionValues } from './options.js';

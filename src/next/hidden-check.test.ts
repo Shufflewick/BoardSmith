@@ -47,6 +47,8 @@ const pickColour = rules
 
 function withMoves(extra: Readonly<Record<string, Move<Data>>>, after?: Parameters<typeof rules.game>[0]['after']) {
   return rules.game({
+    name: 'Test',
+    players: { min: 1, max: 4 },
     ...(after ? { after } : {}),
     setup: ({ newId, perSeat: eachSeat, random }) => {
       const deck: Data['deck'] = {};

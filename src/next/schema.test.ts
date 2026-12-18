@@ -4,8 +4,8 @@ import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 import { createState, defineSchema, edit, perSeat, piece, value, zone, type PieceKind, type StateOf } from './index.js';
 
-// Links the entry point the snippet below compiles against, so `--changed` runs this test when it changes; nothing loads.
-import.meta.glob('./index.ts');
+// Links the files the snippets below compile against, so `--changed` runs this test when it changes; nothing loads.
+import.meta.glob(['./index.ts', '../types/node-globals.d.ts']);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SNIPPET = path.join(HERE, 'cannot-infer.snippet.ts');

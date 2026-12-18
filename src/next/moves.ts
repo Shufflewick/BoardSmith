@@ -2,6 +2,8 @@ import type { Schema, StateOf, Views, ViewsOf } from './schema.js';
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
+import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
+import { pure } from './pure.js';
 
 declare const MOVE: unique symbol;
 
@@ -112,11 +114,21 @@ function builder(options: MoveDefinition['options'], stages: readonly StageDefin
 
 type PhaseKey<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T] & string;
 
+/** How many seats a game is played with, from `min` to `max`. */
+export interface Players {
+  readonly min: number;
+  readonly max: number;
+}
+
 export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown, E = unknown> {
   readonly schema: Schema<T, W>;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
-  readonly setup: (tools: SetupTools) => DeepReadonly<T>;
+  /** The game's name, as players see it. */
+  readonly name: string;
+  readonly players: Players;
+  readonly options: GameOptions;
+  readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>> }) => DeepReadonly<T>;
   /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
   readonly after?: (draft: Draft<T>, tools: Tools & Effects<E>) => void;
   readonly moves: Readonly<Record<string, Move<T>>>;
@@ -132,11 +144,18 @@ export interface Derived<W extends Views, Shared, Mine> {
   mine?(view: W['seat'], seat: number): Mine;
 }
 
+/** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
+export type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions> = Omit<GameRules<T, W, Shared, Mine, E>, 'schema' | 'phase' | 'options' | 'setup'> & {
+  /** Choices a table makes before the game starts; setup reads the chosen values. */
+  readonly options?: O;
+  readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
+};
+
 export interface Rules<T, Phase, W extends Views, E> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E>;
-  /** The whole game: its setup, the steps nobody chooses, its moves, and the values its UI derives. */
-  game<Shared = {}, Mine = {}>(definition: Omit<GameRules<T, W, Shared, Mine, E>, 'schema' | 'phase'>): GameRules<T, W, Shared, Mine, E>;
+  /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. */
+  game<Shared = {}, Mine = {}, const O extends GameOptions = {}>(definition: GameDefinition<T, W, Shared, Mine, E, O>): GameRules<T, W, Shared, Mine, E>;
 }
 
 /** The events a game emits, typed from its rules, for a UI to import. */
@@ -152,17 +171,36 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
 ): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>, E> {
   return {
     move: (move) => builder(move as MoveDefinition['options'], [], []) as never,
-    game: (definition) => ({ ...definition, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) }),
+    game: (definition) => {
+      const { name, players } = definition;
+      if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
+        throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
+      }
+      checkOptions(definition.options ?? {});
+      return { ...definition, options: definition.options ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
+    },
   };
 }
 
-/** Start a game: its setup, then `after`, with the events and log lines `after` wrote. */
-export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, options: { seed: string; seats: number }): { readonly state: State<T> } & Told<E> {
-  return begin(game, setUp(game, options));
+/** Start a game with the options its table chose: its setup, then `after`, with the events and log lines `after` wrote. */
+export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, options: StartOptions): { readonly state: State<T> } & Told<E> {
+  return pure('The setup', () => begin(game, setUp(game, options)));
 }
 
-export function setUp<T>(game: GameRules<T>, options: { seed: string; seats: number }): State<T> {
-  return createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
+export interface StartOptions {
+  readonly seed: string;
+  readonly seats: number;
+  /** The options the table chose; each one left out plays at its default. */
+  readonly options?: Readonly<Record<string, Json>>;
+}
+
+export function setUp<T>(game: GameRules<T>, start: StartOptions): State<T> {
+  const { name, players } = game;
+  if (start.seats < players.min || start.seats > players.max) {
+    throw new Error(`${name} is played by ${players.min === players.max ? players.min : `${players.min} to ${players.max}`} players, so it cannot start with ${start.seats} seats.`);
+  }
+  const options = chooseOptions(name, game.options, start.options ?? {});
+  return createState({ schema: game.schema, seed: start.seed, seats: start.seats, setup: (tools) => game.setup({ ...tools, options }) }) as State<T>;
 }
 
 export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {
@@ -262,6 +300,10 @@ function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number): Offer[
 
 /** Every seat's moves now: those it may make, and those it may not with the reason. */
 export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
+  return pure("Listing each seat's moves", () => listOffers(game, state));
+}
+
+function listOffers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
   return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat) }]));
 }
 
@@ -361,12 +403,18 @@ function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submissio
 
 /** The next pick a move needs after the picks so far, or null when the move is ready to submit. */
 export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } {
-  const walked = walk(game, state, partial);
-  return walked.ok ? { ok: true, next: walked.next } : walked;
+  return pure(`Move "${partial.move}"`, () => {
+    const walked = walk(game, state, partial);
+    return walked.ok ? { ok: true as const, next: walked.next } : walked;
+  });
 }
 
 /** Make a move: refused unless it is one of the seat's legal moves now, then applied and followed by `after`. */
 export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission): Played<T, E> {
+  return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission));
+}
+
+function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission): Played<T, E> {
   const { seat } = submission;
   if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
   if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
@@ -399,8 +447,8 @@ function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, rai
 
 // Steps only ever go up, so a submission made before a move or an undo never matches again.
 export function settle<T>(game: GameRules<T>, before: State<T>, after: State<T>, changes: readonly Change[], seat: number): Settled<T> & { readonly raised: readonly number[] } {
-  const was = offers(game, before);
-  const now = offers(game, after);
+  const was = listOffers(game, before);
+  const now = listOffers(game, after);
   const raised = seatsOf(before as State<unknown>).filter((other) => other === seat || key(was[other]!.moves) !== key(now[other]!.moves));
   const raises: Change[] = raised.map((other) => ({ op: 'set', path: ['steps', String(other)], value: after.steps[other]! + 1 }));
   const next = applyChanges(after, raises);
