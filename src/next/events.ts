@@ -40,7 +40,6 @@ export function addressedTo<X>(items: readonly Addressed<X>[], audience: number 
   return items.filter(({ to }) => to === undefined || (audience !== 'spectator' && to.includes(audience))).map(({ what }) => what);
 }
 
-/** Collects what one move or start tells the table, checking each seat it is addressed to. */
 export function telling<E>(state: State<unknown>): { readonly effects: Effects<E>; readonly told: Told<E> } {
   const seats = Object.keys(state.steps).map(Number);
   const emitted: Addressed<E>[] = [];

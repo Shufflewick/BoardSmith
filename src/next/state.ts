@@ -350,7 +350,7 @@ export function freezeJson(value: unknown, where: string): Json {
   return finalizeValue(value, where, { scope: { open: false }, walking: new Set() }) as Json;
 }
 
-/** A frozen plain copy of a value as it is now, which may hold parts of a draft still open. */
+// Copied when an event is emitted, so later edits in the same move do not change what was emitted.
 export function detached(value: unknown, where: string): Json {
   return finalizeValue(value, where, { scope: { open: false }, walking: new Set(), detach: true }) as Json;
 }
