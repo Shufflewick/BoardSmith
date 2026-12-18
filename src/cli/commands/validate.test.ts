@@ -1014,14 +1014,18 @@ describe('validate.ts rules agreement (#300)', () => {
 
 describe('validate.ts bot (#1832)', () => {
   it('refuses a table game with no bot, saying how to add one', () => {
-    const result = checkBot({});
+    const result = checkBot({ maxPlayers: 2 });
     expect(result.passed).toBe(false);
     expect(result.severity).toBeUndefined();
     expect(result.message).toContain('/bs-build-bot');
   });
 
   it('passes a table game that ships a bot', () => {
-    expect(checkBot({ bot: {} }).passed).toBe(true);
+    expect(checkBot({ bot: {}, maxPlayers: 2 }).passed).toBe(true);
+  });
+
+  it('passes a solo game with no bot, since its one seat is the player\'s (#2035)', () => {
+    expect(checkBot({ maxPlayers: 1 }).passed).toBe(true);
   });
 });
 

@@ -862,7 +862,7 @@ function handleStart(
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): OpResultFor<'start'> {
   const seedSnapshot = hostOptions?.seedSnapshot;
-  const mode = startMode(def, op, hostOptions);
+  const mode = startMode(def, gameOptions.playerCount, op, hostOptions);
   if (typeof mode === 'string') return errorResult(mode, 'protocol');
   // A client that chose the element id key could decode every id it is sent (#447).
   if (gameOptions.elementIdKey !== undefined) {
@@ -891,10 +891,11 @@ function handleStart(
 // What a new game starts in, or why it cannot: a scenario places the board, so it cannot join a saved position or a tutorial.
 function startMode(
   def: RunnerDef,
+  playerCount: number,
   op: Extract<Op, { type: 'start' }>,
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): { tutorial?: ChosenTutorial; scenario?: string } | string {
-  const tutorial = op.tutorial !== undefined ? tutorialModeTutorial(def, op.tutorial, hostOptions) : undefined;
+  const tutorial = op.tutorial !== undefined ? tutorialModeTutorial(def, playerCount, op.tutorial, hostOptions) : undefined;
   if (typeof tutorial === 'string') return tutorial;
   const scenario = hostOptions?.scenario;
   if (scenario === undefined) return { tutorial };
@@ -946,6 +947,7 @@ function startNewGame(
 // The tutorial a tutorial-mode game plays, or why this game cannot be created in tutorial mode.
 function tutorialModeTutorial(
   def: RunnerDef,
+  playerCount: number,
   choice: TutorialChoice,
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): ChosenTutorial | string {
@@ -958,7 +960,7 @@ function tutorialModeTutorial(
   if (!def.tutorial) {
     return `Game "${def.gameType}" defines no tutorial, so it cannot be created in tutorial mode. Add a tutorial to its game definition, or start it without tutorial.`;
   }
-  if (!shipsBot(def)) {
+  if (playerCount > 1 && !shipsBot(def)) {
     return `Game "${def.gameType}" has no bot, so it cannot be created in tutorial mode: a bot plays every seat but the learner's. Add a bot to its game definition.`;
   }
   return tutorialToPlay(def.tutorial, choice);
