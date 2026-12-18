@@ -37,6 +37,15 @@ const OPENING_ANSWERS_BUDGET = 16 * 1024;
 // No answer row is shorter than this in JSON (`{"id":1}`), so more rows than room / this cannot fit.
 const SMALLEST_ROW_CHARS = 8;
 
+const LISTED_PICKS = new Set(['choice', 'element', 'elements']);
+
+// The opening picks a state push may answer: a disabled action's only when the panel inverts its subject list.
+function openingPicks(state: Pick<PlayerGameState, 'actionMetadata' | 'disabledActions'>): { action: string; pick: PickMetadata }[] {
+  const disabled = state.disabledActions ?? {};
+  return Object.values(state.actionMetadata ?? {}).flatMap(({ name, selections: [pick] }) =>
+    pick && LISTED_PICKS.has(pick.type) && (pick.subjectTypes || !disabled[name]) ? [{ action: name, pick }] : []);
+}
+
 function picksHeldBy(pendingState: Record<string, unknown> | null, actionName: string): Record<string, unknown> {
   return pendingState?.actionName === actionName ? deserializePendingState(pendingState).collectedArgs : {};
 }
@@ -272,32 +281,32 @@ export class PickHandler<G extends Game = Game> {
    */
   answerOpeningPicks(seat: number, state: Pick<PlayerGameState, 'actionMetadata' | 'disabledActions'>): void {
     let room = OPENING_ANSWERS_BUDGET;
-    for (const action of Object.values(state.actionMetadata ?? {})) {
-      const first = action.selections[0];
-      if (!first || (state.disabledActions?.[action.name] && !first.subjectTypes)) continue;
-      const answer = this.#openingAnswer(action.name, first, seat, first.subjectTypes ? Infinity : room / SMALLEST_ROW_CHARS);
-      const size = answer && !first.subjectTypes ? JSON.stringify(answer).length : 0;
+    for (const { action, pick } of openingPicks(state)) {
+      const subject = pick.subjectTypes !== undefined;
+      const answer = this.#openingAnswer(action, pick.name, seat, subject ? Infinity : room / SMALLEST_ROW_CHARS);
+      const size = answer && !subject ? JSON.stringify(answer).length : 0;
       if (!answer || size > room) continue;
       room -= size;
-      if ('choices' in answer) first.choices = answer.choices;
-      else first.validElements = answer.validElements;
+      Object.assign(pick, answer);
     }
   }
 
-  #openingAnswer(actionName: string, pick: PickMetadata, seat: number, rowLimit: number): { choices: ChoiceWithRefs[] } | { validElements: ValidElement[] } | undefined {
-    if (pick.type !== 'choice' && pick.type !== 'element' && pick.type !== 'elements') return undefined;
+  #openingAnswer(actionName: string, pickName: string, seat: number, rowLimit: number): { choices: ChoiceWithRefs[] } | { validElements: ValidElement[] } | undefined {
     let answer: PickChoicesResponse | undefined;
     try {
-      answer = this.#pickChoices(actionName, pick.name, seat, {}, null, rowLimit);
+      answer = this.#pickChoices(actionName, pickName, seat, {}, null, rowLimit);
     } catch {
       // Unanswered rather than a failed state push: resolveChoices reports the error when the seat opens the action.
       return undefined;
     }
     if (!answer?.success || answer.warnings) return undefined;
     if (answer.choices) return { choices: answer.choices };
+    return answer.validElements && this.#seesEvery(answer.validElements, seat) ? { validElements: answer.validElements } : undefined;
+  }
+
+  #seesEvery(elements: ValidElement[], seat: number): boolean {
     const game = this.#runner.game;
-    const seen = (id: number) => game.getElementById(id)?.isVisibleTo(seat) === true;
-    return answer.validElements?.every((element) => seen(element.id)) ? { validElements: answer.validElements } : undefined;
+    return elements.every((element) => game.getElementById(element.id)?.isVisibleTo(seat) === true);
   }
 
   // Choices can name what only other seats see, so only a seat the flow lets take the pick is answered (#714).
