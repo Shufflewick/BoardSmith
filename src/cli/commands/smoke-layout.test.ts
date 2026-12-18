@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
-import { boardWithALog } from './smoke-fixtures.test-helper.js';
+import { boardThatDealsInPixels, boardWithALog } from './smoke-fixtures.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
@@ -20,6 +20,15 @@ describe('boardsmith smoke', () => {
     { table: 'map', shape: 'a map wider than a phone, marked as meant to pan, that the board region pans' },
   ] as const)('#1797: passes a board with $shape', async ({ table }) => {
     const { outcome } = await smokeOf(false, boardWithALog(table));
+
+    expect(outcome.passed, outcome.summary).toBe(true);
+  });
+
+  it.each([
+    { barStartsClosed: false, bar: 'an open action bar' },
+    { barStartsClosed: true, bar: 'an action bar that starts closed, which holds no panel' },
+  ])('#2067: passes a board with $bar whose deal places its card in pixels measured at play width, since the walk lays a phone out only once the animations have played', async ({ barStartsClosed }) => {
+    const { outcome } = await smokeOf(false, boardThatDealsInPixels({ barStartsClosed }));
 
     expect(outcome.passed, outcome.summary).toBe(true);
   });
