@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // ShufflewickPub's world e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, inject, nextTick, ref, useSlots, watch } from 'vue';
+import { computed, inject, nextTick, ref, useSlots, watch, watchEffect } from 'vue';
 import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
@@ -8,6 +8,7 @@ import PlayerToken from './PlayerToken.vue';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { tryUseBoardInteraction } from '../composables/useBoardInteraction.js';
 import { useDrawnBoardElements } from '../composables/useDrawnBoardElements.js';
+import { holdInert } from '../composables/inertHold.js';
 import type { EnrichedActionMetadata } from '../composables/useActionControllerTypes.js';
 
 /** What the adapter has to say about its own connection, on whichever axis it
@@ -198,9 +199,6 @@ const expanded = computed({
 watch(() => props.isCompact, (compact) => {
   if (!compact && expanded.value) expanded.value = false;
 });
-// What the open phone overlay's scrim covers is inert, so a keyboard or switch cannot reach what it cannot see (#2036).
-const scrimCovers = computed(() => expanded.value && !props.chromeHidden);
-const scrimCoversControls = computed(() => scrimCovers.value && !props.drawerLeavesControls);
 
 const slots = useSlots();
 const actionController = inject(GAME_CONTEXT_KEYS.actionController, undefined);
@@ -358,6 +356,23 @@ watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, barToggle
   onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 watch(barClearance, measureControls, { flush: 'post' });
+
+// What the open phone drawer's scrim covers is inert, so a keyboard or switch cannot reach what it cannot see (#2036).
+const boardOverlaysEl = ref<HTMLElement | null>(null);
+const modalHostEl = ref<HTMLElement | null>(null);
+const drawerToggleEl = ref<HTMLElement | null>(null);
+watchEffect((onCleanup) => {
+  const covers = expanded.value && !props.chromeHidden;
+  const coversControls = covers && !props.drawerLeavesControls;
+  const covered = [
+    ...(covers ? [boardNoticeEl.value, boardRegionEl.value, boardOverlaysEl.value] : []),
+    ...(coversControls ? [touchControlsEl.value, modalHostEl.value, actionBarFrameEl.value] : []),
+  ].filter((el): el is HTMLElement => el !== null);
+  // iOS does not focus a tapped button, so focus can still be on the board, where inert would drop it to body.
+  if (covered.some((el) => el.contains(document.activeElement))) drawerToggleEl.value?.focus();
+  const releases = covered.map(holdInert);
+  onCleanup(() => releases.forEach((release) => release()));
+}, { flush: 'post' });
 const historyPanel = ref<InstanceType<typeof GameHistory> | null>(null);
 
 defineExpose({ boardRegionEl, zoomContainerEl, actionBarEl, historyPanel });
@@ -421,6 +436,7 @@ const mobileToggleLabel = computed(() => {
             </template>
           </PlayersPanel>
           <button
+            ref="drawerToggleEl"
             class="mobile-strip__toggle"
             type="button"
             :aria-expanded="expanded"
@@ -482,7 +498,7 @@ const mobileToggleLabel = computed(() => {
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
-        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice" :inert="scrimCovers"><slot name="board-notice"></slot></div>
+        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
           id="main"
@@ -490,7 +506,6 @@ const mobileToggleLabel = computed(() => {
           tabindex="-1"
           ref="boardRegionEl"
           data-testid="bs-board"
-          :inert="scrimCovers"
         >
           <div class="game-shell__zoom-frame" :style="zoomFrameStyle">
             <div
@@ -502,9 +517,9 @@ const mobileToggleLabel = computed(() => {
             </div>
           </div>
         </main>
-        <div class="board-overlays" :inert="scrimCovers"><slot name="board-overlays"></slot></div>
-        <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls" :inert="scrimCoversControls"><slot name="touch-controls"></slot></div>
-        <div class="game-shell__game-modal-host" id="bs-game-modal" :inert="scrimCoversControls"></div>
+        <div ref="boardOverlaysEl" class="board-overlays"><slot name="board-overlays"></slot></div>
+        <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls"><slot name="touch-controls"></slot></div>
+        <div ref="modalHostEl" class="game-shell__game-modal-host" id="bs-game-modal"></div>
 
       </div>
 
@@ -517,7 +532,7 @@ const mobileToggleLabel = computed(() => {
     </div>
 
     <!-- Out of flow so the bar never reflows the board (#1514); the toggle is the bar's sibling because the bar's scroller would clip it. -->
-    <div ref="actionBarFrameEl" class="actionbar-frame" :inert="scrimCoversControls">
+    <div ref="actionBarFrameEl" class="actionbar-frame">
       <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ collapsed: actionBarCollapsed }" role="region" aria-label="Actions" data-testid="bs-actionbar">
         <slot name="controls"></slot>
 
