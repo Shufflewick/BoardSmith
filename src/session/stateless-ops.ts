@@ -1286,7 +1286,7 @@ function handleRestoreEarlier(
 ): OpResultFor<'restoreEarlier'> {
   const earlier = restoreEarlierSnapshot(snapshot, op.snapshot as GameStateSnapshot, def.gameClass, restorePolicies(def));
   const runner = withHostState(earlier, def);
-  // An arranged position's saved offer predates its edit, so each seat's is worked out again at the host's instant (#2040).
+  // A saved offer can predate an edit to the position (an arranged one) or the host's instant, so it is worked out again (#2040).
   runner.game.refreshAwaitingActions();
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
