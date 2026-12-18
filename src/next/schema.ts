@@ -46,12 +46,10 @@ export type FieldNode =
   | { readonly kind: 'piece'; readonly fields: Readonly<Record<string, Field<unknown>>> }
   | { readonly kind: 'schema'; readonly fields: Readonly<Record<string, Field<unknown>>> };
 
-/** The declaration behind a field, for the engine's walks over a schema. */
 export function declarationOf(field: Field<unknown>): FieldNode {
   return field as FieldNode;
 }
 
-/** The kind of piece a zone holds. */
 export function pieceIn(declared: Extract<FieldNode, { kind: 'zone' }>): PieceKind<unknown> {
   return typeof declared.of === 'function' ? declared.of() : declared.of;
 }
