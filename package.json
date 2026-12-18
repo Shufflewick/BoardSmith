@@ -98,6 +98,10 @@
       "types": "./src/next/index.ts",
       "import": "./src/next/index.ts"
     },
+    "./next/ui": {
+      "types": "./src/next/ui/index.ts",
+      "import": "./src/next/ui/index.ts"
+    },
     "./realtime/protocol": {
       "types": "./src/realtime/protocol.ts",
       "import": "./src/realtime/protocol.ts"

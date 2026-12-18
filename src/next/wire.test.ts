@@ -16,8 +16,8 @@ describe('the rules wire', () => {
     expect(started.offers[1]!.moves.map((offer) => offer.move)).toEqual(['move', 'endTurn']);
     const { pieces } = started.state.data as { pieces: Record<string, { square: string }> };
     const piece = Object.keys(pieces).find((id) => pieces[id]!.square === 'b6')!;
-    expect(sent(wire.nextPick(started.state, { seat: 1, move: 'move', picks: { piece } }))).toMatchObject({ ok: true, next: { name: 'to', options: ['a5', 'c5'] } });
-    const moved = sent(wire.play(started.state, { seat: 1, move: 'move', picks: { piece, to: 'a5' }, step: 0 }));
+    expect(sent(wire.nextPick(started.state, { seat: 1, move: 'move', picks: { piece } }))).toMatchObject({ ok: true, next: { name: 'path', options: [['a5'], ['c5']] } });
+    const moved = sent(wire.play(started.state, { seat: 1, move: 'move', picks: { piece, path: ['a5'] }, step: 0 }));
     if (!moved.ok) throw new Error(moved.reason);
     expect(wire.canUndo(moved.state, [moved.undo], 1)).toBe(true);
     const undone = sent(wire.undo(moved.state, [moved.undo], { seat: 1, step: moved.state.steps[1]! }));

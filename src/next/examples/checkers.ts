@@ -7,8 +7,6 @@ type Outcome = { kind: 'win'; winner: number } | { kind: 'draw'; reason: 'forty-
 export const schema = defineSchema({
   pieces: zone(checker),
   turn: value<number>(),
-  // The piece that must keep jumping, mid multi-jump.
-  continuing: value<string | null>(),
   // The seat to move has moved and has only to end its turn.
   moved: value<boolean>(),
   outcome: value<Outcome | null>(),
@@ -51,13 +49,25 @@ function steps(state: Board, id: string, onlyCaptures: boolean): Step[] {
   );
 }
 
-// Each piece the seat may move now, with where it may go: captures are mandatory, and a multi-jump continues with its piece.
-function legal(state: Board, seat: number): Map<string, Step[]> {
-  if (state.continuing !== null) return new Map([[state.continuing, steps(state, state.continuing, true)]]);
+const crowned = (seat: number, at: string): boolean => coordinates(at)[0] === (seat === 1 ? 7 : 0);
+
+// Every way a piece's jumps can go on from here: a multi-jump must be finished, and ends when the man is crowned.
+function jumps(state: Board, id: string): string[][] {
+  const jumper = state.pieces[id]!;
+  return steps(state, id, true).flatMap(({ to, captured }) => {
+    if (!jumper.king && crowned(jumper.seat, to)) return [[to]];
+    const { [occupant(state).get(captured!)!]: _taken, ...rest } = state.pieces;
+    const further = jumps({ ...state, pieces: { ...rest, [id]: { ...jumper, square: to } } }, id);
+    return further.length === 0 ? [[to]] : further.map((path) => [to, ...path]);
+  });
+}
+
+// Each piece the seat may move now, with every path it may take: captures are mandatory, and a multi-jump is one move.
+function legal(state: Board, seat: number): Map<string, string[][]> {
   const own = Object.keys(state.pieces).filter((id) => state.pieces[id]!.seat === seat);
-  const captures = new Map(own.map((id) => [id, steps(state, id, true)] as const).filter(([, found]) => found.length > 0));
+  const captures = new Map(own.map((id) => [id, jumps(state, id)] as const).filter(([, found]) => found.length > 0));
   if (captures.size > 0) return captures;
-  return new Map(own.map((id) => [id, steps(state, id, false)] as const).filter(([, found]) => found.length > 0));
+  return new Map(own.map((id) => [id, steps(state, id, false).map((step) => [step.to])] as const).filter(([, found]) => found.length > 0));
 }
 
 function positionKey(pieces: Board['pieces'], toMove: number): string {
@@ -94,19 +104,23 @@ const toMove = (state: Board): number[] => (state.outcome === null ? [state.turn
 const move = rules
   .move({ label: 'Move', who: toMove, when: ({ state }) => (state.moved ? 'You have moved: end your turn' : true) })
   .choose('piece', ({ state, seat }) => [...legal(state, seat).keys()], 'Select a piece to move. Jumping is mandatory when a jump exists, and a multi-jump must be finished.')
-  .choose('to', ({ state, seat, picks }) => legal(state, seat).get(picks.piece)!.map((step) => step.to), 'Select destination')
-  .apply(({ draft, seat, picks }) => {
+  .choose('path', ({ state, seat, picks }) => legal(state, seat).get(picks.piece)!, 'Select where it moves, square by square')
+  .apply(({ draft, picks }) => {
     const moving = draft.pieces[picks.piece]!;
-    const { captured } = legal(draft, seat).get(picks.piece)!.find((step) => step.to === picks.to)!;
-    const progress = captured !== null || !moving.king;
-    const crowns = !moving.king && coordinates(picks.to)[0] === (seat === 1 ? 7 : 0);
-    if (captured !== null) delete draft.pieces[occupant(draft).get(captured)!];
-    moving.square = picks.to;
-    moving.king ||= crowns;
-    countProgress(draft, progress);
-    const jumpsOn = captured !== null && !crowns && steps(draft, picks.piece, true).length > 0;
-    draft.continuing = jumpsOn ? picks.piece : null;
-    draft.moved = !jumpsOn;
+    let captured = false;
+    const progress = !moving.king;
+    for (const to of picks.path) {
+      const [fromRow, fromCol] = coordinates(moving.square);
+      const [toRow, toCol] = coordinates(to);
+      if (Math.abs(toRow - fromRow) === 2) {
+        delete draft.pieces[occupant(draft).get(square((fromRow + toRow) / 2, (fromCol + toCol) / 2))!];
+        captured = true;
+      }
+      moving.square = to;
+    }
+    moving.king ||= crowned(moving.seat, moving.square);
+    countProgress(draft, captured || progress);
+    draft.moved = true;
   });
 
 const endTurn = rules
@@ -126,7 +140,7 @@ export const checkers = rules.game({
         if (row < 3 || row > 4) pieces[newId()] = { seat: row < 3 ? 1 : 2, king: false, square: square(row, col) };
       }
     }
-    return { pieces, turn: 1, continuing: null, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
+    return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
   },
   moves: { move, endTurn },
 });

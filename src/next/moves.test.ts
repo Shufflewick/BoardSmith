@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import path from 'node:path';
 import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
-import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, value, zone, type State, type StateOf } from './index.js';
+import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, value, zone, type MovesOf, type PicksOf, type State, type StateOf } from './index.js';
 
 // Links the files the snippets below compile against, so `--changed` runs this test when it changes; nothing loads.
 import.meta.glob(['./*.ts', '../types/node-globals.d.ts']);
@@ -111,6 +111,23 @@ describe('moves', () => {
       .apply(({ picks }) => {
         expectTypeOf(picks).toEqualTypeOf<{ readonly card: 'a' | 'b'; readonly more: readonly (1 | 2)[]; readonly count: number; readonly note: string }>();
       });
+  });
+
+  it('types each move by name and the picks it takes, for a UI to import', () => {
+    const typed = rules.game({
+      name: 'Typed',
+      players: { min: 1, max: 4 },
+      setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }),
+      moves: {
+        bid: move({ label: 'Bid', who: () => 1 })
+          .number('amount', () => ({ min: 1, max: 9 }))
+          .apply(() => {}),
+        pass: move({ label: 'Pass', who: () => 1 }).apply(() => {}),
+      },
+    });
+    expectTypeOf<keyof MovesOf<typeof typed>>().toEqualTypeOf<'bid' | 'pass'>();
+    expectTypeOf<PicksOf<typeof typed, 'bid'>>().toEqualTypeOf<{ readonly amount: number }>();
+    expectTypeOf<PicksOf<typeof typed, 'pass'>>().toEqualTypeOf<{}>();
   });
 
   it('refuses a move from a phase the game does not have', () => {
