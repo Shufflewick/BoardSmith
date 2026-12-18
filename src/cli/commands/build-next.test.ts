@@ -91,7 +91,7 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     expect(offers[1]!.moves.map(({ move }) => move)).toEqual(['move', 'endTurn']);
     const pieces = (state.data as { pieces: Record<string, { square: string }> }).pieces;
     const piece = Object.keys(pieces).find((id) => pieces[id]!.square === 'b6')!;
-    const moved = wire.play(sent(state) as typeof state, { seat: 1, move: 'move', picks: { piece, to: 'a5' }, step: 0 });
+    const moved = wire.play(sent(state) as typeof state, { seat: 1, move: 'move', picks: { piece, path: ['a5'] }, step: 0 });
     expect(moved.ok && (moved.state.data as { pieces: typeof pieces }).pieces[piece]!.square).toBe('a5');
   });
 
