@@ -12,7 +12,7 @@ import {
   type FlowContext,
   type GameOptions,
 } from '../index.js';
-import type { GameStateSnapshot } from '../utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../utils/index.js';
 import { EachPlayerGame } from '../../session/testing/fixtures/each-player-fixture.js';
 import { executeOp, type GameDefinitionLike } from '../../session/stateless-ops.js';
 import type { FlowState } from './types.js';
@@ -99,7 +99,7 @@ async function driveFixture(def: GameDefinitionLike) {
   await session.start();
   let steps = 0;
   for (let i = 0; i < STEPS; i++) {
-    const flowState = session.host.snapshot?.flowState as FlowState | null;
+    const flowState = (session.host.snapshot && snapshotFlowState(session.host.snapshot)) as FlowState | null;
     if (!flowState || flowState.complete) break;
     const found = await executeOp(def, table, session.host.snapshot, null, { type: 'botSuggest', seats }, { now });
     if (!found.success || found.botPlayer === undefined) break;
@@ -125,7 +125,7 @@ describe('the whole serialized flow state crosses the structured-clone boundary'
       const { session, steps } = await driveFixture(def);
       expect(steps).toBeGreaterThan(0);
 
-      const flowState = session.host.snapshot?.flowState as FlowState;
+      const flowState = (session.host.snapshot && snapshotFlowState(session.host.snapshot)) as FlowState;
       expect(flowState).toBeTruthy();
 
       expect(() => structuredClone(flowState)).not.toThrow();

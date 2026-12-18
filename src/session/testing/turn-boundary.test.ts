@@ -3,7 +3,7 @@ import { createHeadlessSession } from '../../testing/headless-session.js';
 import { SnapshotSessionHost, type SnapshotSessionAdapters } from '../snapshot-session-host.js';
 import { executeOp, type OpResult } from '../stateless-ops.js';
 import { gameStatus } from '../game-status.js';
-import type { GameStateSnapshot } from '../../engine/utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../../engine/utils/index.js';
 import { flowBoundaryKey, type BoundaryKeyState } from '../../engine/flow/boundary-key.js';
 import { dueSeats, type SeatActivityState } from '../../engine/flow/seat-activity.js';
 import { simultaneousFixtureDefinition } from './fixtures/simultaneous-fixture.js';
@@ -36,10 +36,10 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     expect(session.metas.length).toBeGreaterThan(0);
     expect(session.metas[0].turnBoundary.dueSeats).toEqual([1, 2]);
 
-    const flowState = session.host.snapshot?.flowState as { currentPlayer?: number };
+    const flowState = (session.host.snapshot && snapshotFlowState(session.host.snapshot)) as { currentPlayer?: number };
     expect(flowState.currentPlayer).toBeUndefined();
 
-    expect(session.metas[0].turnBoundary.key).toBe(flowBoundaryKey(session.host.snapshot?.flowState as never));
+    expect(session.metas[0].turnBoundary.key).toBe(flowBoundaryKey((session.host.snapshot && snapshotFlowState(session.host.snapshot)) as never));
     expect(session.metas[0].turnBoundary.key).not.toBe('flow:unknown');
   });
 
@@ -208,7 +208,7 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
       expect(metas.length).toBe(1);
       expect(metas[0].cause).toBe('restore');
       expect(metas[0].turnBoundary.dueSeats).toEqual([1, 2]);
-      expect(metas[0].turnBoundary.key).toBe(flowBoundaryKey(started.snapshot.flowState as never));
+      expect(metas[0].turnBoundary.key).toBe(flowBoundaryKey(snapshotFlowState(started.snapshot) as never));
     });
   });
 });

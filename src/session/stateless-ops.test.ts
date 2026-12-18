@@ -8,6 +8,7 @@ import { botGameDef, botGameOptions } from './testing/fixtures/bot-game-fixture.
 import { ErrorCode } from '../types/protocol.js';
 import { succeeded, refused } from './op-result.test-helper.js';
 import { buildPlayerStates } from './utils.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 // Pass-through spy so a test can count the views an op builds (#816)
 vi.mock('./utils.js', async (importOriginal) => {
@@ -238,7 +239,7 @@ describe('executeOp', () => {
       expect(result.snapshot).toBeTruthy();
       expect(result.playerViews).toHaveLength(simpleGameOptions.playerCount);
       expect(result).not.toHaveProperty('pendingState');
-      expect(result.snapshot.flowState?.complete).toBe(false);
+      expect(snapshotFlowState(result.snapshot)?.complete).toBe(false);
     });
 
     it('fails when playerCount is below minPlayers', async () => {

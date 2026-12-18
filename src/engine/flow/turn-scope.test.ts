@@ -14,7 +14,7 @@ import {
 } from '../index.js';
 import type { GameDefinitionLike, Op } from '../../session/stateless-ops.js';
 import { succeeded } from '../../session/op-result.test-helper.js';
-import { snapshotTree, type GameStateSnapshot } from '../utils/index.js';
+import { snapshotFlowState, snapshotTree, type GameStateSnapshot } from '../utils/index.js';
 
 const opts = { playerCount: 1, seed: 't' };
 const twoSeatOpts = { playerCount: 2, seed: 't' };
@@ -162,7 +162,7 @@ describe("turnScope: 'continue' gives a re-entered step real undo reach", () => 
     const counts: Array<number | undefined> = [];
     for (let i = 0; i < 3; i++) {
       const result = succeeded(await act(session));
-      counts.push((result.snapshot as { flowState?: { moveCount?: number } })?.flowState?.moveCount);
+      counts.push(snapshotFlowState(result.snapshot)?.moveCount);
     }
     expect(counts).toEqual([1, 2, 3]);
   });

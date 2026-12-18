@@ -246,7 +246,8 @@ simultaneous) and `src/session/testing/fixtures/collect-turns-fixture.ts`
 
 ### Why there is no case 9 any more
 
-The guard compares a submission's key against `snapshot.flowState`, and a host
+The guard compares a submission's key against the snapshot's flow state
+(`snapshotFlowState(snapshot)`), and a host
 hands out keys from that same value. Op results once reported the flow state a
 second time beside the snapshot, and a case held the two equal. That copy is
 gone (#536): a result carries the flow state only inside its snapshot, so there

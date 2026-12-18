@@ -13,7 +13,7 @@ import {
 } from '../../engine/index.js';
 import type { GameDefinitionLike, OpResult } from '../stateless-ops.js';
 import { succeeded } from '../op-result.test-helper.js';
-import { snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.js';
+import { snapshotFlowState, snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.js';
 
 const gameOptions = { playerCount: 2, seed: 't' };
 
@@ -34,7 +34,7 @@ function spaceChildIds(snapshot: GameStateSnapshot, spaceName: string): number[]
 
 function currentPlayer(result: OpResult): number | undefined {
   if (!result.success || !('snapshot' in result)) return undefined;
-  return result.snapshot.flowState?.currentPlayer;
+  return snapshotFlowState(result.snapshot)?.currentPlayer;
 }
 
 describe('authoritative undo across a prior pending mutation (155-03 contract)', () => {

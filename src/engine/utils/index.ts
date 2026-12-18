@@ -14,6 +14,7 @@ export {
   type SeatSnapshot,
   createRunnerSnapshot,
   snapshotTree,
+  snapshotFlowState,
   createActionCheckpoint,
   checkpointAt,
   checkpointCount,

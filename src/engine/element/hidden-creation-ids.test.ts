@@ -14,6 +14,7 @@ import { executeOp, type GameDefinitionLike } from '../../session/index.js';
 import { createHeadlessSession } from '../../testing/headless-session.js';
 import { GameRunner } from '../../runtime/index.js';
 import { succeeded, refused } from '../../session/op-result.test-helper.js';
+import { snapshotFlowState } from '../utils/index.js';
 
 class Item extends Piece<ShopGame> {}
 class Zone extends Space<ShopGame> {}
@@ -78,7 +79,7 @@ async function idSeat2Sees(secret: number): Promise<number> {
       actionName,
       player,
       args,
-      boundaryKey: flowBoundaryKey(snapshot.flowState as BoundaryKeyState),
+      boundaryKey: flowBoundaryKey(snapshotFlowState(snapshot) as BoundaryKeyState),
     }));
     snapshot = result.snapshot;
     return result;
@@ -207,7 +208,7 @@ describe('the id key does not rest on the seed (#447 review)', () => {
       actionName: 'buySecretly',
       player: 1,
       args: { count: 1 },
-      boundaryKey: flowBoundaryKey(started.snapshot.flowState as BoundaryKeyState),
+      boundaryKey: flowBoundaryKey(snapshotFlowState(started.snapshot) as BoundaryKeyState),
     }));
 
     for (const result of [started, bought]) {

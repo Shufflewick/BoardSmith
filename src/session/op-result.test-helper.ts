@@ -1,5 +1,6 @@
 import type { ExecutableOp, ExecutorOp, GameStatus, OpFailure, OpResultFor, StateEnvelope } from './stateless-ops.js';
 import type { ExecuteOpAdapter } from './snapshot-session-host.js';
+import type { GameStateSnapshot } from '../engine/utils/index.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
 export function succeeded<R extends { success: boolean }>(result: R): Extract<R, { success: true }> {
@@ -19,7 +20,7 @@ export function refused<R extends { success: boolean }>(result: R): Extract<R, {
 }
 
 export function suggestedMoveOp(
-  searched: unknown,
+  searched: GameStateSnapshot | null,
   found: Extract<OpResultFor<'botSuggest'>, { success: true }>,
 ): Extract<ExecutorOp, { type: 'action' }> {
   if (found.botPlayer === undefined) {

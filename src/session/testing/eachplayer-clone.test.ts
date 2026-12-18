@@ -3,12 +3,13 @@ import { createHeadlessSession } from '../../testing/headless-session.js';
 import type { OpResult } from '../stateless-ops.js';
 import { eachPlayerFixtureDefinition } from './fixtures/each-player-fixture.js';
 import { succeeded } from '../op-result.test-helper.js';
+import { snapshotFlowState } from '../../engine/utils/index.js';
 
 const gameOptions = { playerCount: 2, seed: 't' };
 
 function currentPlayer(result: OpResult): number | undefined {
   if (!result.success || !('snapshot' in result)) return undefined;
-  return result.snapshot.flowState?.currentPlayer;
+  return snapshotFlowState(result.snapshot)?.currentPlayer;
 }
 
 describe('eachPlayer flow-state crosses the structured-clone boundary', () => {

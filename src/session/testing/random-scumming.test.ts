@@ -23,7 +23,7 @@ function statelessSession(
   gameOptions: { playerCount: number; seed?: string },
   hostOptions?: HostOptions,
 ) {
-  let snapshot: unknown = null;
+  let snapshot: GameStateSnapshot | null = null;
   return {
     get snapshot() {
       return snapshot;

@@ -29,6 +29,7 @@ import {
   deserializeAction,
   createRunnerSnapshot,
   snapshotTree,
+  snapshotFlowState,
   createPlayerView,
   createAllPlayerViews,
   type GameStateSnapshot,
@@ -1400,8 +1401,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     // Restoring the RNG state replaces replay, which missed draws made inside pending executes.
     runner.game.setRandomState(snapshot.randomState);
 
-    if (snapshot.flowState) {
-      runner.game.restoreFlowState(snapshot.flowState);
+    const flowState = snapshotFlowState(snapshot);
+    if (flowState) {
+      runner.game.restoreFlowState(flowState);
     }
 
     // Re-baselined to the fresh engine's counter, or the next append compares against a prior runner's count and misreads an advance.

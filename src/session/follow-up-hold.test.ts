@@ -13,7 +13,7 @@ import {
   type FlowState,
   type GameOptions,
 } from '../engine/index.js';
-import type { GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../engine/utils/index.js';
 import { _clearShownWarnings } from '../utils/dev.js';
 import { GameRunner } from '../runtime/runner.js';
 import { PendingActionManager } from './pending-action-manager.js';
@@ -307,12 +307,12 @@ describe('live session host', () => {
     it(`${shape}: undo to the turn start takes the follow-up back with the action that returned it`, async () => {
       const s = await session(raidClass(shape, false));
       expect((await s.act(1, 'scout')).success).toBe(true);
-      expect(s.table.host.snapshot?.flowState?.followUps).toHaveLength(1);
+      expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))?.followUps).toHaveLength(1);
 
       const undone = await s.undo(1);
 
       expect(undone.success).toBe(true);
-      expect(s.table.host.snapshot?.flowState?.followUps).toBeUndefined();
+      expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))?.followUps).toBeUndefined();
       expect(s.table.readGame().scouted).toEqual([]);
     });
   }
@@ -348,24 +348,24 @@ describe('live session host', () => {
     expect((await s.act(1, 'scout')).success).toBe(true);
     expect((await s.pick(1, 'where', 'north', 'loot')).success).toBe(true);
     expect(await s.pick(1, 'what', 'gold')).toMatchObject({ success: true, actionComplete: true });
-    expect(s.table.host.snapshot?.flowState).toMatchObject({ currentPlayer: 1, moveCount: 2 });
+    expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))).toMatchObject({ currentPlayer: 1, moveCount: 2 });
 
     const undone = await s.undo(1);
 
     expect(undone.success).toBe(true);
     expect(s.table.readGame().scouted).toEqual([]);
     expect(s.table.readGame().looted).toEqual([]);
-    expect(s.table.host.snapshot?.flowState).toMatchObject({ currentPlayer: 1, moveCount: 0 });
+    expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))).toMatchObject({ currentPlayer: 1, moveCount: 0 });
   });
 
   it('turn-based: the turn stays with the seat until it takes its follow-up', async () => {
     const s = await session(raidClass('turn', false));
     expect((await s.act(1, 'scout')).success).toBe(true);
-    expect(s.table.host.snapshot?.flowState?.currentPlayer).toBe(1);
+    expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))?.currentPlayer).toBe(1);
 
     expect((await s.pick(1, 'where', 'north', 'loot')).success).toBe(true);
     expect(await s.pick(1, 'what', 'gold')).toMatchObject({ success: true, actionComplete: true });
-    expect(s.table.host.snapshot?.flowState?.currentPlayer).toBe(2);
+    expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))?.currentPlayer).toBe(2);
   });
 });
 
@@ -422,17 +422,17 @@ describe('stateless ops', () => {
       expect(found.botPlayer).toBe(1);
       const turn = succeeded(await executeOp(def, gameOptions, scouted.snapshot, null, suggestedMoveOp(scouted.snapshot, found)));
 
-      expect((turn.snapshot.flowState as FlowState).followUps).toBeUndefined();
+      expect((snapshotFlowState(turn.snapshot) as FlowState).followUps).toBeUndefined();
     });
   }
 
   it('turn-based: the turn stays with the seat until it takes its follow-up', async () => {
     const g = await play('turn');
     await g.action(1, 'scout');
-    expect((g.last.snapshot.flowState as FlowState).currentPlayer).toBe(1);
+    expect((snapshotFlowState(g.last.snapshot) as FlowState).currentPlayer).toBe(1);
 
     expect(await g.loot(1)).toMatchObject({ success: true, actionComplete: true });
-    expect((g.last.snapshot.flowState as FlowState).currentPlayer).toBe(2);
+    expect((snapshotFlowState(g.last.snapshot) as FlowState).currentPlayer).toBe(2);
   });
 });
 
@@ -445,7 +445,7 @@ describe('a host deadline that passed for a seat', () => {
     const scouted = succeeded(await executeOp(def, gameOptions, started.snapshot, null, {
       type: 'action', actionName: 'scout', player: 1, args: {}, boundaryKey: boundaryKeyOf(started.snapshot),
     }));
-    expect((scouted.snapshot.flowState as FlowState).followUps).toHaveLength(1);
+    expect((snapshotFlowState(scouted.snapshot) as FlowState).followUps).toHaveLength(1);
     const expire = (snapshot: GameStateSnapshot, seat = 1, boundaryKey = boundaryKeyOf(snapshot)) => executeOp(def, gameOptions, snapshot, null, {
       type: 'expireSeat', player: seat, idleAction: 'rest', args: {}, boundaryKey,
     });
@@ -466,7 +466,7 @@ describe('a host deadline that passed for a seat', () => {
       const closed = succeeded(await expire(scouted.snapshot));
 
       expect(closed.success).toBe(true);
-      expect((closed.snapshot.flowState as FlowState).followUps).toBeUndefined();
+      expect((snapshotFlowState(closed.snapshot) as FlowState).followUps).toBeUndefined();
       const runner = GameRunner.fromSnapshot(closed.snapshot as GameStateSnapshot, raidClass(shape, true, timed));
       expect(runner.game.rested).toEqual([1]);
       expect(historyLabels(history(closed))).toEqual(['scout:1', 'rest:1']);
@@ -480,7 +480,7 @@ describe('a host deadline that passed for a seat', () => {
       const closed = succeeded(await expire(scouted.snapshot));
 
       expect(closed.success).toBe(true);
-      const state = closed.snapshot.flowState as FlowState;
+      const state = snapshotFlowState(closed.snapshot) as FlowState;
       expect(state.followUps).toBeUndefined();
       if (shape === 'turn') {
         expect(state.currentPlayer).toBe(2);
@@ -571,36 +571,36 @@ describe('a host deadline that passed for a seat', () => {
 
   it('simultaneous: the expiry counts in the step, and only the seats that acted after it can undo', async () => {
     const { scouted, expire, action, undo } = await scoutedTimed('simultaneous', false);
-    expect((scouted.snapshot.flowState as FlowState).moveCount).toBe(1);
+    expect((snapshotFlowState(scouted.snapshot) as FlowState).moveCount).toBe(1);
 
     const closed = succeeded(await expire(scouted.snapshot));
-    expect((closed.snapshot.flowState as FlowState).moveCount).toBe(2);
+    expect((snapshotFlowState(closed.snapshot) as FlowState).moveCount).toBe(2);
 
     const refused = await undo(closed.snapshot, 1);
     expect(refused.success).toBe(false);
     expect(refused.error).toBe("Cannot undo: seat 1's time ran out and the host closed its part of the step, which cannot be taken back.");
 
     const after = succeeded(await action(closed.snapshot, 2, 'scout'));
-    expect((after.snapshot.flowState as FlowState).moveCount).toBe(3);
+    expect((snapshotFlowState(after.snapshot) as FlowState).moveCount).toBe(3);
     const undone = succeeded(await undo(after.snapshot, 2));
     expect(undone.success).toBe(true);
     expect((undone.snapshot as GameStateSnapshot).actionHistory).toHaveLength(2);
-    expect((undone.snapshot.flowState as FlowState).awaitingPlayers?.find((p) => p.playerIndex === 1)?.completed).toBe(true);
+    expect((snapshotFlowState(undone.snapshot) as FlowState).awaitingPlayers?.find((p) => p.playerIndex === 1)?.completed).toBe(true);
   });
 
   it('turn-based: the next seat starts a fresh turn behind the expiry', async () => {
     const { scouted, expire, action, undo } = await scoutedTimed('turn', false);
     const closed = succeeded(await expire(scouted.snapshot));
-    expect((closed.snapshot.flowState as FlowState)).toMatchObject({ currentPlayer: 2, moveCount: 0 });
+    expect((snapshotFlowState(closed.snapshot) as FlowState)).toMatchObject({ currentPlayer: 2, moveCount: 0 });
 
     const after = succeeded(await action(closed.snapshot, 2, 'scout'));
-    expect((after.snapshot.flowState as FlowState).moveCount).toBe(1);
+    expect((snapshotFlowState(after.snapshot) as FlowState).moveCount).toBe(1);
     const undone = succeeded(await undo(after.snapshot, 2));
     expect(undone.success).toBe(true);
     expect((undone.snapshot as GameStateSnapshot).actionHistory).toEqual([
       expect.objectContaining({ name: 'scout', player: 1 }), SEAT_1_EXPIRED,
     ]);
-    expect((undone.snapshot.flowState as FlowState).currentPlayer).toBe(2);
+    expect((snapshotFlowState(undone.snapshot) as FlowState).currentPlayer).toBe(2);
   });
 
   it('turn-based: a continuing turn counts the expiry, so undo cannot reach behind it', async () => {
@@ -625,12 +625,12 @@ describe('a host deadline that passed for a seat', () => {
       type: 'expireSeat', player: 1, idleAction: 'rest', args: {}, boundaryKey: boundaryKeyOf(scouted.snapshot),
     }));
     expect(closed.success).toBe(true);
-    expect(closed.snapshot.flowState as FlowState).toMatchObject({ currentPlayer: 1, availableActions: ['wait'], moveCount: 2 });
+    expect(snapshotFlowState(closed.snapshot) as FlowState).toMatchObject({ currentPlayer: 1, availableActions: ['wait'], moveCount: 2 });
 
     const waited = succeeded(await executeOp(def, gameOptions, closed.snapshot, null, {
       type: 'action', actionName: 'wait', player: 1, args: {}, boundaryKey: boundaryKeyOf(closed.snapshot),
     }));
-    expect(waited.snapshot.flowState as FlowState).toMatchObject({ currentPlayer: 1, moveCount: 3 });
+    expect(snapshotFlowState(waited.snapshot) as FlowState).toMatchObject({ currentPlayer: 1, moveCount: 3 });
 
     const refused = await executeOp(def, gameOptions, waited.snapshot, null, { type: 'undo', player: 1 });
     expect(refused.success).toBe(false);

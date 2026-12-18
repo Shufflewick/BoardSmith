@@ -4,6 +4,7 @@ import { boundaryKeyOf } from './boundary-stamp.js';
 import { ErrorCode } from '../../types/protocol.js';
 import { sequenceFixtureDefinition } from './fixtures/sequence-fixture.js';
 import { succeeded } from '../op-result.test-helper.js';
+import { snapshotFlowState } from '../../engine/utils/index.js';
 
 const gameOptions = { playerCount: 1, seed: 't' };
 
@@ -26,7 +27,7 @@ describe('simultaneous-step action advancement survives snapshot round-trip', ()
   it('chooseCamp advances to recruitFirstHero', async () => {
     const started = succeeded(await executeOp(sequenceFixtureDefinition, gameOptions, null, null, { type: 'start' }));
     expect(started.success).toBe(true);
-    expect(actionsFor(started.snapshot.flowState as FS, 1)).toEqual(['chooseCamp']);
+    expect(actionsFor(snapshotFlowState(started.snapshot) as FS, 1)).toEqual(['chooseCamp']);
 
     const choices = succeeded(await executeOp(sequenceFixtureDefinition, gameOptions, started.snapshot, null, {
       type: 'resolveChoices',
@@ -49,7 +50,7 @@ describe('simultaneous-step action advancement survives snapshot round-trip', ()
     }));
     expect(acted.success).toBe(true);
 
-    expect(actionsFor(acted.snapshot.flowState as FS, 1)).toEqual(['recruitFirstHero']);
+    expect(actionsFor(snapshotFlowState(acted.snapshot) as FS, 1)).toEqual(['recruitFirstHero']);
 
     const view = (acted.playerViews as Array<{ state: { availableActions: string[] } }>)[0];
     expect(view.state.availableActions).toEqual(['recruitFirstHero']);

@@ -4,6 +4,7 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { SnapshotSessionHost, type SnapshotSessionAdapters, type PublishMeta } from './snapshot-session-host.js';
 import { boundaryKeyOf, boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { succeeded } from './op-result.test-helper.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 class FinishInTurnGame extends Game<FinishInTurnGame, Player> {
   constructor(options: GameOptions) {
@@ -31,14 +32,14 @@ const options = { playerCount: 3, seed: 'finish-in-turn' };
 describe('stateless ops', () => {
   it('the action op that finishes the game reports it complete with its winner', async () => {
     const started = succeeded(await executeOp(gameDef, options, null, {}, { type: 'start' }));
-    expect(started.snapshot.flowState?.complete).toBe(false);
+    expect(snapshotFlowState(started.snapshot)?.complete).toBe(false);
 
     const res = succeeded(await executeOp(gameDef, options, started.snapshot, null, {
       type: 'action', actionName: 'win', player: 1, args: {}, boundaryKey: boundaryKeyOf(started.snapshot),
     }));
 
     expect(res.success).toBe(true);
-    expect(res.snapshot.flowState?.complete).toBe(true);
+    expect(snapshotFlowState(res.snapshot)?.complete).toBe(true);
     expect(res.snapshot.winners).toEqual([1]);
   });
 

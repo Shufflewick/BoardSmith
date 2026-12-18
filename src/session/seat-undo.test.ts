@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { executeOp, type OpResult, type StateEnvelope } from './stateless-ops.js';
 import { flowBoundaryKey, type BoundaryKeyState } from '../engine/index.js';
-import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotFlowState, snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 import type { PlayerGameState } from './types.js';
 import { seatUndoDefinition } from './testing/fixtures/seat-undo-fixture.js';
 import { succeeded, refused } from './op-result.test-helper.js';
@@ -19,7 +19,7 @@ async function table() {
   let last: StateEnvelope = succeeded(await executeOp(seatUndoDefinition, startOptions, null, null, { type: 'start' }, {
     seedSnapshot: dealtPosition,
   }));
-  const boundaryKey = () => flowBoundaryKey(last.snapshot.flowState as BoundaryKeyState);
+  const boundaryKey = () => flowBoundaryKey(snapshotFlowState(last.snapshot) as BoundaryKeyState);
   const keep = (res: OpResult): OpResult => {
     if (res.success && 'snapshot' in res) last = res as StateEnvelope & OpResult;
     return res;

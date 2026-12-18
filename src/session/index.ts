@@ -48,7 +48,7 @@ export { PickHandler } from './pick-handler.js';
 
 export { debuggingOffMessage } from './utils.js';
 
-export { snapshotTree } from '../engine/utils/index.js';
+export { snapshotTree, snapshotFlowState } from '../engine/utils/index.js';
 
 export * from './stateless-ops.js';
 export { searchBotPosition, type SearchPosition } from './bot-position.js';

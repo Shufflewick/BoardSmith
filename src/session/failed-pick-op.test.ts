@@ -240,7 +240,7 @@ describe("another seat's move between a seat's picks (#1177)", () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const def = platformDef(checkpoints);
       const options = platformOptions;
-      const step = (snapshot: unknown, pendingState: Record<string, unknown> | null, selectionName: string, value: string) =>
+      const step = (snapshot: GameStateSnapshot, pendingState: Record<string, unknown> | null, selectionName: string, value: string) =>
         executeOp(def, options, snapshot, pendingState, {
           type: 'selectionStep', player: 1, selectionName, value, actionName: 'gather', boundaryKey: boundaryKeyOf(snapshot),
         });

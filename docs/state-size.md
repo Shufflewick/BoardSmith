@@ -16,7 +16,8 @@ instead of replaying history (replay cannot reproduce selection-step
 mutations, so it is not an option; see [agent-control.md](./agent-control.md)).
 
 Only the newest checkpoint holds the whole element tree, and it is the board
-itself (#804). Each older checkpoint holds the elements that differ from the
+itself (#804); its flow state is likewise the game's, stored nowhere else
+(#2033). Each older checkpoint holds the elements that differ from the
 tree after it, each as its own JSON with its children's ids in place of its
 children (#1939), plus its flow position, sequence and RNG state. A move
 stores the moved element and the two containers it left and joined; a shuffle

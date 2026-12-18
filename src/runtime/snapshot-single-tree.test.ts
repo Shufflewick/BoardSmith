@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Game, Space, Piece, Player, Action, loop, eachPlayer, actionStep } from '../engine/index.js';
-import { createActionCheckpoint, snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
+import { createActionCheckpoint, snapshotFlowState, snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 
 class Token extends Piece<BoardGame> {
@@ -109,5 +109,40 @@ describe('a snapshot carries the element tree once (#804)', () => {
 
     expect(() => GameRunner.fromSnapshot(withoutTree as GameStateSnapshot, BoardGame)).toThrow(/no element tree/);
     expect(() => GameRunner.fromSnapshot(emptyWindow as unknown as GameStateSnapshot, BoardGame)).toThrow(/no element tree/);
+  });
+});
+
+describe('a snapshot carries the flow state once (#2033)', () => {
+  const occurrences = (haystack: string, needle: string): number => haystack.split(needle).length - 1;
+
+  it('stores the current flow state only in the newest checkpoint', () => {
+    const runner = playedRunner();
+    const snapshot = runner.getSnapshot();
+    const flow = JSON.stringify(runner.game.getFlowState());
+
+    expect(occurrences(JSON.stringify(snapshot), flow)).toBe(1);
+    expect(snapshotFlowState(snapshot)).toEqual(runner.game.getFlowState());
+  });
+
+  it('carries the flow state beside the tree when checkpoints are disabled', () => {
+    const runner = playedRunner({ enabled: false });
+    const snapshot = runner.getSnapshot();
+
+    expect(snapshotFlowState(snapshot)).toEqual(runner.game.getFlowState());
+  });
+
+  it('restores the flow position from the newest checkpoint and plays on', () => {
+    const runner = playedRunner();
+    const restored = GameRunner.fromSnapshot(JSON.parse(JSON.stringify(runner.getSnapshot())) as GameStateSnapshot, BoardGame);
+
+    expect(restored.game.getFlowState()).toEqual(runner.game.getFlowState());
+    expect(restored.performAction('pass', 2, {}).success).toBe(true);
+  });
+
+  it('does not compile a checkpointed snapshot that also carries the flow state', () => {
+    const snapshot = playedRunner().getSnapshot();
+    // @ts-expect-error the newest checkpoint already holds the flow state
+    const twice: GameStateSnapshot = { ...snapshot, flowState: playedRunner().game.getFlowState() };
+    expect(twice).toBeDefined();
   });
 });

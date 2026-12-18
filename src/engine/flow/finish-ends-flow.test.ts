@@ -16,6 +16,7 @@ import {
   type GameOptions,
 } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
+import { snapshotFlowState } from '../utils/index.js';
 
 class EndingGame extends Game<EndingGame, Player> {
   ran: string[] = [];
@@ -64,7 +65,7 @@ function expectOver(runner: GameRunner<EndingGame>, winners: number[]): void {
   expect(state.awaitingPlayers).toBeUndefined();
   expect(state.followUps).toBeUndefined();
   expect(runner.getWinners().map((p) => p.seat)).toEqual(winners);
-  expect(runner.getSnapshot().flowState?.complete).toBe(true);
+  expect(snapshotFlowState(runner.getSnapshot())?.complete).toBe(true);
   for (const seat of [1, 2]) {
     const view = runner.getPlayerView(seat);
     expect(view.complete).toBe(true);

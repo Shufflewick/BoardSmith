@@ -35,8 +35,11 @@ The fields that carry the actual game state are:
   `game.toJSON()`'s output shape). It is stored once: as the newest entry of
   `actionCheckpoints` when the snapshot has checkpoints, otherwise as
   `state`. Read it with `snapshotTree(snapshot)`, from `boardsmith/session` (#804).
-- `flowState` — the flow engine's current position (which step/action a
-  player is awaiting).
+- the flow state: the flow engine's current position (which step/action a
+  player is awaiting). Like the tree, it is stored once: in the newest entry
+  of `actionCheckpoints` when the snapshot has checkpoints, otherwise as
+  `flowState`. Read it with `snapshotFlowState(snapshot)`, from
+  `boardsmith/session` (#2033).
 - `sequence` — the element-id sequence counter, restored after the tree
   loads so newly-created elements don't collide with existing ids.
 - `randomState` — the seeded RNG's state (an opaque string holding the
@@ -80,7 +83,7 @@ or re-run `actionHistory` through `continueFlow`. Instead it:
    (which fully clears and rebuilds it). The tree is read with
    `snapshotTree(snapshot)`: it is the newest checkpoint when the snapshot
    carries any, and `snapshot.state` only when it carries none (#804).
-3. Restores the flow position, the element-id `sequence`, and the RNG
+3. Restores the flow position (read with `snapshotFlowState(snapshot)`), the element-id `sequence`, and the RNG
    `randomState` directly.
 4. Preserves (but does not replay) `actionHistory` and `actionCheckpoints`
    for the undo op.

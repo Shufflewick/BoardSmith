@@ -18,6 +18,7 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { historyLabels } from './testing/history-labels.js';
 import { succeeded } from './op-result.test-helper.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 class BuildGame extends Game<BuildGame, Player> {
   built: number[] = [];
@@ -163,7 +164,7 @@ describe('live session host', () => {
     expect(step.success).toBe(false);
     expect(step.error).toBe("It's not your turn.");
     expect(s.table.readGame().built).toEqual([]);
-    expect(s.table.host.snapshot?.flowState?.currentPlayer).toBe(1);
+    expect((s.table.host.snapshot && snapshotFlowState(s.table.host.snapshot))?.currentPlayer).toBe(1);
   });
 });
 
@@ -184,7 +185,7 @@ describe('stateless selectionStep op', () => {
     const won = succeeded(await executeOp(gameDef, gameOptions, step1.snapshot, null, {
       type: 'action', actionName: 'win', player: 1, args: {}, boundaryKey: boundaryKeyOf(step1.snapshot),
     }));
-    expect(won.snapshot.flowState?.complete).toBe(true);
+    expect(snapshotFlowState(won.snapshot)?.complete).toBe(true);
 
     const step2 = await executeOp(gameDef, gameOptions, won.snapshot, step1.pendingState, {
       type: 'selectionStep', player: 2, selectionName: 'what', value: 'farm', actionName: 'build',

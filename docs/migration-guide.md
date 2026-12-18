@@ -1,5 +1,9 @@
 # Migration Guide
 
+## A snapshot with checkpoints carries its flow state only in its newest checkpoint (#2033)
+
+- `GameStateSnapshot.flowState` is set only on a snapshot without `actionCheckpoints`, the way `state` is. Read the flow state with `snapshotFlowState(snapshot)` (from `boardsmith/session`), which reads whichever place holds it. Code that read `snapshot.flowState` from a runner's or an op's snapshot now reads `undefined`.
+
 ## `PlayerGameState.othersUndoEpoch` says another seat took back a change you saw (#1998)
 
 - A seat's undo in a `seatUndo: true` step raises `othersUndoEpoch` for every other seat (and the spectator) that can see what it changed. Compare it the way you compare `restoreEpoch` to show such a frame at once instead of animating it as a move. It does not invalidate element ids or open picks.

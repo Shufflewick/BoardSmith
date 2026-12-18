@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions, type TutorialDefinition } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { succeeded } from './op-result.test-helper.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 const devMode = vi.hoisted(() => ({ override: null as boolean | null }));
 vi.mock('../utils/dev.js', async (importOriginal) => {
@@ -53,9 +54,9 @@ describe('creating a game in tutorial mode (#631)', () => {
     devMode.override = false;
     const options = { playerCount: 1, seed: 'bs631' };
     const started = succeeded(await executeOp(lockedDef, options, null, null, { type: 'start' }));
-    expect(started.snapshot.flowState?.availableActions).toEqual(['wait']);
+    expect(snapshotFlowState(started.snapshot)?.availableActions).toEqual(['wait']);
 
     const tutorial = succeeded(await executeOp(lockedDef, options, null, null, { type: 'start', tutorial: true }));
-    expect(tutorial.snapshot.flowState?.availableActions).toEqual(['open', 'wait']);
+    expect(snapshotFlowState(tutorial.snapshot)?.availableActions).toEqual(['open', 'wait']);
   });
 });

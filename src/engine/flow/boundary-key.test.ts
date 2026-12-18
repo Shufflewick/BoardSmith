@@ -11,11 +11,12 @@ import {
 } from '../../session/testing/fixtures/simultaneous-rounds-fixture.js';
 import { collectTurnsFixtureDefinition } from '../../session/testing/fixtures/collect-turns-fixture.js';
 import { succeeded } from '../../session/op-result.test-helper.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../utils/index.js';
 
 const twoSeats = { playerCount: 2, seed: 'boundary-key' };
 
-function flowOf(host: { readonly snapshot: { flowState?: unknown } | null }): BoundaryKeyState & SeatActivityState {
-  return host.snapshot?.flowState as BoundaryKeyState & SeatActivityState;
+function flowOf(host: { readonly snapshot: GameStateSnapshot | null }): BoundaryKeyState & SeatActivityState {
+  return (host.snapshot && snapshotFlowState(host.snapshot)) as BoundaryKeyState & SeatActivityState;
 }
 
 async function startRounds() {
@@ -141,8 +142,8 @@ describe('flowBoundaryKey', () => {
     ));
     expect(restored.success).toBe(true);
 
-    expect(flowBoundaryKey(restored.snapshot.flowState as BoundaryKeyState)).toBe(keyBefore);
-    expect(dueSeats(restored.snapshot.flowState as SeatActivityState)).toEqual([2]);
+    expect(flowBoundaryKey(snapshotFlowState(restored.snapshot) as BoundaryKeyState)).toBe(keyBefore);
+    expect(dueSeats(snapshotFlowState(restored.snapshot) as SeatActivityState)).toEqual([2]);
   });
 
   it('negative contract — undefined and null yield defined, stable strings and never throw', () => {
