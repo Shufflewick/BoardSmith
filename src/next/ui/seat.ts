@@ -28,8 +28,13 @@ type MoveName<G> = unknown extends G ? string : keyof MovesOf<G> & string;
 
 type Element<V> = V extends readonly (infer U)[] ? U : never;
 
-/** Anything a board may pick: an option of some move's pick, or one square of a path. */
-export type Pickable<G> = unknown extends G ? Json : { [K in MoveName<G>]: PicksOf<G, K>[keyof PicksOf<G, K>] }[MoveName<G>] extends infer V ? V | Element<V> : never;
+type PickValue<G> = { [K in MoveName<G>]: PicksOf<G, K>[keyof PicksOf<G, K>] }[MoveName<G>];
+
+/** An option of some move's pick, as a board picks it whole: for a pick of several, one of them. */
+export type PickOption<G> = unknown extends G ? Json : PickValue<G> | Element<PickValue<G>>;
+
+/** One square of a path, for a pick whose options are paths that a board builds square by square. */
+export type PathSquare<G> = unknown extends G ? Json : Element<PickValue<G>>;
 
 /** A move the seat has started and not yet played: its picks so far and the pick it needs next. */
 export interface Making {
@@ -37,7 +42,7 @@ export interface Making {
   readonly label: string;
   readonly picks: Picks;
   readonly next: PickOffer;
-  /** The squares of a path picked so far, when the next pick's options are paths. */
+  /** The squares of a path built so far on the board, when the next pick's options are paths. */
   readonly path: readonly Json[];
   /** The options marked so far, when the next pick takes several. */
   readonly marked: readonly Json[];
@@ -49,37 +54,54 @@ export interface Seat<G> {
   readonly view: SeatView<G> | null;
   readonly moves: readonly Offer[];
   readonly making: Making | null;
-  /** The options of the next pick still open: for paths, those that go on from the path so far. */
+  /** The options of the next pick still open: for paths, those that go on from the path built so far. */
   readonly choices: readonly Json[];
-  /** Why the last thing the seat tried was refused. */
+  /** Why the last thing the seat tried was refused, or could not be sent. */
   readonly error: string | null;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
-  /** Pick something for the move being made, or start the one move that offers it first. */
-  pick(value: Pickable<G>): Promise<void>;
+  /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
+  pick(option: PickOption<G>): Promise<void>;
+  /** Add a square to the path being built, or start the one move whose first pick has a path from it. Picking the last square again ends the path there. */
+  extend(square: PathSquare<G>): Promise<void>;
   /** Pick the options marked so far, for a pick that takes several. */
   confirm(): Promise<void>;
-  /** Take back the last pick, or stop making the move when there is none. */
+  /** Take back the last square, mark or pick, or stop making the move when there is none. */
   back(): Promise<void>;
   cancel(): void;
-  /** Whether picking this now does something: highlight it. */
-  isTarget(value: Pickable<G>): boolean;
-  /** Whether this is already part of the move being made: show it chosen. */
-  isPicked(value: Pickable<G>): boolean;
-  /** Show the table's latest view of this seat; settles once the board knows what each move starts with. */
+  /** Whether picking this option now does something: highlight it. */
+  isTarget(option: PickOption<G>): boolean;
+  /** Whether adding this square to the path now does something: highlight it. */
+  canExtend(square: PathSquare<G>): boolean;
+  /** Whether this is already part of the move being made, a square of its path or a marked option: show it chosen. */
+  isPicked(value: PickOption<G> | PathSquare<G>): boolean;
+  /** Whether this option is marked, for a pick that takes several. */
+  isMarked(option: PickOption<G>): boolean;
+  /** Show the table's latest view of this seat; settles once the seat has asked the table what each move may pick now. */
   show(view: TableView): Promise<void>;
 }
+
+type Next = Answer<{ readonly next: PickOffer | null }>;
+
+type Begun = Pick<Making, 'move' | 'label'>;
 
 const same = (a: unknown, b: unknown): boolean => key(a) === key(b);
 
 const startsWith = (option: Json, path: readonly Json[]): option is readonly Json[] =>
   Array.isArray(option) && option.length > path.length && path.every((square, i) => same(option[i], square));
 
-// What a board may click for this pick: its options, or the next square of each path that goes on from the path so far.
-function targetsOf(next: PickOffer, path: readonly Json[]): Json[] {
-  if (next.kind === 'chooseMany') return [...next.from];
+const LOST = 'The table could not be reached, so nothing was sent. Try again.';
+
+// The options a board may pick whole now.
+function optionsOf(next: PickOffer): readonly Json[] {
+  return next.kind === 'choose' ? next.options : next.kind === 'chooseMany' ? next.from : [];
+}
+
+// The squares a board may add to the path now, and the last square again when the path so far is a whole option.
+function squaresOf(next: PickOffer, path: readonly Json[]): Json[] {
   if (next.kind !== 'choose') return [];
-  return next.options.flatMap((option) => (startsWith(option, path) ? [option[path.length]!] : path.length === 0 && !Array.isArray(option) ? [option] : []));
+  const going = next.options.flatMap((option) => (startsWith(option, path) ? [option[path.length]!] : []));
+  return path.length > 0 && next.options.some((option) => same(option, path)) ? [...going, path.at(-1)!] : going;
 }
 
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
@@ -88,38 +110,50 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const firsts = shallowRef<ReadonlyMap<string, PickOffer>>(new Map());
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
-  // Bumped whenever an answer on its way could no longer apply: a new step, or the move being dropped.
+  // Bumped whenever an answer on its way could no longer apply: a later pick, a new view, or the move being dropped.
   let turn = 0;
   let shows = 0;
 
   const moves = computed(() => shown.value?.offers?.moves ?? []);
   const step = () => shown.value?.offers?.step;
+  const offered = (move: string): Offer | undefined => moves.value.find((offer) => offer.move === move);
 
-  const ask = async (move: string, picks: Picks): Promise<Answer<{ readonly next: PickOffer | null }> | null> => {
-    const asked = turn;
-    const answer = await link.nextPick({ move, picks });
-    return asked === turn ? answer : null;
+  const ask = async (move: string, picks: Picks): Promise<Next> => {
+    try {
+      return await link.nextPick({ move, picks });
+    } catch {
+      return { ok: false, reason: LOST };
+    }
   };
 
-  const play = async (move: string, picks: Picks): Promise<void> => {
+  // The move goes back to how it was when the table cannot be reached, so the player can send it again.
+  const play = async (begun: Begun, picks: Picks): Promise<void> => {
+    const was = making.value;
     making.value = null;
     turn += 1;
-    const answer = await link.play({ move, picks, step: step()! });
+    let answer: Answer;
+    try {
+      answer = await link.play({ move: begun.move, picks, step: step()! });
+    } catch {
+      making.value = was;
+      answer = { ok: false, reason: LOST };
+    }
     if (!answer.ok) error.value = answer.reason;
   };
 
-  const advance = async (move: string, label: string, picks: Picks): Promise<void> => {
-    const answer = await ask(move, picks);
-    if (answer === null) return;
+  // Ask what the move needs after these picks, and play it once it needs nothing more.
+  const advance = async (begun: Begun, picks: Picks): Promise<void> => {
+    turn += 1;
+    const asked = turn;
+    const answer = await ask(begun.move, picks);
+    if (asked !== turn) return;
     if (!answer.ok) {
       error.value = answer.reason;
       return;
     }
-    if (answer.next === null) return play(move, picks);
-    making.value = { move, label, picks, next: answer.next, path: [], marked: [] };
+    if (answer.next === null) return play(begun, picks);
+    making.value = { move: begun.move, label: begun.label, picks, next: answer.next, path: [], marked: [] };
   };
-
-  const offered = (move: string): Offer | undefined => moves.value.find((offer) => offer.move === move);
 
   const start = async (move: string): Promise<void> => {
     error.value = null;
@@ -129,57 +163,66 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       error.value = offer.reason;
       return;
     }
-    turn += 1;
     const first = firsts.value.get(move);
-    if (first === undefined) return advance(move, offer.label, {});
+    if (first === undefined) return advance({ move, label: offer.label }, {});
+    turn += 1;
     making.value = { move, label: offer.label, picks: {}, next: first, path: [], marked: [] };
   };
 
   const choose = (value: Json): Promise<void> => {
-    const { move, label, picks, next } = making.value!;
-    return advance(move, label, { ...picks, [next.name]: value });
-  };
-
-  const pickNow = async (value: Json): Promise<void> => {
     const current = making.value!;
-    const { next, path, marked } = current;
-    if (next.kind === 'chooseMany') {
-      making.value = { ...current, marked: marked.some((one) => same(one, value)) ? marked.filter((one) => !same(one, value)) : [...marked, value] };
-      return;
-    }
-    if (next.kind !== 'choose' || next.options.some((option) => same(option, value))) return choose(value);
-    const longer = [...path, value];
-    const going = next.options.filter((option) => startsWith(option, path) && same(option[path.length], value));
-    if (going.length === 0) return;
-    if (going.length === 1 && (going[0] as readonly Json[]).length === longer.length) return choose(going[0]!);
-    making.value = { ...current, path: longer };
+    return advance(current, { ...current.picks, [current.next.name]: value });
   };
 
-  const pick = async (value: Json): Promise<void> => {
+  // The one move whose first pick this would start, or null after saying why there is not one.
+  const startedBy = (fits: (first: PickOffer) => boolean): string | null => {
+    const starting = [...firsts.value].filter(([, first]) => fits(first)).map(([move]) => move);
+    if (starting.length > 1) error.value = `${starting.map((move) => offered(move)!.label).join(' and ')} can each start with this. Choose which move in the action panel.`;
+    return starting.length === 1 ? starting[0]! : null;
+  };
+
+  const pick = async (option: Json): Promise<void> => {
     error.value = null;
-    if (making.value !== null) return pickNow(value);
-    const starting = [...firsts.value].filter(([, first]) => targetsOf(first, []).some((target) => same(target, value)));
-    if (starting.length > 1) {
-      error.value = `${starting.map(([move]) => offered(move)!.label).join(' and ')} can each start with this. Choose which move in the action panel.`;
-      return;
+    if (making.value === null) {
+      const move = startedBy((first) => optionsOf(first).some((one) => same(one, option)));
+      if (move === null) return;
+      await start(move);
     }
-    if (starting.length === 0) return;
-    await start(starting[0]![0]);
-    return pickNow(value);
+    const current = making.value!;
+    if (current.next.kind !== 'chooseMany') return choose(option);
+    const { marked } = current;
+    making.value = { ...current, marked: marked.some((one) => same(one, option)) ? marked.filter((one) => !same(one, option)) : [...marked, option] };
+  };
+
+  const extend = async (square: Json): Promise<void> => {
+    error.value = null;
+    if (making.value === null) {
+      const move = startedBy((first) => squaresOf(first, []).some((one) => same(one, square)));
+      if (move === null) return;
+      await start(move);
+    }
+    const current = making.value!;
+    const { next, path } = current;
+    if (next.kind !== 'choose') return;
+    if (path.length > 0 && same(path.at(-1), square) && next.options.some((option) => same(option, path))) return choose(path);
+    const longer = [...path, square];
+    const going = next.options.filter((option) => startsWith(option, path) && same(option[path.length], square));
+    if (going.length === 0) return;
+    if (going.length === 1 && same(going[0], longer)) return choose(longer);
+    making.value = { ...current, path: longer };
   };
 
   const back = async (): Promise<void> => {
     const current = making.value;
     if (current === null) return;
-    if (current.path.length > 0) {
-      making.value = { ...current, path: current.path.slice(0, -1) };
+    if (current.path.length > 0 || current.marked.length > 0) {
+      making.value = current.path.length > 0 ? { ...current, path: current.path.slice(0, -1) } : { ...current, marked: current.marked.slice(0, -1) };
       return;
     }
     const names = Object.keys(current.picks);
     if (names.length === 0) return cancel();
     const { [names.at(-1)!]: _dropped, ...earlier } = current.picks;
-    turn += 1;
-    return advance(current.move, current.label, earlier);
+    return advance(current, earlier);
   };
 
   const cancel = (): void => {
@@ -187,27 +230,46 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     making.value = null;
   };
 
-  const firstPicks = async (view: TableView): Promise<void> => {
+  // What each move may pick first, and what the move being made may pick next, asked again on every view: another seat's move can change them without changing this seat's moves.
+  const reask = async (): Promise<void> => {
+    shows += 1;
     const asked = shows;
-    const available = (view.offers?.moves ?? []).filter((offer) => offer.available);
-    const answers = await Promise.all(available.map(async ({ move }) => [move, await link.nextPick({ move, picks: {} })] as const));
+    const current = making.value;
+    const available = moves.value.filter((offer) => offer.available);
+    const [answers, again] = await Promise.all([
+      Promise.all(available.map(async ({ move }) => [move, await ask(move, {})] as const)),
+      current === null ? null : ask(current.move, current.picks),
+    ]);
     if (asked !== shows) return;
     firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
+    const refused = answers.find(([, answer]) => !answer.ok)?.[1];
+    if (refused !== undefined && !refused.ok) error.value = refused.reason;
+    if (current === null || making.value !== current || again === null) return;
+    if (!again.ok || again.next === null) {
+      making.value = null;
+      if (!again.ok) error.value = again.reason;
+      return;
+    }
+    const { next } = again;
+    const path = squaresOf(next, current.path).length > 0 ? current.path : [];
+    making.value = { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) };
   };
 
   const targets = computed(() => {
     const current = making.value;
-    if (current !== null) return targetsOf(current.next, current.path);
-    return [...firsts.value.values()].flatMap((first) => targetsOf(first, []));
+    return current === null ? [...firsts.value.values()].flatMap(optionsOf) : current.path.length === 0 ? optionsOf(current.next) : [];
+  });
+
+  const squares = computed(() => {
+    const current = making.value;
+    return current === null ? [...firsts.value.values()].flatMap((first) => squaresOf(first, [])) : squaresOf(current.next, current.path);
   });
 
   const choices = computed(() => {
-    const next = making.value?.next;
-    if (next === undefined) return [];
-    if (next.kind === 'chooseMany') return next.from;
-    if (next.kind !== 'choose') return [];
-    const { path } = making.value!;
-    return path.length === 0 ? next.options : next.options.filter((option) => startsWith(option, path) || same(option, path));
+    const current = making.value;
+    if (current === null) return [];
+    const { next, path } = current;
+    return path.length === 0 ? optionsOf(next) : optionsOf(next).filter((option) => startsWith(option, path) || same(option, path));
   });
 
   const pickedNow = computed(() => {
@@ -233,22 +295,25 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return error.value;
     },
     start,
-    pick: (value) => pick(value as Json),
+    pick: (option) => pick(option as Json),
+    extend: (square) => extend(square as Json),
     confirm: () => choose(making.value!.marked),
     back,
     cancel,
-    isTarget: (value) => targets.value.some((target) => same(target, value)),
+    isTarget: (option) => targets.value.some((one) => same(one, option)),
+    canExtend: (square) => squares.value.some((one) => same(one, square)),
     isPicked: (value) => pickedNow.value.some((one) => same(one, value)),
+    isMarked: (option) => making.value?.marked.some((one) => same(one, option)) ?? false,
     show: (view) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
-      if (!moved) return Promise.resolve();
-      turn += 1;
-      shows += 1;
-      making.value = null;
-      error.value = null;
-      firsts.value = new Map();
-      return firstPicks(view);
+      if (moved) {
+        turn += 1;
+        making.value = null;
+        error.value = null;
+        firsts.value = new Map();
+      }
+      return reask();
     },
   };
 }

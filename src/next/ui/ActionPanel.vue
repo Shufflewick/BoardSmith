@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const seat = useSeat();
-const entered = ref<string>('');
+const entered = ref<string | number>('');
 
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
@@ -20,6 +20,7 @@ function described(pick: string, value: Json): string {
 }
 
 async function enter(kind: 'number' | 'text'): Promise<void> {
+  if (kind === 'number' && String(entered.value).trim() === '') return;
   const value = kind === 'number' ? Number(entered.value) : entered.value;
   entered.value = '';
   await seat.pick(value);
@@ -44,7 +45,7 @@ async function enter(kind: 'number' | 'text'): Promise<void> {
       <fieldset v-else-if="seat.making.next.kind === 'chooseMany'" class="bs-next-panel__options">
         <legend>Choose {{ seat.making.next.min }} to {{ seat.making.next.max }}</legend>
         <label v-for="option in seat.choices" :key="plainly(option)">
-          <input type="checkbox" :checked="seat.isPicked(option)" @change="seat.pick(option)" />
+          <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
           {{ described(seat.making.next.name, option) }}
         </label>
         <button
@@ -60,6 +61,7 @@ async function enter(kind: 'number' | 'text'): Promise<void> {
           v-if="seat.making.next.kind === 'number'"
           v-model="entered"
           type="number"
+          required
           :min="seat.making.next.min"
           :max="seat.making.next.max"
           :aria-label="seat.making.next.name"

@@ -9,16 +9,16 @@ const squares = Array.from({ length: 8 }, (_, row) => Array.from({ length: 8 }, 
 
 const pieceAt = computed(() => new Map(Object.entries(seat.view?.data.pieces ?? {}).map(([id, piece]) => [piece.square, { id, ...piece }])));
 
-// A click on a piece picks the piece when that is what the move wants; otherwise it picks the square.
+// A click on a piece picks the piece when that is what the move wants; otherwise the square goes on the path.
 function clicked(square: string): void {
   const piece = pieceAt.value.get(square);
-  void seat.pick(piece !== undefined && seat.isTarget(piece.id) ? piece.id : square);
+  void (piece !== undefined && seat.isTarget(piece.id) ? seat.pick(piece.id) : seat.extend(square));
 }
 
 function marks(square: string): { target: boolean; picked: boolean } {
   const piece = pieceAt.value.get(square);
   return {
-    target: seat.isTarget(square) || (piece !== undefined && seat.isTarget(piece.id)),
+    target: seat.canExtend(square) || (piece !== undefined && seat.isTarget(piece.id)),
     picked: seat.isPicked(square) || (piece !== undefined && seat.isPicked(piece.id)),
   };
 }

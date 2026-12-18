@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import CheckersBoard from './CheckersBoard.vue';
+import { checkers } from './checkers.js';
 import ActionPanel from '../ui/ActionPanel.vue';
 import { provideSeat } from '../ui/seat.js';
-import { jumpPosition, opening, pieceOn, table } from '../ui/checkers-table.test-helper.js';
+import { jumpPosition, opening, pieceOn, table } from '../ui/table.test-helper.js';
 
 // A page for seat 1: the board and the action panel, sharing one seat and wired to nothing else.
 async function page(first: ReturnType<typeof opening>) {
-  const game = table(first);
+  const game = table(checkers, first);
   await game.open();
   const wrapper = mount(
     defineComponent({

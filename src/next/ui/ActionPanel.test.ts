@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { defineComponent, h, nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+import ActionPanel from './ActionPanel.vue';
+import { provideSeat } from './seat.js';
+import { shapes, shapesOpening, table } from './table.test-helper.js';
+
+async function panel() {
+  const game = table(shapes, shapesOpening());
+  await game.open();
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        provideSeat(game.seat(1));
+        return () => h(ActionPanel);
+      },
+    }),
+  );
+  const press = async (text: string) => {
+    await wrapper.findAll('button').find((found) => found.text() === text)!.trigger('click');
+    await game.settled();
+    await nextTick();
+  };
+  return { game, wrapper, press };
+}
+
+describe('the action panel', () => {
+  it('sends no number until one is entered', async () => {
+    const { game, wrapper, press } = await panel();
+    await press('Bid');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    expect(game.state.data.done).toEqual([]);
+    await wrapper.get('input[type="number"]').setValue('0');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    expect(game.state.data.done).toEqual(['bid 0']);
+  });
+
+  it('ticks only the options marked for a pick of several, not what an earlier pick chose', async () => {
+    const { wrapper, press } = await panel();
+    await press('Keep');
+    await press('x');
+    const ticked = () => wrapper.findAll<HTMLInputElement>('input[type="checkbox"]').map((box) => box.element.checked);
+    expect(ticked()).toEqual([false, false, false]);
+    await wrapper.findAll('input[type="checkbox"]')[2]!.trigger('change');
+    expect(ticked()).toEqual([false, false, true]);
+  });
+});

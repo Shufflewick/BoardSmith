@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { offers, view } from '../index.js';
+import { nextPick, offers, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
-import { jumpPosition, opening, pieceOn, sent, table } from './checkers-table.test-helper.js';
+import { createSeat, type TableLink, type TableView } from './seat.js';
+import { jumpPosition, opening, pieceOn, sent, shapes, shapesOpening, table } from './table.test-helper.js';
+
+const shown = (state: State<unknown>, seat: number): TableView => sent({ ...view(checkers, state as never, seat), offers: offers(checkers, state as never)[seat] }) as TableView;
 
 describe('a seat shared by a board and an action panel', () => {
   it('starts a move from the panel and highlights what it may pick first', async () => {
-    const game = table(opening());
+    const game = table(checkers, opening());
     await game.open();
     const seat = game.seat(1);
     expect(seat.isTarget(pieceOn(game.state, 'b6'))).toBe(true);
@@ -16,15 +19,15 @@ describe('a seat shared by a board and an action panel', () => {
   });
 
   it('starts the move a board pick begins, and shows where it may go next', async () => {
-    const game = table(opening());
+    const game = table(checkers, opening());
     await game.open();
     const seat = game.seat(1);
     const piece = pieceOn(game.state, 'b6');
     await seat.pick(piece);
     expect(seat.making).toMatchObject({ move: 'move', picks: { piece }, next: { name: 'path' } });
     expect(seat.isPicked(piece)).toBe(true);
-    expect(['a5', 'c5', 'd4'].map((square) => seat.isTarget(square))).toEqual([true, true, false]);
-    await seat.pick('a5');
+    expect(['a5', 'c5', 'd4'].map((square) => seat.canExtend(square))).toEqual([true, true, false]);
+    await seat.extend('a5');
     await game.settled();
     expect(game.state.data.pieces[piece]!.square).toBe('a5');
     expect(seat.making).toBeNull();
@@ -32,26 +35,26 @@ describe('a seat shared by a board and an action panel', () => {
   });
 
   it('shows a multi-jump square by square before it is played, and plays it whole', async () => {
-    const game = table(jumpPosition());
+    const game = table(checkers, jumpPosition());
     await game.open();
     const seat = game.seat(1);
     await seat.pick('a');
-    expect(['e5', 'c3', 'g3'].map((square) => seat.isTarget(square))).toEqual([true, false, false]);
-    await seat.pick('e5');
+    expect(['e5', 'c3', 'g3'].map((square) => seat.canExtend(square))).toEqual([true, false, false]);
+    await seat.extend('e5');
     expect(seat.making).toMatchObject({ path: ['e5'] });
     expect(seat.isPicked('e5')).toBe(true);
-    expect(['c3', 'g3'].map((square) => seat.isTarget(square))).toEqual([true, true]);
+    expect(['c3', 'g3'].map((square) => seat.canExtend(square))).toEqual([true, true]);
     expect(game.state.data.pieces['a']!.square).toBe('c7');
     await seat.back();
     expect(seat.making).toMatchObject({ path: [] });
-    await seat.pick('e5');
-    await seat.pick('g3');
+    await seat.extend('e5');
+    await seat.extend('g3');
     await game.settled();
     expect(game.state.data.pieces).toEqual({ a: { seat: 1, king: false, square: 'g3' }, c: { seat: 2, king: false, square: 'd4' } });
   });
 
   it('says why a move cannot be made, and offers nothing to a seat whose turn it is not', async () => {
-    const game = table(opening());
+    const game = table(checkers, opening());
     await game.open();
     await game.seat(1).start('endTurn');
     expect(game.seat(1).error).toBe('Move a piece first');
@@ -61,12 +64,105 @@ describe('a seat shared by a board and an action panel', () => {
   });
 
   it('drops a half-made move when the table moves on', async () => {
-    const game = table(opening());
+    const game = table(checkers, opening());
     await game.open();
     const seat = game.seat(1);
     await seat.pick(pieceOn(game.state, 'b6'));
     expect(seat.making).not.toBeNull();
-    await seat.show(sent({ ...view(checkers, game.state, 1), offers: { ...offers(checkers, game.state)[1]!, step: 5 } }));
+    await seat.show({ ...shown(game.state, 1), offers: { ...offers(checkers, game.state)[1]!, step: 5 } });
     expect(seat.making).toBeNull();
+  });
+
+  it('asks again what a half-made move may pick when the game changes and its moves do not', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    await seat.pick(pieceOn(game.state, 'b6'));
+    expect(seat.choices).toEqual([['a5'], ['c5']]);
+    const { state } = game;
+    await game.set({ ...state, data: { ...state.data, pieces: { ...state.data.pieces, z: { seat: 2, king: false, square: 'a5' } } } });
+    expect(seat.making).toMatchObject({ next: { name: 'path' } });
+    expect(seat.choices).toEqual([['c5']]);
+    expect(seat.canExtend('a5')).toBe(false);
+  });
+
+  it('picks an option that is a list whole, and builds a path only square by square', async () => {
+    const game = table(shapes, shapesOpening());
+    await game.open();
+    const seat = game.seat(1);
+    expect(seat.isTarget([3, 4])).toBe(true);
+    await seat.pick([3, 4]);
+    await game.settled();
+    expect(seat.error).toBeNull();
+    expect(game.state.data.done).toEqual(['place [3,4]']);
+  });
+
+  it('ends a path on the board where it is whole, though a longer one goes on from it', async () => {
+    const game = table(shapes, shapesOpening());
+    await game.open();
+    const seat = game.seat(1);
+    await seat.extend('n');
+    expect(seat.making).toMatchObject({ move: 'walk', path: ['n'] });
+    expect(['n', 'e'].map((square) => seat.canExtend(square))).toEqual([true, true]);
+    await seat.extend('n');
+    await game.settled();
+    expect(game.state.data.done).toEqual(['walk n']);
+  });
+
+  it('marks options for a pick that takes several apart from what was picked before', async () => {
+    const game = table(shapes, shapesOpening());
+    await game.open();
+    const seat = game.seat(1);
+    await seat.start('keep');
+    await seat.pick('x');
+    expect([seat.isPicked('x'), seat.isMarked('x')]).toEqual([true, false]);
+    await seat.pick('x');
+    await seat.pick('z');
+    expect(seat.making!.marked).toEqual(['x', 'z']);
+    await seat.back();
+    expect(seat.making).toMatchObject({ picks: { first: 'x' }, marked: ['x'] });
+    await seat.confirm();
+    await game.settled();
+    expect(game.state.data.done).toEqual(['keep x x']);
+  });
+
+  it('plays only the last of two picks made before the table answered the first', async () => {
+    const state = shapesOpening();
+    const waiting: (() => void)[] = [];
+    const playedWith: unknown[] = [];
+    const link: TableLink = {
+      nextPick: (partial) => {
+        const answer = sent(nextPick(shapes, state, { seat: 1, ...partial }));
+        return Object.keys(partial.picks).length === 0 ? Promise.resolve(answer) : new Promise((resolve) => waiting.push(() => resolve(answer)));
+      },
+      play: async (submission) => {
+        playedWith.push(submission.picks);
+        return { ok: true };
+      },
+    };
+    const seat = createSeat<typeof shapes>(link);
+    await seat.show(sent({ ...view(shapes, state, 1), offers: offers(shapes, state)[1] }) as TableView);
+    await seat.start('place');
+    const first = seat.pick([3, 4]);
+    const second = seat.pick([5, 6]);
+    waiting.forEach((answer) => answer());
+    await Promise.all([first, second]);
+    expect(playedWith).toEqual([{ at: [5, 6] }]);
+  });
+
+  it('keeps the move and says so when the table cannot be reached', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const real = game.seat(1);
+    const seat = createSeat<typeof checkers>({
+      nextPick: async (partial) => sent(nextPick(checkers, game.state, { seat: 1, ...partial })),
+      play: () => Promise.reject(new Error('socket closed')),
+    });
+    await seat.show(shown(game.state, 1));
+    await seat.pick(pieceOn(game.state, 'b6'));
+    await seat.extend('a5');
+    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
+    expect(seat.making).toMatchObject({ next: { name: 'path' } });
+    expect(real.making).toBeNull();
   });
 });
