@@ -1697,10 +1697,6 @@ button {
   50% { opacity: 1; }
 }
 
-.value-display {
-  color: var(--bsg-accent);
-}
-
 .selected-value.from-board {
   background: var(--bsg-selectable);
   border: 1px solid var(--bsg-line-2);
@@ -1710,14 +1706,14 @@ button {
 }
 
 .selected-value.from-board .value-display {
-  color: var(--bsg-accent);
+  color: var(--bsg-ink);
   font-weight: bold;
 }
 
 .clear-selection-btn {
   background: transparent;
   border: none;
-  color: var(--bsg-ink-3);
+  color: var(--bsg-ink);
   font-size: 0.85rem;
   cursor: pointer;
   padding: 0 4px;
@@ -1729,12 +1725,6 @@ button {
   .clear-selection-btn {
     min-height: var(--bsg-panel-row);
     min-width: var(--bsg-panel-row);
-  }
-}
-
-@media (hover: hover) {
-  .clear-selection-btn:hover {
-    color: var(--bsg-ink);
   }
 }
 

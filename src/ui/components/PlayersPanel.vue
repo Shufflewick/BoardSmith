@@ -387,7 +387,7 @@ defineSlots<{
 }
 
 .you-badge {
-  color: var(--bsg-accent);
+  color: var(--bsg-ink);
   font-size: 0.8rem;
   margin-left: 4px;
 }
@@ -409,7 +409,7 @@ defineSlots<{
 
 .turn-status {
   font-size: 12px;
-  color: var(--bsg-accent);
+  color: var(--bsg-ink);
   font-weight: 600;
   margin-top: 3px;
 }

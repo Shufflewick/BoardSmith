@@ -61,7 +61,10 @@ const LIGHT_BLOCK = extractBlock(themeCSS, 'html[data-theme="light"] {');
 
 const DARK = {
   bg:        extractHex(DARK_BLOCK, '--bsg-bg'),
+  bg2:       extractHex(DARK_BLOCK, '--bsg-bg-2'),
   surface:   extractHex(DARK_BLOCK, '--bsg-surface'),
+  surface2:  extractHex(DARK_BLOCK, '--bsg-surface-2'),
+  surface3:  extractHex(DARK_BLOCK, '--bsg-surface-3'),
   ink:       extractHex(DARK_BLOCK, '--bsg-ink'),
   ink2:      extractHex(DARK_BLOCK, '--bsg-ink-2'),
   ink3:      extractHex(DARK_BLOCK, '--bsg-ink-3'),
@@ -74,7 +77,10 @@ const DARK = {
 
 const LIGHT = {
   bg:        extractHex(LIGHT_BLOCK, '--bsg-bg'),
+  bg2:       extractHex(LIGHT_BLOCK, '--bsg-bg-2'),
   surface:   extractHex(LIGHT_BLOCK, '--bsg-surface'),
+  surface2:  extractHex(LIGHT_BLOCK, '--bsg-surface-2'),
+  surface3:  extractHex(LIGHT_BLOCK, '--bsg-surface-3'),
   ink:       extractHex(LIGHT_BLOCK, '--bsg-ink'),
   ink2:      extractHex(LIGHT_BLOCK, '--bsg-ink-2'),
   ink3:      extractHex(LIGHT_BLOCK, '--bsg-ink-3'),
@@ -154,21 +160,18 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
       ).toBeGreaterThanOrEqual(4.5);
     });
 
-    it(`Muted text (--bsg-ink-2 / --bsg-surface) ≥ 4.5:1 — ${name}`, () => {
-      const ratio = contrastRatio(tokens.ink2, tokens.surface);
-      expect(
-        ratio,
-        `${name}: --bsg-ink-2 ${tokens.ink2} vs --bsg-surface ${tokens.surface} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1)`,
-      ).toBeGreaterThanOrEqual(4.5);
-    });
-
-    it(`Muted text (--bsg-ink-3 / --bsg-surface) ≥ 3:1 — ${name}`, () => {
-      const ratio = contrastRatio(tokens.ink3, tokens.surface);
-      expect(
-        ratio,
-        `${name}: --bsg-ink-3 ${tokens.ink3} vs --bsg-surface ${tokens.surface} = ${ratio.toFixed(2)}:1 (need ≥ 3:1 non-text floor)`,
-      ).toBeGreaterThanOrEqual(3);
-    });
+    const GROUNDS = { bg: '--bsg-bg', bg2: '--bsg-bg-2', surface: '--bsg-surface', surface2: '--bsg-surface-2', surface3: '--bsg-surface-3' } as const;
+    for (const [ink, inkToken] of [['ink2', '--bsg-ink-2'], ['ink3', '--bsg-ink-3']] as const) {
+      for (const [ground, groundToken] of Object.entries(GROUNDS) as Array<[keyof typeof GROUNDS, string]>) {
+        it(`Small text (${inkToken} / ${groundToken}) ≥ 4.5:1 — ${name}`, () => {
+          const ratio = contrastRatio(tokens[ink], tokens[ground]);
+          expect(
+            ratio,
+            `${name}: ${inkToken} ${tokens[ink]} vs ${groundToken} ${tokens[ground]} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: the shell draws small labels, such as the log heading and log times, in it on every ground)`,
+          ).toBeGreaterThanOrEqual(4.5);
+        });
+      }
+    }
   }
 
   it('discrimination check: identical-color pair returns contrast < 1.5', () => {
