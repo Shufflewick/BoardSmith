@@ -103,13 +103,9 @@ export function createRulesReloadQueue<R>(args: {
     try {
       while (pending === 0 && held.length > 0) {
         const next = held.shift()!;
-        if (!settled.ok && next.message.refuse !== undefined) {
-          next.message.refuse(settled.message);
-          next.done();
-          continue;
-        }
         try {
-          await next.message.run();
+          if (!settled.ok && next.message.refuse !== undefined) next.message.refuse(settled.message);
+          else await next.message.run();
           next.done();
         } catch (error) {
           next.failed(error);
