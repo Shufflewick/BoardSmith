@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,8 +6,9 @@ import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
-import { REVEAL_LIMIT } from '../../realtime/index.js';
-import { REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, STEPS_PER_SECOND } from '../../realtime/protocol.js';
+import { REVEAL_LIMIT, type RealtimeGame } from '../../realtime/index.js';
+import { REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, STEPS_PER_SECOND, type InputValue, type MatchIdentity } from '../../realtime/protocol.js';
+import { createRealtimeDevMatches } from '../dev-host/realtime-dev-matches.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
@@ -15,8 +16,8 @@ import { TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from './game-runtime.js';
 
-function realtimeDevPlugin(entryPath: string, devHostDir: string, lobbyGame: string | undefined): VitePlugin {
-  const configId = 'virtual:boardsmith-realtime-lobby-config';
+function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { readonly game: string; readonly lobby: boolean }): VitePlugin {
+  const configId = 'virtual:boardsmith-realtime-host-config';
   const resolvedConfig = `\0${configId}`;
   return {
     name: 'boardsmith-realtime-dev-host',
@@ -26,17 +27,17 @@ function realtimeDevPlugin(entryPath: string, devHostDir: string, lobbyGame: str
       return id === configId ? resolvedConfig : null;
     },
     load(id) {
-      return id === resolvedConfig ? `export const game = ${JSON.stringify(lobbyGame)};` : null;
+      return id === resolvedConfig ? `export const config = ${JSON.stringify(hostConfig)};` : null;
     },
     configureServer(server) {
       answerAlive(server);
       const main = `/@fs/${toPosix(join(devHostDir, 'realtime-host-main.ts'))}`;
       serveDevDocuments(server, (url, query) => {
-        if (url !== '/' && url !== '/index.html') return null;
-        if (lobbyGame !== undefined && !query.has(REALTIME_HOST_PARAM)) {
+        // The dev host, with its bar, frames the game page; /index.html serves that page on its own.
+        if (url === '/' && !query.has(REALTIME_HOST_PARAM)) {
           return readFileSync(join(devHostDir, 'host.html'), 'utf-8').replace('__HOST_MAIN_SRC__', main);
         }
-        return readFileSync(entryPath, 'utf-8');
+        return url === '/' || url === '/index.html' ? readFileSync(entryPath, 'utf-8') : null;
       });
       return devNotFoundMiddleware(
         server,
@@ -50,6 +51,7 @@ export async function startRealtimeDevServer(options: {
   readonly cwd: string;
   readonly uiPath: string;
   readonly displayName: string;
+  readonly game: RealtimeGame<unknown, InputValue>;
   readonly seats: number;
   readonly lobbyMaxSeats?: number;
   readonly bots: readonly number[];
@@ -79,28 +81,29 @@ export async function startRealtimeDevServer(options: {
       styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
     );
   };
-  const makeRelay = (seats: number, bots: readonly number[]) => {
-    const match = { id: randomUUID(), seed: randomUUID(), seats };
-    console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${seats} seat(s), seed ${match.seed}.`));
+  const startRelay = (match: MatchIdentity, bots: readonly number[]) => {
+    const scenario = match.scenario === undefined ? '' : `, from scenario "${match.scenario}"`;
+    console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${match.seats} seat(s)${scenario}, seed ${match.seed}.`));
     if (bots.length > 0) console.log(styleText('dim', `  Bots play seat${bots.length === 1 ? '' : 's'} ${bots.join(', ')}.`));
     const relay = createRealtimeRelay({ match, supportsBots: options.supportsBots, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
     relay.setBots(bots);
     return relay;
   };
+  const matches = createRealtimeDevMatches(options.game, startRelay);
   const lobby = options.lobbyMaxSeats === undefined
     ? null
-    : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: options.bots }, options.supportsBots, makeRelay);
-  const immediateRelay = lobby === null ? makeRelay(options.seats, options.bots) : null;
-  const activeRelay = () => immediateRelay ?? lobby?.relay ?? null;
-  let clock: { readonly timer: NodeJS.Timeout; readonly ms: number } | null = null;
+    : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: options.bots }, options.supportsBots, matches.start);
+  if (lobby === null) matches.start(options.seats, options.bots);
+  let clock: { readonly timer: NodeJS.Timeout; readonly ms: number; readonly relay: unknown } | null = null;
   // The clock runs only while a page plays and nobody has paused, so a page that opens later does not replay hours of idle steps.
+  // It follows the match New game starts, once a page joins it.
   const keepTime = () => {
-    const relay = activeRelay();
+    const relay = matches.relay;
     if (relay === null) return;
     const ms = relay.stepMs;
-    if (clock?.ms === ms) return;
+    if (clock?.ms === ms && clock.relay === relay) return;
     if (clock !== null) clearInterval(clock.timer);
-    clock = ms === null ? null : { ms, timer: setInterval(() => reported(() => relay.tick()), ms) };
+    clock = ms === null ? null : { ms, relay, timer: setInterval(() => reported(() => relay.tick()), ms) };
   };
   const timed = (run: () => void) => {
     reported(run);
@@ -108,15 +111,15 @@ export async function startRealtimeDevServer(options: {
   };
 
   const relaySocket = claimWebSocketPath(REALTIME_RELAY_PATH, (socket, query) => {
+    if (query.has('dev')) return matches.watch(socket);
     const checkIn = query.get('check-in');
     if (lobby !== null && checkIn !== null) return lobby.checkIn(socket, checkIn);
-    const relay = activeRelay();
-    if (relay === null) {
+    const client = query.get('play');
+    const page = matches.join(client, (message) => socket.send(JSON.stringify(message)), lobby?.claimSeat(client, socket));
+    if (page === null) {
       socket.send(JSON.stringify({ type: 'refused', reason: 'Open the dev lobby and wait for the host to start the match.' }));
       return socket.close();
     }
-    const seat = lobby?.claimSeat(query.get('play'), socket);
-    const page = relay.join((message) => socket.send(JSON.stringify(message)), seat);
     socket.on('message', (data) => timed(() => page.receive(String(data))));
     socket.on('close', () => timed(() => page.leave()));
   });
@@ -139,7 +142,7 @@ export async function startRealtimeDevServer(options: {
         config: {
           root: options.uiPath,
           server: { fs: { allow: [options.uiPath, options.cwd, boardsmithRoot] } },
-          plugins: [realtimeDevPlugin(join(options.uiPath, TABLE_UI_ENTRY), devHostDir, lobby === null ? undefined : options.displayName)],
+          plugins: [realtimeDevPlugin(join(options.uiPath, TABLE_UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
           optimizeDeps: { exclude: ['boardsmith', 'boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
         },
         port: options.port,
@@ -161,6 +164,7 @@ export async function startRealtimeDevServer(options: {
     ? `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each new page takes the lowest free seat; a page past the last seat watches.`
     : `  The first browser to check in can start the match.${options.supportsBots ? " The game's bots play the seats no browser checked in for." : ''} Browsers without a seat watch.`));
   console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where, saves the input log and each page\'s state in .boardsmith/desyncs/, and puts the pages back in step.'));
+  console.log(styleText('dim', "  The bar at the top starts a new match for every browser, from Normal start or one of realtimeGame.scenarios. /index.html serves the game page alone."));
   console.log(styleText('dim', '  A page that loses the relay reconnects and keeps its seat and state. Restarting this host reloads open pages, which start a new match.'));
   if (options.openBrowser) await open(served.localUrl);
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));

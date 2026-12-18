@@ -1,10 +1,8 @@
 import type { WebSocket } from 'ws';
-import type { createRealtimeRelay } from './realtime-relay.js';
 import { LOBBY_DUPLICATE_TAB, sameLobbyBrowser } from './dev-client-id.js';
 import { parseSocketMessage } from './socket-message.js';
 import { checkInLobby, lobbyCheckIn, type CheckInLobby, type LobbySeatRange } from './lobby.js';
 
-type RealtimeRelay = ReturnType<typeof createRealtimeRelay>;
 type Reservation = { client: string; readonly seat: number; socket?: WebSocket | null };
 
 function send(socket: WebSocket, message: CheckInLobby | { type: 'lobby_started' }): void {
@@ -21,9 +19,10 @@ function seating(range: LobbySeatRange, clients: Iterable<string>, fillWithBots:
   return { checkIn: { ...checkIn, missing: fillWithBots ? 0 : checkIn.missing }, playerSeats, bots };
 }
 
-export function createRealtimeLobby(range: LobbySeatRange, fillWithBots: boolean, startMatch: (seats: number, bots: readonly number[]) => RealtimeRelay) {
+export function createRealtimeLobby(range: LobbySeatRange, fillWithBots: boolean, startMatch: (seats: number, bots: readonly number[]) => void) {
   const clients = new Map<string, WebSocket>();
-  let match: { relay: RealtimeRelay; seats: readonly Reservation[] } | null = null;
+  // The seats checked-in browsers hold, kept through every match New game starts.
+  let match: { seats: readonly Reservation[] } | null = null;
 
   const broadcast = () => {
     const { checkIn, bots } = seating(range, clients.keys(), fillWithBots);
@@ -46,7 +45,8 @@ export function createRealtimeLobby(range: LobbySeatRange, fillWithBots: boolean
       const { checkIn: checkedIn, playerSeats, bots } = seating(range, clients.keys(), fillWithBots);
       if (checkedIn.host !== id || checkedIn.missing > 0) return;
       const seats = checkedIn.players.map((client, index) => ({ client, seat: playerSeats[index] }));
-      match = { relay: startMatch(checkedIn.seatCount, bots), seats };
+      match = { seats };
+      startMatch(checkedIn.seatCount, bots);
       for (const client of clients.values()) {
         send(client, { type: 'lobby_started' });
         client.close();
@@ -75,7 +75,6 @@ export function createRealtimeLobby(range: LobbySeatRange, fillWithBots: boolean
   };
 
   return {
-    get relay() { return match?.relay ?? null; },
     checkIn,
     claimSeat,
   };

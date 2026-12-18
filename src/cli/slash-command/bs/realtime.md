@@ -151,7 +151,8 @@ Real-time `boardsmith dev` refuses `--bot`, `--bot-level`, `--seed`, `--preset`,
 `--debug`, `--reset` and `--lock-teaching`. It seats `seats.min` unless `--players <count>` names a
 count in the game's range. There is no seat selector, Follow-active-seat, UI switcher or Debug
 panel: each browser page that opens the address takes the lowest free seat, and a page past the
-last seat watches.
+last seat watches. The bar above the game offers New game, from Normal start or one of the
+game's `scenarios`: to playtest one rule, declare a scenario that opens on it and pick it there.
 
 - **Playtest.** Tell the designer to open the address once per seat (a window each, or a phone
   on the same network with `--lan`), then script the moments per window: "In the first window
