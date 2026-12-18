@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { designRecordPath, installedBoardSmithPath, resolveDesignRelative } from './project-paths.js';
 
 const project = join('/work', 'game');
@@ -73,7 +73,6 @@ describe('relChunkMdPath — the name a chunk\'s CHUNK.md goes by in design reco
   });
 
   it('uses / on Windows too, so ledger-check finds the chunk a pinned citation belongs to', async () => {
-    const { win32 } = await import('node:path');
     vi.doMock('node:path', () => ({ ...win32, default: win32 }));
     vi.resetModules();
     // Dynamic import: loads project-paths against the Windows path module mocked above.
