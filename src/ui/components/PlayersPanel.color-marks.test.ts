@@ -53,6 +53,19 @@ describe('playerColorMarks (#1733)', () => {
     expect(nameColor(wrapper, 0)).toBe('');
   });
 
+  it('edges each stripe in the ink that contrasts with its colour, so a colour close to the card still reads (#2042)', async () => {
+    const { wrapper } = await mountOn('rgb(74, 86, 49)', {
+      players: [
+        { seat: 0, name: 'Alice', color: '#0b0b0d' },
+        { seat: 1, name: 'Bob', color: '#f2c230' },
+      ],
+      playerColorMarks: ['stripe'],
+    });
+    const edge = (seat: number) => (card(wrapper, seat).element as HTMLElement).style.getPropertyValue('--bs-seat-edge');
+    expect(edge(0)).toBe('#ffffff');
+    expect(edge(1)).toBe('#000000');
+  });
+
   it('writes a name in its colour only where that colour reads on the card', async () => {
     const { wrapper } = await mountOn('rgb(255, 255, 255)', { playerColorMarks: ['name'] });
     expect(nameColor(wrapper, 0)).toBe('rgb(26, 35, 126)');

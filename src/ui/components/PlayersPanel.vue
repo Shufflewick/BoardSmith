@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import PlayerToken from './PlayerToken.vue';
-import { readsOn } from '../utils/color-contrast.js';
+import { readsOn, seatInk } from '../utils/color-contrast.js';
 import { effectiveBackground } from '../utils/effective-background.js';
 import { devWarn } from '../../utils/dev.js';
 import { YOUR_MOVE, describePlaying } from '../composables/liveRegionAnnouncer.js';
@@ -136,7 +136,10 @@ const visiblePlayers = computed<Player[]>(() => {
 
 const stripes = computed(() => props.playerColorMarks.includes('stripe'));
 const hasStripe = (player: Player) => stripes.value && !!player.color;
-const stripeStyle = (player: Player) => (hasStripe(player) ? { '--bs-seat-color': player.color } : undefined);
+const stripeStyle = (player: Player) =>
+  hasStripe(player)
+    ? { '--bs-seat-color': player.color, '--bs-seat-edge': seatInk(player.color, 'PlayersPanel').ink }
+    : undefined;
 
 const panelEl = ref<HTMLElement>();
 const colorNames = ref<ReadonlySet<number>>(new Set());
@@ -335,13 +338,16 @@ defineSlots<{
   background: var(--bsg-field);
 }
 
-.player-card.color-stripe {
-  box-shadow: inset 4px 0 0 var(--bs-seat-color);
-}
-
 .player-card.current {
   background: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
   border-color: color-mix(in srgb, var(--bsg-accent) 35%, transparent);
+}
+
+/* After .current, whose background shorthand would clear the hairline. */
+.player-card.color-stripe {
+  box-shadow: inset 4px 0 0 var(--bs-seat-color);
+  background-image: linear-gradient(to right, transparent 4px, var(--bs-seat-edge) 4px 5px, transparent 5px);
+  background-repeat: no-repeat;
 }
 
 .player-card.is-out {
