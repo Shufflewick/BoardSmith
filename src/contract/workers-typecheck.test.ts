@@ -12,6 +12,7 @@ const PLATFORM_ENTRY_POINTS = [
   'src/world/index.ts',
   'src/persistence/index.ts',
   'src/runtime/index.ts',
+  'src/next/index.ts',
 ] as const;
 
 const WORKERS_GLOBALS = `
@@ -28,6 +29,12 @@ interface Crypto {
   getRandomValues<T extends Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array>(buffer: T): T;
 }
 declare const crypto: Crypto;
+
+interface Performance {
+  readonly timeOrigin: number;
+  now(): number;
+}
+declare const performance: Performance;
 
 declare function setTimeout(callback: (...args: any[]) => void, msDelay?: number): number;
 declare function setTimeout<Args extends any[]>(callback: (...args: Args) => void, msDelay?: number, ...args: Args): number;

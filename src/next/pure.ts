@@ -14,9 +14,9 @@ interface Ambient {
 
 const AMBIENT: readonly Ambient[] = [
   { owner: () => Math, key: 'random', what: 'Math.random', advice: RANDOM },
-  { owner: () => globalThis.crypto, key: 'getRandomValues', what: 'crypto.getRandomValues', advice: RANDOM },
-  { owner: () => globalThis.crypto, key: 'randomUUID', what: 'crypto.randomUUID', advice: RANDOM },
-  { owner: () => globalThis.performance, key: 'now', what: 'performance.now', advice: OUTSIDE },
+  { owner: () => (typeof crypto === 'undefined' ? undefined : crypto), key: 'getRandomValues', what: 'crypto.getRandomValues', advice: RANDOM },
+  { owner: () => (typeof crypto === 'undefined' ? undefined : crypto), key: 'randomUUID', what: 'crypto.randomUUID', advice: RANDOM },
+  { owner: () => (typeof performance === 'undefined' ? undefined : performance), key: 'now', what: 'performance.now', advice: OUTSIDE },
   ...['setTimeout', 'setInterval', 'setImmediate', 'queueMicrotask', 'fetch', 'WebSocket', 'XMLHttpRequest'].map((key) => ({ owner: () => globalThis, key, what: key, advice: OUTSIDE })),
 ];
 
