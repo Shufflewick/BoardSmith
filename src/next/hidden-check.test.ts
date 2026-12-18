@@ -45,8 +45,9 @@ const pickColour = rules
     draft.colours[seat] = picks.colour;
   });
 
-function withMoves(extra: Readonly<Record<string, Move<Data>>>) {
+function withMoves(extra: Readonly<Record<string, Move<Data>>>, after?: Parameters<typeof rules.game>[0]['after']) {
   return rules.game({
+    ...(after ? { after } : {}),
     setup: ({ newId, perSeat: eachSeat, random }) => {
       const deck: Data['deck'] = {};
       for (let rank = 1; rank <= 13; rank += 1) deck[newId()] = { rank };
@@ -140,6 +141,20 @@ describe('the hidden-information check', () => {
       log(`Seat ${seat} drew a card.`);
     });
     expect(checkHiddenInformation(withMoves({ toTheDrawer }), { seats: 2, games: 5, plies: 30 }).comparisons).toBeGreaterThan(0);
+  });
+
+  it('catches a public log line about a hidden card written while the game starts', () => {
+    const dealing = (to?: number[]) =>
+      withMoves({}, (draft, { log }) => {
+        if (Object.keys(draft.hands[1]!).length > 0) return;
+        const [top, ...rest] = draft.order;
+        draft.hands[1]![top!] = draft.deck[top!]!;
+        delete draft.deck[top!];
+        draft.order = rest;
+        log(`Seat 1 was dealt a ${draft.hands[1]![top!]!.rank}.`, ...(to ? [{ to }] : []));
+      });
+    expect(() => checkHiddenInformation(dealing(), { seats: 2, games: 2, plies: 0 })).toThrow(/the start of the game told seat 2 something hidden from it/);
+    expect(checkHiddenInformation(dealing([1]), { seats: 2, games: 2, plies: 0 }).positions).toBe(2);
   });
 
   it('checks the start and then plays at most the moves it is given', () => {

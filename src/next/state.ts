@@ -164,7 +164,7 @@ interface Scope {
 interface Finalizing {
   readonly scope: Scope;
   readonly walking: Set<object>;
-  // Copying a value out of a draft, so a draft's fields are read as they are now rather than stored.
+  // Copying a value out of a draft as it is now, rather than storing the draft.
   readonly detach?: boolean;
 }
 
@@ -305,15 +305,17 @@ function isJsonPrimitive(value: unknown): boolean {
   return typeof value === 'string' || typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value));
 }
 
+function finalizeDraft(node: Node, where: string, run: Finalizing): object {
+  if (node.scope !== run.scope) {
+    throw new Error(`Cannot store a draft from another edit at ${where}. Each edit gets its own draft; read the value from this edit's draft or from a state.`);
+  }
+  return finalize(node, where, run);
+}
+
 function finalizeValue(value: unknown, where: string, run: Finalizing): unknown {
   const node = nodeOf(value);
-  if (node) {
-    if (run.detach) return seal(copyObject(node.proxy, where, run));
-    if (node.scope !== run.scope) {
-      throw new Error(`Cannot store a draft from another edit at ${where}. Each edit gets its own draft; read the value from this edit's draft or from a state.`);
-    }
-    return finalize(node, where, run);
-  }
+  // Detaching copies a draft through its proxy below, like any plain object.
+  if (node && !run.detach) return finalizeDraft(node, where, run);
   if (isJsonPrimitive(value)) return value;
   if (!Array.isArray(value) && !isPlainObject(value)) {
     throw new Error(`Cannot store ${describe(value)} at ${where}: game state is plain JSON data (strings, finite numbers, booleans, null, arrays and plain objects), and this would not survive a JSON round trip.`);

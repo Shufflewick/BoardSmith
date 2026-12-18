@@ -34,6 +34,12 @@ const talk = rules.move({ label: 'Talk', who: (state) => state.turn }).apply(({ 
   log('Nothing happens.');
 });
 
+const loop = rules.move({ label: 'Loop', who: (state) => state.turn }).apply(({ draft, emit }) => {
+  const looped = draft.table as Record<string, unknown>;
+  looped['self'] = looped;
+  emit({ type: 'dealt', count: 0, looped } as never);
+});
+
 const misaddressed = rules.move({ label: 'Whisper', who: (state) => state.turn }).apply(({ log }) => {
   log('Psst.', { to: [3] });
 });
@@ -47,7 +53,7 @@ const game = rules.game({
   after: (draft, { emit }) => {
     if (Object.keys(draft.deck).length === 5) emit({ type: 'dealt', count: 5 });
   },
-  moves: { draw, playCard, talk, misaddressed },
+  moves: { draw, playCard, talk, misaddressed, loop },
 });
 
 function made(move: string, picks: Record<string, unknown> = {}, state = start(game, { seed: 's', seats: 2 }).state) {
@@ -89,6 +95,10 @@ describe('events and log lines', () => {
     const result = made('talk', {}, before);
     expect(result.state.data).toBe(before.data);
     expect(result.changes.every((change) => change.path[0] === 'steps')).toBe(true);
+  });
+
+  it('says plainly when an event holds itself', () => {
+    expect(() => made('loop')).toThrow(/Cannot store event.looped.self inside itself/);
   });
 
   it('refuses a line addressed to a seat the game does not have', () => {

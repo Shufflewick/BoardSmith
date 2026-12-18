@@ -158,7 +158,16 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
 
 /** Start a game: its setup, then `after`, with the events and log lines `after` wrote. */
 export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, options: { seed: string; seats: number }): { readonly state: State<T> } & Told<E> {
-  const first = createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
+  return begin(game, setUp(game, options));
+}
+
+/** The state setup returns, before `after` has run. */
+export function setUp<T>(game: GameRules<T>, options: { seed: string; seats: number }): State<T> {
+  return createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
+}
+
+/** Run `after` on the state setup returned. */
+export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {
   const { effects, told } = telling<E>(first as State<unknown>);
   const { after } = game;
   return { state: after ? edit(first, (draft, tools) => after(draft, { ...tools, ...effects })).state : first, ...told };
