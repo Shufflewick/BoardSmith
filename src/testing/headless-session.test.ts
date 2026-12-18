@@ -204,6 +204,34 @@ describe('createHeadlessSession as a test harness (#529)', () => {
     expect(result.success).toBe(false);
   });
 
+  it("offers what the arranged position allows, not what the step offered before the edit (#2040)", async () => {
+    class GatedGame extends Game<GatedGame, Player> {
+      open = true;
+      constructor(options: GameOptions) {
+        super(options);
+        this.registerAction(Action.create('gated').condition({ 'the gate is open': () => this.open }).execute(() => ({ success: true })));
+        this.registerAction(Action.create('pass').execute(() => ({ success: true })));
+        this.setFlow({ root: loop({ maxIterations: 20, do: actionStep({ actions: ['gated', 'pass'] }) }) });
+      }
+    }
+    const session = createHeadlessSession(
+      { gameClass: GatedGame, gameType: 'gated', minPlayers: 1, maxPlayers: 1 },
+      { playerCount: 1, seed: 'harness' },
+    );
+    await session.start();
+
+    await session.arrange((game) => {
+      game.open = false;
+    });
+    expect(session.readGame().getFlowState()?.availableActions).toEqual(['pass']);
+
+    await session.arrange((game) => {
+      game.open = true;
+    });
+    expect(session.readGame().getFlowState()?.availableActions).toEqual(['gated', 'pass']);
+    expect(session.playerState(1).availableActions).toEqual(['gated', 'pass']);
+  });
+
   it("finishes the game when an arranged position meets the game's own isFinished() (#1427)", async () => {
     class FirstToTenGame extends TallyGame {
       override isFinished(): boolean {
