@@ -24,6 +24,12 @@ const LABELS = [
     ground: '.selected-value.from-board',
   },
   {
+    label: 'Clear button inside that chip',
+    file: resolvePath(__dir, 'components/auto-ui/ActionPanel.vue'),
+    text: '.clear-selection-btn',
+    ground: '.selected-value.from-board',
+  },
+  {
     label: "Players panel '(You)' badge on the current player's card",
     file: resolvePath(__dir, 'components/PlayersPanel.vue'),
     text: '.you-badge',
