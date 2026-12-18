@@ -20,7 +20,7 @@ function pegging(hands: Record<number, string[]>, starter = 'KS'): State<Cribbag
     seed: 'pegging',
     seats: 2,
     setup: ({ perSeat }) => ({
-      phase: 'play' as const,
+      phase: 'play',
       target: 121,
       dealer: 2,
       scores: perSeat(() => 0),

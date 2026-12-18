@@ -55,11 +55,12 @@ export interface Edit<T> {
 }
 
 /** Build a game's first state. Its type comes from the schema alone, so setup cannot widen it. */
-export function createState<S extends Schema<unknown>>(options: {
+// `const R` keeps a literal the setup returns (`phase: 'play'`) as written; without it the literal widens to string.
+export function createState<S extends Schema<unknown>, const R extends DeepReadonly<StateOf<S>>>(options: {
   schema: S;
   seed: string;
   seats: number;
-  setup: (tools: SetupTools) => DeepReadonly<StateOf<S>>;
+  setup: (tools: SetupTools) => R;
 }): State<StateOf<S>> {
   const { seed, seats, setup } = options;
   if (!Number.isInteger(seats) || seats < 1) {
