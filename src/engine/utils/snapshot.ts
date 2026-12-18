@@ -698,6 +698,16 @@ export function createRunnerSnapshot(
  * than restoring a guess.
  */
 export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
+  return currentState(snapshot).state;
+}
+
+/** The flow state `snapshot` holds; the one way to read it. Throws as {@link snapshotTree} does. */
+export function snapshotFlowState(snapshot: GameStateSnapshot): FlowState | undefined {
+  return currentState(snapshot).flowState;
+}
+
+// The snapshot itself, or the newest checkpoint when it has checkpoints: whichever holds the current tree and flow state.
+function currentState(snapshot: GameStateSnapshot): { state: SnapshotTree; flowState?: FlowState } {
   const window = snapshot.actionCheckpoints;
   if (snapshot.state !== undefined) {
     if (window !== undefined) {
@@ -706,7 +716,7 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
         'and this version cannot load it. Load it with the build of the game it was saved with, or start a new game.',
       );
     }
-    return snapshot.state;
+    return snapshot;
   }
   if (window !== undefined && 'entries' in window) {
     throw new Error(
@@ -717,12 +727,7 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
   if (window?.head === undefined) {
     throw new Error('This saved game holds no element tree (no board state and no checkpoint), so it cannot be loaded.');
   }
-  return window.head.state;
-}
-
-/** The flow state `snapshot` holds; the one way to read it. */
-export function snapshotFlowState(snapshot: GameStateSnapshot): FlowState | undefined {
-  return snapshot.actionCheckpoints ? snapshot.actionCheckpoints.head.flowState : snapshot.flowState;
+  return window.head;
 }
 
 /**

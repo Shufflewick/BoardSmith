@@ -1,6 +1,6 @@
 import type { Game, GameClass, GameOptions, RandomState } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
-import { createSeatSnapshot, snapshotTree } from '../engine/utils/index.js';
+import { createSeatSnapshot, snapshotFlowState, snapshotTree } from '../engine/utils/index.js';
 import { constructGame } from '../engine/element/game.js';
 import { adoptSeatView, applyDeterminization } from './determinization.js';
 import type { DeterminizeSampler } from './types.js';
@@ -44,8 +44,9 @@ export function restoreSeatCopy<G extends Game>(
   game.setRandomState(randomState);
 
   // hiddenIdRemap exists only on a forSeat snapshot; without it a marker for an anonymized hidden child refuses to relink (#947).
-  if (snapshot.flowState) {
-    game.restoreFlowState(snapshot.flowState, snapshot.hiddenIdRemap);
+  const flowState = snapshotFlowState(snapshot);
+  if (flowState) {
+    game.restoreFlowState(flowState, snapshot.hiddenIdRemap);
   }
 
   sample?.(game);

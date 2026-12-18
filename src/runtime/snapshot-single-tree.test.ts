@@ -139,6 +139,15 @@ describe('a snapshot carries the flow state once (#2033)', () => {
     expect(restored.performAction('pass', 2, {}).success).toBe(true);
   });
 
+  it('refuses, readably, a snapshot whose checkpoints an older engine wrote', () => {
+    const current = playedRunner().getSnapshot();
+    const wholeTrees = { ...current, actionCheckpoints: { baseIndex: 0, entries: [] } } as unknown as GameStateSnapshot;
+    const noHead = { ...current, actionCheckpoints: { baseIndex: 1, older: [] } } as unknown as GameStateSnapshot;
+
+    expect(() => snapshotFlowState(wholeTrees)).toThrow(/older version of BoardSmith/);
+    expect(() => snapshotFlowState(noHead)).toThrow(/no element tree/);
+  });
+
   it('does not compile a checkpointed snapshot that also carries the flow state', () => {
     const snapshot = playedRunner().getSnapshot();
     // @ts-expect-error the newest checkpoint already holds the flow state
