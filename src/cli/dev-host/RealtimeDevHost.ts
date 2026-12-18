@@ -133,21 +133,24 @@ export default defineComponent((props: { game: string; lobby: boolean }) => {
     return h('label', { class: 'bs-realtime-dev-bar__field' }, [h('span', { class: 'bs-realtime-dev-bar__label' }, 'Start from'), select]);
   }
 
+  // What the bar shows of the match in play: its seats, the scenario it started from and the controls that start the next.
+  function matchBar({ seats, scenarios, scenario }: DevState) {
+    const picking = scenarios.length > 0;
+    return [
+      h('span', { class: 'bs-realtime-dev-bar__info' }, `${seats} seat${seats === 1 ? '' : 's'}`),
+      picking ? h('span', { class: 'bs-realtime-dev-bar__info', 'data-testid': 'realtime-applied-scenario' }, `Started from ${scenario ?? 'Normal start'}`) : null,
+      h('div', { class: 'bs-realtime-dev-bar__actions' }, [
+        picking ? scenarioPicker(scenarios) : null,
+        h('button', { type: 'button', class: 'bs-realtime-dev-bar__button', 'data-testid': 'realtime-new-game', onClick: newGame }, 'New game'),
+      ]),
+    ];
+  }
+
   function devBar(state: DevState | null) {
-    const playing = state?.match != null;
     return h('header', { class: 'bs-realtime-dev-bar' }, [
       h('span', { class: 'bs-realtime-dev-bar__brand' }, 'Dev'),
       h('span', { class: 'bs-realtime-dev-bar__game' }, props.game),
-      state?.seats != null ? h('span', { class: 'bs-realtime-dev-bar__info' }, `${state.seats} seat${state.seats === 1 ? '' : 's'}`) : null,
-      playing && state.scenarios.length > 0
-        ? h('span', { class: 'bs-realtime-dev-bar__info', 'data-testid': 'realtime-applied-scenario' }, `Started from ${state.scenario ?? 'Normal start'}`)
-        : null,
-      playing
-        ? h('div', { class: 'bs-realtime-dev-bar__actions' }, [
-          state.scenarios.length > 0 ? scenarioPicker(state.scenarios) : null,
-          h('button', { type: 'button', class: 'bs-realtime-dev-bar__button', 'data-testid': 'realtime-new-game', onClick: newGame }, 'New game'),
-        ])
-        : null,
+      ...(state?.match == null ? [] : matchBar(state)),
       refused.value === null ? null : h('p', { role: 'alert', class: 'bs-realtime-dev-bar__error' }, refused.value),
     ]);
   }
