@@ -1,5 +1,4 @@
-import { defineSchema, piece, rulesFor, value, zone, type StateOf } from '../index.js';
-import type { DeepReadonly, Draft } from '../state.js';
+import { defineSchema, piece, rulesFor, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
 
 const checker = piece({ seat: value<number>(), king: value<boolean>(), square: value<string>() });
 

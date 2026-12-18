@@ -214,7 +214,11 @@ export function offers<T>(game: Game<T>, state: State<T>): Record<number, SeatOf
   return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat) }]));
 }
 
-const key = (item: unknown): string | undefined => JSON.stringify(item);
+const sortedKeys = (_: string, value: unknown): unknown =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+
+/** The same text for the same JSON content, whatever order its keys come in. */
+const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
 
 function described(item: unknown): string {
   return key(item) ?? String(item);
@@ -246,7 +250,7 @@ interface Kind<S> {
 
 const KINDS: { readonly [K in StageSpec['kind']]: Kind<Extract<StageSpec, { kind: K }>> } = {
   choose: { empty: (spec) => spec.options.length === 0, pick: (stage, spec, item) => oneOf(stage, spec.options, item) },
-  chooseMany: { empty: (spec) => spec.from.length < spec.min || spec.min > spec.max, pick: manyOf },
+  chooseMany: { empty: (spec) => new Set(spec.from.map(key)).size < spec.min || spec.min > spec.max, pick: manyOf },
   number: {
     empty: (spec) => Math.ceil(spec.min) > Math.floor(spec.max),
     pick: (stage, spec, n) =>
@@ -255,7 +259,7 @@ const KINDS: { readonly [K in StageSpec['kind']]: Kind<Extract<StageSpec, { kind
   text: {
     empty: (spec) => spec.minLength > spec.maxLength,
     pick: (stage, spec, text) =>
-      typeof text === 'string' && text.length >= spec.minLength && text.length <= spec.maxLength ? { ok: true, value: text } : refuse(`${stage} takes text from ${spec.minLength} to ${spec.maxLength} characters long.`),
+      typeof text === 'string' && [...text].length >= spec.minLength && [...text].length <= spec.maxLength ? { ok: true, value: text } : refuse(`${stage} takes text from ${spec.minLength} to ${spec.maxLength} characters long.`),
   },
 };
 

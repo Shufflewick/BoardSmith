@@ -1,5 +1,4 @@
-import { defineSchema, perSeat, piece, rulesFor, value, zone, type StateOf } from '../index.js';
-import type { DeepReadonly, Draft } from '../state.js';
+import { defineSchema, perSeat, piece, rulesFor, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
 
 const card = piece({ rank: value<number>(), suit: value<'H' | 'D' | 'C' | 'S'>() });
 const playedCard = piece({ rank: value<number>(), suit: value<'H' | 'D' | 'C' | 'S'>(), by: value<number>() });

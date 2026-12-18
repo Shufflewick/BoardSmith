@@ -212,6 +212,26 @@ describe('moves', () => {
     expect(onlyPass.state.data.table).toEqual({});
   });
 
+  it('matches a picked option by its content, whatever order its keys come in, and counts text in characters', () => {
+    const { move: plain } = rulesFor(schema);
+    const place = plain({ label: 'Place', who: () => 1 })
+      .choose('at', () => [{ row: 1, col: 2 }])
+      .text('name', () => ({ minLength: 1, maxLength: 3 }))
+      .apply(() => {});
+    const placing = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { place } });
+    const state = start(placing, { seed: 's', seats: 1 });
+    const result = play(placing, state, { seat: 1, move: 'place', picks: { at: { col: 2, row: 1 }, name: '😀😀😀' }, step: 0 });
+    expect(result.ok ? 'accepted' : result.reason).toBe('accepted');
+  });
+
+  it('counts each distinct option once when deciding whether a pick of several can be made', () => {
+    const pair = rulesFor(schema).move({ label: 'Pair', who: () => 1 })
+      .chooseMany('two', () => ({ from: ['a', 'a'], min: 2, max: 2 }))
+      .apply(() => {});
+    const pairing = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { pair } });
+    expect(() => nextPick(pairing, start(pairing, { seed: 's', seats: 1 }), { seat: 1, move: 'pair', picks: {} })).toThrow(/nothing to pick for two/);
+  });
+
   it('says which move and pick ran out of options when a stage offers none', () => {
     const stuck = rulesFor(schema).move({ label: 'Stuck', who: () => 1 })
       .choose('card', ({ state }) => Object.keys(state.table))
