@@ -150,6 +150,25 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
       });
       assert(top.startsWith('DIV.scrim'), `a tap on the action bar lands on ${top}, not the drawer's backdrop`);
     });
+    await check("Tab from the open drawer never reaches the board or the action bar under its backdrop (#2036)", async () => {
+      await frame.locator('.mobile-strip__toggle').focus();
+      // WebKit's Tab skips buttons unless Option is held, as Safari's own default does.
+      const tab = browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+      const reached = [];
+      let moved = 0;
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press(tab);
+        const at = await frame.locator('body').evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return null;
+          return el.closest('[data-testid="bs-board"], .board-notice, .board-overlays, .touch-controls, #bs-game-modal, .actionbar-frame') ? `${el.tagName} ${el.textContent?.trim().slice(0, 30)}` : 'elsewhere';
+        });
+        if (at) moved++;
+        if (at && at !== 'elsewhere') reached.push(at);
+      }
+      assert(moved > 0, 'Tab never moved focus to anything in the game, so this check tested nothing');
+      assert(reached.length === 0, `Tab reached what the backdrop covers: ${reached.join('; ')}`);
+    });
     await frame.locator('.mobile-strip__toggle').click();
     await settle(frame);
 

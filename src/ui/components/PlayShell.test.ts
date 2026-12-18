@@ -4,12 +4,13 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { h, nextTick, Teleport } from 'vue';
+import { defineComponent, h, nextTick, Teleport } from 'vue';
 import PlayShell from './PlayShell.vue';
 import Toast from './Toast.vue';
 import DisabledReasonTooltip from './helpers/DisabledReasonTooltip.vue';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { useActionController } from '../composables/useActionController.js';
+import { useFocusTrap } from '../composables/useFocusTrap.js';
 import { anchorAttrs, BOARD_INTERACTION_KEY, createBoardInteraction } from '../composables/useBoardInteraction.js';
 import { ref, computed } from 'vue';
 
@@ -33,7 +34,7 @@ function controller() {
   });
 }
 
-function mountShell(props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) {
+function mountShell(props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}, options: { attachTo?: Element } = {}) {
   const ctl = controller();
   return mount(PlayShell, {
     props: {
@@ -48,6 +49,7 @@ function mountShell(props: Record<string, unknown> = {}, slots: Record<string, u
     },
     slots: { board: () => h('div', { class: 'my-board' }, 'board'), ...slots },
     global: { provide: { [GAME_CONTEXT_KEYS.actionController as symbol]: ctl } },
+    ...options,
   });
 }
 
@@ -226,6 +228,65 @@ describe('seat identity and presence', () => {
     const wrapper = mountShell({ isCompact: true, mobileExpanded: true });
     await wrapper.setProps({ isCompact: false });
     expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+  });
+
+  describe('the open phone overlay takes what its scrim covers out of reach (#2036)', () => {
+    const touchControls = { 'touch-controls': () => h('button', 'Jump'), 'board-notice': () => h('p', 'Reconnecting') };
+    const inert = (wrapper: ReturnType<typeof mountShell>) => ({
+      board: wrapper.find('[data-testid="bs-board"]').attributes('inert') !== undefined,
+      notice: wrapper.find('.board-notice').attributes('inert') !== undefined,
+      overlays: wrapper.find('.board-overlays').attributes('inert') !== undefined,
+      modals: wrapper.find('#bs-game-modal').attributes('inert') !== undefined,
+      touchControls: wrapper.find('.touch-controls').attributes('inert') !== undefined,
+      actionBar: wrapper.find('.actionbar-frame').attributes('inert') !== undefined,
+      strip: wrapper.find('[data-testid="bs-seats"]').attributes('inert') !== undefined,
+    });
+
+    it('makes the board, its pop-ups and the action bar inert while the overlay is open, and the overlay stays reachable', async () => {
+      const wrapper = mountShell({ isCompact: true }, touchControls);
+      expect(Object.values(inert(wrapper))).not.toContain(true);
+      await wrapper.setProps({ mobileExpanded: true });
+      expect(inert(wrapper)).toEqual({ board: true, notice: true, overlays: true, modals: true, touchControls: true, actionBar: true, strip: false });
+      await wrapper.setProps({ mobileExpanded: false });
+      expect(Object.values(inert(wrapper))).not.toContain(true);
+    });
+
+    it('keeps the controls a running game leaves above the scrim reachable', () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, drawerLeavesControls: true }, touchControls);
+      expect(inert(wrapper)).toEqual({ board: true, notice: true, overlays: true, modals: false, touchControls: false, actionBar: false, strip: false });
+    });
+
+    it('takes nothing out of reach while the board hides the chrome, since the overlay and its scrim are hidden too', () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, chromeHidden: true }, touchControls);
+      expect(Object.values(inert(wrapper))).not.toContain(true);
+    });
+
+    it('keeps the board inert behind an open game dialog when the overlay closes, and frees it when the dialog closes too', async () => {
+      let trap!: ReturnType<typeof useFocusTrap>;
+      const Dialog = defineComponent({
+        setup() {
+          const el = ref<HTMLElement | null>(null);
+          trap = useFocusTrap(el);
+          return () => h('div', { ref: el, role: 'dialog' }, [h('button', 'Discard')]);
+        },
+      });
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, drawerLeavesControls: true }, { 'touch-controls': () => h(Dialog) }, { attachTo: document.body });
+      trap.open();
+      const board = () => wrapper.find('[data-testid="bs-board"]').attributes('inert');
+      await wrapper.setProps({ mobileExpanded: false });
+      expect(board()).toBe('');
+      trap.close();
+      expect(board()).toBeUndefined();
+      wrapper.unmount();
+    });
+
+    it('moves focus from the board to the overlay\'s toggle as the overlay opens, so it is not dropped', async () => {
+      const wrapper = mountShell({ isCompact: true }, { board: () => h('button', { class: 'piece' }, 'Fire') }, { attachTo: document.body });
+      (wrapper.find('.piece').element as HTMLElement).focus();
+      await wrapper.setProps({ mobileExpanded: true });
+      expect(document.activeElement).toBe(wrapper.find('.mobile-strip__toggle').element);
+      wrapper.unmount();
+    });
   });
 
   it('leaves both seat strips as they were when the game does not fill #player-strip-extra (#1513)', () => {

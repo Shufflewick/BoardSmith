@@ -1,6 +1,7 @@
 // aria-modal is only an assistive-tech hint; inert on the background is what keeps Tab inside the dialog.
 import { nextTick, onScopeDispose, type Ref } from 'vue';
 import { handleEscape } from '../utils/escape.js';
+import { holdInert } from './inertHold.js';
 
 export interface FocusTrapOptions {
   /** Whether pressing Escape calls onClose. Defaults to true. */
@@ -39,21 +40,20 @@ export function getFocusable(container: HTMLElement): HTMLElement[] {
 // Only the newest trap is modal and inert is recomputed from the stack; outside-modal and hidden nodes stay live (#863, #1028).
 
 const openTraps: Array<Ref<HTMLElement | null>> = [];
-let inertAdded: HTMLElement[] = [];
+let inertHeld: Array<() => void> = [];
 
 function inertSiblingsOf(node: HTMLElement, parent: HTMLElement) {
   for (const sibling of Array.from(parent.children) as HTMLElement[]) {
-    if (sibling === node || sibling.hidden || sibling.hasAttribute('inert') || sibling.hasAttribute('data-bs-outside-modal')) continue;
-    sibling.setAttribute('inert', '');
-    inertAdded.push(sibling);
+    if (sibling === node || sibling.hidden || sibling.hasAttribute('data-bs-outside-modal')) continue;
+    inertHeld.push(holdInert(sibling));
   }
 }
 
 const topTrap = () => openTraps.filter((r) => r.value).at(-1);
 
 function syncInert() {
-  for (const el of inertAdded) el.removeAttribute('inert');
-  inertAdded = [];
+  for (const release of inertHeld) release();
+  inertHeld = [];
   let node = topTrap()?.value ?? null;
   while (node && node !== document.body && node.parentElement) {
     inertSiblingsOf(node, node.parentElement);
