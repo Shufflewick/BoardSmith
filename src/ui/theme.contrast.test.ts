@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { themeCSS } from './theme.js';
+import { paintedOver, parseSolidColor, resolve as resolveToken, styleOf, PALETTES } from './theme-contrast.test-helper.js';
+import { contrastRatio as rgbContrastRatio } from './utils/color-contrast.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-import.meta.glob(['/src/ui/components/{GameHistory,auto-ui/ActionPanel,auto-ui/renderers/{GridBoardRenderer,DeckRenderer,DieRenderer,SpaceRenderer}}.vue', '/src/cli/dev-host/DevHost.vue']);
+const VUE_FILES = Object.keys(import.meta.glob('/src/**/*.vue'));
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -25,10 +27,8 @@ function extractBlock(css: string, selector: string): string {
   return css.slice(openBrace + 1, i - 1);
 }
 
-function extractHex(block: string, tokenName: string): string {
-  const re = new RegExp(`${tokenName}:\\s*(#[0-9a-fA-F]{3,8})`);
-  const match = re.exec(block);
-  return match ? match[1] : '';
+function extractTokens(block: string): Record<string, string> {
+  return Object.fromEntries([...block.matchAll(/--bsg-([\w-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]));
 }
 
 function toLinear(channel: number): number {
@@ -59,39 +59,10 @@ function contrastRatio(hexA: string, hexB: string): number {
 const DARK_BLOCK = extractBlock(themeCSS, ':root {');
 const LIGHT_BLOCK = extractBlock(themeCSS, 'html[data-theme="light"] {');
 
-const DARK = {
-  bg:        extractHex(DARK_BLOCK, '--bsg-bg'),
-  bg2:       extractHex(DARK_BLOCK, '--bsg-bg-2'),
-  surface:   extractHex(DARK_BLOCK, '--bsg-surface'),
-  surface2:  extractHex(DARK_BLOCK, '--bsg-surface-2'),
-  surface3:  extractHex(DARK_BLOCK, '--bsg-surface-3'),
-  ink:       extractHex(DARK_BLOCK, '--bsg-ink'),
-  ink2:      extractHex(DARK_BLOCK, '--bsg-ink-2'),
-  ink3:      extractHex(DARK_BLOCK, '--bsg-ink-3'),
-  accent:    extractHex(DARK_BLOCK, '--bsg-accent'),
-  accent2:   extractHex(DARK_BLOCK, '--bsg-accent-2'),
-  accentInk: extractHex(DARK_BLOCK, '--bsg-accent-ink'),
-  ok:        extractHex(DARK_BLOCK, '--bsg-ok'),
-  warn:      extractHex(DARK_BLOCK, '--bsg-warn'),
-  danger:    extractHex(DARK_BLOCK, '--bsg-danger'),
-};
+const GROUNDS = ['bg', 'bg-2', 'surface', 'surface-2', 'surface-3'] as const;
 
-const LIGHT = {
-  bg:        extractHex(LIGHT_BLOCK, '--bsg-bg'),
-  bg2:       extractHex(LIGHT_BLOCK, '--bsg-bg-2'),
-  surface:   extractHex(LIGHT_BLOCK, '--bsg-surface'),
-  surface2:  extractHex(LIGHT_BLOCK, '--bsg-surface-2'),
-  surface3:  extractHex(LIGHT_BLOCK, '--bsg-surface-3'),
-  ink:       extractHex(LIGHT_BLOCK, '--bsg-ink'),
-  ink2:      extractHex(LIGHT_BLOCK, '--bsg-ink-2'),
-  ink3:      extractHex(LIGHT_BLOCK, '--bsg-ink-3'),
-  accent:    extractHex(LIGHT_BLOCK, '--bsg-accent'),
-  accent2:   extractHex(LIGHT_BLOCK, '--bsg-accent-2'),
-  accentInk: extractHex(LIGHT_BLOCK, '--bsg-accent-ink'),
-  ok:        extractHex(LIGHT_BLOCK, '--bsg-ok'),
-  warn:      extractHex(LIGHT_BLOCK, '--bsg-warn'),
-  danger:    extractHex(LIGHT_BLOCK, '--bsg-danger'),
-};
+const DARK = extractTokens(DARK_BLOCK);
+const LIGHT = extractTokens(LIGHT_BLOCK);
 
 describe('Both-theme WCAG contrast — key surfaces', () => {
   it('parser extracts solid hex for all five dark tokens', () => {
@@ -99,7 +70,7 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
     expect(DARK.surface).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(DARK.ink).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(DARK.accent).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(DARK.accentInk).toMatch(/^#[0-9a-fA-F]{6}$/);
+    expect(DARK['accent-ink']).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
 
   it('parser extracts solid hex for all five light tokens', () => {
@@ -107,7 +78,7 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
     expect(LIGHT.surface).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(LIGHT.ink).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(LIGHT.accent).toMatch(/^#[0-9a-fA-F]{6}$/);
-    expect(LIGHT.accentInk).toMatch(/^#[0-9a-fA-F]{6}$/);
+    expect(LIGHT['accent-ink']).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
 
   const SCHEMES: Array<{ name: 'dark' | 'light'; tokens: typeof DARK }> = [
@@ -134,19 +105,19 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
       });
 
       it('Primary button and info toast label (--bsg-accent / --bsg-accent-ink) ≥ 4.5:1 contrast', () => {
-        const ratio = contrastRatio(tokens.accent, tokens.accentInk);
+        const ratio = contrastRatio(tokens.accent, tokens['accent-ink']);
         expect(
           ratio,
-          `${name}: --bsg-accent ${tokens.accent} vs --bsg-accent-ink ${tokens.accentInk} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: primary buttons and info toasts draw small labels on it)`,
+          `${name}: --bsg-accent ${tokens.accent} vs --bsg-accent-ink ${tokens['accent-ink']} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: primary buttons and info toasts draw small labels on it)`,
         ).toBeGreaterThanOrEqual(4.5);
       });
 
       for (const status of ['ok', 'warn', 'danger'] as const) {
         it(`status fill (--bsg-${status} / --bsg-accent-ink) ≥ 3:1 contrast`, () => {
-          const ratio = contrastRatio(tokens[status], tokens.accentInk);
+          const ratio = contrastRatio(tokens[status], tokens['accent-ink']);
           expect(
             ratio,
-            `${name}: --bsg-${status} ${tokens[status]} vs --bsg-accent-ink ${tokens.accentInk} = ${ratio.toFixed(2)}:1 (need ≥ 3:1)`,
+            `${name}: --bsg-${status} ${tokens[status]} vs --bsg-accent-ink ${tokens['accent-ink']} = ${ratio.toFixed(2)}:1 (need ≥ 3:1)`,
           ).toBeGreaterThanOrEqual(3);
         });
       }
@@ -155,21 +126,20 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
 
   for (const { name, tokens } of SCHEMES) {
     it(`Toast warning bg (--bsg-warn / --bsg-accent-ink) ≥ 4.5:1 — ${name}`, () => {
-      const ratio = contrastRatio(tokens.warn, tokens.accentInk);
+      const ratio = contrastRatio(tokens.warn, tokens['accent-ink']);
       expect(
         ratio,
-        `${name}: --bsg-warn ${tokens.warn} vs --bsg-accent-ink ${tokens.accentInk} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1 for small text)`,
+        `${name}: --bsg-warn ${tokens.warn} vs --bsg-accent-ink ${tokens['accent-ink']} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1 for small text)`,
       ).toBeGreaterThanOrEqual(4.5);
     });
 
-    const GROUNDS = { bg: '--bsg-bg', bg2: '--bsg-bg-2', surface: '--bsg-surface', surface2: '--bsg-surface-2', surface3: '--bsg-surface-3' } as const;
-    for (const [ink, inkToken] of [['ink2', '--bsg-ink-2'], ['ink3', '--bsg-ink-3'], ['accent', '--bsg-accent'], ['accent2', '--bsg-accent-2']] as const) {
-      for (const [ground, groundToken] of Object.entries(GROUNDS) as Array<[keyof typeof GROUNDS, string]>) {
-        it(`Small text (${inkToken} / ${groundToken}) ≥ 4.5:1 — ${name}`, () => {
+    for (const ink of ['ink-2', 'ink-3', 'accent', 'accent-2', 'ok', 'warn', 'danger', 'away']) {
+      for (const ground of GROUNDS) {
+        it(`Small text (--bsg-${ink} / --bsg-${ground}) ≥ 4.5:1 — ${name}`, () => {
           const ratio = contrastRatio(tokens[ink], tokens[ground]);
           expect(
             ratio,
-            `${name}: ${inkToken} ${tokens[ink]} vs ${groundToken} ${tokens[ground]} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: the shell draws small labels in it on every ground, such as the log times and the first-turn tip's help link)`,
+            `${name}: --bsg-${ink} ${tokens[ink]} vs --bsg-${ground} ${tokens[ground]} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: the shell draws small labels in it on every ground, such as the log times, error messages and debug panel status labels)`,
           ).toBeGreaterThanOrEqual(4.5);
         });
       }
@@ -179,6 +149,43 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
   it('discrimination check: identical-color pair returns contrast < 1.5', () => {
     expect(contrastRatio(DARK.ink, DARK.ink)).toBeLessThan(1.5);
   });
+});
+
+describe('Labels drawn on a tinted background clear 4.5:1 on every ground', () => {
+  const rules = VUE_FILES.flatMap((file) => {
+    const css = styleOf(resolve(__dir, '../..', `.${file}`));
+    // A component-local property such as DecksTab's --deck-notice is checked with every value the file gives it.
+    const local = [...css.matchAll(/(--(?!bsg-)[\w-]+)\s*:\s*([^;]+);/g)];
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selector, body]) => {
+      const tint = /background(?:-color)?\s*:\s*(color-mix\([^;]*,\s*transparent\s*\))/.exec(body)?.[1];
+      const color = /(?:^|[;\s])color\s*:\s*([^;]+?)\s*(?:!important\s*)?;/.exec(body)?.[1];
+      if (!tint || !color) return [];
+      const where = `${file.slice(1)} ${selector.trim().replace(/\s+/g, ' ')}`;
+      const variants = local.filter(([, name]) => tint.includes(`var(${name})`));
+      return variants.length === 0
+        ? [{ where, background: tint, color }]
+        : variants.map(([, name, value]) => ({ where: `${where} (${name}: ${value.trim()})`, background: tint.replace(`var(${name})`, value.trim()), color }));
+    });
+  });
+
+  it('finds the tinted labels it checks', () => {
+    expect(rules.length).toBeGreaterThan(0);
+  });
+
+  for (const { where, background, color } of rules) {
+    for (const { name, palette } of PALETTES) {
+      it(`${where} — ${name}`, () => {
+        const ink = parseSolidColor(resolveToken(color, palette));
+        for (const ground of GROUNDS) {
+          const ratio = rgbContrastRatio(ink, paintedOver(background, parseSolidColor(resolveToken(`var(--bsg-${ground})`, palette)), palette));
+          expect(
+            ratio,
+            `${where} (${name}): its ${color} label draws ${ratio.toFixed(2)}:1 on ${background} over --bsg-${ground} (need >= 4.5:1 for small text). Draw it in --bsg-ink and let the tint and border show the status.`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+    }
+  }
 });
 
 describe('Atomic-pairing source guard — key-surface components', () => {

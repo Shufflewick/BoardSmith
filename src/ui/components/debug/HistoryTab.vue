@@ -191,12 +191,12 @@ const emit = defineEmits<{
 .live-btn {
   background: color-mix(in srgb, var(--bsg-ok) 20%, transparent) !important;
   border-color: var(--bsg-ok) !important;
-  color: var(--bsg-ok) !important;
+  color: var(--bsg-ink) !important;
 }
 .rewind-btn {
   background: color-mix(in srgb, var(--bsg-warn) 20%, transparent) !important;
   border-color: var(--bsg-warn) !important;
-  color: var(--bsg-warn) !important;
+  color: var(--bsg-ink) !important;
 }
 @media (hover: hover) {
   .rewind-btn:hover:not(:disabled) {
@@ -212,7 +212,7 @@ const emit = defineEmits<{
 .rewind-error {
   background: color-mix(in srgb, var(--bsg-danger) 20%, transparent);
   border: 1px solid var(--bsg-danger);
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
   padding: 8px 12px;
   border-radius: 4px;
   margin-bottom: 8px;

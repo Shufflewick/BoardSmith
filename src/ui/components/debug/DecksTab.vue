@@ -304,7 +304,7 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   background: color-mix(in srgb, var(--bsg-danger) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--bsg-danger) 30%, transparent);
   border-radius: 6px;
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
   font-size: 12px;
 }
 .no-decks {
