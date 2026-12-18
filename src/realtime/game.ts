@@ -157,7 +157,6 @@ export interface RealtimeMatch {
   readonly scenario?: string;
 }
 
-/** The setup a match starts from: the game's own, or the scenario it names. Throws for a name the game does not declare, naming the ones it does. */
 export function scenarioSetup<State, Input extends InputValue>(game: RealtimeGame<State, Input>, scenario: string | undefined): (setup: RealtimeSetup) => State {
   if (scenario === undefined) return (setup) => game.setup(setup);
   const scenarios = game.scenarios ?? {};

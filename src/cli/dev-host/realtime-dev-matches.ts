@@ -7,12 +7,10 @@ import { parseSocketMessage } from './socket-message.js';
 
 type RealtimeRelay = ReturnType<typeof createRealtimeRelay>;
 
-/** What the dev bar hears: the game's scenarios, the one new matches start from (null for setup), and the match the page frames (null until one starts). */
 export type RealtimeDevNotice =
   | { readonly type: 'dev-state'; readonly scenarios: readonly string[]; readonly scenario: string | null; readonly seats: number | null; readonly match: string | null }
   | { readonly type: 'dev-refused'; readonly reason: string };
 
-/** What the dev bar sends: start a new match for every browser, from a scenario or from setup (null). */
 export interface RealtimeDevNewGame {
   readonly type: 'new-game';
   readonly scenario: string | null;
@@ -32,8 +30,7 @@ interface DevMatch {
 
 const NEW_GAME_REASON = 'New game started a new match. Reload the page to join it.';
 
-// The match the dev relay plays, which a bar's New game replaces with a fresh one, from the scenario it picks, on the same seats and bots.
-// `started` hears each switch, so the host's clock follows the new relay.
+// `started` hears each switch to a new relay, so the host's clock follows it.
 export function createRealtimeDevMatches(
   game: RealtimeGame<unknown, InputValue>,
   startRelay: (match: MatchIdentity, bots: readonly number[], recovers: boolean) => RealtimeRelay,

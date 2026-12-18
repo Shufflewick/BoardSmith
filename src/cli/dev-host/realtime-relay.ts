@@ -101,7 +101,6 @@ function recoveryVote(voters: readonly RelayPage[]): RelayPage {
 }
 
 // Like the platform's relay it stands in for, it never reads an input or a state, and only the host, through `setBots`, gives a seat to a bot.
-// `recovers` is false for a relay New game starts, so a page still holding the match it replaced is refused rather than recovered.
 export function createRealtimeRelay(options: { match: MatchIdentity; supportsBots: boolean; recovers: boolean; reveal(): number; desynced(report: DesyncReport): void }) {
   const pages = new Set<RelayPage>();
   let phase: Phase = { kind: 'open' };
@@ -401,6 +400,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
   const hello = (page: RelayPage, message: Hello) => {
     page.hello = message;
     if (phase.kind === 'open') {
+      // A relay New game starts refuses a page still holding the match it replaced, rather than recovering it.
       const returning = options.recovers && page.reservedSeat === undefined && message.match !== null && message.match.id !== match.id && message.held !== null;
       phase = returning ? { kind: 'recovering', match: message.match!, refused: new Set(), asked: null } : { kind: 'playing' };
     }
