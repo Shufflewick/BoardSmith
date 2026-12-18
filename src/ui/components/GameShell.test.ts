@@ -31,35 +31,35 @@ function postState(state: Record<string, unknown>): void {
   }));
 }
 
-async function mountShowHintShell() {
+async function mountShowDemoShell() {
   enterIframe();
   const wrapper = mountPlatformShell();
   await nextTick();
-  return { wrapper, showHint: () => wrapper.findComponent(ControlsMenu).props('showHint') };
+  return { wrapper, showDemo: () => wrapper.findComponent(ControlsMenu).props('showDemo') };
 }
 
-describe('GameShell — showHintProp', () => {
+describe('GameShell — offering the bot demo', () => {
   afterEach(leaveIframe);
 
-  it('SH-1: is undefined before any state arrives', async () => {
-    const { wrapper, showHint } = await mountShowHintShell();
-    expect(showHint()).toBeUndefined();
+  it('SH-1: is off before any state arrives', async () => {
+    const { wrapper, showDemo } = await mountShowDemoShell();
+    expect(showDemo()).toBe(false);
     wrapper.unmount();
   });
 
-  it('SH-1b: is undefined when the state does not say the game has a bot (production)', async () => {
-    const { wrapper, showHint } = await mountShowHintShell();
+  it('SH-1b: is off when the state does not say the game has a bot (production)', async () => {
+    const { wrapper, showDemo } = await mountShowDemoShell();
     postState({});
     await nextTick();
-    expect(showHint()).toBeUndefined();
+    expect(showDemo()).toBe(false);
     wrapper.unmount();
   });
 
-  it('SH-2: is true when the state says the game has a bot seat (dev host)', async () => {
-    const { wrapper, showHint } = await mountShowHintShell();
+  it('SH-2: is on when the state says the game has a bot seat (dev host)', async () => {
+    const { wrapper, showDemo } = await mountShowDemoShell();
     postState({ hasBotPlayers: true });
     await nextTick();
-    expect(showHint()).toBe(true);
+    expect(showDemo()).toBe(true);
     wrapper.unmount();
   });
 });

@@ -30,7 +30,7 @@ import {
 - `ActionExecutionError` - Structured error thrown by `doAction()` on failure; carries `actionName`, `playerSeat`, `args`, and the engine `result` for `instanceof` handling in tests
 - `createHeadlessSession(definition, tableOptions, botSeats?)` - Runs a `SnapshotSessionHost` in process over `executeOp`, the host every platform runs, for tests, simulations and agents. Like `createTestGame`, it starts the game with every option the project's `boardsmith.json` declares that `tableOptions.options` leaves out, at its default
 - `HeadlessSession<G>` - The table `createHeadlessSession` returns
-- `HeadlessGameOptions` - `{ playerCount, seed?, playerNames?, options?, teachingDisabled?, tutorial?, fullHistory? }`; `tutorial: true` (or `{ lesson: '<id>' }` for one lesson of a course) creates the table in tutorial mode with the game's bot at every seat but the learner's; `teachingDisabled` locks hints, the heatmap, the demo and the tutorial at both the host and `executeOp`
+- `HeadlessGameOptions` - `{ playerCount, seed?, playerNames?, options?, teachingDisabled?, tutorial?, fullHistory? }`; `tutorial: true` (or `{ lesson: '<id>' }` for one lesson of a course) creates the table in tutorial mode with the game's bot at every seat but the learner's; `teachingDisabled` locks the demo at the host and the tutorial at `executeOp`
 
 ### Persistent-World Test Harness
 

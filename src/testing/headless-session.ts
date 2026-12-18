@@ -52,9 +52,9 @@ export interface HeadlessGameOptions {
    */
   options?: GameOptionSelection;
   /**
-   * Lock the teaching tools (hints, the move-quality heatmap, the demo and the
-   * tutorial) for the whole session, as a host does for a ranked table. Both
-   * the host and the executor refuse them, and every seat is told.
+   * Lock the teaching tools (the demo and the tutorial) for the whole session,
+   * as a host does for a ranked table. Both the host and the executor refuse
+   * them, and every seat is told.
    */
   teachingDisabled?: boolean;
   /**

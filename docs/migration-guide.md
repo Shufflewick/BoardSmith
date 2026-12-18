@@ -1,5 +1,13 @@
 # Migration Guide
 
+## Move hints and the move heatmap are removed (#2039)
+
+- The `hint` and `heatmapToggle` ops are gone, along with their results, `PlayerGameState.hint`, `PlayerGameState.heatmap` and `HeatmapEntry`. The controls menu has no "Get a hint" or "Show move quality" item; its Teaching group holds only the bot demo.
+- `BotStrategy.hintTargetFromMove` is removed. Delete it from your game's `bot` definition.
+- `ControlsMenu` takes `showDemo` in place of `showHint`, `hintDisabled`, `isHeatmapVisible` and `heatmapSupported`, and emits `demo-toggle` in place of `teaching-action`.
+- `teachingDisabled` and `--lock-teaching` now lock the bot demo and tutorial mode.
+- Platform protocol version 24 records the change.
+
 ## A snapshot with checkpoints carries its flow state only in its newest checkpoint (#2033)
 
 - `GameStateSnapshot.flowState` is set only on a snapshot without `actionCheckpoints`, the way `state` is. Read the flow state with `snapshotFlowState(snapshot)` (from `boardsmith/session`), which reads whichever place holds it. Code that read `snapshot.flowState` from a runner's or an op's snapshot now reads `undefined`.

@@ -137,6 +137,12 @@
       "date": "2026-12-18",
       "protocolHash": "921176657ae5713cdbcf04071364ed850f81a163d7d530bd1cde3433ccf842b9",
       "summary": "Add TutorialHostMessage tutorial_resume { lesson?, snapshot } and TutorialPageMessage tutorial_snapshot { attempt, lesson?, actionCount, snapshot }, so a host can save a browser tutorial lesson after each move and resume it mid-lesson in tutorial.html (#2025). Additive to version 22."
+    },
+    {
+      "version": 24,
+      "date": "2026-12-18",
+      "protocolHash": "76a4106f12f1bfa01b2527425a62c6e2925625d4efb9e6268f95084c4cea68e8",
+      "summary": "Move hints and the move heatmap are gone (#2039): the hint and heatmapToggle ops and their results are removed, and a player view's state no longer carries hint or heatmap. A host that sent either op or read either field drops that code."
     }
   ]
 }

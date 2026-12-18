@@ -17,13 +17,11 @@ async function until(pred: () => boolean): Promise<void> {
 const HALF_MADE = { actionName: 'two', playerPosition: 2, collectedArgs: { first: 'a' }, currentSelectionIndex: 1 };
 
 describe('demo step back (#811)', () => {
-  it("drops every seat's half-made picks, hints and heatmaps", async () => {
+  it("drops every seat's half-made picks", async () => {
     let moves = 0;
     let lastEnvelope: object = {};
-    // The fixture never awaits seat 2, so its teaching state and a two-pick action are stubbed.
+    // The fixture never awaits seat 2, so its two-pick action is stubbed.
     const stubbed: Partial<Record<string, (op: ExecutableOp, pend: Record<string, unknown> | null) => unknown>> = {
-      hint: (op) => ({ success: true, hintAnnotation: { seat: (op as { seat: number }).seat, annotation: { text: 'move left' } } }),
-      heatmapToggle: (op) => ({ success: true, heatmapUpdate: { seat: (op as { seat: number }).seat, visible: true, entries: [] } }),
       selectionStep: (op, pend) => {
         if ((op as { selectionName: string }).selectionName === 'first') {
           return { ...lastEnvelope, actionComplete: false, pendingState: HALF_MADE, pendingAction: { actionName: 'two', playerPosition: 2, currentSelectionIndex: 1, heldPicks: ['first'] } };
@@ -48,11 +46,6 @@ describe('demo step back (#811)', () => {
     host.setBotSeats([{ seat: 2, level: '1' }]);
     await host.start();
 
-    succeeded(await host.handleOp(2, { type: 'heatmapToggle', seat: 2, visible: true }));
-    succeeded(await host.handleOp(2, { type: 'hint', seat: 2 }));
-    expect(host.transientTeachingState.get(2)?.heatmap).toBeDefined();
-    expect(host.transientTeachingState.get(2)?.hint).toBeDefined();
-
     // A delay long enough that the loop only moves when told to.
     await host.handleOp(1, { type: 'demoStart', delay: 100_000 });
     await host.handleOp(1, { type: 'demoControl', control: 'step' });
@@ -67,7 +60,6 @@ describe('demo step back (#811)', () => {
     await host.handleOp(1, { type: 'demoControl', control: 'back' });
 
     expect(host.durableState().pendingStates['2']).toBeUndefined();
-    expect(host.transientTeachingState.has(2)).toBe(false);
     refused(await host.handleOp(2, {
       type: 'selectionStep', player: 2, selectionName: 'second', value: 'b', actionName: 'twoPick',
       boundaryKey: boundaryKeyOfHost(host),

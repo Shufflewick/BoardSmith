@@ -40,10 +40,6 @@ const botGameBotDef: BotStrategy = {
       weight: 1,
     },
   }),
-  hintTargetFromMove: (move) => {
-    const dir = (move.args as { direction?: string }).direction;
-    return dir ? { notation: dir } : undefined;
-  },
 };
 
 export const botGameDef: GameDefinitionLike = {

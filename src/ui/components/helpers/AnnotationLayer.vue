@@ -13,7 +13,6 @@ syncReducedMotionClass();
 const props = defineProps<{
   annotations: readonly Annotation[];
   overlayClass: string;
-  untargeted: 'board-top' | 'below-board';
 }>();
 
 interface ResolvedAnnotation {
@@ -49,14 +48,8 @@ function boardStyle(
   if (placement === 'center') {
     return { left, top: `${(top + bottom) / 2}px`, transform: 'translate(-50%, -50%)' };
   }
-  return { left, top: `${boardTop(placement, top, bottom, layer.height)}px`, transform: 'translateX(-50%)' };
-}
-
-function boardTop(placement: Annotation['placement'], top: number, bottom: number, layerHeight: number): number {
-  if (placement === 'bottom') return Math.max(top, bottom - BUBBLE_HEIGHT_ESTIMATE - GAP);
-  if (placement === 'top' || props.untargeted === 'board-top') return top + GAP;
-  // Below the board so the bubble never covers squares the player reads; clamped so a tall board cannot push it off-screen.
-  return Math.min(bottom + GAP, layerHeight - 56);
+  const boardTop = placement === 'bottom' ? Math.max(top, bottom - BUBBLE_HEIGHT_ESTIMATE - GAP) : top + GAP;
+  return { left, top: `${boardTop}px`, transform: 'translateX(-50%)' };
 }
 
 // The layer is fixed to the screen, so its size leaves out the scrollbars the window's size counts (#1300).

@@ -118,8 +118,6 @@ describe('ControlsMenu focus', () => {
       const wrapper = mount(ControlsMenu, {
         props: {
           play: { autoEndTurn: false, zoom: 1, canUndo: false },
-          showHint: true,
-          hintDisabled: true,
           commands: [{ label: 'Shuffle', enabled: false, run }],
         },
         attachTo: document.body,
@@ -132,7 +130,7 @@ describe('ControlsMenu focus', () => {
       return { wrapper, run, item };
     }
 
-    it.each(['Undo last action', 'Get a hint', 'Shuffle'])('"%s" is marked aria-disabled alone, so it keeps focus', async (label) => {
+    it.each(['Undo last action', 'Shuffle'])('"%s" is marked aria-disabled alone, so it keeps focus', async (label) => {
       const { wrapper, item } = await openMenu();
       expect(item(label).getAttribute('aria-disabled')).toBe('true');
       expect(item(label).hasAttribute('disabled')).toBe(false);
@@ -141,12 +139,11 @@ describe('ControlsMenu focus', () => {
       wrapper.unmount();
     });
 
-    it.each(['Undo last action', 'Get a hint', 'Shuffle'])('choosing "%s" does nothing and leaves the menu open', async (label) => {
+    it.each(['Undo last action', 'Shuffle'])('choosing "%s" does nothing and leaves the menu open', async (label) => {
       const { wrapper, run, item } = await openMenu();
       item(label).click();
       await wrapper.vm.$nextTick();
       expect(wrapper.emitted('undo')).toBeUndefined();
-      expect(wrapper.emitted('teaching-action')).toBeUndefined();
       expect(run).not.toHaveBeenCalled();
       expect(document.querySelector('[role="menu"]')).not.toBeNull();
       wrapper.unmount();

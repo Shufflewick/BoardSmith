@@ -1,5 +1,5 @@
 {
-  "revision": 692,
+  "revision": 693,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4093,6 +4093,12 @@
       "date": "2026-12-16",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "A bot strategy's candidateMoves can list a seat's moves without some actions, listMoves({ except: ['reEquip'] }), and add those actions' moves itself, so a wide pick is not enumerated at every node and playout step; naming an action the game lacks throws (#2015)."
+    },
+    {
+      "revision": 693,
+      "date": "2026-12-18",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Move hints and the move heatmap are removed: BotStrategy.hintTargetFromMove, the hint and heatmapToggle ops, PlayerGameState.hint and heatmap, and HeatmapEntry are gone; delete hintTargetFromMove from a game's bot definition (#2039)."
     }
   ]
 }

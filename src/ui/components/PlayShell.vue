@@ -150,8 +150,8 @@ defineSlots<{
   /** The game's board. One render path, reached through the registry -- there is
    *  deliberately no second way to name it. */
   board(): unknown;
-  /** The adapter's own overlays over the board region: a table's game-over card,
-   *  tutorial, hint and heatmap. Confined to the board region by construction,
+  /** The adapter's own overlays over the board region: a table's game-over card
+   *  and tutorial. Confined to the board region by construction,
    *  so none of them can cover the action bar. A status notice goes in `board-notice`. */
   'board-overlays'(): unknown;
   /** A notice in its own row above the board, outside the board's scroll, taking no room while it draws nothing. */

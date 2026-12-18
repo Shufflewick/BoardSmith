@@ -1,8 +1,8 @@
-import type { Game, GameClass, GameTutorial, RunOutcome, TutorialChoice, TutorialDefinition, TutorialOutcome, TutorialScriptedMove, Annotation, ElementRef, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
+import type { Game, GameClass, GameTutorial, RunOutcome, TutorialChoice, TutorialDefinition, TutorialOutcome, TutorialScriptedMove, FlowState, FollowUpOffer, PendingExternalWork } from '../engine/index.js';
 import type { ExternalRefusal } from '../engine/flow/external-result.js';
 import type { ExternalWork } from '../engine/flow/types.js';
 import { refuseUnlistedWork } from './external-report.js';
-import type { BotMove, BotStrategy } from '../bot/types.js';
+import type { BotStrategy } from '../bot/types.js';
 import type { DebugEdit, HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
 import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, toPublicFlowState } from '../engine/index.js';
@@ -11,7 +11,7 @@ import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js'
 import { gameStatus } from './game-status.js';
 import { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';
 import type { BoundaryKeyState } from '../engine/index.js';
-import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
+import type { SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
 import { autoAdvanceTutorial, exitTutorial } from '../engine/tutorial/progress.js';
 import { tutorialOutcome } from '../engine/tutorial/lesson.js';
 import { startTutorialMode, scriptedTutorialMove, tutorialToPlay, type ChosenTutorial } from '../engine/tutorial/start.js';
@@ -32,7 +32,7 @@ import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';
 import { searchPositionForSeat, type SearchPosition } from '../bot/search-position.js';
 import { suggestion } from './bot-position.js';
-import { describeMoveForHint, describeMoveForNarration, DEST_KEYS } from './move-summary.js';
+import { describeMoveForNarration } from './move-summary.js';
 import { shipsBot } from './capabilities.js';
 import { PERSIST_KEY, PERSIST_PRIVATE_KEY, type PersistCommit } from '../persistence/persistence.js';
 import { PickHandler } from './pick-handler.js';
@@ -129,9 +129,8 @@ export type ExecutorOp =
 
 /**
  * The ops only `boardsmith dev` sends. `executeOp` runs them: the debug ops
- * need `hostOptions.debug`, and the teaching ops are refused when
- * `hostOptions.teachingDisabled` is set. A platform executor does not accept
- * them ({@link parseExecutorOp} refuses every one).
+ * need `hostOptions.debug`. A platform executor does not accept them
+ * ({@link parseExecutorOp} refuses every one).
  */
 export type DevOp =
   | { type: 'debugHistory' }
@@ -152,9 +151,7 @@ export type DevOp =
   | { type: 'debugLoadState'; state: unknown }
   | { type: 'debugDeckView' }
   | { type: 'debugDeckViewAt'; actionIndex: number }
-  | { type: 'restoreEarlier'; snapshot: unknown }
-  | { type: 'hint'; seat: number }
-  | { type: 'heatmapToggle'; seat: number; visible: boolean };
+  | { type: 'restoreEarlier'; snapshot: unknown };
 
 /**
  * The lifecycle ops `SnapshotSessionHost.handleOp` handles itself. They need
@@ -195,8 +192,8 @@ const SUBMISSION_OP_TYPE_MAP: Record<SubmissionOpType, true> = {
 /**
  * Whether `op` ends a seat's part of the open step, by its own action or by
  * the host closing it at a deadline. A host treats both the same way after the
- * op runs: the seat's half-made picks are dropped, its hint cleared, and the
- * bot seats asked whether the step is now theirs.
+ * op runs: the seat's half-made picks are dropped and the bot seats asked
+ * whether the step is now theirs.
  */
 export function closesSeat(op: Op): op is Extract<Op, { type: 'action' | 'expireSeat' }> {
   return op.type === 'action' || op.type === 'expireSeat';
@@ -307,7 +304,7 @@ export interface TurnBoundary {
    * moved, never which came first. A consumer that needs ordering keeps its own
    * counter and advances it when this value changes.
    *
-   * A re-broadcast (a heatmap toggle, a demo frame, a reconnect) republishes
+   * A re-broadcast (a demo frame, a reconnect) republishes
    * the key unchanged and must not re-stamp a round clock or re-notify a seat.
    * The same seats are due on both sides of a 2-seat simultaneous round
    * boundary, so no comparison of `dueSeats` can substitute for this.
@@ -520,10 +517,6 @@ export interface OpSuccessFields {
   debugDeckViewAt: { view: ReturnType<Game['toJSON']> };
   restoreEarlier: Record<never, never>;
   exitTutorial: Record<never, never>;
-  /** The hint for one seat, which the host keeps as teaching state. */
-  hint: { hintAnnotation: { seat: number; annotation: Annotation } };
-  /** The heatmap for one seat, which the host keeps as teaching state. */
-  heatmapToggle: { heatmapUpdate: { seat: number; visible: boolean; entries: HeatmapEntry[] } };
   /**
    * The move a due bot seat would make, found without making it. When no bot
    * seat is due there is no move and no stall: the bots have nothing to do.
@@ -602,10 +595,10 @@ export interface OpSuccessFields {
 
 /**
  * The ops whose success carries no {@link StateEnvelope}: a choices query, a
- * bot's search and a hint or heatmap change nothing and answer one caller,
+ * bot's search change nothing and answer one caller,
  * and the host's lifecycle ops publish through the host itself.
  */
-type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'botPosition' | 'externalCheck' | 'hint' | 'heatmapToggle' | HostOp['type'];
+type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'botPosition' | 'externalCheck' | HostOp['type'];
 
 /**
  * What every success shares. `error` and `errorCode` are named only to say they
@@ -668,12 +661,10 @@ export interface GameDefinitionLike {
   tutorial?: GameTutorial;
   /**
    * Optional bot configuration, passed to `createBot` by every op that builds a
-   * bot: botSuggest, hint and heatmapToggle. Provides the MCTS hooks
-   * (`objectives`, `moveOrdering`, `playoutPolicy`, `threatResponseMoves`,
-   * `candidateMoves`, `uctConstant`) plus `hintTargetFromMove` for board
-   * highlights. A bot built without it searches with generic defaults and plays
-   * a worse game than the one the author configured. Without `bot.objectives`,
-   * hint and heatmap ops return a protocol error.
+   * bot: botSuggest and botPosition. Provides the MCTS hooks (`objectives`,
+   * `moveOrdering`, `playoutPolicy`, `threatResponseMoves`, `candidateMoves`,
+   * `uctConstant`). A bot built without it searches with generic defaults and
+   * plays a worse game than the one the author configured.
    */
   bot?: BotStrategy;
   /**
@@ -1145,132 +1136,6 @@ function handleUndo(
     success: true,
     undoScope: 'game',
     ...stateEnvelope(restored, gameOptions.playerCount, def),
-  };
-}
-
-function moveTarget(bot: BotStrategy, move: BotMove): ElementRef | undefined {
-  if (bot.hintTargetFromMove) return bot.hintTargetFromMove(move);
-  for (const key of DEST_KEYS) {
-    const val = (move.args as Record<string, unknown>)[key];
-    if (typeof val === 'number') return { id: val };
-    if (typeof val === 'string') return { notation: val };
-  }
-  return undefined;
-}
-
-function teachingBot(def: RunnerDef, runner: GameRunner, seat: number) {
-  return createBot(runner.game as Game, def.gameClass, def.gameType, seat, parseBotLevel('medium'), def.bot);
-}
-
-async function handleHint(
-  def: RunnerDef,
-  gameOptions: { playerCount: number; [key: string]: unknown },
-  snapshot: GameStateSnapshot,
-  op: Extract<Op, { type: 'hint' }>,
-  teachingDisabled: boolean,
-): Promise<OpResultFor<'hint'>> {
-  if (teachingDisabled) {
-    return errorResult(TEACHING_LOCKED, 'protocol');
-  }
-  if (!def.bot?.objectives) {
-    return errorResult('No bot configuration on this game — hint is unavailable.', 'protocol');
-  }
-  if (op.seat < 1 || op.seat > gameOptions.playerCount) {
-    return errorResult(
-      `Invalid seat ${op.seat}: must be between 1 and ${gameOptions.playerCount}.`,
-      'protocol',
-    );
-  }
-
-  const runner = runnerFromSnapshot(snapshot, def);
-
-  if (!canSeatAct(runner.getFlowState(), op.seat)) {
-    return errorResult(`Cannot hint: seat ${op.seat} is not awaiting input`, 'protocol');
-  }
-
-  const bot = teachingBot(def, runner, op.seat);
-
-  const move = await bot.play();
-  if (!move) {
-    return errorResult(
-      bot.lastStallReason ?? 'No hint is available: the bot found no move it could evaluate from this seat\'s view.',
-      'bundle',
-    );
-  }
-
-  const target = moveTarget(def.bot, move);
-
-  const annotation: Annotation = {
-    text: describeMoveForHint(move.args as Record<string, unknown>),
-    ...(target ? { target: { kind: 'element' as const, ref: target } } : {}),
-  };
-
-  return {
-    success: true,
-    hintAnnotation: { seat: op.seat, annotation },
-  };
-}
-
-async function handleHeatmapToggle(
-  def: RunnerDef,
-  gameOptions: { playerCount: number; [key: string]: unknown },
-  snapshot: GameStateSnapshot,
-  op: Extract<Op, { type: 'heatmapToggle' }>,
-  teachingDisabled: boolean,
-): Promise<OpResultFor<'heatmapToggle'>> {
-  if (teachingDisabled) {
-    return errorResult(TEACHING_LOCKED, 'protocol');
-  }
-
-  const runner = runnerFromSnapshot(snapshot, def);
-
-  if (op.seat < 1 || op.seat > gameOptions.playerCount) {
-    return errorResult(
-      `Invalid seat ${op.seat}: must be between 1 and ${gameOptions.playerCount}.`,
-      'protocol',
-    );
-  }
-
-  if (!op.visible) {
-    return {
-      success: true,
-      heatmapUpdate: { seat: op.seat, visible: false, entries: [] },
-    };
-  }
-
-  if (!def.bot?.objectives) {
-    return errorResult('No bot configuration on this game — heatmap is unavailable.', 'protocol');
-  }
-
-  if (!canSeatAct(runner.getFlowState(), op.seat)) {
-    return errorResult(`Cannot show heatmap: seat ${op.seat} is not awaiting input`, 'protocol');
-  }
-
-  const bot = teachingBot(def, runner, op.seat);
-
-  const { stats } = await bot.playWithStats();
-
-  const byCell = new Map<string, HeatmapEntry>();
-  for (const stat of stats) {
-    const ref = moveTarget(def.bot, stat.move);
-    if (!ref) continue;
-    const cellKey = ref.id !== undefined ? `id:${ref.id}`
-      : ref.notation !== undefined ? `notation:${ref.notation}`
-      : `name:${(ref as { name?: string }).name}`;
-    const existing = byCell.get(cellKey);
-    if (!existing || stat.value > existing.normalizedValue) {
-      byCell.set(cellKey, { cellRef: ref, normalizedValue: stat.value, isBest: false });
-    }
-  }
-  const entries = [...byCell.values()];
-  if (entries.length > 0) {
-    const best = entries.reduce((a, b) => a.normalizedValue > b.normalizedValue ? a : b);
-    best.isBest = true;
-  }
-
-  return {
-    success: true,
-    heatmapUpdate: { seat: op.seat, visible: true, entries },
   };
 }
 
@@ -1809,7 +1674,6 @@ async function runOp(
     // Debug ops read every seat's history and edit outside the rules, so they are off unless the host turns them on (#481).
     const debugRefused = debugOpRefusal(op, hostOptions?.debug === true);
     if (debugRefused) return debugRefused;
-    const teachingDisabled = hostOptions?.teachingDisabled ?? false;
     const randomness: RandomnessPolicy = hostOptions?.randomness ?? 'allowed';
     const history = hostOptions?.fullHistory === true ? 'full' : 'turn';
     const def: RunnerDef = {
@@ -1867,10 +1731,6 @@ async function runOp(
         return handleUndo(def, gameOptions, snap, op);
       case 'restoreEarlier':
         return handleRestoreEarlier(def, gameOptions, snap, op);
-      case 'hint':
-        return await handleHint(def, gameOptions, snap, op, teachingDisabled);
-      case 'heatmapToggle':
-        return await handleHeatmapToggle(def, gameOptions, snap, op, teachingDisabled);
       case 'botSuggest':
       case 'botPosition':
         // Refused up front: an MCTS playout draws thousands of times, and naming the mode makes it fixable.

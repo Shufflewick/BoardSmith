@@ -345,9 +345,6 @@
     "src/session/stateless-ops.ts": {
       "complexity_high": {
         "count": 1
-      },
-      "complexity_moderate": {
-        "count": 2
       }
     },
     "src/session/utils.ts": {

@@ -17,11 +17,8 @@ const props = withDefaults(defineProps<{
     zoom: number;
     canUndo: boolean;
   };
-  showHint?: boolean;
-  hintDisabled?: boolean;
+  showDemo?: boolean;
   isDemoRunning?: boolean;
-  isHeatmapVisible?: boolean;
-  heatmapSupported?: boolean;
   hasActionHelp?: boolean;
   handedness?: boolean;
   teachingDisabled?: boolean;
@@ -29,10 +26,7 @@ const props = withDefaults(defineProps<{
   panelPreference?: PlayerPreferences | null;
   commands?: readonly MenuCommand[];
 }>(), {
-  // An absent boolean prop reads false, which would show the Teaching group to a menu that passed no showHint.
-  showHint: undefined,
   hasActionHelp: true,
-  heatmapSupported: true,
   teachingDisabled: false,
   commands: () => [],
 });
@@ -42,7 +36,7 @@ const emit = defineEmits<{
   'update:zoom': [value: number];
   'reset-zoom': [];
   'undo': [];
-  'teaching-action': [action: 'hint' | 'demo-toggle' | 'heatmap-toggle'];
+  'demo-toggle': [];
 }>();
 
 const builtInPreferences = computed(() => [
@@ -238,7 +232,7 @@ function runCommand(command: MenuCommand) {
       <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
 
-      <template v-if="showHint !== undefined && !teachingDisabled">
+      <template v-if="showDemo && !teachingDisabled">
         <div class="sep"></div>
         <div class="grouplabel">Teaching</div>
 
@@ -246,36 +240,10 @@ function runCommand(command: MenuCommand) {
           class="mi"
           type="button"
           role="menuitem"
-          :aria-disabled="hintDisabled"
-          @click="emit('teaching-action', 'hint'); close()"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8v.01" stroke-linecap="round"/></svg>
-          Get a hint
-        </button>
-
-        <button
-          class="mi"
-          type="button"
-          role="menuitem"
-          @click="emit('teaching-action', 'demo-toggle'); close()"
+          @click="emit('demo-toggle'); close()"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
           {{ isDemoRunning ? 'Stop demo' : 'Watch bot demo' }}
-        </button>
-
-        <button
-          v-if="heatmapSupported"
-          class="mi"
-          type="button"
-          role="menuitemcheckbox"
-          :aria-checked="isHeatmapVisible"
-          @click="emit('teaching-action', 'heatmap-toggle')"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-          Show move quality
-          <span class="r">
-            <span class="toggle" :class="{ on: isHeatmapVisible }"></span>
-          </span>
         </button>
       </template>
     </div>

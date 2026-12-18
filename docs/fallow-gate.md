@@ -407,9 +407,9 @@ scoped to templates; and it does not report an accepted clone that is gone.
 
 Recorded on `main` at `c2944bcd`: six accepted clones, three inside
 `ActionPanel.vue`'s template, two between the styles of `HintOverlay.vue` and
-`TutorialOverlay.vue`, and one between the styles of `GameHistory.vue` and
-`ActionPanel.vue`. The check takes about one second, which is why it is in the
-verify list.
+`TutorialOverlay.vue` (gone with `HintOverlay.vue` in #2039), and one between
+the styles of `GameHistory.vue` and `ActionPanel.vue`. The check takes about one
+second, which is why it is in the verify list.
 
 When the audit re-addresses moved clone groups it writes the two dupes files,
 or `.jscpd-accepted.json` when a component with an accepted template clone was

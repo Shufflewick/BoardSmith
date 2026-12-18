@@ -480,7 +480,7 @@ describe('a browser-hosted solo run (#2022)', () => {
     worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
     await worker.viewWhere(() => true);
 
-    for (const op of ['debug:history', 'hint', 'demo-start', 'external_advance', 'exitTutorial']) {
+    for (const op of ['debug:history', 'demo-start', 'external_advance', 'exitTutorial']) {
       worker.send({ source: TABLE_PAGE_SOURCE, type: 'server_request', requestId: op, op, payload: {} });
       expect(await worker.message('server_response', (m) => m.requestId === op)).toMatchObject({ result: { success: false, errorCode: 'UNKNOWN_OP' } });
     }

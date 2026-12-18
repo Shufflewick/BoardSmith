@@ -12,14 +12,14 @@ import type {
   TurnBoundary,
 } from './stateless-ops.js';
 import { closesSeat, debugOpRefusal, isReadOnlyOp, type DebugHistoryEntry } from './stateless-ops.js';
-import type { Annotation, RunOutcome, TutorialChoice } from '../engine/index.js';
+import type { RunOutcome, TutorialChoice } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { ErrorCode } from '../types/protocol.js';
 import { runsAtOnce, type HostWorkGate } from './host-work-gate.js';
 import { StatePushGate } from './state-push-gate.js';
 import { stampRev, type ViewPatch } from './view-patch.js';
-import type { HeatmapEntry, PlayerGameState, SeatPendingAction, SerializedFlowDebugInfo } from './types.js';
+import type { PlayerGameState, SeatPendingAction, SerializedFlowDebugInfo } from './types.js';
 
 export type { Op, OpResult } from './stateless-ops.js';
 export { StatePushGate, type StatePushGateOptions, type PatchedFrame } from './state-push-gate.js';
@@ -164,7 +164,7 @@ function undidSeatOnly(res: OpResult): boolean {
   return 'undoScope' in res && res.undoScope === 'seat';
 }
 
-type MutatingOp = Exclude<ExecutableOp, { type: ReadOnlyOpType | 'hint' | 'heatmapToggle' }>;
+type MutatingOp = Exclude<ExecutableOp, { type: ReadOnlyOpType }>;
 
 /**
  * Who sends each op. A `host` op is composed only by the session host itself,
@@ -208,8 +208,6 @@ const OP_SENDER = {
   debugDeckViewAt: 'seat',
   restoreEarlier: 'host',
   exitTutorial: 'seat',
-  hint: 'seat',
-  heatmapToggle: 'seat',
   demoStart: 'seat',
   demoStop: 'seat',
   demoControl: 'seat',
@@ -224,8 +222,7 @@ const HOST_ONLY_OP_TYPES: ReadonlySet<Op['type']> = new Set(
 );
 
 const AFTER_MOVE_FAILURE =
-  'That move was made and published. The bots and heatmaps are brought up to date again on the ' +
-  'next move, roster change or resume.';
+  'That move was made and published. The bots are asked again on the next move, roster change or resume.';
 
 // Stored and replaced together, so the snapshot and what its engine reported never describe different moments.
 interface HostedGame {
@@ -326,8 +323,7 @@ export interface PublishedViews {
  * Why the host published:
  *
  * - `change`: the game changed (a move, a start, an undo, a rules reload).
- * - `republish`: the game did not change; the host restated it (a hint, a
- *   heatmap, a demo frame, {@link SnapshotSessionHost.broadcastCurrent}, the
+ * - `republish`: the game did not change; the host restated it (a demo frame, {@link SnapshotSessionHost.broadcastCurrent}, the
  *   offers built again by {@link SnapshotSessionHost.reoffer}, unless that
  *   ended the step).
  * - `restore`: {@link SnapshotSessionHost.restore} brought the host back.
@@ -437,8 +433,7 @@ export interface SnapshotSessionAdapters {
   persist?: (state: SnapshotHostState) => void | Promise<void>;
   /**
    * Called for a failure of the work a move starts and does not wait for: the
-   * bot run it wakes, the bots' moves, and the heatmap refresh after them. The
-   * move itself was made, published and persisted, and its `handleOp` has
+   * bot run it wakes and the bots' moves. The move itself was made, published and persisted, and its `handleOp` has
    * answered; the host has logged the failure, and the bots are asked again on
    * the next wake. `error` is what was thrown, usually by `executeOp`: tell the
    * players in your own words, never with its stack. A bot's search or move
@@ -451,8 +446,7 @@ export interface SnapshotSessionAdapters {
    * {@link SnapshotSessionHost.runBotTurns} joined (directly, or through
    * `convertSeatToBot`, which awaits it) rejects that caller's promise and is
    * not handed here, however many moves also joined it. A run only moves
-   * joined is handed here, once. A heatmap refresh failure always comes here,
-   * once per refresh. So a platform that reports what `runBotTurns` rejects
+   * joined is handed here, once. So a platform that reports what `runBotTurns` rejects
    * with and what arrives here reports every failure exactly once.
    * A throwing hook is logged and swallowed. See {@link SnapshotSessionHost.settled}.
    */
@@ -468,8 +462,6 @@ export interface SnapshotSessionAdapters {
 
 // flowDebugInfo is left out: it describes the game the view was built from, not the host.
 const HOST_STATE_FIELDS = [
-  'hint',
-  'heatmap',
   'narration',
   'pendingAction',
   'isDemoRunning',
@@ -514,7 +506,6 @@ export class SnapshotSessionHost {
   private botRun: BotRun = { done: Promise.resolve(), awaited: false };
   private botPumpRunning = false;
   private botWakes = 0;
-  private heatmapRefresh: Promise<void> | null = null;
   private readonly backgroundWork = new Set<Promise<void>>();
   private readonly reportedRuns = new WeakSet<object>();
   // Asking a stuck seat again at the same state is a loop, so it is skipped until the snapshot changes (#421).
@@ -523,10 +514,6 @@ export class SnapshotSessionHost {
   // Every snapshot change runs one at a time, or two ops on one base would clobber each other; bot searches stay outside (#635).
   private opChain: Promise<unknown> = Promise.resolve();
 
-  transientTeachingState = new Map<number, {
-    hint?: { annotation: Annotation };
-    heatmap?: { visible: boolean; entries: HeatmapEntry[] };
-  }>();
   demoRunning = false;
   narrationText: string | null = null;
   private lastPlayerViews: unknown[] = [];
@@ -593,9 +580,6 @@ export class SnapshotSessionHost {
     // Every view is merged, never passed through, or a restored host would push views that did not change.
     const fromGame = withoutHostState(withState.state);
     const state: Pick<PlayerGameState, (typeof HOST_STATE_FIELDS)[number] | 'flowDebugInfo'> = {};
-    const transient = this.transientTeachingState.get(seat);
-    if (transient?.hint) state.hint = transient.hint;
-    if (transient?.heatmap) state.heatmap = transient.heatmap;
     if (this.narrationText) state.narration = { text: this.narrationText };
     if (this.lastFlowDebugInfo) state.flowDebugInfo = this.lastFlowDebugInfo;
     // Looked up for this seat only: a seat must never receive another seat's pending selection.
@@ -640,9 +624,9 @@ export class SnapshotSessionHost {
   }
 
   /**
-   * Re-broadcast the last player views with the current transient teaching state
-   * merged in, with cause `republish`: the game did not change. Used for
-   * hint/heatmap/demo changes that do not run an op through executeOp.
+   * Re-broadcast the last player views with the host's own state merged in,
+   * with cause `republish`: the game did not change. Used for demo changes that
+   * do not run an op through executeOp.
    */
   broadcastCurrent(): void {
     if (this.disposed) return;
@@ -983,10 +967,6 @@ export class SnapshotSessionHost {
       return this.applyConvertSeatToBot(op.seat);
     }
 
-    if (op.type === 'hint' || op.type === 'heatmapToggle') {
-      return this.applyTeachingOp(op);
-    }
-
     if (isReadOnlyOp(op)) {
       const res = await this.adapters.executeOp(this.snapshot, this.pendingStates.get(seat)?.state ?? null, op);
       if (op.type === 'debugHistory' && res.success && 'actionHistory' in res) {
@@ -998,14 +978,13 @@ export class SnapshotSessionHost {
     return this.applyMutatingOp(seat, op);
   }
 
-  // Bot runs and heatmap refreshes go on in the background: a bot search can outlast a client's wait for its move (#698).
+  // Bot runs go on in the background: a bot search can outlast a client's wait for its move (#698).
   private async applyMutatingOp(seat: number | null, op: MutatingOp): Promise<OpResult> {
     await this.letBotMoveBeforeItsSeatExpires(op);
     const res = await this.enqueue(() => this.commitMutatingOp(seat, op));
     if (!res.success) return res;
-    const actionCompleted = completesAction(op, res);
-    if (!actionCompleted && !wakesBots(op, res)) return res;
-    const tracked: Promise<void> = this.afterMove(`${seat === null ? 'the host' : `seat ${seat}`}'s ${op.type}`, actionCompleted || op.type === 'reoffer').finally(() =>
+    if (!completesAction(op, res) && !wakesBots(op, res)) return res;
+    const tracked: Promise<void> = this.afterMove(`${seat === null ? 'the host' : `seat ${seat}`}'s ${op.type}`).finally(() =>
       this.backgroundWork.delete(tracked),
     );
     this.backgroundWork.add(tracked);
@@ -1014,25 +993,16 @@ export class SnapshotSessionHost {
 
   private async letBotMoveBeforeItsSeatExpires(op: MutatingOp): Promise<void> {
     if (op.type !== 'expireSeat' || !this.botSeats.some((s) => s.seat === op.player)) return;
-    await this.afterMove(`the deadline for bot seat ${op.player}`, false);
+    await this.afterMove(`the deadline for bot seat ${op.player}`);
   }
 
   // Never rejects: a failure goes to the runBotTurns callers that joined, or to onBackgroundError when none did.
-  private async afterMove(what: string, refreshHeatmaps: boolean): Promise<void> {
+  private async afterMove(what: string): Promise<void> {
     const run = this.wakeBots();
     try {
       await run.done;
     } catch (error) {
       if (!run.awaited) this.reportBackgroundFailure(run, `the bot run after ${what}`, error, AFTER_MOVE_FAILURE);
-      return;
-    }
-    if (!refreshHeatmaps) return;
-    // Refreshed on every move, or a visible heatmap freezes at the position where it was turned on.
-    const refresh = this.refreshVisibleHeatmaps();
-    try {
-      await refresh;
-    } catch (error) {
-      this.reportBackgroundFailure(refresh, `the heatmap refresh after ${what}`, error, AFTER_MOVE_FAILURE);
     }
   }
 
@@ -1053,7 +1023,7 @@ export class SnapshotSessionHost {
 
   /**
    * Resolves once the work ops started and did not wait for has finished: the
-   * bot run a move woke, the bots' moves, and the heatmap refresh after them,
+   * bot run a move woke and the bots' moves,
    * including any such work started while it waits. It never rejects: a
    * failure of that work goes to `onBackgroundError`, or to the callers of
    * {@link runBotTurns} that joined the failed run (see `onBackgroundError`).
@@ -1083,74 +1053,17 @@ export class SnapshotSessionHost {
     if (closing && seat !== null) this.pendingStates.delete(seat);
     const pending = 'pendingAction' in res && res.pendingAction !== null ? { state: res.pendingState, action: res.pendingAction } : null;
 
-    if (seat !== null && completesAction(op, res)) this.#dropHint(seat);
-    else if (op.type === 'reoffer') for (const held of [...this.transientTeachingState.keys()]) this.#dropHint(held);
-
     if (replacesPosition(op, res)) this.#forgetReplacedTree();
-    else if (seat !== null && undidSeatOnly(res)) this.transientTeachingState.delete(seat);
 
     const restated = op.type === 'reoffer' && 'status' in res && res.status.turnBoundary.key === boundaryBefore;
     await this.apply(res, seat ?? undefined, pending, restated ? 'republish' : 'change');
     return res;
   }
 
-  #dropHint(seat: number): void {
-    const seatTransient = this.transientTeachingState.get(seat);
-    if (!seatTransient?.hint) return;
-    const { hint: _h, ...rest } = seatTransient;
-    if (Object.keys(rest).length > 0) {
-      this.transientTeachingState.set(seat, rest);
-    } else {
-      this.transientTeachingState.delete(seat);
-    }
-  }
-
-  private async applyTeachingOp(op: Extract<Op, { type: 'hint' | 'heatmapToggle' }>): Promise<OpResultFor<'hint' | 'heatmapToggle'>> {
-    if (this.demoRunning) {
-      return {
-        success: false,
-        error: 'Cannot request hint while a demo is running — stop the demo first.',
-        category: 'protocol',
-      };
-    }
-    const at = this.current;
-    const res = await this.adapters.executeOp(at?.snapshot ?? null, null, op);
-    if (!res.success) return res;
-    // Computed outside the one-at-a-time section, so a move may have landed; turning a heatmap off does not depend on the position.
-    if (this.current !== at && !('heatmapUpdate' in res && !res.heatmapUpdate.visible)) {
-      return {
-        success: false,
-        error: 'The game moved on while this was being worked out. Ask again for the position as it is now.',
-        category: 'protocol',
-      };
-    }
-    this.storeTeaching(res);
-    this.broadcastCurrent();
-    return res;
-  }
-
   // Half-made selections hold element ids from the old tree, so every seat's are dropped, not only the actor's.
   #forgetReplacedTree({ keepPendingSelections = false } = {}): void {
-    this.transientTeachingState.clear();
     this.narrationText = null;
     if (!keepPendingSelections) this.pendingStates.clear();
-  }
-
-  private storeTeaching(res: OpSuccess<'hint' | 'heatmapToggle'>): void {
-    if ('hintAnnotation' in res) {
-      const existing = this.transientTeachingState.get(res.hintAnnotation.seat) ?? {};
-      this.transientTeachingState.set(res.hintAnnotation.seat, {
-        ...existing,
-        hint: { annotation: res.hintAnnotation.annotation },
-      });
-    }
-    if ('heatmapUpdate' in res) {
-      const existing = this.transientTeachingState.get(res.heatmapUpdate.seat) ?? {};
-      this.transientTeachingState.set(res.heatmapUpdate.seat, {
-        ...existing,
-        heatmap: { visible: res.heatmapUpdate.visible, entries: res.heatmapUpdate.entries },
-      });
-    }
   }
 
   // Only wakes the pump: setBotSeats does not drive it, and the roster, not this op, decides who is a bot.
@@ -1191,7 +1104,6 @@ export class SnapshotSessionHost {
    * it found is made if the new rules accept it (see {@link runBotTurns}).
    *
    * What goes with the old rules:
-   * - transient teaching state (a hint or a heatmap was computed by them);
    * - on a replay, every seat's half-finished selection too. It was made against
    *   a game tree the replay has just rebuilt, exactly as on an undo. A plain
    *   restore keeps them: the tree they point into is the one that was saved.
@@ -1212,7 +1124,7 @@ export class SnapshotSessionHost {
       await this.apply(outcome.result);
       return outcome;
     });
-    if (adopted.kind !== 'failed') await this.afterMove('the rules reload', false);
+    if (adopted.kind !== 'failed') await this.afterMove('the rules reload');
     return adopted;
   }
 
@@ -1224,44 +1136,6 @@ export class SnapshotSessionHost {
       () => undefined,
     );
     return run;
-  }
-
-  // A call during a refresh joins it, so at most one compute runs and the last one sees the newest snapshot (#676).
-  private refreshVisibleHeatmaps(): Promise<void> {
-    this.heatmapRefresh ??= this.computeUntilStillThenStore();
-    return this.heatmapRefresh;
-  }
-
-  private async computeUntilStillThenStore(): Promise<void> {
-    let at: HostedGame | null;
-    let computed: Array<[number, HeatmapEntry[]]>;
-    try {
-      do {
-        at = this.current;
-        computed = await this.computeVisibleHeatmaps(at);
-      } while (this.current !== at);
-    } finally {
-      this.heatmapRefresh = null;
-    }
-    let changed = false;
-    for (const [seat, entries] of computed) {
-      const transient = this.transientTeachingState.get(seat);
-      if (!transient?.heatmap?.visible) continue;
-      if (entries.length === 0 && transient.heatmap.entries.length === 0) continue;
-      this.transientTeachingState.set(seat, { ...transient, heatmap: { visible: true, entries } });
-      changed = true;
-    }
-    if (changed) this.broadcastCurrent();
-  }
-
-  private async computeVisibleHeatmaps(at: HostedGame | null): Promise<Array<[number, HeatmapEntry[]]>> {
-    const computed: Array<[number, HeatmapEntry[]]> = [];
-    for (const [seat, transient] of this.transientTeachingState) {
-      if (!transient.heatmap?.visible) continue;
-      const res = await this.adapters.executeOp(at?.snapshot ?? null, null, { type: 'heatmapToggle', seat, visible: true });
-      computed.push([seat, res.success && res.heatmapUpdate ? res.heatmapUpdate.entries : []]);
-    }
-    return computed;
   }
 
   /**

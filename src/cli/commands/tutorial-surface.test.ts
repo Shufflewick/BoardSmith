@@ -204,7 +204,7 @@ describe('a browser-hosted tutorial (#1954)', () => {
     worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
     await worker.viewWhere(() => true);
 
-    for (const op of ['debug:history', 'hint', 'demo-start']) {
+    for (const op of ['debug:history', 'demo-start']) {
       worker.send({ source: TABLE_PAGE_SOURCE, type: 'server_request', requestId: op, op, payload: {} });
       expect(await worker.message('server_response', op)).toMatchObject({ result: { success: false, errorCode: 'UNKNOWN_OP' } });
     }

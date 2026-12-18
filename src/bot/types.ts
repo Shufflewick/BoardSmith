@@ -1,4 +1,4 @@
-import type { Game, FlowState, ElementRef } from '../engine/index.js';
+import type { Game, FlowState } from '../engine/index.js';
 
 /**
  * Sample one concrete world out of a seat's information set.
@@ -86,7 +86,7 @@ export interface BotMove {
 
 /**
  * Per-candidate evaluation stats from a completed MCTS search.
- * Returned by MCTSBot.playWithStats() for hint + heatmap features.
+ * Returned by MCTSBot.playWithStats().
  */
 export interface BotMoveStats {
   /** The candidate move */
@@ -219,8 +219,7 @@ export interface BotStrategy {
    * `moveOrdering`, `playoutPolicy` and `threatResponseMoves` see, a
    * `chooseElement(s)` pick is the element's id, and a `chooseFrom` value holds
    * the search copy's element itself; build a move the same way. The bot hands
-   * its chosen move out, to `hintTargetFromMove` too, with that element as
-   * `{ id, className }`. Return only legal moves: the bot can choose any move it
+   * its chosen move out with that element as `{ id, className }`. Return only legal moves: the bot can choose any move it
    * is given, so an illegal one can reach the engine as the bot's move.
    *
    * Return no moves to say the seat waits: at the root the bot makes
@@ -234,20 +233,6 @@ export interface BotStrategy {
    * @param listMoves - Lists every move the search would otherwise consider, leaving out the actions named in `except`; each distinct call lists once
    */
   candidateMoves?: (game: Game, seat: number, listMoves: (options?: { except?: readonly string[] }) => BotMove[]) => BotMove[];
-
-  /**
-   * Optional function to map the chosen move to its target element for hint and
-   * heatmap anchoring. Return an `ElementRef` (id/notation/name) identifying the
-   * destination cell so the overlay can highlight the right board element.
-   *
-   * Defaults to common destination arg-name extraction at the session layer
-   * (tries `to`, `destination`, `target`, `square`, `cell`, `position` in order).
-   * Provide this override when the game uses non-standard arg names.
-   *
-   * @param move - The chosen move from the MCTS search, in wire form: a `chooseFrom` element is `{ id, className }`
-   * @returns The target element reference, or `undefined` when the move has no target
-   */
-  hintTargetFromMove?: (move: BotMove) => ElementRef | undefined;
 
   /**
    * Optional function for dynamic UCT exploration constant based on game state.

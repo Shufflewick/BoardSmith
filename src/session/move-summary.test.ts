@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   describeMoveDestination,
   describeMoveForNarration,
-  describeMoveForHint,
 } from './move-summary.js';
 
 describe('move-summary', () => {
@@ -38,16 +37,6 @@ describe('move-summary', () => {
 
     it('falls back to "Player N: <action>" when no readable destination exists', () => {
       expect(describeMoveForNarration(2, 'pass', { piece: 93 })).toBe('Player 2: pass');
-    });
-  });
-
-  describe('describeMoveForHint', () => {
-    it('produces "Suggested: <dest>" when a destination is readable', () => {
-      expect(describeMoveForHint({ destination: { toNotation: 'a3', isCapture: true } })).toBe('Suggested: a3 (capture)');
-    });
-
-    it('falls back to "Suggested move" when no readable destination exists', () => {
-      expect(describeMoveForHint({ piece: 93 })).toBe('Suggested move');
     });
   });
 });

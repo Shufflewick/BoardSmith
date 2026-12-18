@@ -1,7 +1,7 @@
 import type { FlowState, Game, GameClass, AnimationEvent } from '../engine/index.js';
 import type { PlayerStateView } from '../engine/utils/index.js';
 import type { BotStrategy } from '../bot/index.js';
-import type { GameTutorial, TutorialStepView, Annotation } from '../engine/tutorial/types.js';
+import type { GameTutorial, TutorialStepView } from '../engine/tutorial/types.js';
 import type { FollowUpOffer, PendingActionState } from '../engine/action/types.js';
 import type { CheckpointPolicy, UndoPolicy, GameMetrics, ExternalWork } from '../engine/index.js';
 import type { WorldDefinition } from '../world/definition.js';
@@ -245,8 +245,6 @@ export interface PresetSeat {
 
 // Pick shapes live only in types/protocol.ts, since copies here and in the UI drifted apart (#251).
 import type {
-  ElementRef,
-  ChoiceWithRefs,
   PickFilter,
   PickMetadata,
   ActionMetadata,
@@ -254,30 +252,12 @@ import type {
   WarningEntry,
 } from '../types/protocol.js';
 export type {
-  ElementRef,
-  ChoiceWithRefs,
   PickFilter,
   PickMetadata,
   ActionMetadata,
   PickChoicesResponse,
   WarningEntry,
 };
-
-/**
- * A single per-cell entry in the evaluation heatmap.
- *
- * Session-layer only, never serialized. Built from {@link BotMoveStats} by
- * the `heatmapToggle` op — one entry per distinct destination
- * cell, keeping the highest normalizedValue when multiple moves share a cell.
- */
-export interface HeatmapEntry {
-  /** Board element reference for this candidate move's destination cell. */
-  cellRef: ElementRef;
-  /** Normalized win-rate in [0, 1] from MCTS stats (value / visits). */
-  normalizedValue: number;
-  /** True for the single entry with the maximum normalizedValue in the set. */
-  isBest: boolean;
-}
 
 /** A running bot demo's playback state, as every seat is sent it. */
 export interface DemoControls {
@@ -385,18 +365,6 @@ export interface PlayerGameState {
    * button teaches the player nothing.
    */
   disabledActions?: Record<string, string>;
-  /**
-   * Session-layer only, never serialized. Transient move hint for this seat.
-   * Present only after the seat's `hint` op and before the next action on that
-   * seat or an undo/rewind clears it.
-   */
-  hint?: { annotation: Annotation };
-  /**
-   * Session-layer only, never serialized. Evaluation heatmap for this seat.
-   * Present (and updated) while the player has the heatmap overlay toggled on
-   * with the `heatmapToggle` op.
-   */
-  heatmap?: { visible: boolean; entries: HeatmapEntry[] };
   /**
    * Session-layer only, never serialized. Narration text for the current bot
    * demo move. Present between the host announcing the move and the move

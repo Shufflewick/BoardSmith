@@ -1,4 +1,4 @@
-export const DEST_KEYS = ['to', 'destination', 'target', 'square', 'cell', 'position'] as const;
+const DEST_KEYS = ['to', 'destination', 'target', 'square', 'cell', 'position'] as const;
 
 export function describeMoveDestination(args: Record<string, unknown>): string | null {
   for (const key of DEST_KEYS) {
@@ -27,9 +27,4 @@ export function describeMoveForNarration(
 ): string {
   const dest = describeMoveDestination(args);
   return dest ? `Player ${player}: ${action} ${dest}` : `Player ${player}: ${action}`;
-}
-
-export function describeMoveForHint(args: Record<string, unknown>): string {
-  const dest = describeMoveDestination(args);
-  return dest ? `Suggested: ${dest}` : 'Suggested move';
 }
