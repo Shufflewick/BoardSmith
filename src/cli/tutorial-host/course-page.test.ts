@@ -373,6 +373,15 @@ describe('the browser tutorial page saves and resumes a lesson part way through 
     expect(startCommand()).toEqual({ type: 'tutorial-start', snapshot });
   });
 
+  it('says a resume sent before the page knew its lessons named none, once it turns out to be a course', async () => {
+    const mounting = mount({ search: '?lesson=basics' });
+    fromHost({ type: 'tutorial_resume', snapshot });
+    await mounting;
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('without naming it');
+    expect(workers.every((w) => w.terminated)).toBe(true);
+  });
+
   it('starts a retry of a resumed lesson from the beginning', async () => {
     await mount({ lessons: null });
     fromHost({ type: 'tutorial_resume', snapshot });
