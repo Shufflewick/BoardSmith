@@ -198,6 +198,9 @@ const expanded = computed({
 watch(() => props.isCompact, (compact) => {
   if (!compact && expanded.value) expanded.value = false;
 });
+// What the open phone overlay's scrim covers is inert, so a keyboard or switch cannot reach what it cannot see (#2036).
+const scrimCovers = computed(() => expanded.value && !props.chromeHidden);
+const scrimCoversControls = computed(() => scrimCovers.value && !props.drawerLeavesControls);
 
 const slots = useSlots();
 const actionController = inject(GAME_CONTEXT_KEYS.actionController, undefined);
@@ -479,7 +482,7 @@ const mobileToggleLabel = computed(() => {
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
-        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
+        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice" :inert="scrimCovers"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
           id="main"
@@ -487,6 +490,7 @@ const mobileToggleLabel = computed(() => {
           tabindex="-1"
           ref="boardRegionEl"
           data-testid="bs-board"
+          :inert="scrimCovers"
         >
           <div class="game-shell__zoom-frame" :style="zoomFrameStyle">
             <div
@@ -498,9 +502,9 @@ const mobileToggleLabel = computed(() => {
             </div>
           </div>
         </main>
-        <div class="board-overlays"><slot name="board-overlays"></slot></div>
-        <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls"><slot name="touch-controls"></slot></div>
-        <div class="game-shell__game-modal-host" id="bs-game-modal"></div>
+        <div class="board-overlays" :inert="scrimCovers"><slot name="board-overlays"></slot></div>
+        <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls" :inert="scrimCoversControls"><slot name="touch-controls"></slot></div>
+        <div class="game-shell__game-modal-host" id="bs-game-modal" :inert="scrimCoversControls"></div>
 
       </div>
 
@@ -513,7 +517,7 @@ const mobileToggleLabel = computed(() => {
     </div>
 
     <!-- Out of flow so the bar never reflows the board (#1514); the toggle is the bar's sibling because the bar's scroller would clip it. -->
-    <div ref="actionBarFrameEl" class="actionbar-frame">
+    <div ref="actionBarFrameEl" class="actionbar-frame" :inert="scrimCoversControls">
       <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ collapsed: actionBarCollapsed }" role="region" aria-label="Actions" data-testid="bs-actionbar">
         <slot name="controls"></slot>
 
