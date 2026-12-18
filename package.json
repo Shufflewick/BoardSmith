@@ -94,6 +94,10 @@
       "types": "./src/realtime/index.ts",
       "import": "./src/realtime/index.ts"
     },
+    "./next": {
+      "types": "./src/next/index.ts",
+      "import": "./src/next/index.ts"
+    },
     "./realtime/protocol": {
       "types": "./src/realtime/protocol.ts",
       "import": "./src/realtime/protocol.ts"

@@ -29,6 +29,7 @@ const LINKED = import.meta.glob([
   '/src/runtime/index.ts',
   '/src/world/index.ts',
   '/src/realtime/index.ts',
+  '/src/next/index.ts',
   '/src/realtime/protocol.ts',
 ]);
 
