@@ -3,7 +3,7 @@
 import { sha256Hex } from '../lib/hash.js';
 import { promises as fs } from 'node:fs';
 import { readIfExists } from '../lib/read-if-exists.js';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import { styleText } from 'node:util';
 import { type InterpretationLine, interpretationLines, parseSupersededClaims } from './build-manifest.js';
 import { assertBareName } from '../lib/user-name.js';
@@ -356,7 +356,7 @@ function sectionUnder(lines: string[], heading: string, shown: string): Located 
 }
 
 function shownChunkPath(slug: string): string {
-  return `${DESIGN_DIR}/${relChunkMdPath(slug)}`.split(sep).join('/');
+  return `${DESIGN_DIR}/${relChunkMdPath(slug)}`;
 }
 
 const REPLACED_BY_CHUNK =
