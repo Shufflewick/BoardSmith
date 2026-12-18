@@ -62,7 +62,7 @@ describe('a game schema', () => {
 
   it('keeps a tuple a tuple in the state and its draft', () => {
     const schema = defineSchema({ pair: value<[string, number]>() });
-    const state = createState({ schema, seed: 's', seats: 1, setup: () => ({ pair: ['a', 1] as const }) });
+    const state = createState({ schema, seed: 's', seats: 1, setup: () => ({ pair: ['a', 1] }) });
     expectTypeOf(state.data.pair[0]).toEqualTypeOf<string>();
     edit(state, (draft) => {
       // @ts-expect-error a [string, number] tuple has two items
