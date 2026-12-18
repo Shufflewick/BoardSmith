@@ -40,7 +40,7 @@ async function shellOnMove(props?: { platformActionPanelEscapeHatch: boolean }) 
         // Two actions, so the shell starts neither by itself.
         availableActions: ['go', 'pass'],
         actionMetadata: {
-          go: { name: 'go', prompt: 'Go', selections: [{ name: 'to', type: 'choice', prompt: 'Where to?', choices: [{ value: 1, display: 'North' }] }] },
+          go: { name: 'go', prompt: 'Go', selections: [{ name: 'to', type: 'choice', prompt: 'Where to?', choices: [{ value: 1, display: 'North' }, { value: 2, display: 'South' }] }] },
           pass: { name: 'pass', prompt: 'Pass', selections: [] },
         },
       },

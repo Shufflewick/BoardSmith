@@ -1269,6 +1269,14 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return sendAndResolve(actionName, buildServerArgs(), actionStartTick.value);
   }
 
+  // Published like a server refusal, so a board reading the last result never keeps a stale one.
+  function refuseLocally(actionName: string, error: string): ControllerActionResult {
+    setError(error);
+    const result = { success: false as const, error };
+    resolveAction(actionName, playerSeat?.value ?? 0, result);
+    return result;
+  }
+
   async function sendAndResolve(actionName: string, args: Record<string, unknown>, seq: number): Promise<ControllerActionResult> {
     const seat = playerSeat?.value ?? 0;
     executingSeats.value.set(seat, actionName);
@@ -1360,21 +1368,14 @@ export function useActionController(options: UseActionControllerOptions): UseAct
         }
 
         const unknownHere = selection.optionalFollowsAnswers && !currentSnapshot(selection, fetchedFor);
-        if (!unknownHere && !pickOptional(selection, fetchedFor)) {
-          const error = `Missing required selection: "${selection.name}"`;
-          setError(error);
-          return { success: false, error };
-        }
+        if (!unknownHere && !pickOptional(selection, fetchedFor)) return refuseLocally(actionName, `Missing required selection: "${selection.name}"`);
       } else {
         if (selection.filterBy || selection.dependsOn) {
           continue;
         }
 
         const { value, refusal } = resolvePick(selection, finalArgs[selection.name], run, finalArgs);
-        if (refusal) {
-          setError(refusal);
-          return { success: false, error: refusal };
-        }
+        if (refusal) return refuseLocally(actionName, refusal);
         finalArgs[selection.name] = value;
       }
     }
