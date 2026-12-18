@@ -2464,7 +2464,7 @@ const starts = computed(() => (props.isMyTurn ? props.availableActions.filter((n
 // Like MERC's deal (#2067): the card is placed in pixels measured as the deal starts, so the page resized under it leaves it where it was.
 export function boardThatDealsInPixels({ barStartsClosed }: { barStartsClosed: boolean }): Record<string, string> {
   const ace = aceGame();
-  const app = barStartsClosed ? { 'src/ui/App.vue': closedBarGame({ boardStarts: [] })['src/ui/App.vue'] } : {};
+  const app: Record<string, string> = barStartsClosed ? { 'src/ui/App.vue': closedBarGame({ boardStarts: [] })['src/ui/App.vue'] } : {};
   return {
     ...ace,
     ...app,
