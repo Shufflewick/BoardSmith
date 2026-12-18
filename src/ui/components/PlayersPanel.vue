@@ -338,15 +338,16 @@ defineSlots<{
   background: var(--bsg-field);
 }
 
+.player-card.current {
+  background: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--bsg-accent) 35%, transparent);
+}
+
+/* After .current, whose background shorthand would clear the hairline. */
 .player-card.color-stripe {
   box-shadow: inset 4px 0 0 var(--bs-seat-color);
   background-image: linear-gradient(to right, transparent 4px, var(--bs-seat-edge) 4px 5px, transparent 5px);
   background-repeat: no-repeat;
-}
-
-.player-card.current {
-  background-color: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
-  border-color: color-mix(in srgb, var(--bsg-accent) 35%, transparent);
 }
 
 .player-card.is-out {
