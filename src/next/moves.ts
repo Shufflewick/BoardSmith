@@ -1,4 +1,4 @@
-import type { Schema, StateOf } from './schema.js';
+import type { Schema, StateOf, Views, ViewsOf } from './schema.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
 
 declare const MOVE: unique symbol;
@@ -108,31 +108,41 @@ function builder(options: MoveDefinition['options'], stages: readonly StageDefin
 
 type PhaseKey<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T] & string;
 
-export interface GameRules<T> {
-  readonly schema: Schema<T>;
+export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown> {
+  readonly schema: Schema<T, W>;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
   readonly setup: (tools: SetupTools) => DeepReadonly<T>;
   /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
   readonly after?: (draft: Draft<T>, tools: Tools) => void;
   readonly moves: Readonly<Record<string, Move<T>>>;
+  /** Values the UI needs, such as scores or an outcome, computed from what each audience may see. */
+  readonly derived?: Derived<W, Shared, Mine>;
 }
 
-export interface Rules<T, Phase> {
+// Methods rather than function properties, so a game with its own views still passes where any game is expected.
+export interface Derived<W extends Views, Shared, Mine> {
+  /** Sent to everyone, so it is computed from what a spectator sees. */
+  shared?(view: W['spectator']): Shared;
+  /** Sent to one seat, so it is computed from that seat's view. */
+  mine?(view: W['seat'], seat: number): Mine;
+}
+
+export interface Rules<T, Phase, W extends Views> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}>;
-  /** The whole game: its setup, the steps nobody chooses, and its moves. */
-  game(definition: Omit<GameRules<T>, 'schema' | 'phase'>): GameRules<T>;
+  /** The whole game: its setup, the steps nobody chooses, its moves, and the values its UI derives. */
+  game<Shared = {}, Mine = {}>(definition: Omit<GameRules<T, W, Shared, Mine>, 'schema' | 'phase'>): GameRules<T, W, Shared, Mine>;
 }
 
 /**
  * The way to declare a game for this schema. Name the state field that holds
  * the phase, when the game has phases, so each move can say which it belongs to.
  */
-export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never>(schema: S, options?: { phase: K }): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K]> {
+export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never>(schema: S, options?: { phase: K }): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>> {
   return {
     move: (move) => builder(move as MoveDefinition['options'], [], []) as never,
-    game: (definition) => ({ ...definition, schema: schema as Schema<StateOf<S>>, ...(options ? { phase: options.phase } : {}) }),
+    game: (definition) => ({ ...definition, schema: schema as never, ...(options ? { phase: options.phase } : {}) }),
   };
 }
 

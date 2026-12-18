@@ -1,0 +1,115 @@
+import type { GameRules } from './moves.js';
+import { declarationOf, pieceIn, type Field, type FieldNode, type Hidden, type Views } from './schema.js';
+import { freezeJson, type Change, type Json, type State } from './state.js';
+
+/** What one seat is sent: its view of the state, and the derived values for it. */
+export type SeatView<G> = G extends GameRules<infer _T, infer W, infer Shared, infer Mine> ? { readonly data: W['seat']; readonly derived: Shared & Mine } : never;
+
+/** What a spectator is sent: its view of the state, and the derived values everyone gets. */
+export type SpectatorView<G> = G extends GameRules<infer _T, infer W, infer Shared, infer _Mine> ? { readonly data: W['spectator']; readonly derived: Shared } : never;
+
+const GONE = Symbol('left out of this view');
+
+interface Audience {
+  // null for a spectator
+  readonly seat: number | null;
+  readonly seats: readonly number[];
+}
+
+function sees(audience: Audience, seenBy: readonly number[]): boolean {
+  return audience.seat === null ? audience.seats.every((seat) => seenBy.includes(seat)) : seenBy.includes(audience.seat);
+}
+
+function fieldsView(fields: Readonly<Record<string, Field<unknown>>>, data: Record<string, unknown>, audience: Audience, masked: boolean): Record<string, unknown> {
+  const shown: Record<string, unknown> = {};
+  for (const [name, field] of Object.entries(fields)) {
+    const seen = fieldView(field, data[name], audience, masked);
+    if (seen !== GONE) shown[name] = seen;
+  }
+  return shown;
+}
+
+function seatsView(of: Field<unknown>, data: Record<string, unknown>, seats: readonly string[], audience: Audience, masked: boolean): Record<string, unknown> | typeof GONE {
+  const shown: Record<string, unknown> = {};
+  for (const seat of seats) {
+    const seen = fieldView(of, data[seat], audience, masked);
+    if (seen === GONE) return GONE;
+    shown[seat] = seen;
+  }
+  return shown;
+}
+
+type Declared<K extends FieldNode['kind']> = Extract<FieldNode, { kind: K }>;
+
+function zoneView(declared: Declared<'zone'>, pieces: Record<string, Record<string, unknown>>, audience: Audience, masked: boolean): unknown {
+  if (declared.see === 'secret') return GONE;
+  if (masked || declared.see === 'nobody') return { hidden: true, count: Object.keys(pieces).length } satisfies Hidden;
+  const kind = pieceIn(declared);
+  if (declared.see === 'everyone') return Object.fromEntries(Object.entries(pieces).map(([id, piece]) => [id, fieldView(kind, piece, audience, false)]));
+  // Face-down pieces carry no id and come last, so neither their identity nor their place shows.
+  const up = Object.entries(pieces).filter(([, piece]) => sees(audience, piece['seenBy'] as number[]));
+  const down = Object.keys(pieces).length - up.length;
+  return [...up.map(([id, piece]) => ({ faceDown: false, id, piece: fieldView(kind, piece, audience, false) })), ...Array.from({ length: down }, () => ({ faceDown: true }))];
+}
+
+function perSeatView(declared: Declared<'perSeat'>, copies: Record<string, unknown>, audience: Audience, masked: boolean): unknown {
+  const seats = Object.keys(copies);
+  if (declared.see === 'everyone' || masked) return seatsView(declared.of, copies, seats, audience, masked);
+  const others = seatsView(declared.of, copies, seats.filter((seat) => seat !== String(audience.seat)), audience, true);
+  if (audience.seat === null) return others === GONE ? GONE : { others };
+  const mine = fieldView(declared.of, copies[audience.seat], audience, false);
+  return { ...(mine === GONE ? {} : { mine }), ...(others === GONE ? {} : { others }) };
+}
+
+function fieldView(field: Field<unknown>, data: unknown, audience: Audience, masked: boolean): unknown {
+  const declared = declarationOf(field);
+  switch (declared.kind) {
+    case 'value':
+      return masked || declared.see === 'nobody' ? GONE : data;
+    case 'piece':
+    case 'schema':
+      return fieldsView(declared.fields, data as Record<string, unknown>, audience, masked);
+    case 'zone':
+      return zoneView(declared, data as Record<string, Record<string, unknown>>, audience, masked);
+    case 'perSeat':
+      return perSeatView(declared, data as Record<string, unknown>, audience, masked);
+  }
+}
+
+/** What one seat, or a spectator, is sent of this state: built from the state and the declared visibility alone. */
+export function view<T, W extends Views, Shared, Mine>(game: GameRules<T, W, Shared, Mine>, state: State<T>, seat: number): SeatView<GameRules<T, W, Shared, Mine>>;
+export function view<T, W extends Views, Shared, Mine>(game: GameRules<T, W, Shared, Mine>, state: State<T>, seat: 'spectator'): SpectatorView<GameRules<T, W, Shared, Mine>>;
+export function view(game: GameRules<unknown>, state: State<unknown>, seat: number | 'spectator'): unknown {
+  const seats = Object.keys(state.steps).map(Number);
+  if (seat !== 'spectator' && !seats.includes(seat)) throw new Error(`There is no seat ${seat} in this game, so it has no view. Its seats are ${seats.join(', ')}.`);
+  const data = state.data as Record<string, unknown>;
+  // Frozen before the derived values read them, so deriving cannot change what is sent.
+  const spectator = freezeJson(fieldView(game.schema, data, { seat: null, seats }, false), 'view');
+  const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, unknown>;
+  if (seat === 'spectator') return freezeJson({ data: spectator, derived: shared }, 'view');
+  const seen = freezeJson(fieldView(game.schema, data, { seat, seats }, false), 'view');
+  const mine = (game.derived?.mine?.(seen, seat) ?? {}) as Record<string, unknown>;
+  const twice = Object.keys(mine).find((name) => Object.hasOwn(shared, name));
+  if (twice !== undefined) throw new Error(`The derived value ${twice} is in both shared and mine. Give each derived value its own name.`);
+  return freezeJson({ data: seen, derived: { ...shared, ...mine } }, 'view');
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, Json>> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+function diffInto(before: Readonly<Record<string, Json>>, after: Readonly<Record<string, Json>>, path: readonly string[], changes: Change[]): void {
+  for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) changes.push({ op: 'delete', path: [...path, key] });
+  for (const [key, next] of Object.entries(after)) {
+    const old = Object.hasOwn(before, key) ? before[key] : undefined;
+    if (isRecord(old) && isRecord(next)) diffInto(old, next, [...path, key], changes);
+    else if (old === undefined || !same(old, next)) changes.push({ op: 'set', path: [...path, key], value: next });
+  }
+}
+
+/** The changes that turn one view into the next: what a client is sent, never the recorded changes to the state. */
+export function viewChanges(before: object, after: object): Change[] {
+  const changes: Change[] = [];
+  diffInto(before as Readonly<Record<string, Json>>, after as Readonly<Record<string, Json>>, [], changes);
+  return changes;
+}
