@@ -7,6 +7,12 @@ import type { PlayerGameState } from '../../session/types.js';
 import { createBoardInteraction } from './useBoardInteraction.js';
 import { mountTableWiring, settle, startTable } from './table-wiring.test-helper.js';
 
+// Far more than a state push carries, so opening `recite` asks the server.
+const LONG_POEM = Array.from({ length: 1000 }, (_, i) => `line ${i} of a poem far too long to send with every turn`);
+// So many rows that no state push could carry them, so a push never formats them.
+const NAMES = Array.from({ length: 5000 }, (_, i) => i);
+let namesShown = 0;
+
 class Pawn extends Piece<TripGame> {}
 class Room extends Space<TripGame> {}
 class Secret extends Card<TripGame> {}
@@ -25,8 +31,12 @@ class TripGame extends Game<TripGame, Player> {
     this.registerAction(Action.create('move').chooseElement('room', { elements: () => rooms.slice(1) }).execute(done));
     this.registerAction(Action.create('rest').chooseElement('room', { elements: () => rooms }).execute(done));
     this.registerAction(Action.create('draw').chooseElement('card', { elements: () => deck.all(Secret) }).execute(done));
+    this.registerAction(Action.create('call').chooseFrom('side', { choices: () => ['heads', 'tails'] }).execute(done));
+    this.registerAction(Action.create('shout').disabled(() => 'Not in the library.').chooseFrom('word', { choices: () => ['hush'] }).execute(done));
+    this.registerAction(Action.create('chant').chooseFrom('name', { choices: () => NAMES, display: (n) => { namesShown++; return `name ${n}`; } }).execute(done));
+    this.registerAction(Action.create('recite').chooseFrom('line', { choices: () => LONG_POEM }).execute(done));
     this.setFlow({
-      root: actionStep({ actions: ['move', 'rest', 'draw'], player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 20 }),
+      root: actionStep({ actions: ['move', 'rest', 'draw', 'call', 'shout', 'chant', 'recite'], player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 20 }),
     });
   }
 }
@@ -75,6 +85,38 @@ describe('round trips per pick (#1615)', () => {
     await settle();
     expect(wiring.controller.validElements.value.map((e) => e.display)).toEqual(['engine', 'hold']);
     expect(asked().slice(before)).toEqual([]);
+  });
+
+  it('opens an action whose opening choice pick the state carries with no request', async () => {
+    const { wiring, asked } = await mountTable();
+    const before = asked().length;
+    await wiring.controller.start('call');
+    await settle();
+    expect(wiring.controller.currentChoices.value.map((c) => c.display)).toEqual(['heads', 'tails']);
+    expect(asked().slice(before)).toEqual([]);
+  });
+
+  it('carries nothing for an action the seat cannot open', async () => {
+    const { seatState } = await mountTable();
+    expect(seatState.value.disabledActions?.shout).toBe('Not in the library.');
+    expect(seatState.value.actionMetadata!.shout!.selections[0]!.choices).toBeUndefined();
+  });
+
+  it('leaves an opening pick too big to carry to the server, which answers it when the action opens', async () => {
+    const { seatState, wiring, asked } = await mountTable();
+    expect(seatState.value.actionMetadata!.recite!.selections[0]!.choices).toBeUndefined();
+    const before = asked().length;
+    await wiring.controller.start('recite');
+    await settle();
+    expect(wiring.controller.currentChoices.value).toHaveLength(LONG_POEM.length);
+    expect(asked().slice(before)).toEqual(['recite']);
+  });
+
+  it('never formats an opening list with more rows than a state push could carry', async () => {
+    namesShown = 0;
+    const { seatState } = await mountTable();
+    expect(seatState.value.actionMetadata!.chant!.selections[0]!.choices).toBeUndefined();
+    expect(namesShown).toBe(0);
   });
 
   it('asks the server for an opening pick over hidden cards when the action opens', async () => {

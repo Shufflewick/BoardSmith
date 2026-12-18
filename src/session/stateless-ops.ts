@@ -734,8 +734,8 @@ function runnerFromSnapshot(snapshot: GameStateSnapshot, def: RunnerDef): GameRu
 /**
  * Every published view, over one serialization of the tree: each seat's,
  * indexed by seat - 1, and the spectator's (seat 0). A view is its cut of the
- * flow state and its state, with each action's opening element pick answered
- * where the seat sees every candidate, so opening it costs no round trip.
+ * flow state and its state, with each action's opening pick answered where
+ * answerOpeningPicks can, so opening it costs no round trip.
  */
 export function buildViews(runner: GameRunner, playerCount: number): { playerViews: SeatView[]; spectatorView: SeatView } {
   const flowState = runner.getFlowState();
@@ -744,7 +744,7 @@ export function buildViews(runner: GameRunner, playerCount: number): { playerVie
   const states = buildPlayerStates(runner, [...seats, 0], { includeActionMetadata: true });
   const views = states.map((state, i) => {
     const seat = seats[i] ?? 0;
-    picks.answerOpeningPicks(seat, state.actionMetadata);
+    picks.answerOpeningPicks(seat, state);
     return { flowState: toPublicFlowState(flowState, seat), state };
   });
   return { playerViews: views.slice(0, playerCount), spectatorView: views[playerCount]! };

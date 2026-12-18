@@ -14,6 +14,7 @@ import {
   ErrorCode,
   type ActionMetadata,
   type PickChoicesResponse,
+  type PlayerGameState,
   type WarningEntry,
 } from './types.js';
 import type { ChoiceWithRefs, PickMetadata, ValidElement } from '../types/protocol.js';
@@ -30,6 +31,11 @@ import {
   formatElementCandidates,
   type AnnotatedCandidate,
 } from '../engine/element/pick-candidates.js';
+
+// Bytes of opening answers one seat's state carries; the rest are asked for when the action opens.
+const OPENING_ANSWERS_BUDGET = 16 * 1024;
+// No answer row is shorter than this in JSON (`{"id":1}`), so more rows than room / this cannot fit.
+const SMALLEST_ROW_BYTES = 8;
 
 function picksHeldBy(pendingState: Record<string, unknown> | null, actionName: string): Record<string, unknown> {
   return pendingState?.actionName === actionName ? deserializePendingState(pendingState).collectedArgs : {};
@@ -65,9 +71,12 @@ function answerPick(
   player: Player,
   ctx: { game: Game; player: Player; args: Record<string, unknown> },
   warnings: WarningEntry[],
-): PickChoicesResponse {
+  rowLimit: number,
+): PickChoicesResponse | undefined {
   const evaluated = evaluateCandidates(executor, action, selection, player, ctx.args);
   if ('refusal' in evaluated) return evaluated.refusal;
+  // Formatting is most of a long list's cost, so one that cannot fit is dropped before it.
+  if (evaluated.candidates.length > rowLimit) return undefined;
 
   // Read only after the formatters run: a soft-failing display() or boardRefs() is what adds warnings.
   const said = () => (warnings.length > 0 ? warnings : undefined);
@@ -209,6 +218,18 @@ export class PickHandler<G extends Game = Game> {
     currentArgs: Record<string, unknown> = {},
     pendingState: Record<string, unknown> | null = null,
   ): PickChoicesResponse {
+    return this.#pickChoices(actionName, selectionName, playerPosition, currentArgs, pendingState, Infinity)!;
+  }
+
+  // Undefined when the pick offers more than rowLimit candidates.
+  #pickChoices(
+    actionName: string,
+    selectionName: string,
+    playerPosition: number,
+    currentArgs: Record<string, unknown>,
+    pendingState: Record<string, unknown> | null,
+    rowLimit: number,
+  ): PickChoicesResponse | undefined {
     const found = actionForSeat(this.#runner.game, playerPosition, actionName);
     if ('refusal' in found) return found.refusal;
     const refusal = this.#refusalToPick(actionName, playerPosition, pendingState);
@@ -234,55 +255,48 @@ export class PickHandler<G extends Game = Game> {
     const warnings: WarningEntry[] = [];
 
     if (selection.type === 'number' || selection.type === 'text') return { success: true };
-    return answerPick(executor, action, selection, player, ctx, warnings);
+    return answerPick(executor, action, selection, player, ctx, warnings, rowLimit);
   }
 
   /**
-   * Put on each action's metadata its opening element pick's answer, as
+   * Put on each action's metadata its opening pick's answer, as
    * `getPickChoices` gives it with nothing picked, so the seat opens the action
-   * with no round trip. Only when the seat sees every candidate: an answer
-   * naming a card it cannot see stays with resolveChoices, so what every state
-   * push carries names only what the seat's board shows. A choice pick travels
-   * too when it binds a subject, for the panel to invert.
+   * with no round trip. An element pick is answered only when the seat sees
+   * every candidate, so what every state push carries names only what the
+   * seat's board shows. A disabled action is not answered, since the seat
+   * cannot open it, unless its pick binds a subject: the panel inverts that
+   * list, disabled verbs included, and a subject list is already capped at
+   * MAX_SUBJECT_ROWS. Other answers are carried in action order while they fit
+   * in OPENING_ANSWERS_BUDGET; one that does not stays with resolveChoices.
    */
-  answerOpeningPicks(seat: number, metadata: Record<string, ActionMetadata> | undefined): void {
-    for (const action of Object.values(metadata ?? {})) {
+  answerOpeningPicks(seat: number, state: Pick<PlayerGameState, 'actionMetadata' | 'disabledActions'>): void {
+    let room = OPENING_ANSWERS_BUDGET;
+    for (const action of Object.values(state.actionMetadata ?? {})) {
       const first = action.selections[0];
-      if (first) this.#carryOpeningList(action.name, first, seat);
+      if (!first || (state.disabledActions?.[action.name] && !first.subjectTypes)) continue;
+      const answer = this.#openingAnswer(action.name, first, seat, first.subjectTypes ? Infinity : room / SMALLEST_ROW_BYTES);
+      const size = answer && !first.subjectTypes ? JSON.stringify(answer).length : 0;
+      if (!answer || size > room) continue;
+      room -= size;
+      if ('choices' in answer) first.choices = answer.choices;
+      else first.validElements = answer.validElements;
     }
   }
 
-  #carrySubjectList(actionName: string, pick: PickMetadata, seat: number): void {
-    let answer: PickChoicesResponse;
+  #openingAnswer(actionName: string, pick: PickMetadata, seat: number, rowLimit: number): { choices: ChoiceWithRefs[] } | { validElements: ValidElement[] } | undefined {
+    if (pick.type !== 'choice' && pick.type !== 'element' && pick.type !== 'elements') return undefined;
+    let answer: PickChoicesResponse | undefined;
     try {
-      answer = this.getPickChoices(actionName, pick.name, seat);
-    } catch {
-      return;
-    }
-    if (answer.success && answer.choices?.every((row) => row.subject)) pick.choices = answer.choices;
-  }
-
-  #carryOpeningList(actionName: string, pick: PickMetadata, seat: number): void {
-    if (pick.type === 'choice') {
-      if (pick.subjectTypes) this.#carrySubjectList(actionName, pick, seat);
-      return;
-    }
-    if (pick.type !== 'element' && pick.type !== 'elements') return;
-    const elements = this.#openingAnswer(actionName, pick.name, seat);
-    if (elements) pick.validElements = elements;
-  }
-
-  #openingAnswer(actionName: string, pickName: string, seat: number): ValidElement[] | undefined {
-    let answer: PickChoicesResponse;
-    try {
-      answer = this.getPickChoices(actionName, pickName, seat);
+      answer = this.#pickChoices(actionName, pick.name, seat, {}, null, rowLimit);
     } catch {
       // Unanswered rather than a failed state push: resolveChoices reports the error when the seat opens the action.
       return undefined;
     }
+    if (!answer?.success) return undefined;
+    if (answer.choices) return { choices: answer.choices };
     const game = this.#runner.game;
     const seen = (id: number) => game.getElementById(id)?.isVisibleTo(seat) === true;
-    return answer.success && answer.validElements?.every((element) => seen(element.id)) ? answer.validElements : undefined;
+    return answer.validElements?.every((element) => seen(element.id)) ? { validElements: answer.validElements } : undefined;
   }
 
   // Choices can name what only other seats see, so only a seat the flow lets take the pick is answered (#714).

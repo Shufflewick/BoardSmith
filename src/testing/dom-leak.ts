@@ -688,7 +688,7 @@ async function seatContextFor(
   if (shell.kind === 'table') {
     const { table } = shell;
     const seatState = buildPlayerState(table.runner, seat, { includeActionMetadata: true });
-    new PickHandler(table.runner).answerOpeningPicks(seat, seatState.actionMetadata);
+    new PickHandler(table.runner).answerOpeningPicks(seat, seatState);
     const gameView =
       options.gameViewOverride !== undefined ? options.gameViewOverride : seatState.view;
     return wireTableSeat(table, seat, seatState, gameView, boardInteraction);
