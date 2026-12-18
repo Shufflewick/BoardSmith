@@ -226,6 +226,7 @@ describe('a dev host stops with an upgraded socket no listener took (#1304)', ()
     const teardown = teardownInOrder(served.resources);
     stopServed = () => teardown.run();
     const raw = createConnection({ port, host: '127.0.0.1' });
+    await new Promise<void>((resolve) => raw.once('connect', () => resolve()));
     raw.write('GET /nobody-claims-this HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
       'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
     const ended = new Promise<void>((resolve) => raw.once('close', () => resolve()));
