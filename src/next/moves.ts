@@ -1,0 +1,347 @@
+import type { Schema, StateOf } from './schema.js';
+import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
+
+declare const MOVE: unique symbol;
+
+/** What `who`, `when` and each pick stage read: the state, and the seat asking. */
+export interface MoveContext<T> {
+  readonly state: DeepReadonly<T>;
+  readonly seat: number;
+}
+
+export interface PickContext<T, P> extends MoveContext<T> {
+  /** The picks made so far, in stage order. */
+  readonly picks: P;
+}
+
+export interface ApplyContext<T, P> extends Tools {
+  readonly draft: Draft<T>;
+  readonly seat: number;
+  readonly picks: P;
+}
+
+/** A move, made only by `rulesFor(schema).move`. */
+export interface Move<T> {
+  readonly [MOVE]: T;
+}
+
+export interface MoveOptions<T, Phase> {
+  /** The move's name in the action panel. */
+  readonly label: string;
+  readonly prompt?: string;
+  /** The menu group the action panel lists it under. */
+  readonly group?: string;
+  /** Where it sorts among a seat's moves, lowest first. */
+  readonly order?: number;
+  /** The phase it belongs to; a move with none belongs to every phase. */
+  readonly phase?: Phase;
+  /** The seat or seats that may make it. Several seats make it a simultaneous choice: each seat makes its own. */
+  readonly who: (state: DeepReadonly<T>) => number | readonly number[];
+  /** Whether the seat may make it now: true, or the reason it may not, shown on the greyed-out move. */
+  readonly when?: (context: MoveContext<T>) => true | string;
+}
+
+type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key extends K ? V : P[Key & keyof P] };
+
+// The message is written inline, not as a named type, so the compiler prints it rather than a name.
+type Stage<V, Built> = [V] extends [never] ? { 'This pick stage can never offer an option: its options are an empty list. Return the items to pick from, with their type (for example `[] as string[]`).': never } : Built;
+
+/** A move being declared: its picks in order, then what it does. */
+export interface MoveBuilder<T, P> {
+  /** Pick one of the options. */
+  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string): Stage<V, MoveBuilder<T, Picked<P, K, V>>>;
+  /** Pick from `min` to `max` different options. */
+  chooseMany<K extends string, V extends Json>(
+    name: K,
+    options: (context: PickContext<T, P>) => { readonly from: readonly V[]; readonly min: number; readonly max: number },
+    prompt?: string,
+  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>>>;
+  /** Pick a whole number from `min` to `max`. */
+  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>>;
+  /** Write text from `minLength` to `maxLength` characters long. */
+  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>>;
+  /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
+  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P>;
+  /** What the move does. Nothing changes until it is submitted. */
+  apply(effect: (context: ApplyContext<T, P>) => void): Move<T>;
+}
+
+type StageSpec =
+  | { readonly kind: 'choose'; readonly options: readonly Json[] }
+  | { readonly kind: 'chooseMany'; readonly from: readonly Json[]; readonly min: number; readonly max: number }
+  | { readonly kind: 'number'; readonly min: number; readonly max: number }
+  | { readonly kind: 'text'; readonly minLength: number; readonly maxLength: number };
+
+/** The next pick a move needs, and what may be picked. */
+export type PickOffer = { readonly name: string; readonly prompt?: string } & StageSpec;
+
+type AnyContext = PickContext<unknown, Record<string, unknown>>;
+
+interface StageDefinition {
+  readonly name: string;
+  readonly kind: StageSpec['kind'];
+  readonly prompt?: string;
+  readonly spec: (context: AnyContext) => object;
+}
+
+interface MoveDefinition {
+  readonly options: MoveOptions<unknown, unknown>;
+  readonly stages: readonly StageDefinition[];
+  readonly checks: readonly ((context: AnyContext) => true | string)[];
+  readonly effect: (context: ApplyContext<unknown, Record<string, unknown>>) => void;
+}
+
+function builder(options: MoveDefinition['options'], stages: readonly StageDefinition[], checks: MoveDefinition['checks']): MoveBuilder<unknown, Record<string, unknown>> {
+  const stage = (kind: StageSpec['kind']) => (name: string, spec: StageDefinition['spec'], prompt?: string) => {
+    if (stages.some((known) => known.name === name)) throw new Error(`Move "${options.label}" has two picks named ${name}. Give each pick its own name.`);
+    return builder(options, [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }) }], checks);
+  };
+  return {
+    choose: stage('choose'),
+    chooseMany: stage('chooseMany'),
+    number: stage('number'),
+    text: stage('text'),
+    check: (rule) => builder(options, stages, [...checks, rule as MoveDefinition['checks'][number]]),
+    apply: (effect) => ({ options, stages, checks, effect }) as unknown as Move<unknown>,
+  } as MoveBuilder<unknown, Record<string, unknown>>;
+}
+
+type PhaseKey<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T] & string;
+
+export interface GameRules<T> {
+  readonly schema: Schema<T>;
+  /** The state field that holds the phase, when the game has phases. */
+  readonly phase?: string;
+  readonly setup: (tools: SetupTools) => DeepReadonly<T>;
+  /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
+  readonly after?: (draft: Draft<T>, tools: Tools) => void;
+  readonly moves: Readonly<Record<string, Move<T>>>;
+}
+
+export interface Rules<T, Phase> {
+  /** Declare a move: who may make it and when, then its picks in order, then what it does. */
+  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}>;
+  /** The whole game: its setup, the steps nobody chooses, and its moves. */
+  game(definition: Omit<GameRules<T>, 'schema' | 'phase'>): GameRules<T>;
+}
+
+/**
+ * The way to declare a game for this schema. Name the state field that holds
+ * the phase, when the game has phases, so each move can say which it belongs to.
+ */
+export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never>(schema: S, options?: { phase: K }): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K]> {
+  return {
+    move: (move) => builder(move as MoveDefinition['options'], [], []) as never,
+    game: (definition) => ({ ...definition, schema: schema as Schema<StateOf<S>>, ...(options ? { phase: options.phase } : {}) }),
+  };
+}
+
+/** Start a game: its setup, then `after`. */
+export function start<T>(game: GameRules<T>, options: { seed: string; seats: number }): State<T> {
+  const first = createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
+  const { after } = game;
+  return after ? edit(first, after).state : first;
+}
+
+export type Offer = {
+  readonly move: string;
+  readonly label: string;
+  readonly prompt?: string;
+  readonly group?: string;
+  readonly order: number;
+} & ({ readonly available: true } | { readonly available: false; readonly reason: string });
+
+export interface SeatOffers {
+  /** The step a submission from this seat must name. */
+  readonly step: number;
+  readonly moves: readonly Offer[];
+}
+
+export interface Submission {
+  readonly seat: number;
+  readonly move: string;
+  readonly picks: Readonly<Record<string, unknown>>;
+  readonly step: number;
+}
+
+export type Played<T> =
+  | { readonly ok: true; readonly state: State<T>; readonly changes: readonly Change[]; readonly inverses: readonly Change[]; readonly offers: Readonly<Record<number, SeatOffers>> }
+  | { readonly ok: false; readonly reason: string };
+
+function definitionOf(move: Move<unknown>): MoveDefinition {
+  return move as unknown as MoveDefinition;
+}
+
+function seatsOf(state: State<unknown>): number[] {
+  return Object.keys(state.steps).map(Number);
+}
+
+function whoOf(name: string, definition: MoveDefinition, state: State<unknown>): readonly number[] {
+  const who = definition.options.who(state.data);
+  const seats = typeof who === 'number' ? [who] : who;
+  for (const seat of seats) {
+    if (!Object.hasOwn(state.steps, seat)) throw new Error(`Move "${name}" names seat ${seat} in who, but this game's seats are ${seatsOf(state).join(', ')}.`);
+  }
+  return seats;
+}
+
+function inPhase<T>(game: GameRules<T>, definition: MoveDefinition, state: State<T>): boolean {
+  const { phase } = definition.options;
+  return phase === undefined || (game.phase !== undefined && (state.data as Record<string, unknown>)[game.phase] === phase);
+}
+
+function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number): Offer[] {
+  const listed: Offer[] = [];
+  for (const [name, move] of Object.entries(game.moves)) {
+    const definition = definitionOf(move as Move<unknown>);
+    if (!inPhase(game, definition, state) || !whoOf(name, definition, state as State<unknown>).includes(seat)) continue;
+    const { label, prompt, group, order = 0, when } = definition.options;
+    const allowed = when ? when({ state: state.data, seat }) : true;
+    listed.push({
+      move: name,
+      label,
+      ...(prompt === undefined ? {} : { prompt }),
+      ...(group === undefined ? {} : { group }),
+      order,
+      ...(allowed === true ? { available: true as const } : { available: false as const, reason: allowed }),
+    });
+  }
+  return listed.sort((a, b) => a.order - b.order);
+}
+
+/** Every seat's moves now: those it may make, and those it may not with the reason. */
+export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
+  return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat) }]));
+}
+
+const sortedKeys = (_: string, value: unknown): unknown =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+
+// The same text for the same JSON content, whatever order its keys come in.
+const key = (item: unknown): string | undefined => JSON.stringify(item, sortedKeys);
+
+function described(item: unknown): string {
+  return key(item) ?? String(item);
+}
+
+type Refusal = { readonly ok: false; readonly reason: string };
+type PickResult = { readonly ok: true; readonly value: unknown } | Refusal;
+
+const refuse = (reason: string): Refusal => ({ ok: false, reason });
+
+function oneOf(stage: string, options: readonly Json[], item: unknown): PickResult {
+  const found = options.find((option) => key(option) === key(item));
+  return found === undefined ? refuse(`${described(item)} is not one of the options for ${stage}.`) : { ok: true, value: found };
+}
+
+function manyOf(stage: string, spec: Extract<StageSpec, { kind: 'chooseMany' }>, submitted: unknown): PickResult {
+  if (!Array.isArray(submitted)) return refuse(`${stage} takes a list of options.`);
+  if (submitted.length < spec.min || submitted.length > spec.max) return refuse(`${stage} takes at least ${spec.min} and at most ${spec.max} options, not ${submitted.length}.`);
+  if (new Set(submitted.map(key)).size !== submitted.length) return refuse(`${stage} takes each option once.`);
+  const picked = submitted.map((item) => oneOf(stage, spec.from, item));
+  return picked.find((one) => !one.ok) ?? { ok: true, value: picked.map((one) => (one as { value: unknown }).value) };
+}
+
+interface Kind<S> {
+  readonly empty: (spec: S) => boolean;
+  readonly pick: (stage: string, spec: S, submitted: unknown) => PickResult;
+}
+
+const KINDS: { readonly [K in StageSpec['kind']]: Kind<Extract<StageSpec, { kind: K }>> } = {
+  choose: { empty: (spec) => spec.options.length === 0, pick: (stage, spec, item) => oneOf(stage, spec.options, item) },
+  chooseMany: { empty: (spec) => new Set(spec.from.map(key)).size < spec.min || spec.min > spec.max, pick: manyOf },
+  number: {
+    empty: (spec) => Math.ceil(spec.min) > Math.floor(spec.max),
+    pick: (stage, spec, n) =>
+      Number.isInteger(n) && (n as number) >= spec.min && (n as number) <= spec.max ? { ok: true, value: n } : refuse(`${stage} takes a whole number from ${spec.min} to ${spec.max}, not ${described(n)}.`),
+  },
+  text: {
+    empty: (spec) => spec.minLength > spec.maxLength,
+    pick: (stage, spec, text) =>
+      typeof text === 'string' && [...text].length >= spec.minLength && [...text].length <= spec.maxLength ? { ok: true, value: text } : refuse(`${stage} takes text from ${spec.minLength} to ${spec.maxLength} characters long.`),
+  },
+};
+
+const kindOf = (spec: StageSpec): Kind<StageSpec> => KINDS[spec.kind] as Kind<StageSpec>;
+
+function specOf(name: string, seat: number, stage: StageDefinition, context: AnyContext): StageSpec {
+  const given = stage.spec(context);
+  const spec = (stage.kind === 'choose' ? { kind: 'choose', options: given } : { kind: stage.kind, ...given }) as StageSpec;
+  if (kindOf(spec).empty(spec)) {
+    throw new Error(`Move "${name}" offers seat ${seat} nothing to pick for ${stage.name}. When a pick can run out of options, say why in the move's when, or leave out the earlier choices that lead to it.`);
+  }
+  return spec;
+}
+
+type Walked =
+  | { readonly ok: true; readonly picks: Record<string, unknown>; readonly next: PickOffer | null; readonly definition: MoveDefinition }
+  | Refusal;
+
+function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
+  if (!Object.hasOwn(game.moves, name)) return refuse(`This game has no move named "${name}".`);
+  const definition = definitionOf(game.moves[name] as Move<unknown>);
+  const { label, when } = definition.options;
+  if (!inPhase(game, definition, state)) return refuse(`${label} is not part of this phase of the game.`);
+  if (!whoOf(name, definition, state as State<unknown>).includes(seat)) return refuse(`${label} is not yours to make now.`);
+  const allowed = when?.({ state: state.data, seat }) ?? true;
+  return allowed === true ? { ok: true, definition } : refuse(allowed);
+}
+
+function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submission, 'step'>): Walked {
+  const { seat, move: name, picks: submitted } = submission;
+  const allowed = allowedMove(game, state, seat, name);
+  if (!allowed.ok) return allowed;
+  const { definition } = allowed;
+  const stray = Object.keys(submitted).find((pick) => !definition.stages.some((stage) => stage.name === pick));
+  if (stray !== undefined) return refuse(`${definition.options.label} has no pick named ${stray}.`);
+  const picks: Record<string, unknown> = {};
+  for (const stage of definition.stages) {
+    const spec = specOf(name, seat, stage, { state: state.data, seat, picks });
+    if (!Object.hasOwn(submitted, stage.name)) {
+      return { ok: true, picks, definition, next: { name: stage.name, ...(stage.prompt === undefined ? {} : { prompt: stage.prompt }), ...spec } };
+    }
+    const picked = kindOf(spec).pick(stage.name, spec, submitted[stage.name]);
+    if (!picked.ok) return picked;
+    picks[stage.name] = picked.value;
+  }
+  const verdict = definition.checks.map((check) => check({ state: state.data, seat, picks })).find((result) => result !== true);
+  return verdict === undefined ? { ok: true, picks, definition, next: null } : refuse(verdict);
+}
+
+/** The next pick a move needs after the picks so far, or null when the move is ready to submit. */
+export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } {
+  const walked = walk(game, state, partial);
+  return walked.ok ? { ok: true, next: walked.next } : walked;
+}
+
+/** Make a move: refused unless it is one of the seat's legal moves now, then applied and followed by `after`. */
+export function play<T>(game: GameRules<T>, state: State<T>, submission: Submission): Played<T> {
+  const { seat } = submission;
+  if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
+  if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
+  const walked = walk(game, state, submission);
+  if (!walked.ok) return walked;
+  if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
+  const before = offers(game, state);
+  const { effect } = walked.definition;
+  const moved = edit(state, (draft, tools) => {
+    effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools });
+    game.after?.(draft, tools);
+  });
+  const after = offers(game, moved.state);
+  const stepChanges: Change[] = [];
+  const stepInverses: Change[] = [];
+  for (const other of seatsOf(state as State<unknown>)) {
+    if (other !== seat && key(before[other]!.moves) === key(after[other]!.moves)) continue;
+    stepChanges.push({ op: 'set', path: ['steps', String(other)], value: state.steps[other]! + 1 });
+    stepInverses.push({ op: 'set', path: ['steps', String(other)], value: state.steps[other]! });
+  }
+  const next = applyChanges(moved.state, stepChanges);
+  return {
+    ok: true,
+    state: next,
+    changes: [...moved.changes, ...stepChanges],
+    inverses: [...stepInverses, ...moved.inverses],
+    offers: Object.fromEntries(Object.entries(after).map(([other, { moves }]) => [other, { step: next.steps[Number(other)]!, moves }])),
+  };
+}
