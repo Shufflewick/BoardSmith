@@ -14,19 +14,21 @@ export type SnapshotTree = ReturnType<Game['toJSON']>;
 /**
  * Complete game state snapshot for persistence/transmission.
  *
- * It holds the element tree exactly once, in one of two places, and the type
- * admits neither both nor none:
+ * It holds the element tree and the flow state exactly once, in one of two
+ * places, and the type admits neither both nor none:
  *
  * - `actionCheckpoints`: a runner that keeps checkpoints refreshes the newest
- *   one (`head`) to the current state on every snapshot, so its tree IS the tree.
- * - `state`: everything else (checkpoints disabled, `createSnapshot`, `createSeatSnapshot`).
+ *   one (`head`) to the current state on every snapshot, so its tree and flow
+ *   state ARE the snapshot's.
+ * - `state` and `flowState`: everything else (checkpoints disabled, `createSnapshot`, `createSeatSnapshot`).
  *
- * Read the tree only through {@link snapshotTree}.
+ * Read them only through {@link snapshotTree} and {@link snapshotFlowState}.
  */
 export type GameStateSnapshot = SnapshotFields & (
-  | { state: SnapshotTree; actionCheckpoints?: never }
+  | { state: SnapshotTree; flowState?: FlowState; actionCheckpoints?: never }
   | {
     state?: never;
+    flowState?: never;
     /**
      * Per-action checkpoints for undo and debug time travel, as a retained window
      * over action counts (see `ActionCheckpointWindow`). The checkpoint for action
@@ -60,9 +62,6 @@ interface SnapshotFields {
    * `messageTo` audience gate that redacts the tree.
    */
   messageLog?: MessageEntry[];
-
-  /** Flow engine state (if flow is active) */
-  flowState?: FlowState;
 
   /**
    * The seats `game.getWinners()` named when the snapshot was taken: the
@@ -548,8 +547,8 @@ export interface PlayerStateView {
 }
 
 // Written for the seat, so an element the flow holds in the pile is withheld (#655).
-function snapshotFlowState(game: Game, opts: { forSeat?: number | null } | undefined): FlowState | undefined {
-  return opts?.forSeat === undefined ? game.getFlowState() : serializeForSeat(game._ctx, () => game.getFlowState());
+function flowStateFor(game: Game, forSeat: number | null | undefined): FlowState | undefined {
+  return (forSeat === undefined ? game.getFlowState() : serializeForSeat(game._ctx, () => game.getFlowState())) ?? undefined;
 }
 
 // A seat's clone gets its own seed: the game's seed and position would reveal every future draw (#776).
@@ -613,7 +612,6 @@ function snapshotFields(
     gameType,
     // Same audience gate as the tree: the full log for restore, and only the seat's lines in a bot's clone.
     messageLog: game.serializeMessageLog(opts?.forSeat),
-    flowState: snapshotFlowState(game, opts) ?? undefined,
     ...outcomeOf(game),
     actionHistory: [...actionHistory],
     seed,
@@ -633,14 +631,14 @@ export function createSnapshot(
   actionHistory: HistoryEntry[] = [],
   seed?: string,
 ): GameStateSnapshot {
-  return { ...snapshotFields(game, gameType, actionHistory, seed, undefined), state: game.toJSON() };
+  return { ...snapshotFields(game, gameType, actionHistory, seed, undefined), flowState: flowStateFor(game, undefined), state: game.toJSON() };
 }
 
 /**
  * A snapshot redacted for one seat: what that seat may see and nothing else.
  * It carries no action history, which would name hidden elements by their real place.
  */
-export type SeatSnapshot = Omit<SnapshotFields, 'actionHistory' | 'actionHistoryBase'> & { actionHistory: []; state: SnapshotTree };
+export type SeatSnapshot = Omit<SnapshotFields, 'actionHistory' | 'actionHistoryBase'> & { actionHistory: []; state: SnapshotTree; flowState?: FlowState };
 
 /**
  * Create a redacted clone of the game for `seat.forSeat` (`null` for the
@@ -665,6 +663,7 @@ export function createSeatSnapshot(
     // Already redacted: redacting again would rerun the game's playerView and drop each animation event's seat numbers (#1943).
     return {
       ...snapshotFields(game, gameType, [], seed, { reseed: seat.reseed }),
+      flowState: flowStateFor(game, undefined),
       actionHistory: [],
       state: game.toJSON(),
       hiddenIdRemap: new Map(),
@@ -673,6 +672,7 @@ export function createSeatSnapshot(
   const hiddenIdRemap = new Map<number, number>();
   return {
     ...snapshotFields(game, gameType, [], seed, seat),
+    flowState: flowStateFor(game, seat.forSeat),
     actionHistory: [],
     state: game.toJSONForPlayer(seat.forSeat, hiddenIdRemap),
     hiddenIdRemap,
@@ -698,6 +698,16 @@ export function createRunnerSnapshot(
  * than restoring a guess.
  */
 export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
+  return currentState(snapshot).state;
+}
+
+/** The flow state `snapshot` holds; the one way to read it. Throws as {@link snapshotTree} does. */
+export function snapshotFlowState(snapshot: GameStateSnapshot): FlowState | undefined {
+  return currentState(snapshot).flowState;
+}
+
+// The snapshot itself, or the newest checkpoint when it has checkpoints: whichever holds the current tree and flow state.
+function currentState(snapshot: GameStateSnapshot): { state: SnapshotTree; flowState?: FlowState } {
   const window = snapshot.actionCheckpoints;
   if (snapshot.state !== undefined) {
     if (window !== undefined) {
@@ -706,7 +716,7 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
         'and this version cannot load it. Load it with the build of the game it was saved with, or start a new game.',
       );
     }
-    return snapshot.state;
+    return snapshot;
   }
   if (window !== undefined && 'entries' in window) {
     throw new Error(
@@ -717,7 +727,7 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
   if (window?.head === undefined) {
     throw new Error('This saved game holds no element tree (no board state and no checkpoint), so it cannot be loaded.');
   }
-  return window.head.state;
+  return window.head;
 }
 
 /**

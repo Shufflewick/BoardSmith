@@ -1,10 +1,15 @@
 // No helper reads the current key: every un-updated call site would silently take it as a bypass.
 
 import { flowBoundaryKey, type BoundaryKeyState } from '../../engine/flow/boundary-key.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../../engine/utils/index.js';
 import type { GameStatus } from '../stateless-ops.js';
 
-export function boundaryKeyOf(rendered: unknown): string {
-  return flowBoundaryKey((rendered as { flowState?: BoundaryKeyState } | null | undefined)?.flowState);
+export function boundaryKeyOf(snapshot: GameStateSnapshot | null): string {
+  return flowBoundaryKey((snapshot && snapshotFlowState(snapshot)) as BoundaryKeyState | undefined);
+}
+
+export function boundaryKeyOfView(view: unknown): string {
+  return flowBoundaryKey((view as { flowState?: BoundaryKeyState } | null | undefined)?.flowState);
 }
 
 export function boundaryKeyOfHost(host: { readonly status: GameStatus | null }): string {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
-import { snapshotTree } from '../engine/utils/index.js';
+import { snapshotFlowState, snapshotTree } from '../engine/utils/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { refused, succeeded } from './op-result.test-helper.js';
 
@@ -33,13 +33,13 @@ const options = { playerCount: 2, seed: 's' };
 describe('a start op can open from one of the game\'s named scenarios (#1988)', () => {
   it('builds the scenario\'s board before the flow opens, so the flow opens on it', async () => {
     const started = succeeded(await executeOp(def, options, null, null, { type: 'start' }, { scenario: 'Second seat opens' }));
-    expect(started.snapshot.flowState?.currentPlayer).toBe(2);
+    expect(snapshotFlowState(started.snapshot)?.currentPlayer).toBe(2);
     expect(snapshotTree(started.snapshot).attributes.dealt).toBe('stacked');
   });
 
   it('without one, the game opens as it always does', async () => {
     const started = succeeded(await executeOp(def, options, null, null, { type: 'start' }));
-    expect(started.snapshot.flowState?.currentPlayer).toBe(1);
+    expect(snapshotFlowState(started.snapshot)?.currentPlayer).toBe(1);
   });
 
   it('refuses a name the game does not declare, naming the ones it does', async () => {

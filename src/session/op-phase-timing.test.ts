@@ -3,6 +3,7 @@ import { Action, Game, Player, Space, actionStep, loop, type ElementJSON, type G
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { succeeded } from './op-result.test-helper.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
+import type { GameStateSnapshot } from '../engine/utils/index.js';
 
 const RESTORE_MS = 700;
 const BATTLE_MS = 3000;
@@ -44,7 +45,7 @@ class BattleGame extends Game<BattleGame, Player> {
 
 const battleDef: GameDefinitionLike = { gameClass: BattleGame, gameType: 'battle', minPlayers: 1, maxPlayers: 2 };
 const gameOptions = { playerCount: 1, seed: 'phase-timing' };
-const battle = (snapshot: unknown) => ({ type: 'action', actionName: 'battle', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot) }) as const;
+const battle = (snapshot: GameStateSnapshot) => ({ type: 'action', actionName: 'battle', player: 1, args: {}, boundaryKey: boundaryKeyOf(snapshot) }) as const;
 
 function phasesOf(result: { phaseMs?: { restore: number; apply: number; serialize: number } }) {
   if (result.phaseMs === undefined) throw new Error('Expected the op to report phaseMs, but it reported none.');

@@ -13,7 +13,7 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { createTestGame } from '../testing/test-game.js';
 import { succeeded } from './op-result.test-helper.js';
-import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotFlowState, snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 
 class Token extends Piece<CounterGame> {}
 
@@ -104,14 +104,14 @@ describe('FEAT-01: seed-to-state PoC — deterministic load via executeOp start'
     expect(snapshotTree(loadedSnapshot)).toEqual(snapshotTree(recordedSnapshot));
 
     // Compare meaningful flow fields only: fromSnapshot normalizes some frameData counters on every restore
-    const recordedFlow = recordedSnapshot.flowState as {
+    const recordedFlow = snapshotFlowState(recordedSnapshot) as {
       currentPlayer?: number;
       awaitingInput?: boolean;
       availableActions?: string[];
       moveCount?: number;
       position?: { path?: number[]; playerIndex?: number };
     };
-    const loadedFlow = loadedSnapshot.flowState as typeof recordedFlow;
+    const loadedFlow = snapshotFlowState(loadedSnapshot) as typeof recordedFlow;
     expect(loadedFlow.currentPlayer).toBe(recordedFlow.currentPlayer);
     expect(loadedFlow.awaitingInput).toBe(recordedFlow.awaitingInput);
     expect(loadedFlow.availableActions).toEqual(recordedFlow.availableActions);
@@ -119,7 +119,7 @@ describe('FEAT-01: seed-to-state PoC — deterministic load via executeOp start'
     expect(loadedFlow.position?.path).toEqual(recordedFlow.position?.path);
     expect(loadedFlow.position?.playerIndex).toBe(recordedFlow.position?.playerIndex);
 
-    expect((result.snapshot.flowState as { currentPlayer?: number })?.currentPlayer).toBe(1);
+    expect((snapshotFlowState(result.snapshot) as { currentPlayer?: number })?.currentPlayer).toBe(1);
 
     expect(deckCount(snapshotTree(loadedSnapshot))).toBe(3);
     expect(handCount(snapshotTree(loadedSnapshot))).toBe(2);

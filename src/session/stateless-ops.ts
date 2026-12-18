@@ -27,7 +27,7 @@ import {
 import { restoreEarlierSnapshot, describeCheckpointAbsence } from '../runtime/runner.js';
 import { debugEditableOf } from '../runtime/debug-edit.js';
 import type { RandomnessPolicy } from '../engine/element/game.js';
-import { snapshotTree } from '../engine/utils/index.js';
+import { snapshotFlowState, snapshotTree } from '../engine/utils/index.js';
 import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';
 import { searchPositionForSeat, type SearchPosition } from '../bot/search-position.js';
@@ -831,7 +831,7 @@ export const STALE_SUBMISSION_MESSAGE =
 // Keyed on the presence of boundaryKey, so any op given one is guarded without a list to keep in step.
 function refuseStaleSubmission(snapshot: GameStateSnapshot | null, op: ExecutableOp): OpFailure | undefined {
   if (!('boundaryKey' in op)) return undefined;
-  if (op.boundaryKey === flowBoundaryKey(snapshot?.flowState as BoundaryKeyState | undefined)) return undefined;
+  if (op.boundaryKey === flowBoundaryKey((snapshot && snapshotFlowState(snapshot)) as BoundaryKeyState | undefined)) return undefined;
   // Its own error code, so a host can tell a normal stale refusal apart without reading the message (#535).
   return errorResult(STALE_SUBMISSION_MESSAGE, 'protocol', ErrorCode.STALE_SUBMISSION);
 }

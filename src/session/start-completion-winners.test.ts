@@ -3,6 +3,7 @@ import { Game, Player, Action, execute, type GameOptions } from '../engine/index
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { SnapshotSessionHost, type SnapshotSessionAdapters } from './snapshot-session-host.js';
 import { succeeded } from './op-result.test-helper.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 class InstantWinGame extends Game<InstantWinGame, Player> {
   constructor(options: GameOptions) {
@@ -35,7 +36,7 @@ describe('a flow completing inside start() publishes its winners', () => {
     const res = succeeded(await executeOp(instantWinGameDef, instantWinOptions, null, {}, { type: 'start' }));
 
     expect(res.success).toBe(true);
-    expect(res.snapshot.flowState?.complete).toBe(true);
+    expect(snapshotFlowState(res.snapshot)?.complete).toBe(true);
     expect(res.snapshot.winners).toEqual([2]);
   });
 

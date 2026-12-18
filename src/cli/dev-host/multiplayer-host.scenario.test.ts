@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, type GameOptions } from '../../engine/index.js';
-import type { GameStateSnapshot } from '../../engine/utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../../engine/utils/index.js';
 import { executeOp, type GameDefinitionLike } from '../../session/index.js';
 import { MultiplayerHost, type HostOutbound, type MultiplayerHostOptions } from './multiplayer-host.js';
 import type { SeatsLobby } from './lobby.js';
@@ -32,7 +32,7 @@ function makeHost(overrides: Partial<MultiplayerHostOptions> = {}) {
       const result = await executeOp(definition, gameOptions, snap, pend, op, hostOptions);
       if (op.type === 'start' && result.success && 'snapshot' in result) {
         starts++;
-        opener = (result.snapshot as GameStateSnapshot).flowState?.currentPlayer;
+        opener = snapshotFlowState(result.snapshot as GameStateSnapshot)?.currentPlayer;
       }
       return result;
     }) as MultiplayerHostOptions['executeOp'];

@@ -5,7 +5,7 @@ import { checkpointCount } from '../../engine/index.js';
 
 import { tableRulesReloadQueue, type TableRuntime } from '../commands/dev-table-runtime.js';
 import { gateOf } from './rules-reload-queue.js';
-import { boundaryKeyOf } from '../../session/testing/boundary-stamp.js';
+import { boundaryKeyOfView } from '../../session/testing/boundary-stamp.js';
 import { createDevHostConnectionHandler } from './connection-handler.js';
 import type { WorldHostClock } from './node-world-clock.js';
 import { MultiplayerHost, type HostOutbound } from './multiplayer-host.js';
@@ -355,7 +355,7 @@ async function serveTable(edit: Rules | Error, before: Rules = beforeEdit, seats
       type: 'server_request',
       requestId,
       op: 'action',
-      payload: { actionName: 'bump', args: {}, boundaryKey: boundaryKeyOf(drawn) },
+      payload: { actionName: 'bump', args: {}, boundaryKey: boundaryKeyOfView(drawn) },
     });
     return answer;
   };

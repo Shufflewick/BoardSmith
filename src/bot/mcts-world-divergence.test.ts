@@ -17,6 +17,7 @@ import { executeOp, type GameDefinitionLike } from '../session/index.js';
 import { MCTSBot } from './mcts-bot.js';
 import type { DeterminizeSampler } from './types.js';
 import { succeeded, suggestedMoveOp } from '../session/op-result.test-helper.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 const NUMBERS = [1, 2, 3];
 const WINNING_SCORE = 3;
@@ -132,7 +133,7 @@ describe('#421: an all-bot table of a hidden-hand game', () => {
 
     let snapshot = succeeded(await executeOp(definition, gameOptions, null, null, { type: 'start' })).snapshot;
     let moves = 0;
-    while (!snapshot.flowState?.complete) {
+    while (!snapshotFlowState(snapshot)?.complete) {
       const found = succeeded(await executeOp(definition, gameOptions, snapshot, null, { type: 'botSuggest', seats }));
       const res = succeeded(await executeOp(definition, gameOptions, snapshot, null, suggestedMoveOp(snapshot, found)));
       snapshot = res.snapshot;

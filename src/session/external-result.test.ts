@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner } from '../runtime/runner.js';
 import { ErrorCode } from '../types/protocol.js';
 import { executeOp, type ExecutableOp, type ExecuteOpHostOptions, type OpResultFor, type StateEnvelope } from './stateless-ops.js';
@@ -199,7 +199,7 @@ describe('an external-result step (#1973)', () => {
   it('refuses to apply a result when the rules now declare another version of the step than the game saved', async () => {
     const at = await battleEntered();
     const saved = JSON.parse(JSON.stringify(at.snapshot)) as GameStateSnapshot;
-    for (const data of Object.values(saved.flowState!.position.frameData!)) {
+    for (const data of Object.values(snapshotFlowState(saved)!.position.frameData!)) {
       const external = (data as { external?: { version: number } }).external;
       if (external) external.version = 2;
     }
@@ -259,7 +259,7 @@ describe('an external-result step (#1973)', () => {
     );
 
     expect(replayed.game.battles).toEqual([resultOf(input as BattleInput)]);
-    expect(replayed.getFlowState()?.position).toEqual(applied.snapshot.flowState?.position);
+    expect(replayed.getFlowState()?.position).toEqual(snapshotFlowState(applied.snapshot)?.position);
   });
 });
 

@@ -12,6 +12,7 @@ import {
 } from '../../engine/index.js';
 import { executeOp, type GameDefinitionLike, type OpResultFor } from '../../session/stateless-ops.js';
 import { boundaryKeyOf } from '../../session/testing/boundary-stamp.js';
+import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { shapeResult } from '../../cli/dev-host/bridge.js';
 import { useActionController } from './useActionController.js';
 import type { EnrichedActionMetadata, ControllerActionResult, PickStepResponse, PickChoicesResult } from './useActionControllerTypes.js';
@@ -89,7 +90,7 @@ interface PlayerView {
 }
 
 function createHost() {
-  let snapshot: unknown = null;
+  let snapshot: GameStateSnapshot | null = null;
   let pendingState: Record<string, unknown> | null = null;
 
   const availableActions = ref<string[]>([]);

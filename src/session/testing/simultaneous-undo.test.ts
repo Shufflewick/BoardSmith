@@ -4,6 +4,7 @@ import { simultaneousFixtureDefinition } from './fixtures/simultaneous-fixture.j
 import type { Op } from '../stateless-ops.js';
 import { ErrorCode } from '../../types/protocol.js';
 import { succeeded } from '../op-result.test-helper.js';
+import { snapshotFlowState } from '../../engine/utils/index.js';
 
 const gameOptions = { playerCount: 2, seed: 't' };
 
@@ -29,7 +30,7 @@ describe('simultaneous undo (D4/SIM-02): non-currentPlayer seat can undo its own
     const undo = succeeded(await session.send(2, { type: 'undo', player: 2 }));
     expect(undo.success).toBe(true);
 
-    const flowState = undo.snapshot.flowState as { awaitingPlayers?: Array<{ playerIndex: number; completed: boolean }> };
+    const flowState = snapshotFlowState(undo.snapshot) as { awaitingPlayers?: Array<{ playerIndex: number; completed: boolean }> };
     const seat1Awaiting = flowState.awaitingPlayers?.find((p) => p.playerIndex === 1);
     const seat2Awaiting = flowState.awaitingPlayers?.find((p) => p.playerIndex === 2);
     expect(seat1Awaiting?.completed).toBe(true);
@@ -49,7 +50,7 @@ describe('simultaneous undo (D4/SIM-02): non-currentPlayer seat can undo its own
     const undo = succeeded(await session.send(1, { type: 'undo', player: 1 }));
     expect(undo.success).toBe(true);
 
-    const flowState = undo.snapshot.flowState as { awaitingPlayers?: Array<{ playerIndex: number; completed: boolean }> };
+    const flowState = snapshotFlowState(undo.snapshot) as { awaitingPlayers?: Array<{ playerIndex: number; completed: boolean }> };
     const seat1Awaiting = flowState.awaitingPlayers?.find((p) => p.playerIndex === 1);
     expect(seat1Awaiting?.completed).toBe(false);
   });

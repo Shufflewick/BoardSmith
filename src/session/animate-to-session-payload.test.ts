@@ -5,6 +5,7 @@ import { flowBoundaryKey, type BoundaryKeyState } from '../engine/index.js';
 import { createHeadlessSession } from '../testing/headless-session.js';
 import { secretDeploymentDefinition } from './testing/fixtures/secret-deployment-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 const eventTypes = (state: PlayerGameState | undefined) => (state?.animationEvents ?? []).map((e) => e.type);
 
@@ -40,7 +41,7 @@ describe("a seat's state carries only the animation events it may see", () => {
       actionName: 'placePack',
       player: 1,
       args: {},
-      boundaryKey: flowBoundaryKey(start.snapshot.flowState as BoundaryKeyState),
+      boundaryKey: flowBoundaryKey(snapshotFlowState(start.snapshot) as BoundaryKeyState),
     }));
     expect(placed.success).toBe(true);
     const stateOf = (view: unknown) => (view as { state: PlayerGameState }).state;

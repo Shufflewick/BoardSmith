@@ -87,6 +87,24 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
       ? (type.symbol.declarations ?? []).some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()))
       : false;
 
+  // A union alias loses its name inside a wider union (`snapshot?: GameStateSnapshot`), so its members are matched instead.
+  const opaqueUnions = program.getSourceFiles()
+    .filter((file) => !program.isSourceFileDefaultLibrary(file) && !file.fileName.includes('/node_modules/'))
+    .flatMap((file) => file.statements.filter(ts.isTypeAliasDeclaration).filter((alias) => OPAQUE.has(alias.name.text)))
+    .map((alias) => ({ name: alias.name.text, type: checker.getTypeAtLocation(alias.name) }))
+    .filter((alias): alias is { name: string; type: ts.UnionType } => alias.type.isUnion());
+
+  function union(type: ts.UnionType, stack: readonly ts.Type[]): string {
+    let rest = type.types;
+    const named: string[] = [];
+    for (const opaque of opaqueUnions) {
+      if (!opaque.type.types.every((member) => rest.includes(member))) continue;
+      rest = rest.filter((member) => !opaque.type.types.includes(member));
+      named.push(`opaque ${opaque.name}`);
+    }
+    return [...new Set([...named, ...rest.map((member) => describe(member, stack))])].sort().join(' | ');
+  }
+
   function shallow(type: ts.Type): string {
     if (type.isUnion()) return [...new Set(type.types.map(shallow))].sort().join(' | ');
     if (type.flags & ts.TypeFlags.Object) return checker.isArrayType(type) || checker.isTupleType(type) ? 'array' : 'object';
@@ -138,7 +156,7 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
 
   function valueLeaf(type: ts.Type, stack: readonly ts.Type[]): string | undefined {
     if (type.isStringLiteral() || type.isNumberLiteral()) return JSON.stringify(type.value);
-    if (type.isUnion()) return [...new Set(type.types.map((member) => describe(member, stack)))].sort().join(' | ');
+    if (type.isUnion()) return union(type, stack);
     if (!(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) return checker.typeToString(type);
     if (libraryInterface(type) && !checker.isArrayType(type)) return checker.typeToString(type);
     return undefined;

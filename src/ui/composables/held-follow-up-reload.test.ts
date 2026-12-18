@@ -6,6 +6,7 @@ import { Game, Player, Action, loop, eachPlayer, actionStep, type GameOptions } 
 import { historyLabels } from '../../session/testing/history-labels.js';
 import { createBoardInteraction } from './useBoardInteraction.js';
 import { mountTableWiring, settle, startTable } from './table-wiring.test-helper.js';
+import { snapshotFlowState } from '../../engine/utils/index.js';
 
 class ScoutGame extends Game<ScoutGame, Player> {
   scouted: number[] = [];
@@ -91,7 +92,7 @@ describe('a reloaded page resumes the follow-up its seat holds', () => {
     await controller.fill('what', 'gold');
     await settle();
 
-    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(2);
+    expect((session.host.snapshot && snapshotFlowState(session.host.snapshot))?.currentPlayer).toBe(2);
     const history = await session.send(1, { type: 'debugHistory' });
     if (!history.success) throw new Error(history.error);
     expect(historyLabels(history.actionHistory)).toEqual(['scout:1', 'loot:1']);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { executeOp, type OpResult, type StateEnvelope } from './stateless-ops.js';
 import { flowBoundaryKey, type BoundaryKeyState } from '../engine/index.js';
-import type { GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../engine/utils/index.js';
 import { secretDeploymentDefinition } from './testing/fixtures/secret-deployment-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
 
@@ -29,7 +29,7 @@ async function statelessGame() {
         actionName,
         player: seat,
         args: {},
-        boundaryKey: flowBoundaryKey(last.snapshot.flowState as BoundaryKeyState),
+        boundaryKey: flowBoundaryKey(snapshotFlowState(last.snapshot) as BoundaryKeyState),
       });
       if (res.success) last = res;
       return res;
@@ -74,7 +74,7 @@ async function statelessSeenBySeat2AndSpectator(packs: number) {
   return {
     seat2: game.last.playerViews[1],
     spectator: game.last.spectatorView,
-    meta: { isComplete: game.last.snapshot.flowState?.complete, winners: game.last.snapshot.winners },
+    meta: { isComplete: snapshotFlowState(game.last.snapshot)?.complete, winners: game.last.snapshot.winners },
   };
 }
 

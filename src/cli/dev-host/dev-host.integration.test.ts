@@ -9,7 +9,7 @@ import { MultiplayerHost } from './multiplayer-host.js';
 import { claimDevHostSocket } from './connection-handler.js';
 import { DEV_HOST_WS_PATH } from './socket-path.js';
 import { createDevHostClient, type DevHostInboundMessage } from '../../client/dev-host-client.js';
-import { boundaryKeyOf } from '../../session/testing/boundary-stamp.js';
+import { boundaryKeyOfView } from '../../session/testing/boundary-stamp.js';
 
 class PassGame extends Game<PassGame, Player> {
   constructor(options: GameOptions) {
@@ -155,7 +155,7 @@ describe('dev-host integration: createDevHostClient against a real in-process WS
     expect(seatBView.state.isMyTurn).toBe(false);
     expect(stateB.view).not.toEqual(stateA.view);
 
-    const keyFor = async (c: typeof clientA) => boundaryKeyOf((await c.getState()).view);
+    const keyFor = async (c: typeof clientA) => boundaryKeyOfView((await c.getState()).view);
     const actionResult = await clientA.serverRequest('action', { actionName: 'pass', args: {}, boundaryKey: await keyFor(clientA) });
     expect(actionResult.success).toBe(true);
 
@@ -346,7 +346,7 @@ describe('dev-host integration: createDevHostClient against a real in-process WS
       await waitFor(() => s1.readyState === NodeWebSocket.CLOSED);
       await new Promise((resolve) => setTimeout(resolve, 20));
 
-      const s2Key = boundaryKeyOf([...s2Messages].reverse().find((m) => m.type === 'game_state')?.view);
+      const s2Key = boundaryKeyOfView([...s2Messages].reverse().find((m) => m.type === 'game_state')?.view);
       s2.send(JSON.stringify({ type: 'server_request', requestId: 'stale-r1', op: 'action', payload: { actionName: 'pass', args: {}, boundaryKey: s2Key } }));
 
       await waitFor(

@@ -3,14 +3,14 @@ import type { HistoryEntry } from '../engine/action/types.js';
 import { flowBoundaryKey } from '../engine/flow/boundary-key.js';
 import { dueSeats } from '../engine/flow/seat-activity.js';
 import { timedStepFields } from '../engine/flow/timed-step.js';
-import type { GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotFlowState, type GameStateSnapshot } from '../engine/utils/index.js';
 import type { GameStatus } from './stateless-ops.js';
 
 export function gameStatus(snapshot: GameStateSnapshot): GameStatus {
-  const flowState = snapshot.flowState;
+  const flowState = snapshotFlowState(snapshot);
   const isComplete = flowState?.complete ?? false;
   return {
-    turnBoundary: turnBoundaryOf(snapshot, isComplete),
+    turnBoundary: turnBoundaryOf(snapshot, flowState, isComplete),
     ...externalWork(flowState),
     isComplete,
     winners: snapshot.winners,
@@ -22,8 +22,7 @@ export function gameStatus(snapshot: GameStateSnapshot): GameStatus {
   };
 }
 
-function turnBoundaryOf(snapshot: GameStateSnapshot, isComplete: boolean): GameStatus['turnBoundary'] {
-  const flowState = snapshot.flowState;
+function turnBoundaryOf(snapshot: GameStateSnapshot, flowState: FlowState | undefined, isComplete: boolean): GameStatus['turnBoundary'] {
   return {
     key: flowBoundaryKey(flowState),
     dueSeats: isComplete ? [] : dueSeats(flowState),

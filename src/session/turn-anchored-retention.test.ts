@@ -24,6 +24,7 @@ import { executeOp, type ExecuteOpHostOptions, type GameDefinitionLike } from '.
 import type { PlayerGameState } from './types.js';
 import { succeeded } from './op-result.test-helper.js';
 import { undoRefusal } from './utils.js';
+import { snapshotFlowState } from '../engine/utils/index.js';
 
 const ACTIONS_PER_TURN = 3;
 const SEATS = 3;
@@ -74,11 +75,11 @@ async function start(def: GameDefinitionLike, host?: ExecuteOpHostOptions): Prom
 }
 
 function currentSeat(table: Table): number {
-  return table.snapshot.flowState!.currentPlayer as number;
+  return snapshotFlowState(table.snapshot)!.currentPlayer as number;
 }
 
 function moveCountOf(table: Table): number {
-  return table.snapshot.flowState!.moveCount as number;
+  return snapshotFlowState(table.snapshot)!.moveCount as number;
 }
 
 function canUndo(table: Table, seat: number): boolean {
@@ -97,7 +98,7 @@ async function step(def: GameDefinitionLike, table: Table, host?: ExecuteOpHostO
         actionName: 'step',
         player: currentSeat(table),
         args: {},
-        boundaryKey: flowBoundaryKey(table.snapshot.flowState as BoundaryKeyState),
+        boundaryKey: flowBoundaryKey(snapshotFlowState(table.snapshot) as BoundaryKeyState),
       },
       host,
     ),
@@ -331,7 +332,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
         actionName,
         player: currentSeat(table),
         args: {},
-        boundaryKey: flowBoundaryKey(table.snapshot.flowState as BoundaryKeyState),
+        boundaryKey: flowBoundaryKey(snapshotFlowState(table.snapshot) as BoundaryKeyState),
       }, { fullHistory: true })));
     }
     expect(table.snapshot.actionCheckpoints!.baseIndex).toBe(0);
@@ -519,7 +520,7 @@ async function act(def: GameDefinitionLike, table: Table, actionName: string): P
     actionName,
     player: currentSeat(table),
     args: {},
-    boundaryKey: flowBoundaryKey(table.snapshot.flowState as BoundaryKeyState),
+    boundaryKey: flowBoundaryKey(snapshotFlowState(table.snapshot) as BoundaryKeyState),
   })));
 }
 
@@ -529,7 +530,7 @@ async function order(table: Table, seat: number, actionName = 'order'): Promise<
     actionName,
     player: seat,
     args: {},
-    boundaryKey: flowBoundaryKey(table.snapshot.flowState as BoundaryKeyState),
+    boundaryKey: flowBoundaryKey(snapshotFlowState(table.snapshot) as BoundaryKeyState),
   })));
 }
 

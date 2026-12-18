@@ -66,7 +66,7 @@ const runner = new GameRunner({
 
 // Get current state
 const snapshot = runner.getSnapshot();
-console.log('Current player:', snapshot.flowState?.currentPlayer);
+console.log('Current player:', runner.getFlowState()?.currentPlayer);
 
 // Perform an action (actionName, player, args) -- player seats are 1-indexed
 const result = runner.performAction('move', 1, { from: 'a1', to: 'b2' });
