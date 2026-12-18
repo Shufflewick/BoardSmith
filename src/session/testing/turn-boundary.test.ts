@@ -152,7 +152,7 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     };
     expect(dueSeats(completeButAwaiting)).toEqual([1, 2]);
 
-    const snapshot = { flowState: completeButAwaiting, winners: [1], draw: false, places: [[1], [2]], actionHistory: [] };
+    const snapshot = { state: {}, flowState: completeButAwaiting, winners: [1], draw: false, places: [[1], [2]], actionHistory: [] };
     const status = gameStatus(snapshot as unknown as GameStateSnapshot);
 
     expect(status.isComplete).toBe(true);

@@ -1304,8 +1304,8 @@ describe('executeOp refuses, never rejects, when an async handler fails', () => 
 
   async function brokenSnapshot() {
     const { snapshot } = succeeded(await startGame(botTwoStepDef, twoStepGameOptions));
-    // Flow position intact (so the stale check passes), element tree gone
-    return { ...snapshot, state: null } as unknown as typeof snapshot;
+    // Stamped before the tree is broken, which the stale check now reads through as well
+    return { snapshot: { ...snapshot, state: null } as unknown as typeof snapshot, boundaryKey: boundaryKeyOf(snapshot) };
   }
 
   function expectReadableRefusal(result: Awaited<ReturnType<typeof executeOp>>) {
@@ -1316,27 +1316,27 @@ describe('executeOp refuses, never rejects, when an async handler fails', () => 
   }
 
   it('selectionStep', async () => {
-    const snapshot = await brokenSnapshot();
+    const { snapshot, boundaryKey } = await brokenSnapshot();
     expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, {
       type: 'selectionStep', player: 1, selectionName: 'color', value: 'red', actionName: 'pick',
-      boundaryKey: boundaryKeyOf(snapshot),
+      boundaryKey,
     }));
   });
 
   it('botSuggest', async () => {
-    const snapshot = await brokenSnapshot();
+    const { snapshot } = await brokenSnapshot();
     expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, {
       type: 'botSuggest', seats: [{ seat: 1 }],
     }));
   });
 
   it('hint', async () => {
-    const snapshot = await brokenSnapshot();
+    const { snapshot } = await brokenSnapshot();
     expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, { type: 'hint', seat: 1 }));
   });
 
   it('heatmapToggle', async () => {
-    const snapshot = await brokenSnapshot();
+    const { snapshot } = await brokenSnapshot();
     expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, {
       type: 'heatmapToggle', seat: 1, visible: true,
     }));
