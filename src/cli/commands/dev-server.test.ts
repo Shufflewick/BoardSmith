@@ -401,12 +401,17 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
     const events: string[] = [];
     const first = nextCall<void>();
     const second = nextCall<void>();
+    const otherQueued = nextCall<void>();
     let release: () => void = () => {};
     const firstHeld = new Promise<void>((resolve) => (release = resolve));
     let loads = 0;
-    watch(server, rulesDir, root, {
+    const queue = createRulesReloadQueue({
       what: 'table',
-      load: async () => ++loads,
+      tell: () => {},
+      load: async () => {
+        events.push(`load ${++loads}`);
+        return loads;
+      },
       adopt: async (rules) => {
         events.push(`start ${rules}`);
         if (rules === 1) {
@@ -417,18 +422,33 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
         if (rules === 2) second.fn();
       },
     });
+    const other = join('src', 'rules', 'other.ts');
+    reloadOnRulesEdit({
+      vite: server,
+      rulesDir,
+      cwd: root,
+      queue: {
+        saved: (file) => {
+          const reloaded = queue.saved(file);
+          if (file === other) otherQueued.fn();
+          return reloaded;
+        },
+      },
+    });
 
     await polled(server, join(rulesDir, 'index.ts'));
     await polled(server, join(rulesDir, 'other.ts'));
     writeFileSync(join(rulesDir, 'index.ts'), 'export const version = 2;');
     await first.called;
     writeFileSync(join(rulesDir, 'other.ts'), 'export const other = 2;');
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(events).toEqual(['start 1']);
+    await otherQueued.called;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(loads).toBe(1);
+    expect(events).toEqual(['load 1', 'start 1']);
     release();
 
     await second.called;
-    expect(events).toEqual(['start 1', 'end 1', 'start 2', 'end 2']);
+    expect(events).toEqual(['load 1', 'start 1', 'end 1', 'load 2', 'start 2', 'end 2']);
     vi.restoreAllMocks();
   }, 30000);
 });
