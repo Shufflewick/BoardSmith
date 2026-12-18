@@ -561,7 +561,8 @@ export function parseProgramFiles(output: string): string[] {
     .filter((line) => ABSOLUTE_PATH_RE.test(line) && !DIAGNOSTIC_RE.test(line));
 }
 
-const ABSOLUTE_PATH_RE = /^(\/|[A-Za-z]:\\)/;
+// tsc lists Windows files as C:/..., with forward slashes; accept either separator after the drive letter.
+const ABSOLUTE_PATH_RE = /^(\/|[A-Za-z]:[\\/])/;
 
 const DIAGNOSTIC_RE = /\(\d+,\d+\): (error|warning) TS\d+:/;
 
