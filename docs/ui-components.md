@@ -139,7 +139,9 @@ card, so a player's card reads as theirs at a glance:
 <GameShell :uis="uis" :player-color-marks="['stripe', 'name']" />
 ```
 
-- **`'stripe'`** draws a stripe in the player's colour down the card's edge.
+- **`'stripe'`** draws a stripe in the player's colour down the card's edge,
+  with a 1px black or white hairline beside it, whichever contrasts with the
+  colour, so the stripe stands out even on a card close to its colour.
 - **`'name'`** writes the player's name in their colour where it reads on the
   card at WCAG AA (4.5:1) in the current theme, and in the normal text colour
   where it would not.
