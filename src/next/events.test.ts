@@ -45,6 +45,8 @@ const misaddressed = rules.move({ label: 'Whisper', who: (state) => state.turn }
 });
 
 const game = rules.game({
+  name: 'Test',
+  players: { min: 1, max: 4 },
   setup: ({ newId }) => {
     const deck: StateOf<typeof schema>['deck'] = {};
     for (let rank = 1; rank <= 5; rank += 1) deck[newId()] = { rank };

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { applyChanges, defineSchema, perSeat, piece, play, rulesFor, start, value, view, viewChanges, zone, type FaceDown, type FaceUp, type Hidden, type SeatView, type SpectatorView, type State, type StateOf } from './index.js';
+import { applyChanges, createState, defineSchema, perSeat, piece, play, rulesFor, schemaFromJson, schemaJson, start, value, view, viewChanges, viewOf, zone, type FaceDown, type PieceKind, type FaceUp, type Hidden, type SeatView, type SpectatorView, type State, type StateOf } from './index.js';
 
 const card = piece({ rank: value<number>() });
 const rowCard = piece({ rank: value<number>(), seenBy: value<number[]>() });
@@ -37,6 +37,8 @@ const peek = rules
   });
 
 const game = rules.game({
+  name: 'Test',
+  players: { min: 1, max: 4 },
   setup: ({ newId, perSeat: eachSeat }) => {
     const deck: Data['deck'] = {};
     for (let rank = 1; rank <= 6; rank += 1) deck[newId()] = { rank };
@@ -78,7 +80,7 @@ describe('views', () => {
     expectTypeOf<SeatView<typeof game>['derived']>().toEqualTypeOf<{ leader: number } & { handTotal: number }>();
     expectTypeOf<SpectatorView<typeof game>['derived']>().toEqualTypeOf<{ leader: number }>();
     const nobodys = defineSchema({ vault: perSeat(zone(card, { see: 'secret' }), { see: 'owner' }) });
-    const vaulted = rulesFor(nobodys).game({ setup: ({ perSeat: eachSeat }) => ({ vault: eachSeat(() => ({})) }), moves: {} });
+    const vaulted = rulesFor(nobodys).game({ name: 'Test', players: { min: 1, max: 4 }, setup: ({ perSeat: eachSeat }) => ({ vault: eachSeat(() => ({})) }), moves: {} });
     expectTypeOf<SeatView<typeof vaulted>['data']['vault']>().toEqualTypeOf<{}>();
     expect(view(vaulted, start(vaulted, { seed: 's', seats: 2 }).state, 1).data.vault).toEqual({});
     // Compiled, never called: these lines check types only.
@@ -153,7 +155,7 @@ describe('views', () => {
   });
 
   it('refuses derived values that would change what is sent, or that use one name twice', () => {
-    const base = { setup: game.setup, moves: game.moves };
+    const base = { name: game.name, players: game.players, setup: game.setup, moves: game.moves };
     const sorting = rules.game({ ...base, derived: { mine: (seen) => { (seen as { turn: number }).turn = 9; return {}; } } });
     expect(() => view(sorting, start(sorting, { seed: 's', seats: 2 }).state, 1)).toThrow(TypeError);
     const twice = rules.game({ ...base, derived: { shared: () => ({ score: 1 }), mine: () => ({ score: 2 }) } });
@@ -166,5 +168,20 @@ describe('views', () => {
     expect(view(game, drawn, 1).derived).toEqual({ leader: 1, handTotal: rank });
     expect(view(game, drawn, 2).derived).toEqual({ leader: 1, handTotal: 0 });
     expect(view(game, drawn, 'spectator').derived).toEqual({ leader: 1 });
+  });
+
+  it('builds every audience\'s view from the schema as plain data, with no game code', () => {
+    const shipped = schemaFromJson(JSON.parse(JSON.stringify(schemaJson(game.schema))));
+    const later = played(played(played(start(game, { seed: 's', seats: 2 }).state, 1, 'draw'), 2, 'peek', { card: '7' }), 2, 'draw');
+    for (const audience of [1, 2, 'spectator'] as const) expect(viewOf(shipped, later, audience)).toEqual(view(game, later, audience as 1).data);
+  });
+
+  it('ships a piece that holds pieces of its own kind', () => {
+    interface Crate { label: string; inner: Record<string, Crate> }
+    const crate: PieceKind<Crate> = piece({ label: value<string>(), inner: zone(() => crate) });
+    const nested = defineSchema({ crates: zone(crate), secret: zone(crate, { see: 'nobody' }) });
+    const state = createState({ schema: nested, seed: 's', seats: 1, setup: () => ({ crates: { a: { label: 'A', inner: { b: { label: 'B', inner: {} } } } }, secret: {} }) });
+    const shipped = schemaFromJson(JSON.parse(JSON.stringify(schemaJson(nested))));
+    expect(viewOf(shipped, state, 1)).toEqual({ crates: { a: { label: 'A', inner: { b: { label: 'B', inner: {} } } } }, secret: { hidden: true, count: 0 } });
   });
 });

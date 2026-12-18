@@ -4,8 +4,8 @@ import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, value, zone, type State, type StateOf } from './index.js';
 
-// Links the entry point the snippets below compile against, so `--changed` runs this test when it changes; nothing loads.
-import.meta.glob('./index.ts');
+// Links the files the snippets below compile against, so `--changed` runs this test when it changes; nothing loads.
+import.meta.glob(['./*.ts', '../types/node-globals.d.ts']);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SNIPPET = path.join(HERE, 'moves.snippet.ts');
@@ -71,6 +71,8 @@ const pass = move({ label: 'Pass', phase: 'play', order: 0, who: (state) => stat
 });
 
 const game = rules.game({
+  name: 'Test',
+  players: { min: 1, max: 4 },
   setup: ({ perSeat: eachSeat }) => ({ phase: 'bid', turn: 1, bids: eachSeat(() => null), hands: eachSeat(() => ({})), table: {}, deals: 0 }),
   after: (draft, { newId }) => {
     if (draft.phase === 'bid' && Object.values(draft.bids).every((tricks) => tricks !== null)) {
@@ -95,6 +97,8 @@ function inPlay(): State<Data> {
 describe('moves', () => {
   it('refuses a bare move object and types each pick inside apply', () => {
     rules.game({
+      name: 'Test',
+      players: { min: 1, max: 4 },
       setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }),
       // @ts-expect-error a move is made by `rulesFor(schema).move`, never written as an object
       moves: { pass: { label: 'Pass', who: () => 1, apply: () => {} } },
@@ -218,7 +222,7 @@ describe('moves', () => {
       .choose('at', () => [{ row: 1, col: 2 }])
       .text('name', () => ({ minLength: 1, maxLength: 3 }))
       .apply(() => {});
-    const placing = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { place } });
+    const placing = rulesFor(schema).game({ name: 'Test', players: { min: 1, max: 4 }, setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { place } });
     const state = start(placing, { seed: 's', seats: 1 }).state;
     const result = play(placing, state, { seat: 1, move: 'place', picks: { at: { col: 2, row: 1 }, name: '😀😀😀' }, step: 0 });
     expect(result.ok ? 'accepted' : result.reason).toBe('accepted');
@@ -228,7 +232,7 @@ describe('moves', () => {
     const pair = rulesFor(schema).move({ label: 'Pair', who: () => 1 })
       .chooseMany('two', () => ({ from: ['a', 'a'], min: 2, max: 2 }))
       .apply(() => {});
-    const pairing = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { pair } });
+    const pairing = rulesFor(schema).game({ name: 'Test', players: { min: 1, max: 4 }, setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { pair } });
     expect(() => nextPick(pairing, start(pairing, { seed: 's', seats: 1 }).state, { seat: 1, move: 'pair', picks: {} })).toThrow(/nothing to pick for two/);
   });
 
@@ -236,7 +240,7 @@ describe('moves', () => {
     const stuck = rulesFor(schema).move({ label: 'Stuck', who: () => 1 })
       .choose('card', ({ state }) => Object.keys(state.table))
       .apply(() => {});
-    const bare = rulesFor(schema).game({ setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { stuck } });
+    const bare = rulesFor(schema).game({ name: 'Test', players: { min: 1, max: 4 }, setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { stuck } });
     const state = start(bare, { seed: 's', seats: 1 }).state;
     expect(() => nextPick(bare, state, { seat: 1, move: 'stuck', picks: {} })).toThrow(/"stuck" offers seat 1 nothing to pick for card/);
   });

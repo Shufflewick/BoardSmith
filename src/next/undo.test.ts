@@ -65,6 +65,8 @@ const vow = move({ label: 'Vow', phase: 'turns', who: toMove, irreversible: 'A v
 });
 
 const game = rules.game({
+  name: 'Test',
+  players: { min: 1, max: 4 },
   setup: ({ newId, perSeat: eachSeat }) => {
     const deck: Data['deck'] = {};
     for (let rank = 1; rank <= 5; rank += 1) deck[newId()] = { rank, seenBy: [] };
