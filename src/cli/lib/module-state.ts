@@ -120,10 +120,10 @@ export const moduleStateRule: Rule.RuleModule = {
     messages: {
       reassigned:
         `\`{{name}}\` is declared at module level and reassigned after the bundle loads. ${WHY} `
-        + 'Keep per-game state on the game (a property of your Game class), or compute the value where it is used.',
+        + 'Keep per-game state in the game state (a field of the schema, or in a table game a property of your Game class), or compute the value where it is used.',
       mutated:
         `\`{{name}}\` is declared at module level and changed here, after the bundle loads. ${WHY} `
-        + 'Keep per-game state on the game (a property of your Game class), build a lookup table once at load into a '
+        + 'Keep per-game state in the game state (a field of the schema, or in a table game a property of your Game class), build a lookup table once at load into a '
         + 'const that nothing changes afterwards, cache in a module-level const WeakMap keyed by the game or an element, '
         + 'or compute the value where it is used.',
     },

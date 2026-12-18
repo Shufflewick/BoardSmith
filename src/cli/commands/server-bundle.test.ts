@@ -98,7 +98,7 @@ describe('a server bundle keeps no state at module level (#2016)', () => {
   it('refuses rules that change module-level state after load, naming the file, the line and the fix', () => {
     expect(cachingRefusal.message).toContain('src/rules/index.ts:4:');
     expect(cachingRefusal.message).toContain('`seen` is declared at module level and changed here');
-    expect(cachingRefusal.message).toContain('Keep per-game state on the game');
+    expect(cachingRefusal.message).toContain('Keep per-game state in the game state');
   });
 });
 
