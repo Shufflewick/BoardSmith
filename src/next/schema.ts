@@ -113,7 +113,9 @@ type ZoneViews<W extends Views, V extends ZoneSee> = V extends 'secret'
       ? { seat: readonly (FaceUp<W['seat']> | FaceDown)[]; spectator: readonly (FaceUp<W['spectator']> | FaceDown)[]; masked: Hidden }
       : { seat: { readonly [id: string]: W['seat'] }; spectator: { readonly [id: string]: W['spectator'] }; masked: Hidden };
 
-type Owned<W extends Views> = [W['masked']] extends [Absent] ? { readonly mine: W['seat'] } : { readonly mine: W['seat']; readonly others: SeatRecord<W['masked']> };
+type Flat<X> = { [K in keyof X]: X[K] };
+
+type Owned<W extends Views> = Flat<([W['seat']] extends [Absent] ? {} : { readonly mine: W['seat'] }) & ([W['masked']] extends [Absent] ? {} : { readonly others: SeatRecord<W['masked']> })>;
 
 type SeatViews<W extends Views, V extends SeatSee> = V extends 'owner'
   ? { seat: Owned<W>; spectator: [W['masked']] extends [Absent] ? Absent : { readonly others: SeatRecord<W['masked']> }; masked: Seats<W['masked']> }

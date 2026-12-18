@@ -10,6 +10,8 @@ const schema = defineSchema({
   hands: perSeat(zone(card), { see: 'owner' }),
   table: zone(card),
   turn: value<number>(),
+  secret: value<number>({ see: 'nobody' }),
+  colours: perSeat(value<string | null>(), { see: 'owner' }),
 });
 type Data = StateOf<typeof schema>;
 const rules = rulesFor(schema);
@@ -31,14 +33,25 @@ const playCard = rules
     draft.turn = 3 - seat;
   });
 
+const reroll = rules.move({ label: 'Reroll', who: toMove }).apply(({ draft, random }) => {
+  draft.secret = random.nextInt(10);
+});
+
+const pickColour = rules
+  .move({ label: 'Pick a colour', who: toMove })
+  .choose('colour', () => ['red', 'blue'])
+  .apply(({ draft, seat, picks }) => {
+    draft.colours[seat] = picks.colour;
+  });
+
 function withMoves(extra: Readonly<Record<string, Move<Data>>>) {
   return rules.game({
     setup: ({ newId, perSeat: eachSeat, random }) => {
       const deck: Data['deck'] = {};
       for (let rank = 1; rank <= 13; rank += 1) deck[newId()] = { rank };
-      return { deck, order: random.shuffle(Object.keys(deck)), hands: eachSeat(() => ({})), table: {}, turn: 1 };
+      return { deck, order: random.shuffle(Object.keys(deck)), hands: eachSeat(() => ({})), table: {}, turn: 1, secret: 0, colours: eachSeat(() => null) };
     },
-    moves: { draw, playCard, ...extra },
+    moves: { draw, playCard, reroll, pickColour, ...extra },
   });
 }
 
@@ -66,6 +79,13 @@ const blindPick = rules
     delete draft.hands[3 - seat]![picks.card];
   });
 
+const guessHigh = rules.move({ label: 'Guess high', who: toMove, when: ({ state }) => (state.secret > 5 ? true : 'Not now') }).apply(() => {});
+
+const matchColour = rules
+  .move({ label: 'Match a colour', who: toMove })
+  .choose('colour', ({ state, seat }) => [state.colours[3 - seat] ?? 'none'])
+  .apply(() => {});
+
 describe('the hidden-information check', () => {
   it('passes a game whose offers depend only on what each seat sees, and says how much it compared', () => {
     const { comparisons } = checkHiddenInformation(withMoves({}), { seats: 2, games: 3, plies: 30 });
@@ -82,6 +102,16 @@ describe('the hidden-information check', () => {
 
   it('catches an option that names a hidden card by its id', () => {
     expect(() => checkHiddenInformation(withMoves({ blindPick }), { seats: 2, games: 5, plies: 30 })).toThrow(/Take a card from the other hand/);
+  });
+
+  it('catches a reason or an option read from a hidden value', () => {
+    expect(() => checkHiddenInformation(withMoves({ guessHigh }), { seats: 2, games: 5, plies: 30 })).toThrow(/Guess high/);
+    expect(() => checkHiddenInformation(withMoves({ matchColour }), { seats: 2, games: 5, plies: 30 })).toThrow(/Match a colour/);
+  });
+
+  it('checks the start and then plays at most the moves it is given', () => {
+    expect(checkHiddenInformation(withMoves({}), { seats: 2, games: 2, plies: 0 }).positions).toBe(2);
+    expect(checkHiddenInformation(withMoves({}), { seats: 2, games: 1, plies: 3 }).positions).toBe(4);
   });
 
   it('passes the example games', () => {

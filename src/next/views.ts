@@ -77,11 +77,15 @@ export function view(game: GameRules<unknown>, state: State<unknown>, seat: numb
   const seats = Object.keys(state.steps).map(Number);
   if (seat !== 'spectator' && !seats.includes(seat)) throw new Error(`There is no seat ${seat} in this game, so it has no view. Its seats are ${seats.join(', ')}.`);
   const data = state.data as Record<string, unknown>;
-  const spectator = fieldView(game.schema, data, { seat: null, seats }, false);
-  const shared = game.derived?.shared?.(spectator) ?? {};
+  // Frozen before the derived values read them, so deriving cannot change what is sent.
+  const spectator = freezeJson(fieldView(game.schema, data, { seat: null, seats }, false), 'view');
+  const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, unknown>;
   if (seat === 'spectator') return freezeJson({ data: spectator, derived: shared }, 'view');
-  const seen = fieldView(game.schema, data, { seat, seats }, false);
-  return freezeJson({ data: seen, derived: { ...(shared as object), ...(game.derived?.mine?.(seen, seat) as object | undefined) } }, 'view');
+  const seen = freezeJson(fieldView(game.schema, data, { seat, seats }, false), 'view');
+  const mine = (game.derived?.mine?.(seen, seat) ?? {}) as Record<string, unknown>;
+  const twice = Object.keys(mine).find((name) => Object.hasOwn(shared, name));
+  if (twice !== undefined) throw new Error(`The derived value ${twice} is in both shared and mine. Give each derived value its own name.`);
+  return freezeJson({ data: seen, derived: { ...shared, ...mine } }, 'view');
 }
 
 const isRecord = (value: unknown): value is Readonly<Record<string, Json>> => typeof value === 'object' && value !== null && !Array.isArray(value);

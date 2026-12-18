@@ -77,6 +77,10 @@ describe('views', () => {
     expectTypeOf<Mine['row'][number]>().toEqualTypeOf<FaceUp<{ readonly rank: number; readonly seenBy: readonly number[] }> | FaceDown>();
     expectTypeOf<SeatView<typeof game>['derived']>().toEqualTypeOf<{ leader: number } & { handTotal: number }>();
     expectTypeOf<SpectatorView<typeof game>['derived']>().toEqualTypeOf<{ leader: number }>();
+    const nobodys = defineSchema({ vault: perSeat(zone(card, { see: 'secret' }), { see: 'owner' }) });
+    const vaulted = rulesFor(nobodys).game({ setup: ({ perSeat: eachSeat }) => ({ vault: eachSeat(() => ({})) }), moves: {} });
+    expectTypeOf<SeatView<typeof vaulted>['data']['vault']>().toEqualTypeOf<{}>();
+    expect(view(vaulted, start(vaulted, { seed: 's', seats: 2 }), 1).data.vault).toEqual({});
     // Compiled, never called: these lines check types only.
     const unread = (seen: Mine, watching: Watching): void => {
       // @ts-expect-error another seat's hand shows only its count
@@ -146,6 +150,14 @@ describe('views', () => {
     const before = view(game, first, 1);
     const after = view(game, later, 1);
     expect(applyChanges(before, viewChanges(before, after))).toEqual(after);
+  });
+
+  it('refuses derived values that would change what is sent, or that use one name twice', () => {
+    const base = { setup: game.setup, moves: game.moves };
+    const sorting = rules.game({ ...base, derived: { mine: (seen) => { (seen as { turn: number }).turn = 9; return {}; } } });
+    expect(() => view(sorting, start(sorting, { seed: 's', seats: 2 }), 1)).toThrow(TypeError);
+    const twice = rules.game({ ...base, derived: { shared: () => ({ score: 1 }), mine: () => ({ score: 2 }) } });
+    expect(() => view(twice, start(twice, { seed: 's', seats: 2 }), 1)).toThrow(/score.*both shared and mine/);
   });
 
   it('computes derived values from each audience\'s view', () => {
