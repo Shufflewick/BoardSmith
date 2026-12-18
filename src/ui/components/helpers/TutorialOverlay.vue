@@ -16,5 +16,5 @@ const annotations = computed<readonly Annotation[]>(
 </script>
 
 <template>
-  <AnnotationLayer :annotations="annotations" overlay-class="bsg-tutorial-overlay" untargeted="board-top" />
+  <AnnotationLayer :annotations="annotations" overlay-class="bsg-tutorial-overlay" />
 </template>
