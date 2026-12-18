@@ -771,6 +771,11 @@ describe('validate.ts test-type-coverage', () => {
       const output = ['C:\\repo\\src\\rules\\game.ts', 'Found 0 errors.'].join('\r\n');
       expect(parseProgramFiles(output)).toEqual(['C:\\repo\\src\\rules\\game.ts']);
     });
+
+    it('reads the forward-slash drive-letter path tsc lists on Windows as a file (#2038)', () => {
+      const output = ['C:/repo/tests/game.test.ts', 'C:/repo/tests/game.test.ts(3,1): error TS2304: Cannot find name X.'].join('\r\n');
+      expect(parseProgramFiles(output)).toEqual(['C:/repo/tests/game.test.ts']);
+    });
   });
 
   describe('findUntypedTestFiles', () => {
