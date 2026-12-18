@@ -54,7 +54,7 @@ withDefaults(defineProps<{
 .debug-btn.active {
   background: color-mix(in srgb, var(--bsg-accent-2) 20%, transparent);
   border-color: var(--bsg-accent-2);
-  color: var(--bsg-accent-2);
+  color: var(--bsg-ink);
 }
 
 .debug-btn.small {
@@ -74,14 +74,14 @@ withDefaults(defineProps<{
 }
 
 .debug-btn.primary {
-  background: color-mix(in srgb, var(--bsg-accent-2) 20%, transparent);
+  background: color-mix(in srgb, var(--bsg-accent-2) 15%, transparent);
   border-color: color-mix(in srgb, var(--bsg-accent-2) 40%, transparent);
-  color: var(--bsg-accent-2);
+  color: var(--bsg-ink);
 }
 
 @media (hover: hover) {
   .debug-btn.primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--bsg-accent-2) 30%, transparent);
+    background: color-mix(in srgb, var(--bsg-accent-2) 20%, transparent);
   }
 }
 
