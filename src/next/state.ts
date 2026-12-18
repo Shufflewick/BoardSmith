@@ -78,8 +78,8 @@ export function createState<S extends Schema<unknown>, const R extends DeepReado
   return freezeJson({ data, random: engine.getState(), nextId, steps: eachSeat(() => 0) }, 'state') as unknown as State<StateOf<S>>;
 }
 
-function checked<T>(state: State<T>): State<T> {
-  return CHECKED.has(state) ? state : (freezeJson(state, 'state') as unknown as State<T>);
+function checked<S extends object>(state: S): S {
+  return CHECKED.has(state) ? state : (freezeJson(state, 'state') as unknown as S);
 }
 
 export function edit<T>(state: State<T>, rules: (draft: Draft<T>, tools: Tools) => void): Edit<T> {
@@ -112,7 +112,8 @@ export function edit<T>(state: State<T>, rules: (draft: Draft<T>, tools: Tools) 
   }
 }
 
-export function applyChanges<T>(state: State<T>, changes: readonly Change[]): State<T> {
+/** Apply recorded changes, or a view's changes, to the plain data they were recorded from. */
+export function applyChanges<S extends object>(state: S, changes: readonly Change[]): S {
   const copied = new Set<object>();
   const writable = (node: Record<string, unknown>): Record<string, unknown> => {
     if (copied.has(node)) return node;
@@ -138,7 +139,7 @@ export function applyChanges<T>(state: State<T>, changes: readonly Change[]): St
     else delete node[key];
   }
   copied.forEach(seal);
-  return root as unknown as State<T>;
+  return root as unknown as S;
 }
 
 function randomTools(source: SeededRandom | (() => SeededRandom)): Random {
@@ -340,7 +341,7 @@ function copyObject(record: Readonly<Record<string, unknown>>, where: string, ru
   return copy;
 }
 
-function freezeJson(value: unknown, where: string): Json {
+export function freezeJson(value: unknown, where: string): Json {
   return finalizeValue(value, where, { scope: { open: false }, walking: new Set() }) as Json;
 }
 

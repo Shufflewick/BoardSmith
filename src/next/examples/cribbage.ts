@@ -8,9 +8,9 @@ export const schema = defineSchema({
   target: value<number>(),
   dealer: value<number>(),
   scores: perSeat(value<number>()),
-  deck: zone(card),
-  hands: perSeat(zone(card)),
-  crib: zone(card),
+  deck: zone(card, { see: 'nobody' }),
+  hands: perSeat(zone(card), { see: 'owner' }),
+  crib: zone(card, { see: 'nobody' }),
   starter: zone(card),
   // Every card played this round, with the seat that played it, so the show can score each seat's four.
   played: zone(playedCard),

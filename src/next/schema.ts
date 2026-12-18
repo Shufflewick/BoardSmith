@@ -1,25 +1,84 @@
-declare const STATE: unique symbol;
+import type { DeepReadonly } from './state.js';
 
-/** One part of a game's schema. `T` is the plain data it describes. */
-export interface Field<T> {
-  readonly kind: 'value' | 'piece' | 'zone' | 'perSeat' | 'schema';
+declare const STATE: unique symbol;
+declare const VIEWS: unique symbol;
+declare const ABSENT: unique symbol;
+
+/** In a view type: the field is left out of that view. */
+type Absent = typeof ABSENT;
+
+/** What a field looks like to a seat, to a spectator, and to a seat whose copy of a per-seat field it is not. */
+export interface Views {
+  readonly seat: unknown;
+  readonly spectator: unknown;
+  readonly masked: unknown;
+}
+
+/** A zone nobody may look into: only its count shows. */
+export interface Hidden {
+  readonly hidden: true;
+  readonly count: number;
+}
+
+/** A piece in a zone seen piece by piece, shown to a seat that has not seen it. */
+export interface FaceDown {
+  readonly faceDown: true;
+}
+
+/** A piece in a zone seen piece by piece, shown to a seat that has seen it. */
+export interface FaceUp<P> {
+  readonly faceDown: false;
+  readonly id: string;
+  readonly piece: P;
+}
+
+/** Who sees a zone's pieces: everyone, nobody (only the count shows), nobody and not even the count, or each piece's `seenBy` seats. */
+type ZoneSee = 'everyone' | 'nobody' | 'secret' | 'each';
+
+/** Who sees a per-seat field: everyone, or each seat only its own copy. */
+type SeatSee = 'everyone' | 'owner';
+
+/** How the engine walks a schema to build views; authors declare fields with the functions below. */
+export type FieldNode =
+  | { readonly kind: 'value'; readonly see: 'everyone' | 'nobody' }
+  | { readonly kind: 'zone'; readonly see: ZoneSee; readonly of: PieceKind<unknown> | (() => PieceKind<unknown>) }
+  | { readonly kind: 'perSeat'; readonly see: SeatSee; readonly of: Field<unknown> }
+  | { readonly kind: 'piece'; readonly fields: Readonly<Record<string, Field<unknown>>> }
+  | { readonly kind: 'schema'; readonly fields: Readonly<Record<string, Field<unknown>>> };
+
+/** The declaration behind a field, for the engine's walks over a schema. */
+export function declarationOf(field: Field<unknown>): FieldNode {
+  return field as FieldNode;
+}
+
+/** The kind of piece a zone holds. */
+export function pieceIn(declared: Extract<FieldNode, { kind: 'zone' }>): PieceKind<unknown> {
+  return typeof declared.of === 'function' ? declared.of() : declared.of;
+}
+
+/** One part of a game's schema. `T` is the plain data it describes, `W` what each audience sees of it. */
+export interface Field<T, W extends Views = Views> {
+  readonly kind: FieldNode['kind'];
   readonly [STATE]?: T;
+  readonly [VIEWS]?: W;
 }
 
 /** A kind of piece: an object whose fields are values, zones of other pieces, or per-seat copies. */
-export interface PieceKind<T> extends Field<T> {
+export interface PieceKind<T, W extends Views = Views> extends Field<T, W> {
   readonly kind: 'piece';
   readonly fields: Readonly<Record<string, Field<unknown>>>;
 }
 
 /** A game's whole schema, from `defineSchema`. */
-export interface Schema<T> extends Field<T> {
+export interface Schema<T, W extends Views = Views> extends Field<T, W> {
   readonly kind: 'schema';
   readonly fields: Readonly<Record<string, Field<unknown>>>;
 }
 
 /** The plain data a schema, piece or field describes. */
 export type StateOf<F> = F extends Field<infer T> ? T : never;
+
+type ViewIn<F, A extends keyof Views> = F extends Field<unknown, infer W> ? W[A] : never;
 
 type JsonPrimitive = string | number | boolean | null;
 
@@ -37,36 +96,70 @@ type IsAny<T> = 0 extends 1 & T ? true : false;
 
 type FieldsState<F> = { [K in keyof F]: StateOf<F[K]> };
 
+type FieldsView<F, A extends keyof Views> = { readonly [K in keyof F as [ViewIn<F[K], A>] extends [Absent] ? never : K]: ViewIn<F[K], A> };
+
+type FieldsViews<F> = { seat: FieldsView<F, 'seat'>; spectator: FieldsView<F, 'spectator'>; masked: FieldsView<F, 'masked'> };
+
+/** Per-seat data in a view, keyed by seat number. Its entries walk with `Object.entries`, each typed as what this audience sees. */
+export type SeatRecord<X> = { readonly [seat: string]: X };
+
+type Seats<X> = [X] extends [Absent] ? Absent : SeatRecord<X>;
+
+type ZoneViews<W extends Views, V extends ZoneSee> = V extends 'secret'
+  ? { seat: Absent; spectator: Absent; masked: Absent }
+  : V extends 'nobody'
+    ? { seat: Hidden; spectator: Hidden; masked: Hidden }
+    : V extends 'each'
+      ? { seat: readonly (FaceUp<W['seat']> | FaceDown)[]; spectator: readonly (FaceUp<W['spectator']> | FaceDown)[]; masked: Hidden }
+      : { seat: { readonly [id: string]: W['seat'] }; spectator: { readonly [id: string]: W['spectator'] }; masked: Hidden };
+
+type Owned<W extends Views> = [W['masked']] extends [Absent] ? { readonly mine: W['seat'] } : { readonly mine: W['seat']; readonly others: SeatRecord<W['masked']> };
+
+type SeatViews<W extends Views, V extends SeatSee> = V extends 'owner'
+  ? { seat: Owned<W>; spectator: [W['masked']] extends [Absent] ? Absent : { readonly others: SeatRecord<W['masked']> }; masked: Seats<W['masked']> }
+  : { seat: Seats<W['seat']>; spectator: Seats<W['spectator']>; masked: Seats<W['masked']> };
+
+/** What each audience sees of a field. */
+export type ViewsOf<F> = F extends Field<unknown, infer W> ? W : never;
 
 // The messages are literal object types, not interfaces, so the compiler prints them rather than a name.
-type ValueField<T> = [T] extends [JsonSafe<T>] ? Field<T> : { 'This type cannot be stored in game state: use strings, finite numbers, booleans, null, arrays and plain objects, with no optional fields (write `| null` instead)': true };
+type ValueField<T, W extends Views> = [T] extends [JsonSafe<T>] ? Field<T, W> : { 'This type cannot be stored in game state: use strings, finite numbers, booleans, null, arrays and plain objects, with no optional fields (write `| null` instead)': true };
 
-type ZoneField<P> = IsAny<P> extends true ? { 'Cannot infer the type of a piece that holds its own kind: write its interface and annotate the piece, as in `const crate: PieceKind<Crate> = piece({ ... })`': true } : Field<Record<string, StateOf<P>>>;
+type ZoneField<P, V extends ZoneSee> =
+  IsAny<P> extends true
+    ? { 'Cannot infer the type of a piece that holds its own kind: write its interface and annotate the piece, as in `const crate: PieceKind<Crate> = piece({ ... })`': true }
+    : V extends 'each'
+      ? StateOf<P> extends { readonly seenBy: readonly number[] }
+        ? Field<Record<string, StateOf<P>>, ZoneViews<ViewsOf<P>, V>>
+        : { 'A zone seen piece by piece needs pieces with a `seenBy: value<number[]>()` field: the seats that have seen each piece': true }
+      : Field<Record<string, StateOf<P>>, ZoneViews<ViewsOf<P>, V>>;
 
-/** A plain value: anything that survives a JSON round trip unchanged. */
-export function value<T>(): ValueField<T> {
-  return { kind: 'value' } as Field<T> as ValueField<T>;
+/** A plain value: anything that survives a JSON round trip unchanged. Pass `{ see: 'nobody' }` to keep it out of every view. */
+export function value<T>(): ValueField<T, { seat: DeepReadonly<T>; spectator: DeepReadonly<T>; masked: Absent }>;
+export function value<T>(options: { see: 'nobody' }): ValueField<T, { seat: Absent; spectator: Absent; masked: Absent }>;
+export function value(options?: { see: 'nobody' }): Field<unknown> {
+  return { kind: 'value', see: options?.see ?? 'everyone' } as FieldNode as Field<unknown>;
 }
 
 /** A kind of piece. Annotate it as `PieceKind<YourInterface>` when it holds pieces of its own kind. */
-export function piece<F extends Record<string, Field<unknown>>>(fields: F): PieceKind<FieldsState<F>> {
+export function piece<F extends Record<string, Field<unknown>>>(fields: F): PieceKind<FieldsState<F>, FieldsViews<F>> {
   return { kind: 'piece', fields };
 }
 
 /**
- * Pieces of one kind, keyed by id. Pass the piece as `() => crate` when it is
- * declared after this zone or is the piece holding this zone.
+ * Pieces of one kind, keyed by id, seen by everyone unless `see` says otherwise. Pass the piece
+ * as `() => crate` when it is declared after this zone or is the piece holding this zone.
  */
-export function zone<P extends PieceKind<unknown>>(of: P | (() => P)): ZoneField<P> {
-  return { kind: 'zone', of } as Field<unknown> as ZoneField<P>;
+export function zone<P extends PieceKind<unknown>, const V extends ZoneSee = 'everyone'>(of: P | (() => P), options?: { see: V }): ZoneField<P, V> {
+  return { kind: 'zone', of, see: options?.see ?? 'everyone' } as FieldNode as Field<unknown> as ZoneField<P, V>;
 }
 
-/** One copy of a field for each seat, keyed by seat number from 1. */
-export function perSeat<F extends Field<unknown>>(of: F): Field<Record<number, StateOf<F>>> {
-  return { kind: 'perSeat', of } as Field<unknown> as Field<Record<number, StateOf<F>>>;
+/** One copy of a field for each seat, keyed by seat number from 1. With `see: 'owner'` each seat sees only its own copy. */
+export function perSeat<F extends Field<unknown>, const V extends SeatSee = 'everyone'>(of: F, options?: { see: V }): Field<Record<number, StateOf<F>>, SeatViews<ViewsOf<F>, V>> {
+  return { kind: 'perSeat', of, see: options?.see ?? 'everyone' } as FieldNode as Field<unknown> as Field<Record<number, StateOf<F>>, SeatViews<ViewsOf<F>, V>>;
 }
 
 /** Declare a game's state once. Every field persists; nothing else is registered. */
-export function defineSchema<F extends Record<string, Field<unknown>>>(fields: F): Schema<FieldsState<F>> {
+export function defineSchema<F extends Record<string, Field<unknown>>>(fields: F): Schema<FieldsState<F>, FieldsViews<F>> {
   return { kind: 'schema', fields };
 }
