@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
-import { ACE_SEEDS, boardThatReplacesItsFrame, boardWithDialogs, frameReplacedBetweenPresses, smokeSpec } from './smoke-fixtures.test-helper.js';
+import { ACE_SEEDS, boardThatReplacesItsFrame, boardWithDialogs, candidateBoard, frameReplacedBetweenPresses, smokeSpec } from './smoke-fixtures.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
@@ -66,6 +66,31 @@ describe('boardsmith smoke', () => {
       '- The dialog "Rules" stayed open after the walk pressed everything in it and then Escape, so a player in it has no ' +
         'way back to the game.',
     );
+  });
+
+  const inThePopUp = 'smoke step 2: pressing "Claim here" in the pop-up "At r0c0" for "claim"';
+
+  it.each([
+    ['its first control', 'confirmsInAPopUp', [inThePopUp]],
+    ['the choice in it before its Cancel', 'picksInAPopUp', [inThePopUp]],
+    [
+      'the control after the Cancel that closed it, opening it again',
+      'cancelFirstInAPopUp',
+      [
+        'smoke step 2: pressing "Cancel" in the pop-up "At r0c0" for "claim"',
+        'smoke step 2: pressing "r0c0" again for "claim", to reach what is left in the pop-up it opens',
+        inThePopUp,
+      ],
+    ],
+  ] as const)('#2043: follows a pick into the pop-up its press opens over the choice, and finishes the action with %s', async (_, kind, presses) => {
+    const { outcome, steps } = await smokeOf(false, {
+      ...candidateBoard(kind),
+      'tests/browser/smoke.spec.ts': smokeSpec(['claim', 'rest'], undefined, { steps: 8 }),
+    });
+
+    expect(outcome.passed, outcome.summary).toBe(true);
+    const answering = steps.indexOf('smoke step 2: answering "claim"');
+    expect(steps.slice(answering + 1, answering + 2 + presses.length)).toEqual(['smoke step 2: pressing "r0c0" for "claim"', ...presses]);
   });
 
   it('a press that replaces the game\'s frame is reported, and the walk goes on in the new frame', async () => {
