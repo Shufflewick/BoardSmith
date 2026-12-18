@@ -1,9 +1,9 @@
 import { SeededRandom, type RandomState } from '../utils/random.js';
 import type { Schema, StateOf } from './schema.js';
 
-type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
+export type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
 
-type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
+export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 
 /** What rules edit: objects are written in place, arrays are values to replace whole. */
 export type Draft<T> = T extends readonly unknown[]
@@ -17,6 +17,8 @@ export interface State<T> {
   readonly data: DeepReadonly<T>;
   readonly random: RandomState;
   readonly nextId: number;
+  /** Each seat's step, keyed by seat number from 1: a move submitted against an earlier step is refused. */
+  readonly steps: Readonly<Record<number, number>>;
 }
 
 /** One recorded change: a value set at a path, or the key at a path deleted. */
@@ -65,13 +67,14 @@ export function createState<S extends Schema<unknown>>(options: {
   }
   const engine = new SeededRandom(seed);
   let nextId = 1;
+  const eachSeat = <V>(make: (seat: number) => V): Record<number, V> => Object.fromEntries(Array.from({ length: seats }, (_, i) => [i + 1, make(i + 1)]));
   const data = setup({
     random: randomTools(engine),
     newId: () => String(nextId++),
     seats,
-    perSeat: (make) => Object.fromEntries(Array.from({ length: seats }, (_, i) => [i + 1, make(i + 1)])),
+    perSeat: eachSeat,
   });
-  return freezeJson({ data, random: engine.getState(), nextId }, 'state') as unknown as State<StateOf<S>>;
+  return freezeJson({ data, random: engine.getState(), nextId, steps: eachSeat(() => 0) }, 'state') as unknown as State<StateOf<S>>;
 }
 
 function checked<T>(state: State<T>): State<T> {

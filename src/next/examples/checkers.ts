@@ -1,0 +1,131 @@
+import { defineSchema, piece, rulesFor, value, zone, type StateOf } from '../index.js';
+import type { DeepReadonly, Draft } from '../state.js';
+
+const checker = piece({ seat: value<number>(), king: value<boolean>(), square: value<string>() });
+
+type Outcome = { kind: 'win'; winner: number } | { kind: 'draw'; reason: 'forty-move-rule' | 'threefold-repetition' };
+
+export const schema = defineSchema({
+  pieces: zone(checker),
+  turn: value<number>(),
+  /** The piece that must keep jumping, mid multi-jump. */
+  continuing: value<string | null>(),
+  /** The seat to move has moved and has only to end its turn. */
+  moved: value<boolean>(),
+  outcome: value<Outcome | null>(),
+  pliesSinceProgress: value<number>(),
+  /** How often each position has occurred since the last capture or man move. */
+  positions: value<Record<string, number>>(),
+});
+type Checkers = StateOf<typeof schema>;
+type Board = DeepReadonly<Checkers>;
+
+const DRAW_PLY_LIMIT = 80;
+const REPETITION_LIMIT = 3;
+
+const square = (row: number, col: number): string => `${String.fromCharCode(97 + col)}${8 - row}`;
+const coordinates = (name: string): [number, number] => [8 - Number(name[1]), name.charCodeAt(0) - 97];
+
+interface Step {
+  readonly to: string;
+  readonly captured: string | null;
+}
+
+function occupant(state: Board): Map<string, string> {
+  return new Map(Object.entries(state.pieces).map(([id, { square: at }]) => [at, id]));
+}
+
+const onBoard = (row: number, col: number): boolean => row >= 0 && row <= 7 && col >= 0 && col <= 7;
+
+function steps(state: Board, id: string, onlyCaptures: boolean): Step[] {
+  const { seat, king, square: from } = state.pieces[id]!;
+  const at = occupant(state);
+  const [row, col] = coordinates(from);
+  const open = (r: number, c: number) => onBoard(r, c) && !at.has(square(r, c));
+  const opponentOn = (name: string) => at.has(name) && state.pieces[at.get(name)!]!.seat !== seat;
+  return (king ? [-1, 1] : [seat === 1 ? 1 : -1]).flatMap((dRow) =>
+    [-1, 1].flatMap((dCol) => {
+      const over = square(row + dRow, col + dCol);
+      const jump = open(row + 2 * dRow, col + 2 * dCol) && opponentOn(over) ? [{ to: square(row + 2 * dRow, col + 2 * dCol), captured: over }] : [];
+      return !onlyCaptures && open(row + dRow, col + dCol) ? [...jump, { to: over, captured: null }] : jump;
+    }),
+  );
+}
+
+/** Each piece the seat may move now, with where it may go: captures are mandatory, and a multi-jump continues with its piece. */
+function legal(state: Board, seat: number): Map<string, Step[]> {
+  if (state.continuing !== null) return new Map([[state.continuing, steps(state, state.continuing, true)]]);
+  const own = Object.keys(state.pieces).filter((id) => state.pieces[id]!.seat === seat);
+  const captures = new Map(own.map((id) => [id, steps(state, id, true)] as const).filter(([, found]) => found.length > 0));
+  if (captures.size > 0) return captures;
+  return new Map(own.map((id) => [id, steps(state, id, false)] as const).filter(([, found]) => found.length > 0));
+}
+
+function positionKey(pieces: Board['pieces'], toMove: number): string {
+  const placed = Object.values(pieces).map((p) => `${p.square}:${p.seat}${p.king ? 'K' : 'm'}`);
+  return `${toMove}|${placed.sort().join(',')}`;
+}
+
+/** Settle what can only be judged as the turn reaches a seat: having no move loses, and the two draw rules. */
+function startTurn(draft: Draft<Checkers>, seat: number): void {
+  draft.turn = seat;
+  if (legal(draft, seat).size === 0) {
+    draft.outcome = { kind: 'win', winner: 3 - seat };
+    return;
+  }
+  if (draft.pliesSinceProgress >= DRAW_PLY_LIMIT) {
+    draft.outcome = { kind: 'draw', reason: 'forty-move-rule' };
+    return;
+  }
+  const key = positionKey(draft.pieces, seat);
+  const occurrences = (draft.positions[key] ?? 0) + 1;
+  draft.positions[key] = occurrences;
+  if (occurrences >= REPETITION_LIMIT) draft.outcome = { kind: 'draw', reason: 'threefold-repetition' };
+}
+
+/** A capture or a man's move is progress: no earlier position can recur, so the draw counts start again. */
+function countProgress(draft: Draft<Checkers>, progress: boolean): void {
+  draft.pliesSinceProgress = progress ? 0 : draft.pliesSinceProgress + 1;
+  if (progress) draft.positions = {};
+}
+
+const rules = rulesFor(schema);
+const toMove = (state: Board): number[] => (state.outcome === null ? [state.turn] : []);
+
+const move = rules
+  .move({ label: 'Move', who: toMove, when: ({ state }) => (state.moved ? 'You have moved: end your turn' : true) })
+  .choose('piece', ({ state, seat }) => [...legal(state, seat).keys()], 'Select a piece to move. Jumping is mandatory when a jump exists, and a multi-jump must be finished.')
+  .choose('to', ({ state, seat, picks }) => legal(state, seat).get(picks.piece)!.map((step) => step.to), 'Select destination')
+  .apply(({ draft, seat, picks }) => {
+    const moving = draft.pieces[picks.piece]!;
+    const { captured } = legal(draft, seat).get(picks.piece)!.find((step) => step.to === picks.to)!;
+    const progress = captured !== null || !moving.king;
+    const crowns = !moving.king && coordinates(picks.to)[0] === (seat === 1 ? 7 : 0);
+    if (captured !== null) delete draft.pieces[occupant(draft).get(captured)!];
+    moving.square = picks.to;
+    moving.king ||= crowns;
+    countProgress(draft, progress);
+    const jumpsOn = captured !== null && !crowns && steps(draft, picks.piece, true).length > 0;
+    draft.continuing = jumpsOn ? picks.piece : null;
+    draft.moved = !jumpsOn;
+  });
+
+const endTurn = rules
+  .move({ label: 'End Turn', who: toMove, when: ({ state }) => (state.moved ? true : 'Move a piece first') })
+  .apply(({ draft, seat }) => {
+    draft.moved = false;
+    startTurn(draft, 3 - seat);
+  });
+
+export const checkers = rules.game({
+  setup: ({ newId }) => {
+    const pieces: Checkers['pieces'] = {};
+    for (let row = 0; row < 8; row += 1) {
+      for (let col = (row + 1) % 2; col < 8; col += 2) {
+        if (row < 3 || row > 4) pieces[newId()] = { seat: row < 3 ? 1 : 2, king: false, square: square(row, col) };
+      }
+    }
+    return { pieces, turn: 1, continuing: null, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
+  },
+  moves: { move, endTurn },
+});
