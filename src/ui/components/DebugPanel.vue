@@ -922,8 +922,8 @@ function handleRestartClick() {
   margin-left: 4px;
   font-size: 10px;
   font-weight: 600;
-  background: color-mix(in srgb, var(--bsg-accent-2) 30%, transparent);
-  color: var(--bsg-accent-2);
+  background: color-mix(in srgb, var(--bsg-accent-2) 20%, transparent);
+  color: var(--bsg-ink);
   border-radius: 8px;
 }
 

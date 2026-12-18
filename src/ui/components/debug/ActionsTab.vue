@@ -246,7 +246,7 @@ const emit = defineEmits<{
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  color: var(--bsg-accent);
+  color: var(--bsg-ink);
 }
 .flow-context-icon {
   font-size: 12px;

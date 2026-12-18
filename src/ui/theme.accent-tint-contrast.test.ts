@@ -12,7 +12,7 @@ import {
 import { contrastRatio } from './utils/color-contrast.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-import.meta.glob('/src/ui/components/{PlayersPanel,auto-ui/ActionPanel}.vue');
+import.meta.glob('/src/ui/components/{PlayersPanel,DebugPanel,auto-ui/ActionPanel,debug/ActionsTab,debug/DebugButton}.vue');
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -40,6 +40,30 @@ const LABELS = [
     file: resolvePath(__dir, 'components/PlayersPanel.vue'),
     text: '.turn-status',
     ground: '.player-card.current',
+  },
+  {
+    label: 'Debug Actions tab flow context heading',
+    file: resolvePath(__dir, 'components/debug/ActionsTab.vue'),
+    text: '.flow-context-header',
+    ground: '.flow-context-header',
+  },
+  {
+    label: 'Debug panel tab count badge',
+    file: resolvePath(__dir, 'components/DebugPanel.vue'),
+    text: '.tab-badge',
+    ground: '.tab-badge',
+  },
+  {
+    label: 'Debug primary button, hovered',
+    file: resolvePath(__dir, 'components/debug/DebugButton.vue'),
+    text: '.debug-btn.primary',
+    ground: '.debug-btn.primary:hover:not(:disabled)',
+  },
+  {
+    label: 'Debug button, active',
+    file: resolvePath(__dir, 'components/debug/DebugButton.vue'),
+    text: '.debug-btn.active',
+    ground: '.debug-btn.active',
   },
 ];
 
