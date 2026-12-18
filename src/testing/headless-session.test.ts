@@ -209,7 +209,7 @@ describe('createHeadlessSession as a test harness (#529)', () => {
       open = true;
       constructor(options: GameOptions) {
         super(options);
-        this.registerAction(Action.create('gated').condition({ 'the gate is open': (ctx) => ctx.game.open }).execute(() => ({ success: true })));
+        this.registerAction(Action.create('gated').condition({ 'the gate is open': () => this.open }).execute(() => ({ success: true })));
         this.registerAction(Action.create('pass').execute(() => ({ success: true })));
         this.setFlow({ root: loop({ maxIterations: 20, do: actionStep({ actions: ['gated', 'pass'] }) }) });
       }
