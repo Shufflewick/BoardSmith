@@ -158,10 +158,11 @@ chunk's actual code.
 **Measure compact taps with touch on.** The shell sizes its own controls (the Action Panel
 toggle, the phone strip toggle, the controls menu, a pick's clear button, the action help "?") to
 44px only under `(pointer: coarse)`, so a shrunken iframe in a mouse browser shows their smaller
-mouse sizes and a game cannot change them (#2034). Judge `--bsg-tap-min` in a fresh browser
-context at 390×844 with `hasTouch: true, isMobile: true` (Playwright), passing the first
-context's `storageState` so it keeps seat 1. Measure what a tap hits, not the box: the collapsed
-bar's controls button draws a 14px line but takes a 44px tap above it.
+mouse sizes (#2034). Judge `--bsg-tap-min` in a fresh browser context at 390×844 with
+`hasTouch: true, isMobile: true` (Playwright): save the first context's `storageState`, close
+that context so the host frees seat 1, open the touch context with it, and take seat 1 if the
+seat picker shows. Measure what a tap hits, not the box: the collapsed bar's controls button
+draws a 14px line but takes a 44px tap above it.
 
 **Screenshot mechanism — mechanism-first, never a hardcoded tool name.** Drive whatever
 browser-automation tooling this session provides: navigate to the dev host URL, resize/inject as

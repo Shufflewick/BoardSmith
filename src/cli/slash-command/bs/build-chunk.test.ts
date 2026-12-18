@@ -2288,6 +2288,7 @@ describe('#2023 — portrait one-thumb phone ergonomics, 5-person usability gate
       const text = flatRead(file);
       expect(text, file).toContain('hasTouch: true, isMobile: true');
       expect(text, file).toContain('(pointer: coarse)');
+      expect(text, file).toMatch(/`storageState`, close that\s+context so the host frees seat 1/);
     }
   });
 
