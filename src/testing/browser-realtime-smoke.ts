@@ -110,7 +110,7 @@ async function openAPage(context: BrowserContext, name: string, watch: Watch, fr
   const log = new RealtimePageLog(name);
   watchThePage(page, log, watch);
   if (framed) await page.route(`**${HOST_PATH}`, (route) => route.fulfill({ contentType: 'text/html', body: HOST_PAGE }));
-  await page.goto(framed ? HOST_PATH : '/', { waitUntil: 'commit' });
+  await page.goto(framed ? HOST_PATH : '/index.html', { waitUntil: 'commit' });
   await watch.until(() => log.snapshots > 0, `${name} to be sent the match by the relay`);
   return { page, log };
 }

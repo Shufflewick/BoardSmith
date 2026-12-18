@@ -59,10 +59,10 @@ await runBrowserRegression({ script: 'board-visible-height-browser.mjs', engines
   const browser = await launch();
   try {
     const phone = await (await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })).newPage();
-    await phone.goto(hostUrl);
+    await phone.goto(new URL('index.html', hostUrl).href);
     // The scaffold seats two, and the match plays once both have joined.
     const desktop = await (await browser.newContext({ viewport: DESKTOP, reducedMotion: 'reduce' })).newPage();
-    await desktop.goto(hostUrl);
+    await desktop.goto(new URL('index.html', hostUrl).href);
     await Promise.all([playing(phone), playing(desktop)]);
     await phone.locator('.bs-touch-dpad').waitFor({ timeout: 60_000 });
 

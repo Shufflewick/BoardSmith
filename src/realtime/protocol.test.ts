@@ -53,6 +53,7 @@ const step = { inputs: { 1: { move: 'down' } }, reveal: 7 };
 const pageMessages: PageMessage<InputValue>[] = [
   { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: null, seat: null, held: null },
   { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match, seat: 2, held: { step: 40, checksum: 123 } },
+  { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: { ...match, scenario: 'Lava' }, seat: 1, held: null },
   { type: 'input', step: 3, input: { move: 'left' } },
   { type: 'checksums', snapshot: 1, from: 0, checksums: [0, 2 ** 32 - 1] },
   { type: 'state', step: 4, state: { x: 1 } },
@@ -63,6 +64,7 @@ const pageMessages: PageMessage<InputValue>[] = [
 
 const relayMessages: RelayMessage<InputValue>[] = [
   { type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: 1, base: { from: 'setup' }, steps: [step], status },
+  { type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match: { ...match, scenario: 'Lava' }, seat: 1, base: { from: 'setup' }, steps: [], status },
   { type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: null, base: { from: 'state', step: 9, checksum: 5, state: { x: 1 } }, steps: [], status },
   { type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: 2, base: { from: 'held', step: 9, checksum: 5 }, steps: [step, step], status: { paused: true, stepsPerSecond: 1 } },
   { type: 'step', index: 0, step },
@@ -132,6 +134,8 @@ describe('the real-time message format', () => {
       { type: 'step', index: 0, step: { inputs: { 1: 'up' }, bots: [1], reveal: 1 } },
       { ...relayMessages[0], steps: [{ inputs: {}, bots: [3], reveal: 1 }] },
       { ...relayMessages[0], seat: 3 },
+      { ...relayMessages[0], match: { ...match, scenario: '' } },
+      { ...relayMessages[0], match: { ...match, scenario: null } },
       { ...relayMessages[1], base: { from: 'state', step: 9, checksum: 5 } },
       { ...relayMessages[2], base: { from: 'held', step: 1.5, checksum: 5 } },
       { type: 'status', status: { paused: false, stepsPerSecond: 61 } },
@@ -144,6 +148,7 @@ describe('the real-time message format', () => {
     const refusedByRelay = [
       { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: null, seat: 1, held: null },
       { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: { ...match, seats: 0 }, seat: null, held: null },
+      { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: { ...match, scenario: 5 }, seat: null, held: null },
       { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match, seat: null, held: { step: 1, checksum: 2 ** 32 } },
       { type: 'input', step: 0 },
       { type: 'checksums', snapshot: 1, from: 0, checksums: [1.5] },

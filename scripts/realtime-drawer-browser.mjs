@@ -73,10 +73,10 @@ await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['c
   try {
     const phone = await browser.newContext({ viewport: PHONES[0], hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     const page = await phone.newPage();
-    await page.goto(hostUrl);
+    await page.goto(new URL('index.html', hostUrl).href);
     // The scaffold seats two, and the match plays once both have joined.
     const other = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    await other.goto(hostUrl);
+    await other.goto(new URL('index.html', hostUrl).href);
     await playing(page);
 
     for (const viewport of PHONES) {

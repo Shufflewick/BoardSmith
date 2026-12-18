@@ -9,7 +9,7 @@ export type { InputValue, StepRecord };
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  * `boardsmith build` stamps it into a real-time manifest as `realtimeProtocol`, so a host can refuse a bundle at upload.
  */
-export const REALTIME_PROTOCOL_VERSION = 7;
+export const REALTIME_PROTOCOL_VERSION = 8;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -31,6 +31,8 @@ export interface MatchIdentity {
   readonly seed: string;
   /** How many seats play, numbered 1 to `seats`. */
   readonly seats: number;
+  /** The `realtimeGame.scenarios` entry the match starts from in place of setup, left out for setup. */
+  readonly scenario?: string;
 }
 
 /** A state a page holds: its state after step `step`, and that state's checksum. */
@@ -158,7 +160,7 @@ const isName = (value: unknown) => isText(value) && value.trim() !== '';
 const isNames = (value: unknown) => value === undefined || (Array.isArray(value) && value.length > 0 && value.every(orNull(isName)));
 const shaped = (checks: Record<string, Check>): Check => (value) => isFields(value) && Object.entries(checks).every(([key, check]) => check(value[key]));
 
-const isMatch = (value: unknown) => shaped({ id: isText, seed: isText, seats: isSeat })(value);
+const isMatch = (value: unknown) => shaped({ id: isText, seed: isText, seats: isSeat, scenario: (scenario) => scenario === undefined || isId(scenario) })(value);
 const isHeld = shaped({ step: isStep, checksum: isChecksum });
 const isStatus = shaped({ paused: (value) => typeof value === 'boolean', stepsPerSecond: isSpeed });
 // Left out when no bot plays, so a record has one form; a seat a bot plays has no input of its own.
@@ -189,7 +191,7 @@ interface Kind {
 }
 
 const HELD_SHAPE = '{ "step": <whole number of at least 0>, "checksum": <checksum> }';
-const MATCH_SHAPE = '{ "id": <text>, "seed": <text>, "seats": <whole number of at least 1> }';
+const MATCH_SHAPE = '{ "id": <text>, "seed": <text>, "seats": <whole number of at least 1>, "scenario": <text that is not empty>, left out for setup }';
 const STEP_SHAPE =
   '{ "inputs": { <seat number>: <value>, ... }, "bots": [<seat number>, ...] in seat order, each once, with no input, left out when none, ' +
   '"reveal": <whole number from 0 to 4294967295> }';

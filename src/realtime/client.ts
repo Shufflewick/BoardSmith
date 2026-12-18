@@ -181,7 +181,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     send({
       type: 'hello',
       version: REALTIME_PROTOCOL_VERSION,
-      match: match === null ? null : { id: match.id, seed: match.seed, seats: match.seats },
+      match: match === null ? null : { id: match.id, seed: match.seed, seats: match.seats, scenario: match.scenario },
       seat: match?.seat ?? null,
       held: match === null ? null : heldOf(match),
     });

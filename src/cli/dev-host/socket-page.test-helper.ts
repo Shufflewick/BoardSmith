@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
 type Frame = Record<string, unknown> & { type: string };
@@ -16,12 +17,12 @@ interface ServedSockets {
   close(): Promise<void>;
 }
 
-export async function serveSockets(onConnection: (socket: WebSocket) => void): Promise<ServedSockets> {
+export async function serveSockets(onConnection: (socket: WebSocket, request: IncomingMessage) => void): Promise<ServedSockets> {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   const waiters: Array<{ accept: (message: Frame) => boolean; resolve: () => void }> = [];
   const closeWaiters: Array<() => void> = [];
-  wss.on('connection', (socket) => {
-    onConnection(socket);
+  wss.on('connection', (socket, request) => {
+    onConnection(socket, request);
     socket.on('close', () => {
       for (const resolve of closeWaiters.splice(0)) resolve();
     });

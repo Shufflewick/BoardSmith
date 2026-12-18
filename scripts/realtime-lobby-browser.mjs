@@ -31,7 +31,7 @@ await runBrowserRegression({
   const browser = await launch();
   try {
     const context = await browser.newContext();
-    const host = await playerAt(context, new URL('index.html', hostUrl).href);
+    const host = await playerAt(context, hostUrl);
     const start = host.page.getByRole('button', { name: 'Start', exact: true });
     await start.waitFor({ timeout: 10_000 });
     await check('the real-time match waits for a second player', async () => {

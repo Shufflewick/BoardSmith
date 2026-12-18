@@ -45,6 +45,20 @@ with `playRealtime`, and the smoke spec below.
   `--bot-level`: the game's own `botInput` is the bot), and `--lobby` fills the
   seats no browser checked in for with bots, after seating every browser, so
   one person can play alone.
+- **Scenarios.** `scenarios`, optional, maps a name to a function that builds
+  a start position from what `setup` gets (`{ seats, publicRandom }`), so a
+  developer can open on the position one rule needs. A match that names one
+  starts from it in place of `setup`, and `step` carries on as usual. The
+  match identity carries the name (`scenario`, left out for setup), so every
+  page starts from it, and `playRealtime` starts from the `scenario` an input
+  log names. A name the game does not declare is refused, naming the ones it
+  does.
+
+  ```typescript
+  scenarios: {
+    'Almost painted': ({ seats }) => ({ pawns: START.slice(0, seats), cells: oneCellLeft() }),
+  },
+  ```
 - **Page.** `index.html`, in `paths.ui` or the project root. Its script mounts
   `RealtimeShell` with the same `realtimeGame` export (see the next section).
   Build bundles the page and the simulation together.
@@ -195,6 +209,18 @@ board says why. Once the match has ended, the line names the winners:
 also lets go when its touch is cancelled, its button loses focus, or the page
 loses focus. When the game stops, the page says why in text and in a toast.
 
+## The dev host
+
+`boardsmith dev` serves the dev host at `/`: a bar above the game page, which
+it frames as a platform does. The bar names the game and its seat count and,
+once a match plays, offers New game, which starts a fresh match for every open
+browser on the same seats and bots, each browser keeping its seat. A game with
+`scenarios` gets a picker beside it, Normal start or one scenario, and the bar
+says which one the match started from; the dev host keeps it, so a reload or a
+browser that opens later shows it too. Under `--lobby`, New game appears once
+the lobby has started the first match. `/index.html` serves the game page on
+its own, without the bar.
+
 ## The smoke test
 
 `tests/browser/smoke.spec.ts` is one call, `defineRealtimeSmokeTest({ game:
@@ -261,7 +287,8 @@ What the relay sends:
 
 - `snapshot`: the one way a page takes a state. The relay sends one on joining,
   late joining, reconnecting and desync repair. It carries the match identity
-  (id, seed, seat count), the page's seat, a `base` and the steps after it, and
+  (id, seed, seat count, and the scenario it starts from, left out for setup),
+  the page's seat, a `base` and the steps after it, and
   the relay's status. The base is one of three:
   - `{ from: "setup" }`: the match's setup.
   - `{ from: "state", step, checksum, state }`: a state the relay checked with

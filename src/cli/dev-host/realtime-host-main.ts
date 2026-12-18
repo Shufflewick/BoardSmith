@@ -1,7 +1,7 @@
 import { createApp } from 'vue';
-import { game } from 'virtual:boardsmith-realtime-lobby-config';
+import { config } from 'virtual:boardsmith-realtime-host-config';
 import { applyTheme } from '../../ui/theme.js';
-import RealtimeLobby from './RealtimeLobby.js';
+import RealtimeDevHost from './RealtimeDevHost.js';
 
 applyTheme();
-createApp(RealtimeLobby, { game }).mount('#app');
+createApp(RealtimeDevHost, config).mount('#app');

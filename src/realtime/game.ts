@@ -53,6 +53,11 @@ export interface RealtimeGame<State, Input extends InputValue> {
   /** The seat counts this game plays at. A host seats it within this range, and `boardsmith build` publishes it as the game's player count. */
   readonly seats: { readonly min: number; readonly max: number };
   setup(setup: RealtimeSetup): State;
+  /**
+   * Named start positions, each built from what `setup` gets and used in its place when a match names it, so a
+   * developer can open on the position one rule needs. `step` carries on from it as usual. `boardsmith dev` lists them.
+   */
+  readonly scenarios?: Readonly<Record<string, (setup: RealtimeSetup) => State>>;
   step(state: State, step: RealtimeStep<Input>): State;
   /**
    * Null while the match plays, or how it ended, derived from the state alone. Once it names an outcome the match
@@ -85,6 +90,8 @@ export interface StepRecord<Input extends InputValue> {
 export interface InputLog<Input extends InputValue> {
   readonly seed: string;
   readonly seats: number;
+  /** The scenario the match started from, left out for setup. */
+  readonly scenario?: string;
   readonly base?: { readonly step: number; readonly state: unknown };
   readonly steps: readonly StepRecord<Input>[];
 }
@@ -147,9 +154,23 @@ function stepBots<State, Input extends InputValue>(game: RealtimeGame<State, Inp
 export interface RealtimeMatch {
   readonly seed: string;
   readonly seats: number;
+  readonly scenario?: string;
 }
 
-export function startState<State, Input extends InputValue>(game: RealtimeGame<State, Input>, { seed, seats }: RealtimeMatch): State {
+export function scenarioSetup<State, Input extends InputValue>(game: RealtimeGame<State, Input>, scenario: string | undefined): (setup: RealtimeSetup) => State {
+  if (scenario === undefined) return (setup) => game.setup(setup);
+  const scenarios = game.scenarios ?? {};
+  // Object.hasOwn, so a name like "toString" is not found on the prototype.
+  const named = Object.hasOwn(scenarios, scenario) ? scenarios[scenario] : undefined;
+  if (named !== undefined) return (setup) => named(setup);
+  const known = Object.keys(scenarios).map((name) => `"${name}"`).join(', ');
+  throw new Error(
+    `This game has no scenario named "${scenario}". ` +
+      (known ? `Its scenarios are ${known}; start one of those.` : 'It declares no scenarios: add one to realtimeGame.scenarios.'),
+  );
+}
+
+export function startState<State, Input extends InputValue>(game: RealtimeGame<State, Input>, { seed, seats, scenario }: RealtimeMatch): State {
   if (typeof seed !== 'string') {
     throw new Error(`Cannot play this input log: its seed must be a string, got a ${seed === null ? 'null' : typeof seed}.`);
   }
@@ -159,7 +180,7 @@ export function startState<State, Input extends InputValue>(game: RealtimeGame<S
   if (seats < game.seats.min || seats > game.seats.max) {
     throw new Error(`Cannot play this match at ${seats} seats: this game plays at ${game.seats.min} to ${game.seats.max}.`);
   }
-  return game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
+  return scenarioSetup(game, scenario)({ seats, publicRandom: wholeRandom(['setup', seed]) });
 }
 
 // A match that has ended takes no more steps, so the result it named cannot change.
