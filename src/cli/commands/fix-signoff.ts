@@ -11,7 +11,7 @@ import { onlyTestCollectionChanged } from '../lib/test-config-edit.js';
 import { VITEST_CONFIG_NAMES } from '../lib/test-run-scope.js';
 import { projectDirOption } from '../lib/user-path.js';
 import { checkoutState } from '../lib/verify-result.js';
-import { ownCheckFailures } from './chunk-merge.js';
+import { ownTestCheckFailure } from './chunk-merge.js';
 import { planFixSignoffs } from './chunk-signoff.js';
 import { runVitest } from './constraint-check.js';
 import { typeCheckProject } from './validate.js';
@@ -50,8 +50,8 @@ export async function fixSignoffCommand(options: { project?: string; base?: stri
   const context = await captureExecutionContext(dir);
   const chunks = new Set(entries.flatMap((entry) => entry.chunks));
   for (const slug of chunks) {
-    const failures = await ownCheckFailures(dir, slug, runVitest);
-    if (failures.length) throw new Error(failures.map(([what, detail]) => `${what}: ${detail}`).join('\n'));
+    const failure = await ownTestCheckFailure(dir, slug, runVitest);
+    if (failure) throw new Error(`${failure[0]}: ${failure[1]}`);
   }
   const { result, compilerReport } = await typeCheckProject(dir);
   if (!result.passed) throw new Error([result.message, ...compilerReport].join('\n'));

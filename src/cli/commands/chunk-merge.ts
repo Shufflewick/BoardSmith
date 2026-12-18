@@ -475,16 +475,16 @@ async function ownTestsFailure(
   ];
 }
 
-export async function ownCheckFailures(projectDir: string, slug: string, runTests: TestRunner): Promise<Array<[string, string]>> {
-  const text = await fs.readFile(chunkMdPath(projectDir, slug), 'utf-8');
+export async function ownTestCheckFailure(projectDir: string, slug: string, runTests: TestRunner): Promise<[string, string] | undefined> {
+  const tests = ownTestFiles(await fs.readFile(chunkMdPath(projectDir, slug), 'utf-8'));
+  if (typeof tests === 'string') return [`${slug}'s own tests cannot be found`, tests];
+  return tests.length > 0 ? ownTestsFailure(projectDir, slug, tests, runTests) : undefined;
+}
+
+async function ownCheckFailures(projectDir: string, slug: string, runTests: TestRunner): Promise<Array<[string, string]>> {
   const failures: Array<[string, string]> = [];
-  const tests = ownTestFiles(text);
-  if (typeof tests === 'string') {
-    failures.push([`${slug}'s own tests cannot be found`, tests]);
-  } else if (tests.length > 0) {
-    const failure = await ownTestsFailure(projectDir, slug, tests, runTests);
-    if (failure) failures.push(failure);
-  }
+  const failure = await ownTestCheckFailure(projectDir, slug, runTests);
+  if (failure) failures.push(failure);
   const quotes = (await checkClaimQuotes(projectDir, slug)).refusals;
   if (quotes.length) failures.push([`claim-quote-check fails for ${slug}`, quotes.join(' ')]);
   if (!(await verifiedAgainstIsCurrent(projectDir, slug))) {

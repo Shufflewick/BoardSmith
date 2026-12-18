@@ -72,6 +72,18 @@ it('vouches for a committed fix to a shared test helper without replacing either
   expect((await status(project)).verifiedWithoutSignoff).toHaveLength(2);
 });
 
+it('vouches for a fix whose affected chunks pass their tests even though their claim quotes drifted before it', async () => {
+  const project = await fixBranch();
+  await writeFiles(project, { 'design/rulebook/01-deal.md': '# Deal\n\nDeal 2 cards.\n' });
+  const drifted = commitAll(project, 'Reword the quoted rule');
+  await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n' });
+  commitAll(project, 'Change first card');
+
+  await signFix(project, '--base', drifted);
+
+  expect((await status(project)).verifiedWithoutSignoff).toEqual([]);
+});
+
 it('refuses a fix if an affected chunk has neither tests nor an explicit exemption', async () => {
   const project = await fixBranch();
   await writeFiles(project, {
