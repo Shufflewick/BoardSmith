@@ -74,7 +74,6 @@ export function createState<S extends Schema<unknown>>(options: {
   return freezeJson({ data, random: engine.getState(), nextId }, 'state') as unknown as State<StateOf<S>>;
 }
 
-/** The state as the engine froze it, or a copy checked and frozen when it came from elsewhere, such as JSON.parse. */
 function checked<T>(state: State<T>): State<T> {
   return CHECKED.has(state) ? state : (freezeJson(state, 'state') as unknown as State<T>);
 }
@@ -149,7 +148,7 @@ function randomTools(source: SeededRandom | (() => SeededRandom)): Random {
 }
 
 const NODE = Symbol('draft node');
-/** Every object the engine checked and froze; anything else is checked before it is trusted. */
+// A frozen object the engine did not freeze may hold anything, so only these skip the check.
 const CHECKED = new WeakSet<object>();
 const ABSENT = Symbol('absent');
 
@@ -180,9 +179,8 @@ interface Node {
   readonly scope: Scope;
   readonly proxy: Record<string, unknown>;
   copy: Record<string, unknown> | null;
-  /** Keys written through this node: true when set, false when deleted. */
+  // true when set, false when deleted
   readonly assigned: Map<string, boolean>;
-  /** Drafts handed out for keys this node has not written. */
   readonly children: Map<string, Node>;
   final?: object;
   finalizing?: boolean;
