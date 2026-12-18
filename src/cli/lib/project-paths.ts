@@ -1,6 +1,6 @@
 import { existsSync, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { readIfExists } from './read-if-exists.js';
 
 export const DESIGN_DIR = 'design';
@@ -53,7 +53,7 @@ export function readChunkMdIfExists(projectDir: string, slug: string): Promise<s
 }
 
 export function relChunkMdPath(slug: string): string {
-  return join(CHUNKS_DIR, slug, CHUNK_MD);
+  return posix.join(CHUNKS_DIR, slug, CHUNK_MD);
 }
 
 export const CHUNK_MD = 'CHUNK.md';

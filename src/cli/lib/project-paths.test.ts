@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { designRecordPath, installedBoardSmithPath, resolveDesignRelative } from './project-paths.js';
 
 const project = join('/work', 'game');
@@ -63,5 +63,20 @@ describe('installedBoardSmithPath — a path that names BoardSmith\'s own source
     for (const rel of ['src/rules/game.ts', 'design/chunks/a/evidence/x.mjs', 'node_modules/boardsmith-extra/a.ts', 'node_modules/vue/index.js', 'node_modules/boardsmith']) {
       expect(installedBoardSmithPath(rel)).toBeUndefined();
     }
+  });
+});
+
+describe('relChunkMdPath — the name a chunk\'s CHUNK.md goes by in design records (#2041)', () => {
+  afterEach(() => {
+    vi.doUnmock('node:path');
+    vi.resetModules();
+  });
+
+  it('uses / on Windows too, so ledger-check finds the chunk a pinned citation belongs to', async () => {
+    vi.doMock('node:path', () => ({ ...win32, default: win32 }));
+    vi.resetModules();
+    // Dynamic import: loads project-paths against the Windows path module mocked above.
+    const { relChunkMdPath } = await import('./project-paths.js');
+    expect(relChunkMdPath('game-end')).toBe('chunks/game-end/CHUNK.md');
   });
 });
