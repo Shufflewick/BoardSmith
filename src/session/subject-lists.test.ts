@@ -34,7 +34,7 @@ async function table() {
 }
 
 describe('subject lists in the table state push (#1640)', () => {
-  it('carries a subject choice pick\'s list with each row\'s thing, and no list for a pick that binds none', async () => {
+  it('carries a subject choice pick\'s list with each row\'s thing, and no thing on the rows of a pick that binds none', async () => {
     const session = await table();
     const meta = session.playerState(1).actionMetadata!;
     const [fusiliers] = session.readGame().all(Pack);
@@ -43,8 +43,8 @@ describe('subject lists in the table state push (#1640)', () => {
       display: `fielded:${fusiliers!.id}`,
       subject: { type: 'Packs', key: String(fusiliers!.id), element: fusiliers!.id, label: 'fusiliers pack' },
     });
-    expect(meta.chant!.selections[0]!.choices).toBeUndefined();
-    expect(meta.survey!.selections[0]!.choices).toBeUndefined();
+    expect(meta.chant!.selections[0]!.choices).toEqual([{ value: 'hey', display: 'hey' }, { value: 'ho', display: 'ho' }]);
+    expect(meta.survey!.selections[0]!.choices!.some((row) => row.subject)).toBe(false);
   });
 
   it('inverts what the push carried into the verbs each thing takes', async () => {

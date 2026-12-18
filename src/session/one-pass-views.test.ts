@@ -128,7 +128,7 @@ function viewsSeatBySeat(runner: GameRunner, playerCount: number) {
   const picks = new PickHandler(runner);
   const playerViews = Array.from({ length: playerCount }, (_, i) => {
     const state = buildPlayerState(runner, i + 1, { includeActionMetadata: true });
-    picks.answerOpeningPicks(i + 1, state.actionMetadata);
+    picks.answerOpeningPicks(i + 1, state);
     return { flowState: toPublicFlowState(flowState, i + 1), state };
   });
   const spectatorView = { flowState: toPublicFlowState(flowState, 0), state: buildPlayerState(runner, 0, { includeActionMetadata: false }) };

@@ -15,8 +15,8 @@ import { setOwnValue } from '../../utils/own-key.js';
  * Build an action's static metadata for auto-UI generation.
  *
  * Choices and elements are not resolved here: a seat's published state adds an
- * opening element pick's when the seat sees every candidate, and the rest are
- * asked for with `resolveChoices`.
+ * opening pick's where it can (PickHandler.answerOpeningPicks), and the rest
+ * are asked for with `resolveChoices`.
  */
 export function buildActionMetadata(
   game: Game,

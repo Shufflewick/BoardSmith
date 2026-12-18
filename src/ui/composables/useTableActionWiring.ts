@@ -94,10 +94,11 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
   const { fetchPickChoices: ask, sendAction, pickStep, cancelPendingAction } = transport;
   const fetchPickChoices: UseActionControllerOptions['fetchPickChoices'] = ask && (async (actionName, selectionName, player, currentArgs) => {
     const first = actionMetadata.value[actionName]?.selections[0];
-    if (first?.name !== selectionName || !first.validElements || Object.keys(currentArgs).length > 0 || seatState.value === sentFrom) {
+    const carried = first?.choices ?? first?.validElements;
+    if (first?.name !== selectionName || !carried || Object.keys(currentArgs).length > 0 || seatState.value === sentFrom) {
       return ask(actionName, selectionName, player, currentArgs);
     }
-    return { success: true, validElements: first.validElements, multiSelect: first.multiSelect };
+    return { success: true, choices: first.choices, validElements: first.validElements, multiSelect: first.multiSelect, orderedList: first.orderedList };
   });
 
   const controller = useActionController({
