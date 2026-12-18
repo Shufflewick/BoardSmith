@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { schemaFromJson, start, view, viewOf, type Json, type State } from './index.js';
+import { rulesWire } from './wire.js';
+import { checkers } from './examples/checkers.js';
+import { cribbage } from './examples/cribbage.js';
+
+// What a host gets across the sandbox boundary: plain JSON, nothing frozen and nothing shared.
+const sent = <X>(value: X): X => JSON.parse(JSON.stringify(value)) as X;
+
+describe('the rules wire', () => {
+  const wire = rulesWire(checkers);
+
+  it('plays from plain JSON state, as a host holding no game code sends it', () => {
+    const started = sent(wire.setup({ seed: 'wire', seats: 2, options: {} }));
+    expect(started.state).toEqual(start(checkers, { seed: 'wire', seats: 2 }).state);
+    expect(started.offers[1]!.moves.map((offer) => offer.move)).toEqual(['move', 'endTurn']);
+    const { pieces } = started.state.data as { pieces: Record<string, { square: string }> };
+    const piece = Object.keys(pieces).find((id) => pieces[id]!.square === 'b6')!;
+    expect(sent(wire.nextPick(started.state, { seat: 1, move: 'move', picks: { piece } }))).toMatchObject({ ok: true, next: { name: 'to', options: ['a5', 'c5'] } });
+    const moved = sent(wire.play(started.state, { seat: 1, move: 'move', picks: { piece, to: 'a5' }, step: 0 }));
+    if (!moved.ok) throw new Error(moved.reason);
+    expect(wire.canUndo(moved.state, [moved.undo], 1)).toBe(true);
+    const undone = sent(wire.undo(moved.state, [moved.undo], { seat: 1, step: moved.state.steps[1]! }));
+    expect(undone.ok && undone.state.data).toEqual(started.state.data);
+    expect(sent(wire.play(started.state, { seat: 2, move: 'move', picks: {}, step: 0 }))).toEqual({ ok: false, reason: 'Move is not yours to make now.' });
+  });
+
+  it('ships the schema and the derived values the host sends with each view', () => {
+    const cribbageWire = rulesWire(cribbage);
+    const { state } = sent(cribbageWire.setup({ seed: 'wire', seats: 2, options: { target: 61 } }));
+    const schema = schemaFromJson(sent(cribbageWire.schema));
+    const spectator = viewOf(schema, state, 'spectator');
+    const seat = { view: viewOf(schema, state, 1), seat: 1 };
+    expect({ data: seat.view, derived: cribbageWire.derived(spectator, seat) }).toEqual(view(cribbage, state as State<never>, 1));
+    expect(cribbageWire.derived(spectator)).toEqual(view(cribbage, state as State<never>, 'spectator').derived);
+    expect((state.data as { target: Json }).target).toBe(61);
+  });
+});

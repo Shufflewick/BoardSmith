@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { nextContract, nextProtocol, nextRealtime, protocolProblems, realtimeProblems } from './contract.js';
+import { nextContract, nextProtocol, nextRealtime, nextRulesWire, protocolProblems, realtimeProblems, rulesWireProblems } from './contract.js';
 import { createProgram } from '../cli.js';
 import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
 
-import.meta.glob('../../contract/realtime-protocol.json');
+import.meta.glob(['../../contract/realtime-protocol.json', '../../contract/rules-wire.json']);
 
 const BASE: EngineContract = {
   revision: 4,
@@ -65,10 +65,11 @@ async function runContract(...args: string[]): Promise<{ printed: string; exitCo
 const repoCheck = await runContract('--since', 'HEAD');
 
 describe('boardsmith contract (#1949)', () => {
-  it('is what verify checks in this repository: the stored world format, the platform protocol and the real-time protocol', () => {
+  it('is what verify checks in this repository: the stored world format, the platform protocol, the real-time protocol and the rules wire', () => {
     expect(repoCheck.printed).toContain('The engine stores a world\'s partitions in the recorded format');
     expect(repoCheck.printed).toContain('The platform protocol matches its newest recorded version');
     expect(repoCheck.printed).toContain('The real-time protocol matches the fingerprint recorded for its version');
+    expect(repoCheck.printed).toContain('The rules wire matches its newest recorded version');
     expect(repoCheck.exitCode).toBeUndefined();
   });
 
@@ -190,5 +191,47 @@ describe('the real-time protocol version (#1971)', () => {
 
   it('refuses to record a version below one already recorded', () => {
     expect(() => nextRealtime({ 3: 'r3' }, 2, 'r2')).toThrow('below version 3');
+  });
+});
+
+describe('the rules wire only grows (#2052)', () => {
+  const V1 = { 1: { play: 'p', setup: 's' } };
+
+  it('passes a wire whose members match the newest version', () => {
+    expect(rulesWireProblems(V1, V1, { play: 'p', setup: 's' })).toEqual([]);
+  });
+
+  it('passes a new version that adds a member and keeps the rest', () => {
+    expect(rulesWireProblems(V1, { ...V1, 2: { play: 'p', setup: 's', undo: 'u' } }, { play: 'p', setup: 's', undo: 'u' })).toEqual([]);
+  });
+
+  it('refuses a member that changed, naming it and the version that recorded it', () => {
+    const [problem] = rulesWireProblems(V1, V1, { play: 'p2', setup: 's' });
+    expect(problem).toContain('The rules wire member play changed since version 1 recorded it');
+    expect(problem).toContain('add a member with a new name');
+  });
+
+  it('refuses a member taken away', () => {
+    expect(rulesWireProblems(V1, V1, { setup: 's' }).join('\n')).toContain('The rules wire no longer has play, which version 1 has');
+  });
+
+  it('refuses a member added without recording a version', () => {
+    const [problem] = rulesWireProblems(V1, V1, { play: 'p', setup: 's', undo: 'u' });
+    expect(problem).toContain('gained undo since version 1');
+    expect(problem).toContain('boardsmith contract --record-rules-wire');
+  });
+
+  it('refuses a recorded version rewritten or dropped', () => {
+    expect(rulesWireProblems(V1, { 1: { play: 'p', setup: 's', undo: 'u' } }, { play: 'p', setup: 's', undo: 'u' }).join('\n')).toContain('rewrites version 1 of the rules wire');
+    expect(rulesWireProblems(V1, {}, {}).join('\n')).toContain('rewrites version 1 of the rules wire');
+  });
+
+  it('records an addition as the next version, keeping every earlier one', () => {
+    expect(nextRulesWire(V1, { play: 'p', setup: 's', undo: 'u' })).toEqual({ ...V1, 2: { play: 'p', setup: 's', undo: 'u' } });
+    expect(nextRulesWire({}, { play: 'p' })).toEqual({ 1: { play: 'p' } });
+  });
+
+  it('refuses to record a wire that changed or lost a member', () => {
+    expect(() => nextRulesWire(V1, { play: 'p2', setup: 's' })).toThrow('The rules wire member play changed');
   });
 });

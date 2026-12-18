@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { applyChanges, defineSchema, perSeat, piece, play, rulesFor, start, value, view, viewChanges, zone, type FaceDown, type FaceUp, type Hidden, type SeatView, type SpectatorView, type State, type StateOf } from './index.js';
+import { applyChanges, createState, defineSchema, perSeat, piece, play, rulesFor, schemaFromJson, schemaJson, start, value, view, viewChanges, viewOf, zone, type FaceDown, type PieceKind, type FaceUp, type Hidden, type SeatView, type SpectatorView, type State, type StateOf } from './index.js';
 
 const card = piece({ rank: value<number>() });
 const rowCard = piece({ rank: value<number>(), seenBy: value<number[]>() });
@@ -168,5 +168,20 @@ describe('views', () => {
     expect(view(game, drawn, 1).derived).toEqual({ leader: 1, handTotal: rank });
     expect(view(game, drawn, 2).derived).toEqual({ leader: 1, handTotal: 0 });
     expect(view(game, drawn, 'spectator').derived).toEqual({ leader: 1 });
+  });
+
+  it('builds every audience\'s view from the schema as plain data, with no game code', () => {
+    const shipped = schemaFromJson(JSON.parse(JSON.stringify(schemaJson(game.schema))));
+    const later = played(played(played(start(game, { seed: 's', seats: 2 }).state, 1, 'draw'), 2, 'peek', { card: '7' }), 2, 'draw');
+    for (const audience of [1, 2, 'spectator'] as const) expect(viewOf(shipped, later, audience)).toEqual(view(game, later, audience as 1).data);
+  });
+
+  it('ships a piece that holds pieces of its own kind', () => {
+    interface Crate { label: string; inner: Record<string, Crate> }
+    const crate: PieceKind<Crate> = piece({ label: value<string>(), inner: zone(() => crate) });
+    const nested = defineSchema({ crates: zone(crate), secret: zone(crate, { see: 'nobody' }) });
+    const state = createState({ schema: nested, seed: 's', seats: 1, setup: () => ({ crates: { a: { label: 'A', inner: { b: { label: 'B', inner: {} } } } }, secret: {} }) });
+    const shipped = schemaFromJson(JSON.parse(JSON.stringify(schemaJson(nested))));
+    expect(viewOf(shipped, state, 1)).toEqual({ crates: { a: { label: 'A', inner: { b: { label: 'B', inner: {} } } } }, secret: { hidden: true, count: 0 } });
   });
 });

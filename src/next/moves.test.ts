@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, value, zone, type State, type StateOf } from './index.js';
 
 // Links the files the snippets below compile against, so `--changed` runs this test when it changes; nothing loads.
-import.meta.glob(['./index.ts', '../types/node-globals.d.ts']);
+import.meta.glob(['./*.ts', '../types/node-globals.d.ts']);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SNIPPET = path.join(HERE, 'moves.snippet.ts');

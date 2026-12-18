@@ -7,6 +7,7 @@ import { buildFormatFixture, computeFormatHash } from '../../contract/fingerprin
 import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
 import { computeProtocolHash } from '../../contract/protocol-fingerprint.js';
 import { computeRealtimeHash } from '../../contract/realtime-fingerprint.js';
+import { computeRulesWireMembers } from '../../contract/rules-wire-fingerprint.js';
 import { REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import { gitNames, gitOutput } from '../lib/git-output.js';
 
@@ -17,6 +18,7 @@ export interface ContractOptions {
   since?: string;
   bumpProtocol?: boolean;
   recordRealtime?: boolean;
+  recordRulesWire?: boolean;
 }
 
 const CONTRACT_PATH = resolve(
@@ -210,6 +212,103 @@ function recordRealtime(options: ContractOptions): void {
   console.log(styleText('dim', `\nCommit ${REALTIME_PATH}.\n`));
 }
 
+/** Each recorded version of the rules wire, by number, and the fingerprint of each member it has. */
+export type RulesWireRecord = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+const RULES_WIRE_PATH = 'src/contract/rules-wire.json';
+const RECORD_RULES_WIRE = 'boardsmith contract --record-rules-wire';
+
+const versionsOf = (record: RulesWireRecord): number[] => Object.keys(record).map(Number).sort((a, b) => a - b);
+
+// A host built for a version calls each of its members, so none may change or go once recorded.
+function brokenMembers(head: RulesWireRecord, members: Readonly<Record<string, string>>): string[] {
+  return versionsOf(head).flatMap((version) =>
+    Object.entries(head[version]!).flatMap(([member, recorded]) => {
+      if (!Object.hasOwn(members, member)) {
+        return [`The rules wire no longer has ${member}, which version ${version} has, and a host built for version ${version} calls it. Put it back in RulesWire, in src/next/wire.ts.`];
+      }
+      if (members[member] === recorded) return [];
+      return [
+        `The rules wire member ${member} changed since version ${version} recorded it, so a host built for version ${version} would call it and get something else. `
+        + 'The wire only grows: put it back as it was and add a member with a new name, then record a new version with:\n  ' + RECORD_RULES_WIRE,
+      ];
+    }));
+}
+
+export function rulesWireProblems(base: RulesWireRecord, head: RulesWireRecord, members: Readonly<Record<string, string>>): string[] {
+  const rewritten = versionsOf(base)
+    .filter((version) => JSON.stringify(head[version]) !== JSON.stringify(base[version]))
+    .map((version) => `This change rewrites version ${version} of the rules wire in ${RULES_WIRE_PATH}. A recorded version never changes; put it back.`);
+  const versions = versionsOf(head);
+  const misnumbered = versions
+    .filter((version, index) => version !== index + 1)
+    .map((version) => `In ${RULES_WIRE_PATH}, version ${version} is out of place: versions count up from 1, one at a time.`);
+  const newest = versions.at(-1);
+  const added = Object.keys(members).filter((member) => newest === undefined || !Object.hasOwn(head[newest]!, member));
+  const unrecorded = added.length === 0
+    ? []
+    : [`The rules wire gained ${added.join(', ')} since version ${newest ?? 0}. Record the new version so a host can tell which bundles have it:\n  ${RECORD_RULES_WIRE}`];
+  return [...rewritten, ...misnumbered, ...brokenMembers(head, members), ...unrecorded];
+}
+
+export function nextRulesWire(head: RulesWireRecord, members: Readonly<Record<string, string>>): RulesWireRecord {
+  const [broken] = brokenMembers(head, members);
+  if (broken !== undefined) throw new Error(broken);
+  return { ...head, [(versionsOf(head).at(-1) ?? 0) + 1]: members };
+}
+
+const RULES_WIRE_FILE = resolve(CONTRACT_PATH, '../rules-wire.json');
+
+function readRulesWire(): RulesWireRecord {
+  return (JSON.parse(readFileSync(RULES_WIRE_FILE, 'utf8')) as { versions: RulesWireRecord }).versions;
+}
+
+async function rulesWireAt(repo: string, ref: string): Promise<RulesWireRecord> {
+  const listed = await gitNames(repo, ['ls-tree', '--name-only', ref, '--', RULES_WIRE_PATH]);
+  if (listed.length === 0) return {};
+  return (JSON.parse(await gitOutput(repo, ['show', `${ref}:${RULES_WIRE_PATH}`])) as { versions: RulesWireRecord }).versions;
+}
+
+async function reportRulesWire(since: string | undefined): Promise<boolean> {
+  const repo = resolve(CONTRACT_PATH, '../../..');
+  const base = since === undefined ? {} : await rulesWireAt(repo, since);
+  const problems = rulesWireProblems(base, readRulesWire(), computeRulesWireMembers());
+  if (problems.length === 0) {
+    console.log(styleText('green', '✓ The rules wire matches its newest recorded version.\n'));
+    return true;
+  }
+  console.error(styleText('red', '✗ Rules wire\n'));
+  for (const problem of problems) console.error(`${problem}\n`);
+  console.error(styleText('dim', 'See docs/engine-contract.md.\n'));
+  return false;
+}
+
+function recordRulesWire(options: ContractOptions): void {
+  if (options.since !== undefined || options.update || options.regenerateFormat || options.bumpProtocol || options.recordRealtime) {
+    console.error(styleText('red', '\n--record-rules-wire records the rules wire on its own, so it cannot be combined with another option.\n'));
+    process.exitCode = 1;
+    return;
+  }
+  const head = readRulesWire();
+  const members = computeRulesWireMembers();
+  if (rulesWireProblems(head, head, members).length === 0) {
+    console.error(styleText('yellow', '\nNothing to record: the newest version of the rules wire already has every member.\n'));
+    process.exitCode = 1;
+    return;
+  }
+  let next: RulesWireRecord;
+  try {
+    next = nextRulesWire(head, members);
+  } catch (error) {
+    console.error(styleText('red', `\n${(error as Error).message}\n`));
+    process.exitCode = 1;
+    return;
+  }
+  writeFileSync(RULES_WIRE_FILE, `${JSON.stringify({ versions: next }, null, 2)}\n`);
+  console.log(styleText('green', `\n✓ Rules wire version ${versionsOf(next).at(-1)}`));
+  console.log(styleText('dim', `\nCommit ${RULES_WIRE_PATH}.\n`));
+}
+
 const PROTOCOL_FILE = resolve(CONTRACT_PATH, '../platform-protocol.json');
 
 function readProtocol(): PlatformProtocolVersion[] {
@@ -287,6 +386,10 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     recordRealtime(options);
     return;
   }
+  if (options.recordRulesWire === true) {
+    recordRulesWire(options);
+    return;
+  }
   if (options.bumpProtocol === true) {
     bumpProtocol(options);
     return;
@@ -309,7 +412,8 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     const formatHolds = reportFormat(contract, formatHash);
     const protocolHolds = await reportProtocol(options.since);
     const realtimeHolds = await reportRealtime(options.since);
-    if (!formatHolds || !protocolHolds || !realtimeHolds) process.exitCode = 1;
+    const rulesWireHolds = await reportRulesWire(options.since);
+    if (!formatHolds || !protocolHolds || !realtimeHolds || !rulesWireHolds) process.exitCode = 1;
     return;
   }
 

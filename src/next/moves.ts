@@ -145,7 +145,7 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-export type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions> = Omit<GameRules<T, W, Shared, Mine, E>, 'schema' | 'phase' | 'options' | 'setup'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions> = Omit<GameRules<T, W, Shared, Mine, E>, 'schema' | 'phase' | 'options' | 'setup'> & {
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
   readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
@@ -187,7 +187,7 @@ export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, opti
   return pure('The setup', () => begin(game, setUp(game, options)));
 }
 
-export interface StartOptions {
+interface StartOptions {
   readonly seed: string;
   readonly seats: number;
   /** The options the table chose; each one left out plays at its default. */
