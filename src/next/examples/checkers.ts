@@ -53,11 +53,11 @@ const crowned = (seat: number, at: string): boolean => coordinates(at)[0] === (s
 
 // Every way a piece's jumps can go on from here: a multi-jump must be finished, and ends when the man is crowned.
 function jumps(state: Board, id: string): string[][] {
-  const piece = state.pieces[id]!;
+  const jumper = state.pieces[id]!;
   return steps(state, id, true).flatMap(({ to, captured }) => {
-    if (!piece.king && crowned(piece.seat, to)) return [[to]];
+    if (!jumper.king && crowned(jumper.seat, to)) return [[to]];
     const { [occupant(state).get(captured!)!]: _taken, ...rest } = state.pieces;
-    const further = jumps({ ...state, pieces: { ...rest, [id]: { ...piece, square: to } } }, id);
+    const further = jumps({ ...state, pieces: { ...rest, [id]: { ...jumper, square: to } } }, id);
     return further.length === 0 ? [[to]] : further.map((path) => [to, ...path]);
   });
 }

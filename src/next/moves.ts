@@ -6,6 +6,7 @@ import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from
 import { pure } from './pure.js';
 
 declare const MOVE: unique symbol;
+declare const PICKS: unique symbol;
 
 /** What `who`, `when` and each pick stage read: the state, and the seat asking. */
 export interface MoveContext<T> {
@@ -24,10 +25,14 @@ export interface ApplyContext<T, P, E = never> extends Tools, Effects<E> {
   readonly picks: P;
 }
 
-/** A move, made only by `rulesFor(schema).move`. */
-export interface Move<T> {
+/** A move, made only by `rulesFor(schema).move`, with the picks it takes. */
+export interface Move<T, P = unknown> {
   readonly [MOVE]: T;
+  readonly [PICKS]?: P;
 }
+
+/** A game's moves by name. */
+export type Moves<T> = Readonly<Record<string, Move<T>>>;
 
 export interface MoveOptions<T, Phase> {
   /** The move's name in the action panel. */
@@ -69,7 +74,7 @@ export interface MoveBuilder<T, P, E = never> {
   /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
   check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E>;
   /** What the move does. Nothing changes until it is submitted. */
-  apply(effect: (context: ApplyContext<T, P, E>) => void): Move<T>;
+  apply(effect: (context: ApplyContext<T, P, E>) => void): Move<T, P>;
 }
 
 type StageSpec =
@@ -120,7 +125,7 @@ export interface Players {
   readonly max: number;
 }
 
-export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown, E = unknown> {
+export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown, E = unknown, M extends Moves<T> = Moves<T>> {
   readonly schema: Schema<T, W>;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
@@ -131,7 +136,7 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>> }) => DeepReadonly<T>;
   /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
   readonly after?: (draft: Draft<T>, tools: Tools & Effects<E>) => void;
-  readonly moves: Readonly<Record<string, Move<T>>>;
+  readonly moves: M;
   /** Values the UI needs, such as scores or an outcome, computed from what each audience may see. */
   readonly derived?: Derived<W, Shared, Mine>;
 }
@@ -145,7 +150,7 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions> = Omit<GameRules<T, W, Shared, Mine, E>, 'schema' | 'phase' | 'options' | 'setup'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup'> & {
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
   readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
@@ -155,8 +160,14 @@ export interface Rules<T, Phase, W extends Views, E> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E>;
   /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. */
-  game<Shared = {}, Mine = {}, const O extends GameOptions = {}>(definition: GameDefinition<T, W, Shared, Mine, E, O>): GameRules<T, W, Shared, Mine, E>;
+  game<Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>>(definition: GameDefinition<T, W, Shared, Mine, E, O, M>): GameRules<T, W, Shared, Mine, E, M>;
 }
+
+/** A game's moves by name, typed from its rules, for a UI to import. */
+export type MovesOf<G> = G extends GameRules<infer _T, infer _W, infer _Shared, infer _Mine, infer _E, infer M> ? M : never;
+
+/** The picks a move takes, typed from its rules. */
+export type PicksOf<G, K extends keyof MovesOf<G>> = MovesOf<G>[K] extends Move<infer _T, infer P> ? P : never;
 
 /** The events a game emits, typed from its rules, for a UI to import. */
 export type GameEvent<G> = G extends GameRules<infer _T, infer _W, infer _Shared, infer _Mine, infer E> ? E : never;
