@@ -25,9 +25,9 @@ type Relay = ReturnType<typeof createRealtimeRelay>;
 const devMatch = (seats: number): MatchIdentity => ({ id: 'dev-match', seed: 'dev-seed', seats });
 const playing = { paused: false, stepsPerSecond: 20 };
 
-function relayOf(seats: number, desynced: (report: DesyncReport) => void = () => {}, match = devMatch(seats), supportsBots = false) {
+function relayOf(seats: number, desynced: (report: DesyncReport) => void = () => {}, match = devMatch(seats), supportsBots = false, recovers = true) {
   let reveal = 100;
-  return createRealtimeRelay({ match, supportsBots, reveal: () => (reveal += 1), desynced });
+  return createRealtimeRelay({ match, supportsBots, recovers, reveal: () => (reveal += 1), desynced });
 }
 const botRelayOf = (seats: number, desynced: (report: DesyncReport) => void = () => {}) => relayOf(seats, desynced, devMatch(seats), true);
 
@@ -542,6 +542,50 @@ describe('a restarted dev relay', () => {
     fresh.receive(hello());
     holder.leave();
     expect(snapshotOf(fresh.heard)).toMatchObject({ match: devMatch(2), seat: 1, base: { from: 'setup' } });
+  });
+});
+
+describe('a dev relay that New game started in place of another', () => {
+  const replaced = { id: 'replaced', seed: 'old-seed', seats: 2 };
+
+  it('refuses a page that comes back holding the replaced match, rather than recovering it', () => {
+    const relay = relayOf(2, () => {}, devMatch(2), false, false);
+    const back = enter(relay, hello(replaced, 1, { step: 4, checksum: 1 }));
+    expect(back.heard).toEqual([
+      { type: 'refused', reason: 'This page holds match replaced, but the relay now plays match dev-match. Reload the page to join it.' },
+    ]);
+    const fresh = enter(relay);
+    expect(snapshotOf(fresh.heard)).toMatchObject({ match: devMatch(2), seat: 1, base: { from: 'setup' } });
+  });
+
+  it('keeps a held seat for the page that names it, giving other pages the seats around it', () => {
+    const relay = relayOf(3);
+    relay.holdSeats([1]);
+    const [watcherFirst, holder] = [enter(relay), relay.join(() => {}, 1)];
+    holder.receive(hello());
+    expect(snapshotOf(watcherFirst.heard).seat).toBe(2);
+    expect(of(watcherFirst.heard, 'refused')).toEqual([]);
+    const third = enter(relay);
+    expect(snapshotOf(third.heard).seat).toBe(3);
+  });
+
+  it('lets a held seat go once its page takes it, so the seat is free again when that page leaves', () => {
+    const relay = relayOf(2);
+    relay.holdSeats([1]);
+    const holder = relay.join(() => {}, 1);
+    holder.receive(hello());
+    holder.leave();
+    expect(snapshotOf(enter(relay).heard).seat).toBe(1);
+  });
+
+  it('ends its match for every page, telling each to reload', () => {
+    const relay = relayOf(2);
+    const [one, watcher] = [enter(relay), enter(relay, null)];
+    relay.end('New game started a new match. Reload the page to join it.');
+    const ended = { type: 'refused', reason: 'New game started a new match. Reload the page to join it.' };
+    expect(one.heard.at(-1)).toEqual(ended);
+    expect(watcher.heard).toEqual([ended]);
+    expect(relay.stepMs).toBeNull();
   });
 });
 

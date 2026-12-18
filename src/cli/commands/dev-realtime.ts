@@ -81,30 +81,29 @@ export async function startRealtimeDevServer(options: {
       styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
     );
   };
-  const startRelay = (match: MatchIdentity, bots: readonly number[]) => {
+  const startRelay = (match: MatchIdentity, bots: readonly number[], recovers: boolean) => {
     const scenario = match.scenario === undefined ? '' : `, from scenario "${match.scenario}"`;
     console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${match.seats} seat(s)${scenario}, seed ${match.seed}.`));
     if (bots.length > 0) console.log(styleText('dim', `  Bots play seat${bots.length === 1 ? '' : 's'} ${bots.join(', ')}.`));
-    const relay = createRealtimeRelay({ match, supportsBots: options.supportsBots, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
+    const relay = createRealtimeRelay({ match, supportsBots: options.supportsBots, recovers, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
     relay.setBots(bots);
     return relay;
   };
-  const matches = createRealtimeDevMatches(options.game, startRelay);
-  const lobby = options.lobbyMaxSeats === undefined
-    ? null
-    : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: options.bots }, options.supportsBots, matches.start);
-  if (lobby === null) matches.start(options.seats, options.bots);
-  let clock: { readonly timer: NodeJS.Timeout; readonly ms: number; readonly relay: unknown } | null = null;
+  let clock: { readonly timer: NodeJS.Timeout; readonly ms: number } | null = null;
   // The clock runs only while a page plays and nobody has paused, so a page that opens later does not replay hours of idle steps.
-  // It follows the match New game starts, once a page joins it.
   const keepTime = () => {
     const relay = matches.relay;
     if (relay === null) return;
     const ms = relay.stepMs;
-    if (clock?.ms === ms && clock.relay === relay) return;
+    if (clock?.ms === ms) return;
     if (clock !== null) clearInterval(clock.timer);
-    clock = ms === null ? null : { ms, relay, timer: setInterval(() => reported(() => relay.tick()), ms) };
+    clock = ms === null ? null : { ms, timer: setInterval(() => reported(() => relay.tick()), ms) };
   };
+  const matches = createRealtimeDevMatches(options.game, startRelay, keepTime);
+  const lobby = options.lobbyMaxSeats === undefined
+    ? null
+    : createRealtimeLobby({ min: options.seats, max: options.lobbyMaxSeats, bots: options.bots }, options.supportsBots, matches.start);
+  if (lobby === null) matches.start(options.seats, options.bots);
   const timed = (run: () => void) => {
     reported(run);
     keepTime();

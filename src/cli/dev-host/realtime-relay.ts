@@ -101,7 +101,8 @@ function recoveryVote(voters: readonly RelayPage[]): RelayPage {
 }
 
 // Like the platform's relay it stands in for, it never reads an input or a state, and only the host, through `setBots`, gives a seat to a bot.
-export function createRealtimeRelay(options: { match: MatchIdentity; supportsBots: boolean; reveal(): number; desynced(report: DesyncReport): void }) {
+// `recovers` is false for a relay New game starts, so a page still holding the match it replaced is refused rather than recovered.
+export function createRealtimeRelay(options: { match: MatchIdentity; supportsBots: boolean; recovers: boolean; reveal(): number; desynced(report: DesyncReport): void }) {
   const pages = new Set<RelayPage>();
   let phase: Phase = { kind: 'open' };
   let match = options.match;
@@ -112,6 +113,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
   const waiting = new Map<number, Map<number, InputValue>>();
   // The seats bots play from the next step on, in seat order.
   let bots: readonly number[] = [];
+  // Seats kept for the pages that held them in the match New game replaced, until each comes back for its own.
+  const keptSeats = new Set<number>();
   // The checksum pages agree the state after each step has: one a step, kept so a late or lagging page can be compared on any step.
   const agreed = new Map<number, number>();
   let joined = 0;
@@ -134,7 +137,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
   };
 
   const seatFor = (wanted: number | null): number | null => {
-    const taken = new Set<number | null>([...inMatch().map((page) => page.seat), ...bots]);
+    const taken = new Set<number | null>([...inMatch().map((page) => page.seat), ...bots, ...[...keptSeats].filter((seat) => seat !== wanted)]);
     if (wanted !== null && wanted <= match.seats && !taken.has(wanted)) return wanted;
     for (let seat = 1; seat <= match.seats; seat += 1) if (!taken.has(seat)) return seat;
     return null;
@@ -197,6 +200,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
     const wanted = named !== null && bots.includes(named) ? null : named;
     takeOver(wanted);
     page.seat = page.reservedSeat === null ? null : seatFor(wanted);
+    if (page.seat !== null) keptSeats.delete(page.seat);
     welcome(page);
   };
 
@@ -397,7 +401,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
   const hello = (page: RelayPage, message: Hello) => {
     page.hello = message;
     if (phase.kind === 'open') {
-      const returning = page.reservedSeat === undefined && message.match !== null && message.match.id !== match.id && message.held !== null;
+      const returning = options.recovers && page.reservedSeat === undefined && message.match !== null && message.match.id !== match.id && message.held !== null;
       phase = returning ? { kind: 'recovering', match: message.match!, refused: new Set(), asked: null } : { kind: 'playing' };
     }
     if (phase.kind === 'recovering') considerRecovery();
@@ -467,6 +471,17 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
       }
       bots = sorted;
       for (const inputs of waiting.values()) for (const seat of bots) inputs.delete(seat);
+    },
+    // The seats the next pages naming them take, which no other page is given meanwhile.
+    holdSeats(seats: readonly number[]): void {
+      for (const seat of seats) keptSeats.add(seat);
+    },
+    // Tells every page why the match is over and takes nothing more from them.
+    end(reason: string): void {
+      for (const page of [...pages]) {
+        pages.delete(page);
+        page.send({ type: 'refused', reason });
+      }
     },
     tick(): void {
       if (stepMs() === null) throw new Error('The relay plays no step while no page is in the match or the match is paused.');
