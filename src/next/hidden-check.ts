@@ -198,32 +198,28 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): { readonly positions: number; readonly comparisons: number } {
   const { seats, games = 10, plies = 100, seed = 'hidden-check' } = options;
-  let positions = 0;
-  let comparisons = 0;
-  for (let g = 0; g < games; g += 1) {
-    const gameSeed = `${seed}:${g}`;
-    const random = new SeededRandom(`${gameSeed}:moves`);
-    const held = new Map<string, Set<string>>();
-    let state = start(game, { seed: gameSeed, seats });
-    for (let ply = 0; ; ply += 1) {
-      positions += 1;
-      const where = `In random game ${g} (seed "${gameSeed}") after ${ply} moves`;
-      const unseenBy = new Map<number, readonly State<T>[]>();
-      for (let seat = 1; seat <= seats; seat += 1) {
-        const checked = checkSeat(game, state, seat, { held, random, where });
-        comparisons += checked.comparisons;
-        unseenBy.set(seat, checked.variants);
-      }
-      if (ply === plies) break;
-      const next = randomMove(game, state, random);
-      if (!next) break;
-      const result = play(game, state, { ...next, step: state.steps[next.seat]! });
-      if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
-      if (result.undo.fence === undefined && result.undo.irreversible === undefined) comparisons += checkUndoable(game, result.state, next, unseenBy, where);
-      state = result.state;
-    }
+  const counts = { positions: 0, comparisons: 0 };
+  for (let g = 0; g < games; g += 1) checkRandomGame(game, { seats, plies, seed: `${seed}:${g}`, name: `random game ${g}` }, counts);
+  return counts;
+}
+
+function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; plies: number; seed: string; name: string }, counts: { positions: number; comparisons: number }): void {
+  const { seats, plies, seed } = options;
+  const random = new SeededRandom(`${seed}:moves`);
+  const held = new Map<string, Set<string>>();
+  let state = start(game, { seed, seats });
+  for (let ply = 0; ; ply += 1) {
+    counts.positions += 1;
+    const where = `In ${options.name} (seed "${seed}") after ${ply} moves`;
+    const unseenBy = new Map(Array.from({ length: seats }, (_, i) => [i + 1, checkSeat(game, state, i + 1, { held, random, where })] as const));
+    for (const variants of unseenBy.values()) counts.comparisons += variants.length;
+    const next = ply < plies ? randomMove(game, state, random) : null;
+    if (!next) return;
+    const result = play(game, state, { ...next, step: state.steps[next.seat]! });
+    if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
+    if (result.undo.fence === undefined && result.undo.irreversible === undefined) counts.comparisons += checkUndoable(game, result.state, next, unseenBy, where);
+    state = result.state;
   }
-  return { positions, comparisons };
 }
 
 interface Run {
@@ -256,8 +252,8 @@ function firstDifference(real: readonly string[], changed: readonly string[]): n
   return real.length === changed.length ? null : real.length;
 }
 
-// Compare what the seat is offered now with what it is offered once its hidden pieces and values change; returns how many comparisons it made, and the changed states.
-function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Run): { readonly comparisons: number; readonly variants: readonly State<T>[] } {
+// Compare what the seat is offered now with what it is offered once its hidden pieces and values change; returns the changed states it compared.
+function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Run): readonly State<T>[] {
   const unseen: Unseen = { pieces: [], values: [] };
   hiddenSlots(game.schema, state.data, [], '', seat, false, unseen);
   const data = state.data as unknown as Data;
@@ -278,7 +274,7 @@ function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Ru
         "Compute who may move, the reasons a move is unavailable, and each pick's options only from what that seat can see. A move that draws a card and then decides what to do with it is two moves.",
     );
   }
-  return { comparisons: variants.length, variants };
+  return variants;
 }
 
 // A move undo can take back must show no seat anything it could not see: replayed where that seat's hidden pieces and values differ, the seat must see the same result.

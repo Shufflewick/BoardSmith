@@ -1,4 +1,4 @@
-import { declarationOf, pieceIn, type Field, type Schema } from './schema.js';
+import { declarationOf, pieceIn, type Field, type FieldNode, type Schema } from './schema.js';
 import type { Change, State } from './state.js';
 
 type Sightings = Map<string, ReadonlySet<number>>;
@@ -26,11 +26,15 @@ function into(field: Field<unknown>, key: string, inner: unknown, seeing: Readon
       return { field: declared.fields[key], seeing, piece: false };
     case 'perSeat':
       return { field: declared.of, seeing: declared.see === 'owner' ? only(seeing, (seat) => String(seat) === key) : seeing, piece: false };
-    case 'zone': {
-      const seenBy = declared.see === 'each' && isRecord(inner) ? (inner['seenBy'] as readonly number[]) : [];
-      return { field: pieceIn(declared), seeing: declared.see === 'everyone' ? seeing : only(seeing, (seat) => seenBy.includes(seat)), piece: true };
-    }
+    case 'zone':
+      return { field: pieceIn(declared), seeing: pieceSeenBy(declared.see, inner, seeing), piece: true };
   }
+}
+
+function pieceSeenBy(see: Extract<FieldNode, { kind: 'zone' }>['see'], piece: unknown, seeing: ReadonlySet<number>): ReadonlySet<number> {
+  if (see === 'everyone') return seeing;
+  const seenBy = see === 'each' && isRecord(piece) ? (piece['seenBy'] as readonly number[]) : [];
+  return only(seeing, (seat) => seenBy.includes(seat));
 }
 
 // Every piece inside a changed field, for a change that set a whole zone or more at once.
