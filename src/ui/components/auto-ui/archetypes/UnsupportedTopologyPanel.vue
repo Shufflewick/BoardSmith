@@ -43,7 +43,7 @@ const isDev = import.meta.env.DEV;
 }
 
 .unsupported-topology-panel__heading {
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
   font-size: 20px;
   font-weight: 700;
   margin: 0 0 12px 0;

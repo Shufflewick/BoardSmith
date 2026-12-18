@@ -81,11 +81,11 @@ const emit = defineEmits<{ refresh: [] }>();
 }
 .log-severity-badge.log-severity-error {
   background: color-mix(in srgb, var(--bsg-danger) 20%, transparent);
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
 }
 .log-severity-badge.log-severity-warning {
   background: color-mix(in srgb, var(--bsg-warn) 20%, transparent);
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
 }
 .log-severity-badge.log-severity-info {
   background: var(--bsg-surface-3);

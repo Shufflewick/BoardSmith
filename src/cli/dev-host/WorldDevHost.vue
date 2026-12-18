@@ -411,7 +411,7 @@ onUnmounted(() => {
   background: transparent;
 }
 .world-dev__menu button[aria-current='true'] { background: color-mix(in srgb, var(--bsg-accent) 30%, transparent); }
-.world-dev__menu em { color: var(--bsg-ok); font-style: normal; float: right; }
+.world-dev__menu em { color: var(--bsg-ink); font-style: normal; float: right; }
 .world-dev__notice {
   margin: 0;
   padding: 0.4rem 0.75rem;

@@ -197,7 +197,7 @@ const emit = defineEmits<{
   border: 1px solid color-mix(in srgb, var(--bsg-warn) 30%, transparent);
   border-radius: 6px;
   margin-bottom: 12px;
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
   font-size: 12px;
 }
 .historical-icon {
@@ -220,7 +220,7 @@ const emit = defineEmits<{
   background: color-mix(in srgb, var(--bsg-danger) 12%, transparent);
   border: 1px solid var(--bsg-danger);
   border-radius: 6px;
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
   font-size: 12px;
   line-height: 1.5;
 }
