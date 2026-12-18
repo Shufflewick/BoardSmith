@@ -335,7 +335,6 @@ export function buildPlayerState(
   return buildPlayerStates(runner, [playerPosition], options)[0]!;
 }
 
-/** `buildPlayerState` for each of `seats`, in order, over one serialization of the tree. */
 export function buildPlayerStates(
   runner: GameRunner,
   seats: readonly number[],

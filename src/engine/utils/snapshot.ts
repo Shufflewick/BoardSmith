@@ -753,7 +753,6 @@ export function createPlayerView(
   return createPlayerViews(game, [playerPosition])[0]!;
 }
 
-/** `createPlayerView` for each of `seats`, in order, over one serialization of the tree. */
 export function createPlayerViews(game: Game, seats: readonly number[]): PlayerStateView[] {
   const flowState = game.getFlowState();
   const trees = game.toJSONForPlayers(seats);
