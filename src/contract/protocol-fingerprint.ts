@@ -180,7 +180,10 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
 export function describeMembers(source: string, name: 'PlatformProtocol' | 'RealtimeProtocol' | 'RulesWire'): Record<string, string> {
   const { checker, program, type } = protocolType(source, name);
   const describe = describer(checker, program);
-  return Object.fromEntries(checker.getPropertiesOfType(type).map((property) => [property.name, describe(checker.getTypeOfSymbol(property))]));
+  return Object.fromEntries(checker.getPropertiesOfType(type).map((property) => {
+    const optional = property.flags & ts.SymbolFlags.Optional ? '?' : '';
+    return [property.name, `${optional}${describe(checker.getTypeOfSymbol(property))}`];
+  }));
 }
 
 // Reads the interface called `name` declared in `source`, expanding every type its fields reach.

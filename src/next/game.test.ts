@@ -31,6 +31,18 @@ describe('a game states its name, its players and its options once', () => {
     expect(start(game, { seed: 's', seats: 3, options: { target: 61, mode: 'loud' } }).state.data).toMatchObject({ target: 61, mode: 'loud' });
   });
 
+  it('takes a value a fractional step reaches, within rounding', () => {
+    const tenths = rules.game({
+      name: 'Tenths',
+      players: { min: 1, max: 1 },
+      options: { rate: { type: 'number', label: 'Rate', default: 0.3, min: 0.1, max: 1, step: 0.1 } },
+      setup: ({ options }) => ({ target: options.rate, mode: '', tally: 0, turn: 1 }),
+      moves: {},
+    });
+    expect(start(tenths, { seed: 's', seats: 1, options: { rate: 0.7 } }).state.data.target).toBe(0.7);
+    expect(() => start(tenths, { seed: 's', seats: 1, options: { rate: 0.75 } })).toThrow('takes a number from 0.1 to 1 in steps of 0.1, not 0.75');
+  });
+
   it('refuses a seat count outside its players', () => {
     expect(() => start(game, { seed: 's', seats: 4 })).toThrow('Cheering is played by 2 to 3 players, so it cannot start with 4 seats.');
   });

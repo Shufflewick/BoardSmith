@@ -112,6 +112,9 @@ function checkConfig(config: Record<string, unknown>): void {
 // What a boardsmith/next game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
 const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name', gameOptions: 'options' };
 
+// Table-engine settings a boardsmith/next game has no use for yet, refused rather than published unread.
+const NOT_IN_NEXT: Readonly<Record<string, string>> = { playerOptions: 'per-player options', colorPalette: 'per-player colours' };
+
 // Everything the definition states comes from it, so the author writes each once (#2052).
 export function deriveNextManifest(config: Record<string, unknown>, pkg: Record<string, unknown>, game: GameRules<unknown>): Record<string, unknown> {
   const version = resolveGameVersion(config, pkg);
@@ -119,11 +122,17 @@ export function deriveNextManifest(config: Record<string, unknown>, pkg: Record<
   for (const [key, field] of Object.entries(STATED_IN_RULES)) {
     if (Object.hasOwn(config, key)) throw new Error(`boardsmith.json declares "${key}", which this game states in its rules as \`${field}\`. Delete it from boardsmith.json.`);
   }
+  for (const [key, what] of Object.entries(NOT_IN_NEXT)) {
+    if (Object.hasOwn(config, key)) throw new Error(`boardsmith.json declares "${key}", but a game written with boardsmith/next has no ${what} yet. Delete it from boardsmith.json.`);
+  }
+  const tipProblem = firstTurnTipProblem(config.firstTurnTip);
+  if (tipProblem !== undefined) throw new Error(tipProblem);
   const options = Object.entries(game.options).map(([id, option]) => ({ id, ...option }));
-  const { agents: _agents, platforms: _platforms, publisher: _publisher, ...rest } = config;
+  const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, ...rest } = config;
   return {
     ...rest,
     ...coverArtPaths(config),
+    ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
     displayName: game.name,
     playerCount: { min: game.players.min, max: game.players.max },
     ...(options.length === 0 ? {} : { gameOptions: options }),
@@ -446,6 +455,15 @@ function emptyBuildOutputDir(projectDir: string, outDir: string): void {
   if (existsSync(outDir)) rmSync(outDir, { recursive: true });
 }
 
+// Rules that fail to load fail as any build of them does, named as a build failure.
+async function findNextGame(cwd: string, rulesPath: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown> | undefined> {
+  try {
+    return await withCommandBuildDir(cwd, 'build', (tempDir) => loadNextGame(rulesPath, tempDir, context));
+  } catch (error) {
+    throw new Error(`Building this game failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export async function buildCommand(options: BuildOptions): Promise<void> {
   await buildProject(process.cwd(), options);
 }
@@ -479,13 +497,13 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   const backend = readBackend(config);
   const rulesPath = resolveRulesDir(cwd, config);
   requireRulesIndex(rulesPath);
-  const game = backend === 'table' ? await withCommandBuildDir(cwd, 'build', (tempDir) => loadNextGame(rulesPath, tempDir, context)) : undefined;
+  const game = backend === 'table' ? await findNextGame(cwd, rulesPath, context) : undefined;
   if (game === undefined) requireProjectUi(cwd, config);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });
   emptyBuildOutputDir(cwd, outDir);
 
-  console.log(styleText('cyan', `\nBuilding ${config.displayName || config.name}...\n`));
+  console.log(styleText('cyan', `\nBuilding ${game?.name ?? (config.displayName || config.name)}...\n`));
 
   const spinner = ora();
 

@@ -371,15 +371,12 @@ export async function buildNextBundle(args: { rulesPath: string; tempDir: string
   return code;
 }
 
-// The rules' `game` export, when they have one: a game written with boardsmith/next.
+// The rules' `game` export, when they have one and no gameDefinition: a game written with boardsmith/next.
 export async function loadNextGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown> | undefined> {
   const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'next-game', context, exports: ['export const game = rules.game;'] });
   const { game, gameDefinition } = await importBundle(bundlePath);
-  if (game === undefined) return undefined;
+  if (game === undefined || gameDefinition !== undefined) return undefined;
   const index = join(rulesPath, 'index.ts');
-  if (gameDefinition !== undefined) {
-    throw new Error(`${index} exports both game and gameDefinition. A game is written either with boardsmith/next, exporting game, or with the table engine, exporting gameDefinition; keep one.`);
-  }
   const declared = game as Partial<GameRules<unknown>> | null;
   if (typeof declared !== 'object' || declared === null || declared.schema?.kind !== 'schema' || typeof declared.setup !== 'function' || typeof declared.moves !== 'object') {
     throw new Error(`${index} exports game, but it is not a game declared with boardsmith/next. Export the game \`rulesFor(schema).game({ ... })\` returns.`);

@@ -22,6 +22,8 @@ function project(rules: string, config: Record<string, unknown> = {}): string {
   return dir;
 }
 
+const printed = new Map<string, string>();
+
 async function built(dir: string): Promise<Error | undefined> {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
@@ -30,6 +32,7 @@ async function built(dir: string): Promise<Error | undefined> {
   } catch (thrown) {
     return thrown as Error;
   } finally {
+    printed.set(dir, log.mock.calls.flat().join('\n'));
     log.mockRestore();
   }
 }
@@ -52,10 +55,12 @@ function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) =
 // Built once here, at collection, where no test timeout applies; building is the slow part (#363).
 const checkers = project(`export { checkers as game } from ${example('checkers.ts')};\n`);
 const checkersFailure = await built(checkers);
-const cribbage = project(`export { cribbage as game } from ${example('cribbage.ts')};\n`);
+const cribbage = project(`export { cribbage as game } from ${example('cribbage.ts')};\n`, { firstTurnTip: '  Discard two cards to the crib.  ' });
 const cribbageFailure = await built(cribbage);
 const named = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { displayName: 'Checkers' });
 const namedFailure = await built(named);
+const coloured = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { playerOptions: { color: { type: 'color', label: 'Colour' } } });
+const colouredFailure = await built(coloured);
 const remembering = project(
   [
     `import { defineSchema, rulesFor, value } from ${JSON.stringify(fileURLToPath(new URL('../../next/index.ts', import.meta.url)))};`,
@@ -75,6 +80,8 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     expect(manifestOf(checkers)).not.toHaveProperty('gameOptions');
     expect(cribbageFailure).toBeUndefined();
     expect(manifestOf(cribbage).gameOptions).toEqual([{ id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 }]);
+    expect(manifestOf(cribbage).firstTurnTip).toBe('Discard two cards to the crib.');
+    expect(printed.get(cribbage)).toContain('Building Cribbage...');
   });
 
   it('builds rules.js that exports the wire and plays with no clock, chance or module to load', () => {
@@ -90,6 +97,10 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
 
   it('refuses a boardsmith.json that states what the game definition states', () => {
     expect(namedFailure?.message).toContain('boardsmith.json declares "displayName", which this game states in its rules as `name`. Delete it from boardsmith.json.');
+  });
+
+  it('refuses table-engine settings a boardsmith/next game cannot use', () => {
+    expect(colouredFailure?.message).toContain('boardsmith.json declares "playerOptions", but a game written with boardsmith/next has no per-player options yet.');
   });
 
   it('refuses rules that keep state in a module variable', () => {

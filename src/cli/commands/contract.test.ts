@@ -85,6 +85,12 @@ describe('boardsmith contract (#1949)', () => {
     expect(refused.exitCode).toBe(1);
   });
 
+  it('refuses both record flags together, so neither records alone (#2052)', async () => {
+    const refused = await runContract('--record-realtime', '--record-rules-wire');
+    expect(refused.printed).toContain('cannot be combined with --since, --update, --regenerate-format, --bump-protocol or --record-rules-wire');
+    expect(refused.exitCode).toBe(1);
+  });
+
   it('refuses --since alongside an option that records', async () => {
     const refused = await runContract('--since', 'HEAD', '--update', '--summary', 'x');
     expect(refused.printed).toContain('--since only checks');
@@ -231,7 +237,16 @@ describe('the rules wire only grows (#2052)', () => {
     expect(nextRulesWire({}, { play: 'p' })).toEqual({ 1: { play: 'p' } });
   });
 
-  it('refuses to record a wire that changed or lost a member', () => {
+  it('refuses to record a wire that changed or lost a member, or that adds nothing', () => {
     expect(() => nextRulesWire(V1, { play: 'p2', setup: 's' })).toThrow('The rules wire member play changed');
+    expect(() => nextRulesWire({ 1: V1[1], 3: V1[1] }, { play: 'p', setup: 's' })).toThrow('Nothing to record');
+  });
+
+  it('names a changed member once, from the first version that recorded it', () => {
+    expect(rulesWireProblems({}, { ...V1, 2: V1[1] }, { play: 'p2', setup: 's' })).toEqual([expect.stringContaining('member play changed since version 1')]);
+  });
+
+  it('refuses a version that drops a member of the one before', () => {
+    expect(rulesWireProblems({}, { ...V1, 2: { play: 'p' } }, { play: 'p', setup: 's' }).join('\n')).toContain('version 2 drops or changes a member of version 1');
   });
 });

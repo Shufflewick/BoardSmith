@@ -26,7 +26,9 @@ function accepts(option: GameOption, chosen: unknown): boolean {
   if (option.type === 'select') return option.choices.some(({ value }) => value === chosen);
   if (typeof chosen !== 'number' || !Number.isFinite(chosen)) return false;
   const { min = -Infinity, max = Infinity, step } = option;
-  return chosen >= min && chosen <= max && (step === undefined || Number.isInteger((chosen - (Number.isFinite(min) ? min : 0)) / step));
+  const steps = step === undefined ? 0 : (chosen - (Number.isFinite(min) ? min : 0)) / step;
+  // Within a rounding error, so a step of 0.1 takes 0.3.
+  return chosen >= min && chosen <= max && Math.abs(steps - Math.round(steps)) < 1e-9;
 }
 
 // Refused when the game is declared, so no lobby is offered an option it cannot show.
