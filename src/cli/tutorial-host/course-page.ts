@@ -54,6 +54,8 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   const document = root.ownerDocument;
   let lessons: TutorialLessonEntry[] | null | undefined;
   let requested = new URLSearchParams(env.search).get('lesson');
+  // A snapshot the host asked to resume before the page knew its lessons, played in the first game.
+  let resumeFrom: unknown;
   let completed = new Set<string>();
   let courseAnnounced = false;
   let attempts = 0;
@@ -183,13 +185,13 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     return item;
   }
 
-  function lessonNamed(id: string): void {
+  function lessonNamed(id: string, snapshot?: unknown): void {
     const lesson = lessons?.find((entry) => entry.id === id);
     if (lesson === undefined) showLessons(`This tutorial has no lesson '${id}'. Choose one of its lessons below.`);
-    else play(lesson);
+    else play(lesson, undefined, snapshot);
   }
 
-  function play(lesson: TutorialLessonEntry | null, worker?: TutorialWorkerLike): void {
+  function play(lesson: TutorialLessonEntry | null, worker?: TutorialWorkerLike, snapshot?: unknown): void {
     endAttempt();
     const frame = element('iframe');
     frame.src = './index.html';
@@ -199,7 +201,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     const current: Attempt = { id: ++attempts, lesson, worker: worker ?? env.createWorker(), frame, playedBack: false };
     attempt = current;
     listen(current);
-    current.worker.postMessage({ type: 'tutorial-start', ...lessonField(lesson) });
+    current.worker.postMessage({ type: 'tutorial-start', ...lessonField(lesson), ...(snapshot !== undefined && { snapshot }) });
     root.replaceChildren(lessonBar(current, tried), frame);
     toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_started', attempt: current.id, ...lessonField(lesson) });
   }
@@ -209,7 +211,9 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     current.worker.onmessage = ({ data }) => {
       if (attempt !== current) return;
       if (data.type === 'tutorial-failed') fail(data.message);
-      else if (data.type === 'tutorial-outcome') {
+      else if (data.type === 'tutorial-snapshot') {
+        toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_snapshot', attempt: current.id, ...lessonField(current.lesson), actionCount: data.actionCount, snapshot: data.snapshot });
+      } else if (data.type === 'tutorial-outcome') {
         current.outcome = data.outcome;
         if (current.playedBack) finish(current);
       } else if (data.type === 'init') {
@@ -281,8 +285,18 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     else if (message.type === 'tutorial_progress' && Array.isArray(message.completed)) takeProgress(message.completed);
     else if (message.type === 'tutorial_select' && typeof message.lesson === 'string') {
       requested = message.lesson;
+      resumeFrom = undefined;
       if (lessons) lessonNamed(message.lesson);
-    }
+    } else if (message.type === 'tutorial_resume' && message.snapshot !== undefined) resume(message.lesson, message.snapshot);
+  }
+
+  function resume(lesson: unknown, snapshot: unknown): void {
+    if (lessons === undefined) {
+      requested = typeof lesson === 'string' ? lesson : null;
+      resumeFrom = snapshot;
+    } else if (lessons === null) play(null, undefined, snapshot);
+    else if (typeof lesson === 'string') lessonNamed(lesson, snapshot);
+    else showLessons('The host asked to resume a lesson without naming it. Choose one of its lessons below.');
   }
 
   function takeProgress(ids: unknown[]): void {
@@ -301,12 +315,12 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     }
     if (data.type !== 'tutorial-course') return;
     lessons = data.lessons;
-    if (lessons === null) return play(null, first);
+    if (lessons === null) return play(null, first, resumeFrom);
     toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons });
     const lesson = requested === null ? undefined : lessons.find((entry) => entry.id === requested);
-    if (lesson !== undefined) return play(lesson, first);
+    if (lesson !== undefined) return play(lesson, first, resumeFrom);
     first.terminate();
     if (requested === null) showLessons();
-    else lessonNamed(requested);
+    else lessonNamed(requested, resumeFrom);
   };
 }

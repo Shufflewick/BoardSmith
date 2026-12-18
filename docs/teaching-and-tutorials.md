@@ -207,12 +207,14 @@ The browser holds the whole game, seed and hidden cards included, so nothing a b
 | `tutorial_started { attempt, lesson? }` | page to host | An attempt began. `attempt` numbers the attempts on this page. |
 | `tutorial_ended { attempt, lesson?, outcome }` | page to host | That attempt ended, after its game played back: `completed`, `defeated` or `exited`. |
 | `game_over_shown` | page to host | The whole tutorial is done: every lesson of the course completed, in any order, or the single tutorial completed. It is sent once, never for one lesson's game or a defeat. |
+| `tutorial_snapshot { attempt, lesson?, actionCount, snapshot }` | page to host | The running lesson's game after each move, for a host to save and resume from. A move that only picks part of an action sends none, and an ended lesson sends none. |
 | `tutorial_play_requested` | page to host | The learner asked for a real game. |
 | `tutorial_progress { completed }` | host to page | Lesson ids the learner completed before; the list marks them. |
 | `tutorial_select { lesson }` | host to page | Start that lesson now, or name it and show the list when the course lacks it. |
+| `tutorial_resume { lesson?, snapshot }` | host to page | Resume that lesson (none for a single tutorial) from a snapshot the page sent, ending any attempt that is running. Sent before the page lists its lessons, it plays in the first game. The lesson fails with the reason when the snapshot is of another game, another lesson, or a lesson that has ended. Retry starts it from the beginning. |
 | `tutorial_theme { theme?, scheme? }` | host to page | The `theme` and `scheme` an `init` carries, accepted at any time. The page wears them, lesson list included, and passes them in each game's `init` with the learner's seat, again whenever they change. |
 
-Opened on its own, the page keeps progress only while it stays open.
+Opened on its own, the page keeps progress only while it stays open. A host that saves each `tutorial_snapshot` and the `tutorial_progress` it tracks can bring a learner back to the move they left, after a reload or a phone call.
 
 The page paints with the game shell's tokens and the game's own `src/ui/theme.css`, which `build` inlines into it, so the lesson list and the lesson bar wear the game's colours before any game frame exists. A palette set only through `applyTheme()` in code reaches the games but not this page; move it to `theme.css` (see "A game's `theme.css`" in [ui-components.md](./ui-components.md)).
 

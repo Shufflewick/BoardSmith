@@ -5,11 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { rulesProject } from '../dev-host/rules-project.test-helper.js';
 import { buildTutorialSurface, loadGameDefinition } from './game-runtime.js';
 import { serveTutorial, type TutorialWorkerCommand, type TutorialWorkerMessage } from '../tutorial-host/worker.js';
+import { executeOp } from '../../session/index.js';
 import { toCloneablePayload } from '../../ui/components/platformRequestClone.js';
 import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type TablePageMessage } from '../../ui/tableProtocol.js';
 import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
 import { themeCSS } from '../../ui/theme.js';
 import type { BoundaryKeyState } from '../../engine/flow/boundary-key.js';
+import type { GameStateSnapshot } from '../../engine/utils/snapshot.js';
 
 // The bundles build these entry points by path; this links these tests to it, loading nothing (#1415).
 import.meta.glob('../tutorial-host/*.ts');
@@ -133,7 +135,7 @@ type Posted = { type: string; [key: string]: unknown };
 type View = { flowState?: BoundaryKeyState; state: { phase: string; tutorial?: { stepId: string } } };
 
 // Runs the worker bundle as a browser runs a worker script: `self` is the only way in and out.
-function startWorker(code: string, start?: { lesson?: string }) {
+function startWorker(code: string, start?: { lesson?: string; snapshot?: unknown }) {
   const posted: Posted[] = [];
   let view: View | undefined;
   const waiters: Array<() => void> = [];
@@ -160,7 +162,7 @@ function startWorker(code: string, start?: { lesson?: string }) {
   const message = (type: string, requestId?: string) =>
     until(() => posted.find((m) => m.type === type && (requestId === undefined || m.requestId === requestId)));
   const viewWhere = (test: (view: View) => boolean) => until(() => (view !== undefined && test(view) ? view : undefined));
-  return { posted, send, message, viewWhere };
+  return { posted, send, message, viewWhere, until };
 }
 
 describe('a browser-hosted tutorial (#1954)', () => {
@@ -342,5 +344,82 @@ describe('a browser-hosted tutorial (#1954)', () => {
     await expect(buildTutorialSurface({ ...lesson.project, context: 'standalone', backend: 'table', config: {}, definition, gameTheme: undefined })).rejects.toThrow(
       /seat 3.*2 players/,
     );
+  });
+});
+
+describe('resuming a browser-hosted lesson part way through (#2025)', () => {
+  const move = async (worker: ReturnType<typeof startWorker>, stepId: string) => {
+    const view = await worker.viewWhere((v) => v.state.tutorial?.stepId === stepId);
+    worker.send({
+      source: TABLE_PAGE_SOURCE,
+      type: 'server_request',
+      requestId: stepId,
+      op: 'action',
+      payload: toCloneablePayload('action', { actionName: 'move', args: { target: 'a' } }, view.flowState),
+    });
+    expect(await worker.message('server_response', stepId)).toMatchObject({ result: { success: true } });
+  };
+  const snapshots = (worker: ReturnType<typeof startWorker>) => worker.posted.filter((m) => m.type === 'tutorial-snapshot');
+
+  it('sends a snapshot after each move, and a fresh worker given the last one plays on from the step it reached', async () => {
+    const first = startWorker(workerCode, {});
+    first.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    expect(await first.message('tutorial-snapshot')).toMatchObject({ actionCount: 0 });
+    await move(first, 'first-move');
+    const latest = await first.until(() => snapshots(first).find((m) => m.actionCount === 2));
+
+    // Stored as a host would store it, in localStorage.
+    const stored = JSON.parse(JSON.stringify(latest.snapshot)) as GameStateSnapshot;
+    const resumed = startWorker(workerCode, { snapshot: stored });
+    resumed.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+
+    expect(await resumed.message('init')).toMatchObject({ seat: 1 });
+    await move(resumed, 'last-move');
+    expect(await resumed.message('tutorial-outcome')).toEqual({ type: 'tutorial-outcome', outcome: 'completed' });
+  });
+
+  it('sends no snapshot of a lesson that has ended, since there is nothing left in it to resume', async () => {
+    const worker = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'basics' });
+    worker.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    await worker.message('tutorial-snapshot');
+    await move(worker, 'go');
+    await worker.message('tutorial-outcome');
+
+    expect(snapshots(worker).map((m) => m.actionCount)).toEqual([0]);
+  });
+
+  it('resumes a course lesson at that lesson\'s own learner seat', async () => {
+    const first = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'second-seat' });
+    first.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    const saved = await first.message('tutorial-snapshot');
+
+    const resumed = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'second-seat', snapshot: saved.snapshot });
+    resumed.send({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+
+    expect(await resumed.message('init')).toMatchObject({ seat: 2 });
+    expect((await resumed.viewWhere((v) => v.state.tutorial?.stepId === 'go')).state.tutorial?.stepId).toBe('go');
+  });
+
+  it('refuses a snapshot that is not of the lesson it is asked to resume, saying whose it is', async () => {
+    const basics = startWorker(courseFiles['tutorial-worker.js'], { lesson: 'basics' });
+    const basicsSnapshot = (await basics.message('tutorial-snapshot')).snapshot as GameStateSnapshot;
+    const plain = await executeOp(courseDefinition, { playerCount: 2, seed: 'plain' }, null, null, { type: 'start' });
+    if (!plain.success) throw new Error(plain.error);
+    const ended = await executeOp(courseDefinition, { playerCount: 2, seed: 'ended' }, null, null, { type: 'start', tutorial: { lesson: 'basics' } });
+    if (!ended.success) throw new Error(ended.error);
+    const exited = await executeOp(courseDefinition, { playerCount: 2 }, ended.snapshot, null, { type: 'exitTutorial', player: 1 });
+    if (!exited.success) throw new Error(exited.error);
+
+    const cases: Array<[{ lesson?: string; snapshot: unknown }, RegExp, string]> = [
+      [{ lesson: 'second-seat', snapshot: basicsSnapshot }, /lesson 'basics', not 'second-seat'/, courseFiles['tutorial-worker.js']],
+      [{ snapshot: basicsSnapshot }, /lesson 'basics'/, workerCode],
+      [{ lesson: 'basics', snapshot: plain.snapshot }, /not a tutorial/, courseFiles['tutorial-worker.js']],
+      [{ lesson: 'basics', snapshot: exited.snapshot }, /already ended/, courseFiles['tutorial-worker.js']],
+      [{ lesson: 'basics', snapshot: { not: 'a snapshot' } }, /missing/, courseFiles['tutorial-worker.js']],
+      [{ snapshot: { ...basicsSnapshot, gameType: 'other' } }, /"other"/, workerCode],
+    ];
+    for (const [start, reason, code] of cases) {
+      expect(await startWorker(code, start).message('tutorial-failed'), JSON.stringify(start).slice(0, 60)).toMatchObject({ message: expect.stringMatching(reason) });
+    }
   });
 });

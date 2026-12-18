@@ -62,9 +62,11 @@ export type TutorialLessonEntry = { id: string; title: string; chapter?: string 
 // How one attempt at a lesson ended. Only 'completed' earns the lesson.
 export type TutorialEnding = 'completed' | 'defeated' | 'exited';
 
-// What a host may send tutorial.html besides safe_area: a lesson to start, the lessons its learner completed before, and how the page and its games look.
+// What a host may send tutorial.html besides safe_area: a lesson to start or resume, the lessons its learner completed before, and how the page and its games look.
 export type TutorialHostMessage =
   | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_select'; lesson: string }
+  // `snapshot` is one the page sent in tutorial_snapshot; `lesson` is left out for a single tutorial.
+  | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_resume'; lesson?: string; snapshot: GameStateSnapshot }
   | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_progress'; completed: string[] }
   | ({ source: typeof TABLE_HOST_SOURCE; type: 'tutorial_theme' } & TableLook);
 
@@ -73,6 +75,7 @@ export type TutorialPageMessage =
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_course'; lessons: TutorialLessonEntry[] }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_started'; attempt: number; lesson?: string }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_ended'; attempt: number; lesson?: string; outcome: TutorialEnding }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_snapshot'; attempt: number; lesson?: string; actionCount: number; snapshot: GameStateSnapshot }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_play_requested' };
 
 // What a host may send solo.html besides safe_area: start or resume a browser-only solo run, and how the page and its game look.
