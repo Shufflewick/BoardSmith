@@ -38,6 +38,11 @@ In canonical enumeration order:
    every interactive control meets `--bsg-tap-min` (44px default, never below 24px), is reachable
    for portrait one-thumb play, and nothing is too small or too close to a neighboring control to
    hit reliably on a real touch screen.
+   Measure in a browser context with `hasTouch: true, isMobile: true` (Playwright), not a
+   shrunken iframe: the shell sizes its own controls to 44px only under `(pointer: coarse)`, so a
+   mouse shows their smaller sizes (#2034). Save the first context's `storageState`, close that
+   context so the host frees seat 1, open the touch context with it, and take seat 1 if the seat
+   picker shows. Measure what a tap hits, not the box.
 
 4. **Colorblind pass on game-added colors.** Any color this game's chunks introduced beyond the
    Slate token system (piece colors, player colors, custom status indicators) is checked under a

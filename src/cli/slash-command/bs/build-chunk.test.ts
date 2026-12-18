@@ -2283,6 +2283,15 @@ describe('#2023 — portrait one-thumb phone ergonomics, 5-person usability gate
     expect(fa).toMatch(/2\+|2 or more/i);
   });
 
+  it('design review and final acceptance measure compact taps with touch on, since the shell sizes its taps by (pointer: coarse) and a mouse shows its smaller sizes (#2034)', () => {
+    for (const file of ['build/design-review.md', 'build/final-acceptance.md']) {
+      const text = flatRead(file);
+      expect(text, file).toContain('hasTouch: true, isMobile: true');
+      expect(text, file).toContain('(pointer: coarse)');
+      expect(text, file).toMatch(/`storageState`, close that\s+context so the host frees seat 1/);
+    }
+  });
+
   it('playtest.md includes the 5-person silent phone usability gate for final acceptance', () => {
     const playtest = flatRead('build/playtest.md');
     expect(playtest).toMatch(/5 unfamiliar players/i);
