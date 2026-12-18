@@ -30,6 +30,7 @@ const LINKED = import.meta.glob([
   '/src/world/index.ts',
   '/src/realtime/index.ts',
   '/src/next/index.ts',
+  '/src/next/ui/index.ts',
   '/src/realtime/protocol.ts',
 ]);
 

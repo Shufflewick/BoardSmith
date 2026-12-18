@@ -6,7 +6,6 @@ import { useSeat } from './seat.js';
 
 const props = defineProps<{
   next: PickOffer;
-  /** How an option reads to a player. */
   described: (value: Json) => string;
 }>();
 

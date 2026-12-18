@@ -33,7 +33,7 @@ export function table<G, T>(game: G, first: State<T>) {
     get state() {
       return state as State<T>;
     },
-    /** Change the game under the seats, as another seat's move would, and show them. */
+    // Changes the game under the seats, as another seat's move would.
     set: (next: State<T>) => {
       state = next as State<unknown>;
       return showAll();
