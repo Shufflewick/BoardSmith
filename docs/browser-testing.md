@@ -452,7 +452,10 @@ markers this page documents, so it keeps up with any game without knowing it:
   is out to the server, #1595), and for its offers to arrive (`[data-testid="bs-actions-pending"]`), so a
   world, whose offers come after its state in a frame of their own, is never
   read as offering nothing in between, and no step is spent waiting for them
-  (#474). A panel found unsettled again by the time it is read (in a world,
+  (#474). It then waits for the board's animations to play (the shell root
+  carries `data-bs-animating` while the animation queue plays, and the panel
+  offers nothing until it ends), so the walk reads offers and lays the game
+  out on a phone only on a board at rest, as a player sees it. A panel found unsettled again by the time it is read (in a world,
   another seat's command pushes every page a new state at any moment) is
   settled and read again. A collapsed action bar holds the panel's buttons out
   of the page, so once no game-over card or modal dialog is up, the walk opens

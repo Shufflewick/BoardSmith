@@ -2460,3 +2460,44 @@ const starts = computed(() => (props.isMyTurn ? props.availableActions.filter((n
     'src/ui/uis.ts': PLAYERS_GET_THE_TABLE,
   };
 }
+
+// Like MERC's deal (#2067): the card is placed in pixels measured as the deal starts, so the page resized under it leaves it where it was.
+export function boardThatDealsInPixels({ barStartsClosed }: { barStartsClosed: boolean }): Record<string, string> {
+  const ace = aceGame();
+  const app: Record<string, string> = barStartsClosed ? { 'src/ui/App.vue': closedBarGame({ boardStarts: [] })['src/ui/App.vue'] } : {};
+  return {
+    ...ace,
+    ...app,
+    'src/rules/actions.ts': ace['src/rules/actions.ts'].replace(
+      'game.deck.first(Card)?.putInto((ctx.player as DevGamePlayer).hand);',
+      "game.deck.first(Card)?.putInto((ctx.player as DevGamePlayer).hand);\n        game.animate('deal', {});",
+    ),
+    'src/ui/components/GameTable.vue': `<script setup lang="ts">
+import { shallowRef } from 'vue';
+import { useAnimationEvents } from 'boardsmith/ui';
+
+const dealt = shallowRef<number>();
+useAnimationEvents()?.registerHandler('deal', async (_event, { signal }) => {
+  dealt.value = window.innerWidth - 120;
+  await new Promise<void>((done) => {
+    const timer = setTimeout(done, 1500);
+    signal.addEventListener('abort', () => { clearTimeout(timer); done(); }, { once: true });
+  });
+  dealt.value = undefined;
+}, { skip: 'drop' });
+</script>
+
+<template>
+  <div class="board">
+    <div v-if="dealt !== undefined" class="card" :style="{ left: \`\${dealt}px\` }">A card</div>
+  </div>
+</template>
+
+<style scoped>
+.board { position: relative; width: 100cqw; height: 200px; }
+.card { position: absolute; top: 20px; width: 80px; height: 110px; }
+</style>
+`,
+    'src/ui/uis.ts': PLAYERS_GET_THE_TABLE,
+  };
+}
