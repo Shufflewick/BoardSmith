@@ -162,13 +162,15 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
       ).toBeGreaterThanOrEqual(4.5);
     });
 
-    it(`Muted text (--bsg-ink-3 / --bsg-surface) ≥ 3:1 — ${name}`, () => {
-      const ratio = contrastRatio(tokens.ink3, tokens.surface);
-      expect(
-        ratio,
-        `${name}: --bsg-ink-3 ${tokens.ink3} vs --bsg-surface ${tokens.surface} = ${ratio.toFixed(2)}:1 (need ≥ 3:1 non-text floor)`,
-      ).toBeGreaterThanOrEqual(3);
-    });
+    for (const ground of ['surface', 'bg'] as const) {
+      it(`Tertiary text (--bsg-ink-3 / --bsg-${ground}) ≥ 4.5:1, as the shell draws small labels in it — ${name}`, () => {
+        const ratio = contrastRatio(tokens.ink3, tokens[ground]);
+        expect(
+          ratio,
+          `${name}: --bsg-ink-3 ${tokens.ink3} vs --bsg-${ground} ${tokens[ground]} = ${ratio.toFixed(2)}:1 (need ≥ 4.5:1: the log heading, log times and other small labels use it)`,
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+    }
   }
 
   it('discrimination check: identical-color pair returns contrast < 1.5', () => {

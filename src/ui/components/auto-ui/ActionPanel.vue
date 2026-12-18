@@ -1697,10 +1697,6 @@ button {
   50% { opacity: 1; }
 }
 
-.value-display {
-  color: var(--bsg-accent);
-}
-
 .selected-value.from-board {
   background: var(--bsg-selectable);
   border: 1px solid var(--bsg-line-2);
@@ -1710,7 +1706,7 @@ button {
 }
 
 .selected-value.from-board .value-display {
-  color: var(--bsg-accent);
+  color: var(--bsg-ink);
   font-weight: bold;
 }
 
