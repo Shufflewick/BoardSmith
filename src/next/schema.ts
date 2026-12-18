@@ -163,3 +163,72 @@ export function perSeat<F extends Field<unknown>, const V extends SeatSee = 'eve
 export function defineSchema<F extends Record<string, Field<unknown>>>(fields: F): Schema<FieldsState<F>, FieldsViews<F>> {
   return { kind: 'schema', fields };
 }
+
+/** One field of a schema as plain data: a piece is named by its place in the schema's list of pieces, so a piece may hold its own kind. */
+export type FieldJson =
+  | { readonly kind: 'value'; readonly see: 'everyone' | 'nobody' }
+  | { readonly kind: 'zone'; readonly see: ZoneSee; readonly of: number }
+  | { readonly kind: 'perSeat'; readonly see: SeatSee; readonly of: FieldJson }
+  | { readonly kind: 'piece'; readonly piece: number };
+
+/** A schema's fields and who sees each, as plain data a host can build views from without the game's code. */
+export interface SchemaJson {
+  readonly fields: Readonly<Record<string, FieldJson>>;
+  readonly pieces: readonly Readonly<Record<string, FieldJson>>[];
+}
+
+export function schemaJson(schema: Schema<unknown>): SchemaJson {
+  const indexes = new Map<PieceKind<unknown>, number>();
+  const pieces: Record<string, FieldJson>[] = [];
+  const pieceRef = (kind: PieceKind<unknown>): number => {
+    const known = indexes.get(kind);
+    if (known !== undefined) return known;
+    const fields: Record<string, FieldJson> = {};
+    indexes.set(kind, pieces.push(fields) - 1);
+    Object.assign(fields, fieldsJson(kind.fields));
+    return indexes.get(kind)!;
+  };
+  const fieldJson = (field: Field<unknown>): FieldJson => {
+    const declared = declarationOf(field);
+    switch (declared.kind) {
+      case 'value':
+        return { kind: 'value', see: declared.see };
+      case 'zone':
+        return { kind: 'zone', see: declared.see, of: pieceRef(pieceIn(declared)) };
+      case 'perSeat':
+        return { kind: 'perSeat', see: declared.see, of: fieldJson(declared.of) };
+      case 'piece':
+        return { kind: 'piece', piece: pieceRef(field as PieceKind<unknown>) };
+      case 'schema':
+        throw new Error('A schema cannot hold another schema: declare its fields as a piece.');
+    }
+  };
+  const fieldsJson = (fields: Readonly<Record<string, Field<unknown>>>): Record<string, FieldJson> =>
+    Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, fieldJson(field)]));
+  return { fields: fieldsJson(schema.fields), pieces };
+}
+
+/** The schema a host builds views from, read back from the plain data a bundle ships. */
+export function schemaFromJson(json: SchemaJson): Schema<unknown> {
+  const pieces = json.pieces.map(() => ({ kind: 'piece', fields: {} }) as { kind: 'piece'; fields: Record<string, Field<unknown>> });
+  const pieceAt = (index: number): PieceKind<unknown> => {
+    const found = pieces[index];
+    if (found === undefined) throw new Error(`This schema names piece ${index}, but it lists ${pieces.length} pieces. Ship the schema the build wrote.`);
+    return found;
+  };
+  const field = (declared: FieldJson): Field<unknown> => {
+    switch (declared.kind) {
+      case 'value':
+        return { kind: 'value', see: declared.see } as FieldNode as Field<unknown>;
+      case 'zone':
+        return { kind: 'zone', see: declared.see, of: pieceAt(declared.of) } as FieldNode as Field<unknown>;
+      case 'perSeat':
+        return { kind: 'perSeat', see: declared.see, of: field(declared.of) } as FieldNode as Field<unknown>;
+      case 'piece':
+        return pieceAt(declared.piece);
+    }
+  };
+  const fields = (declared: Readonly<Record<string, FieldJson>>) => Object.fromEntries(Object.entries(declared).map(([name, one]) => [name, field(one)]));
+  json.pieces.forEach((declared, index) => Object.assign(pieces[index]!.fields, fields(declared)));
+  return { kind: 'schema', fields: fields(json.fields) };
+}

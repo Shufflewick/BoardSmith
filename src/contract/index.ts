@@ -1,5 +1,6 @@
 import contract from './engine-contract.json' with { type: 'json' };
 import protocol from './platform-protocol.json' with { type: 'json' };
+import rulesWire from './rules-wire.json' with { type: 'json' };
 
 export interface EngineContractRevision {
   revision: number;
@@ -49,3 +50,8 @@ export interface PlatformProtocolVersion {
  * An engine change that leaves the wire alone does not move it.
  */
 export const PLATFORM_PROTOCOL_VERSION: number = (protocol.history as PlatformProtocolVersion[]).at(-1)!.version;
+
+// Each version only adds members, so a host built for one runs every bundle of that version or later.
+export const RULES_WIRE_VERSION: number = Math.max(...Object.keys(rulesWire.versions).map(Number));
+
+export const RULES_WIRE_MEMBERS: readonly string[] = Object.keys((rulesWire.versions as Record<string, Record<string, string>>)[RULES_WIRE_VERSION]!);

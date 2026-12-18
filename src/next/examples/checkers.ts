@@ -117,6 +117,8 @@ const endTurn = rules
   });
 
 export const checkers = rules.game({
+  name: 'Checkers',
+  players: { min: 2, max: 2 },
   setup: ({ newId }) => {
     const pieces: Checkers['pieces'] = {};
     for (let row = 0; row < 8; row += 1) {

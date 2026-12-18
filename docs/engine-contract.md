@@ -21,11 +21,12 @@ What the two sides must still agree on is recorded in `src/contract/`:
 | Record | Lives in | Moves when | Who reads it |
 |---|---|---|---|
 | platform protocol version | `src/contract/platform-protocol.json` | a shape that crosses the wire between a bundle and the platform changes | stamped into a table or world manifest as `platformProtocol`; the platform refuses a bundle built for another one |
+| rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/next/wire.ts`), what a rules bundle built from `boardsmith/next` exports; a recorded member never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
 | real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
 | `formatHash` | `src/contract/engine-contract.json` | the engine reads or writes a world's stored partitions differently | stamped into a world manifest as `world.formatHash`; the platform moves a world only onto a bundle declaring its format |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update`, which a `formatHash` change requires | information only (see [The engine revision](#the-engine-revision)) |
 
-`boardsmith contract` checks the first three against the engine, and
+`boardsmith contract` checks the first four against the engine, and
 `agent-policy verify` and every merge run it as
 `boardsmith contract --since <where the branch left main>`. A change to the
 CLI, the docs or the UI moves none of them, so it needs no contract step.
@@ -66,6 +67,26 @@ wire goes into `PlatformProtocol` as a field, which moves the fingerprint and
 so needs a version of its own. The table page's messages are in
 `src/ui/tableProtocol.ts`; the `dev-*` messages only `boardsmith dev` sends
 are left out.
+
+---
+
+## The rules wire version
+
+A game written with `boardsmith/next` builds to a `rules.js` that exports
+`RulesWire` (`src/next/wire.ts`): the schema with who sees each part, and pure
+functions over JSON state (set up, the legal moves, the next pick, play, undo,
+derived values). The host owns sessions, views, undo rows, the log and
+storage, so the wire stays small.
+
+It only grows. `src/contract/rules-wire.json` records, for each version, a
+fingerprint of every member. `boardsmith contract` fails when a recorded member
+changed or is gone, since a host built for that version calls it, and when a
+member was added without recording a version. To change a member, add one
+with a new name; then record the next version with:
+
+```bash
+boardsmith contract --record-rules-wire
+```
 
 ---
 

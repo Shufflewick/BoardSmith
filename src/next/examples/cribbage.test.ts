@@ -124,10 +124,13 @@ describe('cribbage on plain-data state', () => {
     expect(state.data.turn).toBe(2);
   });
 
-  it('plays whole games to 121 from the moves it offers', () => {
+  it.each([
+    [121, {}],
+    [61, { target: 61 }],
+  ])('plays whole games to %i from the moves it offers', (target, options) => {
     for (const seed of ['one', 'two', 'three']) {
       const random = new SeededRandom(seed);
-      let state = start(cribbage, { seed, seats: 2 }).state;
+      let state = start(cribbage, { seed, seats: 2, options }).state;
       while (state.data.phase !== 'over') {
         const [seat, { moves }] = Object.entries(offers(cribbage, state)).find(([, seatOffers]) => seatOffers.moves.some((offer) => offer.available))!;
         const move = random.pick(moves.filter((offer) => offer.available)).move;
@@ -140,7 +143,8 @@ describe('cribbage on plain-data state', () => {
         }
         state = submitted(state, Number(seat), move, picks);
       }
-      expect(Math.max(...Object.values(state.data.scores))).toBeGreaterThanOrEqual(121);
+      expect(Math.max(...Object.values(state.data.scores))).toBeGreaterThanOrEqual(target);
+      expect(Math.max(...Object.values(state.data.scores))).toBeLessThan(target + 30);
       expect(Object.values(offers(cribbage, state)).every((seatOffers) => seatOffers.moves.length === 0)).toBe(true);
     }
   });

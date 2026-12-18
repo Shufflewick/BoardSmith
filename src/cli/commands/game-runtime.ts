@@ -6,6 +6,7 @@ import { compileFunction } from 'node:vm';
 import ts from 'typescript';
 
 import type { GameDefinition } from '../../session/index.js';
+import type { GameRules } from '../../next/index.js';
 import { shipsBot } from '../../session/capabilities.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
@@ -350,6 +351,37 @@ export async function buildServerBundle(args: {
   });
   requireNoModuleState(inputs);
   return code;
+}
+
+// A rules bundle for a game written with boardsmith/next: the wire's members over JSON, from the game's `game` export, requiring nothing (#2052).
+export async function buildNextBundle(args: { rulesPath: string; tempDir: string; context: 'monorepo' | 'standalone'; members: readonly string[] }): Promise<string> {
+  const glue = JSON.stringify(toPosix(packageSourceFile('next/wire.ts')));
+  const { code, inputs } = await bundleForRelease({
+    ...args,
+    name: 'next',
+    entry: [
+      `import { game } from ${JSON.stringify(toPosix(join(args.rulesPath, 'index.ts')))};`,
+      `import { rulesWire } from ${glue};`,
+      `export const { ${args.members.join(', ')} } = rulesWire(game);`,
+    ],
+    format: 'cjs',
+  });
+  // A host loads it once and plays every table of the game with it, so nothing may carry from one table to the next.
+  requireNoModuleState(inputs);
+  return code;
+}
+
+// The rules' `game` export, when they have one and no gameDefinition: a game written with boardsmith/next.
+export async function loadNextGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown> | undefined> {
+  const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'next-game', context, exports: ['export const game = rules.game;'] });
+  const { game, gameDefinition } = await importBundle(bundlePath);
+  if (game === undefined || gameDefinition !== undefined) return undefined;
+  const index = join(rulesPath, 'index.ts');
+  const declared = game as Partial<GameRules<unknown>> | null;
+  if (typeof declared !== 'object' || declared === null || declared.schema?.kind !== 'schema' || typeof declared.setup !== 'function' || typeof declared.moves !== 'object') {
+    throw new Error(`${index} exports game, but it is not a game declared with boardsmith/next. Export the game \`rulesFor(schema).game({ ... })\` returns.`);
+  }
+  return game as GameRules<unknown>;
 }
 
 // The page frames the game shell, so it paints the shell's tokens and the game's own theme.css; it runs with no server, so it loads no font.

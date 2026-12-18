@@ -1,5 +1,5 @@
 import type { GameRules } from './moves.js';
-import { declarationOf, pieceIn, type Field, type FieldNode, type Hidden, type Views } from './schema.js';
+import { declarationOf, pieceIn, type Field, type FieldNode, type Hidden, type Schema, type Views } from './schema.js';
 import { freezeJson, type Change, type Json, type State } from './state.js';
 
 /** What one seat is sent: its view of the state, and the derived values for it. */
@@ -76,22 +76,30 @@ function fieldView(field: Field<unknown>, data: unknown, audience: Audience, mas
   }
 }
 
-/** What one seat, or a spectator, is sent of this state: built from the state and the declared visibility alone. */
+/** What one seat, or a spectator, sees of this state: built from the state and the declared visibility alone, so a host needs no game code. */
+export function viewOf(schema: Schema<unknown>, state: State<unknown>, audience: number | 'spectator'): Json {
+  const seats = Object.keys(state.steps).map(Number);
+  if (audience !== 'spectator' && !seats.includes(audience)) throw new Error(`There is no seat ${audience} in this game, so it has no view. Its seats are ${seats.join(', ')}.`);
+  // Frozen before any derived value reads it, so deriving cannot change what is sent.
+  return freezeJson(fieldView(schema, state.data, { seat: audience === 'spectator' ? null : audience, seats }, false), 'view');
+}
+
+/** What one seat, or a spectator, is sent of this state: its view, and the derived values for it. */
 export function view<T, W extends Views, Shared, Mine>(game: GameRules<T, W, Shared, Mine>, state: State<T>, seat: number): SeatView<GameRules<T, W, Shared, Mine>>;
 export function view<T, W extends Views, Shared, Mine>(game: GameRules<T, W, Shared, Mine>, state: State<T>, seat: 'spectator'): SpectatorView<GameRules<T, W, Shared, Mine>>;
 export function view(game: GameRules<unknown>, state: State<unknown>, seat: number | 'spectator'): unknown {
-  const seats = Object.keys(state.steps).map(Number);
-  if (seat !== 'spectator' && !seats.includes(seat)) throw new Error(`There is no seat ${seat} in this game, so it has no view. Its seats are ${seats.join(', ')}.`);
-  const data = state.data as Record<string, unknown>;
-  // Frozen before the derived values read them, so deriving cannot change what is sent.
-  const spectator = freezeJson(fieldView(game.schema, data, { seat: null, seats }, false), 'view');
-  const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, unknown>;
-  if (seat === 'spectator') return freezeJson({ data: spectator, derived: shared }, 'view');
-  const seen = freezeJson(fieldView(game.schema, data, { seat, seats }, false), 'view');
-  const mine = (game.derived?.mine?.(seen, seat) ?? {}) as Record<string, unknown>;
+  const seen = viewOf(game.schema, state, seat);
+  const spectator = seat === 'spectator' ? seen : viewOf(game.schema, state, 'spectator');
+  return freezeJson({ data: seen, derived: derivedFor(game, spectator, seat === 'spectator' ? undefined : { view: seen, seat }) }, 'view');
+}
+
+export function derivedFor(game: GameRules<unknown>, spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json {
+  const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, Json>;
+  if (seat === undefined) return shared;
+  const mine = (game.derived?.mine?.(seat.view, seat.seat) ?? {}) as Record<string, Json>;
   const twice = Object.keys(mine).find((name) => Object.hasOwn(shared, name));
   if (twice !== undefined) throw new Error(`The derived value ${twice} is in both shared and mine. Give each derived value its own name.`);
-  return freezeJson({ data: seen, derived: { ...shared, ...mine } }, 'view');
+  return { ...shared, ...mine };
 }
 
 const isRecord = (value: unknown): value is Readonly<Record<string, Json>> => typeof value === 'object' && value !== null && !Array.isArray(value);

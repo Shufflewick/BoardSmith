@@ -213,12 +213,15 @@ const acknowledge = rules
   });
 
 export const cribbage = rules.game({
-  setup: ({ newId, random, perSeat: eachSeat }) => {
+  name: 'Cribbage',
+  players: { min: 2, max: 2 },
+  options: { target: { type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 } },
+  setup: ({ newId, random, perSeat: eachSeat, options }) => {
     const deck: Cribbage['deck'] = {};
     for (const suit of ['H', 'D', 'C', 'S'] as const) for (let rank = 1; rank <= 13; rank += 1) deck[newId()] = { rank, suit };
     return {
       phase: 'deal',
-      target: 121,
+      target: options.target,
       dealer: random.nextInt(2) + 1,
       scores: eachSeat(() => 0),
       deck,
