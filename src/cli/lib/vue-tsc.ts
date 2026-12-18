@@ -11,8 +11,13 @@ export async function runVueTsc(cwd: string, args: string[]): Promise<{ code: nu
     const project = join(dir, 'tsconfig.json');
     writeFileSync(project, JSON.stringify({ extends: '../../tsconfig.json', vueCompilerOptions: { checkUnknownProps: true } }));
     const run = await runToolCapturingStdout('vue-tsc', ['--noEmit', ...args, '-p', project], { cwd });
-    return { code: run.code, stdout: run.stdout.replaceAll(project, 'tsconfig.json') };
+    return { code: run.code, stdout: nameGameConfig(run.stdout, project) };
   });
+}
+
+// tsc prints every path with forward slashes, Windows ones included.
+export function nameGameConfig(stdout: string, project: string): string {
+  return stdout.replaceAll(project.replaceAll('\\', '/'), 'tsconfig.json');
 }
 
 // The generated config forces checkUnknownProps on, so a false here would be ignored silently; refuse it instead.
