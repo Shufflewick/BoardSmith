@@ -1,6 +1,6 @@
 import { SeededRandom } from '../utils/random.js';
 import { nextPick, offers, play, start, type GameRules, type PickOffer } from './moves.js';
-import { declarationOf, pieceIn, type Field, type PieceKind } from './schema.js';
+import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
 
@@ -32,24 +32,35 @@ interface Unseen {
 // Every piece and value this seat cannot see, by where it sits; a hidden piece's own fields move with it.
 function hiddenSlots(field: Field<unknown>, data: unknown, path: readonly string[], pattern: string, seat: number, hidden: boolean, unseen: Unseen): void {
   const declared = declarationOf(field);
-  if (declared.kind === 'value') {
-    if (hidden || declared.see === 'nobody') unseen.values.push({ path, field: pattern });
-    return;
+  const record = data as Record<string, unknown>;
+  switch (declared.kind) {
+    case 'value':
+      if (hidden || declared.see === 'nobody') unseen.values.push({ path, field: pattern });
+      return;
+    case 'piece':
+    case 'schema':
+      for (const [name, inner] of Object.entries(declared.fields)) hiddenSlots(inner, record[name], [...path, name], `${pattern}.${name}`, seat, hidden, unseen);
+      return;
+    case 'perSeat':
+      hiddenCopies(declared, record, path, pattern, seat, hidden, unseen);
+      return;
+    case 'zone':
+      hiddenPieces(declared, record as Record<string, Record<string, unknown>>, path, pattern, seat, hidden, unseen);
   }
-  if (declared.kind === 'piece' || declared.kind === 'schema') {
-    for (const [name, inner] of Object.entries(declared.fields)) hiddenSlots(inner, (data as Record<string, unknown>)[name], [...path, name], `${pattern}.${name}`, seat, hidden, unseen);
-    return;
+}
+
+function hiddenCopies(declared: Extract<FieldNode, { kind: 'perSeat' }>, copies: Record<string, unknown>, path: readonly string[], pattern: string, seat: number, hidden: boolean, unseen: Unseen): void {
+  for (const [owner, copy] of Object.entries(copies)) {
+    const notTheirs = declared.see === 'owner' && owner !== String(seat);
+    hiddenSlots(declared.of, copy, [...path, owner], `${pattern}.*`, seat, hidden || notTheirs, unseen);
   }
-  if (declared.kind === 'perSeat') {
-    for (const [owner, copy] of Object.entries(data as Record<string, unknown>)) {
-      hiddenSlots(declared.of, copy, [...path, owner], `${pattern}.*`, seat, hidden || (declared.see === 'owner' && owner !== String(seat)), unseen);
-    }
-    return;
-  }
+}
+
+function hiddenPieces(declared: Extract<FieldNode, { kind: 'zone' }>, pieces: Record<string, Record<string, unknown>>, path: readonly string[], pattern: string, seat: number, hidden: boolean, unseen: Unseen): void {
   const kind = pieceIn(declared);
-  for (const [id, piece] of Object.entries(data as Record<string, Record<string, unknown>>)) {
-    const out = hidden || declared.see === 'nobody' || declared.see === 'secret' || (declared.see === 'each' && !(piece['seenBy'] as number[]).includes(seat));
-    if (out) unseen.pieces.push({ kind, path: [...path, id] });
+  const zoneHidden = hidden || declared.see === 'nobody' || declared.see === 'secret';
+  for (const [id, piece] of Object.entries(pieces)) {
+    if (zoneHidden || (declared.see === 'each' && !(piece['seenBy'] as number[]).includes(seat))) unseen.pieces.push({ kind, path: [...path, id] });
     else hiddenSlots(kind, piece, [...path, id], `${pattern}.*`, seat, false, unseen);
   }
 }
@@ -215,31 +226,43 @@ interface Run {
 }
 
 // Compare what the seat is offered now with what it is offered once its hidden pieces and values change; returns how many comparisons it made.
-function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Run): number {
-  const unseen: Unseen = { pieces: [], values: [] };
-  hiddenSlots(game.schema, state.data, [], '', seat, false, unseen);
-  const data = state.data as unknown as Data;
+function variantsFor<T>(game: GameRules<T>, data: Data, unseen: Unseen, run: Run): { readonly what: string; readonly data: Data }[] {
   for (const slot of unseen.values) {
     const known = run.held.get(slot.field) ?? new Set<string>();
     run.held.set(slot.field, known.add(JSON.stringify(at(data, slot.path))));
   }
   const variants = [{ what: 'its hidden values were given other values', data: replaceValues(data, unseen.values, run.held, run.random) }];
-  if (unseen.pieces.length >= 2) {
-    const [a, b] = run.random.shuffle(unseen.pieces).map((slot) => slot.path.at(-1)!);
-    variants.push({ what: 'the contents of its hidden pieces were dealt out again', data: swapContents(data, unseen.pieces, run.random) });
-    variants.push({ what: `hidden pieces ${a} and ${b} traded ids`, data: swapIds(game.schema, data, a!, b!) as Data });
-  }
+  if (unseen.pieces.length < 2) return variants;
+  const [a, b] = run.random.shuffle(unseen.pieces).map((slot) => slot.path.at(-1)!);
+  return [
+    ...variants,
+    { what: 'the contents of its hidden pieces were dealt out again', data: swapContents(data, unseen.pieces, run.random) },
+    { what: `hidden pieces ${a} and ${b} traded ids`, data: swapIds(game.schema, data, a!, b!) as Data },
+  ];
+}
+
+// The first line where the two differ, or null when they are the same.
+function firstDifference(real: readonly string[], changed: readonly string[]): number | null {
+  const index = real.findIndex((line, i) => line !== changed[i]);
+  if (index !== -1) return index;
+  return real.length === changed.length ? null : real.length;
+}
+
+// Compare what the seat is offered now with what it is offered once its hidden pieces and values change; returns how many comparisons it made.
+function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Run): number {
+  const unseen: Unseen = { pieces: [], values: [] };
+  hiddenSlots(game.schema, state.data, [], '', seat, false, unseen);
+  const data = state.data as unknown as Data;
   const seen = JSON.stringify(view(game, state, seat));
   const real = offered(game, state, seat);
   let comparisons = 0;
-  for (const variant of variants) {
+  for (const variant of variantsFor(game, data, unseen, run)) {
     const other = freezeJson({ ...state, data: variant.data }, 'state') as unknown as State<T>;
     if (JSON.stringify(other.data) === JSON.stringify(data) || JSON.stringify(view(game, other, seat)) !== seen) continue;
     comparisons += 1;
     const changed = offered(game, other, seat);
-    const index = real.findIndex((line, i) => line !== changed[i]);
-    if (index === -1 && real.length === changed.length) continue;
-    const first = index === -1 ? real.length : index;
+    const first = firstDifference(real, changed);
+    if (first === null) continue;
     throw new Error(
       `Seat ${seat} is offered something that depends on what it cannot see. ${run.where}, ${variant.what}; seat ${seat}'s view stayed the same, but what it is offered changed.\n` +
         `  Offered: ${real[first] ?? '(nothing more)'}\n` +

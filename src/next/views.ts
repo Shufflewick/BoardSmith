@@ -1,5 +1,5 @@
 import type { GameRules } from './moves.js';
-import { declarationOf, pieceIn, type Field, type Hidden, type Views } from './schema.js';
+import { declarationOf, pieceIn, type Field, type FieldNode, type Hidden, type Views } from './schema.js';
 import { freezeJson, type Change, type Json, type State } from './state.js';
 
 /** What one seat is sent: its view of the state, and the derived values for it. */
@@ -39,6 +39,28 @@ function seatsView(of: Field<unknown>, data: Record<string, unknown>, seats: rea
   return shown;
 }
 
+type Declared<K extends FieldNode['kind']> = Extract<FieldNode, { kind: K }>;
+
+function zoneView(declared: Declared<'zone'>, pieces: Record<string, Record<string, unknown>>, audience: Audience, masked: boolean): unknown {
+  if (declared.see === 'secret') return GONE;
+  if (masked || declared.see === 'nobody') return { hidden: true, count: Object.keys(pieces).length } satisfies Hidden;
+  const kind = pieceIn(declared);
+  if (declared.see === 'everyone') return Object.fromEntries(Object.entries(pieces).map(([id, piece]) => [id, fieldView(kind, piece, audience, false)]));
+  // Face-down pieces carry no id and come last, so neither their identity nor their place shows.
+  const up = Object.entries(pieces).filter(([, piece]) => sees(audience, piece['seenBy'] as number[]));
+  const down = Object.keys(pieces).length - up.length;
+  return [...up.map(([id, piece]) => ({ faceDown: false, id, piece: fieldView(kind, piece, audience, false) })), ...Array.from({ length: down }, () => ({ faceDown: true }))];
+}
+
+function perSeatView(declared: Declared<'perSeat'>, copies: Record<string, unknown>, audience: Audience, masked: boolean): unknown {
+  const seats = Object.keys(copies);
+  if (declared.see === 'everyone' || masked) return seatsView(declared.of, copies, seats, audience, masked);
+  const others = seatsView(declared.of, copies, seats.filter((seat) => seat !== String(audience.seat)), audience, true);
+  if (audience.seat === null) return others === GONE ? GONE : { others };
+  const mine = fieldView(declared.of, copies[audience.seat], audience, false);
+  return { ...(mine === GONE ? {} : { mine }), ...(others === GONE ? {} : { others }) };
+}
+
 function fieldView(field: Field<unknown>, data: unknown, audience: Audience, masked: boolean): unknown {
   const declared = declarationOf(field);
   switch (declared.kind) {
@@ -47,26 +69,10 @@ function fieldView(field: Field<unknown>, data: unknown, audience: Audience, mas
     case 'piece':
     case 'schema':
       return fieldsView(declared.fields, data as Record<string, unknown>, audience, masked);
-    case 'zone': {
-      const pieces = data as Record<string, Record<string, unknown>>;
-      if (declared.see === 'secret') return GONE;
-      if (masked || declared.see === 'nobody') return { hidden: true, count: Object.keys(pieces).length } satisfies Hidden;
-      const kind = pieceIn(declared);
-      if (declared.see === 'everyone') return Object.fromEntries(Object.entries(pieces).map(([id, piece]) => [id, fieldView(kind, piece, audience, false)]));
-      // Face-down pieces carry no id and come last, so neither their identity nor their place shows.
-      const up = Object.entries(pieces).filter(([, piece]) => sees(audience, piece['seenBy'] as number[]));
-      const down = Object.keys(pieces).length - up.length;
-      return [...up.map(([id, piece]) => ({ faceDown: false, id, piece: fieldView(kind, piece, audience, false) })), ...Array.from({ length: down }, () => ({ faceDown: true }))];
-    }
-    case 'perSeat': {
-      const copies = data as Record<string, unknown>;
-      const seats = Object.keys(copies);
-      if (declared.see === 'everyone' || masked) return seatsView(declared.of, copies, seats, audience, masked);
-      const others = seatsView(declared.of, copies, seats.filter((seat) => seat !== String(audience.seat)), audience, true);
-      if (audience.seat === null) return others === GONE ? GONE : { others };
-      const mine = fieldView(declared.of, copies[audience.seat], audience, false);
-      return { ...(mine === GONE ? {} : { mine }), ...(others === GONE ? {} : { others }) };
-    }
+    case 'zone':
+      return zoneView(declared, data as Record<string, Record<string, unknown>>, audience, masked);
+    case 'perSeat':
+      return perSeatView(declared, data as Record<string, unknown>, audience, masked);
   }
 }
 
