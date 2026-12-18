@@ -167,6 +167,32 @@ describe('#379: a message sent while the rules are rebuilding', () => {
     await Promise.all([reloaded, next]);
     expect(events).toEqual(['adopt 2', 'next on 2']);
   });
+
+  it('#2064: passes on a refusal that throws after a failed reload, and still reloads on the next save', async () => {
+    const bundles = [deferred<number>(), deferred<number>()];
+    let loads = 0;
+    const { queue, events, notices, read, move } = queueOver(() => bundles[loads++]!.promise);
+    const reloaded = queue.saved('src/rules/index.ts');
+    const unsendable = queue.admit({
+      run: async () => {},
+      refuse: () => {
+        throw new RangeError('Maximum call stack size exceeded');
+      },
+    });
+    const looked = queue.admit(read('lobby'));
+    bundles[0]!.reject(new Error('half-typed'));
+    await expect(unsendable).rejects.toThrow('Maximum call stack size exceeded');
+    await Promise.all([reloaded, looked]);
+    expect(events).toEqual(['lobby read 1']);
+    expect(notices.at(-1)).toMatchObject({ state: 'failed' });
+
+    const again = queue.saved('src/rules/index.ts');
+    const moved = queue.admit(move('bump'));
+    bundles[1]!.resolve(2);
+    await Promise.all([again, moved]);
+    expect(events).toEqual(['lobby read 1', 'adopt 2', 'bump on 2']);
+    expect(notices.at(-1)).toEqual({ state: 'reloaded' });
+  });
 });
 
 describe('#387: work the host starts itself while the rules are rebuilding', () => {
