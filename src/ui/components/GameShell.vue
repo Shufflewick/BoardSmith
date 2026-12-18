@@ -1465,7 +1465,7 @@ svg [data-bs-first-turn-pulse]:not(:focus-visible) {
 .time-travel-banner {
   background: color-mix(in srgb, var(--bsg-warn) 20%, transparent);
   border: 1px solid var(--bsg-warn);
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
   padding: 8px 16px;
   border-radius: 6px;
   margin-top: 8px;

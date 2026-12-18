@@ -185,7 +185,7 @@ const emit = defineEmits<{
   font-size: 12px;
 }
 .traces-error {
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
   padding: 8px;
   background: color-mix(in srgb, var(--bsg-danger) 10%, transparent);
   border-radius: 6px;
@@ -217,15 +217,15 @@ const emit = defineEmits<{
 }
 .trace-group-header.available {
   background: color-mix(in srgb, var(--bsg-ok) 15%, transparent);
-  color: var(--bsg-ok);
+  color: var(--bsg-ink);
 }
 .trace-group-header.unavailable {
   background: color-mix(in srgb, var(--bsg-danger) 15%, transparent);
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
 }
 .trace-group-header.flow-restricted {
   background: color-mix(in srgb, var(--bsg-warn) 15%, transparent);
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
 }
 .trace-group-label {
   flex: 1;
@@ -282,11 +282,11 @@ const emit = defineEmits<{
 }
 .flow-context-badge.my-turn {
   background: color-mix(in srgb, var(--bsg-ok) 20%, transparent);
-  color: var(--bsg-ok);
+  color: var(--bsg-ink);
 }
 .flow-context-badge.not-turn {
   background: color-mix(in srgb, var(--bsg-ink-2) 20%, transparent);
-  color: var(--bsg-away);
+  color: var(--bsg-ink);
 }
 .trace-item.flow-restricted {
   padding: 6px 12px;
@@ -303,7 +303,7 @@ const emit = defineEmits<{
   border-radius: 3px;
   font-size: 9px;
   background: color-mix(in srgb, var(--bsg-warn) 20%, transparent);
-  color: var(--bsg-warn);
+  color: var(--bsg-ink);
 }
 .flow-restricted-explanation {
   padding: 8px 12px;

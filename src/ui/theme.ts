@@ -54,7 +54,7 @@ const DARK_COLOR_TOKENS = `
   --bsg-danger: #ef7a5f;
   --bsg-ok: #54cf9c;
   --bsg-warn: #e6b450;
-  --bsg-away: #8a939b;
+  --bsg-away: #959ea6;
   /* Destructive action button (#268) -- see the note in STATIC_TOKENS for why
      this is its own pair rather than a reference to --bsg-danger. 6.55:1. */
   --bsg-destructive-surface: #ef7a5f;
@@ -79,10 +79,10 @@ const LIGHT_COLOR_TOKENS = `
   --bsg-accent: #0d7066;
   --bsg-accent-2: #115e59;
   --bsg-accent-ink: #ffffff;
-  --bsg-danger: #c2492f;
-  --bsg-ok: #1c8a5a;
-  --bsg-warn: #8c6318;
-  --bsg-away: #9aa1a8;
+  --bsg-danger: #b0402a;
+  --bsg-ok: #177550;
+  --bsg-warn: #855e17;
+  --bsg-away: #616970;
   /* Destructive action button (#268). 7.34:1. */
   --bsg-destructive-surface: #a3271a;
   --bsg-destructive-ink: #ffffff;

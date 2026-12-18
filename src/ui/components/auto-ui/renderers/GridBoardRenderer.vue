@@ -366,7 +366,7 @@ function cellAriaLabel(cell: GameElement): string {
 }
 
 .grid-error-panel__text {
-  color: var(--bsg-danger);
+  color: var(--bsg-ink);
   font-size: 14px;
   font-weight: 700;
 }
