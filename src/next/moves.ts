@@ -1,4 +1,5 @@
 import type { Schema, StateOf, Views, ViewsOf } from './schema.js';
+import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
 
@@ -15,7 +16,7 @@ export interface PickContext<T, P> extends MoveContext<T> {
   readonly picks: P;
 }
 
-export interface ApplyContext<T, P> extends Tools {
+export interface ApplyContext<T, P, E = never> extends Tools, Effects<E> {
   readonly draft: Draft<T>;
   readonly seat: number;
   readonly picks: P;
@@ -50,23 +51,23 @@ type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key exten
 type Stage<V, Built> = [V] extends [never] ? { 'This pick stage can never offer an option: its options are an empty list. Return the items to pick from, with their type (for example `[] as string[]`).': never } : Built;
 
 /** A move being declared: its picks in order, then what it does. */
-export interface MoveBuilder<T, P> {
+export interface MoveBuilder<T, P, E = never> {
   /** Pick one of the options. */
-  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string): Stage<V, MoveBuilder<T, Picked<P, K, V>>>;
+  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string): Stage<V, MoveBuilder<T, Picked<P, K, V>, E>>;
   /** Pick from `min` to `max` different options. */
   chooseMany<K extends string, V extends Json>(
     name: K,
     options: (context: PickContext<T, P>) => { readonly from: readonly V[]; readonly min: number; readonly max: number },
     prompt?: string,
-  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>>>;
+  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E>>;
   /** Pick a whole number from `min` to `max`. */
-  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>>;
+  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E>;
   /** Write text from `minLength` to `maxLength` characters long. */
-  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>>;
+  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E>;
   /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
-  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P>;
+  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E>;
   /** What the move does. Nothing changes until it is submitted. */
-  apply(effect: (context: ApplyContext<T, P>) => void): Move<T>;
+  apply(effect: (context: ApplyContext<T, P, E>) => void): Move<T>;
 }
 
 type StageSpec =
@@ -91,7 +92,7 @@ interface MoveDefinition {
   readonly options: MoveOptions<unknown, unknown>;
   readonly stages: readonly StageDefinition[];
   readonly checks: readonly ((context: AnyContext) => true | string)[];
-  readonly effect: (context: ApplyContext<unknown, Record<string, unknown>>) => void;
+  readonly effect: (context: ApplyContext<unknown, Record<string, unknown>, unknown>) => void;
 }
 
 function builder(options: MoveDefinition['options'], stages: readonly StageDefinition[], checks: MoveDefinition['checks']): MoveBuilder<unknown, Record<string, unknown>> {
@@ -111,13 +112,13 @@ function builder(options: MoveDefinition['options'], stages: readonly StageDefin
 
 type PhaseKey<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T] & string;
 
-export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown> {
+export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown, E = unknown> {
   readonly schema: Schema<T, W>;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
   readonly setup: (tools: SetupTools) => DeepReadonly<T>;
   /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
-  readonly after?: (draft: Draft<T>, tools: Tools) => void;
+  readonly after?: (draft: Draft<T>, tools: Tools & Effects<E>) => void;
   readonly moves: Readonly<Record<string, Move<T>>>;
   /** Values the UI needs, such as scores or an outcome, computed from what each audience may see. */
   readonly derived?: Derived<W, Shared, Mine>;
@@ -131,29 +132,43 @@ export interface Derived<W extends Views, Shared, Mine> {
   mine?(view: W['seat'], seat: number): Mine;
 }
 
-export interface Rules<T, Phase, W extends Views> {
+export interface Rules<T, Phase, W extends Views, E> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
-  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}>;
+  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E>;
   /** The whole game: its setup, the steps nobody chooses, its moves, and the values its UI derives. */
-  game<Shared = {}, Mine = {}>(definition: Omit<GameRules<T, W, Shared, Mine>, 'schema' | 'phase'>): GameRules<T, W, Shared, Mine>;
+  game<Shared = {}, Mine = {}>(definition: Omit<GameRules<T, W, Shared, Mine, E>, 'schema' | 'phase'>): GameRules<T, W, Shared, Mine, E>;
 }
 
+/** The events a game emits, typed from its rules, for a UI to import. */
+export type GameEvent<G> = G extends GameRules<infer _T, infer _W, infer _Shared, infer _Mine, infer E> ? E : never;
+
 /**
- * The way to declare a game for this schema. Name the state field that holds
- * the phase, when the game has phases, so each move can say which it belongs to.
+ * The way to declare a game for this schema. Name the state field that holds the phase, when
+ * the game has phases, so each move can say which it belongs to, and the events it emits, if any.
  */
-export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never>(schema: S, options?: { phase: K }): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>> {
+export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never, E = never>(
+  schema: S,
+  options?: { readonly phase?: K; readonly events?: EventTypes<E> },
+): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>, E> {
   return {
     move: (move) => builder(move as MoveDefinition['options'], [], []) as never,
-    game: (definition) => ({ ...definition, schema: schema as never, ...(options ? { phase: options.phase } : {}) }),
+    game: (definition) => ({ ...definition, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) }),
   };
 }
 
-/** Start a game: its setup, then `after`. */
-export function start<T>(game: GameRules<T>, options: { seed: string; seats: number }): State<T> {
-  const first = createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
+/** Start a game: its setup, then `after`, with the events and log lines `after` wrote. */
+export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, options: { seed: string; seats: number }): { readonly state: State<T> } & Told<E> {
+  return begin(game, setUp(game, options));
+}
+
+export function setUp<T>(game: GameRules<T>, options: { seed: string; seats: number }): State<T> {
+  return createState({ schema: game.schema, seed: options.seed, seats: options.seats, setup: game.setup }) as State<T>;
+}
+
+export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {
+  const { effects, told } = telling<E>(first as State<unknown>);
   const { after } = game;
-  return after ? edit(first, after).state : first;
+  return { state: after ? edit(first, (draft, tools) => after(draft, { ...tools, ...effects })).state : first, ...told };
 }
 
 export type Offer = {
@@ -201,7 +216,8 @@ export interface Settled<T> {
   readonly offers: Readonly<Record<number, SeatOffers>>;
 }
 
-export type Played<T> = ({ readonly ok: true; readonly undo: UndoRow } & Settled<T>) | { readonly ok: false; readonly reason: string };
+/** A move made, with its events and log lines beside its changes, or the reason it was refused. */
+export type Played<T, E = unknown> = ({ readonly ok: true; readonly undo: UndoRow } & Settled<T> & Told<E>) | { readonly ok: false; readonly reason: string };
 
 function definitionOf(move: Move<unknown>): MoveDefinition {
   return move as unknown as MoveDefinition;
@@ -350,7 +366,7 @@ export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<S
 }
 
 /** Make a move: refused unless it is one of the seat's legal moves now, then applied and followed by `after`. */
-export function play<T>(game: GameRules<T>, state: State<T>, submission: Submission): Played<T> {
+export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission): Played<T, E> {
   const { seat } = submission;
   if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
   if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
@@ -358,12 +374,13 @@ export function play<T>(game: GameRules<T>, state: State<T>, submission: Submiss
   if (!walked.ok) return walked;
   if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
   const { effect } = walked.definition;
+  const { effects, told } = telling<E>(state as State<unknown>);
   const moved = edit(state, (draft, tools) => {
-    effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools });
-    game.after?.(draft, tools);
+    effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools, ...(effects as Effects<unknown>) });
+    game.after?.(draft, { ...tools, ...effects });
   });
   const { raised, ...settled } = settle(game, state, moved.state, moved.changes, seat);
-  return { ok: true, ...settled, undo: { seat, move: submission.move, picks: walked.picks, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...irreversibleOf(walked.definition), ...fenceOf(game, state, settled, raised, seat) } };
+  return { ok: true, ...settled, ...told, undo: { seat, move: submission.move, picks: walked.picks, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...irreversibleOf(walked.definition), ...fenceOf(game, state, settled, raised, seat) } };
 }
 
 function irreversibleOf(definition: MoveDefinition): Pick<UndoRow, 'irreversible'> {

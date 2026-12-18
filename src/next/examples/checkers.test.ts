@@ -31,7 +31,7 @@ describe('checkers on plain-data state', () => {
   it.each((recorded.games as { seed: number; moves: Recorded[] }[]).map((game) => [game.seed, game.moves] as const))(
     'replays recorded game %i to the same position after every move as the current engine',
     (_seed, moves) => {
-      let state = start(checkers, { seed: 'checkers', seats: 2 });
+      let state = start(checkers, { seed: 'checkers', seats: 2 }).state;
       for (const [ply, entry] of moves.entries()) {
         const picks = entry.move === 'move' ? { piece: Object.keys(state.data.pieces).find((id) => state.data.pieces[id]!.square === entry.from), to: entry.to } : {};
         state = submitted(state, entry.seat, entry.move, picks);
@@ -44,7 +44,7 @@ describe('checkers on plain-data state', () => {
 
   it('takes back every move of a recorded game within its turn to the exact earlier position, and no ended turn', () => {
     const [first] = recorded.games as { moves: Recorded[] }[];
-    let state = start(checkers, { seed: 'checkers', seats: 2 });
+    let state = start(checkers, { seed: 'checkers', seats: 2 }).state;
     let rows: UndoRow[] = [];
     for (const entry of first!.moves) {
       const picks = entry.move === 'move' ? { piece: Object.keys(state.data.pieces).find((id) => state.data.pieces[id]!.square === entry.from), to: entry.to } : {};
