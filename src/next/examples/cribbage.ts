@@ -11,6 +11,8 @@ export const schema = defineSchema({
   deck: zone(card, { see: 'nobody' }),
   hands: perSeat(zone(card), { see: 'owner' }),
   crib: zone(card, { see: 'nobody' }),
+  // The crib turned face up at the show, so everyone can check its score.
+  shownCrib: zone(card),
   starter: zone(card),
   // Every card played this round, with the seat that played it, so the show can score each seat's four.
   played: zone(playedCard),
@@ -109,6 +111,10 @@ function scoreShow(draft: Table): void {
   const hands = { [nonDealer]: scoreHand(keptBy(nonDealer), starter, false), [draft.dealer]: scoreHand(keptBy(draft.dealer), starter, false) };
   const crib = scoreHand(Object.values(draft.crib), starter, true);
   draft.show = { hands, crib };
+  for (const [id, cribCard] of Object.entries(draft.crib)) {
+    draft.shownCrib[id] = cribCard;
+    delete draft.crib[id];
+  }
   addPoints(draft, nonDealer, hands[nonDealer]!);
   addPoints(draft, draft.dealer, hands[draft.dealer]!);
   addPoints(draft, draft.dealer, crib);
@@ -142,7 +148,7 @@ function settlePegging(draft: Table): void {
 }
 
 function deal(draft: Table, shuffle: <T>(items: readonly T[]) => T[]): void {
-  for (const pile of [draft.crib, draft.starter, draft.played, ...SEATS.map((seat) => draft.hands[seat]!)]) {
+  for (const pile of [draft.crib, draft.shownCrib, draft.starter, draft.played, ...SEATS.map((seat) => draft.hands[seat]!)]) {
     for (const [id, { rank, suit }] of Object.entries(pile)) {
       draft.deck[id] = { rank, suit };
       delete pile[id];
@@ -213,6 +219,7 @@ export const cribbage = rules.game({
       deck,
       hands: eachSeat(() => ({})),
       crib: {},
+      shownCrib: {},
       starter: {},
       played: {},
       count: [],

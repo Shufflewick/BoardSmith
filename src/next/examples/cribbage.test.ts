@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../../utils/random.js';
-import { createState, nextPick, offers, play, start, type State, type StateOf } from '../index.js';
+import { createState, nextPick, offers, play, start, view, type State, type StateOf } from '../index.js';
 import { cribbage, schema, scoreHand } from './cribbage.js';
 
 type Cribbage = StateOf<typeof schema>;
@@ -26,6 +26,7 @@ function pegging(hands: Record<number, string[]>, starter = 'KS'): State<Cribbag
       scores: perSeat(() => 0),
       deck: {},
       hands: perSeat((seat) => Object.fromEntries(hands[seat]!.map((c) => [c, card(c)]))),
+      shownCrib: {},
       crib: Object.fromEntries(['2C', '3C', '4C', '9D'].map((c) => [`crib-${c}`, card(c)])),
       starter: { [starter]: card(starter) },
       played: {},
@@ -80,6 +81,8 @@ describe('cribbage on plain-data state', () => {
     state = submitted(state, 1, 'playCard', { card: '10S' });
     state = submitted(state, 2, 'playCard', { card: 'QD' });
     expect(state.data.phase).toBe('show');
+    expect(Object.keys(view(cribbage, state, 1).data.shownCrib).sort()).toEqual(['crib-2C', 'crib-3C', 'crib-4C', 'crib-9D']);
+    expect(view(cribbage, state, 'spectator').data.crib).toEqual({ hidden: true, count: 0 });
     expect(state.data.scores[2]).toBe(4 + 1 + scoreHand([card('10H'), card('4D'), card('5D'), card('QD')], card('KS'), false) + scoreHand(['2C', '3C', '4C', '9D'].map(card), card('KS'), true));
   });
 
