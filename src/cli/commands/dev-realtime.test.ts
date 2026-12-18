@@ -62,11 +62,12 @@ function page(port: number, player?: string, holding?: HeldMatch) {
 }
 
 describe('boardsmith dev on a real-time project', () => {
-  it('serves the game\'s own page and plays steps on a local relay that seats each page and carries its input', async () => {
+  it('serves the dev host at / and the game\'s own page at /index.html, and plays steps on a local relay that seats each page and carries its input', async () => {
     const cwd = realtimeProject();
     const { run, port } = await startedDev(cwd, ['--players', '2']);
     expect(run.output()).toContain('2 seat(s)');
-    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toContain('<canvas id="board">');
+    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toContain('realtime-host-main.ts');
+    expect(await (await fetch(`http://127.0.0.1:${port}/index.html`)).text()).toContain('<canvas id="board">');
 
     const first = page(port);
     await first.until(() => first.heard.length >= 1);

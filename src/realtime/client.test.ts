@@ -379,6 +379,22 @@ describe('a real-time page that loses its relay', () => {
     expect(socket().sent.at(-1)).toEqual({ type: 'checksums', snapshot: 1, from: 1, checksums: [checksumAfter([right, still]), checksumAfter([right, still, right])] });
   });
 
+  it('starts a match that names a scenario from that scenario, and names it again when it reconnects', () => {
+    vi.useFakeTimers();
+    const cornered: RealtimeGame<ShoveState, ShoveInput> = { ...shove, scenarios: { Cornered: (setup) => ({ ...shove.setup(setup), gem: { x: 0, y: 0 } }) } };
+    const { socket, frame, views } = page(null, cornered);
+    const fromScenario = { ...match, scenario: 'Cornered' };
+    socket().open();
+    socket().receive({ ...snapshot(1), match: fromScenario });
+    frame(10);
+    expect(views[0].current).toEqual(playRealtime(cornered, { ...fromScenario, steps: [] }));
+    expect(views[0].current.gem).toEqual({ x: 0, y: 0 });
+    socket().close();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    socket().open();
+    expect(socket().sent).toEqual([{ type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: fromScenario, seat: 1, held: null }]);
+  });
+
   it('stops when told to keep a state it does not hold', () => {
     vi.useFakeTimers();
     const { socket, frame, stops } = page();

@@ -148,6 +148,37 @@ describe('playRealtime', () => {
     }
   });
 
+  describe('from a scenario', () => {
+    const lined: RealtimeGame<Race, Move> = {
+      ...race,
+      scenarios: {
+        'Lined up': ({ seats, publicRandom }) => ({ ...race.setup({ seats, publicRandom }), positions: Array.from({ length: seats }, (_, i) => i * 100) }),
+      },
+    };
+
+    it('starts from the scenario the log names in place of setup, then steps as usual', () => {
+      const end = playRealtime(lined, log({ scenario: 'Lined up' }));
+      expect(end.positions).toEqual([2, 105, 199]);
+      expect(end.publicDraws).toEqual(playRealtime(race, log()).publicDraws);
+    });
+
+    it('starts from setup when the log names no scenario', () => {
+      expect(playRealtime(lined, log())).toEqual(playRealtime(race, log()));
+    });
+
+    it('refuses a scenario the game does not declare, naming the ones it does', () => {
+      expect(() => playRealtime(lined, log({ scenario: 'toString' }))).toThrow(
+        'This game has no scenario named "toString". Its scenarios are "Lined up"; start one of those.',
+      );
+    });
+
+    it('refuses a scenario in a game that declares none, saying where to add one', () => {
+      expect(() => playRealtime(race, log({ scenario: 'Lined up' }))).toThrow(
+        'This game has no scenario named "Lined up". It declares no scenarios: add one to realtimeGame.scenarios.',
+      );
+    });
+  });
+
   describe('refuses a log it cannot play, saying what is wrong', () => {
     const refusals: Array<[string, InputLog<Move>, RegExp]> = [
       ['a seat count below one', log({ seats: 0 }), /seats must be a whole number of at least 1, got 0/],

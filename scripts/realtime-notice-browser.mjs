@@ -54,7 +54,7 @@ await runBrowserRegression({ script: 'realtime-notice-browser.mjs', engines: ['c
       const context = await browser.newContext({ reducedMotion: 'reduce', ...options });
       await context.addInitScript(keepSockets);
       const page = await context.newPage();
-      await page.goto(hostUrl);
+      await page.goto(new URL('index.html', hostUrl).href);
       return page;
     };
     // The scaffold seats two; a third page watches.

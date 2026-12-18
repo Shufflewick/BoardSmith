@@ -27,9 +27,9 @@ await runBrowserRegression({ script: 'realtime-touch-zoom-browser.mjs', engines:
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-    await page.goto(hostUrl);
+    await page.goto(new URL('index.html', hostUrl).href);
     const other = await browser.newPage();
-    await other.goto(hostUrl);
+    await other.goto(new URL('index.html', hostUrl).href);
     const startingCell = page.locator('.board .cell').first().and(page.locator('[data-seat="1"]'));
     await startingCell.waitFor({ state: 'attached' });
     await watchTouchEnds(page);

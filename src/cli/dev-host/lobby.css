@@ -69,16 +69,99 @@
   color: var(--bsg-danger);
 }
 
+.bs-realtime-dev-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bsg-bg);
+}
+
+.bs-realtime-dev-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 4px 12px;
+  min-height: 34px;
+  background: var(--bsg-surface);
+  border-bottom: 1px solid var(--bsg-line);
+  color: var(--bsg-ink);
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+}
+
+.bs-realtime-dev-bar__brand {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bsg-ink-3);
+}
+
+.bs-realtime-dev-bar__game {
+  font-weight: 650;
+}
+
+.bs-realtime-dev-bar__info, .bs-realtime-dev-bar__label {
+  color: var(--bsg-ink-2);
+}
+
+.bs-realtime-dev-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-left: auto;
+}
+
+.bs-realtime-dev-bar__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bs-realtime-dev-bar select, .bs-realtime-dev-bar__button {
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--bsg-line-2);
+  border-radius: 6px;
+  background: var(--bsg-surface);
+  color: var(--bsg-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bs-realtime-dev-bar__button {
+  background: var(--bsg-accent-2);
+  border-color: transparent;
+  color: var(--bsg-accent-ink);
+  font-weight: 650;
+}
+
+.bs-realtime-dev-bar select:focus-visible, .bs-realtime-dev-bar__button:focus-visible {
+  outline: 2px solid var(--bsg-accent-2);
+  outline-offset: 2px;
+}
+
+.bs-realtime-dev-bar__error {
+  flex-basis: 100%;
+  color: var(--bsg-danger);
+}
+
 .bs-realtime-game-frame {
   display: block;
   width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   border: 0;
 }
 
 .bs-realtime-lobby {
   display: grid;
-  min-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   padding: 24px;
   place-items: safe center;
   color: var(--bsg-ink);

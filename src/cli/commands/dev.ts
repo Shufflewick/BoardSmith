@@ -430,6 +430,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       cwd,
       uiPath: dirname(realtimePagePath(cwd, config)),
       displayName: config.displayName || config.name,
+      game,
       seats,
       lobbyMaxSeats,
       bots: [...new Set(botPlayers)].sort((a, b) => a - b),
