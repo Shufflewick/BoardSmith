@@ -194,13 +194,13 @@ interface StartOptions {
   readonly options?: Readonly<Record<string, Json>>;
 }
 
-export function setUp<T>(game: GameRules<T>, start: StartOptions): State<T> {
+export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
   const { name, players } = game;
-  if (start.seats < players.min || start.seats > players.max) {
-    throw new Error(`${name} is played by ${players.min === players.max ? players.min : `${players.min} to ${players.max}`} players, so it cannot start with ${start.seats} seats.`);
+  if (table.seats < players.min || table.seats > players.max) {
+    throw new Error(`${name} is played by ${players.min === players.max ? players.min : `${players.min} to ${players.max}`} players, so it cannot start with ${table.seats} seats.`);
   }
-  const options = chooseOptions(name, game.options, start.options ?? {});
-  return createState({ schema: game.schema, seed: start.seed, seats: start.seats, setup: (tools) => game.setup({ ...tools, options }) }) as State<T>;
+  const options = chooseOptions(name, game.options, table.options ?? {});
+  return createState({ schema: game.schema, seed: table.seed, seats: table.seats, setup: (tools) => game.setup({ ...tools, options }) }) as State<T>;
 }
 
 export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {

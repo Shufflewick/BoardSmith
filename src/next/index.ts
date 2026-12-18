@@ -13,4 +13,4 @@ export type { HiddenCheckOptions } from './hidden-check.js';
 export { events, addressedTo } from './events.js';
 export type { Addressed, Effects, EventTypes, Told } from './events.js';
 export type { GameOption, OptionValues } from './options.js';
-export type { RulesWire, Started } from './wire.js';
+export type { RulesWire, Started, WireData } from './wire.js';
