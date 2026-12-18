@@ -145,8 +145,7 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
 
 describe('Labels drawn on a tinted background clear 4.5:1 on every ground', () => {
   const STATUS_TEXT = /^var\(--bsg-(?:ok|warn|danger|away)\)$/;
-  // A label is checked on a tint its own rule paints; a status-coloured one also on a tint painted by a rule its selector extends (`.panel .label`, `.panel__label`).
-  // Other inks are left out of that inference, since a solid panel between label and tint (UnsupportedTopologyPanel's dev aside) cannot be seen from selectors.
+  // Only status labels are matched to a parent's tint: selectors cannot show a solid panel between, such as UnsupportedTopologyPanel's dev aside.
   const rules = VUE_FILES.flatMap((file) => {
     const css = styleOf(resolve(__dir, '../..', `.${file}`));
     // A component-local property such as DecksTab's --deck-notice is checked with every value the file gives it.
