@@ -65,3 +65,19 @@ describe('installedBoardSmithPath — a path that names BoardSmith\'s own source
     }
   });
 });
+
+describe('relChunkMdPath — the name a chunk\'s CHUNK.md goes by in design records (#2041)', () => {
+  afterEach(() => {
+    vi.doUnmock('node:path');
+    vi.resetModules();
+  });
+
+  it('uses / on Windows too, so ledger-check finds the chunk a pinned citation belongs to', async () => {
+    const { win32 } = await import('node:path');
+    vi.doMock('node:path', () => ({ ...win32, default: win32 }));
+    vi.resetModules();
+    // Dynamic import: loads project-paths against the Windows path module mocked above.
+    const { relChunkMdPath } = await import('./project-paths.js');
+    expect(relChunkMdPath('game-end')).toBe('chunks/game-end/CHUNK.md');
+  });
+});
