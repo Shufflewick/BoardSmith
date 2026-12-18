@@ -125,6 +125,12 @@
       "date": "2026-12-17",
       "protocolHash": "f769677a0cb7b42827ec3cc781c0b92add60550203c3d0f6b310c09199fbdc39",
       "summary": "Add SoloHostMessage (solo_start with optional seed, snapshot, Turn 1 onboarding fields and theme/scheme; solo_theme) and SoloPageMessage (solo_ready, solo_started, solo_snapshot, solo_ended with winners/isDraw/places/outcome, solo_failed) for browser-only solo runs served by solo.html (#2022). Additive to version 20."
+    },
+    {
+      "version": 22,
+      "date": "2026-12-18",
+      "protocolHash": "cdaf678f40ec95a8ad5d89d44aa17452d2b8d32748931106eeffea11fedf3fd6",
+      "summary": "No wire change. The fingerprint now reads GameStateSnapshot as opaque also where a message carries it as optional or nullable (SoloHostMessage solo_start, SoloPageMessage), so a change inside the snapshot no longer moves the protocol; it had expanded the snapshot there since version 21. The snapshot itself now stores the flow state once, in its newest checkpoint, when it has checkpoints (#2033). The platform needs no change."
     }
   ]
 }

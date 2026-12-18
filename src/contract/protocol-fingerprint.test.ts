@@ -54,6 +54,15 @@ try {
 } catch (error) {
   unresolved = error;
 }
+const EITHER_SNAPSHOT = `
+type GameStateSnapshot = { seed: string } & ({ state: string; checkpoints?: never } | { state?: never; checkpoints: number[] });
+interface PlatformProtocol {
+  start: { snapshot?: GameStateSnapshot };
+  saved: { snapshot: GameStateSnapshot | null };
+}
+`;
+const eitherSnapshot = describeSource(EITHER_SNAPSHOT);
+const eitherSnapshotInternals = describeSource(EITHER_SNAPSHOT.replace('checkpoints: number[]', 'checkpoints: string[]'));
 const readonlyRecord = describeSource(BASE.replace("player: number }", "player: number; args: Readonly<Record<string, unknown>> }"));
 
 describe('the platform protocol fingerprint (#1946)', () => {
@@ -77,6 +86,10 @@ describe('the platform protocol fingerprint (#1946)', () => {
     ["a change below a view's top level", 'belowViewTopLevel'],
   ] as const)('stays for %s', (_change, variant) => {
     expect(variants[variant]).toBe(base);
+  });
+
+  it('stays for a change inside a snapshot that is a union of shapes, when a message carries it optionally or as null (#2033)', () => {
+    expect(eitherSnapshotInternals).toBe(eitherSnapshot);
   });
 
   it('tells a rest parameter from an array parameter', () => {
