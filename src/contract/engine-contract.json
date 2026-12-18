@@ -1,5 +1,5 @@
 {
-  "revision": 693,
+  "revision": 694,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4099,6 +4099,12 @@
       "date": "2026-12-18",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Move hints and the move heatmap are removed: BotStrategy.hintTargetFromMove, the hint and heatmapToggle ops, PlayerGameState.hint and heatmap, and HeatmapEntry are gone; delete hintTargetFromMove from a game's bot definition (#2039)."
+    },
+    {
+      "revision": 694,
+      "date": "2026-12-18",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Real-time protocol version 8: realtimeGame.scenarios names start positions, each built from setup's context and used in its place; MatchIdentity and InputLog carry the scenario a match starts from, left out for setup, and playRealtime starts there; an unknown name is refused, naming the known ones (#2068)."
     }
   ]
 }

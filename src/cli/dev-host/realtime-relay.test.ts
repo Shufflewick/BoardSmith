@@ -254,9 +254,9 @@ describe('the dev relay checking that pages agree', () => {
   const drifted = { x: 9 };
   const sum = stateChecksum;
 
-  function disagreeing() {
+  function disagreeing(match = devMatch(2)) {
     const reports: DesyncReport[] = [];
-    const relay = relayOf(2, (report) => reports.push(report));
+    const relay = relayOf(2, (report) => reports.push(report), match);
     const [one, two, watcher] = [enter(relay), enter(relay), enter(relay)];
     relay.tick();
     relay.tick();
@@ -301,6 +301,13 @@ describe('the dev relay checking that pages agree', () => {
         ],
       },
     ]);
+  });
+
+  it('names the scenario a match started from in its report, so playing the report again starts there too', () => {
+    const { reports, one, two } = disagreeing({ ...devMatch(2), scenario: 'Lava' });
+    one.receive(stateMessage(1, honest[1]));
+    two.receive(stateMessage(1, drifted));
+    expect(reports[0]).toMatchObject({ seed: 'dev-seed', seats: 2, scenario: 'Lava' });
   });
 
   it('puts a page that disagrees back in step with the agreed state, resumes, and keeps comparing', () => {

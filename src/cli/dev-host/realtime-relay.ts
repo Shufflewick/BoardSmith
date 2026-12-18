@@ -250,6 +250,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; supportsBot
     options.desynced({
       seed: match.seed,
       seats: match.seats,
+      ...(match.scenario === undefined ? {} : { scenario: match.scenario }),
       ...(base === null ? {} : { base: { step: base.step, state: base.state } }),
       steps: played.slice(0, step - baseStep()),
       step,
