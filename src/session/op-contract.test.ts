@@ -217,10 +217,6 @@ describe('the result of each op (#530, #536)', () => {
     expectTypeOf<Succeeded<'botSuggest'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'botSuggest'>>().not.toHaveProperty('playerViews');
     expectTypeOf<Succeeded<'botSuggest'>>().not.toHaveProperty('spectatorView');
-    expectTypeOf<Succeeded<'hint'>>().not.toHaveProperty('snapshot');
-    expectTypeOf<Succeeded<'hint'>>().not.toHaveProperty('playerViews');
-    expectTypeOf<Succeeded<'heatmapToggle'>>().not.toHaveProperty('snapshot');
-    expectTypeOf<Succeeded<'heatmapToggle'>>().not.toHaveProperty('spectatorView');
     expectTypeOf<Succeeded<'demoStart'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'convertSeatToBot'>['convertedSeat']>().toEqualTypeOf<number>();
     expectTypeOf<Extract<OpResultFor<'undo'>, { success: false }>>().toEqualTypeOf<OpFailure>();

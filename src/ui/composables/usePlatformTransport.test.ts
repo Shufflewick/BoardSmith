@@ -152,7 +152,7 @@ describe('readHostReply: the one reading of a host reply (#1046)', () => {
   it('knows an op the host lacks by its code, not its wording', () => {
     expect(hostRefusal({ success: false, error: 'whatever', errorCode: ErrorCode.UNKNOWN_OP }, 'failed', 'unsupported'))
       .toBe('unsupported');
-    expect(hostRefusal({ success: false, error: "Unknown server op: 'hint'" }, 'failed', 'unsupported'))
-      .toBe("Unknown server op: 'hint'");
+    expect(hostRefusal({ success: false, error: "Unknown server op: 'demo-start'" }, 'failed', 'unsupported'))
+      .toBe("Unknown server op: 'demo-start'");
   });
 });

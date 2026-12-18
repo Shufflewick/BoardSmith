@@ -82,7 +82,6 @@ Add a situational hook when the game calls for it:
 - **`determinize`** - Samples a world consistent with what the seat can see. Add it when the game has hidden information (hands, face-down cards, deck order); follow `node_modules/boardsmith/docs/bot-system.md` "Determinization: searching hidden state instead of skipping it".
 - **`sharedObjectives`** - Set to `true` to say every seat shares the bot's objective score. Set it when the game is cooperative (`"cooperative": true` in `boardsmith.json`); without it a playout cut off before the end scores every other seat as the opposite of the bot, so the bot expects its teammates to work against the party.
 - **`levels`** - Sets the search size (`iterations`, `playoutDepth`, `timeout`, `parallel`) for each difficulty level in place of the presets. Hard splits its iterations across 2 searches unless the level sets `parallel: 1`. Add it when a common position offers many moves, so the presets' iterations give each move only a few visits; raise `timeout` with `iterations`, or the clock cuts the larger search short.
-- **`hintTargetFromMove`** - Maps a move to the board element a hint highlights. Add it when a move's destination arg is named something other than `to`, `destination`, `target`, `square`, `cell` or `position`.
 
 Reference: The Hex game bot implementation demonstrates the five core hooks with production-quality patterns.
 

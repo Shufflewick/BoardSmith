@@ -28,18 +28,13 @@ function mountMenu(props: Record<string, unknown> = {}) {
   });
 }
 
-describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => {
+describe('ControlsMenu — the bot demo item', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
   });
 
-  function findTeachingItems(): HTMLElement[] {
-    const all = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'));
-    const teachingLabels = ['Get a hint', 'Watch bot demo', 'Stop demo', 'Show move quality'];
-    return all.filter(el => {
-      const text = el.textContent?.trim() ?? '';
-      return teachingLabels.some(label => text.includes(label));
-    });
+  function findDemoItem(): Element | undefined {
+    return Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent?.includes('Watch bot demo'));
   }
 
   function findActionHelpToggle(): Element | undefined {
@@ -47,93 +42,37 @@ describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => 
     return Array.from(buttons).find(b => b.textContent?.includes('Show action help'));
   }
 
-  it('LOCK-01-A: hides every teaching affordance when teachingDisabled=true, even with showHint=true', async () => {
-    const wrapper = mountMenu({
-      showHint: true,
-      teachingDisabled: true,
-    });
+  it('offers the demo at a table with bots', async () => {
+    const wrapper = mountMenu({ showDemo: true });
     await wrapper.find('button.menubtn').trigger('click');
 
-    const items = findTeachingItems();
-    expect(items, 'No Teaching items should render when teachingDisabled=true').toHaveLength(0);
+    expect(findDemoItem()).toBeDefined();
     wrapper.unmount();
   });
 
-  it('LOCK-01-B: action help toggle (Show action help) still renders when teachingDisabled=true and hasActionHelp=true', async () => {
-    const wrapper = mountMenu({
-      showHint: true,
-      teachingDisabled: true,
-      hasActionHelp: true,
-    });
+  it('offers no demo at a table without bots', async () => {
+    const wrapper = mountMenu();
     await wrapper.find('button.menubtn').trigger('click');
 
-    const toggle = findActionHelpToggle();
-    expect(toggle, 'Show action help toggle must be visible when teachingDisabled=true (D-06)').toBeDefined();
+    expect(findDemoItem()).toBeUndefined();
     wrapper.unmount();
   });
 
-  it('LOCK-01-C: existing render is unchanged when teachingDisabled=false (default behavior)', async () => {
-    const wrapper = mountMenu({
-      showHint: true,
-      teachingDisabled: false,
-    });
+  it('hides the demo when teaching is locked, and keeps action help', async () => {
+    const wrapper = mountMenu({ showDemo: true, teachingDisabled: true, hasActionHelp: true });
     await wrapper.find('button.menubtn').trigger('click');
 
-    const items = findTeachingItems();
-    expect(items.length, 'Teaching items should render when teachingDisabled=false').toBe(3);
+    expect(findDemoItem()).toBeUndefined();
+    expect(findActionHelpToggle()).toBeDefined();
     wrapper.unmount();
   });
 
-  it('LOCK-01-D: existing render is unchanged when teachingDisabled is absent (default behavior)', async () => {
-    const wrapper = mountMenu({
-      showHint: true,
-    });
+  it('asks for the demo when chosen', async () => {
+    const wrapper = mountMenu({ showDemo: true });
     await wrapper.find('button.menubtn').trigger('click');
 
-    const items = findTeachingItems();
-    expect(items.length, 'Teaching items should render when teachingDisabled is omitted').toBe(3);
-    wrapper.unmount();
-  });
-});
-
-describe('ControlsMenu — heatmap toggle gating (heatmapSupported)', () => {
-  beforeEach(() => {
-    document.body.innerHTML = '';
-  });
-
-  function findHeatmapToggle(): Element | undefined {
-    const buttons = document.body.querySelectorAll('[role="menuitemcheckbox"]');
-    return Array.from(buttons).find(b => b.textContent?.includes('Show move quality'));
-  }
-
-  function findTeachingItem(label: string): Element | undefined {
-    const all = document.body.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]');
-    return Array.from(all).find(el => el.textContent?.includes(label));
-  }
-
-  it('shows the heatmap toggle when heatmapSupported=true (spatial board)', async () => {
-    const wrapper = mountMenu({ showHint: true, heatmapSupported: true });
-    await wrapper.find('button.menubtn').trigger('click');
-
-    expect(findHeatmapToggle(), 'Show move quality must render for grid/hex games').toBeDefined();
-    wrapper.unmount();
-  });
-
-  it('shows the heatmap toggle when heatmapSupported is omitted (defaults to true)', async () => {
-    const wrapper = mountMenu({ showHint: true });
-    await wrapper.find('button.menubtn').trigger('click');
-
-    expect(findHeatmapToggle(), 'Show move quality must default to visible').toBeDefined();
-    wrapper.unmount();
-  });
-
-  it('hides ONLY the heatmap toggle when heatmapSupported=false (gridless game)', async () => {
-    const wrapper = mountMenu({ showHint: true, heatmapSupported: false });
-    await wrapper.find('button.menubtn').trigger('click');
-
-    expect(findHeatmapToggle(), 'Show move quality must hide for gridless games').toBeUndefined();
-    expect(findTeachingItem('Get a hint'), 'Get a hint stays available for gridless games').toBeDefined();
-    expect(findTeachingItem('Watch bot demo'), 'Watch bot demo stays available for gridless games').toBeDefined();
+    (findDemoItem() as HTMLElement).click();
+    expect(wrapper.emitted('demo-toggle')).toHaveLength(1);
     wrapper.unmount();
   });
 });

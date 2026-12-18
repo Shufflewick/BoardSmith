@@ -30,8 +30,6 @@ type WireOp =
   | 'selection_step'
   | 'cancel_action'
   | 'undo'
-  | 'hint'
-  | 'heatmap-toggle'
   | 'demo-start'
   | 'demo-stop'
   | 'demo-control'
@@ -136,11 +134,6 @@ export function translateOp(
       return { type: 'cancelAction', player: seat };
     case 'undo':
       return { type: 'undo', player: seat };
-    // A payload never names the seat, so no seat can ask for another's suggestions.
-    case 'hint':
-      return { type: 'hint', seat };
-    case 'heatmap-toggle':
-      return { type: 'heatmapToggle', seat, visible: payload.visible as boolean };
     case 'demo-start':
       return { type: 'demoStart', delay: payload.delay as number | undefined };
     case 'demo-stop':
@@ -248,8 +241,6 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
   cancelAction: outcomeOnly,
   undo: outcomeOnly,
   exitTutorial: outcomeOnly,
-  hint: outcomeOnly,
-  heatmapToggle: outcomeOnly,
   botSuggest: outcomeOnly,
   botPosition: outcomeOnly,
   externalCheck: outcomeOnly,

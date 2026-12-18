@@ -204,29 +204,6 @@ describe('reoffer() rebuilds the offered actions (#1545)', () => {
   });
 });
 
-describe('reoffer() and the teaching tools (#1545)', () => {
-  const namedBot: BotStrategy = {
-    objectives: () => ({ moves: { checker: () => 0.5, weight: 1 } }),
-    hintTargetFromMove: (move) => ({ notation: move.action }),
-  };
-
-  it('drops a hint chosen before the re-offer and recomputes a visible heatmap', { timeout: 60_000 }, async () => {
-    let now = START;
-    const session = createHeadlessSession({ ...playbackDefinition, bot: namedBot }, { ...gameOptions, now: () => now });
-    await session.start();
-    succeeded(await session.send(1, { type: 'hint', seat: 1 }));
-    succeeded(await session.send(1, { type: 'heatmapToggle', seat: 1, visible: true }));
-    expect(session.playerState(1).hint).toBeDefined();
-    expect(session.playerState(1).heatmap!.entries.map((e) => e.cellRef.notation)).not.toContain('levelUp');
-
-    now = START + PLAYBACK_MS;
-    await session.host.reoffer();
-    await session.host.settled();
-    expect(session.playerState(1).hint).toBeUndefined();
-    expect(session.playerState(1).heatmap!.entries.map((e) => e.cellRef.notation)).toContain('levelUp');
-  });
-});
-
 describe('a bot seat waiting on the step clock (#1537)', () => {
   it.each([
     ['validate', validateGatedDefinition],

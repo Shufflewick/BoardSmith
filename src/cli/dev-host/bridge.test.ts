@@ -91,13 +91,6 @@ describe('dev host bridge', () => {
       });
       expect(translateOp('cancel_action', 4, {})).toEqual({ type: 'cancelAction', player: 4 });
       expect(translateOp('undo', 4, {})).toEqual({ type: 'undo', player: 4 });
-      expect(translateOp('hint', 2, { seat: 2 })).toEqual({ type: 'hint', seat: 2 });
-      expect(translateOp('heatmap-toggle', 1, { seat: 1, visible: true })).toEqual({
-        type: 'heatmapToggle', seat: 1, visible: true,
-      });
-      expect(translateOp('heatmap-toggle', 1, { seat: 1, visible: false })).toEqual({
-        type: 'heatmapToggle', seat: 1, visible: false,
-      });
       expect(translateOp('demo-start', 1, { delay: 0 })).toEqual({ type: 'demoStart', delay: 0 });
       expect(translateOp('demo-start', 1, {})).toEqual({ type: 'demoStart', delay: undefined });
       expect(translateOp('demo-stop', 1, {})).toEqual({ type: 'demoStop' });
@@ -186,19 +179,6 @@ describe('dev host bridge', () => {
         category: 'bundle',
       });
       expect(r).toEqual({ success: false, error: 'Engine failed to process selection.', errorCode: 'ENGINE_ERROR' });
-    });
-
-    it('returns only {success,error} for hint and heatmapToggle (no playerViews leak)', () => {
-      const annotation = { text: 'here' };
-      const hintResult = shapeResult('hint', { success: true, ...ENVELOPE, hintAnnotation: { seat: 1, annotation } });
-      expect(hintResult).toEqual({ success: true, error: undefined });
-
-      const heatmapResult = shapeResult('heatmapToggle', {
-        success: true,
-        ...ENVELOPE,
-        heatmapUpdate: { seat: 1, visible: true, entries: [] },
-      });
-      expect(heatmapResult).toEqual({ success: true, error: undefined });
     });
 
     it('returns only {success,error} for demoStart and demoStop (RESEARCH Pitfall 7)', () => {
@@ -530,13 +510,6 @@ describe('dev host bridge', () => {
       expect(translateOp('debug:action-traces', 2, { player: 1 })).toEqual({ type: 'debugActionTraces', player: 2 });
       expect(translateOp('debug:flow-state', 2, { player: 1 })).toEqual({ type: 'debugFlowState', player: 2 });
       expect(translateOp('debug:custom-data', 2, { player: 1 })).toEqual({ type: 'debugCustomData', player: 2 });
-    });
-
-    it('pins hint and heatmap-toggle to the asking seat, whatever seat the payload names', () => {
-      expect(translateOp('hint', 2, { seat: 1 })).toEqual({ type: 'hint', seat: 2 });
-      expect(translateOp('heatmap-toggle', 2, { seat: 1, visible: true })).toEqual({
-        type: 'heatmapToggle', seat: 2, visible: true,
-      });
     });
 
     it('reads whether debugging is on at every request, so it can change while the session runs', async () => {

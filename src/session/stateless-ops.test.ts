@@ -691,110 +691,6 @@ describe('executeOp', () => {
     return res.snapshot;
   }
 
-  describe('hint + heatmapToggle teaching ops', () => {
-
-    it('hint returns hintAnnotation with text "Suggested move" when seat is awaiting input', async () => {
-      const snapshot = await startBotGame();
-      const res = succeeded(await executeOp(botGameDef, botGameOptions, snapshot, null, { type: 'hint', seat: 1 }));
-
-      expect(res.success).toBe(true);
-      expect(res.hintAnnotation).toBeDefined();
-      expect(res.hintAnnotation!.seat).toBe(1);
-      expect(res.hintAnnotation!.annotation.text).toBe('Suggested move');
-    });
-
-    it('hint and heatmapToggle answer with no state and build no view', async () => {
-      const snapshot = await startBotGame();
-      const ops = [
-        { type: 'hint', seat: 1 },
-        { type: 'heatmapToggle', seat: 1, visible: true },
-        { type: 'heatmapToggle', seat: 1, visible: false },
-      ] as const;
-      for (const op of ops) {
-        vi.mocked(buildPlayerStates).mockClear();
-        const res = succeeded(await executeOp(botGameDef, botGameOptions, snapshot, null, op));
-        expect(res).not.toHaveProperty('snapshot');
-        expect(res).not.toHaveProperty('playerViews');
-        expect(res).not.toHaveProperty('spectatorView');
-        expect(buildPlayerStates).not.toHaveBeenCalled();
-      }
-    });
-
-    it('hint returns a protocol error when seat is not awaiting input', async () => {
-      const snapshot = await startBotGame();
-      const res = refused(await executeOp(botGameDef, botGameOptions, snapshot, null, { type: 'hint', seat: 2 }));
-
-      expect(res.success).toBe(false);
-      expect(res.category).toBe('protocol');
-      expect(res.error).toMatch(/not awaiting input/i);
-    });
-
-    it('hint returns a protocol error when no bot config is on the definition', async () => {
-      const snapshot = await startBotGame();
-      const { bot: _bot, ...noBotDef } = botGameDef;
-      const res = refused(await executeOp(noBotDef, botGameOptions, snapshot, null, { type: 'hint', seat: 1 }));
-
-      expect(res.success).toBe(false);
-      expect(res.category).toBe('protocol');
-      expect(res.error).toMatch(/No bot configuration/i);
-    });
-
-    it('heatmapToggle visible=true returns heatmapUpdate with exactly one isBest entry', async () => {
-      const snapshot = await startBotGame();
-      const res = succeeded(await executeOp(botGameDef, botGameOptions, snapshot, null, {
-        type: 'heatmapToggle', seat: 1, visible: true,
-      }));
-
-      expect(res.success).toBe(true);
-      expect(res.heatmapUpdate).toBeDefined();
-      expect(res.heatmapUpdate!.seat).toBe(1);
-      expect(res.heatmapUpdate!.visible).toBe(true);
-
-      const entries = res.heatmapUpdate!.entries;
-      expect(entries.length).toBeGreaterThan(0);
-      const bestCount = entries.filter((e) => e.isBest).length;
-      expect(bestCount).toBe(1);
-    });
-
-    it('heatmapToggle visible=false returns empty entries without running MCTS', async () => {
-      // No bot config: building the bot would error, so visible=false must short-circuit first
-      const { bot: _bot, ...noBotDef } = botGameDef;
-      const snapshot = await startBotGame();
-      const res = succeeded(await executeOp(noBotDef, botGameOptions, snapshot, null, {
-        type: 'heatmapToggle', seat: 1, visible: false,
-      }));
-
-      expect(res.success).toBe(true);
-      expect(res.heatmapUpdate).toBeDefined();
-      expect(res.heatmapUpdate!.visible).toBe(false);
-      expect(res.heatmapUpdate!.entries).toHaveLength(0);
-    });
-
-    it('heatmapToggle visible=false fails loud for out-of-range seat (WR-02: seat validation before short-circuit)', async () => {
-      const snapshot = await startBotGame();
-
-      const res0 = refused(await executeOp(botGameDef, botGameOptions, snapshot, null, {
-        type: 'heatmapToggle', seat: 0, visible: false,
-      }));
-      expect(res0.success).toBe(false);
-      expect(res0.category).toBe('protocol');
-      expect(res0.error).toMatch(/invalid seat/i);
-
-      const res99 = refused(await executeOp(botGameDef, botGameOptions, snapshot, null, {
-        type: 'heatmapToggle', seat: 99, visible: false,
-      }));
-      expect(res99.success).toBe(false);
-      expect(res99.category).toBe('protocol');
-
-      const resOk = succeeded(await executeOp(botGameDef, botGameOptions, snapshot, null, {
-        type: 'heatmapToggle', seat: 1, visible: false,
-      }));
-      expect(resOk.success).toBe(true);
-      expect(resOk.heatmapUpdate!.visible).toBe(false);
-    });
-
-  });
-
   describe('teachingDisabled lockout guards', () => {
 
     class LockBotGame extends Game<LockBotGame, Player> {
@@ -835,51 +731,6 @@ describe('executeOp', () => {
     const openOpts = { playerCount: 2, seed: 'lock-seed' };
     const lockedHost = { teachingDisabled: true };
 
-    async function startLockGame() {
-      const res = succeeded(await executeOp(lockBotDef, openOpts, null, null, { type: 'start' }));
-      if (!res.success) throw new Error('start failed');
-      return res.snapshot;
-    }
-
-    it('hint returns a protocol lockout error when teachingDisabled is true', async () => {
-      const snapshot = await startLockGame();
-      const res = refused(await executeOp(lockBotDef, openOpts, snapshot, null, { type: 'hint', seat: 1 }, lockedHost));
-
-      expect(res.success).toBe(false);
-      expect(res.category).toBe('protocol');
-      expect(res.error).toBe('Teaching features are disabled for this session.');
-    });
-
-    it('hint succeeds normally when teachingDisabled is absent', async () => {
-      const snapshot = await startLockGame();
-      const res = succeeded(await executeOp(lockBotDef, openOpts, snapshot, null, { type: 'hint', seat: 1 }));
-
-      expect(res.success).toBe(true);
-      expect(res.hintAnnotation).toBeDefined();
-    });
-
-    it('heatmapToggle returns a protocol lockout error when teachingDisabled is true', async () => {
-      const snapshot = await startLockGame();
-      const res = refused(await executeOp(lockBotDef, openOpts, snapshot, null, {
-        type: 'heatmapToggle', seat: 1, visible: true,
-      }, lockedHost));
-
-      expect(res.success).toBe(false);
-      expect(res.category).toBe('protocol');
-      expect(res.error).toBe('Teaching features are disabled for this session.');
-    });
-
-    it('heatmapToggle visible=false also returns a lockout error when teachingDisabled is true', async () => {
-      const snapshot = await startLockGame();
-      const res = refused(await executeOp(lockBotDef, openOpts, snapshot, null, {
-        type: 'heatmapToggle', seat: 1, visible: false,
-      }, lockedHost));
-
-      expect(res.success).toBe(false);
-      expect(res.category).toBe('protocol');
-      expect(res.error).toBe('Teaching features are disabled for this session.');
-    });
-
     it('creating a game in tutorial mode returns a protocol lockout error when teachingDisabled is true', async () => {
       const res = refused(await executeOp(lockBotDef, openOpts, null, null, { type: 'start', tutorial: true }, lockedHost));
 
@@ -897,27 +748,14 @@ describe('executeOp', () => {
       expect(res.success).toBe(true);
     });
 
-    it('hostOptions teachingDisabled:false leaves all three ops functional', async () => {
+    it('hostOptions teachingDisabled:false leaves tutorial mode available', async () => {
       const openHost = { teachingDisabled: false };
-      const snapshot = await startLockGame();
-
-      const hintRes = await executeOp(lockBotDef, openOpts, snapshot, null, { type: 'hint', seat: 1 }, openHost);
-      expect(hintRes.success).toBe(true);
-
       const tutRes = await executeOp(lockBotDef, openOpts, null, null, { type: 'start', tutorial: true }, openHost);
       expect(tutRes.success).toBe(true);
     });
 
-    it('a game-defined gameOptions.teachingDisabled has NO effect on assist ops (D-01 non-collision)', async () => {
+    it('a game-defined gameOptions.teachingDisabled has NO effect on tutorial mode (D-01 non-collision)', async () => {
       const gameOwnOption = { ...openOpts, teachingDisabled: true };
-      const startRes = succeeded(await executeOp(lockBotDef, gameOwnOption, null, null, { type: 'start' }));
-      expect(startRes.success).toBe(true);
-
-      const hintRes = await executeOp(lockBotDef, gameOwnOption, startRes.snapshot, null, {
-        type: 'hint', seat: 1,
-      });
-      expect(hintRes.success).toBe(true);
-
       const tutRes = await executeOp(lockBotDef, gameOwnOption, null, null, { type: 'start', tutorial: true });
       expect(tutRes.success).toBe(true);
     });
@@ -1327,18 +1165,6 @@ describe('executeOp refuses, never rejects, when an async handler fails', () => 
     const { snapshot } = await brokenSnapshot();
     expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, {
       type: 'botSuggest', seats: [{ seat: 1 }],
-    }));
-  });
-
-  it('hint', async () => {
-    const { snapshot } = await brokenSnapshot();
-    expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, { type: 'hint', seat: 1 }));
-  });
-
-  it('heatmapToggle', async () => {
-    const { snapshot } = await brokenSnapshot();
-    expectReadableRefusal(await executeOp(botTwoStepDef, twoStepGameOptions, snapshot, null, {
-      type: 'heatmapToggle', seat: 1, visible: true,
     }));
   });
 });

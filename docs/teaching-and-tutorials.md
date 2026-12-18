@@ -1,6 +1,6 @@
 # Teaching & Tutorials
 
-This guide is the single authoring reference for BoardSmith's teaching primitives. It covers how to write a tutorial, author predicate triggers that auto-advance steps, verify your tutorial in CI, surface bot-powered hints and a narrated bot-vs-bot demo, add per-action help text, and lock down teaching features for competitive sessions.
+This guide is the single authoring reference for BoardSmith's teaching primitives. It covers how to write a tutorial, author predicate triggers that auto-advance steps, verify your tutorial in CI, run a narrated bot-vs-bot demo, add per-action help text, and lock down teaching features for competitive sessions.
 
 Two games are used throughout as side-by-side worked examples: **checkers** (grid game, notation anchors) and **go-fish** (card game, name anchors). Reading both examples together reveals the parity contract every UI must honor.
 
@@ -435,37 +435,6 @@ Steps that auto-advance instantly (because their `advanceWhen` is already true w
 
 ## 4. Bot Teaching
 
-### Move hints
-
-Send the `hint` op to fetch a move suggestion from an ephemeral MCTS search. The host keeps the hint as teaching state and publishes it to that seat, where `HintOverlay` renders it as a highlight ring with a text bubble, cleared automatically after the next action on that seat or after an undo:
-
-```typescript
-// src/session/stateless-ops.ts
-{ type: 'hint', seat }
-```
-
-The hint target is derived via the game's `hintTargetFromMove` hook in `GameDefinition.bot`. The hook receives the bot's suggested `BotMove` and returns an `ElementRef` (or `undefined` for a floating bubble):
-
-```typescript
-// Checkers: targets the destination square by notation
-// ~/BoardSmithGames/checkers/src/rules/index.ts
-hintTargetFromMove: (move) => {
-  const dest = move.args.destination as { toNotation?: string } | undefined;
-  return dest?.toNotation ? { notation: dest.toNotation } : undefined;
-},
-
-// Go Fish: targets the suggested rank card-group by name
-// ~/BoardSmithGames/go-fish/src/rules/bot.ts
-export function getGoFishHintTarget(move: BotMove): { name: string } | undefined {
-  const rank = move.args?.rank;
-  return rank ? { name: String(rank) } : undefined;
-}
-// wired in ~/BoardSmithGames/go-fish/src/rules/index.ts:
-//   hintTargetFromMove: getGoFishHintTarget,
-```
-
-For the hint overlay to anchor to the right element, that element must carry `data-bs-el-name` (or `data-bs-el-notation` / `data-bs-el-id`) in the DOM. See [Section 7: Parity](#7-parity-checkers-vs-go-fish) for how this works in practice.
-
 ### bot-vs-bot demo
 
 Send the `demoStart` op to enter demo mode: all seats are bot-controlled, and each move is announced (narration text broadcast) before it executes. `demoStop` ends it, and `demoControl` pauses, plays, steps one move forward or back, or changes the speed. `SnapshotSessionHost.handleOp` runs these three itself; `executeOp` never sees them:
@@ -484,19 +453,6 @@ The narration reads "Player N: actionName" (the host is not handed player names)
 Internally, the demo loop asks for the next move with the read-only `botSuggest` op, sets the narration and broadcasts it, waits the delay, then makes that exact move with an `action` op, so the narrated move and the made move are always the same.
 
 **Caveat — bot-seat gating:** The demo affordance requires a bot seat to be present. In the `boardsmith dev` host, the "Follow-active-seat" feature hands control of whichever seat is active to the dev window, removing that seat's bot presence. Driving a seat with Follow-active-seat therefore prevents the demo from running for that seat. This is a dev-host testing caveat, not a production limitation.
-
-### Evaluation heatmap
-
-The `heatmapToggle` op runs an ephemeral MCTS search and shades grid cells with move-quality scores:
-
-```typescript
-// src/session/stateless-ops.ts
-{ type: 'heatmapToggle', seat, visible }
-```
-
-**The heatmap is BOARD-ONLY.** It shades grid cells via `data-bs-el-*` anchors. A gridless card game (like go-fish) has no board cells to shade — the heatmap entries would produce no visible highlights because there are no matching DOM elements. Do not attempt to use the heatmap for move quality visualization in card games; treat it as a grid-game feature only. A card-game move-quality visualization is a deferred future idea.
-
-**Known cosmetic quirk:** The "Show move quality" toggle in the teaching UI is gated on `showHint` (bot present), not on board presence. This means the toggle currently appears for gridless games when the session is unlocked. This is a pre-existing substrate quirk to be fixed in a future release. For now, the toggle appears but the heatmap overlay renders nothing meaningful.
 
 ---
 
@@ -522,7 +478,7 @@ Action.create('ask')
   .chooseFrom(...)
 ```
 
-**Action help is NOT gated by `teachingDisabled`.** It is always available — even when hint, heatmap, demo, and tutorial are locked out. The "Show action help" toggle in the controls menu is gated only on `hasActionHelp` (whether any available action carries a `help` string), not on the teaching lockout flag.
+**Action help is NOT gated by `teachingDisabled`.** It is always available — even when the demo and tutorial are locked out. The "Show action help" toggle in the controls menu is gated only on `hasActionHelp` (whether any available action carries a `help` string), not on the teaching lockout flag.
 
 ---
 
@@ -542,8 +498,6 @@ executeOp(definition, gameOptions, snapshot, pendingState, op, { teachingDisable
 
 When it is on, each of these ops is refused with the message `"Teaching features are disabled for this session."`:
 
-- `hint` — move hint
-- `heatmapToggle` — evaluation heatmap
 - `demoStart` — bot-vs-bot demo (refused by the host)
 
 Creating a game in tutorial mode (`{ type: 'start', tutorial: true }`) is refused too. `exitTutorial` and per-action `.help()` text are **never** gated by `teachingDisabled`.
@@ -561,7 +515,7 @@ boardsmith dev --lock-teaching
 This sets `lockTeaching: true` in `DevOptions` (wired in `src/cli/commands/dev.ts`), which passes `teachingDisabled: true` to the session. A console message confirms the lockout:
 
 ```
-Teaching lockout active (--lock-teaching): hint, heatmap, demo, and tutorial are disabled.
+Teaching lockout active (--lock-teaching): demo and tutorial are disabled.
 ```
 
 Use this during development to confirm your competitive sessions hide the right controls and surface the right errors.
@@ -574,7 +528,7 @@ This section shows how checkers (grid game) and go-fish (card game) implement th
 
 ### The parity lesson
 
-Annotation overlays and hint rings anchor to DOM elements via `data-bs-el-*` attributes:
+Annotation overlays anchor to DOM elements via `data-bs-el-*` attributes:
 
 | Attribute | Set when |
 |---|---|
@@ -586,7 +540,7 @@ The overlay resolution module (`src/ui/components/helpers/overlay-utils.ts`, `bu
 
 **AutoUI renderers emit `data-bs-el-*` automatically** via `useSelectable`/`anchorAttrs` inside `CardRenderer`, `GridBoardRenderer`, and related AutoUI components. You get anchoring for free.
 
-**A custom UI must emit `data-bs-el-*` itself** or overlays and hint rings will float unanchored. The `anchorAttrs` helper from `boardsmith/ui` produces the correct attribute record:
+**A custom UI must emit `data-bs-el-*` itself** or overlays will float unanchored. The `anchorAttrs` helper from `boardsmith/ui` produces the correct attribute record:
 
 ```typescript
 // src/ui/composables/useBoardInteraction.ts
@@ -664,7 +618,7 @@ Both games anchor tutorial annotations to game elements, but via different ref f
 ```vue
 <!-- ~/BoardSmithGames/go-fish/src/ui/components/GameTable.vue, which imports anchorAttrs from 'boardsmith/ui' -->
 <template>
-  <!-- rank card-group: hint ring anchors here via { name: rank } -->
+  <!-- rank card-group: an annotation anchors here via { name: rank } -->
   <div
     v-for="[rank, cards] of myCardsByRank"
     class="card-group"
@@ -683,32 +637,7 @@ Both games anchor tutorial annotations to game elements, but via different ref f
 </template>
 ```
 
-The rank group carries `data-bs-el-name` with the rank string (e.g. `'7'`). The hint target from `getGoFishHintTarget` returns `{ name: rank }`, so `buildSelector` resolves to `[data-bs-el-name="7"]` — matching the rank group's node. Without this `v-bind`, the hint ring floats in the center of the screen with no visual anchor.
-
-### Axis 3: Hint target
-
-Both games implement `hintTargetFromMove` in their `GameDefinition.bot` block. The hook returns an `ElementRef` that the hint overlay uses to anchor its ring:
-
-| Game | Hook return | Anchors to |
-|---|---|---|
-| Checkers | `{ notation: dest.toNotation }` | destination square (e.g. `d4`) |
-| Go Fish | `{ name: String(rank) }` | rank card-group (e.g. rank `'7'`) |
-
-```typescript
-// Checkers: ~/BoardSmithGames/checkers/src/rules/index.ts
-hintTargetFromMove: (move) => {
-  const dest = move.args.destination as { toNotation?: string } | undefined;
-  return dest?.toNotation ? { notation: dest.toNotation } : undefined;
-},
-
-// Go Fish: ~/BoardSmithGames/go-fish/src/rules/bot.ts (wired via index.ts)
-export function getGoFishHintTarget(move: BotMove): { name: string } | undefined {
-  const rank = move.args?.rank;
-  return rank ? { name: String(rank) } : undefined;
-}
-```
-
-For the checkers hint to work, the destination square must carry `data-bs-el-notation`. `GridBoardRenderer` emits this automatically. For the go-fish hint to work, the rank card-group must carry `data-bs-el-name`. The custom `GameTable.vue` emits this via `v-bind="anchorAttrs({ name: rank })"`.
+The rank group carries `data-bs-el-name` with the rank string (e.g. `'7'`). An annotation targeting `{ name: '7' }` resolves through `buildSelector` to `[data-bs-el-name="7"]` — matching the rank group's node. Without this `v-bind`, the annotation floats in the center of the screen with no visual anchor.
 
 ### CI tests for both games
 
@@ -719,10 +648,10 @@ Both tutorials are verified by CI tests that walk the full tutorial and assert `
 
 ### Summary: anchoring rules for new games
 
-| Game type | How to anchor overlays/hints | Who emits the attributes |
+| Game type | How to anchor overlays | Who emits the attributes |
 |---|---|---|
 | Grid game using AutoUI | Annotate by `{ notation }` on squares, `{ name }` on pieces | AutoUI `GridBoardRenderer` — automatic |
 | Card game using AutoUI | Annotate by `{ name }` on cards | AutoUI `CardRenderer` — automatic |
 | Any game with a custom UI | Spread `v-bind="anchorAttrs({ id, name, notation })"` on each interactive element | **Your custom UI — manual, required** |
 
-If you have a custom UI and skip `anchorAttrs`, annotation rings and hint bubbles will render without a visual anchor — they will float rather than pointing at the right element. This is the lesson from the go-fish v4.2 work: AutoUI gets it for free; custom UIs must opt in.
+If you have a custom UI and skip `anchorAttrs`, annotation rings will render without a visual anchor — they will float rather than pointing at the right element. This is the lesson from the go-fish v4.2 work: AutoUI gets it for free; custom UIs must opt in.

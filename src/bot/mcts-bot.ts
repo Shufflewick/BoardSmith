@@ -958,7 +958,7 @@ export class MCTSBot<G extends Game = Game> {
     return chooseFromValue(choice);
   }
 
-  // chooseElement picks stay bare numeric ids on purpose (#685): game bot hooks and the hint and heatmap fallbacks read them as numbers. Do not merge.
+  // chooseElement picks stay bare numeric ids on purpose (#685): game bot hooks read them as numbers. Do not merge.
   private serializeArgs(
     args: Record<string, unknown>,
     selections: Selection[],

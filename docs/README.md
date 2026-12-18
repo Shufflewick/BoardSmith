@@ -31,7 +31,7 @@ written.
 | [Real-time Games](./realtime-games.md) | Games that run in every player's browser in step with a relay: the project, what an upload contains, and the message format a relay follows |
 | [Bot System](./bot-system.md) | MCTS bot and bot integration |
 | [Game Examples](./game-examples.md) | Analysis of example games with patterns |
-| [Teaching & Tutorials](./teaching-and-tutorials.md) | Tutorial authoring, bot hints, narrated demo, heatmap, action help, and host lockout |
+| [Teaching & Tutorials](./teaching-and-tutorials.md) | Tutorial authoring, narrated bot demo, action help, and host lockout |
 | [Agent Control](./agent-control.md) | Driving a game headlessly: action-space introspection, move enumeration, undo/checkpoint/time-travel, determinism & seeding, scriptable dev host (WS), structured errors |
 | [Migration Guide](./migration-guide.md) | Breaking changes by version, with before→after upgrade steps |
 | [State Size](./state-size.md) | Why saved state is tree size × action count, the `checkpoints` retention policy, and how to assert your budget in CI |

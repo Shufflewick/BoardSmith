@@ -9,7 +9,6 @@ import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { consumeInitMessage, isOriginAllowed } from './GameShellInit.js';
 import type { PresentationOverlay } from './auto-ui/presentation.js';
 import { devUiNames, resolveUiComponent, withDevAutoUI, type GameUIRegistry } from '../game-uis.js';
-import { selectArchetype } from './auto-ui/archetype-selector.js';
 import {
   announceTurnChange,
   announceGameOver,
@@ -26,13 +25,10 @@ import ControlsMenu from './ControlsMenu.vue';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from './PlayShell.vue';
 import type { PlayerColorMark } from './PlayersPanel.vue';
 import { readTurnDeadlineFrame, useTurnDeadline, type TurnDeadlineFrame } from '../composables/useTurnDeadline.js';
-import { useTeachingActions } from '../composables/useTeachingActions.js';
 import { useDevDebugGate } from '../composables/useDevDebugGate.js';
 import ZoomPreviewOverlay from './helpers/ZoomPreviewOverlay.vue';
 import GameOverCard from './GameOverCard.vue';
 import TutorialOverlay from './helpers/TutorialOverlay.vue';
-import HintOverlay from './helpers/HintOverlay.vue';
-import HeatmapOverlay from './helpers/HeatmapOverlay.vue';
 import BoardMessage from './helpers/BoardMessage.vue';
 import DisabledReasonTooltip from './helpers/DisabledReasonTooltip.vue';
 import Toast from './Toast.vue';
@@ -621,39 +617,15 @@ function setDemoSpeed(delay: number): void {
   void sendDemoControl(demoControls.value?.paused ? 'pause' : 'play', delay);
 }
 
-const showHintProp = computed(() => state.value?.state?.hasBotPlayers);
-
-const heatmapSupportedProp = computed<boolean>(
-  () => selectArchetype(gameView.value?.children ?? []) === 'grid-board'
-);
-
 const teachingDisabledProp = computed<boolean>(
   () => state.value?.state?.teachingDisabled ?? teachingDisabled.value
 );
 
-const hintDisabledProp = computed(
-  () => !isMyTurn.value || availableActions.value.length === 0
-);
-
-// Optimistic: the MCTS round trip takes about a second, and without instant feedback a second click sent visible:true twice.
-const heatmapPending = ref<boolean | null>(null);
-const heatmapToggling = ref(false);
-
-const isHeatmapVisibleProp = computed(() =>
-  heatmapPending.value !== null
-    ? heatmapPending.value
-    : (state.value?.state?.heatmap?.visible ?? false)
-);
-
-const { handleTeachingAction } = useTeachingActions({
-  platformRequest,
-  playerSeat,
-  isDemoRunning,
-  isHeatmapVisible: () => isHeatmapVisibleProp.value,
-  heatmapPending,
-  heatmapToggling,
-  toast: { show: toast.show, remove: toast.remove, error: toastError },
-});
+async function toggleDemo(): Promise<void> {
+  const stopping = isDemoRunning.value;
+  const result = await platformRequest(stopping ? 'demo-stop' : 'demo-start', {});
+  toastRefusal(result, stopping ? 'Failed to stop demo.' : 'Failed to start demo.', 'This table does not support the bot demo.');
+}
 
 const firstTurnTipState = useFirstTurnTip({
   tip: computed(() => props.firstTurnTip ?? hostFirstTurnTip.value),
@@ -1028,8 +1000,6 @@ defineExpose({
           @click="showResult"
         >Show result</button>
         <TutorialOverlay />
-        <HintOverlay />
-        <HeatmapOverlay />
         <BoardMessage
           v-if="state?.state?.narration?.text"
           variant="narration"
@@ -1080,7 +1050,7 @@ defineExpose({
             type="button"
             class="bsg-demo-btn bsg-demo-btn--stop"
             aria-label="Stop demo"
-            @click="handleTeachingAction('demo-toggle')"
+            @click="toggleDemo"
           >Stop</button>
         </div>
       </template>
@@ -1146,18 +1116,15 @@ defineExpose({
           @update:auto-end-turn="autoEndTurn = $event"
           @update:zoom="setZoom"
           @reset-zoom="resetZoom"
-          :show-hint="showHintProp"
-          :hint-disabled="hintDisabledProp"
+          :show-demo="state?.state?.hasBotPlayers === true"
           :is-demo-running="isDemoRunning"
-          :is-heatmap-visible="isHeatmapVisibleProp"
-          :heatmap-supported="heatmapSupportedProp"
           :has-action-help="hasHelpToShow"
           :teaching-disabled="teachingDisabledProp"
           :preferences="preferences"
           :panel-preference="panelPreference"
           :commands="menuCommands.commands.value"
           @undo="handleUndo"
-          @teaching-action="handleTeachingAction"
+          @demo-toggle="toggleDemo"
         />
       </template>
 

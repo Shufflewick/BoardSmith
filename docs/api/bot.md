@@ -166,7 +166,6 @@ The remaining hooks, all optional:
 | `playoutPolicy` | `(game, playerIndex, availableMoves, rng) => BotMove` | Replace random playout move selection with game-specific heuristics. Use `rng` — weighted-random, not deterministic |
 | `moveOrdering` | `(game, playerIndex, moves) => BotMove[]` | Soft ordering: explore promising moves first. All moves are still explored; leave moves out with `candidateMoves` |
 | `candidateMoves` | `(game, seat, listMoves) => BotMove[]` | The moves the search considers for `seat` at the root, in the tree and in playouts. Filter `listMoves()`, return the game's own list, or list all but some actions with `listMoves({ except: [...] })` and add their moves yourself; an empty list says the seat waits |
-| `hintTargetFromMove` | `(move) => ElementRef \| undefined` | Anchor hint/heatmap overlays when the game's destination arg is non-standard |
 | `uctConstant` | `(game, playerIndex) => number` | Dynamic exploration constant, evaluated once per move selection |
 
 ### Parsing CLI Arguments
@@ -212,9 +211,9 @@ const move = await bot.play();
 
 `BotConfig` in full: `iterations`, `playoutDepth`, `seed`, `async`, `timeout`, `parallel`, `useRAVE`, `usePNS`, `debug`. See `src/bot/types.ts` for per-field defaults and semantics.
 
-### Search Statistics (hints and heatmaps)
+### Search Statistics
 
-`playWithStats()` returns the chosen move plus per-candidate stats — the data behind hint arrows and move heatmaps.
+`playWithStats()` returns the chosen move plus per-candidate stats, for testing what the search thinks of each move.
 
 ```typescript
 const { move, stats } = await bot.playWithStats();

@@ -245,18 +245,10 @@ describe('createHeadlessSession as a test harness (#529)', () => {
 describe('createHeadlessSession with teaching locked (#529)', () => {
   const LOCKOUT = 'Teaching features are disabled for this session.';
 
-  it('refuses every teaching op, at the host and at the executor alike', async () => {
+  it('refuses the demo and tells every seat', async () => {
     const session = createHeadlessSession(tallyGameDef, { playerCount: 2, seed: 'locked', teachingDisabled: true });
     await session.start();
 
-    for (const op of [
-      { type: 'hint', seat: 1 },
-      { type: 'heatmapToggle', seat: 1, visible: true },
-    ] as const) {
-      const result = await session.send(1, op);
-      expect(result.success, op.type).toBe(false);
-      expect(result.error, op.type).toBe(LOCKOUT);
-    }
     await expect(session.send(1, { type: 'demoStart' })).rejects.toThrow(LOCKOUT);
     expect(session.playerState(1).teachingDisabled).toBe(true);
   });

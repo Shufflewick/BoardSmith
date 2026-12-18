@@ -105,8 +105,7 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     expect(lastBoundary(session)).toEqual(fromApply);
   });
 
-  it('case 5b — the PRODUCTION re-broadcast path (a heatmapToggle op) republishes the same boundary', async () => {
-    // A heatmap needs a real bot config, and bot-game-fixture is the only fixture with one
+  it('case 5b — the PRODUCTION re-broadcast path (a demoStop op) republishes the same boundary', async () => {
     const session = createHeadlessSession(botGameDef, botGameOptions);
     await session.start();
 
@@ -115,9 +114,9 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     expect(fromApply.dueSeats).toEqual([1]);
     const broadcastsBefore = session.metas.length;
 
-    const res = await session.host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: true });
+    const res = await session.host.handleOp(1, { type: 'demoStop' });
 
-    expect(res.success, `heatmapToggle failed: ${res.error ?? ''}`).toBe(true);
+    expect(res.success, `demoStop failed: ${res.error ?? ''}`).toBe(true);
     expect(session.metas.length).toBeGreaterThan(broadcastsBefore);
     expect(lastBoundary(session)).toEqual(fromApply);
   });

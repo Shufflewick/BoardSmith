@@ -734,7 +734,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     const botLevels = botSeats.map((seat) => `${seat} at ${seatSetup?.[seat - 1]?.botLevel ?? botLevel}`).join(', ');
     console.log(styleText('cyan', `  Seats: ${effectivePlayerCount} (open seats play as bot, level ${botLevel}${botLevels ? `; seats left to bots: ${botLevels}` : ''}).`));
     if (teachingDisabled) {
-      console.log(styleText('yellow', `  Teaching lockout active (--lock-teaching): hint, heatmap, demo, and tutorial are disabled.`));
+      console.log(styleText('yellow', `  Teaching lockout active (--lock-teaching): demo and tutorial are disabled.`));
     }
     if (tutorial !== undefined) {
       const which = tutorial.choice === true ? "the game's tutorial" : `lesson '${tutorial.choice.lesson}'`;

@@ -59,20 +59,11 @@ interface Search {
   release: (result: unknown) => void;
 }
 
-interface HeatmapCompute {
-  from: number;
-  release: () => void;
-  fail: (error: Error) => void;
-}
-
 function table(endsGame = false) {
   const searches: Search[] = [];
   const humanReads: number[] = [];
   const botMoves: number[] = [];
   const refuseBot: unknown[] = [];
-  const heatmaps: HeatmapCompute[] = [];
-  const hints: HeatmapCompute[] = [];
-  const holdHeatmapOff = { on: false };
   const slow: Array<() => void> = [];
   const recorded: number[] = [];
   const backgroundErrors: unknown[] = [];
@@ -82,20 +73,11 @@ function table(endsGame = false) {
       const held: Search = { from, asked, roster, released: false, release: (r) => { held.released = true; resolve(r); } };
       searches.push(held);
     });
-  const hint = async (from: number, op: Extract<ExecutableOp, { type: 'hint' }>) => {
-    await new Promise<void>((release, fail) => hints.push({ from, release, fail }));
-    return { success: true, hintAnnotation: { seat: op.seat, annotation: { text: `from ${from}` } } };
-  };
   const humanOp = async (from: number, op: ExecutableOp) => {
-    if (op.type === 'hint') return hint(from, op);
     if (op.type === 'action' && op.actionName === 'slow') await new Promise<void>((resolve) => slow.push(resolve));
     humanReads.push(from);
     if (op.type === 'action' && op.actionName === 'dueWithTheBot') return answer(snap(from + 10), seatsOneAndTwoDueAtOnce);
     return answer(snap(from + 10), { isComplete: endsGame });
-  };
-  const heatmap = async (from: number, op: Extract<ExecutableOp, { type: 'heatmapToggle' }>) => {
-    if (op.visible || holdHeatmapOff.on) await new Promise<void>((release, fail) => heatmaps.push({ from, release, fail }));
-    return { success: true, heatmapUpdate: { seat: op.seat, visible: op.visible, entries: op.visible ? [{ from }] : [] } };
   };
   const adapters: SnapshotSessionAdapters = {
     playerCount: 2,
@@ -107,7 +89,6 @@ function table(endsGame = false) {
         botMoves.push(from);
         return refuseBot.shift() ?? answer(snap(from + 1));
       }
-      if (op.type === 'heatmapToggle') return heatmap(from, op);
       return humanOp(from, op);
     }),
     record: () => recorded.push((host.snapshot as unknown as Snap).v),
@@ -120,7 +101,7 @@ function table(endsGame = false) {
     host.setBotSeats(seats.map((seat) => ({ seat })));
   };
   setRoster([2]);
-  return { host, searches, humanReads, botMoves, refuseBot, heatmaps, hints, holdHeatmapOff, slow, recorded, backgroundErrors, setRoster };
+  return { host, searches, humanReads, botMoves, refuseBot, slow, recorded, backgroundErrors, setRoster };
 }
 
 type Table = ReturnType<typeof table>;
@@ -712,18 +693,14 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
     let settled = false;
     const waiting = t.host.settled().then(() => { settled = true; });
 
-    t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
     succeeded(await humanMove(t.host));
     t.searches[0].release(nothingDue);
     await untilSearches(t, 2);
-    t.searches[1].release(nothingDue);
     await settle();
-    expect(t.heatmaps).toHaveLength(1);
     expect(settled).toBe(false);
 
-    t.heatmaps[0].release();
+    t.searches[1].release(nothingDue);
     await waiting;
-    expect(t.host.transientTeachingState.get(1)?.heatmap?.entries).toEqual([{ from: 20 }]);
   });
 
   it('a host disposed while the bot a move woke searches publishes nothing more, and settles', async () => {
@@ -919,148 +896,6 @@ describe('a refused bot move (#635)', () => {
 
     expect(t.botMoves).toEqual([]);
     expect((t.host.snapshot as unknown as Snap).v).toBe(0);
-  });
-});
-
-describe('a hint or heatmap asked for while a move lands (#742)', () => {
-  it('a hint computed on a position the game has left is refused, not stored', async () => {
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    const hint = t.host.handleOp(1, { type: 'hint', seat: 1 });
-    await settle();
-    expect(t.hints.map((h) => h.from)).toEqual([0]);
-    succeeded(await humanMove(t.host));
-
-    t.hints[0].release();
-    const res = await hint;
-    expect(res.success).toBe(false);
-    expect(t.host.transientTeachingState.has(1)).toBe(false);
-  });
-
-  it('a heatmap turned on and computed on a position the game has left is refused, not stored', async () => {
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    const toggle = t.host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: true });
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([0]);
-    succeeded(await humanMove(t.host));
-
-    t.heatmaps[0].release();
-    const res = await toggle;
-    expect(res.success).toBe(false);
-    expect(t.host.transientTeachingState.has(1)).toBe(false);
-  });
-
-  it('a heatmap turned off while a move lands is turned off: off does not depend on the position', async () => {
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
-    t.holdHeatmapOff.on = true;
-    const off = t.host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: false });
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([0]);
-    const move = humanMove(t.host);
-    await settle();
-    expect((t.host.snapshot as unknown as Snap).v).toBe(10);
-    expect(t.heatmaps.map((h) => h.from)).toEqual([0, 10]);
-
-    t.heatmaps[0].release();
-    succeeded(await off);
-    t.heatmaps[1].release();
-    await Promise.all([move, t.host.settled()]);
-    expect(t.host.transientTeachingState.get(1)?.heatmap).toEqual({ visible: false, entries: [] });
-  });
-});
-
-describe('a visible heatmap, refreshed after a move (#635)', () => {
-  it('moves made while a heatmap computes join that refresh: it computes once more, on the newest position, and stores only that (#676)', async () => {
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
-
-    const first = humanMove(t.host);
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
-    const more = [humanMove(t.host), humanMove(t.host), humanMove(t.host)];
-    await settle();
-    expect((t.host.snapshot as unknown as Snap).v).toBe(40);
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
-
-    t.heatmaps[0].release();
-    await settle();
-    expect(t.host.transientTeachingState.get(1)?.heatmap?.entries).toEqual([]);
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10, 40]);
-    t.heatmaps[1].release();
-    await Promise.all([first, ...more, t.host.settled()]);
-    expect(t.host.transientTeachingState.get(1)?.heatmap?.entries).toEqual([{ from: 40 }]);
-    expect(t.heatmaps).toHaveLength(2);
-  });
-
-  it('a heatmap compute that fails is logged and handed to onBackgroundError, the move stands, and the next move starts a new compute (#676, #698)', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
-
-    succeeded(await humanMove(t.host));
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
-    t.heatmaps[0].fail(new Error('executor unavailable'));
-    await t.host.settled();
-    expect(t.backgroundErrors.map((e) => (e as Error).message)).toEqual(['executor unavailable']);
-    expect(String(errors.mock.calls.at(-1)?.[0])).toMatch(/heatmap refresh after seat 1's action failed: executor unavailable\. That move was made/);
-    expect((t.host.snapshot as unknown as Snap).v).toBe(10);
-
-    succeeded(await humanMove(t.host));
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10, 20]);
-    t.heatmaps[1].release();
-    await t.host.settled();
-    expect(t.host.transientTeachingState.get(1)?.heatmap?.entries).toEqual([{ from: 20 }]);
-    errors.mockRestore();
-  });
-
-  it('a heatmap turned off while it is being refreshed stays off, and nothing is published for it', async () => {
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
-    const move = humanMove(t.host);
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
-
-    succeeded(await t.host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: false }));
-    const published = t.recorded.length;
-    t.heatmaps[0].release();
-    await Promise.all([move, t.host.settled()]);
-
-    expect(t.host.transientTeachingState.get(1)?.heatmap).toEqual({ visible: false, entries: [] });
-    expect(t.recorded).toHaveLength(published);
-  });
-
-  it('an undo made while a heatmap is being refreshed leaves it cleared, as every undo does', async () => {
-    const t = table();
-    t.setRoster([]);
-    await t.host.start();
-    t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
-    const move = humanMove(t.host);
-    await settle();
-    expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
-
-    succeeded(await t.host.handleOp(1, { type: 'undo', player: 1 }));
-    expect((t.host.snapshot as unknown as Snap).v).toBe(20);
-    const published = t.recorded.length;
-    t.heatmaps[0].release();
-    await Promise.all([move, t.host.settled()]);
-
-    expect(t.host.transientTeachingState.has(1)).toBe(false);
-    expect(t.heatmaps).toHaveLength(1);
-    expect(t.recorded).toHaveLength(published);
   });
 });
 

@@ -28,10 +28,10 @@ describe('GameShell — who may post to it', () => {
     await nextTick();
     postState({ postMessage() {} });
     await nextTick();
-    expect(wrapper.findComponent(ControlsMenu).props('showHint')).toBeUndefined();
+    expect(wrapper.findComponent(ControlsMenu).props('showDemo')).toBe(false);
     postState(window.parent);
     await nextTick();
-    expect(wrapper.findComponent(ControlsMenu).props('showHint')).toBe(true);
+    expect(wrapper.findComponent(ControlsMenu).props('showDemo')).toBe(true);
     wrapper.unmount();
   });
 });

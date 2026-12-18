@@ -17,7 +17,7 @@ import { ExternalWorkDriver } from '../dev-host/external-work-driver.js';
 
 export type BrowserStartOptions = { playerCount: number } & Record<string, unknown>;
 
-// The page holds the whole game, seed and hidden cards included, so it may only play: no debug, hint or demo op.
+// The page holds the whole game, seed and hidden cards included, so it may only play: no debug or demo op.
 const PLAY_OPS = new Set(['action', 'selection_step', 'resolve_choices', 'cancel_action', 'undo']);
 
 function isSnapshotShape(value: unknown): value is Record<string, unknown> & { gameOptions: Record<string, unknown> } {

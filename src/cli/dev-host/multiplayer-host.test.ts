@@ -950,28 +950,6 @@ function makeLockedHost() {
 }
 
 describe('MultiplayerHost — teaching lockout (cross-layer: teachingDisabled:true)', () => {
-  it('hint op is rejected fail-loud through the real executeOp guard', async () => {
-    const { host, lastOfType, serverReq } = makeLockedHost();
-    await host.handleMessage('A', { type: 'hello' });
-
-    await serverReq('A', 'r-hint', 'hint', { seat: 1 });
-    const resp = lastOfType('A', 'server_response');
-    expect(resp.requestId).toBe('r-hint');
-    expect(resp.result.success).toBe(false);
-    expect(resp.result.error).toMatch(/disabled/i);
-  });
-
-  it('heatmap-toggle op is rejected fail-loud through the real executeOp guard', async () => {
-    const { host, lastOfType, serverReq } = makeLockedHost();
-    await host.handleMessage('A', { type: 'hello' });
-
-    await serverReq('A', 'r-heatmap', 'heatmap-toggle', { visible: true });
-    const resp = lastOfType('A', 'server_response');
-    expect(resp.requestId).toBe('r-heatmap');
-    expect(resp.result.success).toBe(false);
-    expect(resp.result.error).toMatch(/disabled/i);
-  });
-
   it('demo-start op is rejected fail-loud through the real SnapshotSessionHost.handleOp guard', async () => {
     const { host, lastOfType, serverReq } = makeLockedHost();
     await host.handleMessage('A', { type: 'hello' });

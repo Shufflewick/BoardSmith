@@ -69,20 +69,12 @@ describe('#738: an op naming another seat is refused', () => {
 });
 
 describe('#950: an op naming another seat as `seat` is refused', () => {
-  const opsAsSeat1: SeatOp[] = [
-    { type: 'hint', seat: 1 },
-    { type: 'heatmapToggle', seat: 1, visible: true },
-    { type: 'convertSeatToBot', seat: 1 },
-  ];
-
-  it('refuses every seat-naming op from seat 2 that names seat 1, without running it', async () => {
+  it('refuses a convertSeatToBot from seat 2 that names seat 1, without running it', async () => {
     const { host, executed } = await startedHost();
     host.setBotSeats([{ seat: 1 }]);
-    for (const op of opsAsSeat1) {
-      const res = await host.handleOp(2, op);
-      expect(res.success, op.type).toBe(false);
-      expect(!res.success && res.error, op.type).toMatch(/seat 2 sent '\w+' as seat 1/i);
-    }
+    const res = await host.handleOp(2, { type: 'convertSeatToBot', seat: 1 });
+    expect(res.success).toBe(false);
+    expect(!res.success && res.error).toMatch(/seat 2 sent 'convertSeatToBot' as seat 1/i);
     expect(executed).toEqual([]);
   });
 });
@@ -131,13 +123,12 @@ describe('#1100, #1102: a host-only op sent through handleOp is refused', () => 
     expect(host.snapshot!.actionHistory).toEqual(earlier.actionHistory);
   });
 
-  it("drops every seat's half-made picks and hints, as a rewind does", async () => {
+  it("drops every seat's half-made picks, as a rewind does", async () => {
     let lastEnvelope: object = {};
-    // PassGame has no two-pick action or hint, so seat 2's pick and hint are stubbed.
+    // PassGame has no two-pick action, so seat 2's pick is stubbed.
     const host = new SnapshotSessionHost({
       playerCount: 2,
       executeOp: stubExecuteOp(async (snap, pend, op) => {
-        if (op.type === 'hint') return { success: true, hintAnnotation: { seat: op.seat, annotation: { text: 'pass' } } };
         if (op.type === 'selectionStep') return { ...lastEnvelope, actionComplete: false, pendingState: HALF_MADE, pendingAction: { actionName: 'two', playerPosition: 2, currentSelectionIndex: 1, heldPicks: ['first'] } };
         const res = await executeOp(passDef, { playerCount: 2, seed: 'bs1102' }, snap, pend, op);
         if (res.success && 'snapshot' in res) lastEnvelope = res;
@@ -147,16 +138,13 @@ describe('#1100, #1102: a host-only op sent through handleOp is refused', () => 
     });
     await host.start();
     const earlier = host.snapshot!;
-    expect((await host.handleOp(2, { type: 'hint', seat: 2 })).success).toBe(true);
     expect((await host.handleOp(2, {
       type: 'selectionStep', player: 2, selectionName: 'first', value: 'a', actionName: 'pass', boundaryKey: boundaryKeyOfHost(host),
     })).success).toBe(true);
     expect(host.durableState().pendingStates['2']?.state).toEqual(HALF_MADE);
-    expect(host.transientTeachingState.get(2)?.hint).toBeDefined();
 
     expect((await host.restoreEarlier(earlier)).success).toBe(true);
 
     expect(host.durableState().pendingStates['2']).toBeUndefined();
-    expect(host.transientTeachingState.has(2)).toBe(false);
   });
 });

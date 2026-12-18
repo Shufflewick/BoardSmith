@@ -241,7 +241,7 @@ boardsmith dev --port 3000
 # Serve to your whole network so other computers can join
 boardsmith dev --lan               # shorthand for --host 0.0.0.0
 
-# Disable teaching aids (bot hint, move heatmap, bot-vs-bot demo, tutorial)
+# Disable teaching aids (bot-vs-bot demo, tutorial)
 boardsmith dev --lock-teaching
 
 # Play the game's tutorial: every game is created in tutorial mode, with the

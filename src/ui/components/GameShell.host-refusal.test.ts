@@ -147,35 +147,17 @@ describe('GameShell shows a host refusal of undo and the debug ops (#859)', () =
   });
 });
 
-describe('GameShell shows the host\'s reason for refusing a hint or heatmap (#952)', () => {
-  const stale = 'The game moved on while this was being worked out. Ask again for the position as it is now.';
-
-  it('toasts no hint refusal while the connection already shows as stale (#1649)', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const { wrapper, posted } = await mountTableWithDebugPanel(Board);
-      mounted.push(wrapper);
-      fromHost({ type: 'heartbeat' });
-      vi.advanceTimersByTime(10_001);
-      wrapper.findComponent(ControlsMenu).vm.$emit('teaching-action', 'hint');
-      await flushPromises();
-      answerer(posted)('hint', { success: false, error: 'You are not connected to the table right now, so this was not sent.', errorCode: ErrorCode.NOT_CONNECTED });
-      await flushPromises();
-      expect(shownToasts()).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it.each(['hint', 'heatmap-toggle'] as const)('%s', async (op) => {
+describe('GameShell shows a host refusal of starting the demo (#859)', () => {
+  it('reads an op the host does not know as a demo the table does not support', async () => {
     const { wrapper, posted } = await mountTableWithDebugPanel(Board);
     mounted.push(wrapper);
-    wrapper.findComponent(ControlsMenu).vm.$emit('teaching-action', op);
+    wrapper.findComponent(ControlsMenu).vm.$emit('demo-toggle');
     await flushPromises();
-    answerer(posted)(op, { success: false, error: stale });
+    answerer(posted)('demo-start', { success: false, error: "Unknown server op: 'demo-start'", errorCode: ErrorCode.UNKNOWN_OP });
     await flushPromises();
-    expect(shownToasts()).toEqual([['error', stale]]);
+    expect(shownToasts()).toEqual([['error', 'This table does not support the bot demo.']]);
   });
+
 });
 
 describe('GameShell reads a refused action\'s reason as text only (#1860 review F1)', () => {

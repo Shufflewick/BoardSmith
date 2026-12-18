@@ -69,9 +69,9 @@ The rules `boardsmith build` publishes carry the whole list on their `gameDefini
 - `ParsedExecutorOp` - What `parseExecutorOp` returns
 - `ExecutorOp` - The ops a platform executor runs: `start` (with `tutorial: true`, a tutorial-mode game, or `tutorial: { lesson }`, one lesson of a course), `action`, `expireSeat`, `selectionStep`, `resolveChoices`, `cancelAction`, `undo`, `reoffer`, `exitTutorial`, `botSuggest`, `botPosition`, and the host's external-result ops `externalCheck`, `externalApply`, `externalAdvance` (see `externalResult` in actions-and-flow.md)
 - `buildExternalReport(definition, work)` - Build the report a seat's browser sends for pending external work, from the definition's `externalWork` and the seat's `flowState.external`, with no snapshot. Throws for a step the definition does not list or another version of it
-- `DevOp` - Ops `executeOp` runs only inside `boardsmith dev` (the `debug*` family, `restoreEarlier`, `hint`, `heatmapToggle`)
+- `DevOp` - Ops `executeOp` runs only inside `boardsmith dev` (the `debug*` family and `restoreEarlier`)
 - `HostOp` - Lifecycle ops `SnapshotSessionHost.handleOp` handles itself and `executeOp` never sees (`demoStart`, `demoStop`, `demoControl`, `convertSeatToBot`)
-- `Op` - `ExecutorOp | DevOp | HostOp`, what `handleOp` takes. `handleOp` refuses the host-only ops `start`, `restoreEarlier` and `botSuggest` (#1100, #1102): the host sends them itself through `executeOp`, and `SnapshotSessionHost.start()`, `SnapshotSessionHost.restoreEarlier(snapshot)` and `SnapshotSessionHost.runBotTurns()` are the host's entry points for them, as `checkExternalResult`, `applyExternalResult` and `advanceExternalWork` are for the external-result ops. A restore drops every seat's half-made picks and hints, as a rewind does
+- `Op` - `ExecutorOp | DevOp | HostOp`, what `handleOp` takes. `handleOp` refuses the host-only ops `start`, `restoreEarlier` and `botSuggest` (#1100, #1102): the host sends them itself through `executeOp`, and `SnapshotSessionHost.start()`, `SnapshotSessionHost.restoreEarlier(snapshot)` and `SnapshotSessionHost.runBotTurns()` are the host's entry points for them, as `checkExternalResult`, `applyExternalResult` and `advanceExternalWork` are for the external-result ops. A restore drops every seat's half-made picks, as a rewind does
 - `OpResultFor<T>` - What an op of type `T` answers: its own success shape, or the shared `OpFailure`
 - `OpResult` - What any op answers; narrow it with `OpResultFor`
 - `OpFailure` - Every refusal: `{ success: false, error, errorCode?, category }`
@@ -159,8 +159,8 @@ changes nothing at the table.
 
 To set up a position between moves, use `arrange`. It edits a copy and then
 restores that copy as a debug restore does, so every seat is published the new
-position and the next move plays from it. Every seat's half-made picks and
-hints are dropped, as a rewind drops them. When that position is a bot seat's
+position and the next move plays from it. Every seat's half-made picks are
+dropped, as a rewind drops them. When that position is a bot seat's
 turn, the bot has moved before `arrange` resolves, as with `send`.
 
 ```typescript
@@ -214,7 +214,7 @@ are being asked joins that run.
 
 On a `SnapshotSessionHost` of your own, `handleOp` answers a move as soon as
 that move is made, published and persisted. It does not wait for the bot run
-the move wakes or the heatmap refresh after it (#698): a bot's search can take
+the move wakes (#698): a bot's search can take
 the whole bot budget, longer than a client waits for an answer. Those run in the
 background, still one move at a time with every other change, and what the bots
 do reaches each page as an ordinary push. A second move sent while a bot
@@ -228,7 +228,7 @@ Each failure of that work goes one way. A bot run that any `runBotTurns()` call
 joined (directly, or through `convertSeatToBot`, which awaits it) rejects those
 calls and is not handed to `onBackgroundError`, however many moves also joined
 it. A run that only moves joined is logged and handed to `onBackgroundError`,
-once. A heatmap refresh failure always goes to `onBackgroundError`, once. So a
+once. So a
 platform that reports what `runBotTurns()` rejects with and what
 `onBackgroundError` receives reports every failure exactly once. To hand a seat to the bot mid-game, call `session.makeSeatBot(seat, level)`
 and then send
@@ -305,7 +305,7 @@ that connects, reconnects or changes seat is served from `record` first.
 
 Stamp per-push fields such as a send time in `push`, after the host has
 compared. `meta.cause` says why the host published: `change` when the game
-changed, `republish` when it restated an unchanged game (a hint, a demo frame,
+changed, `republish` when it restated an unchanged game (a demo frame,
 `broadcastCurrent()`), `restore` and `roster` as below. Keep per-change
 bookkeeping, such as reporting a turn, to `change`.
 

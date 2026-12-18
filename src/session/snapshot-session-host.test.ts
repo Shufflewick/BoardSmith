@@ -675,11 +675,9 @@ describe('SnapshotSessionHost', () => {
 
   });
 
-  describe('hint + heatmapToggle handleOp integration', () => {
+  describe('demo controls handleOp integration', () => {
 
     type SeatState = {
-      hint?: { annotation: { text: string; target?: unknown } };
-      heatmap?: { visible: boolean; entries: unknown[] };
       isDemoRunning?: boolean;
       demoControls?: { paused: boolean; delay: number; canStepBack: boolean };
     };
@@ -690,124 +688,6 @@ describe('SnapshotSessionHost', () => {
       const [views] = last as [Array<{ state: SeatState }>, unknown];
       return views[seat - 1].state;
     }
-
-    it('hint op stores hintAnnotation and re-broadcasts with state.hint on the seat', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-      broadcastLog.length = 0;
-
-      const res = await host.handleOp(1, { type: 'hint', seat: 1 });
-
-      expect(res.success).toBe(true);
-      expect(broadcastLog.length).toBe(1);
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.hint).toBeDefined();
-      expect(s1.hint!.annotation.text).toBe('Suggested move');
-      const s2 = lastBroadcastState(broadcastLog, 2);
-      expect(s2.hint).toBeUndefined();
-    });
-
-    it('heatmapToggle visible=true broadcasts heatmap.visible===true with entries', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-      broadcastLog.length = 0;
-
-      const res = await host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: true });
-
-      expect(res.success).toBe(true);
-      expect(broadcastLog.length).toBe(1);
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.heatmap?.visible).toBe(true);
-      expect(Array.isArray(s1.heatmap?.entries)).toBe(true);
-      expect((s1.heatmap?.entries ?? []).length).toBeGreaterThan(0);
-    });
-
-    it('heatmapToggle visible=false broadcasts heatmap.visible===false with empty entries', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-      broadcastLog.length = 0;
-
-      const res = await host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: false });
-
-      expect(res.success).toBe(true);
-      expect(broadcastLog.length).toBe(1);
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.heatmap?.visible).toBe(false);
-      expect(s1.heatmap?.entries).toHaveLength(0);
-    });
-
-    it('clears seat hint from transient state after a successful action by that seat', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-
-      await host.handleOp(1, { type: 'hint', seat: 1 });
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'action', actionName: 'move', player: 1, args: { direction: 'left' }, boundaryKey: boundaryKeyOfHost(host) });
-
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.hint).toBeUndefined();
-    });
-
-    it('recomputes a visible heatmap after the owner acts (stays fresh, not frozen)', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const realExec = adapters.executeOp;
-      let heatmapComputes = 0;
-      adapters.executeOp = (snap, pend, op) => {
-        const asked: ExecutableOp = op;
-        if (asked.type === 'heatmapToggle' && asked.visible) heatmapComputes++;
-        return realExec(snap, pend, op);
-      };
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-
-      await host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: true });
-      expect(heatmapComputes).toBe(1);
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'action', actionName: 'move', player: 1, args: { direction: 'left' }, boundaryKey: boundaryKeyOfHost(host) });
-      await host.settled();
-
-      expect(heatmapComputes).toBe(2);
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.heatmap?.visible).toBe(true);
-      expect((s1.heatmap?.entries ?? []).length).toBeGreaterThan(0);
-    });
-
-    it('clears all transient state (hint + heatmap) on undo', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-
-      await host.handleOp(1, { type: 'action', actionName: 'move', player: 1, args: { direction: 'left' }, boundaryKey: boundaryKeyOfHost(host) });
-
-      await host.handleOp(1, { type: 'hint', seat: 1 });
-      expect(host.transientTeachingState.size).toBeGreaterThan(0);
-
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'undo', player: 1 });
-
-      expect(host.transientTeachingState.size).toBe(0);
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.hint).toBeUndefined();
-    });
 
     it('demoControl pause/speed are reflected in broadcast demoControls, and stop cleans up with no leaked timer', async () => {
       const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
@@ -881,40 +761,6 @@ describe('SnapshotSessionHost', () => {
       expect(lastBroadcastState(broadcastLog, 1).demoControls?.delay).toBe(3_600_000);
       await host.handleOp(1, { type: 'demoStop' });
     });
-
-    it('per-seat hint and heatmap coexist — storing heatmap does not overwrite hint', async () => {
-      const { adapters, broadcastLog } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'hint', seat: 1 });
-      await host.handleOp(1, { type: 'heatmapToggle', seat: 1, visible: true });
-
-      const s1 = lastBroadcastState(broadcastLog, 1);
-      expect(s1.hint).toBeDefined();
-      expect(s1.heatmap?.visible).toBe(true);
-    });
-
-    it('rejects hint with an actionable error while demoRunning is true', async () => {
-      const { adapters } = makeAdapters(botGameDef, botGameOptions, {
-      });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-
-      host.demoRunning = true;
-
-      const res = await host.handleOp(1, { type: 'hint', seat: 1 });
-
-      expect(res.success).toBe(false);
-      expect(res.error).toMatch(/demo is running/i);
-
-      host.demoRunning = false;
-    });
-
   });
 
   // botSuggest is stubbed because MCTS's own setImmediate scheduling conflicts with fake timers
