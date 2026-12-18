@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import PlayerToken from './PlayerToken.vue';
-import { readsOn } from '../utils/color-contrast.js';
+import { readsOn, seatInk } from '../utils/color-contrast.js';
 import { effectiveBackground } from '../utils/effective-background.js';
 import { devWarn } from '../../utils/dev.js';
 import { YOUR_MOVE, describePlaying } from '../composables/liveRegionAnnouncer.js';
@@ -136,7 +136,10 @@ const visiblePlayers = computed<Player[]>(() => {
 
 const stripes = computed(() => props.playerColorMarks.includes('stripe'));
 const hasStripe = (player: Player) => stripes.value && !!player.color;
-const stripeStyle = (player: Player) => (hasStripe(player) ? { '--bs-seat-color': player.color } : undefined);
+const stripeStyle = (player: Player) =>
+  hasStripe(player)
+    ? { '--bs-seat-color': player.color, '--bs-seat-edge': seatInk(player.color, 'PlayersPanel').ink }
+    : undefined;
 
 const panelEl = ref<HTMLElement>();
 const colorNames = ref<ReadonlySet<number>>(new Set());
@@ -336,7 +339,7 @@ defineSlots<{
 }
 
 .player-card.color-stripe {
-  box-shadow: inset 4px 0 0 var(--bs-seat-color);
+  box-shadow: inset 4px 0 0 var(--bs-seat-color), inset 5px 0 0 var(--bs-seat-edge);
 }
 
 .player-card.current {
