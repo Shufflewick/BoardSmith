@@ -1,17 +1,13 @@
 import { SeededRandom, type RandomState } from '../utils/random.js';
-import type { Schema } from './schema.js';
+import type { Schema, StateOf } from './schema.js';
 
 type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
 
-type DeepReadonly<T> = T extends readonly (infer U)[]
-  ? readonly DeepReadonly<U>[]
-  : T extends object
-    ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
-    : T;
+type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 
 /** What rules edit: objects are written in place, arrays are values to replace whole. */
-export type Draft<T> = T extends readonly (infer U)[]
-  ? readonly DeepReadonly<U>[]
+export type Draft<T> = T extends readonly unknown[]
+  ? DeepReadonly<T>
   : T extends object
     ? { -readonly [K in keyof T]: Draft<T[K]> }
     : T;
@@ -56,12 +52,13 @@ export interface Edit<T> {
   readonly inverses: readonly Change[];
 }
 
-export function createState<T>(options: {
-  schema: Schema<T>;
+/** Build a game's first state. Its type comes from the schema alone, so setup cannot widen it. */
+export function createState<S extends Schema<unknown>>(options: {
+  schema: S;
   seed: string;
   seats: number;
-  setup: (tools: SetupTools) => T;
-}): State<T> {
+  setup: (tools: SetupTools) => DeepReadonly<StateOf<S>>;
+}): State<StateOf<S>> {
   const { seed, seats, setup } = options;
   if (!Number.isInteger(seats) || seats < 1) {
     throw new Error(`A game needs a whole number of seats of at least 1, got ${seats}.`);
@@ -74,29 +71,35 @@ export function createState<T>(options: {
     seats,
     perSeat: (make) => Object.fromEntries(Array.from({ length: seats }, (_, i) => [i + 1, make(i + 1)])),
   });
-  return freezeJson({ data, random: engine.getState(), nextId }, 'state') as unknown as State<T>;
+  return freezeJson({ data, random: engine.getState(), nextId }, 'state') as unknown as State<StateOf<S>>;
+}
+
+/** The state as the engine froze it, or a copy checked and frozen when it came from elsewhere, such as JSON.parse. */
+function checked<T>(state: State<T>): State<T> {
+  return CHECKED.has(state) ? state : (freezeJson(state, 'state') as unknown as State<T>);
 }
 
 export function edit<T>(state: State<T>, rules: (draft: Draft<T>, tools: Tools) => void): Edit<T> {
   const scope: Scope = { open: true };
-  const root = draftNode(state, null, '', scope);
+  const base = checked(state);
+  const root = draftNode(base, null, '', scope);
   let engine: SeededRandom | undefined;
   const random = (): SeededRandom => {
     if (!engine) {
       engine = new SeededRandom('');
-      engine.setState(state.random);
+      engine.setState(base.random);
     }
     return engine;
   };
-  let nextId = state.nextId;
+  let nextId = base.nextId;
   try {
     rules(root.proxy.data as Draft<T>, {
       random: randomTools(random),
       newId: () => String(nextId++),
     });
-    if (nextId !== state.nextId) root.proxy.nextId = nextId;
+    if (nextId !== base.nextId) root.proxy.nextId = nextId;
     if (engine) root.proxy.random = engine.getState();
-    const next = finalize(root, 'state', new Set()) as State<T>;
+    const next = finalize(root, 'state', { scope, walking: new Set() }) as State<T>;
     const changes: Change[] = [];
     const inverses: Change[] = [];
     recordChanges(root, [], changes, inverses);
@@ -114,22 +117,24 @@ export function applyChanges<T>(state: State<T>, changes: readonly Change[]): St
     copied.add(copy);
     return copy;
   };
-  const root = writable(state as unknown as Record<string, unknown>);
+  const root = writable(checked(state) as unknown as Record<string, unknown>);
   for (const change of changes) {
+    const where = change.path.join('.');
+    if (change.path.length === 0) throw new Error('Cannot apply a change with an empty path: a change names the field it sets or deletes.');
+    change.path.forEach((key) => checkKey(key, where));
     let node = root;
-    change.path.forEach((key, i) => {
-      if (i === change.path.length - 1) return;
-      const child = node[key];
+    for (const [i, key] of change.path.slice(0, -1).entries()) {
+      const child = Object.hasOwn(node, key) ? node[key] : undefined;
       if (!isPlainObject(child)) {
-        throw new Error(`Cannot apply a change at ${change.path.join('.')}: ${change.path.slice(0, i + 1).join('.')} is not an object in this state. Apply changes only to the state they were recorded from.`);
+        throw new Error(`Cannot apply a change at ${where}: ${change.path.slice(0, i + 1).join('.')} is not an object in this state. Apply changes only to the state they were recorded from.`);
       }
       node = node[key] = writable(child);
-    });
+    }
     const key = change.path[change.path.length - 1]!;
-    if (change.op === 'set') node[key] = freezeJson(change.value, change.path.join('.'));
+    if (change.op === 'set') node[key] = freezeJson(change.value, where);
     else delete node[key];
   }
-  copied.forEach((node) => Object.freeze(node));
+  copied.forEach(seal);
   return root as unknown as State<T>;
 }
 
@@ -144,10 +149,28 @@ function randomTools(source: SeededRandom | (() => SeededRandom)): Random {
 }
 
 const NODE = Symbol('draft node');
+/** Every object the engine checked and froze; anything else is checked before it is trusted. */
+const CHECKED = new WeakSet<object>();
 const ABSENT = Symbol('absent');
 
 interface Scope {
   open: boolean;
+}
+
+interface Finalizing {
+  readonly scope: Scope;
+  readonly walking: Set<object>;
+}
+
+function seal<O extends object>(value: O): O {
+  CHECKED.add(Object.freeze(value));
+  return value;
+}
+
+function checkKey(key: string, where: string): void {
+  if (key === '__proto__') {
+    throw new Error(`Cannot use __proto__ as a key at ${where}: on a plain object it changes the prototype rather than storing a field. Choose another key.`);
+  }
 }
 
 interface Node {
@@ -202,7 +225,7 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
       if (prop === NODE) return node;
       ensureOpen(node);
       const value = (current(node) as Record<PropertyKey, unknown>)[prop];
-      if (typeof prop === 'symbol' || !isPlainObject(value) || !Object.isFrozen(value)) return value;
+      if (typeof prop === 'symbol' || !isPlainObject(value) || !CHECKED.has(value)) return value;
       const known = node.children.get(prop);
       if (known && known.base === value) return known.proxy;
       const child = draftNode(value, node, prop, scope);
@@ -212,6 +235,7 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
     set(_target, prop, value) {
       ensureOpen(node);
       if (typeof prop === 'symbol') throw new Error('Game state is plain JSON data, so a draft cannot hold a symbol key.');
+      checkKey(prop, pathOf(node, prop));
       if (value === undefined) {
         throw new Error(`Cannot store undefined at ${pathOf(node, prop)}: JSON drops it. Delete the key, or store null.`);
       }
@@ -224,6 +248,7 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
     deleteProperty(_target, prop) {
       ensureOpen(node);
       if (typeof prop === 'symbol' || !Object.hasOwn(current(node), prop)) return true;
+      checkKey(prop, pathOf(node, prop));
       markModified(node);
       delete node.copy![prop];
       node.assigned.set(prop, false);
@@ -253,15 +278,15 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
   return node;
 }
 
-function finalize(node: Node, where: string, walking: Set<object>): object {
+function finalize(node: Node, where: string, run: Finalizing): object {
   if (node.final) return node.final;
   if (!node.copy) return (node.final = node.base);
   if (node.finalizing) throw new Error(`Cannot store ${where} inside itself: game state is plain JSON data, which has no cycles.`);
   node.finalizing = true;
   const copy = node.copy;
-  for (const [key, child] of node.children) copy[key] = finalize(child, `${where}.${key}`, walking);
-  for (const [key, set] of node.assigned) if (set) copy[key] = finalizeValue(copy[key], `${where}.${key}`, walking);
-  node.final = Object.freeze(copy);
+  for (const [key, child] of node.children) copy[key] = finalize(child, `${where}.${key}`, run);
+  for (const [key, set] of node.assigned) if (set) copy[key] = finalizeValue(copy[key], `${where}.${key}`, run);
+  node.final = seal(copy);
   return node.final;
 }
 
@@ -275,34 +300,46 @@ function isJsonPrimitive(value: unknown): boolean {
   return typeof value === 'string' || typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value));
 }
 
-function finalizeValue(value: unknown, where: string, walking: Set<object>): unknown {
+function finalizeValue(value: unknown, where: string, run: Finalizing): unknown {
   const node = nodeOf(value);
   if (node) {
-    ensureOpen(node);
-    return finalize(node, where, walking);
+    if (node.scope !== run.scope) {
+      throw new Error(`Cannot store a draft from another edit at ${where}. Each edit gets its own draft; read the value from this edit's draft or from a state.`);
+    }
+    return finalize(node, where, run);
   }
   if (isJsonPrimitive(value)) return value;
   if (!Array.isArray(value) && !isPlainObject(value)) {
     throw new Error(`Cannot store ${describe(value)} at ${where}: game state is plain JSON data (strings, finite numbers, booleans, null, arrays and plain objects), and this would not survive a JSON round trip.`);
   }
-  // Frozen data came out of a state, where it was checked when it was stored.
-  if (Object.isFrozen(value)) return value;
-  return freezeNew(value as Record<string, unknown>, where, walking);
+  if (CHECKED.has(value)) return value;
+  if (run.walking.has(value)) throw new Error(`Cannot store ${where} inside itself: game state is plain JSON data, which has no cycles.`);
+  run.walking.add(value);
+  const copy = Array.isArray(value) ? copyArray(value, where, run) : copyObject(value, where, run);
+  run.walking.delete(value);
+  return seal(copy);
 }
 
-function freezeNew(record: Record<string, unknown>, where: string, walking: Set<object>): object {
-  if (walking.has(record)) throw new Error(`Cannot store ${where} inside itself: game state is plain JSON data, which has no cycles.`);
-  walking.add(record);
+function storedEntry(entry: unknown, where: string, run: Finalizing): unknown {
+  if (entry === undefined) throw new Error(`Cannot store undefined at ${where}: JSON drops it, or fills an array's gap with null. Leave the key out, or store null.`);
+  return finalizeValue(entry, where, run);
+}
+
+function copyArray(items: readonly unknown[], where: string, run: Finalizing): unknown[] {
+  return Array.from({ length: items.length }, (_, i) => storedEntry(items[i], `${where}.${i}`, run));
+}
+
+function copyObject(record: Readonly<Record<string, unknown>>, where: string, run: Finalizing): Record<string, unknown> {
+  const copy: Record<string, unknown> = {};
   for (const key of Object.keys(record)) {
-    if (record[key] === undefined) throw new Error(`Cannot store undefined at ${where}.${key}: JSON drops it. Leave the key out, or store null.`);
-    record[key] = finalizeValue(record[key], `${where}.${key}`, walking);
+    checkKey(key, `${where}.${key}`);
+    copy[key] = storedEntry(record[key], `${where}.${key}`, run);
   }
-  walking.delete(record);
-  return Object.freeze(record);
+  return copy;
 }
 
 function freezeJson(value: unknown, where: string): Json {
-  return finalizeValue(value, where, new Set()) as Json;
+  return finalizeValue(value, where, { scope: { open: false }, walking: new Set() }) as Json;
 }
 
 function recordChanges(node: Node, path: string[], changes: Change[], inverses: Change[]): void {

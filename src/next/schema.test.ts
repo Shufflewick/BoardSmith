@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import path from 'node:path';
 import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
-import { defineSchema, perSeat, piece, value, zone, type PieceKind, type StateOf } from './index.js';
+import { createState, defineSchema, edit, perSeat, piece, value, zone, type PieceKind, type StateOf } from './index.js';
 
 // Links the entry point the snippet below compiles against, so `--changed` runs this test when it changes; nothing loads.
 import.meta.glob('./index.ts');
@@ -58,5 +58,15 @@ describe('a game schema', () => {
 
   it('says to write the interface when a piece holding its own kind cannot be inferred', () => {
     expect(SELF_HOLDING.join('\n')).toMatch(/write its interface and annotate the piece/);
+  });
+
+  it('keeps a tuple a tuple in the state and its draft', () => {
+    const schema = defineSchema({ pair: value<[string, number]>() });
+    const state = createState({ schema, seed: 's', seats: 1, setup: () => ({ pair: ['a', 1] as const }) });
+    expectTypeOf(state.data.pair[0]).toEqualTypeOf<string>();
+    edit(state, (draft) => {
+      // @ts-expect-error a [string, number] tuple has two items
+      draft.pair = ['b', 2, 3];
+    });
   });
 });

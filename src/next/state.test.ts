@@ -149,4 +149,62 @@ describe('plain-data game state', () => {
     });
     expect(() => kept!.round).toThrow(/finished/);
   });
+
+  it('edits a state read back from JSON as it edits the one it was saved from', () => {
+    const saved = start();
+    const { changes, state } = edit(JSON.parse(json(saved)) as State<Game>, (draft) => {
+      draft.round = 2;
+    });
+    expect(changes).toEqual([{ op: 'set', path: ['data', 'round'], value: 2 }]);
+    expect(Object.isFrozen(state.data)).toBe(true);
+  });
+
+  it('checks and freezes all of a value the author froze before storing it', () => {
+    const shallow = Object.freeze({ fuel: 1, cargo: {} });
+    const stored = edit(start(), (draft) => {
+      draft.trucks['t'] = shallow as Game['trucks'][string];
+    }).state;
+    const moved = edit(stored, (draft) => {
+      draft.trucks['t']!.cargo['c'] = { suit: 'H', rank: 1, faceUp: true };
+    });
+    expect(stored.data.trucks['t']!.cargo).toEqual({});
+    expect(moved.changes.map((change) => change.path)).toEqual([['data', 'trucks', 't', 'cargo', 'c']]);
+    expect(() =>
+      edit(start(), (draft) => {
+        (draft as unknown as { round: unknown }).round = Object.freeze({ at: new Date(0) });
+      }),
+    ).toThrow(/Date.*data\.round\.at/);
+  });
+
+  it('refuses a __proto__ key, which would change an object rather than store a field', () => {
+    expect(() =>
+      edit(start(), (draft) => {
+        draft.deck['__proto__'] = { suit: 'H', rank: 1, faceUp: false };
+      }),
+    ).toThrow(/__proto__/);
+    expect(() => applyChanges(start(), [{ op: 'set', path: ['data', '__proto__', 'polluted'], value: true }])).toThrow(/__proto__/);
+  });
+
+  it('refuses a change with an empty path', () => {
+    expect(() => applyChanges(start(), [{ op: 'set', path: [], value: 1 }])).toThrow(/empty path/);
+  });
+
+  it('refuses an array with holes, which JSON fills with null', () => {
+    expect(() =>
+      edit(start(), (draft) => {
+        // eslint-disable-next-line no-sparse-arrays
+        draft.order = ['a', , 'c'] as string[];
+      }),
+    ).toThrow(/undefined at state\.data\.order\.1/);
+  });
+
+  it('refuses a draft from another edit', () => {
+    expect(() =>
+      edit(start(), (outer) => {
+        edit(start(), (inner) => {
+          inner.trucks['t'] = outer.trucks[Object.keys(outer.trucks)[0]!]!;
+        });
+      }),
+    ).toThrow(/another edit/);
+  });
 });
