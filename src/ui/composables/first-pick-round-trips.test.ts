@@ -33,10 +33,11 @@ class TripGame extends Game<TripGame, Player> {
     this.registerAction(Action.create('draw').chooseElement('card', { elements: () => deck.all(Secret) }).execute(done));
     this.registerAction(Action.create('call').chooseFrom('side', { choices: () => ['heads', 'tails'] }).execute(done));
     this.registerAction(Action.create('shout').disabled(() => 'Not in the library.').chooseFrom('word', { choices: () => ['hush'] }).execute(done));
+    this.registerAction(Action.create('point').chooseFrom('at', { choices: () => ['sky'], boardRefs: () => { throw new Error('no board'); } }).execute(done));
     this.registerAction(Action.create('chant').chooseFrom('name', { choices: () => NAMES, display: (n) => { namesShown++; return `name ${n}`; } }).execute(done));
     this.registerAction(Action.create('recite').chooseFrom('line', { choices: () => LONG_POEM }).execute(done));
     this.setFlow({
-      root: actionStep({ actions: ['move', 'rest', 'draw', 'call', 'shout', 'chant', 'recite'], player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 20 }),
+      root: actionStep({ actions: ['move', 'rest', 'draw', 'call', 'shout', 'point', 'chant', 'recite'], player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 20 }),
     });
   }
 }
@@ -117,6 +118,11 @@ describe('round trips per pick (#1615)', () => {
     const { seatState } = await mountTable();
     expect(seatState.value.actionMetadata!.chant!.selections[0]!.choices).toBeUndefined();
     expect(namesShown).toBe(0);
+  });
+
+  it('leaves an opening pick whose answer warns to the server, so the warning reaches the seat', async () => {
+    const { seatState } = await mountTable();
+    expect(seatState.value.actionMetadata!.point!.selections[0]!.choices).toBeUndefined();
   });
 
   it('asks the server for an opening pick over hidden cards when the action opens', async () => {

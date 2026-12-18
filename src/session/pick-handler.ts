@@ -32,10 +32,10 @@ import {
   type AnnotatedCandidate,
 } from '../engine/element/pick-candidates.js';
 
-// Bytes of opening answers one seat's state carries; the rest are asked for when the action opens.
+// JSON characters of opening answers one seat's state carries; the rest are asked for when the action opens.
 const OPENING_ANSWERS_BUDGET = 16 * 1024;
 // No answer row is shorter than this in JSON (`{"id":1}`), so more rows than room / this cannot fit.
-const SMALLEST_ROW_BYTES = 8;
+const SMALLEST_ROW_CHARS = 8;
 
 function picksHeldBy(pendingState: Record<string, unknown> | null, actionName: string): Record<string, unknown> {
   return pendingState?.actionName === actionName ? deserializePendingState(pendingState).collectedArgs : {};
@@ -263,7 +263,8 @@ export class PickHandler<G extends Game = Game> {
    * `getPickChoices` gives it with nothing picked, so the seat opens the action
    * with no round trip. An element pick is answered only when the seat sees
    * every candidate, so what every state push carries names only what the
-   * seat's board shows. A disabled action is not answered, since the seat
+   * seat's board shows, and an answer with warnings is left for resolveChoices to
+   * report. A disabled action is not answered, since the seat
    * cannot open it, unless its pick binds a subject: the panel inverts that
    * list, disabled verbs included, and a subject list is already capped at
    * MAX_SUBJECT_ROWS. Other answers are carried in action order while they fit
@@ -274,7 +275,7 @@ export class PickHandler<G extends Game = Game> {
     for (const action of Object.values(state.actionMetadata ?? {})) {
       const first = action.selections[0];
       if (!first || (state.disabledActions?.[action.name] && !first.subjectTypes)) continue;
-      const answer = this.#openingAnswer(action.name, first, seat, first.subjectTypes ? Infinity : room / SMALLEST_ROW_BYTES);
+      const answer = this.#openingAnswer(action.name, first, seat, first.subjectTypes ? Infinity : room / SMALLEST_ROW_CHARS);
       const size = answer && !first.subjectTypes ? JSON.stringify(answer).length : 0;
       if (!answer || size > room) continue;
       room -= size;
@@ -292,7 +293,7 @@ export class PickHandler<G extends Game = Game> {
       // Unanswered rather than a failed state push: resolveChoices reports the error when the seat opens the action.
       return undefined;
     }
-    if (!answer?.success) return undefined;
+    if (!answer?.success || answer.warnings) return undefined;
     if (answer.choices) return { choices: answer.choices };
     const game = this.#runner.game;
     const seen = (id: number) => game.getElementById(id)?.isVisibleTo(seat) === true;
