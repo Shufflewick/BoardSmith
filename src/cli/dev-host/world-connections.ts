@@ -111,7 +111,13 @@ export function createWorldConnections(
             ? undefined
             : (text: string) => {
                 if (hostRequestId !== null) requestOrigin.delete(hostRequestId);
-                if (socket.readyState === WebSocket.OPEN) socket.send(toWireJson(refusal(text)));
+                if (socket.readyState !== WebSocket.OPEN) return;
+                try {
+                  socket.send(toWireJson(refusal(text)));
+                } catch (error) {
+                  const reason = error instanceof Error ? error.message : String(error);
+                  console.error(styleText('red', `[boardsmith dev] the refusal of world message '${pageText(message.type)}' could not be sent: ${pageText(reason)}`));
+                }
               };
         void queue
           .admit({ run: () => host().handleMessage(from, request), ...(refuse === undefined ? {} : { refuse }) })
