@@ -304,22 +304,21 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
   };
 }
 
-function checkGame(definition: {
-  readonly name: string;
-  readonly players: Players;
-  readonly moves: object;
-  readonly work?: object;
-  readonly options?: GameOptions;
-  readonly tutorial?: { readonly learner: number; readonly steps: readonly { readonly seat?: number }[] };
-}): void {
-  const { name, players, tutorial } = definition;
+type TutorialSeats = { readonly learner: number; readonly steps: readonly { readonly seat?: number }[] };
+
+function checkTutorialSeats(name: string, seats: number, tutorial: TutorialSeats): void {
+  const stray = [tutorial.learner, ...tutorial.steps.flatMap(({ seat }) => seat ?? [])].find((seat) => !(Number.isInteger(seat) && seat >= 1 && seat <= seats));
+  if (stray !== undefined) {
+    throw new Error(`${name}’s tutorial names seat ${stray}, but it starts with ${seats} seat${seats === 1 ? '' : 's'} (the fewest the game takes). Name seats from 1 to ${seats}.`);
+  }
+}
+
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly tutorial?: TutorialSeats }): void {
+  const { name, players } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
   }
-  const stray = tutorial && [tutorial.learner, ...tutorial.steps.flatMap(({ seat }) => seat ?? [])].find((seat) => !(Number.isInteger(seat) && seat >= 1 && seat <= players.min));
-  if (stray !== undefined) {
-    throw new Error(`${name}’s tutorial names seat ${stray}, but it starts with ${players.min} seat${players.min === 1 ? '' : 's'} (the fewest the game takes). Name seats from 1 to ${players.min}.`);
-  }
+  if (definition.tutorial) checkTutorialSeats(name, players.min, definition.tutorial);
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});
