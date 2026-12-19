@@ -81,7 +81,7 @@ describe('initiatePublish error reporting', () => {
     mockFetchResponse(400, { error: 'manifest rejected' });
 
     const err = await captureError(
-      initiatePublish('https://platform.example', 'key', 'slug', '1.0.0', {}),
+      initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest: {} }),
     );
     expect(err.kind).toBe('SERVER');
     expect(err.message).toBe('manifest rejected');
@@ -94,7 +94,7 @@ describe('initiatePublish error reporting', () => {
     });
 
     const err = await captureError(
-      initiatePublish('https://platform.example', 'key', 'slug', '1.0.0', {}),
+      initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest: {} }),
     );
     expect(err.kind).toBe('NO_ACCESS');
     expect(err.statusCode).toBe(403);
@@ -108,7 +108,7 @@ describe('initiatePublish error reporting', () => {
     });
 
     const err = await captureError(
-      initiatePublish('https://platform.example', 'key', 'slug', '1.0.0', {}),
+      initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest: {} }),
     );
     expect(err.kind).toBe('SCOPE_VIOLATION');
     expect(err.statusCode).toBe(403);
@@ -122,7 +122,7 @@ describe('initiatePublish error reporting', () => {
     });
 
     const err = await captureError(
-      initiatePublish('https://platform.example', 'key', 'slug', '1.0.0', {}),
+      initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest: {} }),
     );
     expect(err.kind).toBe('SERVER');
     expect(err.statusCode).toBe(409);
@@ -133,7 +133,7 @@ describe('initiatePublish error reporting', () => {
     mockFetchResponse(401, { statusMessage: 'whatever' });
 
     const err = await captureError(
-      initiatePublish('https://platform.example', 'key', 'slug', '1.0.0', {}),
+      initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest: {} }),
     );
     expect(err.kind).toBe('SERVER');
     expect(err.statusCode).toBe(401);
@@ -156,8 +156,8 @@ describe('initiatePublish error reporting', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await initiatePublish(
-      'https://platform.example', 'key', 'slug', '1.0.0', {},
-      'game-id', 'my-publisher', 'pub-id',
+      'https://platform.example', 'key',
+      { gameSlug: 'slug', version: '1.0.0', manifest: {}, gameId: 'game-id', publisherSlug: 'my-publisher', publisherId: 'pub-id' },
     );
 
     expect(result.publisherId).toBe('pub-resolved');
@@ -181,7 +181,7 @@ describe('initiatePublish manifest payload', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    await initiatePublish('https://platform.example', 'key', 'slug', '1.0.0', manifest);
+    await initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest });
 
     return JSON.parse(fetchMock.mock.calls[0][1].body as string).manifest;
   }

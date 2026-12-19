@@ -14,6 +14,8 @@ export function getPlatformUrl(target: PlatformTarget): string {
 interface InitiateResponse {
   versionId: string;
   gameId: string;
+  // The number the platform gave a boardsmith/next game's version; a platform from before #2071 sends none.
+  version?: string;
   uploadUrl: string;
   uploadCode: string;
   publisherId: string;
@@ -83,15 +85,20 @@ function buildInitiateManifest(
   };
 }
 
+// A boardsmith/next game sends no version, gameId or publisherId: the platform numbers it and finds it by publisher and slug (#2071).
+export interface InitiateRequest {
+  gameSlug: string;
+  manifest: Record<string, unknown>;
+  version?: string;
+  gameId?: string;
+  publisherSlug?: string;
+  publisherId?: string;
+}
+
 export async function initiatePublish(
   platformUrl: string,
   apiKey: string,
-  gameSlug: string,
-  version: string,
-  manifest: Record<string, unknown>,
-  gameId?: string,
-  publisherSlug?: string,
-  publisherId?: string,
+  { manifest, ...request }: InitiateRequest,
 ): Promise<InitiateResponse> {
   const url = `${platformUrl}/api/publish/initiate`;
   const res = await fetchOrNetworkError(
@@ -102,14 +109,7 @@ export async function initiatePublish(
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        gameId,
-        publisherSlug,
-        publisherId,
-        gameSlug,
-        version,
-        manifest: buildInitiateManifest(manifest, gameSlug),
-      }),
+      body: JSON.stringify({ ...request, manifest: buildInitiateManifest(manifest, request.gameSlug) }),
     },
     (detail) => `Failed to connect to ${platformUrl}: ${detail}`,
   );

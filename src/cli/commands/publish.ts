@@ -14,6 +14,7 @@ import {
   isPublishError,
   type TaxonomyAudience,
   type PlatformTarget,
+  type InitiateRequest,
 } from '../lib/publish-api.js';
 import { topLevelIdMessage } from '../lib/config-schema.js';
 import {
@@ -93,6 +94,49 @@ export function staleIdsHint(target: PlatformTarget): string {
   );
 }
 
+interface Release {
+  request: InitiateRequest;
+  // The package's version for a table-engine game; a boardsmith/next game's is numbered by the platform.
+  version?: string;
+}
+
+function tableRelease(
+  displayName: string,
+  publisher: string | undefined,
+  saved: PlatformIds,
+  gameSlug: string,
+  manifest: Record<string, unknown>,
+  version: string | undefined,
+): Release {
+  if (!version) {
+    console.error(styleText('red', 'No version field in package.json.'));
+    console.error(styleText('dim', 'Add a "version" field (e.g., "1.0.0") to your package.json.'));
+    process.exit(1);
+  }
+  if (!publisher && !saved.publisherId) {
+    console.error(styleText('red', `No publisher target for new game "${displayName}".`));
+    console.error(styleText('dim', 'Pass --publisher <slug> to specify which publisher owns this game.'));
+    process.exit(1);
+  }
+  const target = publisher ? { publisherSlug: publisher } : { publisherId: saved.publisherId };
+  return { request: { gameSlug, version, manifest, gameId: saved.gameId, ...target }, version };
+}
+
+function nextRelease(displayName: string, publisher: string | undefined, gameSlug: string, manifest: Record<string, unknown>): Release {
+  if (!publisher) {
+    console.error(styleText('red', `No publisher for "${displayName}".`));
+    console.error(styleText('dim', 'Pass --publisher <slug> to name the publisher that owns this game; it is saved to boardsmith.json for the next publish.'));
+    process.exit(1);
+  }
+  return { request: { gameSlug, publisherSlug: publisher, manifest } };
+}
+
+function forgetPlatformIds(config: GameProjectConfig): boolean {
+  if (config.platforms === undefined) return false;
+  delete config.platforms;
+  return true;
+}
+
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export async function publishCommand(options: PublishOptions): Promise<void> {
@@ -133,47 +177,32 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     }
   }
 
-  const version = pkg.version;
-  if (!version) {
-    console.error(styleText('red', 'No version field in package.json.'));
-    console.error(styleText('dim', 'Add a "version" field (e.g., "1.0.0") to your package.json.'));
-    process.exit(1);
-  }
-
   const manifest = JSON.parse(new TextDecoder().decode(verified.files.get('boardsmith.json')));
   const displayName = manifest.displayName || config.name || 'Unknown';
   const platformUrl = getPlatformUrl(target);
+  const gameSlug = toSlug(config.name || pkg.name || 'game');
+  // The platform numbers a boardsmith/next game's versions and finds it by publisher and slug, so ids copied with a project cannot misdirect it (#2071).
+  const next = manifest.rulesWire !== undefined;
+  const release = next
+    ? nextRelease(displayName, options.publisher ?? config.publisher, gameSlug, manifest)
+    : tableRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
+  const { request, version } = release;
+  const effectiveSlug = request.publisherSlug ?? config.publisher ?? request.publisherId ?? '(unknown)';
 
-  const existingGameId = saved.gameId;
-  const baseSlug = toSlug(config.name || pkg.name || 'game');
-
-  const existingPublisherId = saved.publisherId;
-  const existingPublisherSlug = config.publisher;
-  let targetPublisherSlug: string | undefined;
-  let targetPublisherId: string | undefined;
-  if (options.publisher) {
-    targetPublisherSlug = options.publisher;
-  } else if (existingPublisherId) {
-    targetPublisherId = existingPublisherId;
-  } else {
-    console.error(styleText('red', `No publisher target for new game "${displayName}".`));
-    console.error(styleText('dim', 'Pass --publisher <slug> to specify which publisher owns this game.'));
-    process.exit(1);
-  }
-  const effectiveSlug = options.publisher ?? existingPublisherSlug ?? existingPublisherId ?? '(unknown)';
-
-  console.log(styleText('cyan', `\nPublishing ${displayName} v${version}\n`));
+  console.log(styleText('cyan', `\nPublishing ${displayName}${version === undefined ? '' : ` v${version}`}\n`));
   console.log(styleText('dim', `  Platform:  ${platformUrl}`));
   console.log(styleText('dim', `  API Key:   ${apiKey.slice(0, 12)}...`));
   console.log('');
 
-  try {
-    await checkVersionAvailable(platformUrl, apiKey, existingGameId ?? baseSlug, version);
-  } catch (err: unknown) {
-    if (isPublishError(err) && err.kind === 'VERSION_EXISTS') {
-      console.error(styleText('red', err.message));
-      console.error(styleText('dim', 'Bump the version in package.json past it and try again.'));
-      process.exit(1);
+  if (version !== undefined) {
+    try {
+      await checkVersionAvailable(platformUrl, apiKey, request.gameId ?? gameSlug, version);
+    } catch (err: unknown) {
+      if (isPublishError(err) && err.kind === 'VERSION_EXISTS') {
+        console.error(styleText('red', err.message));
+        console.error(styleText('dim', 'Bump the version in package.json past it and try again.'));
+        process.exit(1);
+      }
     }
   }
 
@@ -186,7 +215,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     console.log(styleText('yellow', '\nDry run — skipping upload.\n'));
     console.log(styleText('dim', 'Would publish:'));
     console.log(styleText('dim', `  Game:    ${displayName}`));
-    console.log(styleText('dim', `  Version: ${version}`));
+    console.log(styleText('dim', `  Version: ${version ?? 'numbered by the platform'}`));
     console.log(styleText('dim', `  Files:   ${fileMap.size}`));
     console.log(styleText('dim', `  Size:    ${formatBytes(zip.length)}`));
     console.log('');
@@ -199,14 +228,9 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
 
   let initResult;
   try {
-    initResult = await initiatePublish(
-      platformUrl, apiKey, baseSlug, version, manifest,
-      existingGameId,
-      targetPublisherSlug,
-      targetPublisherId,
-    );
+    initResult = await initiatePublish(platformUrl, apiKey, request);
   } catch (err: unknown) {
-    if (isPublishError(err) && err.kind === 'VERSION_EXISTS') {
+    if (isPublishError(err) && err.kind === 'VERSION_EXISTS' && version !== undefined) {
       spinner.fail('Publish failed');
       console.error(styleText('red', err.message));
       console.error(styleText('dim', 'Bump the version in package.json past it and try again.'));
@@ -218,7 +242,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
         `You don't have develop access to this game under publisher \`${effectiveSlug}\`. `
         + 'Ask an owner or manager to grant you develop access, then try again.',
       ));
-      if (targetPublisherId) console.error(styleText('dim', staleIdsHint(target)));
+      if (request.publisherId) console.error(styleText('dim', staleIdsHint(target)));
       process.exit(1);
     }
     if (isPublishError(err) && err.kind === 'SCOPE_VIOLATION') {
@@ -232,10 +256,16 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     reportPublishFailure(err);
   }
 
-  let configDirty = recordPlatformIds(config, target, {
-    gameId: initResult.gameId,
-    publisherId: initResult.publisherId,
-  });
+  const published = version ?? initResult.version;
+  if (published === undefined) {
+    spinner.fail('Publish failed');
+    await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
+    reportPublishFailure(`The platform at ${platformUrl} did not number this version, so it cannot publish a boardsmith/next game yet. Update the platform and publish again.`);
+  }
+
+  let configDirty = next
+    ? forgetPlatformIds(config)
+    : recordPlatformIds(config, target, { gameId: initResult.gameId, publisherId: initResult.publisherId });
   if (options.publisher && options.publisher !== config.publisher) {
     config.publisher = options.publisher;
     configDirty = true;
@@ -258,7 +288,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     const result = await completePublish(platformUrl, apiKey, initResult.versionId);
     spinner.succeed('Published!');
     console.log('');
-    console.log(styleText('green', `  ${displayName} v${version}`));
+    console.log(styleText('green', `  ${displayName} v${published}`));
     console.log(styleText('green', `  ${result.gameUrl}`));
     console.log('');
   } catch (err: unknown) {

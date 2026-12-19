@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { parseNextManifest, type NextManifest } from './index.js';
+
+const owned: NextManifest = {
+  displayName: 'Cribbage',
+  playerCount: { min: 2, max: 3 },
+  gameOptions: [
+    { id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 },
+    { id: 'mode', type: 'select', label: 'Mode', default: 'calm', choices: [{ value: 'calm', label: 'Calm' }, { value: 'loud', label: 'Loud' }] },
+    { id: 'fast', type: 'boolean', label: 'Fast', default: false },
+  ],
+  firstTurnTip: 'Discard two cards to the crib.',
+  engineRevision: 7,
+  rulesWire: 2,
+};
+
+const refusal = (changes: Record<string, unknown>): string => {
+  try {
+    parseNextManifest({ ...owned, ...changes });
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error('parseNextManifest accepted the manifest');
+};
+
+describe('parseNextManifest reads the fields of a boardsmith/next manifest that BoardSmith writes (#2071)', () => {
+  it('returns those fields and leaves out the rest of the manifest', () => {
+    expect(parseNextManifest({ ...owned, audience: 'casual', backend: 'table', buildTime: 'now' })).toEqual(owned);
+  });
+
+  it('reads a manifest with no options and no first-turn tip', () => {
+    const { gameOptions: _options, firstTurnTip: _tip, ...bare } = owned;
+    expect(parseNextManifest(bare)).toEqual(bare);
+  });
+
+  it('drops keys an option does not have', () => {
+    const [target] = owned.gameOptions!;
+    expect(parseNextManifest({ ...owned, gameOptions: [{ ...target, color: 'red' }] }).gameOptions).toEqual([target]);
+  });
+
+  it('refuses a manifest that is not an object', () => {
+    expect(() => parseNextManifest([])).toThrow('The manifest must be an object');
+  });
+
+  it('refuses each field it reads in the wrong shape, naming the field and the fix', () => {
+    expect(refusal({ displayName: '' })).toBe('The manifest\'s "displayName" must be the game\'s name, got "". Rebuild the game with `boardsmith build`, which writes the manifest.');
+    expect(refusal({ playerCount: { min: 3, max: 2 } })).toContain('"playerCount" must be whole numbers with 1 <= min <= max');
+    expect(refusal({ playerCount: { min: 0.5, max: 2 } })).toContain('"playerCount"');
+    expect(refusal({ engineRevision: '7' })).toContain('"engineRevision" must be a whole number');
+    expect(refusal({ rulesWire: 0 })).toContain('"rulesWire" must be a whole number of at least 1');
+    expect(refusal({ rulesWire: undefined })).toContain('"rulesWire"');
+    expect(refusal({ firstTurnTip: 3 })).toContain('"firstTurnTip"');
+    expect(refusal({ gameOptions: {} })).toContain('"gameOptions" must be a list');
+  });
+
+  it('refuses an option a lobby could not show, naming it', () => {
+    const [target, mode] = owned.gameOptions!;
+    expect(refusal({ gameOptions: [{ ...target, id: '' }] })).toContain('option 1 has no "id"');
+    expect(refusal({ gameOptions: [target, target] })).toContain('names the option target twice');
+    expect(refusal({ gameOptions: [{ id: '__proto__', type: 'boolean', label: 'Odd', default: 'no' }] })).toContain('The option __proto__ has default "no", which it does not take');
+    expect(refusal({ gameOptions: [{ ...target, type: 'color' }] })).toContain('The option target has type "color"');
+    expect(refusal({ gameOptions: [{ ...target, step: '60' }] })).toContain('The option target has step "60"');
+    expect(refusal({ gameOptions: [{ ...target, default: 7 }] })).toContain('The option target has default 7, which it does not take');
+    expect(refusal({ gameOptions: [{ ...mode, choices: [{ value: 'calm' }] }] })).toContain('The option mode has a choice with no value and label');
+    expect(refusal({ gameOptions: [{ ...mode, label: ' ' }] })).toContain('The option mode has no label');
+  });
+});

@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
-import { RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
+import { ENGINE_REVISION, RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
 import { readDistDir } from '../lib/zip.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import type { RulesWire } from '../../next/index.js';
+import { parseNextManifest, type RulesWire } from '../../next/index.js';
 
 // The builds below bundle these by path; this links the tests to them, loading nothing (#1415).
 import.meta.glob(['../../next/*.ts', '../../next/examples/*.ts', '../../next/ui/*.{ts,vue}', '../../ui/theme.ts']);
@@ -16,10 +16,11 @@ const example = (file: string) => JSON.stringify(fileURLToPath(new URL(`../../ne
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
+// No package version: the platform numbers a boardsmith/next game's versions (#2071).
 function project(rules: string, config: Record<string, unknown> = {}, files: Record<string, string> = {}): string {
   const dir = tempTree('boardsmith-build-next-');
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'example', backend: 'table', description: 'An example.', ...config }));
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'example', version: '1.2.3' }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'example' }));
   mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
   writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rules);
@@ -89,13 +90,16 @@ const remembering = project(
 const rememberingFailure = await built(remembering);
 
 describe('boardsmith build for a game written with boardsmith/next (#2052)', () => {
-  it('derives the manifest from the game definition and the package', () => {
+  it('derives the manifest from the game definition, with no version, which the platform assigns', () => {
     expect(checkersFailure).toBeUndefined();
-    expect(manifestOf(checkers)).toMatchObject({ name: 'example', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, version: '1.2.3', rulesWire: RULES_WIRE_VERSION, backend: 'table' });
-    expect(manifestOf(checkers)).not.toHaveProperty('gameOptions');
+    expect(manifestOf(checkers)).toMatchObject({ name: 'example', backend: 'table' });
+    expect(parseNextManifest(manifestOf(checkers))).toEqual({ displayName: 'Checkers', playerCount: { min: 2, max: 2 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+    expect(manifestOf(checkers)).not.toHaveProperty('version');
     expect(cribbageFailure).toBeUndefined();
-    expect(manifestOf(cribbage).gameOptions).toEqual([{ id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 }]);
-    expect(manifestOf(cribbage).firstTurnTip).toBe('Discard two cards to the crib.');
+    expect(parseNextManifest(manifestOf(cribbage))).toMatchObject({
+      gameOptions: [{ id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 }],
+      firstTurnTip: 'Discard two cards to the crib.',
+    });
     expect(printed.get(cribbage)).toContain('Building Cribbage...');
   });
 

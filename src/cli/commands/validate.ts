@@ -161,7 +161,7 @@ async function validateNextRules(cwd: string, config: ProjectConfig, game: GameR
   const { buildNextBundle } = await import('./game-runtime.js');
   let manifest: ValidationResult = { name: 'Manifest', passed: true, message: '' };
   try {
-    deriveNextManifest(config, JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf-8')), game);
+    deriveNextManifest(config, game);
   } catch (error) {
     manifest = { name: 'Manifest', passed: false, message: 'The manifest cannot be derived from the rules', details: [(error as Error).message] };
   }
