@@ -37,6 +37,14 @@ describe('the rules wire', () => {
     expect((state.data as { target: Json }).target).toBe(61);
   });
 
+  it("searches a bot seat's move from the view a host builds without game code", () => {
+    const { state } = sent(wire.setup({ seed: 'wire', seats: 2, options: {} }));
+    const seatView = viewOf(schemaFromJson(sent(wire.schema)), state, 1);
+    const found = sent(wire.bot({ view: seatView, seats: 2, seat: 1, seed: 'bot', level: 'easy' }));
+    if (!found.ok) throw new Error(found.reason);
+    expect(sent(wire.play(state, { seat: 1, move: found.move, picks: found.picks, step: 0 })).ok).toBe(true);
+  });
+
   it('hands the host the clock and the work, and takes the idle move and the result back as the platform', () => {
     const skirmishWire = rulesWire(skirmish);
     const { state } = sent(skirmishWire.setup({ seed: 'wire', seats: 2, options: {} }));

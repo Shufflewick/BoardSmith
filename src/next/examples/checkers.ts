@@ -34,9 +34,8 @@ function occupant(state: Board): Map<string, string> {
 
 const onBoard = (row: number, col: number): boolean => row >= 0 && row <= 7 && col >= 0 && col <= 7;
 
-function steps(state: Board, id: string, onlyCaptures: boolean): Step[] {
+function steps(state: Board, id: string, onlyCaptures: boolean, at = occupant(state)): Step[] {
   const { seat, king, square: from } = state.pieces[id]!;
-  const at = occupant(state);
   const [row, col] = coordinates(from);
   const open = (r: number, c: number) => onBoard(r, c) && !at.has(square(r, c));
   const opponentOn = (name: string) => at.has(name) && state.pieces[at.get(name)!]!.seat !== seat;
@@ -52,11 +51,11 @@ function steps(state: Board, id: string, onlyCaptures: boolean): Step[] {
 const crowned = (seat: number, at: string): boolean => coordinates(at)[0] === (seat === 1 ? 7 : 0);
 
 // Every way a piece's jumps can go on from here: a multi-jump must be finished, and ends when the man is crowned.
-function jumps(state: Board, id: string): string[][] {
+function jumps(state: Board, id: string, at = occupant(state)): string[][] {
   const jumper = state.pieces[id]!;
-  return steps(state, id, true).flatMap(({ to, captured }) => {
+  return steps(state, id, true, at).flatMap(({ to, captured }) => {
     if (!jumper.king && crowned(jumper.seat, to)) return [[to]];
-    const { [occupant(state).get(captured!)!]: _taken, ...rest } = state.pieces;
+    const { [at.get(captured!)!]: _taken, ...rest } = state.pieces;
     const further = jumps({ ...state, pieces: { ...rest, [id]: { ...jumper, square: to } } }, id);
     return further.length === 0 ? [[to]] : further.map((path) => [to, ...path]);
   });
@@ -65,9 +64,10 @@ function jumps(state: Board, id: string): string[][] {
 // Each piece the seat may move now, with every path it may take: captures are mandatory, and a multi-jump is one move.
 function legal(state: Board, seat: number): Map<string, string[][]> {
   const own = Object.keys(state.pieces).filter((id) => state.pieces[id]!.seat === seat);
-  const captures = new Map(own.map((id) => [id, jumps(state, id)] as const).filter(([, found]) => found.length > 0));
+  const at = occupant(state);
+  const captures = new Map(own.map((id) => [id, jumps(state, id, at)] as const).filter(([, found]) => found.length > 0));
   if (captures.size > 0) return captures;
-  return new Map(own.map((id) => [id, steps(state, id, false).map((step) => [step.to])] as const).filter(([, found]) => found.length > 0));
+  return new Map(own.map((id) => [id, steps(state, id, false, at).map((step) => [step.to])] as const).filter(([, found]) => found.length > 0));
 }
 
 function positionKey(pieces: Board['pieces'], toMove: number): string {
@@ -143,4 +143,13 @@ export const checkers = rules.game({
     return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
   },
   moves: { move, endTurn },
+  bot: {
+    // Nothing in checkers is hidden, so the view is the whole state.
+    fill: (view) => view,
+    score: (state, seat) => {
+      if (state.outcome !== null) return state.outcome.kind === 'draw' ? 0.5 : state.outcome.winner === seat ? 1 : 0;
+      const balance = Object.values(state.pieces).reduce((sum, one) => sum + (one.seat === seat ? 1 : -1) * (one.king ? 1.5 : 1), 0);
+      return 0.5 + balance / 36;
+    },
+  },
 });

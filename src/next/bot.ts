@@ -1,0 +1,160 @@
+import { SeededRandom } from '../utils/random.js';
+import { definitionOf, key, listOffers, playInPlace, specOf, type Bot, type GameRules, type Move } from './moves.js';
+import { availableMoves, candidates } from './picking.js';
+import { randomTools, type Json, type State, type Tools } from './state.js';
+import type { Views } from './schema.js';
+import { viewOf } from './views.js';
+
+/** How hard a bot searches: easy is quick and loose, hard is slow and strong. */
+export type BotLevel = 'easy' | 'medium' | 'hard';
+
+const LEVELS: Readonly<Record<BotLevel, { readonly iterations: number; readonly depth: number }>> = {
+  easy: { iterations: 150, depth: 6 },
+  medium: { iterations: 500, depth: 10 },
+  hard: { iterations: 1500, depth: 16 },
+};
+
+const EXPLORATION = Math.SQRT2;
+
+/** What a bot is asked: its seat's view, as a host builds it from the state and the schema, and a seed that makes its answer the same wherever it runs. */
+export interface BotRequest {
+  readonly view: Json;
+  readonly seats: number;
+  readonly seat: number;
+  readonly seed: string;
+  readonly level: BotLevel;
+}
+
+/** The move a bot chose, ready to submit for its seat, or why it has none. */
+export type BotAnswer = { readonly ok: true; readonly move: string; readonly picks: Readonly<Record<string, Json>> } | { readonly ok: false; readonly reason: string };
+
+interface Choice {
+  readonly seat: number;
+  readonly move: string;
+  readonly picks: Readonly<Record<string, Json>>;
+}
+
+interface Node {
+  readonly choice: Choice | null;
+  visits: number;
+  // The total score of the seat that made this node's move, over every playout through it.
+  reward: number;
+  readonly children: Map<string, Node>;
+}
+
+const node = (choice: Choice | null): Node => ({ choice, visits: 0, reward: 0, children: new Map() });
+
+// Depth first through each available move's picks, working out each stage's options once for the picks before it. `order` sets what is tried first; `found` returning true stops the walk.
+function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): void {
+  const moves = availableMoves(listOffers(game, state)).filter(({ seat }) => seats.includes(seat));
+  for (const { seat, move } of order(moves)) {
+    const definition = definitionOf(game.moves[move] as Move<unknown>);
+    const follow = (index: number, picks: Record<string, unknown>): boolean => {
+      const context = { state: state.data, seat, picks };
+      if (index === definition.stages.length) return definition.checks.every((check) => check(context) === true) && found({ seat, move, picks: picks as Record<string, Json> });
+      const stage = definition.stages[index]!;
+      const options = candidates({ name: stage.name, ...specOf(move, seat, stage, context) });
+      return order(options).some((option) => follow(index + 1, { ...picks, [stage.name]: option }));
+    };
+    if (follow(0, {})) return;
+  }
+}
+
+function choices<T>(game: GameRules<T>, state: State<T>, seats: readonly number[]): Choice[] {
+  const found: Choice[] = [];
+  eachMove(game, state, seats, (items) => items, (choice) => found.push(choice) < 0);
+  return found;
+}
+
+function randomChoice<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], random: SeededRandom): Choice | null {
+  let chosen: Choice | null = null;
+  eachMove(game, state, seats, (items) => random.shuffle(items), (choice) => {
+    chosen = choice;
+    return true;
+  });
+  return chosen;
+}
+
+const ucb = (child: Node, parentVisits: number): number => child.reward / child.visits + EXPLORATION * Math.sqrt(Math.log(parentVisits) / child.visits);
+
+/**
+ * The move a bot makes for its seat. It sees only the seat's view, has the game's bot fill in what
+ * the seat cannot see, and searches the moves on plain copies of that guess with nothing recorded.
+ */
+export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: BotRequest): BotAnswer {
+  const { bot } = game;
+  if (bot === undefined) return { ok: false, reason: `${game.name} has no bot: give its rules a bot to fill in what a seat cannot see and score a position.` };
+  const { seat, seats, seed } = request;
+  const random = new SeededRandom(seed);
+  let ids = 0;
+  // Ids the search issues are not numbers, so none can match an id the game issued.
+  const tools: Tools = { random: randomTools(random), newId: () => `bot${++ids}` };
+  const everyone = Array.from({ length: seats }, (_, i) => i + 1);
+  const steps = Object.fromEntries(everyone.map((one) => [one, 0]));
+  const guess = (): State<T> => ({ data: structuredClone(bot.fill(request.view as W['seat'], { ...tools, seat, seats })), random: '', nextId: 0, steps }) as unknown as State<T>;
+
+  const first = guess();
+  if (key(viewOf(game.schema, first as State<unknown>, seat)) !== key(request.view)) {
+    throw new Error(`${game.name}'s bot filled in seat ${seat}'s view as a state the seat would see differently. Keep everything in the view as it is, and guess only what the seat cannot see.`);
+  }
+  const mine = choices(game, first, [seat]);
+  if (mine.length === 0) return { ok: false, reason: `Seat ${seat} has no move to make now.` };
+  if (mine.length === 1) return { ok: true, ...pickOf(mine[0]!) };
+
+  const root = node(null);
+  const { iterations, depth } = LEVELS[request.level];
+  for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, { seat, everyone, tools, random, depth });
+  const best = [...root.children.values()].reduce((a, b) => (b.visits > a.visits ? b : a));
+  return { ok: true, ...pickOf(best.choice!) };
+}
+
+const pickOf = ({ move, picks }: Choice): { move: string; picks: Readonly<Record<string, Json>> } => ({ move, picks });
+
+interface Search {
+  readonly seat: number;
+  readonly everyone: readonly number[];
+  readonly tools: Tools;
+  readonly random: SeededRandom;
+  readonly depth: number;
+}
+
+// One pass: down the tree to one new move, a random playout from there, and every seat's score back up the path.
+function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): void {
+  const path = descend(game, state, root, search);
+  for (let ply = 0; ply < search.depth; ply += 1) {
+    const next = randomChoice(game, state, search.everyone, search.random);
+    if (next === null) break;
+    playInPlace(game, state, next, search.tools);
+  }
+  const scores = new Map(search.everyone.map((one) => [one, scoreOf(game, bot, state, one)]));
+  for (const visited of path) {
+    visited.visits += 1;
+    if (visited.choice !== null) visited.reward += scores.get(visited.choice.seat)!;
+  }
+}
+
+// Follows the best bound while every move here has been tried, then tries one that has not; at the root only the bot's own seat moves.
+function descend<T>(game: GameRules<T>, state: State<T>, root: Node, search: Search): Node[] {
+  const path = [root];
+  for (let at = root; ; ) {
+    const keyed = choices(game, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
+    if (keyed.length === 0) return path;
+    const untried = keyed.filter(([known]) => !at.children.has(known));
+    const [chosen, choice] = untried.length > 0 ? search.random.pick(untried) : bestOf(at, keyed);
+    if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
+    playInPlace(game, state, choice, search.tools);
+    at = at.children.get(chosen)!;
+    path.push(at);
+    if (untried.length > 0) return path;
+  }
+}
+
+function bestOf(at: Node, keyed: readonly (readonly [string, Choice])[]): readonly [string, Choice] {
+  return keyed.reduce((a, b) => (ucb(at.children.get(b[0])!, at.visits) > ucb(at.children.get(a[0])!, at.visits) ? b : a));
+}
+
+function scoreOf<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seat: number): number {
+  const score = bot.score(state.data, seat);
+  if (!(score >= 0 && score <= 1)) throw new Error(`${game.name}'s bot scored a position ${score} for seat ${seat}. Score from 0 (lost) to 1 (won).`);
+  return score;
+}

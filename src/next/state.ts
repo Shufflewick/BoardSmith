@@ -142,7 +142,7 @@ export function applyChanges<S extends object>(state: S, changes: readonly Chang
   return root as unknown as S;
 }
 
-function randomTools(source: SeededRandom | (() => SeededRandom)): Random {
+export function randomTools(source: SeededRandom | (() => SeededRandom)): Random {
   const engine = typeof source === 'function' ? source : () => source;
   return {
     next: () => engine().next(),
