@@ -13,7 +13,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, tableUiState } from '../lib/game-project.js';
 import { ensureWorldEntry, WORLD_ENTRY_HTML } from '../lib/world-entry.js';
-import { NEXT_BOARD, nextPageConfig, nextPageFile, strayPageProblem } from '../lib/next-page.js';
+import { NEXT_BOARD, NEXT_TUTORIAL, nextPageConfig, nextPageFile, nextPages, strayPageProblem } from '../lib/next-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
@@ -277,7 +277,7 @@ async function buildNextRules(
   spinner.succeed('Game rules built');
   spinner.start('Building the page...');
   const file = nextPageFile(project.game);
-  const page = await nextPageConfig(cwd, project.game);
+  const page = await nextPageConfig(cwd, rulesPath, project.game);
   await viteBuild({
     ...page,
     base: './',
@@ -286,14 +286,15 @@ async function buildNextRules(
       outDir: join(outDir, 'ui'),
       copyPublicDir: false,
       emptyOutDir: true,
-      rollupOptions: { input: join(cwd, file) },
+      rollupOptions: { input: [...nextPages(cwd, project.game).keys()] },
     },
     esbuild: floorEsbuildOptions,
     plugins: [...page.plugins!, browserFloorCheck()],
     logLevel: 'warn',
   });
   spinner.succeed('Page built');
-  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, NEXT_BOARD)) ? `, with ${NEXT_BOARD}` : ''}`] };
+  const tutorial = project.game.tutorial === undefined ? [] : [`  ${NEXT_TUTORIAL} - the tutorial, played in the browser with no server`];
+  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, NEXT_BOARD)) ? `, with ${NEXT_BOARD}` : ''}`, ...tutorial] };
 }
 
 async function buildTableSurfaces(

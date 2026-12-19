@@ -133,6 +133,16 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     expect(pageScripts(cribbage)).toContain('bs-next-panel');
   });
 
+  it('builds tutorial.html for a game with a tutorial, loading its scripts from files as the platform’s script policy needs, and none for a game without one', () => {
+    const tutorial = new TextDecoder().decode(readDistDir(join(checkers, 'dist')).get('tutorial.html'));
+    expect(tutorial).toContain('<title>Checkers: tutorial</title>');
+    expect(tutorial).toMatch(/<script type="module" crossorigin src="\.\/assets\/[^"]+\.js"><\/script>/);
+    expect(tutorial).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/);
+    expect(pageScripts(checkers)).toContain('bs-tutorial-bar');
+    expect(readDistDir(join(cribbage, 'dist')).has('tutorial.html')).toBe(false);
+    expect(printed.get(checkers)).toContain('tutorial.html - the tutorial, played in the browser with no server');
+  });
+
   it('refuses an index.html of its own, which the built page would never show', () => {
     expect(pagedFailure?.message).toContain('whose table page BoardSmith builds itself');
   });
