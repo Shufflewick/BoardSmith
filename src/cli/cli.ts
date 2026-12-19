@@ -799,6 +799,10 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .option('--json', 'Emit JSON instead of human-readable output')
     .option('--chunk <slug>', 'Scope the report to exactly one chunk\'s cited slices')
+    .option(
+      '--recheck-unexecutable',
+      'Mark slices with previously unexecutable examples pending again so they can be re-evaluated',
+    )
     .action(discardResult(verifyExampleReplayCommand));
 
   program
@@ -816,6 +820,10 @@ export function createProgram(): Command {
       'One JSON object mapping each exampleId verify-example-translate printed to that ' +
         "example's translator return, unchanged",
     )
+    .option(
+      '--chunk <slug>',
+      'Chunk slug these verdicts were evaluated for, so later chunks re-evaluate unexecutable examples',
+    )
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyExampleRecordCommand));
 
@@ -829,6 +837,10 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .requiredOption('--slice-path <path>', 'The rulebook/ slice the worked examples live in')
     .requiredOption('--extraction <file>', "The extractor's return, { \"examples\": [...] }, unchanged")
+    .option(
+      '--chunk <slug>',
+      'Chunk slug to include chunk scope, cited sections, and deferred later chunks in each translation payload',
+    )
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyExampleTranslateCommand));
 

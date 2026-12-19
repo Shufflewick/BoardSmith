@@ -1,4 +1,11 @@
-import { designChunksDir, designRulebookDir } from '../lib/project-paths.js';
+import {
+  chunkSlugs,
+  designChunksDir,
+  designPath,
+  designRulebookDir,
+  readChunkMdIfExists,
+  SKETCH_MD,
+} from '../lib/project-paths.js';
 import { sha256Hex } from '../lib/hash.js';
 import { promises as fs } from 'node:fs';
 import { readIfExists } from '../lib/read-if-exists.js';
@@ -17,7 +24,10 @@ import {
   parseSubagentJsonInput,
   type SubagentJsonParseResult,
 } from './verify-derive-check.js';
-import { resolveCitedSlices } from './chunk-provenance.js';
+import { resolveCitedSlices, withoutVerifiedAgainst } from './chunk-provenance.js';
+import { readStatus } from './chunk-signoff.js';
+import { parseSketchChunks } from './sketch-chunks.js';
+import { extractSection, stripHtmlComments } from './build-manifest.js';
 import { QuoteVerifiedProvenance } from './verify-enumerate.js';
 import {
   WORKED_EXAMPLE_KINDS,
@@ -28,7 +38,11 @@ import {
   createWorkedExampleSpec,
   collectWorkedExampleSpecs,
   assertValidExampleLineNumbers,
+  resolveCitedSliceScope,
+  type CitedSliceScope,
+  type DeferredChunkSummary,
   type ExampleExtractionPayload,
+  type ExampleTranslationChunkScope,
   type WorkedExampleKind,
   type WorkedExampleSpec,
 } from './example-derivation.js';
@@ -99,6 +113,7 @@ export interface ExampleReplayRecord {
   readonly testFilePath?: string;
   readonly translation?: ExampleTranslation;
   readonly extractionHash?: string;
+  readonly evaluatedForChunk?: string;
 }
 
 export function createExampleReplayRecord(input: {
@@ -119,6 +134,7 @@ export function createExampleReplayRecord(input: {
   testFilePath?: string;
   translation?: ExampleTranslation;
   extractionHash?: string;
+  evaluatedForChunk?: string;
 }): ExampleReplayRecord {
   const location = `${input.slicePath}:${input.lineNumber}`;
 
@@ -181,6 +197,9 @@ export function createExampleReplayRecord(input: {
     ['contradictionA', contradictionA],
     ['contradictionB', contradictionB],
     ...(input.testFilePath ? ([['testFilePath', input.testFilePath]] as [string, string][]) : []),
+    ...(input.evaluatedForChunk
+      ? ([['evaluatedForChunk', input.evaluatedForChunk]] as [string, string][])
+      : []),
     ...supportingQuoteLines.map((line, i): [string, string] => [`supportingQuoteLines[${i}]`, line]),
     ...translationFenceFields(translation),
   ];
@@ -222,6 +241,7 @@ export function createExampleReplayRecord(input: {
     ...(input.testFilePath ? { testFilePath: input.testFilePath } : {}),
     ...(translation ? { translation: frozenTranslation(translation) } : {}),
     ...extractionHash,
+    ...(input.evaluatedForChunk ? { evaluatedForChunk: input.evaluatedForChunk } : {}),
   });
 }
 
@@ -515,6 +535,7 @@ function readExampleRecordLine(r: Record<string, unknown>): ExampleReplayRecord 
     testFilePath: r.testFilePath !== undefined ? String(r.testFilePath) : undefined,
     translation: readLedgerTranslation(r.translation),
     extractionHash: r.extractionHash !== undefined ? String(r.extractionHash) : undefined,
+    evaluatedForChunk: r.evaluatedForChunk !== undefined ? String(r.evaluatedForChunk) : undefined,
   });
 }
 
@@ -691,12 +712,26 @@ function printSlicesWithoutExamples(slices: readonly VerifyExampleReplaySlice[])
     );
     for (const s of examplesChanged) console.log(`    ${s.slicePath}`);
   }
+  const unexecutableRecheck = slices.filter((s) => s.examples === 'unexecutable-recheck');
+  if (unexecutableRecheck.length > 0) {
+    console.log(
+      styleText('yellow',
+        `  ⚠ ${unexecutableRecheck.length} slice(s) have previously unexecutable worked examples ` +
+          `that need re-evaluation for this scope, so they are pending again:`,
+      ),
+    );
+    for (const s of unexecutableRecheck) {
+      const ids = s.recheckableExamples?.length ? ` (${s.recheckableExamples.join(', ')})` : '';
+      console.log(`    ${s.slicePath}${ids}`);
+    }
+  }
 }
 
 export interface VerifyExampleReplayOptions {
   project?: string;
   json?: boolean;
   chunk?: string;
+  recheckUnexecutable?: boolean;
 }
 
 export type ExampleReplayNotDispatchableReason = 'no-extractable-content';
@@ -708,7 +743,9 @@ export interface VerifyExampleReplaySlice {
   // A slice with nothing to extract is never dispatched: the model can only decline, which was once misread as model unreliability.
   notDispatchable?: ExampleReplayNotDispatchableReason;
   noWorkedExamples?: 'recorded' | 'slice-changed';
-  examples?: 'recorded' | 'slice-changed';
+  examples?: 'recorded' | 'slice-changed' | 'unexecutable-recheck';
+  recheckableExamples?: string[];
+  citedScope?: CitedSliceScope;
   pending: boolean;
 }
 
@@ -733,6 +770,148 @@ function emptyExampleReplayVerdictCounts(): Record<ExampleReplayVerdict, number>
   return counts;
 }
 
+const RECHECKABLE_UNEXECUTABLE_PREFIXES: readonly string[] = Object.freeze([
+  'deferred-to-later-chunk:',
+  'unmodeled-component-state:',
+  'no-matching-symbol:',
+  'missing-api-declaration:',
+]);
+
+const BUILT_OR_VERIFIED_CHUNK_STATUSES: ReadonlySet<string> = new Set([
+  'built',
+  'verified',
+  'verified (user-waived)',
+]);
+
+function isDeferredUnexecutable(record: ExampleReplayRecord): boolean {
+  return record.verdict === 'unexecutable' && record.reason.startsWith('deferred-to-later-chunk:');
+}
+
+function needsUnexecutableRecheck(
+  record: ExampleReplayRecord,
+  options: { chunk?: string; recheckUnexecutable?: boolean },
+): boolean {
+  if (record.verdict !== 'unexecutable') return false;
+  if (options.recheckUnexecutable) return true;
+  const buildDependent = RECHECKABLE_UNEXECUTABLE_PREFIXES.some((prefix) =>
+    record.reason.startsWith(prefix),
+  );
+  if (!buildDependent) return false;
+  if (options.chunk !== undefined) {
+    return record.evaluatedForChunk !== options.chunk;
+  }
+  return record.evaluatedForChunk !== undefined || isDeferredUnexecutable(record);
+}
+
+async function readChunkFile(projectDir: string, chunkSlug: string): Promise<string> {
+  // Check --chunk stays inside chunks/ before any read; an unchecked option path was a traversal bug.
+  const chunksDir = designChunksDir(projectDir);
+  const abs = resolve(chunksDir, chunkSlug);
+  const rel = relative(chunksDir, abs);
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(
+      `--chunk "${chunkSlug}" resolves outside ${relative(projectDir, chunksDir)}.\n` +
+        `Pass a chunk slug relative to the project's chunks directory.`,
+    );
+  }
+  const chunkPath = join(chunksDir, chunkSlug, 'CHUNK.md');
+  try {
+    return await fs.readFile(chunkPath, 'utf-8');
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    throw new Error(
+      `No chunk named "${chunkSlug}" under ${relative(projectDir, chunksDir)} in ` +
+        `${projectDir} (${code ?? 'unknown error'}).\n` +
+        `Pass a chunk slug matching a directory under chunks/ that contains a CHUNK.md.`,
+    );
+  }
+}
+
+function summarizeChunkInterpretation(chunkText: string): string | undefined {
+  const section = stripHtmlComments(extractSection(chunkText, '## Interpretation') ?? '');
+  const headings = section
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^\d+\.\s+/.test(line))
+    .map((line) => {
+      const bold = /^\d+\.\s+\*\*([^*]+)\*\*/.exec(line);
+      if (bold) return bold[1].replace(/\.$/, '').trim();
+      return line.replace(/^\d+\.\s+/, '').slice(0, 120).trim();
+    });
+  return headings.length > 0 ? headings.join('; ') : undefined;
+}
+
+function readDeferredVariants(sketchText: string): string[] {
+  const body = stripHtmlComments(extractSection(sketchText, '## Variants (deferred)') ?? '');
+  const items: string[] = [];
+  for (const raw of body.split('\n')) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const bullet = /^[-*]\s+(.+)$/.exec(trimmed);
+    const text = (bullet ? bullet[1] : trimmed).trim();
+    if (!text || /^none(?:\s+yet|\s+recorded)?\.?$/i.test(text)) continue;
+    items.push(text);
+  }
+  return items;
+}
+
+async function readChunkTranslationScope(
+  projectDir: string,
+  chunkSlug: string,
+  slicePath: string,
+  sliceText: string,
+): Promise<ExampleTranslationChunkScope> {
+  const chunkText = await readChunkFile(projectDir, chunkSlug);
+  const sketchText = await readIfExists(designPath(projectDir, SKETCH_MD), (p) => fs.readFile(p, 'utf-8'));
+  const sketchChunks = sketchText ? parseSketchChunks(sketchText) : [];
+  const currentEntry = sketchChunks.find((c) => c.slug === chunkSlug);
+
+  const citedScope = resolveCitedSliceScope(
+    [withoutVerifiedAgainst(chunkText), currentEntry?.citations ?? ''],
+    slicePath,
+    sliceText,
+  );
+
+  const deferredChunks: DeferredChunkSummary[] = [];
+  const seenSlugs = new Set<string>([chunkSlug]);
+
+  for (const entry of sketchChunks) {
+    if (seenSlugs.has(entry.slug)) continue;
+    seenSlugs.add(entry.slug);
+    const otherChunkMd = await readChunkMdIfExists(projectDir, entry.slug);
+    const authoritativeStatus =
+      (otherChunkMd ? readStatus(otherChunkMd) : undefined) ?? entry.status ?? 'proposed';
+    if (BUILT_OR_VERIFIED_CHUNK_STATUSES.has(authoritativeStatus.trim().toLowerCase())) continue;
+    deferredChunks.push({
+      slug: entry.slug,
+      status: authoritativeStatus.trim(),
+      whatItBuilds: entry.whatItBuilds ?? (otherChunkMd ? summarizeChunkInterpretation(otherChunkMd) ?? '' : ''),
+    });
+  }
+
+  for (const slug of await chunkSlugs(projectDir)) {
+    if (seenSlugs.has(slug)) continue;
+    seenSlugs.add(slug);
+    const otherChunkMd = await readChunkMdIfExists(projectDir, slug);
+    if (!otherChunkMd) continue;
+    const authoritativeStatus = readStatus(otherChunkMd) ?? 'proposed';
+    if (BUILT_OR_VERIFIED_CHUNK_STATUSES.has(authoritativeStatus.trim().toLowerCase())) continue;
+    deferredChunks.push({
+      slug,
+      status: authoritativeStatus.trim(),
+      whatItBuilds: summarizeChunkInterpretation(otherChunkMd) ?? '',
+    });
+  }
+
+  return {
+    chunkSlug,
+    whatItBuilds: currentEntry?.whatItBuilds ?? summarizeChunkInterpretation(chunkText),
+    citedScope,
+    deferredChunks,
+    deferredVariants: sketchText ? readDeferredVariants(sketchText) : [],
+  };
+}
+
 // Advisory: never sets process.exitCode, even when every verdict disagrees; only a tool failure throws.
 export async function verifyExampleReplayCommand(
   options: VerifyExampleReplayOptions = {},
@@ -743,30 +922,13 @@ export async function verifyExampleReplayCommand(
   const unarchivedSources: readonly string[] = provenanceInstance?.unarchivedSources ?? [];
 
   let liveSlices = await readLiveSlices(projectDir);
+  let chunkCitationSources: string[] | undefined;
 
   if (options.chunk !== undefined) {
-    // Check --chunk stays inside chunks/ before any read; an unchecked option path was a traversal bug.
-    const chunksDir = designChunksDir(projectDir);
-    const abs = resolve(chunksDir, options.chunk);
-    const rel = relative(chunksDir, abs);
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
-      throw new Error(
-        `--chunk "${options.chunk}" resolves outside ${relative(projectDir, chunksDir)}.\n` +
-          `Pass a chunk slug relative to the project's chunks directory.`,
-      );
-    }
-    const chunkPath = join(chunksDir, options.chunk, 'CHUNK.md');
-    let chunkText: string;
-    try {
-      chunkText = await fs.readFile(chunkPath, 'utf-8');
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      throw new Error(
-        `No chunk named "${options.chunk}" under ${relative(projectDir, chunksDir)} in ` +
-          `${projectDir} (${code ?? 'unknown error'}).\n` +
-          `Pass a chunk slug matching a directory under chunks/ that contains a CHUNK.md.`,
-      );
-    }
+    const chunkText = await readChunkFile(projectDir, options.chunk);
+    const sketchText = await readIfExists(designPath(projectDir, SKETCH_MD), (p) => fs.readFile(p, 'utf-8'));
+    const sketchEntry = sketchText ? parseSketchChunks(sketchText).find((c) => c.slug === options.chunk) : undefined;
+    chunkCitationSources = [withoutVerifiedAgainst(chunkText), sketchEntry?.citations ?? ''];
     const sliceFilenames = liveSlices.map((s) => s.path.slice('rulebook/'.length));
     const { resolved } = resolveCitedSlices(chunkText, sliceFilenames);
     const resolvedSet = new Set(resolved);
@@ -785,34 +947,64 @@ export async function verifyExampleReplayCommand(
       const lost = slicesWithLostExamples.has(s.path);
       const sliceRecords = verdicts.filter((v) => v.slicePath === s.path);
       const hasExamples = sliceRecords.length > 0;
+      const citedScope = chunkCitationSources
+        ? resolveCitedSliceScope(chunkCitationSources, s.path, s.text)
+        : undefined;
       let extraction: ExampleExtractionPayload;
       try {
         extraction = buildExampleExtractionPayload({ path: s.path, text: s.text });
       } catch (err) {
-        return { slicePath: s.path, extractionError: (err as Error).message, pending: lost || !hasExamples };
+        return {
+          slicePath: s.path,
+          extractionError: (err as Error).message,
+          ...(citedScope ? { citedScope } : {}),
+          pending: lost || !hasExamples,
+        };
       }
       if (extraction.lines.length === 0) {
-        return { slicePath: s.path, notDispatchable: 'no-extractable-content', pending: lost };
+        return {
+          slicePath: s.path,
+          notDispatchable: 'no-extractable-content',
+          ...(citedScope ? { citedScope } : {}),
+          pending: lost,
+        };
       }
       const hash = sliceExtractionHash({ path: s.path, text: s.text });
       if (hasExamples) {
         const current = sliceRecords.every((r) => r.extractionHash === hash);
+        const recheckable = sliceRecords
+          .filter((r) => needsUnexecutableRecheck(r, options))
+          .map((r) => r.exampleId)
+          .sort();
+        const examplesStatus: VerifyExampleReplaySlice['examples'] = !current
+          ? 'slice-changed'
+          : recheckable.length > 0
+            ? 'unexecutable-recheck'
+            : 'recorded';
         return {
           slicePath: s.path,
           extractionPayload: extraction.payload,
-          examples: current ? 'recorded' : 'slice-changed',
-          pending: lost || !current,
+          examples: examplesStatus,
+          ...(recheckable.length > 0 ? { recheckableExamples: recheckable } : {}),
+          ...(citedScope ? { citedScope } : {}),
+          pending: lost || !current || recheckable.length > 0,
         };
       }
       const none = withoutExamples.get(s.path);
       if (none === undefined) {
-        return { slicePath: s.path, extractionPayload: extraction.payload, pending: true };
+        return {
+          slicePath: s.path,
+          extractionPayload: extraction.payload,
+          ...(citedScope ? { citedScope } : {}),
+          pending: true,
+        };
       }
       const current = none.extractionHash === hash;
       return {
         slicePath: s.path,
         extractionPayload: extraction.payload,
         noWorkedExamples: current ? 'recorded' : 'slice-changed',
+        ...(citedScope ? { citedScope } : {}),
         pending: !current,
       };
     })
@@ -1063,6 +1255,8 @@ const UNEXECUTABLE_REASONS: Readonly<Record<string, string>> = Object.freeze({
   'no-matching-symbol': "no exported symbol expresses this example's action or predicate.",
   'unmodeled-component-state':
     'the example depends on component state the game does not model yet.',
+  'deferred-to-later-chunk':
+    'the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk.',
   'image-derived-indeterminate':
     'the example comes from an image and is not specific enough to assert an outcome from.',
   'missing-api-declaration':
@@ -1160,6 +1354,7 @@ export interface VerifyExampleRecordOptions {
   slicePath?: string;
   extraction?: string;
   translations?: string;
+  chunk?: string;
   json?: boolean;
 }
 
@@ -1183,6 +1378,9 @@ export async function verifyExampleRecordCommand(
   }
   if (!options.translations) {
     throw new Error('verify-example-record requires --translations <file>.');
+  }
+  if (options.chunk !== undefined) {
+    await readChunkFile(projectDir, options.chunk);
   }
 
   const { slicePath, text: sliceText } = await readSliceArgument(projectDir, options.slicePath, 'verify-example-record');
@@ -1232,6 +1430,7 @@ export async function verifyExampleRecordCommand(
       supportingQuoteLines: [...spec.supportingQuoteLines],
       provenance,
       extractionHash,
+      ...(options.chunk !== undefined ? { evaluatedForChunk: options.chunk } : {}),
     };
     if (outcome.kind === 'unexecutable') {
       return createExampleReplayRecord({ ...common, verdict: 'unexecutable', reason: outcome.reason });
@@ -1264,6 +1463,7 @@ export async function verifyExampleRecordCommand(
       supportingQuoteLines: entry.supportingQuoteLines,
       provenance,
       extractionHash,
+      ...(options.chunk !== undefined ? { evaluatedForChunk: options.chunk } : {}),
     }),
   );
 
@@ -1315,6 +1515,7 @@ export interface VerifyExampleTranslateOptions {
   project?: string;
   slicePath?: string;
   extraction?: string;
+  chunk?: string;
   json?: boolean;
 }
 
@@ -1332,6 +1533,7 @@ export interface VerifyExampleTranslateNotTranslatedEntry {
 
 export interface VerifyExampleTranslateResult {
   slicePath: string;
+  chunk?: string;
   apiSurfaceSymbolCount: number;
   payloads: VerifyExampleTranslatePayloadEntry[];
   notTranslated: VerifyExampleTranslateNotTranslatedEntry[];
@@ -1351,6 +1553,10 @@ export async function verifyExampleTranslateCommand(
   }
 
   const { slicePath, text: sliceText } = await readSliceArgument(projectDir, options.slicePath, 'verify-example-translate');
+  const chunkScope =
+    options.chunk !== undefined
+      ? await readChunkTranslationScope(projectDir, options.chunk, slicePath, sliceText)
+      : undefined;
   const extraction = await readExtractorReturn(options.extraction, 'verify-example-translate');
   const { specsById, inconsistent } = readSliceExamples(slicePath, sliceText, extraction.examples);
 
@@ -1362,11 +1568,12 @@ export async function verifyExampleTranslateCommand(
       exampleId: spec.id,
       lineNumber: spec.lineNumber,
       kind: spec.kind,
-      translationPayload: buildExampleTranslationPayload(spec, api),
+      translationPayload: buildExampleTranslationPayload(spec, api, chunkScope),
     }));
 
   const result: VerifyExampleTranslateResult = {
     slicePath,
+    ...(options.chunk !== undefined ? { chunk: options.chunk } : {}),
     apiSurfaceSymbolCount: api.exportedSymbols.length,
     payloads,
     notTranslated: inconsistent

@@ -586,6 +586,40 @@ describe('verifyExampleEmitCommand', () => {
     );
   });
 
+  it('skips deferred-to-later-chunk unexecutable records as exempt comments and does not emit failing tests (#2079)', async () => {
+    const project = await mkProject(dir, {
+      chunkSlug: 'chunk-deferred',
+      slicePath: 'rulebook/02-punch.md',
+      sliceText:
+        'p.2, Punch Examples:\n' +
+        'If you are punched while READY, you become EXHAUSTED.\n' +
+        'If you open a crate, draw rotated 180.\n',
+    });
+    await recordExampleReplayVerdicts(project, [
+      translatedRecord(2),
+      createExampleReplayRecord({
+        exampleId: 'rulebook/02-punch.md:3',
+        slicePath: 'rulebook/02-punch.md',
+        lineNumber: 3,
+        lineText: 'If you open a crate, draw rotated 180.',
+        kind: 'transition',
+        verdict: 'unexecutable',
+        reason: 'deferred-to-later-chunk: the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk.',
+        provenance: 'quote-verified',
+      }),
+    ]);
+
+    const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-deferred' });
+    expect(result.emittedCount).toBe(1);
+    expect(result.exemptCount).toBe(1);
+    expect(result.testBlockCount).toBe(1);
+
+    const bytes = await fs.readFile(result.testFilePath, 'utf-8');
+    expect(bytes).toContain('UNEXECUTABLE — rulebook/02-punch.md:3: deferred-to-later-chunk:');
+    expect(bytes).not.toContain("describe('rulebook/02-punch.md:3'");
+    expect(bytes).toContain("describe('rulebook/02-punch.md:2'");
+  });
+
   it('the emitter never writes the ledger, and the ledger writer never writes a test file', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-boundary',

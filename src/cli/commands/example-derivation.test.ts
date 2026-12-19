@@ -7,6 +7,7 @@ import {
   buildExampleExtractionPayload,
   collectGameApiSurface,
   buildExampleTranslationPayload,
+  resolveCitedSliceScope,
   EXAMPLE_EXTRACTION_TOKEN,
   EXAMPLE_TRANSLATION_TOKEN,
   TRANSLATION_DECLARATION_BUDGET,
@@ -1383,5 +1384,68 @@ describe('portableMessage', () => {
     expect(portableMessage(['C:/work/game'], `Type from "D:/cache/node_modules/pkg/index.d.ts".`)).toBe(
       'Type from "node_modules/pkg/index.d.ts".',
     );
+  });
+});
+
+describe('resolveCitedSliceScope (#2079)', () => {
+  const SLICE = [
+    '# Gameplay',
+    '',
+    '## Turn Sequence',
+    'Draw two cards.',
+    '### Reveal Step',
+    'Reveal one.',
+    '',
+    '## Opening Crates',
+    'Draw rotated 180.',
+    '',
+  ].join('\n');
+
+  it('resolves chained §"Section" citations to heading line ranges, keeping nested subheadings inside', () => {
+    const scope = resolveCitedSliceScope(
+      ['Citations: rulebook/01-gameplay.md §"Turn Sequence" §"Opening Crates"'],
+      'rulebook/01-gameplay.md',
+      SLICE,
+    );
+    expect(scope).toEqual({
+      wholeSlice: false,
+      citations: ['§"Turn Sequence"', '§"Opening Crates"'],
+      lineRanges: [
+        { section: 'Turn Sequence', startLine: 3, endLine: 7 },
+        { section: 'Opening Crates', startLine: 8, endLine: 10 },
+      ],
+      allCitationsResolved: true,
+    });
+  });
+
+  it('resolves explicit :N and :N-M line ranges', () => {
+    const scope = resolveCitedSliceScope(
+      ['Source: rulebook/01-gameplay.md:4-6 and rulebook/01-gameplay.md:9'],
+      'rulebook/01-gameplay.md',
+      SLICE,
+    );
+    expect(scope).toEqual({
+      wholeSlice: false,
+      citations: [':4-6', ':9'],
+      lineRanges: [
+        { startLine: 4, endLine: 6 },
+        { startLine: 9, endLine: 9 },
+      ],
+      allCitationsResolved: true,
+    });
+  });
+
+  it('falls back to wholeSlice when cited without section or line qualifiers', () => {
+    const scope = resolveCitedSliceScope(
+      ['Cites rulebook/01-gameplay.md.'],
+      'rulebook/01-gameplay.md',
+      SLICE,
+    );
+    expect(scope).toEqual({
+      wholeSlice: true,
+      citations: [],
+      lineRanges: [],
+      allCitationsResolved: false,
+    });
   });
 });
