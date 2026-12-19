@@ -340,7 +340,7 @@ export const runVitest: TestRunner = async (projectDir, files) => {
       return { refused: (error as Error).message };
     }
     const { ok, output } = await new Promise<{ ok: boolean; output: string }>((done) => {
-      const child = spawn(vitest.command, vitest.commandArgs, { cwd: projectDir, shell: process.platform === 'win32' });
+      const child = spawn(vitest.command, vitest.commandArgs, { cwd: projectDir });
       const text = collectOutput(child);
       child.on('error', (error) => done({ ok: false, output: error.message }));
       child.on('close', (code) => done({ ok: code === 0, output: text() }));

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
 import { readVerifyResult, verifiedProblem } from '../lib/verify-result.js';
 import { commitAll, git, writeFiles as write } from '../lib/verify-result.test-helper.js';
@@ -19,11 +20,12 @@ describe("the test check names vitest's report when it cannot read it (#1174)", 
     await write(dir, {
       'vite.config.ts': GAME_VITE_CONFIG,
       'tests/a.test.ts': "import { it } from 'vitest';\nit('runs', () => {});\n",
-      'node_modules/.bin/vitest':
-        "#!/usr/bin/env node\nconst flag = '--outputFile.json=';\n" +
-        "require('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
     });
-    await fs.chmod(join(dir, 'node_modules/.bin/vitest'), 0o755);
+    writeFakeTool(
+      dir,
+      'vitest',
+      "const flag = '--outputFile.json=';\nrequire('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
+    );
     const report = join(dir, '.boardsmith');
     for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
     try {

@@ -17,6 +17,7 @@ import {
 } from './test-step-mutation.js';
 import { parseSource } from './test-step-ast.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { designProjectFixtures } from './design-project.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { plantOtherRuns } from '../lib/command-build-dirs.test-helper.js';
@@ -1075,12 +1076,14 @@ export function fee(price: number): number {
     const sandbox = fixtureSandbox('bs-mutant-report-');
     const project = await designProjectFixtures(() => sandbox.root).makeProject({
       'src/rules.ts': 'export const enabled = true;\n',
-      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.0' }),
-      'node_modules/.bin/vitest':
-        "#!/usr/bin/env node\nconst { dirname, join } = require('node:path');\n" +
-        "require('node:fs').mkdirSync(join(dirname(process.argv[process.argv.indexOf('--config') + 1]), 'report.json'));\n",
     });
-    await fs.chmod(join(project, 'node_modules/.bin/vitest'), 0o755);
+    writeFakeTool(
+      project,
+      'vitest',
+      "const { dirname, join } = require('node:path');\n" +
+        "require('node:fs').mkdirSync(join(dirname(process.argv[process.argv.indexOf('--config') + 1]), 'report.json'));\n",
+      { version: '3.2.0' },
+    );
     for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
     try {
       await expect(runDiffMutationCheck({
@@ -1432,7 +1435,7 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       expect(result.summary.mutants).toBeGreaterThan(0);
     }, 120_000);
 
-    async function pnpmProject(vitest: 'installed' | { version: string } | 'missing') {
+    async function pnpmProject(vitest: 'installed' | { version: string }) {
       const tree = tempTree('bs-mutation-');
       const project = await designProjectFixtures(() => tree).makeProject({
         'src/rules.ts': RULES, 'vitest.config.ts': PROJECT_CONFIG, 'tests/bid.test.ts': BID_TEST,
@@ -1441,10 +1444,7 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       await fs.mkdir(join(modules, '.bin'), { recursive: true });
       await fs.writeFile(join(modules, '.bin', 'vitest'), '#!/bin/sh\nexec node "$(dirname "$0")/../vitest/vitest.mjs" "$@"\n', { mode: 0o755 });
       if (vitest === 'installed') await fs.symlink(join(INSTALLED_MODULES, 'vitest'), join(modules, 'vitest'), DIR_SYMLINK);
-      else if (vitest !== 'missing') {
-        await fs.mkdir(join(modules, 'vitest'));
-        await fs.writeFile(join(modules, 'vitest', 'package.json'), JSON.stringify({ name: 'vitest', version: vitest.version }));
-      }
+      else writeFakeTool(project, 'vitest', '', { version: vitest.version });
       return runDiffMutationCheck({ projectDir: project, added: new Map([['src/rules.ts', lines(2)]]), log: () => {} });
     }
 
@@ -1455,11 +1455,8 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       expect(result.summary.mutants).toBeGreaterThan(0);
     }, 120_000);
 
-    it.each([
-      ['has no vitest package', 'missing' as const],
-      ['has a vitest package with no release version', { version: 'next' }],
-    ])('refuses a project that %s, saying how to fix it', async (_, vitest) => {
-      await expect(pnpmProject(vitest)).rejects.toThrow(
+    it('refuses a project that has a vitest package with no release version, saying how to fix it', async () => {
+      await expect(pnpmProject({ version: 'next' })).rejects.toThrow(
         "Could not read the installed Vitest version from node_modules/vitest/package.json, so the mutation check cannot tell how Vitest will read the project's config.\n" +
           'Reinstall the project\'s dependencies with: npm install',
       );
@@ -1635,7 +1632,6 @@ describe('resolveVitest (#2074)', () => {
   it('supports a string bin field in node_modules/vitest/package.json', async () => {
     const tree = tempTree('bs-resolve-vitest-');
     const project = await designProjectFixtures(() => tree).makeProject({
-      'node_modules/.bin/vitest': '#!/bin/sh\n',
       'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.7', bin: './cli.mjs' }),
       'node_modules/vitest/cli.mjs': 'export {};\n',
     });
@@ -1647,18 +1643,15 @@ describe('resolveVitest (#2074)', () => {
     });
   });
 
-  it('falls back to node_modules/.bin/vitest when vitest/package.json declares no bin script', async () => {
+  it('refuses a vitest package that declares no bin script, saying how to reinstall it (#2098)', async () => {
     const tree = tempTree('bs-resolve-vitest-');
     const project = await designProjectFixtures(() => tree).makeProject({
       'node_modules/.bin/vitest': '#!/usr/bin/env node\n',
       'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.7' }),
     });
-    const resolved = await resolveVitest(project);
-    expect(resolved).toEqual({
-      command: join(project, 'node_modules', '.bin', 'vitest'),
-      prefixArgs: [],
-      major: 3,
-    });
+    await expect(resolveVitest(project)).rejects.toThrow(
+      "This project's node_modules/vitest has no vitest script to run, so its install is incomplete.\nReinstall it with: npm install -D vitest",
+    );
   });
 
   it('cancels a busy sibling worker over Node IPC and terminates its process tree cleanly on bail', async () => {
