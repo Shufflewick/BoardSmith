@@ -99,21 +99,26 @@ function seating(raw: Record<string, unknown>): Seating {
   };
 }
 
-// A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
-export function parseNextManifest(raw: unknown): NextManifest {
-  if (!isObject(raw)) refuse('The manifest must be an object.');
-  const { displayName, firstTurnTip, bot, engineRevision, rulesWire } = raw;
-  if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
-  if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
-  if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
+// What a manifest may leave out: a first-turn tip, and `bot`, written only when the rules define one.
+function optionalFields(raw: Record<string, unknown>): Pick<NextManifest, 'firstTurnTip' | 'bot'> {
+  const { firstTurnTip, bot } = raw;
   const tipProblem = firstTurnTipProblem(firstTurnTip, 'The manifest\'s');
   if (tipProblem !== undefined) refuse(tipProblem);
   if (bot !== undefined && bot !== true) refuse(`The manifest's "bot" must be true or left out, got ${JSON.stringify(bot)}.`);
+  return { ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}), ...(bot === true ? { bot } : {}) };
+}
+
+// A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
+export function parseNextManifest(raw: unknown): NextManifest {
+  if (!isObject(raw)) refuse('The manifest must be an object.');
+  const { displayName, engineRevision, rulesWire } = raw;
+  if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
+  if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
+  if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
   return {
     displayName,
     ...seating(raw),
-    ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}),
-    ...(bot === true ? { bot } : {}),
+    ...optionalFields(raw),
     engineRevision,
     rulesWire,
   };
