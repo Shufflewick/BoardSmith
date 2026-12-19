@@ -570,7 +570,7 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
 
 const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };
 
-/** Make a move whose picks a search took from the move's own stages, on plain data in place: nothing is recorded, as the search throws its copies away. */
+// No draft and no record: a search throws its copies away, and tracking cost a hundred times more in the spike.
 export function playInPlace<T>(game: GameRules<T>, state: State<T>, choice: Omit<Submission, 'step'>, tools: Tools): void {
   const draft = state.data as Draft<T>;
   // A pick may be an object in the state, which play's draft copies before the move changes it; here a copy of the picks does that.

@@ -2,7 +2,6 @@ import { key, type PickOffer, type SeatOffers } from './moves.js';
 
 const MAX_CANDIDATES = 30;
 
-/** What to try for a pick: every option of a choice, and for a number, a list or text a bounded few. */
 export function candidates(offer: PickOffer): unknown[] {
   switch (offer.kind) {
     case 'choose':
@@ -27,7 +26,6 @@ export function candidates(offer: PickOffer): unknown[] {
   }
 }
 
-/** Each move a seat may make now, by seat. */
 export function availableMoves(offers: Readonly<Record<number, SeatOffers>>): { readonly seat: number; readonly move: string }[] {
   return Object.entries(offers).flatMap(([seat, { moves }]) => moves.filter((offer) => offer.available).map((offer) => ({ seat: Number(seat), move: offer.move })));
 }
