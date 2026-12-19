@@ -130,9 +130,12 @@ below); it does not get silently worked around here.
 
    (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure; the ledger
        keeps its verdict. Put an `example-inconsistent` finding to the designer as a rules
-       question: when the answer would change what this chunk builds, park the chunk per
-       `build/ask.md` "Parking the Chunk on a Rules Question"; otherwise queue it as a pending
-       `QUESTIONS.md` entry (`orchestrate/questions.md`) and carry on. Record an `unexecutable`
+       question. When the answer would change what this chunk builds, send the chunk back to
+       `ask`: uncheck `ask`, `spec` and `build` on its Step Checklist and park it there per
+       `build/ask.md` "Parking the Chunk on a Rules Question", so the answer goes through `ask`'s
+       write sequence, `spec` pins the ruled reading red, and `build` changes the code to it.
+       Otherwise queue it as a pending `QUESTIONS.md` entry (`orchestrate/questions.md`) and
+       carry on. Record an `unexecutable`
        finding with its own named reason. Never turn either into a passing test.
        An entry `verify-example-translate` reports under `notTranslated[]` was never dispatched
        for translation at all — record it as returned, never re-judge it here.

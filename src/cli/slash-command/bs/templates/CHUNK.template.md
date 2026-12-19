@@ -170,9 +170,9 @@ full
      measurement harness under design/chunks/<slug>/evidence/, a guard under tests/guards/, and an
      earlier chunk's test file this chunk edits in place (moving one makes a new file, which is a row). A row with no claims
      says so in Claims Covered, e.g. `none (regression)`. An exempt chunk that pins an earlier
-     chunk's behaviour writes its test as such a row, `| <file> | none (regression) | n/a |`: the
-     one row excused from an observed red, since the behaviour already exists, so its RED Observed
-     is `n/a` only. It is still mutation-tested, on the game code its test runs (code under src/
+     chunk's behaviour writes its test as such a row, `| <file> | none (regression) | n/a |`: such a
+     row, like the exemption row below, is excused from an observed red, since the behaviour
+     already exists, so its RED Observed is `n/a` only. It is still mutation-tested, on the game code its test runs (code under src/
      its tests ran, measured with coverage; a mock counts only as far as it lets the real code run),
      at most 100 mutants per row, and a test is credited only for a failure on its own assertion
      (expect, assert, toThrow, snapshot), never for an error the broken game code threw.

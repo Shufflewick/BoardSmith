@@ -143,7 +143,7 @@ npx boardsmith ingest-check
 ```
 
 **This is not optional.** The pre-commit hook that performs ingest synthesis runs only when a
-commit is made, so a slice edited by hand since, or a project made before the hook existed, can
+commit is made, so a slice edited by hand since the last commit, or a project made before the hook existed, can
 leave `rulebook/` out of step with its slices, and investigate reads `INDEX.md`. If it exits
 non-zero it has already repaired `rulebook/` on disk, and the copy of `rulebook/INDEX.md` in your
 context is stale: re-read `rulebook/INDEX.md` and any slice it names, then re-run the command until

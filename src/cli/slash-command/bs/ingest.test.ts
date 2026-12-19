@@ -853,11 +853,11 @@ describe('#2023 — ingest skills require portrait one-thumb first and a one-sen
 });
 
 describe('#2100 — discard and restart after an interrupted ingest', () => {
-  it('keeps the archived source, rewrites INDEX.md from it, and continues at Step 2', () => {
+  it('keeps the archived source and INDEX.md header, empties the tables, and continues at Step 2', () => {
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).not.toContain('verification-only path');
-    expect(ingestRules).toMatch(/discard and restart[^]{0,300}keeps `design\/rulebook\/source\/`/);
-    expect(ingestRules).toMatch(/discard and restart[^]{0,900}npx boardsmith ingest-archive/);
-    expect(ingestRules).toMatch(/discard and restart[^]{0,1400}ingest\/scaffold\.md` "Verification Sequence"[^]{0,300}Step 2/);
+    expect(ingestRules).toMatch(/Discard and restart keeps the archive: `design\/rulebook\/source\/` and `design\/rulebook\/INDEX\.md`/);
+    expect(ingestRules).toMatch(/empties `INDEX\.md`'s `## Slices` and `## Term → Slice` tables/);
+    expect(ingestRules).toMatch(/Discard and restart[^]{0,1600}ingest\/scaffold\.md` "Verification Sequence"[^]{0,200}`cd <name>` line, and continue at Step 2/);
   });
 });

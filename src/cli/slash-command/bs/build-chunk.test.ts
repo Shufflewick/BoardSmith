@@ -2203,7 +2203,7 @@ describe('#2100 — the build skills agree with ingest, the spec exemptions and 
   it('build/test.md puts an example-inconsistent finding to the designer as a rules question, outside the machine-owned gaps section', () => {
     const test = flatRead('build/test.md');
     expect(test).not.toMatch(/example-inconsistent`? finding to the designer via `## Open Rules Gaps`/);
-    expect(test).toMatch(/`example-inconsistent`[^]{0,400}`QUESTIONS\.md`[^]{0,200}`orchestrate\/questions\.md`/);
-    expect(test).toMatch(/`example-inconsistent`[^]{0,600}`build\/ask\.md` "Parking the Chunk on a Rules Question"/);
+    expect(test).toMatch(/`example-inconsistent`[^]{0,300}change what this chunk builds, send the chunk back to `ask`: uncheck `ask`, `spec` and `build`[^]{0,100}`build\/ask\.md` "Parking the Chunk on a Rules Question"/);
+    expect(test).toMatch(/`example-inconsistent`[^]{0,800}Otherwise queue it as a pending `QUESTIONS\.md` entry \(`orchestrate\/questions\.md`\)/);
   });
 });

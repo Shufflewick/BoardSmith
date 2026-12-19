@@ -99,16 +99,19 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    already-confirmed slices. STOP and ask the user whether to **resume from the existing
    slices** (skip Steps 1-2, re-run Step 3 onward from the slices' accumulated INDEX/ASSETS
    content — re-dispatching narrow subagents only for anything missing) or **discard and
-   restart**. Discard and restart keeps `design/rulebook/source/`, the archived rulebook, unless
-   the designer supplies a replacement document. A record, as the `mechanical` role's agent,
-   deletes everything else under `design/rulebook/` (the slices, `INDEX.md`, the visual survey),
-   `design/ASSETS.md` and any `design/chunks/`, and commits. When a rulebook was archived, run
-   `npx boardsmith ingest-archive design/rulebook/source/<file>`, with `--additional-source` for
-   each other document archived there, to write a fresh `INDEX.md` (a replacement document: let
-   the record delete `source/` too and archive the new path instead); the interview path skips
-   this, since its record writes `INDEX.md` in Step 2. Then run
-   `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` "Verification Sequence" without `init`,
-   which already ran, and continue at Step 2, with any archived rulebook as `{rulebookPath}`.
+   restart**. Discard and restart keeps the archive: `design/rulebook/source/` and
+   `design/rulebook/INDEX.md`, whose header records the primary document, its edition and any
+   additional sources. A record, as the `mechanical` role's agent, deletes every other file in
+   `design/rulebook/` (the slices and the visual survey), `design/ASSETS.md` and any
+   `design/chunks/`, empties `INDEX.md`'s `## Slices` and `## Term → Slice` tables (headings
+   kept), and commits; the pre-commit hook resets `## Open Rules Gaps`. On the interview path
+   there is no `source/`, and the record deletes `INDEX.md` too: Step 2's record writes it again.
+   When the designer supplies a replacement document, the record deletes `source/` and
+   `INDEX.md` as well, and the session archives the new one with
+   `npx boardsmith ingest-archive <path>` (`ingest/scaffold.md` says which flags it takes). Then
+   run `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` "Verification Sequence" from inside
+   the project, skipping `init`, which already ran, and the `cd <name>` line, and continue at
+   Step 2, with any archived rulebook as `{rulebookPath}`.
    Never proceed silently on either path.
 3. **Existing bs- project** (`design/SKETCH.md` present) — this is a **re-run guard**:
    re-ingesting is destructive to sketch state (it would overwrite the ordered chunk list and
