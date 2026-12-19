@@ -83,6 +83,14 @@ describe("boardsmith dev's table for a boardsmith/next game", () => {
     expect(await take(2, 3)).toMatchObject({ result: { ok: true } });
   });
 
+  it("answers a seat's undo from the engine's undo", async () => {
+    const { take, told, page } = await hosted();
+    await take(1, 2);
+    const step = told.filter((message) => message.type === 'table').at(-1)!.frames[1]!.view.offers!.step;
+    await page.receive({ type: 'request', requestId: 'undo', seat: 1, op: 'undo', payload: { step } } satisfies FromPage);
+    expect(told.at(-1)).toEqual({ type: 'answer', requestId: 'undo', result: { ok: false, reason: 'Your last move changed what another player may do, so it cannot be taken back.' } });
+  });
+
   it("runs each save's rules in a worker of its own, and stops the last one's", async () => {
     const before = liveRulesWorkers();
     const { edit, host } = await hosted();

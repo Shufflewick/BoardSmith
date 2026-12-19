@@ -89,6 +89,31 @@ describe("the dev host's table for a boardsmith/next game", () => {
     expect(resumed.shown()).toMatchObject({ at: 1, frames: { 1: { view: { data: { stones: 6, turn: 2 } } } } });
   });
 
+  it("takes back a seat's own move, keeping the other seat's move and dropping the undone one from the move list", () => {
+    const bids = rulesFor(defineSchema({ bids: value<Record<string, number>>() }));
+    const game = bids.game({
+      name: 'Bids',
+      players: { min: 3, max: 3 },
+      setup: () => ({ bids: {} }),
+      moves: {
+        bid: bids
+          .move({ label: 'Bid', who: (state) => [1, 2, 3].filter((seat) => state.bids[seat] === undefined) })
+          .number('amount', () => ({ min: 0, max: 9 }))
+          .apply(({ draft, picks, seat }) => {
+            draft.bids[seat] = picks.amount;
+          }),
+      },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 3, seed: 'dev' });
+    const bid = (seat: number, amount: number) => table.play(seat, { move: 'bid', picks: { amount }, step: table.shown().frames[seat]!.view.offers!.step });
+    bid(1, 3);
+    bid(2, 5);
+    expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ at: 1, moves: [{ seat: 2, move: 'bid', picks: { amount: 5 } }], frames: { 1: { view: { data: { bids: { 2: 5 } } } } } });
+    expect(replay(game, table.recording()).data).toEqual({ bids: { 2: 5 } });
+    expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({ ok: false, reason: 'You have no moves to take back.' });
+  });
+
   it('saves what it played as a recording the test kit replays', () => {
     const game = stones(3);
     const table = createDevTable(game, { seats: 2, seed: 'dev' });
