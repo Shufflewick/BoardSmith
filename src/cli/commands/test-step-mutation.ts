@@ -675,7 +675,7 @@ export interface VitestInstall {
   major: number;
 }
 
-type VitestManifest = { version?: unknown; bin?: unknown };
+type VitestManifest = { version?: unknown };
 
 async function readVitestManifest(vitestDir: string): Promise<VitestManifest | undefined> {
   try {
@@ -703,22 +703,11 @@ function installedMajor(version: unknown): number {
   return Number(major);
 }
 
-function vitestBinPath(bin: unknown): string | undefined {
-  if (typeof bin === 'string') return bin;
-  const named = typeof bin === 'object' && bin !== null ? (bin as Record<string, unknown>).vitest : undefined;
-  return typeof named === 'string' ? named : undefined;
-}
-
-// Runs node_modules/vitest's JS entry with this node, since a .bin shim is a POSIX script Windows cannot run and pnpm's is never a link (#2074).
+// Runs node_modules/vitest's JS entry with this node, as toolCommand does, since IPC needs a node child (#2074).
 export async function resolveVitest(projectDir: string): Promise<VitestInstall> {
-  const { command: vitestBin } = toolCommand('vitest', [], projectDir);
-  const vitestDir = join(projectDir, 'node_modules', 'vitest');
-  const manifest = await readVitestManifest(vitestDir);
-  const major = installedMajor(manifest?.version);
-  const relBin = vitestBinPath(manifest?.bin);
-  const entry = relBin === undefined ? undefined : join(vitestDir, relBin);
-  if (entry !== undefined && existsSync(entry)) return { command: process.execPath, prefixArgs: [entry], major };
-  return { command: vitestBin, prefixArgs: [], major };
+  const { command, commandArgs } = toolCommand('vitest', [], projectDir);
+  const major = installedMajor((await readVitestManifest(join(projectDir, 'node_modules', 'vitest')))?.version);
+  return { command, prefixArgs: commandArgs, major };
 }
 
 // Vitest 4 removed --minWorkers and rejects it.

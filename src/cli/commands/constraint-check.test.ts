@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
 import { spawnCli } from '../spawn-cli.test-helper.js';
 import { checkConstraints, constraintCheckCommand, runVitest, testFilesInReport, type TestRunner } from './constraint-check.js';
@@ -468,14 +469,13 @@ describe('runVitest leaves chunk worktrees out of the run', () => {
   it('refuses a run whose JSON report it cannot read, rather than saying no report was written (#1049)', async () => {
     const sandbox = fixtureSandbox('bs-constraint-report-', { tools: [] });
     const project = join(sandbox.root, 'game');
-    await fs.mkdir(join(project, 'node_modules', '.bin'), { recursive: true });
-    await fs.writeFile(join(project, GAME_VITE_CONFIG_FILE), GAME_VITE_CONFIG);
-    await fs.writeFile(
-      join(project, 'node_modules', '.bin', 'vitest'),
-      "#!/usr/bin/env node\nconst flag = process.argv.find((a) => a.startsWith('--outputFile.json='));\n" +
-        "import('node:fs').then((fs) => fs.mkdirSync(flag.slice('--outputFile.json='.length)));\n",
-      { mode: 0o755 },
+    writeFakeTool(
+      project,
+      'vitest',
+      "const flag = process.argv.find((a) => a.startsWith('--outputFile.json='));\n" +
+        "require('node:fs').mkdirSync(flag.slice('--outputFile.json='.length));\n",
     );
+    await fs.writeFile(join(project, GAME_VITE_CONFIG_FILE), GAME_VITE_CONFIG);
     for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
     try {
       await expect(runVitest(project, [])).rejects.toThrow(/Could not read .*report\.json \(EISDIR\)/);
@@ -487,14 +487,9 @@ describe('runVitest leaves chunk worktrees out of the run', () => {
   it('keeps a character whose bytes arrive in two chunks whole (#1691)', async () => {
     const sandbox = fixtureSandbox('bs-constraint-output-', { tools: [] });
     const project = join(sandbox.root, 'game');
-    await fs.mkdir(join(project, 'node_modules', '.bin'), { recursive: true });
-    await fs.writeFile(join(project, GAME_VITE_CONFIG_FILE), GAME_VITE_CONFIG);
     // Far more than one pipe chunk of three-byte characters, so some chunk ends inside one.
-    await fs.writeFile(
-      join(project, 'node_modules', '.bin', 'vitest'),
-      "#!/usr/bin/env node\nprocess.stdout.write('€'.repeat(200000));\n",
-      { mode: 0o755 },
-    );
+    writeFakeTool(project, 'vitest', "process.stdout.write('€'.repeat(200000));\n");
+    await fs.writeFile(join(project, GAME_VITE_CONFIG_FILE), GAME_VITE_CONFIG);
     for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
     try {
       expect(await runVitest(project, [])).toMatchObject({ ok: true, output: '€'.repeat(200000) });
