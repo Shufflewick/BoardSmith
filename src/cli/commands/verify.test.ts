@@ -280,6 +280,18 @@ export const game = rules.game(config);
     await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*object written where rules\.game is called/);
   });
 
+  it.each([
+    ['spreads an imported config', "import { rulesFor } from 'boardsmith/next';\nimport { gameDefinition } from './config.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ ...gameDefinition, name: 'Variant' });\n"],
+    ['passes a config imported beside its rules', "import { rules, config } from './config.js';\nexport const game = rules.game(config);\n"],
+  ])('refuses to count verbs when a game %s (#2059)', async (_what, index) => {
+    const dir = await repo({
+      'src/rules/config.ts': "export const rules = {} as any;\nexport const config = {};\nexport const gameDefinition = {};\n",
+      'src/rules/index.ts': index,
+      'tests/game.test.ts': "it('nothing', () => {});\n",
+    });
+    await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*object written where rules\.game is called/);
+  });
+
   it('counts a verb a test dispatches from data: a table row, a loop, a conditional or an order object (#1792)', async () => {
     const dir = await repo({
       'src/rules/game.ts': [

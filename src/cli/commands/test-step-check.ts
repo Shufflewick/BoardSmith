@@ -414,6 +414,15 @@ async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<s
   return [...verbs];
 }
 
+// An earlier revision the check cannot read counts as having no moves, so a later commit that fixes it is enough; the current text is held to it.
+function movesIn(text: string, path: string): string[] {
+  try {
+    return findNextMoves(text, path);
+  } catch {
+    return [];
+  }
+}
+
 async function textAt(projectDir: string, revision: string, path: string): Promise<string> {
   const spec = `${revision}:./${path}`;
   return (await gitSucceeds(projectDir, ['cat-file', '-e', spec])) ? git(projectDir, ['show', spec]) : '';
@@ -427,8 +436,8 @@ async function nextMovesAdded(projectDir: string, path: string, text: string, co
   const steps: Array<[string, Promise<string>]> = [...commits].map((commit) => [`${commit}^`, textAt(projectDir, commit, path)]);
   steps.push(['HEAD', Promise.resolve(text)]);
   for (const [before, after] of steps) {
-    const was = new Set(findNextMoves(await textAt(projectDir, before, path), path));
-    for (const name of findNextMoves(await after, path)) if (!was.has(name)) added.add(name);
+    const was = new Set(movesIn(await textAt(projectDir, before, path), path));
+    for (const name of movesIn(await after, path)) if (!was.has(name)) added.add(name);
   }
   return now.filter((name) => added.has(name));
 }

@@ -972,6 +972,23 @@ it('claim 1 and 2', async () => {
     expect((await checkTestStep(project, 'auction')).verbs.sort()).toEqual(['discard', 'draw']);
   });
 
+  it('lets a later commit of the chunk fix moves the verbs check could not read in an earlier one (#2059)', async () => {
+    await build(
+      {
+        'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const moves = { draw: rules.move({}).apply(() => {}) };\n",
+        'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves });\n",
+        'tests/auction.test.ts': "import { it } from 'vitest';\nit('claim 1 and 2', () => { played.play(1, 'draw'); });\n",
+      },
+      '| tests/auction.test.ts | 1, 2 | yes |\n',
+    );
+    await write(project, {
+      'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves: { draw: moves.draw } });\n",
+    });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-q', '-m', 'chunk-auction/step-build');
+    expect((await checkTestStep(project, 'auction')).verbs).toEqual(['draw']);
+  });
+
   it('never demands a dispatch for a verb an earlier chunk added', async () => {
     await build(
       {

@@ -884,10 +884,13 @@ function isGameOrWorldCall(node: AstNode): boolean {
   return node.type === 'CallExpression' && callee.type === 'MemberExpression' && ['game', 'world'].includes(calleeName(callee) ?? '');
 }
 
-const namesMoves = (config: unknown): boolean =>
-  isNode(config) &&
-  config.type === 'ObjectExpression' &&
+const namesMoves = (config: Value): boolean =>
+  isObjectLiteral(config) &&
   (config.properties as AstNode[]).some((property) => property.type === 'Property' && staticKey(property.key, property.computed) === 'moves');
+
+// A spread may carry `moves` the check cannot see.
+const spreads = (config: Value): boolean =>
+  isObjectLiteral(config) && (config.properties as AstNode[]).some((property) => property.type === 'SpreadElement');
 
 function unreadableMoves(file: string | undefined): Error {
   return new Error(
@@ -897,8 +900,8 @@ function unreadableMoves(file: string | undefined): Error {
   );
 }
 
-function moveKeys(scoped: ScopedSource, value: unknown, file: string | undefined): string[] {
-  if (!isNode(value) || value.type !== 'ObjectExpression') throw unreadableMoves(file);
+function moveKeys(scoped: ScopedSource, value: Value, file: string | undefined): string[] {
+  if (!isObjectLiteral(value)) throw unreadableMoves(file);
   return (value.properties as AstNode[]).flatMap((property) => {
     if (property.type === 'SpreadElement') {
       const spread = valuesOf(scoped, property.argument, []);
@@ -913,16 +916,15 @@ function moveKeys(scoped: ScopedSource, value: unknown, file: string | undefined
 
 // The names of the moves a boardsmith/next game in this file declares; throws when the file builds a game whose moves it cannot read.
 export function findNextMoves(source: string, file?: string): string[] {
-  if (!/\b(moves|game|world)\b/.test(source)) return [];
-  const usesNext = source.includes('boardsmith/next');
+  if (!/\b(game|world)\b/.test(source)) return [];
   const moves = new Set<string>();
   const scoped = parseScoped(source, file);
   walk(scoped.ast, (node) => {
-    if (!isGameOrWorldCall(node)) return;
+    if (!isGameOrWorldCall(node) || argAt(node, 0) === undefined) return;
     const configs = valuesOf(scoped, argAt(node, 0), []);
-    if (usesNext && !configs.some((config) => isNode(config) && config.type === 'ObjectExpression')) throw unreadableMoves(file);
+    if (!configs.some(isObjectLiteral)) throw unreadableMoves(file);
     const declared = valuesOf(scoped, argAt(node, 0), ['moves']);
-    if (declared.length === 0 && configs.some(namesMoves)) throw unreadableMoves(file);
+    if (declared.length === 0 && configs.some((config) => namesMoves(config) || spreads(config))) throw unreadableMoves(file);
     for (const value of declared) moveKeys(scoped, value, file).forEach((name) => moves.add(name));
   });
   return [...moves];
