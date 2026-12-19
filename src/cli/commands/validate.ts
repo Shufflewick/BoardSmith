@@ -302,8 +302,7 @@ export function successGuidance(backend: ValidationRun['backend'], warnings: num
 export function checkMetadataIssues(config: Record<string, unknown>, next = false): string[] {
   const issues: string[] = [];
 
-  // audience, tags, playtime and cooperative seed the platform's game record on first publish, so a manifest without them cannot publish.
-  // A boardsmith/next game states its displayName in its rules, as `name`.
+  // These seed the platform's game record on first publish; a boardsmith/next game's rules state its displayName, as `name`.
   const required = ['name', 'backend', ...(next ? [] : ['displayName']), 'description', 'audience', 'tags', 'playtime', 'cooperative'];
   for (const field of required) {
     if (config[field] === undefined || config[field] === null || config[field] === '') {

@@ -11,23 +11,20 @@ import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
 
-/** What a dev host page sends the table. */
 export type FromPage =
   | { readonly type: 'request'; readonly requestId: string; readonly seat: number; readonly op: string; readonly payload: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number } }
   | { readonly type: 'travel'; readonly to: number }
   | { readonly type: 'restart' }
   | { readonly type: 'save' };
 
-/** What the table sends a dev host page. */
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: NextTableCalls['play'][1] | NextTableCalls['nextPick'][1] }
   | ({ readonly type: 'table'; readonly notice?: string } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface NextDevHost {
-  /** A page joins the table and is shown it; what it sends goes through receive. */
   join(page: (message: ToPage) => void): Promise<{ receive(message: FromPage): Promise<void>; leave(): void }>;
-  /** Load the saved rules into a new worker and replay the moves into them; the old rules keep running if they do not load. */
+  // Load the saved rules into a new worker and replay the moves into them; the old rules keep running if they do not load.
   reload(file: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -55,7 +52,7 @@ async function startNextTable(cwd: string, rulesPath: string, start: NextTableSt
   return { worker, dropped: (ready as { readonly dropped: string | null }).dropped };
 }
 
-/** The table `boardsmith dev` hosts for a boardsmith/next game. Pages, reloads and saves take turns, so each runs on the rules the one before it left. */
+// The table `boardsmith dev` hosts for a boardsmith/next game. Pages, reloads and saves take turns, so each runs on the rules the one before it left.
 export async function startNextDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string }): Promise<NextDevHost> {
   const { cwd, rulesPath, seats, seed } = args;
   let current = (await startNextTable(cwd, rulesPath, { seats, seed, moves: [] })).worker;

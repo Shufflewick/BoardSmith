@@ -2,7 +2,7 @@ import { addressedTo, due, type Addressed, nextPick, offers, play, start, view, 
 import type { Answer, TableView } from '../../next/ui/index.js';
 import type { RecordedMove, Recording } from '../../next/testing.js';
 
-/** What one seat's page is shown: as the Pub's play page posts it to the frame. */
+// What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
   readonly view: TableView;
   readonly log: readonly string[];
@@ -10,11 +10,10 @@ export interface SeatFrame {
   readonly winners: readonly number[];
 }
 
-/** Every seat's frame and the move list, for the dev host's pages. */
 export interface DevTableShown {
   readonly seats: number;
   readonly moves: readonly RecordedMove[];
-  /** How many of the moves the table stands after: fewer than all while it has travelled back. */
+  // How many of the moves the table stands after: fewer than all while it has travelled back.
   readonly at: number;
   readonly frames: Readonly<Record<number, SeatFrame>>;
 }
@@ -24,10 +23,7 @@ interface Position {
   readonly log: readonly Addressed<string>[];
 }
 
-/**
- * The table `boardsmith dev` runs for a boardsmith/next game: it keeps the move list, so it can travel back to any
- * move, and a table on changed rules resumes the list another table played.
- */
+// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it.
 export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string }) {
   let moves: RecordedMove[] = [];
   let positions: Position[] = [];
@@ -102,7 +98,6 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     restart(): void {
       replay([]);
     },
-    /** Play the moves another table stood after; returns why a move no longer plays, if one does not. */
     resume(list: readonly RecordedMove[]): string | undefined {
       const { dropped } = replay(list);
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;

@@ -18,7 +18,7 @@ interface ProjectConfigBase {
 interface TableProjectConfig extends ProjectConfigBase {
   backend: Extract<GameBackend, 'table'>;
   playerCount: { min: number; max: number };
-  /** Written with boardsmith/next, whose rules state the name, seats and rules index themselves. */
+  // Written with boardsmith/next, whose rules state the name, seats and rules index themselves.
   next?: true;
 }
 

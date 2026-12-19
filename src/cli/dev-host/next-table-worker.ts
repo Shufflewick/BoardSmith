@@ -4,7 +4,7 @@ import type { RecordedMove, Recording } from '../../next/testing.js';
 import { createDevTable, type DevTableShown } from './next-dev-table.js';
 import { serveRules } from './rules-worker.js';
 
-/** What a worker's table starts from: the moves the table it replaces stood after. */
+// What a worker's table starts from: the moves the table it replaces stood after.
 export interface NextTableStart {
   readonly seats: number;
   readonly seed: string;
@@ -13,7 +13,6 @@ export interface NextTableStart {
 
 type MoveSoFar = { readonly move: string; readonly picks: Readonly<Record<string, Json>> };
 
-/** Each call the dev host makes of the worker's table, with its arguments and its answer. */
 export interface NextTableCalls {
   shown: [[], DevTableShown];
   nextPick: [[seat: number, partial: MoveSoFar], Answer<{ readonly next: PickOffer | null }>];
