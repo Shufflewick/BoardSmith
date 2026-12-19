@@ -276,9 +276,9 @@ describe('ingest harness overall verdict (#918)', () => {
   });
 
   it('reports what ingest-check left unrepaired in its check table, and fails (#2059)', () => {
-    const leftUnrepaired = '#!/bin/sh\necho \'{ "repaired": true, "unattributedSlices": ["rulebook/01-setup.md"], "unrecordedSliceSources": [], "unanchoredExamples": [] }\'\nexit 1\n';
+    const leftUnrepaired = '#!/bin/sh\necho \'{ "repaired": true, "unattributedSlices": ["rulebook/01-setup.md"], "unrecordedSliceSources": [{ "slice": "02-play.md", "source": "rules.pdf" }], "unanchoredExamples": [] }\'\nexit 1\n';
     const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: leftUnrepaired });
-    expect(res.stdout).toMatch(/ingest-check-left-nothing[^\n]*FAIL[^\n]*rulebook\/01-setup\.md/);
+    expect(res.stdout).toMatch(/ingest-check-left-nothing[^\n]*FAIL[^\n]*rulebook\/01-setup\.md \(no source\), 02-play\.md \(source rules\.pdf not recorded\)/);
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);
   });

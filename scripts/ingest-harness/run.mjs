@@ -399,26 +399,29 @@ function assertCmd(opts) {
   }
 
   // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
-  let ingestCheck;
+  let ingestOutput;
   try {
-    ingestCheck = readIngestCheck(
-      execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
-        cwd: projectDir,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      }),
-    );
+    ingestOutput = { stdout: execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
+      cwd: projectDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }) };
   } catch (error) {
-    ingestCheck = readIngestCheck(error.stdout);
-    if (!ingestCheck) {
-      fail(
-        `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
-          `${error.stderr || error.message}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
-      );
-    }
+    ingestOutput = { stdout: error.stdout, failure: error.stderr || error.message };
+  }
+  const ingestCheck = readIngestCheck(ingestOutput.stdout);
+  if (!ingestCheck) {
+    fail(
+      `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
+        `${ingestOutput.failure ?? ingestOutput.stdout}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
+    );
   }
   const checkRepaired = ingestCheck.repaired;
-  const leftUnrepaired = [...ingestCheck.unattributedSlices, ...ingestCheck.unrecordedSliceSources, ...ingestCheck.unanchoredExamples.map((example) => JSON.stringify(example))];
+  const leftUnrepaired = [
+    ...ingestCheck.unattributedSlices.map((slice) => `${slice} (no source)`),
+    ...ingestCheck.unrecordedSliceSources.map(({ slice, source }) => `${slice} (source ${source} not recorded)`),
+    ...ingestCheck.unanchoredExamples.map((example) => `worked example ${JSON.stringify(example)}`),
+  ];
   console.log(
     checkRepaired
       ? '[assert] `boardsmith-pipeline ingest-check` repaired stale synthesis (expected after ingest)'
