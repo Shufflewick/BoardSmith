@@ -84,10 +84,6 @@ describe('verify-game.md — entry point shape (VERIFY-01)', () => {
     }
   });
 
-  it('has a Reference Files footer', () => {
-    const skill = read('verify-game.md');
-    expect(skill).toContain('## Reference Files');
-  });
 });
 
 describe('verify-game.md — session lock reuse (decision 12)', () => {
@@ -534,11 +530,10 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
     expect(doc).toMatch(/composeArithmeticClaim/);
   });
 
-  it('reconcile-facts.md cites the quote-provenance guard (seven:11 CORRECTION) without asserting it decides that gate itself', () => {
+  it('reconcile-facts.md cites the quote-provenance guard without asserting it decides that gate itself', () => {
     const doc = flat(read('verify/reconcile-facts.md'));
     expect(doc).toMatch(/QuoteVerifiedProvenance/);
     expect(doc).toMatch(/quote-unverified/);
-    expect(doc).toMatch(/seven:11/);
   });
 
   it('reconcile-facts.md adds a machine-readable arithmeticSpec, additive to arithmeticNote (177.1-03)', () => {
@@ -616,16 +611,6 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
     expect(step7).toContain('`npx boardsmith agent judgement`');
     expect(step7).toContain('`npx boardsmith agent second-opinion`');
     expect(step7).not.toMatch(/\b(opus|sonnet|haiku)\b/i);
-  });
-
-  it('verify-game.md carve-out names BS-ENUMERATE-V1 and BS-RECONCILE-V1 and states TWO separate observables (177.1-05)', () => {
-    const skill = read('verify-game.md');
-    const carveOutIdx = skill.indexOf('Context-Economics carve-out for CHECK-04');
-    expect(carveOutIdx).toBeGreaterThan(-1);
-    const carveOut = skill.slice(carveOutIdx, skill.indexOf('## Step 0:'));
-    expect(carveOut).toContain('BS-ENUMERATE-V1');
-    expect(carveOut).toContain('BS-RECONCILE-V1');
-    expect(carveOut).toContain('TWO separate observables');
   });
 
   it('ABSENCE gate: verify-game.md contains none of the retired CHECK-04 identifiers, after stripping comments (177.1-05)', () => {
@@ -785,7 +770,7 @@ describe('extract-example.md / translate-example.md — the two tokens are disti
   });
 });
 
-describe('verify-game.md — CHECK-04 routing and Reference Files (177.1-05)', () => {
+describe('verify-game.md — CHECK-04 routing', () => {
   it('has a Step naming Derived-Line Re-Check, pointing at enumerate-facts.md and reconcile-facts.md', () => {
     const skill = read('verify-game.md');
     expect(skill).toMatch(/^## Step \d+: Derived-Line Re-Check \(CHECK-04\)/m);
@@ -823,72 +808,17 @@ describe('verify-game.md — CHECK-04 routing and Reference Files (177.1-05)', (
     expect(skill).toMatch(/NEVER a verdict, and this check must not be used as a build gate/);
   });
 
-  it('lists both new routes in Reference Files, in the existing one-line bullet style', () => {
-    const skill = read('verify-game.md');
-    const refSection = skill.slice(skill.indexOf('## Reference Files'));
-    expect(refSection).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/enumerate-facts.md');
-    expect(refSection).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/reconcile-facts.md');
-    expect(refSection).not.toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/derive-recheck.md');
-    expect(refSection).not.toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/derive-compare.md');
+});
+
+describe('verify-game.md — Context-Economics Hard Rule', () => {
+  it('keeps quoted-rule lines out of the orchestrator\'s own turns and checks each payload on its own', () => {
+    const skill = flat(read('verify-game.md'));
+    expect(skill).toMatch(/orchestrator's own turns, and every prompt it writes itself, never contain a quoted-rule line, a `Derived \(p\.` line, or a `Visual \(p\.` line/);
+    expect(skill).toMatch(/never one blanket grep across all of them/);
   });
 });
 
-describe('verify-game.md — Context-Economics carve-out for CHECK-04 (177.1-05)', () => {
-  it('still contains the original orchestrator-transcript observable sentence verbatim', () => {
-    const skill = read('verify-game.md');
-    expect(skill).toContain(
-      'The observable a reviewer can check: this skill\'s own transcript\n' +
-        'should never contain a quoted-rule line, a `Derived (p.` line, or a `Visual (p.` line',
-    );
-  });
-
-  it('names the carve-out and names both observables checked separately, re-aimed at the new tokens', () => {
-    const skill = flat(read('verify-game.md'));
-    expect(skill).toContain('Context-Economics carve-out for CHECK-04');
-    expect(skill).toMatch(
-      /enumerator prompt \(`BS-ENUMERATE-V1`\) must contain ZERO `Derived \(p\.`, ZERO `Visual \(p\.`, and ZERO\s*`Named-but-undefined \(p\.` lines/,
-    );
-    expect(skill).toMatch(
-      /reconciler prompt and return \(`BS-RECONCILE-V1`\) are EXPECTED to\s*contain `Derived` line text/,
-    );
-    expect(skill).toMatch(/TWO separate observables/);
-  });
-
-  it('cites the quotedPass1/quotedPass2 precedent and 174-PROOF.md by name', () => {
-    const skill = flat(read('verify-game.md'));
-    expect(skill).toMatch(/quotedPass1.{0,10}quotedPass2/);
-    expect(skill).toContain('174-PROOF.md');
-  });
-
-  it('never collapses the two-observable check into one blanket grep, per CONTEXT decision 7', () => {
-    const skill = flat(read('verify-game.md'));
-    expect(skill).toMatch(/never one blanket grep across both/);
-  });
-
-  it('extends the carve-out to CHECK-06\'s two dispatch payloads (178-09), with the extraction observable INVERTED from CHECK-04\'s', () => {
-    const skill = flat(read('verify-game.md'));
-    expect(skill).toContain('Context-Economics carve-out for CHECK-06');
-    expect(skill).toMatch(/observables INVERT relative to CHECK-04's/);
-    expect(skill).toMatch(
-      /extraction dispatch prompt \(`BS-EXAMPLE-EXTRACT-V1`.*?\) legitimately carries BOTH quote lines AND `Visual \(p\.` lines/,
-    );
-    expect(skill).toMatch(
-      /reviewer's observable for THIS\s*prompt is the opposite of CHECK-04's enumerator observable: it must contain ZERO `Derived \(p\.`\s*lines/,
-    );
-    expect(skill).toMatch(/translation dispatch prompt \(`BS-EXAMPLE-TRANSLATE-V1`.*?\) legitimately/);
-  });
-
-  it('states the new carve-out is a second, separate paragraph — the original CHECK-04 carve-out is not edited in place', () => {
-    const skill = read('verify-game.md');
-    const check04Idx = skill.indexOf('Context-Economics carve-out for CHECK-04');
-    const check06Idx = skill.indexOf('Context-Economics carve-out for CHECK-06');
-    expect(check04Idx).toBeGreaterThan(-1);
-    expect(check06Idx).toBeGreaterThan(check04Idx);
-    expect(check06Idx).toBeLessThan(skill.indexOf('## Step 0:'));
-  });
-});
-
-describe('verify-game.md — CHECK-06 routing and Reference Files (178-09)', () => {
+describe('verify-game.md — CHECK-06 routing', () => {
   it('has a Step 8 naming Worked-Example Replay, and Step 9 is Close directly after it', () => {
     const skill = read('verify-game.md');
     expect(skill).toMatch(/^## Step 8: Worked-Example Replay \(CHECK-06\)/m);
@@ -919,11 +849,11 @@ describe('verify-game.md — CHECK-06 routing and Reference Files (178-09)', () 
     expect(step8).toContain('boardsmith verify-example-run');
   });
 
-  it('Step 8 states exit 0 and never-gates-the-Close, deliberately asymmetric with build/test.md\'s build-blocking TEST-01', () => {
+  it('Step 8 states exit 0 and never-gates-the-Close, deliberately asymmetric with build/test.md\'s build-blocking step', () => {
     const skill = flat(read('verify-game.md'));
     expect(skill).toMatch(/this check exits 0/);
     expect(skill).toMatch(/must NEVER be used as a gate on the Close/);
-    expect(skill).toMatch(/asymmetric with\s*`build\/test\.md`'s own worked-example step \(TEST-01\), which is build-blocking/);
+    expect(skill).toMatch(/asymmetric with\s*`build\/test\.md`'s own worked-example step, which is build-blocking/);
   });
 
   it('Step 8 reports the two provenance-gated mismatch buckets distinctly (D-12), never flattened into one', () => {
@@ -962,13 +892,6 @@ describe('verify-game.md — CHECK-06 routing and Reference Files (178-09)', () 
     );
     expect(step8).not.toContain('GameApiSurface');
     expect(step8).not.toContain('exportedSymbols');
-  });
-
-  it('lists both new contracts in Reference Files, in the existing one-line bullet style', () => {
-    const skill = read('verify-game.md');
-    const refSection = skill.slice(skill.indexOf('## Reference Files'));
-    expect(refSection).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/extract-example.md');
-    expect(refSection).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/translate-example.md');
   });
 
   it('step-numbering guard: `## Step N:` headings parse to exactly 0..9 with no duplicates or gaps, Close last', () => {
@@ -1068,13 +991,6 @@ describe('verify-game.md — repair/ruling-recheck routing and swept boundary cl
     expect(skill).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/ruling-recheck.md');
   });
 
-  it('lists both new routes in Reference Files, in the existing one-line bullet style', () => {
-    const skill = read('verify-game.md');
-    const refSection = skill.slice(skill.indexOf('## Reference Files'));
-    expect(refSection).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/repair-dispatch.md');
-    expect(refSection).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/verify/ruling-recheck.md');
-  });
-
   it('step headings are contiguous and 0-indexed with no gap or duplicate', () => {
     const skill = read('verify-game.md');
     const nums = [...skill.matchAll(/^## Step (\d+):/gm)].map((m) => Number(m[1]));
@@ -1171,7 +1087,7 @@ describe('verify/source-free-mode.md — the reduced pass (decisions 1-8) (179-0
 
   it('verify-game.md Step 9\'s Close states the source-free scope-recording rule (code-conformance-only)', () => {
     const skill = read('verify-game.md');
-    const step9 = skill.slice(skill.indexOf('## Step 9: Close'), skill.indexOf('## Reference Files'));
+    const step9 = skill.slice(skill.indexOf('## Step 9: Close'));
     expect(step9).toMatch(/code-conformance-only/);
     expect(step9).toMatch(/WITHOUT `--run`/);
   });
@@ -1195,7 +1111,7 @@ describe('verify/source-free-mode.md — the reduced pass (decisions 1-8) (179-0
 describe('the durable Close write — both Closes dispatch it (179-04)', () => {
   function verifyGameStep9Close(): string {
     const skill = read('verify-game.md');
-    return skill.slice(skill.indexOf('## Step 9: Close'), skill.indexOf('## Reference Files'));
+    return skill.slice(skill.indexOf('## Step 9: Close'));
   }
 
   function sourceFreeModeClose(): string {

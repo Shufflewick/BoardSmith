@@ -1,4 +1,4 @@
-# Staging Run + Re-Transcription Dispatch (VERIFY-02, VERIFY-07, VERIFY-08)
+# Staging Run and Re-Transcription Dispatch
 
 This is `verify-game.md` Step 2's delegate — the verify-side sibling of
 `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription.md`. By the time this file runs, Step 1
@@ -7,15 +7,12 @@ the rulebook on `rulebook/INDEX.md`'s `Source:` line, plus each document in its
 `## Additional Sources` table. **This pass re-transcribes every one of them** — a companion's
 slices are compared against a fresh transcription of the companion, never left out.
 
-## Context-Economics Hard Rule (restated here — this is where the temptation is strongest)
+## Context Economics
 
-**The orchestrator never reads a staged slice, and it never re-reads one after a subagent writes
-it.** Every fact this step needs about a re-transcribed unit — that it completed, its recorded
-path — comes from `verify-run-record`'s return and the subagent's own structured summary, never
-from opening the staged file. The single most tempting mistake here is adding a "let me
-double-check the staged slice" read after a subagent returns. Do not do this. It silently
-reintroduces the exact context-exhaustion failure mode this design exists to avoid — the same
-failure `ingest/transcription.md` names for the live-slice case, applying here to a staged one.
+`verify-game.md` "Context-Economics Hard Rule" applies. Every fact this step needs about a
+re-transcribed unit (that it completed, its recorded path) comes from `verify-run-record`'s return
+and the subagent's structured summary. The tempting mistake here is a "let me double-check the
+staged slice" read after a subagent returns. Do not do it.
 
 ## Run Allocation
 
@@ -41,7 +38,7 @@ command exists ONLY to target an existing run for resume — never to let this s
 freshly-invented value on first init.
 
 **The page-range decomposition is decided ONCE, at this first `verify-run-init` call, and
-persisted as this run's dispatch-plan manifest (173-08 Task 2 / `173-PROOF.md` §4 Finding 1).** A
+persisted as this run's dispatch-plan manifest.** A
 resuming `verify-run-init --run-id <runId>` call ALWAYS echoes back the manifest exactly as it was
 first persisted — any `--ranges` it is passed again is ignored. Never re-derive the page-range
 split by hand on resume; read it from this command's `ranges` field.
@@ -56,9 +53,8 @@ boardsmith verify-run-status --project <dir> --run-id <runId> --json
 
 Dispatch decisions are made at RANGE granularity, against `rangesPending`. **Do not decide what is
 done by looking at which files exist in the staging directory.** A truncated slice from a crashed
-write is indistinguishable, on disk alone, from a complete one — which is exactly why the ledger
-exists (`173-CONTEXT.md` decision 9's rejected alternative). The ledger, not the filesystem, is the
-only source of truth for what is recorded.
+write is indistinguishable, on disk alone, from a complete one. The ledger, not the filesystem,
+is the only source of truth for what is recorded.
 
 For each range in `rangesPending`:
 
@@ -66,10 +62,9 @@ For each range in `rangesPending`:
   including the case of a kill that landed before any subagent output existed): dispatch it fresh,
   as in the Dispatch section below.
 - **If `recorded[]` DOES contain one or more units tagged to this range** (a range interrupted
-  mid-dispatch — some units recorded, no `range-complete` marker yet): this is the exact
-  non-determinism `173-PROOF.md` §4 Finding 1 reports. **Do not simply redispatch the range
-  alongside its stale partial output** — that is what produced 5 recorded units for one page
-  instead of 2. Instead, first supersede the stale units:
+  mid-dispatch: some units recorded, no `range-complete` marker yet): **do not simply redispatch
+  the range alongside its stale partial output**, which double-records units for the same pages.
+  First supersede the stale units:
 
   ```
   boardsmith verify-run-record --run-id <runId> --reset-range <rangeId> --project <dir> --json
@@ -89,7 +84,7 @@ behavior), treat that unit as unrecorded and re-dispatch its whole range exactly
 ## Unit Granularity
 
 WITHIN a dispatched range, dispatch at the same slice-unit granularity `${CLAUDE_SKILL_DIR}/../
-bs-shared/ingest/transcription.md`'s fan-out already dispatches (decision 10) — cite it, do not
+bs-shared/ingest/transcription.md`'s fan-out already dispatches; cite it, do not
 redefine a second unit boundary here. Using the same unit means a verify pass's ledger and an
 ingest pass's slice set can never drift out of correspondence with each other. The RANGE
 decomposition (which page spans get dispatched) is the manifest's job, decided once at init; the
@@ -120,11 +115,9 @@ Write slices to: {stagingDir}
 ```
 
 **The `BS-DISPATCH-V3` token is required and the subagent validates it.** A dispatch without it is
-rejected unread. This is not ceremony: sessions reliably read the pointer, then send a prompt
-composed from memory instead — one that reproduces a superseded, shorter version of the contract.
-You cannot produce the token from memory, so carrying it is the proof you copied this block rather
-than recalled one. Copy the block; do not retype it from what you remember a transcription prompt
-looking like.
+rejected unread. Sessions read the pointer, then send a prompt composed from memory instead. The
+token cannot be produced from memory, so carrying it proves you copied this block. Copy the block;
+do not retype it.
 
 Fill `{pages}` and `{source}` from the `ranges` entry being dispatched: `{source}` is the
 archived document exactly as `INDEX.md` records it (`rulebook/source/<file>`), so `Rulebook path:`
@@ -153,11 +146,6 @@ above and the refusal, as a new `### Dispatch N` entry with `Retry of: Dispatch 
 refused dispatch. If that retry fails too, stop and ask the designer, and dispatch nothing more
 for that range until they answer.
 
-**Ordering rule and its reason:** `verify-run-record` itself refuses to record a slice it cannot
-find, non-empty, on disk inside the staging directory — so a record can never precede the
-completed write it describes. This is a structural guarantee of the command, not a sequencing
-instruction this file is trusting the session to follow correctly.
-
 **Once every unit the subagent's return named has been recorded, mark the range complete:**
 
 ```
@@ -181,7 +169,7 @@ staged file the subagent wrote, and the ledger record naming it.
 ## Close
 
 When `boardsmith verify-run-status --run-id <runId> --json` reports `rangesPending` empty (every
-manifest range is in `rangesRecorded`), this step is done and `verify-game.md` Step 3 (Close)
-takes over. Staging is KEPT — nothing here deletes `rulebook/.verify/<runId>/slices/`, and there is
+manifest range is in `rangesRecorded`), this step is done and `verify-game.md` Step 3
+(Classification) takes over. Staging is KEPT — nothing here deletes `rulebook/.verify/<runId>/slices/`, and there is
 no comparison, no classification, and no promotion of a staged slice over a live one at this or
 any later point in this file.
