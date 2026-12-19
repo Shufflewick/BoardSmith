@@ -120,6 +120,8 @@ describe('the game `boardsmith init --next` writes', () => {
     expect(worldBuilt.thrown).toBeUndefined();
     expect(JSON.parse(readFileSync(join(worldProject, 'dist', 'manifest.json'), 'utf8'))).toMatchObject({ displayName: 'Two Rooms', backend: 'world', world: { maxPlayers: 3 } });
     expect(worldValidated.thrown).toBeUndefined();
+    expect(worldValidated.printed).toContain("boardsmith test     - Run its tests and the engine's checks");
+    expect(worldValidated.printed).not.toMatch(/durable local store|Flow steps/);
     const outcome = await VERIFY_CHECKS.build({ projectDir: worldProject } as Parameters<typeof VERIFY_CHECKS.build>[0]);
     expect(outcome).toMatchObject({ passed: true });
     expect(nextGameChecks(worldProject, (await projectNextGame(worldProject, 'test'))!)[1]).toMatch(/^Random moves in a hosted world/);
