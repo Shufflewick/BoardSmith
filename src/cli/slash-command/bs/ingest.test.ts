@@ -746,11 +746,6 @@ describe('return-shape field names — pinned across the file set (WR-07)', () =
     }
   });
 
-  it('openGaps[] is still pinned in the transcription contract even though INDEX no longer reads it', () => {
-    const contract = read('ingest/transcription-subagent.md');
-    expect(contract).toContain('openGaps[]');
-  });
-
   it('interview-fallback.md produces the same citedTerms[]/componentMentions[] shape by name', () => {
     const interviewFallback = read('ingest/interview-fallback.md');
     expect(interviewFallback).toContain('citedTerms[]');

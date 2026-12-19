@@ -1,9 +1,9 @@
 // Every read() is inside its it(), so a missing file fails one assertion, not the whole collection.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { skillMarkdown } from '../skill-markdown.test-helper.js';
+import { SKILL_FILES, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
 import.meta.glob('../../cli.ts');
@@ -1765,7 +1765,6 @@ describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by cit
 });
 
 describe('Bookkeeping Sequence ordinal citations resolve to the item they describe', () => {
-  const bsDir = __dirname;
 
   function parseBookkeepingSequence(): Map<number, string> {
     const close = read('build/close.md');
@@ -1786,16 +1785,6 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
       items.set(starts[i].n, section.slice(starts[i].idx, end));
     }
     return items;
-  }
-
-  function listMarkdownFiles(dir: string): string[] {
-    const out: string[] = [];
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) out.push(...listMarkdownFiles(full));
-      else if (entry.isFile() && entry.name.endsWith('.md')) out.push(full);
-    }
-    return out;
   }
 
   const GENERIC_STOPWORDS = new Set([
@@ -1830,11 +1819,11 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
     const citationRe = /Bookkeeping Sequence[^a-zA-Z0-9]{0,6}item\s+(\d+)/gi;
     const failures: string[] = [];
 
-    for (const file of listMarkdownFiles(bsDir)) {
-      const rel = file.slice(bsDir.length + 1);
+    for (const file of SKILL_FILES.filter((path) => path.startsWith('bs/'))) {
+      const rel = file.slice('bs/'.length);
       if (rel === 'build/close.md') continue;
 
-      const text = readFileSync(file, 'utf-8');
+      const text = skillMarkdown(file);
       let match: RegExpExecArray | null;
       while ((match = citationRe.exec(text))) {
         const n = Number(match[1]);

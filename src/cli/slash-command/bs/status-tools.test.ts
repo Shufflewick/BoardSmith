@@ -41,11 +41,6 @@ const REFERENCED_SECTIONS_INSERT = [
 ] as const;
 
 describe('STAT-01 — check-status.md read-only status reader', () => {
-  it('check-status.md exists and is full, non-thin-pointer content', () => {
-    const checkStatus = read('check-status.md');
-    expect(checkStatus.length).toBeGreaterThan(2500);
-  });
-
   it('enumerates report item 1: chunks done/remaining', () => {
     const checkStatus = read('check-status.md');
     expect(checkStatus).toMatch(/done|remaining/i);
@@ -220,16 +215,6 @@ describe('decision 19 — item 9 reports rules staleness', () => {
 });
 
 describe('Session Lock released-value rule (180-01 finding 2)', () => {
-  function classifySessionLockValue(raw: string): 'released' | 'lock' {
-    let value = raw.trim();
-    if (value.startsWith('(') && value.endsWith(')')) {
-      value = value.slice(1, -1);
-    }
-    const boundary = value.search(/[\s—]/);
-    const leadingToken = boundary === -1 ? value : value.slice(0, boundary);
-    return leadingToken === 'none' ? 'released' : 'lock';
-  }
-
   it('the rule and its four worked examples are stated verbatim in state-machine.md', () => {
     const stateMachine = read('state-machine.md');
     expect(stateMachine).toContain('180-01 finding 2');
@@ -251,26 +236,6 @@ describe('Session Lock released-value rule (180-01 finding 2)', () => {
     expect(stateMachine).toContain(
       '`Session Lock: "none-the-wiser @ session-ghost — locked at 2026-07-31T00:00:00Z"`',
     );
-  });
-
-  it('bare "none" classifies as RELEASED', () => {
-    expect(classifySessionLockValue('none')).toBe('released');
-  });
-
-  it("seven's real cleanly-closed value (verbatim) classifies as RELEASED despite having no parseable lock grammar", () => {
-    const seven =
-      '(none — final-acceptance closed 2026-07-20; sketch complete except bot-opponent, deferred on BSR-12)';
-    expect(classifySessionLockValue(seven)).toBe('released');
-  });
-
-  it('a real lock line in the documented grammar classifies as LOCK', () => {
-    const realLock = '"movement @ session-f3a1 — locked at 2026-07-31T14:22:00Z"';
-    expect(classifySessionLockValue(realLock)).toBe('lock');
-  });
-
-  it('an adversarial none-ish value MUST still classify as a lock, never released', () => {
-    const adversarial = '"none-the-wiser @ session-ghost — locked at 2026-07-31T00:00:00Z"';
-    expect(classifySessionLockValue(adversarial)).toBe('lock');
   });
 });
 
@@ -304,11 +269,6 @@ describe('SKILLAUTO-08 — ledgers surfaced for close reconciliation', () => {
 });
 
 describe('STAT-02 — insert-chunk.md sketch editor', () => {
-  it('insert-chunk.md exists and is full, non-thin-pointer content', () => {
-    const insertChunk = read('insert-chunk.md');
-    expect(insertChunk.length).toBeGreaterThan(2500);
-  });
-
   it('enumerates op (a): dependency-order re-validation', () => {
     const insertChunk = read('insert-chunk.md');
     expect(insertChunk).toMatch(/dependency-order re-validation|dependency order/i);

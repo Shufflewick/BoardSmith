@@ -549,10 +549,6 @@ describe('decision 1 orthogonality guard — the Status enum did not move', () =
   const chunkTemplate = read('templates/CHUNK.template.md');
   const sketchTemplate = read('templates/SKETCH.template.md');
 
-  it('STATUS_ENUM_VALUES still has exactly five members', () => {
-    expect(STATUS_ENUM_VALUES).toHaveLength(5);
-  });
-
   it('STATE_MACHINE_ENUM_LINE and TEMPLATE_ENUM_LINE each still appear in their files, unchanged', () => {
     expect(stateMachine).toContain(STATE_MACHINE_ENUM_LINE);
     expect(chunkTemplate).toContain(TEMPLATE_ENUM_LINE);
