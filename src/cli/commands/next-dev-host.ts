@@ -91,16 +91,17 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     return path;
   };
 
+  const answer = async ({ requestId, seat, op, payload }: Extract<FromPage, { type: 'request' }>, page: (message: ToPage) => void): Promise<void> => {
+    if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
+    if (op !== 'play' && op !== 'undo') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick, play and undo, not ${String(op)}.` } });
+    const result = op === 'play' ? await call('play', seat, payload) : await call('undo', seat, payload);
+    // The table pushes the new views before it answers, as the Pub's does.
+    if (result.ok) await show();
+    return page({ type: 'answer', requestId, result });
+  };
+
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
-    if (message.type === 'request') {
-      const { requestId, seat, op, payload } = message;
-      if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
-      if (op !== 'play' && op !== 'undo') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick, play and undo, not ${String(op)}.` } });
-      const result = op === 'play' ? await call('play', seat, payload) : await call('undo', seat, payload);
-      // The table pushes the new views before it answers, as the Pub's does.
-      if (result.ok) await show();
-      return page({ type: 'answer', requestId, result });
-    }
+    if (message.type === 'request') return answer(message, page);
     if (message.type === 'travel') await call('travel', message.to);
     if (message.type === 'restart') await call('restart');
     await show(message.type === 'save' ? `Saved ${await save()}; \`boardsmith test\` replays it.` : undefined);

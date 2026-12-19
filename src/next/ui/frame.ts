@@ -47,6 +47,9 @@ export interface Frame {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+// A finished game takes no more moves, so every seat watches it.
+const viewOf = ({ view, isComplete }: Extract<FrameHostMessage, { type: 'game_state' }>): TableView => (isComplete ? { data: view.data, derived: view.derived } : view);
+
 /** A seat whose table is the host page, reached by posting it messages. */
 export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const waiting = new Map<string, (answer: Answer<{ readonly next?: unknown }>) => void>();
@@ -77,8 +80,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     } else if (data.type === 'game_state') {
       log.value = data.log ?? [];
       ending.value = data.isComplete ? { winners: data.winners } : null;
-      // A finished game takes no more moves, so every seat watches it.
-      void seat.show(data.isComplete ? { data: data.view.data, derived: data.view.derived } : data.view);
+      void seat.show(viewOf(data));
     } else if (data.type === 'init') {
       applyTheme(data.theme, { scheme: data.scheme });
     }
