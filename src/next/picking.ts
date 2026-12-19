@@ -1,4 +1,4 @@
-import type { PickOffer, SeatOffers } from './moves.js';
+import { key, type PickOffer, type SeatOffers } from './moves.js';
 
 const MAX_CANDIDATES = 30;
 
@@ -12,12 +12,14 @@ export function candidates(offer: PickOffer): unknown[] {
     case 'text':
       return ['x'.repeat(offer.minLength)];
     case 'chooseMany': {
+      // A list holds each option once, so options that repeat are tried once.
+      const from = offer.from.filter((option, i) => offer.from.findIndex((other) => key(other) === key(option)) === i);
       const found: unknown[][] = [];
-      const grow = (from: number, picked: unknown[]) => {
+      const grow = (start: number, picked: unknown[]) => {
         if (found.length >= MAX_CANDIDATES) return;
         if (picked.length >= offer.min) found.push(picked);
         if (picked.length === offer.max) return;
-        for (let i = from; i < offer.from.length; i += 1) grow(i + 1, [...picked, offer.from[i]]);
+        for (let i = start; i < from.length; i += 1) grow(i + 1, [...picked, from[i]]);
       };
       grow(0, []);
       return found;

@@ -1,7 +1,8 @@
 import { types } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { defineSchema, perSeat, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views } from './index.js';
+import { defineSchema, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
 import { checkers } from './examples/checkers.js';
+import { candidates } from './picking.js';
 
 const nimSchema = defineSchema({ pile: value<number>(), turn: value<number>(), winner: value<number | null>() });
 const nimRules = rulesFor(nimSchema);
@@ -49,6 +50,25 @@ const secrets = (fill: (view: { readonly secrets: { readonly mine: number }; rea
     },
   });
 
+const card = piece({ id: value<string>(), up: value<boolean>() });
+const tableSchema = defineSchema({ hand: zone(card), table: zone(card), turn: value<number>() });
+const tableRules = rulesFor(tableSchema);
+const lay = tableRules
+  .move({ label: 'Lay', who: (state) => state.turn })
+  .choose('card', ({ state }) => Object.values(state.hand))
+  .apply(({ draft, picks }) => {
+    draft.table[picks.card.id] = picks.card;
+    draft.table[picks.card.id]!.up = true;
+    if (draft.hand[picks.card.id]!.up) throw new Error('Laying a card turned over the one in hand too.');
+  });
+const laying = tableRules.game({
+  name: 'Laying',
+  players: { min: 1, max: 1 },
+  setup: () => ({ hand: { a: { id: 'a', up: false }, b: { id: 'b', up: false } }, table: {}, turn: 1 }),
+  moves: { lay },
+  bot: { fill: (view) => view, score: () => 0.5 },
+});
+
 function botMove<T, W extends Views>(game: GameRules<T, W>, state: State<T>, seat: number, seed: string) {
   const found = searchMove(game, { view: viewOf(game.schema, state as State<unknown>, seat), seats: Object.keys(state.steps).length, seat, seed, level: 'easy' });
   if (!found.ok) throw new Error(found.reason);
@@ -90,6 +110,20 @@ describe('the bot', () => {
     const game = secrets((view, seat) => ({ secrets: { [seat]: view.secrets.mine + 1, [3 - seat]: 0 }, turn: view.turn, passes: view.passes }));
     const { state } = start(game, { seed: 's', seats: 2 });
     expect(() => botMove(game, state, 1, 'fill')).toThrow("Secrets's bot filled in seat 1's view as a state the seat would see differently");
+  });
+
+  it('plays its picks on copies, so a move cannot change the piece it picked where it lay', () => {
+    const { state } = start(laying, { seed: 'lay', seats: 1 });
+    expect(botMove(laying, state, 1, 'lay').move).toBe('lay');
+  });
+
+  it('never picks one option twice when the options repeat', () => {
+    expect(candidates({ name: 'goods', kind: 'chooseMany', from: ['gold', 'gold', 'wood'], min: 2, max: 2 })).toEqual([['gold', 'wood']]);
+  });
+
+  it('names the levels when asked for another', () => {
+    const { state } = start(checkers, { seed: 'level', seats: 2 });
+    expect(searchMove(checkers, { view: viewOf(checkers.schema, state, 1), seats: 2, seat: 1, seed: 's', level: 'Hard' as 'hard' })).toEqual({ ok: false, reason: 'There is no bot level "Hard". Ask for easy, medium or hard.' });
   });
 
   it('says why it has no move to give', () => {

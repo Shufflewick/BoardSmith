@@ -573,7 +573,8 @@ const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };
 /** Make a move whose picks a search took from the move's own stages, on plain data in place: nothing is recorded, as the search throws its copies away. */
 export function playInPlace<T>(game: GameRules<T>, state: State<T>, choice: Omit<Submission, 'step'>, tools: Tools): void {
   const draft = state.data as Draft<T>;
-  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: choice.picks as Record<string, unknown>, ...tools, ...SILENT });
+  // A pick may be an object in the state, which play's draft copies before the move changes it; here a copy of the picks does that.
+  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: structuredClone(choice.picks) as Record<string, unknown>, ...tools, ...SILENT });
   goOn(game, draft, { ...tools, ...SILENT });
 }
 

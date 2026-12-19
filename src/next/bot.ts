@@ -84,6 +84,7 @@ const ucb = (child: Node, parentVisits: number): number => child.reward / child.
 export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: BotRequest): BotAnswer {
   const { bot } = game;
   if (bot === undefined) return { ok: false, reason: `${game.name} has no bot: give its rules a bot to fill in what a seat cannot see and score a position.` };
+  if (!Object.hasOwn(LEVELS, request.level)) return { ok: false, reason: `There is no bot level "${request.level}". Ask for easy, medium or hard.` };
   const { seat, seats, seed } = request;
   const random = new SeededRandom(seed);
   let ids = 0;
@@ -91,7 +92,7 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const tools: Tools = { random: randomTools(random), newId: () => `bot${++ids}` };
   const everyone = Array.from({ length: seats }, (_, i) => i + 1);
   const steps = Object.fromEntries(everyone.map((one) => [one, 0]));
-  const guess = (): State<T> => ({ data: structuredClone(bot.fill(request.view as W['seat'], { ...tools, seat, seats })), random: '', nextId: 0, steps }) as unknown as State<T>;
+  const guess = (): State<T> => ({ data: JSON.parse(JSON.stringify(bot.fill(request.view as W['seat'], { ...tools, seat, seats }))) as unknown, random: '', nextId: 0, steps }) as unknown as State<T>;
 
   const first = guess();
   if (key(viewOf(game.schema, first as State<unknown>, seat)) !== key(request.view)) {
@@ -103,7 +104,8 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
 
   const root = node(null);
   const { iterations, depth } = LEVELS[request.level];
-  for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, { seat, everyone, tools, random, depth });
+  const search = { seat, everyone, tools, random, depth };
+  for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, search);
   const best = [...root.children.values()].reduce((a, b) => (b.visits > a.visits ? b : a));
   return { ok: true, ...pickOf(best.choice!) };
 }
