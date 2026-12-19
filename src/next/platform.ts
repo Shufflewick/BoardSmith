@@ -14,12 +14,15 @@ type AnyWork = WorkOptions<unknown, Json, Json, Json, unknown>;
 function timerOf<T>(game: GameRules<T>, state: State<T>): Timer | null {
   const timer = game.timer?.(state.data) ?? null;
   if (timer === null || waitingOn(game, state.data) !== null) return null;
-  const { seconds, idle } = timer;
-  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`${game.name}'s timer gives ${seconds} seconds. Give a time limit of more than 0 seconds, or return null for none.`);
+  if (!Number.isFinite(timer.seconds) || timer.seconds <= 0) throw new Error(`${game.name}'s timer gives ${timer.seconds} seconds. Give a time limit of more than 0 seconds, or return null for none.`);
+  checkIdle(game, timer.idle);
+  return timer;
+}
+
+function checkIdle<T>(game: GameRules<T>, idle: string): void {
   const move = Object.hasOwn(game.moves, idle) ? (game.moves[idle] as unknown as { readonly stages: readonly unknown[] }) : undefined;
   if (move === undefined) throw new Error(`${game.name}'s timer names the idle move ${idle}, which is not one of its moves.`);
   if (move.stages.length > 0) throw new Error(`${game.name}'s timer names the idle move ${idle}, which takes picks. The platform has nothing to pick with: name a move that takes none.`);
-  return timer;
 }
 
 /** The time limit the game is under now, and the work it waits on, for the host to run. */

@@ -257,16 +257,20 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     }),
     work: (work) => work as unknown as Work<never>,
     game: (definition) => {
-      const { name, players } = definition;
-      if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
-        throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
-      }
-      const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
-      if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
-      checkOptions(definition.options ?? {});
+      checkGame(definition);
       return { ...definition, options: definition.options ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
   };
+}
+
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions }): void {
+  const { name, players } = definition;
+  if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
+    throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
+  }
+  const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
+  if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
+  checkOptions(definition.options ?? {});
 }
 
 /** Start a game with the options its table chose: its setup, then `after`, with the events and log lines `after` wrote. */
@@ -304,22 +308,28 @@ export type Waiting = { readonly label: string; readonly reaction: ReactionOptio
 
 /** What the game waits on before anything else goes on: a reaction that asks some seats, or work for the platform. */
 export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting | null {
-  const reactions = new Set(Object.values(game.moves).flatMap((move) => definitionOf(move as Move<unknown>).reaction ?? []));
-  const waiting: Waiting[] = [];
-  for (const reaction of reactions) {
-    const asked = reaction.asks(data) ?? null;
-    const seats = asked === null ? [] : typeof asked === 'number' ? [asked] : asked;
-    if (seats.length > 0) waiting.push({ label: reaction.label, reaction, seats });
-  }
-  for (const [name, work] of Object.entries(game.work ?? {})) {
-    const { label, input } = work as unknown as WorkOptions<T, Json, Json, Json, unknown>;
-    const found = input(data) ?? null;
-    if (found !== null) waiting.push({ label, work: name, input: found });
-  }
+  const waiting = [...reactionsAsking(game, data), ...workWaiting(game, data)];
   if (waiting.length > 1) {
     throw new Error(`${game.name} waits on ${waiting.map(({ label }) => label).join(' and ')} at once. Let one wait at a time: open the next only once the last has nothing to wait on.`);
   }
   return waiting[0] ?? null;
+}
+
+function reactionsAsking<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting[] {
+  const reactions = new Set(Object.values(game.moves).flatMap((move) => definitionOf(move as Move<unknown>).reaction ?? []));
+  return [...reactions].flatMap((reaction) => {
+    const asked = reaction.asks(data) ?? [];
+    const seats = typeof asked === 'number' ? [asked] : asked;
+    return seats.length > 0 ? [{ label: reaction.label, reaction, seats }] : [];
+  });
+}
+
+function workWaiting<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting[] {
+  return Object.entries(game.work ?? {}).flatMap(([name, work]) => {
+    const { label, input } = work as unknown as WorkOptions<T, Json, Json, Json, unknown>;
+    const found = input(data) ?? null;
+    return found === null ? [] : [{ label, work: name, input: found }];
+  });
 }
 
 const paused = (waiting: Waiting, definition: MoveDefinition): boolean => !('reaction' in waiting) || definition.reaction !== waiting.reaction;
@@ -394,13 +404,18 @@ function inPhase<T>(game: GameRules<T>, definition: MoveDefinition, state: State
   return phase === undefined || (game.phase !== undefined && (state.data as Record<string, unknown>)[game.phase] === phase);
 }
 
+function allowedNow<T>(definition: MoveDefinition, state: State<T>, seat: number, waiting: Waiting | null): true | string {
+  if (waiting !== null && paused(waiting, definition)) return `Waiting on ${waiting.label}.`;
+  return definition.options.when?.({ state: state.data, seat }) ?? true;
+}
+
 function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number, waiting: Waiting | null): Offer[] {
   const listed: Offer[] = [];
   for (const [name, move] of Object.entries(game.moves)) {
     const definition = definitionOf(move as Move<unknown>);
     if (!inPhase(game, definition, state) || !whoOf(name, definition, state as State<unknown>).includes(seat)) continue;
-    const { label, prompt, group, order = 0, when } = definition.options;
-    const allowed = waiting !== null && paused(waiting, definition) ? `Waiting on ${waiting.label}.` : when ? when({ state: state.data, seat }) : true;
+    const { label, prompt, group, order = 0 } = definition.options;
+    const allowed = allowedNow(definition, state, seat, waiting);
     listed.push({
       move: name,
       label,
