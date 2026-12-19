@@ -213,7 +213,7 @@ outside the table, wherever in the project it is:
   mock is mutated only as far as it lets the real code run), at most 100 mutants per row, so it
   must be able to fail.
 
-In a `none (regression)` row, the mutation check credits a test only when a break makes one of its
+In an exempt chunk's `none (regression)` row, the mutation check credits a test only when a break makes one of its
 own assertions fail (an
 `expect` or `assert` on an outcome, an `expect(() => ...).toThrow`, `.not.toThrow` or `rejects`, or
 a snapshot mismatch). A test that fails only because the broken game code threw, or only on an
