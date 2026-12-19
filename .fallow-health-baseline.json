@@ -75,11 +75,8 @@
       }
     },
     "src/cli/commands/example-derivation.ts": {
-      "complexity_high": {
-        "count": 1
-      },
       "complexity_moderate": {
-        "count": 3
+        "count": 2
       }
     },
     "src/cli/commands/game-runtime.ts": {
@@ -160,7 +157,7 @@
         "count": 1
       },
       "complexity_moderate": {
-        "count": 7
+        "count": 4
       }
     },
     "src/cli/commands/verify-impact.ts": {
