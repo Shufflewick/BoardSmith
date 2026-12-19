@@ -66,11 +66,11 @@ Verified Gate" — runs ONLY when BOTH are true for this chunk:
 
 `state-machine.md`'s "Human-input gates that DO stop the session" is the authority for this
 scoping; this file implements it. When either condition is false, this step's human stop is
-skipped entirely — but its content is NOT skipped: `build/test.md`'s random-sim/self-playtest
-pass already exercised the chunk's new behavior at `test`, and that automated result is what
+skipped entirely — but its content is NOT skipped: `build/test.md`'s tests and the engine's
+checks already exercised the chunk's new behavior at `test`, and that automated result is what
 `Status: built → verified` relies on for a non-milestone or UI-less chunk. Record it with
-`boardsmith-pipeline chunk-signoff <slug> --automated "<the test/sim pass that stands in, e.g. its test
-file and sim run>"`. When that evidence names a script or a capture, cite it by its committed
+`boardsmith-pipeline chunk-signoff <slug> --automated "<the test pass that stands in, e.g. its test
+file and the boardsmith test run>"`. When that evidence names a script or a capture, cite it by its committed
 `chunks/<slug>/evidence/` path; close's `boardsmith-pipeline ledger-check` refuses a cited file that is not
 in git (`state-machine.md` "Project Layout"). That command writes the sign-off, derives `Status: verified` in CHUNK.md, and
 mirrors SKETCH.md's pointer (CHUNK.md first, then SKETCH.md second, per "Write Order"). It refuses an
@@ -139,22 +139,23 @@ click):
 
 **Dev-host affordances, taught once.** Teach the dev-host affordances the human needs at the top
 of the script, in one place, not repeated per numbered step. Real-time game (`boardsmith.json`
-`backend` is `"realtime"`): its dev host has no `--bot`, seat selector or Follow-active-seat, so
-teach the one-page-per-seat way `realtime.md` "Running the Game" gives instead of what follows.
-The literal commands available:
+`backend` is `"realtime"`): teach the one-page-per-seat way `realtime.md` "Running the Game" gives
+instead of what follows. The literal commands available:
 
 ```
-npx boardsmith dev                    # opens your browser, seats you as seat 1
-npx boardsmith dev --players <count>  # states the seat count for this chunk; open one more
-                                       # browser tab per additional seat
-npx boardsmith dev --bot 1,2           # bot fills seats 1-2 so one human can solo-test a
-                                       # multi-seat chunk
+npx boardsmith dev                    # opens one browser tab per seat, at the fewest seats
+                                       # the game takes
+npx boardsmith dev --players <count>  # states the seat count for this chunk: one tab per seat
 ```
 
-Also teach, once: the second-tab-as-player-2 technique (open a second browser tab/window at the
-same printed URL, use the dev host's seat selector to join or switch to the next open seat), and
-Follow-active-seat (a toggle that keeps one tab tracking whichever seat currently has the turn,
-useful when solo-testing several human seats across tabs).
+The designer plays every seat themselves, one tab per seat: the address says the seat
+(`/?seat=2`), and the bar's seat picker switches a tab to another seat. There are no bots in the
+dev host, and game options always take their defaults there. Also teach, once, the rest of the
+bar: **New game** deals again, the move list goes back to any earlier move when clicked (a move
+made from there replaces the later ones), **Undo** in the Action Panel takes back the seat's own
+last move, and **Save as test** writes the moves so far to `tests/recordings/`, which
+`boardsmith test` replays from then on: a position worth keeping is one click away from being a
+regression test. Saving a rules file replays the moves so far into the new rules.
 
 ## Build-Stamp Freshness (no on-screen indicator — hard reload instead)
 
@@ -163,7 +164,7 @@ build indicator is displayed on screen. Fill the template's `Build stamp:` field
 commit hash the orchestrator captured for this chunk's `build`/`test` completion (a textual
 field the human never has to look up themselves). Because Vite HMR can keep a long-open browser
 tab's JS live-patched against a stale module graph, and a tab left open from a previous session
-can carry a stale WebSocket connection across a dev-server restart, instruct the human directly:
+can carry a stale connection across a dev-server restart, instruct the human directly:
 close any existing `boardsmith dev` browser tab(s) and open a fresh one (a hard reload —
 Cmd+R / Ctrl+R, or closing and reopening the tab) after this chunk's build and test steps have
 completed, before starting the numbered script above. Do not tell the user to "check the build
@@ -173,13 +174,13 @@ stamp on screen" — there is nothing to check there.
 failure mode this hard-reload instruction already catches; a second, distinct failure mode is a
 human playtest that LOOKS complete but never actually reached this chunk's new behavior — the
 human clicked through the numbered script on a stale build that silently fell back to prior-chunk
-behavior, or a script step was skipped/misread so the new action was never triggered. This is the
-human-playtest analog of `build/test.md`'s fail-loud "sim exercised this chunk" assertion (item 4
-of the Ordered Sequence): the freshness guard above (fresh tab, fresh module graph) plus the
+behavior, or a script step was skipped/misread so the new move was never made. This is the
+human-playtest analog of `boardsmith-pipeline test-step-check`'s rule that a test plays every move
+the chunk adds (`build/test.md` item 2(c)): the freshness guard above (fresh tab, fresh module graph) plus the
 Verified Checklist's item-by-item confirmation (`## The Verified Gate` below — never a whole-script
 "looks good") together are what prevent a quietly-passing playtest that never exercised its
 target. If the human's confirmed script does not include at least one step that exercises this
-chunk's new action, that is itself a script-authoring gap — go back and correct the numbered
+chunk's new move, that is itself a script-authoring gap — go back and correct the numbered
 script before treating any confirmation as valid, rather than accepting a clean run that tested
 nothing new.
 
@@ -197,11 +198,11 @@ Taste check: does anything look off, cramped, or unreadable?
 
 For chunks whose `## Visibility Declaration` is non-empty (hidden information exists — an
 opponent's hand, a face-down card, a secret role), the script includes a second-seat leak
-check (a real-time game uses `realtime.md` "Visibility" instead): open a second browser tab at
-the same dev-host URL, use the seat switcher to view the other seat, and describe the outcome to look for, not a gesture to perform — "you should NOT see
-the other player's hand — only its back/count." This is a plain visual check; there is no
-dedicated leak-inspector panel in the dev host, only the seat switcher plus looking at what
-renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in
+check (a real-time game uses `realtime.md` "Visibility" instead): in the other seat's tab (or
+with the bar's seat picker), describe the outcome to look for, not a gesture to perform — "you
+should NOT see the other player's hand — only its back/count." This is a plain visual check;
+there is no dedicated leak-inspector panel in the dev host, only the seat's tab plus looking at
+what renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in
 this chunk" instead of omitting the line entirely.
 
 ## The Animation Playtest
@@ -209,23 +210,26 @@ this chunk" instead of omitting the line entirely.
 The sketch's animation chunk (`Milestone: animation`) builds the motion intents in `DESIGN.md`'s
 "## Motion Intents" and ends here, with the designer choosing between motions they can see. For
 each key interaction it builds two or three motion variants (for example a quick slide, an arc
-with a settle, a flip), each registered as its own entry in the game's `src/ui/uis.ts`, so the
-dev host's UI switcher swaps between them live on the same game. The numbered script names each
-interaction and the variants to compare, and asks which one the designer wants. A real-time
-game has no `uis.ts` or UI switcher: its page reads the variant from the address's query
-(`?motion=slide`), and the script gives the address for each.
+with a settle, a flip) as CSS transitions on the board, each under its own class, with the one
+shown named by a single exported constant in `src/ui/motion.ts`. The numbered script names each
+interaction and the variants to compare, and asks which one the designer wants to see; the
+orchestrator sets that constant, and the open tabs reload with it while the dev host keeps the
+game, so the designer compares the variants live on the same position. A
+real-time game: its page reads the variant from the address's query (`?motion=slide`), and the
+script gives the address for each.
 
 After the designer chooses, the chosen variant becomes the game's motion, the other variants and
-their `uis.ts` entries are deleted (no dead code), and the choices are recorded in `DESIGN.md`'s
+the constant are deleted (no dead code), and the choices are recorded in `DESIGN.md`'s
 "## Motion Intents" (a design change, under `state-machine.md` "Restyle Rule"). Reduced motion
-still holds for every variant: `build/test.md`'s A11y Floor item 5 pins it by test, so a variant
-that ignores it fails before the designer ever sees it.
+still holds for every variant: `build/test.md`'s A11y Floor item 5 checks every transition sits
+behind `prefers-reduced-motion`, so a variant that ignores it fails before the designer ever sees
+it.
 
 ## 5-Person Silent Phone Usability Gate (Final Acceptance)
 
 For `Milestone: final-acceptance`, the designer's own playthrough is paired with the **5-person
 silent phone usability gate** (`build/final-acceptance.md`,
-`node_modules/boardsmith/docs/custom-ui-guide.md` "Check it on a real phone"): hand a real phone
+`node_modules/boardsmith/docs/ui.md` "Check it on a real phone"): hand a real phone
 running the game to 5 unfamiliar players, say nothing, and watch them play from Turn 1. Any point
 where 2 or more players hesitate or quit routes to `build/revise.md` and is fixed before closing
 final acceptance.

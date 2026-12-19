@@ -35,4 +35,4 @@
 
 | needed-by-chunk | requested | received | placeholder-in-use | file path |
 |------------------|-----------|----------|---------------------|-----------|
-<!-- | movement | yes | no | yes | src/assets/pawn.png (placeholder) | -->
+<!-- | movement | yes | no | yes | public/pawn.png (placeholder) | -->

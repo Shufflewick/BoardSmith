@@ -170,8 +170,7 @@ full
      except a guard under tests/guards/, which is never a row (build/test.md "The A11y Floor").
      That holds at any step: a new test file that runs the game's code, written by spec, build (a
      regression test) or repair (a measurement test), is a row, or test-step-check reports it. Never
-     rows: every file under tests/browser/, which only Playwright runs (tests/browser/smoke.spec.ts
-     among them), every sim (*.sim.test.ts), which only boardsmith test --sims runs, the generated tests/examples/<slug>.examples.test.ts, a
+     rows: the generated tests/examples/<slug>.examples.test.ts, a
      measurement harness under design/chunks/<slug>/evidence/, a guard under tests/guards/, and an
      earlier chunk's test file this chunk edits in place (moving one makes a new file, which is a row). A row with no claims
      says so in Claims Covered, e.g. `none (regression)`. An exempt chunk that pins an earlier
@@ -198,7 +197,7 @@ full
 <!-- Per-file build manifest for build-step crash/resume — file-by-file, not step-by-step, so a
      session that crashes mid-build knows exactly which files were already written vs. still
      pending, without re-deriving that from git status alone. Write each path in backticks
-     (`src/rules/game.ts`), one file per path, never a pattern, with any note in brackets or
+     (`src/rules/index.ts`), one file per path, never a pattern, with any note in brackets or
      after a dash: a backticked path is read whole, so a path with a space or a symbol needs
      them, and a bare path that cannot be read whole is refused. -->
 

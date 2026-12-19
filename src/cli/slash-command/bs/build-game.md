@@ -345,15 +345,16 @@ bot chunk below, without asking: it is a mandated chunk.
 shape). It belongs late — after game-end/scoring is verified, since an opponent needs real terminal
 states to evaluate against. If the sketch has **no** bot-opponent chunk and the game is a table
 (not a persistent world) of more than one seat, insert one before final acceptance without asking:
-`boardsmith validate` refuses such a game with no bot, since every seat no one has taken is played by
-one. A solo game (`maxPlayers: 1`) needs no bot-opponent chunk: its one seat is the player's. Dispatch the
+a player must be able to play it against the computer, and the game's `bot` in `rules.game` is what
+plays those seats (`node_modules/boardsmith/docs/bots.md`). A solo game (`players: { max: 1 }` in
+`rules.game`) needs no bot-opponent chunk: its one seat is the player's. Dispatch the
 `judgement` role's agent (`npx boardsmith-pipeline agent judgement`) against
 `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md`, on the `insert-chunk-<slug>` branch made from
 `main` first (`state-machine.md` "Branches and Landing"), with the bot chunk's slug as the work package
 and a `### Dispatch N` entry (`Work: insert-chunk`) in that chunk's run log, to insert it ahead of final acceptance (which
 re-validates dependency order and bumps the sketch version — never edit the ordered chunk list by
 hand), then continue the loop. A persistent world has no bots: it needs no bot-opponent chunk, and
-one its sketch carries is a sketch error to remove the same way, since the world backend refuses a
+one its sketch carries is a sketch error to remove the same way, since a world cannot have a
 `bot`. A real-time game (`boardsmith.json` `backend` is `"realtime"`) has no bot either
 (`realtime.md` "Bot"): it needs no bot-opponent chunk, and one its sketch carries is removed the
 same way.

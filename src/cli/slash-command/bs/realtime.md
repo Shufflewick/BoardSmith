@@ -94,7 +94,7 @@ board rules do not apply. The Action Panel rule does, in this form:
   (`node_modules/boardsmith/docs/realtime-games.md` "The smoke test"). A chunk that adds or changes
   a control adds each way to press it to `controls`: its key, its Action Panel button
   (`{ touch: '[data-bs-control="<name>"]' }`) and any touch control, in an order where each press
-  changes the state. It runs on request, as that section says: it serves the game, opens seat 1
+  changes the state. `npx boardsmith smoke` runs it: it serves the game, opens seat 1
   on a phone-sized touch screen and a second page on a desktop inside a host's frame, as a
   platform frames it, presses each control on seat 1's page, and fails unless the page sent an
   input, both pages played it, both hold the state the steps give headless, and that state

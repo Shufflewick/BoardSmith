@@ -17,7 +17,7 @@ const BRANCHES: ReadonlyArray<readonly [string, string]> = [
   ['build/build.md', '"The Page and Its Controls"'],
   ['build/spec.md', '"Tests"'],
   ['build/test.md', 'bounded input-log playthrough'],
-  ['build/test.md', 'two-page control check'],
+  ['build/test.md', 'npx boardsmith smoke'],
   ['build/investigate.md', '"Choosing the Backend"'],
   ['build/audit.md', '"Visibility"'],
   ['build/audit.md', '"Undo"'],

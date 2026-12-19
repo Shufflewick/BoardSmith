@@ -34,15 +34,16 @@ handed off ("this scaffold step's concern is limited to... `/bs-build-chunk`'s o
 step owns the full required-reading discipline for chunk work"). Every investigate dispatch
 names, by exact filename, the docs relevant to this chunk:
 
-- `node_modules/boardsmith/docs/core-concepts.md` — always.
-- `node_modules/boardsmith/docs/common-pitfalls.md` — always.
-- `node_modules/boardsmith/docs/actions-and-flow.md` — when the chunk involves actions.
-- `node_modules/boardsmith/docs/custom-ui-guide.md` and `node_modules/boardsmith/docs/ui-components.md` — for `ui: touches` or `ui: major`
-  chunks (this chunk's CHUNK.md `## ui:` tag).
-- `node_modules/boardsmith/docs/dice-and-scoring.md` — for dice-mechanic chunks.
-- For a real-time game (`boardsmith.json` `backend` is `"realtime"`), the docs `realtime.md`
-  "Choosing the Backend" lists, in place of `core-concepts.md`, `actions-and-flow.md`,
-  `custom-ui-guide.md` and `ui-components.md`.
+- `node_modules/boardsmith/docs/getting-started.md`, `node_modules/boardsmith/docs/rules.md`,
+  `node_modules/boardsmith/docs/kit.md`, `node_modules/boardsmith/docs/ui.md` and
+  `node_modules/boardsmith/docs/testing.md` — always. The game is written with `boardsmith/next`:
+  rules in `src/rules/index.ts`, the board in `src/ui/Board.vue`, tests through `table(...)`.
+- `node_modules/boardsmith/docs/bots.md` — when the chunk gives the game a bot.
+- `node_modules/boardsmith/docs/tutorials.md` — when the chunk writes the game's tutorial.
+- `node_modules/boardsmith/docs/persistent-worlds.md` — when the game is a persistent world
+  (`boardsmith.json` `backend` is `"world"`).
+- For a real-time game (`boardsmith.json` `backend` is `"realtime"`, chosen as `realtime.md`
+  "Choosing the Backend" says), `node_modules/boardsmith/docs/realtime-games.md` in place of `rules.md`, `kit.md` and `ui.md`.
 - `DESIGN.md` and the theme file it names — for `ui: touches` or `ui: major` chunks. (`DESIGN.md`
   is written by the design session after ingest, which is why `ingest/scaffold.md` could not
   name it.)
@@ -83,9 +84,9 @@ the reads together rather than one after another (none depends on another):
   - RULINGS.md (rulings outrank the rulebook — read it as the composite source of truth
     together with the slices above)
   - DECISIONS.md
-  - {resolvedDocList} (e.g. node_modules/boardsmith/docs/core-concepts.md, node_modules/boardsmith/docs/common-pitfalls.md, and any of
-    node_modules/boardsmith/docs/actions-and-flow.md / node_modules/boardsmith/docs/custom-ui-guide.md / node_modules/boardsmith/docs/ui-components.md /
-    node_modules/boardsmith/docs/dice-and-scoring.md that apply to this chunk)
+  - {resolvedDocList} (node_modules/boardsmith/docs/getting-started.md, rules.md, kit.md, ui.md
+    and testing.md, and any of node_modules/boardsmith/docs/bots.md / tutorials.md /
+    persistent-worlds.md that apply to this chunk)
   - DESIGN.md (only if this chunk's `## ui:` tag is touches or major)
 
 WRITE directly into this chunk's CHUNK.md — do not return this content, write it yourself:
@@ -106,7 +107,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      rulebook slice, RULINGS.md, DECISIONS.md) by its heading, `§"<heading text>"`, or by line
      range. Cite code by file and line: `Source: ../old/lib/combat.pm:101-135`. Cite BoardSmith's
      own source or docs from the installed package, the version this project runs:
-     `Source: ../node_modules/boardsmith/src/engine/flow/engine.ts:1309-1312`, never
+     `Source: ../node_modules/boardsmith/src/next/undo.ts:40-52`, never
      `BoardSmith:src/...`, which names no file this project has. A claim about code this chunk
      replaces ("the draw path returns a loss today") stays quoted as it was: once build has
      changed the line, pin the location to a commit of this chunk that still has it, with

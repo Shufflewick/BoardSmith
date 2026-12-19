@@ -84,7 +84,7 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
      `Milestone: none`.
 
      Depends-on grammar (#294): every chunk entry — detailed or tail — carries a `Depends on:` line
-     naming, comma-separated, the chunks whose work it builds on (their state, verbs, or rules), or
+     naming, comma-separated, the chunks whose work it builds on (their state, moves, or rules), or
      `none`. This is the sketch's dependency graph. `boardsmith-pipeline parallel-check` reads it to decide
      whether chunks may be built at the same time; an entry without the line is treated as depending
      on every chunk before it, so it is only ever built in order.

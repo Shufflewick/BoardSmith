@@ -480,7 +480,7 @@ gate — returned as a `playtest` gate carrying the numbered click-by-click test
 `/bs-build-game` puts to the designer, and a later dispatch records their item-by-item confirmation
 (`build/playtest.md`). A non-milestone or UI-less chunk skips the
 human stop entirely: `playtest.md` writes `Status: verified` off of `build/test.md`'s automated
-test/sim pass and this group flows straight through to `close` with no session pause. If the
+test pass and this group flows straight through to `close` with no session pause. If the
 designer's answer confirms the whole milestone script clean, this group proceeds to `close`. If it
 reports any issue, this group proceeds to `revise` instead. A genuine rules-adjudication / open-question
 escalation surfaced during this chunk's work always stops the session regardless of milestone/UI

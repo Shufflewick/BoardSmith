@@ -2,10 +2,11 @@
 
 Referenced by `build-chunk.md` Step 3 (`audit`, first of the `{audit, repair}` session step
 group — see `state-machine.md` "Session Handoff Seams"). `build/test.md`'s automated sequence
-has passed under the selected verification policy. Its recorded checks and random-sim
-playthrough do not catch every rulebook-fidelity defect (the code
-runs, but implements the wrong rule) or a hidden-information leak (the code runs, but a seat sees
-something it should not) because neither is a type error or a crash. `audit` is the first point
+has passed under the selected verification policy. Its recorded checks and the engine's own
+checks do not catch every rulebook-fidelity defect (the code runs, but implements the wrong rule)
+or a hidden-information leak the rules were written to allow (the schema declares a field
+visible that the rulebook says is secret, so the engine's leak check, which tests that hidden
+fields stay hidden, has nothing to test) because neither is a type error or a crash. `audit` is the first point
 in the pipeline where a lifecycle agent can fail a chunk for exactly those two classes of defect.
 
 ## The Temptation: Reading `## Interpretation` Instead of the Raw Rulebook Slice
@@ -55,11 +56,14 @@ upstream step is exactly what would defeat an independent audit.
    the designer's one-time step, not a reason to re-investigate. A claim the check reports as
    `preGate` has no quote in `{quotedSourcesJson}`: the lens checks the code against the slices
    it was given, as it would for any rule the quotes do not cover.
-2. **Visibility** — a two-seat diff: does any hidden information leak to a seat that should not
-   see it? For a real-time game (`boardsmith.json` `backend` is `"realtime"`): does any secret
+2. **Visibility** — does the schema hide exactly what the rulebook hides? `boardsmith test`
+   already proves a hidden field never changes what a seat is offered or told, and the board only
+   ever gets the seat's view, so this lens checks what no script can: that each field's `see` is
+   what the raw slice(s) and `RULINGS.md` say. For a real-time game (`boardsmith.json` `backend` is `"realtime"`): does any secret
    become knowable before the step that reveals it (`realtime.md` "Visibility")?
-3. **Undo** — does undo (where applicable) restore state cleanly, with no residual leak or
-   desync? A real-time game has no undo, so this lens finds nothing there (`realtime.md` "Undo").
+3. **Undo** — does every move the rulebook treats as final, or as revealing information, carry
+   `irreversible` or a fence the engine adds, and does Undo do the right thing with this chunk's
+   moves? A real-time game has no undo, so this lens finds nothing there (`realtime.md` "Undo").
 4. **Constraints** — does the chunk hold the project's own hard constraints (the project
    `CLAUDE.md`'s "Hard constraints" section, recorded in `design/CONSTRAINTS.md`), and is every
    structure it adds to persistent state that grows with players or with time capped? This lens
@@ -181,14 +185,21 @@ or missed a ruling that makes a value public), that disagreement is itself a fin
 Judgement checks (the only ones you make):
   - What may each seat see, per the raw slice(s) + RULINGS.md, and does the Visibility
     Declaration agree?
-  - Does anything reach a seat that should not see it?
+  - Does the schema hide exactly that? For every field this chunk adds or changes, its `see` in
+    `defineSchema` (everyone by default, or `see: 'nobody'`, `'secret'`, `'each'` with a piece's
+    `seenBy`, or `'owner'` on a `perSeat` field)
+    matches what the sources say. A field declared visible that the sources keep secret is a
+    leak no engine check can catch: `boardsmith test` proves hidden fields stay hidden, not that
+    the right fields are hidden. A field hidden that the sources make public is a finding too.
+  - Does a value the sources keep secret reach a seat another way: copied into a visible field, a
+    move's label or prompt, a pick's options, a refusal reason or a log line, at a point the
+    sources have not yet revealed it?
 
-To probe the second, using the generated project's own test harness, make a two-seat diff via
-`diffPlayerViews(testGame, seatA, seatB)` (the atomic overload — avoids the WR-02
-different-instants footgun) from `boardsmith/testing`, and check the rendered UI output with
-`assertNoHiddenInfoLeak(...)` from the same package. Report anything either check surfaces as
-visible to a seat that — per the raw slice(s) + RULINGS.md — should not see it, including cases
-where the Visibility Declaration itself is wrong about what should be hidden.
+Do not audit the board for leaks: it reads only the seat's view, so it cannot show more than the
+schema lets through. Probe with the project's own tests: `table.view(seat)` from
+`boardsmith/next/testing` is exactly what a seat is sent. Report anything visible to a seat that,
+per the raw slice(s) + RULINGS.md, should not see it, including cases where the Visibility
+Declaration itself is wrong about what should be hidden.
 
 If {gameName}'s boardsmith.json has "backend": "realtime", every page holds the whole state and
 there are no seat views to diff. Instead check what realtime.md "Visibility" names: each secret
@@ -211,10 +222,21 @@ checks are done. This is what `boardsmith verify --chunk` found for the commit u
 
 Read the built code at: {codeFilePaths}. Do NOT read CHUNK.md "## Interpretation".
 
+The engine already refuses to take back a move that drew randomness, showed hidden information
+to any seat, changed what another seat is offered, or ended the game, and every move before it; a
+move with `irreversible: '<reason>'` cannot be taken back either, with that reason shown. Undo is
+per seat: a seat takes back its own last move.
+
 Judgement checks (the only ones you make):
-  - Does every undoable action in this chunk restore prior state cleanly, with no residual visible
-    state, no desync between engine state and what either seat's view reports, no orphaned
-    hidden information exposed by the undo path itself?
+  - Does every move this chunk adds that the raw slice(s) + RULINGS.md treat as final (a
+    commitment the rules say stands once made) or as revealing information carry `irreversible`
+    or one of the fences above? A final move none of them covers is a finding. A move marked
+    `irreversible` that the sources let a player take back is a finding too.
+  - Does Undo do the right thing with this chunk's moves? Check it with the calls a host makes,
+    `play`, `undo` and `canUndo` from `boardsmith/next`
+    (node_modules/boardsmith/docs/testing.md "Testing undo"), the same undo the Undo button in
+    `boardsmith dev` and on the platform uses: taking a move back restores the data exactly, and
+    where it must refuse, `canUndo` gives a reason a player would understand.
 
 If {gameName}'s boardsmith.json has "backend": "realtime", the game has no undo (its capabilities
 declare undo: false): return an empty list.
@@ -252,9 +274,10 @@ Judgement checks (the only ones you make):
    by your judgement. For a size budget the test fills every growing structure to the cap the
    code enforces, at the declared maximum population, with every per-seat list full, and
    checks the budget. A test that measures an expected population or a count it picked itself
-   is a finding.
-4. A try/catch that swallows a platform refusal (for example `undeclared-partition`) is a
-   finding: the command must not reach what it did not declare.
+   is a finding. The host's own state limit is not such a constraint: `boardsmith test` checks
+   every random game's state against it, so a constraint that only restates that limit is held by
+   that run. A budget of the project's own, or one at a population the random games do not
+   reach, still needs its measurement test.
 
 Return exactly: a list of { findingId, lens: 'constraints', constraint, verdict, description,
 citation, severity } — one entry per hard constraint (constraint: 'C1', verdict: 'held' |
@@ -293,9 +316,8 @@ putting it to the designer the way `build/ask.md` puts an open question. Their a
 growing structure through: `boardsmith-pipeline chunk-signoff` runs the same check and refuses to sign
 the chunk off while it fails, so an uncapped structure cannot reach `verified`.
 
-The measurement test is a unit test, never a sim (`*.sim.test.ts`, `build/test.md` item 4): no
-gate runs a sim, so `boardsmith-pipeline constraint-check` refuses one. A whole-match budget run stays a
-sim; the measurement builds the structure full at its cap directly and checks the budget.
+The measurement test is a unit test that builds the structure full at its cap directly, as a
+position (`table(game, { seats, data })` from `boardsmith/next/testing`), and checks the budget.
 
 The measurement test lives in the Spec Manifest and is
 mutation-tested like the chunk's other tests. Write it before the cap and run it red (the
@@ -367,16 +389,15 @@ The visibility lens must cite the real functions, not describe the check in pros
 (per 145-RESEARCH.md "Don't Hand-Roll"). A real-time game has no seat views, so these do not apply
 to it; its check is `realtime.md` "Visibility".
 
-- `diffPlayerViews(testGame, seatA, seatB)` (`src/testing/view-diff.ts`) — the atomic overload,
-  which avoids the WR-02 footgun of diffing two views captured at different game-state instants.
-  Returns `{ onlyInA, onlyInB, attributeDiffs, describe() }`.
-- `assertNoHiddenInfoLeak(testGame, seat, options?)` (`src/testing/dom-leak.ts`) — a DOM-rendered
-  leak assertion, catching UI-smuggled hidden values (e.g. a placeholder `aria-label` that echoes
-  a hidden card's identity) that a pure JSON-view diff would miss. **For any chunk whose game has
-  a custom board, pass `{ component: <the game's root UI component> }`** — the default renders
-  AutoUI, so without it the check scans markup the players never see and a green result does not
-  cover the game's own board. Put `await preloadSeatRenderer()` (same package) at the top of the
-  test file, so the one-time Vue module load does not land inside the first test's timeout.
+- `table.view(seat)` (`boardsmith/next/testing`) — exactly what that seat is sent,
+  `{ data, derived }`, with each hidden zone shown as its count or left out. A test of who sees what asserts
+  on it, never on `table.data`, which holds everything.
+- `view(game, state, 'spectator')` (`boardsmith/next`) — what a spectator is sent.
+- `checkHiddenInformation(game, { seats, games })` (`boardsmith/next`) — what `boardsmith test`
+  runs on random games at the fewest and most seats: it changes what a seat cannot see, keeps the
+  seat's view the same, and fails if anything the seat is offered or told comes out different.
+  Call it in a test only to play more games or seats than `boardsmith test` does. It cannot find a
+  field the schema declares visible by mistake; that is this lens's judgement.
 
 ## Persisting the Round — Write to the Findings Ledger BEFORE Repair Starts
 
