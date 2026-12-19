@@ -18,10 +18,13 @@ export const NEXT_DEV_SOCKET = '/__boardsmith-next';
 // The page each seat's frame loads: the table page a build ships, at the path the tutorial page frames it from.
 const TABLE_PAGE = '/index.html';
 
-// `--tutorial` plays the game's tutorial page; a boardsmith/next tutorial is one, with no lessons to name.
-export function nextDevTutorial(flag: boolean | string | undefined, game: { readonly name: string; readonly tutorial?: object }): boolean {
+// `--tutorial` plays the game's tutorial page; a boardsmith/next tutorial is one, with no lessons to name, at the fewest seats the game takes.
+export function nextDevTutorial(options: { readonly tutorial?: boolean | string; readonly players?: string }, game: { readonly name: string; readonly world?: true; readonly tutorial?: object }): boolean {
+  const flag = options.tutorial;
   if (flag === undefined || flag === false) return false;
   if (typeof flag === 'string') throw new Error(`--tutorial ${flag} names a lesson, but a tutorial written with boardsmith/next has no lessons. Pass --tutorial alone.`);
+  if (options.players !== undefined) throw new Error('--tutorial starts with the fewest seats the game takes, so it takes no --players. Leave --players out.');
+  if (game.world === true) throw new Error(`--tutorial plays a game’s tutorial, but ${game.name} is a world, which has none. Leave --tutorial out.`);
   if (game.tutorial === undefined) throw new Error(`--tutorial plays the game’s tutorial, but ${game.name} has none. Give its rules.game a tutorial, or leave --tutorial out.`);
   return true;
 }
@@ -83,7 +86,8 @@ export async function startNextDevServer(options: {
         config: {
           ...page,
           plugins: [...page.plugins!, devPlugin(options.game, devHostDir)],
-          server: { fs: { allow: [cwd, resolve(devHostDir, '..', '..', '..')] } },
+          // The rules too, which boardsmith.json may keep outside the project: the tutorial page loads them in the browser.
+          server: { fs: { allow: [cwd, rulesPath, resolve(devHostDir, '..', '..', '..')] } },
           optimizeDeps: { include: ['vue'], exclude: ['boardsmith', 'boardsmith/next', 'boardsmith/next/ui'] },
         },
         port: options.port,

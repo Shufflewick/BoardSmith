@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import open from 'open';
@@ -51,10 +51,30 @@ const checkersProject = (): string => {
 
 describe('boardsmith dev --tutorial on a boardsmith/next game', () => {
   it('takes --tutorial alone, for a game with a tutorial', () => {
-    expect(nextDevTutorial(undefined, checkers)).toBe(false);
-    expect(nextDevTutorial(true, checkers)).toBe(true);
-    expect(() => nextDevTutorial('basics', checkers)).toThrow('--tutorial basics names a lesson, but a tutorial written with boardsmith/next has no lessons. Pass --tutorial alone.');
-    expect(() => nextDevTutorial(true, cribbage)).toThrow('--tutorial plays the game’s tutorial, but Cribbage has none. Give its rules.game a tutorial, or leave --tutorial out.');
+    expect(nextDevTutorial({}, checkers)).toBe(false);
+    expect(nextDevTutorial({ tutorial: true }, checkers)).toBe(true);
+    expect(() => nextDevTutorial({ tutorial: 'basics' }, checkers)).toThrow('--tutorial basics names a lesson, but a tutorial written with boardsmith/next has no lessons. Pass --tutorial alone.');
+    expect(() => nextDevTutorial({ tutorial: true, players: '2' }, checkers)).toThrow('--tutorial starts with the fewest seats the game takes, so it takes no --players. Leave --players out.');
+    expect(() => nextDevTutorial({ tutorial: true }, cribbage)).toThrow('--tutorial plays the game’s tutorial, but Cribbage has none. Give its rules.game a tutorial, or leave --tutorial out.');
+    expect(() => nextDevTutorial({ tutorial: true }, hall)).toThrow('--tutorial plays a game’s tutorial, but The Hall is a world, which has none. Leave --tutorial out.');
+  });
+
+  it('serves rules kept outside the project to the tutorial page, which loads them in the browser', async () => {
+    const cwd = checkersProject();
+    // Real, as the rules path from a real working directory is: macOS links the temp root.
+    const rulesPath = realpathSync(tempTree('boardsmith-dev-next-shared-rules-'));
+    writeFileSync(join(rulesPath, 'index.ts'), `export { checkers as game } from ${JSON.stringify(fileURLToPath(new URL('../../next/examples/checkers.ts', import.meta.url)))};\n`);
+    const holdings = hostHoldings();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.mocked(open).mockClear();
+    try {
+      await startNextDevServer({ cwd, rulesPath, game: checkers as unknown as GameRules<unknown>, seats: 2, port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, tutorial: true });
+      const url = vi.mocked(open).mock.calls[0]![0];
+      expect((await fetch(new URL(`/@fs${rulesPath}/index.ts`, url))).status).toBe(200);
+    } finally {
+      log.mockRestore();
+      await holdings.run();
+    }
   });
 
   it('opens one tab on the tutorial page, which frames the table page as a build lays them out', async () => {

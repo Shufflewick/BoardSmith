@@ -484,7 +484,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       holdings,
       openBrowser,
       watch: options.watch !== false,
-      tutorial: nextDevTutorial(options.tutorial, nextGame),
+      tutorial: nextDevTutorial(options, nextGame),
     });
     return;
   }
