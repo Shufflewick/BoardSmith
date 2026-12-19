@@ -50,9 +50,9 @@ So a file of your own in `design/` (one no skill names, like `design/NOTES.md`) 
   start, or move it there from scratch the moment you decide to cite it, and commit it with the
   chunk. Cite it by that path (`chunks/<slug>/evidence/food-invariant.mjs`), never by a bare file
   name. BoardSmith's own source and docs are cited from the installed package
-  (`../node_modules/boardsmith/src/engine/element/game.ts`), which is the copy this project runs,
+  (`../node_modules/boardsmith/src/next/state.ts`), which is the copy this project runs,
   and every check reads it there. A path in any other repository is written `<repo>:<path>`
-  (`other-game:src/rules/duel.ts`) so it is not read as this game's.
+  (`other-game:src/rules/index.ts`) so it is not read as this game's.
   The design review's screenshots are not evidence: they are deleted when the review ends and no
   ledger entry cites them (`build/design-review.md`).
 - **A repro that proves a fix is a regression test, not evidence.** Scripts are split by purpose
@@ -211,10 +211,10 @@ designer in a sentence what it converted, and commits the conversion on its own:
   template's `## Design Session` (`templates/SKETCH.template.md`), its status `signed-off` when
   `DESIGN.md` exists and `pending` otherwise. A sketch whose strategy was `autoui-with-cutover`
   keeps its named cutover chunk in the Ordered Chunk List: building it re-lays-out every verified
-  surface, so it flips every chunk verified against AutoUI back to `built` ("Restyle Rule").
+  surface, so it flips every chunk verified before it back to `built` ("Restyle Rule").
 - **`DESIGN.md` with `## Chosen Direction` and `## Theme Block`:** the designer signed it off at a
-  chunk's `ask`, so it stands. Rename `## Chosen Direction` to `## Chosen Design` and
-  `## Theme Block (--bsg-* / applyTheme() overrides)` to `## Theme File`, keeping their text; under
+  chunk's `ask`, so it stands. Rename `## Chosen Direction` to `## Chosen Design` and the heading
+  that starts `## Theme Block` to `## Theme File`, keeping their text; under
   `## Theme File` name where the game's theme lives in code now. Add `## Sign-Off` reading "signed
   off at the first UI chunk's ask, before the design session existed", and an empty
   `## Motion Intents`, which the animation chunk fills, in the template's order.
@@ -261,7 +261,7 @@ if `RULINGS.md` itself stays current.
 
 ## Restyle Rule
 
-Any change that re-styles or re-lays-out previously verified surfaces flips those chunks back to `built`. Changing `DESIGN.md` or the theme file it names (`src/ui/theme.css`) after the design sign-off flips every chunk whose verified surface it re-styles or re-lays-out. There is no AutoUI stage and no cutover: every game builds its own board from the first chunk, in the signed-off design. There is no silent "we'll re-verify later" — the flip happens immediately and is visible in CHUNK.md and SKETCH.md.
+Any change that re-styles or re-lays-out previously verified surfaces flips those chunks back to `built`. Changing `DESIGN.md` or the theme file it names (`src/ui/theme.css`) after the design sign-off flips every chunk whose verified surface it re-styles or re-lays-out. A game plays from the Action Panel alone until a chunk adds its board (`src/ui/Board.vue`), and that chunk builds the board in the signed-off design. There is no silent "we'll re-verify later" — the flip happens immediately and is visible in CHUNK.md and SKETCH.md.
 
 ## Session Lock
 

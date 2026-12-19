@@ -4,8 +4,9 @@ Referenced by `build-game.md` Step 1b, which runs it, and `build-chunk.md` Step 
 build without it: it runs once per game, after
 the sketch is approved and before the first chunk is built, whenever `DESIGN.md` does not exist.
 **No game code is written until the designer signs off here.** It replaces any per-chunk design
-choice: the first chunk already builds the game's own board, in the signed-off design, with the
-Action Panel beside it.
+choice. A game starts as the Action Panel alone, the page BoardSmith builds when the game has no
+board; the chunk that adds the board (`src/ui/Board.vue`) builds it in the signed-off design,
+beside the Action Panel (`node_modules/boardsmith/docs/ui.md`).
 
 Real-time game (`boardsmith.json` `backend` is `"realtime"`): its Action Panel lists its controls
 as press-and-hold buttons, so every mock shows the board with those buttons beside it and any touch
@@ -13,8 +14,8 @@ controls at phone width, as `realtime.md` "The Page and Its Controls" says; ever
 file applies.
 
 The session's output is three things, written only at sign-off: `DESIGN.md`
-(`templates/DESIGN.template.md`), the game's theme file `src/ui/theme.css` that the game's UI
-imports directly, and the gallery of mocks, archived in `design/gallery/` as reference. The
+(`templates/DESIGN.template.md`), the game's theme file `src/ui/theme.css` that the board imports
+once it exists, and the gallery of mocks, archived in `design/gallery/` as reference. The
 audit's design review (`build/design-review.md`) checks every UI chunk against them.
 
 ## Who Does What
@@ -57,8 +58,8 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    default, never below 24px), the layout has zero horizontal overflow at 390px, cards and
    components with text offer tap-to-zoom inspection (no pinching or sideways scrolling required
    to read text), and Turn 1 leaves room for the game's compact one-sentence `firstTurnTip`
-   banner (authored in `DESIGN.md` and wired into `boardsmith.json` / `gameDefinition` once the
-   installed BoardSmith supports #2024). Distinct means different in palette, type and composition, not five tints of one
+   banner (authored in `DESIGN.md` and wired into `boardsmith.json` once the installed BoardSmith
+   declares `firstTurnTip`, #2024). Distinct means different in palette, type and composition, not five tints of one
    layout. Span the range the visual survey allows: at least one that wears the physical game's
    palette and mood, and at least one original. A direction that copies the physical game's box
    art or trade dress needs the designer's standing to use it; say so beside it.
@@ -70,7 +71,8 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    designer can take the board from one direction and the cards from another and see them
    together.
 4. **The Action Panel in every mock**, beside the custom board, listing the real choices the
-   current player has in plain text, since every action a player can take is in the panel.
+   current player has in plain text, since every move a player can make is in the panel
+   (`node_modules/boardsmith/docs/ui.md` "The rule: every move is in the Action Panel").
 5. **Light and dark**, and **1440px and 390px**: a theme toggle and a width toggle that resize the
    mock's frame, so every option can be seen in all four. Treat the 390×844 portrait phone frame
    as the primary design canvas and expand cleanly to 1440px desktop, never the reverse.
@@ -78,14 +80,15 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    `#direction=b&card=d&board=a&theme=dark&width=390`), so a combination survives a reload and
    can be named exactly.
 
-Every direction's colors are CSS custom properties: the `--bsg-*` tokens BoardSmith's own chrome
-and Action Panel use (`node_modules/boardsmith/docs/ui-components.md` "Theming" lists them) and the game's own `--game-*`
-tokens. That is what lets the signed-off palette become the theme file unchanged.
+Every direction's colors are CSS custom properties: the `--bsg-*` tokens BoardSmith's page and
+Action Panel use (`node_modules/boardsmith/docs/ui.md` "Styling and layout" lists them) and the
+game's own `--game-*` tokens. That is what lets the signed-off palette become the theme file unchanged.
 
 **Motion is described, not built.** For each key interaction (a card drawn, a piece moved, a
 score changing) the gallery lists the motion intent in one line, such as "card flies from deck
-to hand". No animation is built here; the animation chunk builds them later
-(`ingest/sketch-derivation.md` Section 3).
+to hand". No animation is built here; the animation chunk builds them later, as CSS transitions
+on the board's own elements between one view and the next (`ingest/sketch-derivation.md`
+Section 3; `node_modules/boardsmith/docs/ui.md` "Animations").
 
 Before showing it, the subagent screenshots every direction at 390×844 portrait and 1440px in
 light and dark, looks at each, and fixes what is wrong (including any horizontal overflow,
@@ -136,9 +139,12 @@ component taken from elsewhere in the designer's words, and both checks' results
 following, in this order, and returns the commit:
 
 1. Fill the sign-off's `QUESTIONS.md` entry with their answer.
-2. Write `src/ui/theme.css` from the chosen combination: the `--bsg-*` overrides for both schemes
-   in the four selectors `node_modules/boardsmith/docs/ui-components.md` "Theming" gives, and the `--game-*` tokens. Import
-   it from the game's `src/ui/index.ts`.
+2. Write `src/ui/theme.css` from the chosen combination: the `--bsg-*` values and the `--game-*`
+   tokens for both schemes, in the four selectors the page's light and dark follow (`:root`;
+   `:root:not([data-theme])` inside `@media (prefers-color-scheme: dark)`;
+   `html[data-theme="light"]`; `html[data-theme="dark"]`). It holds custom properties only. The
+   game has no board yet, so nothing imports it now; the chunk that adds `src/ui/Board.vue`
+   imports it there (`import './theme.css';`).
 3. Write `design/DESIGN.md` from `templates/DESIGN.template.md`, every section in its order: the
    sign-off and both checks' results, the chosen direction and each component taken from
    elsewhere, the theme file, typography, a recipe per component naming its mock, every motion
@@ -151,8 +157,9 @@ on `main` (`state-machine.md` "Branches and Landing"), and returns the merge com
 
 ## Downstream
 
-The core-loop chunk builds the game's own board from `DESIGN.md` and the theme file and makes it
-the game's default UI (`src/ui/uis.ts`), with the Action Panel always beside it; there is no
-AutoUI stage to cut over from. Every later UI chunk reads the same two files, and the audit's
-design review checks it against them and the gallery. Changing the design after sign-off is
+The game plays from the Action Panel alone until a chunk adds its board. That chunk writes
+`src/ui/Board.vue` from `DESIGN.md` and the theme file, importing the theme file, and the
+Action Panel stays beside it (`node_modules/boardsmith/docs/ui.md` "Adding a board"). Every later
+UI chunk reads the same two files, and the audit's design review checks it against them and the
+gallery. Changing the design after sign-off is
 itself a chunk (`state-machine.md` "Restyle Rule").

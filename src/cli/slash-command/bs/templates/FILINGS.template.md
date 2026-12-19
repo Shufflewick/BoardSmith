@@ -68,14 +68,14 @@
 
      ### Filing 1
      - Kind: bug
-     - Title: Dragging a card onto a full pile leaves the card mid-flight instead of snapping back
-     - What happened: A drag onto a pile at its capacity limit should be rejected and the card
-       should return to its origin. Instead the card stays where it was dropped and the next
-       render draws it twice. Smallest repro: two-card pile with a max of two, drag a third onto
-       it. Reproduced in the dev host, both seats.
-     - Blocked: discard-pile — worked around
-     - Workaround in the game: the pile hides its drop target once it is full, so the rejected
-       drag cannot start.
+     - Title: The Action Panel's Done stays enabled after unmarking below a pick's minimum
+     - What happened: A `chooseMany` pick of exactly two should enable Done only with two marked.
+       Instead, marking two and unmarking one leaves Done enabled, and pressing it sends one
+       card, which the table refuses. Smallest repro: one move with `chooseMany` min 2, max 2;
+       mark two options, unmark one, press Done. Reproduced in the dev host, both seats.
+     - Blocked: discard-pair — worked around
+     - Workaround in the game: the move's `check` refuses fewer than two cards with "Choose two
+       cards", so the refusal tells the player what to do.
      - BoardSmith version: file:../../BoardSmith (local checkout at commit f2f19c77)
      - Reported: posted
      - Issue: https://github.com/Shufflewick/BoardSmith/issues/123

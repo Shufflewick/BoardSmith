@@ -1,206 +1,199 @@
 # Dice Aspect
 
-**Documentation:** Read `node_modules/boardsmith/docs/dice-and-scoring.md` before using this template.
+**Documentation:** Read `node_modules/boardsmith/docs/rules.md` ("Randomness", "Undo") and `node_modules/boardsmith/docs/ui.md` before using this recipe. The kit has no dice: a die is a number in the schema, rolled with the `random` the engine hands `apply`.
 
-## Element Setup (game.ts)
+This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
-<!-- typecheck: game src/rules/game.ts -->
-```typescript
-import { Game, Die, type GameOptions } from 'boardsmith';
-import { DicePool, MyPlayer } from './elements.js';
+## Rules (src/rules/index.ts)
 
-export class MyGame extends Game<MyGame, MyPlayer> {
-  // Tells the engine to construct each player as a MyPlayer
-  static PlayerClass = MyPlayer;
+Pig for two to four seats: roll two dice and add them to this turn's points, or hold to bank them. A 1 on either die loses the turn's points and passes the turn. The first seat to 50 wins.
 
-  dicePool!: DicePool;
+<!-- typecheck: game src/rules/index.ts -->
+```ts
+import { defineSchema, nextSeat, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/next';
 
-  // HMR-SAFE: Use a getter to access dice, not a stored array
-  // WRONG: dice: Die[] = [];  // Won't survive hot reload!
-  // CORRECT: Query the element tree each time
-  get dice(): Die[] {
-    return this.dicePool?.all(Die) ?? [];
+export const SIDES = 6;
+const DICE = 2;
+const TARGET = 50;
+
+const schema = defineSchema({
+  // The faces showing after the last roll; empty before the first roll of a turn.
+  dice: value<number[]>(),
+  // Points rolled this turn, lost on a 1, kept on Hold.
+  turnTotal: value<number>(),
+  scores: perSeat(value<number>()),
+  turn: value<number>(),
+  winner: value<number | null>(),
+});
+type Pig = DeepReadonly<StateOf<typeof schema>>;
+
+const seatCount = (state: Pig): number => Object.keys(state.scores).length;
+const mover = (state: Pig): number | number[] => (state.winner === null ? state.turn : []);
+
+const rules = rulesFor(schema);
+
+const roll = rules.move({ label: 'Roll the dice', who: mover }).apply(({ draft, seat, random, log }) => {
+  draft.dice = Array.from({ length: DICE }, () => random.nextInt(SIDES) + 1);
+  log(`Seat ${seat} rolled ${draft.dice.join(' and ')}.`);
+  if (draft.dice.includes(1)) {
+    log(`A 1: seat ${seat} loses ${draft.turnTotal} points this turn.`);
+    draft.turnTotal = 0;
+    draft.turn = nextSeat(seat, seatCount(draft));
+    return;
   }
+  draft.turnTotal += draft.dice.reduce((sum, face) => sum + face, 0);
+});
 
-  constructor(options: GameOptions) {
-    super(options);
+const hold = rules
+  .move({ label: 'Hold', who: mover, when: ({ state }) => (state.turnTotal > 0 ? true : 'Roll at least once first') })
+  .apply(({ draft, seat, log }) => {
+    draft.scores[seat]! += draft.turnTotal;
+    log(`Seat ${seat} holds ${draft.turnTotal}, for ${draft.scores[seat]}.`);
+    draft.turnTotal = 0;
+    draft.dice = [];
+    if (draft.scores[seat]! >= TARGET) draft.winner = seat;
+    else draft.turn = nextSeat(seat, seatCount(draft));
+  });
 
-    this.registerElements([DicePool, Die]);
-
-    // Create dice pool and dice
-    this.dicePool = this.create(DicePool, 'dice-pool');
-    this.dicePool.createMany(2, Die, 'd6', { sides: 6 });
-  }
-}
+export const game = rules.game({
+  name: 'Pig',
+  players: { min: 2, max: 4 },
+  setup: ({ perSeat: eachSeat }) => ({ dice: [], turnTotal: 0, scores: eachSeat(() => 0), turn: 1, winner: null }),
+  moves: { roll, hold },
+});
 ```
 
-## Elements (elements.ts)
+## Board (src/ui/Board.vue)
 
-<!-- typecheck: game src/rules/elements.ts -->
-```typescript
-import { Space, Player } from 'boardsmith';
-import type { MyGame } from './game.js';
+The board draws the dice and scores, and offers Roll and Hold by starting the move by name. Both moves are in the Action Panel too, with the same reason when one is not available. Every move stays in the Action Panel, which shares the move in progress with the board through `useSeat`.
 
-export class DicePool extends Space<MyGame, MyPlayer> {}
-
-export class MyPlayer extends Player {
-  score: number = 0;
-}
-```
-
-## Roll Action Pattern (actions.ts)
-
-<!-- typecheck: game src/rules/actions.ts -->
-```typescript
-import { Action, Die, type ActionDefinition } from 'boardsmith';
-import type { MyGame } from './game.js';
-
-export function createRollAction(): ActionDefinition {
-  return Action.create<MyGame>('roll')
-    .prompt('Roll the dice')
-    .execute((args, ctx) => {
-      let total = 0;
-      for (const die of ctx.game.dicePool.all(Die)) {
-        total += die.roll();  // Returns value AND triggers animation
-      }
-
-      ctx.game.message(`${ctx.player.name} rolled ${total}!`);
-      return { success: true };
-    });
-}
-```
-
-## Custom UI Component (GameTable.vue)
-
+<!-- typecheck: game src/ui/Board.vue -->
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { DieSides } from 'boardsmith';
-import {
-  findElements,
-  getPlayerAttribute,
-  type BaseElementAttributes,
-  type GameViewElement,
-  type TableBoardProps,
-} from 'boardsmith/ui';
-// Die3D has its own entry point, so only a game that rolls dice installs `three`
-import { Die3D } from 'boardsmith/ui/dice';
+import { useSeat } from 'boardsmith/next/ui';
+import type { game } from '../rules/index.js';
 
-const props = defineProps<TableBoardProps>();
+const seat = useSeat<typeof game>();
 
-// The attributes a Die element carries in the game view
-interface DieAttributes extends BaseElementAttributes {
-  sides?: DieSides;
-  value?: number;
-  rollCount?: number;
-}
+const data = computed(() => seat.view?.data ?? null);
+const scores = computed(() => Object.entries(data.value?.scores ?? {}));
 
-// findElements searches the entire tree recursively
-const dice = computed(() => {
-  if (!props.gameView) return [];
-  return findElements(props.gameView, { className: 'Die' }) as GameViewElement<DieAttributes>[];
-});
+// A move with no picks is sent by start; the panel lists the same move with the same reason.
+const offer = (move: 'roll' | 'hold') => seat.moves.find((one) => one.move === move);
 
-// Access custom player attributes from the element tree
-// NOTE: gameView.players is for display only (names, basic info)
-// For custom attributes, use getPlayerAttribute() which searches the element tree
-const myScore = computed(() => getPlayerAttribute(props.gameView, props.playerSeat, 'score', 0));
-
-// The game is over when the flow completes. GameShell then draws its game-over
-// card, with the winners, over this board; to draw your own ending instead, see
-// "The End of the Game" in node_modules/boardsmith/docs/custom-ui-guide.md. During time travel
-// flowState is null, so this is false.
-const isGameOver = computed(() => props.state?.flowState?.complete === true);
-
-// Check if roll action is available
-const canRoll = computed(() => props.availableActions.includes('roll'));
-
-// Handle roll - use execute() since roll takes no input
-function handleRoll() {
-  props.actionController.start('roll');
-}
+// Pips by face, on a 3 by 3 grid numbered 0 to 8 from the top left.
+const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 </script>
 
 <template>
-  <div class="game-board">
-    <div class="dice-area">
-      <!-- CORRECT: Die3D always renders, with safe defaults via ?? -->
-      <!-- WRONG: <Die3D v-if="die" ... /> hides die when not found -->
-      <Die3D
-        v-for="(die, index) in dice"
-        :key="die?.id ?? `die-${index}`"
-        :sides="die?.attributes?.sides ?? 6"
-        :value="die?.attributes?.value ?? 1"
-        :roll-count="die?.attributes?.rollCount ?? 0"
-        :die-id="die?.id ?? `die-${index}`"
-        :size="80"
-      />
-      <!-- Fallback if no dice found (still shows something) -->
-      <Die3D
-        v-if="dice.length === 0"
-        :sides="6"
-        :value="1"
-        :roll-count="0"
-        die-id="placeholder"
-        :size="80"
-      />
+  <div v-if="data" class="pig">
+    <ul class="pig__scores">
+      <li v-for="[who, score] in scores" :key="who" :class="{ 'pig__scores--turn': Number(who) === data.turn }">
+        Seat {{ who }}: {{ score }}
+      </li>
+    </ul>
+
+    <div class="pig__dice" :aria-label="data.dice.length ? `Dice: ${data.dice.join(' and ')}` : 'Not rolled yet'">
+      <div v-for="(face, i) in data.dice" :key="i" class="pig__die" aria-hidden="true">
+        <span v-for="spot in 9" :key="spot" :class="{ 'pig__pip--on': PIPS[face]?.includes(spot - 1) }" class="pig__pip" />
+      </div>
     </div>
 
-    <button
-      v-if="canRoll && isMyTurn"
-      @click="handleRoll"
-      class="roll-button"
-    >
-      Roll Dice
-    </button>
+    <p class="pig__total">This turn: {{ data.turnTotal }}</p>
+    <p v-if="data.winner !== null" class="pig__total">Seat {{ data.winner }} wins.</p>
 
-    <p v-if="!isMyTurn && !isGameOver" class="waiting">Waiting for other player...</p>
+    <div class="pig__buttons">
+      <button
+        v-for="move in (['roll', 'hold'] as const)"
+        v-show="offer(move)"
+        :key="move"
+        type="button"
+        class="pig__button"
+        :aria-disabled="offer(move)?.available === false"
+        @click="seat.start(move)"
+      >
+        {{ offer(move)?.label }}
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.game-board {
+.pig {
+  display: grid;
+  gap: var(--bsg-s3);
+  width: min(100%, 55dvh);
+  font-family: var(--bsg-font);
+  color: var(--bsg-ink);
+}
+
+.pig__scores {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: var(--bsg-s2);
+  padding: 0;
+  list-style: none;
 }
 
-.dice-area {
+.pig__scores--turn {
+  font-weight: 700;
+  color: var(--bsg-accent);
+}
+
+.pig__dice {
   display: flex;
-  gap: 16px;
-  justify-content: center;
-  min-height: 100px;
+  gap: var(--bsg-s3);
+  min-height: 5rem;
 }
 
-.roll-button {
-  background: var(--bsg-accent);
-  color: var(--bsg-accent-ink);
-  border: none;
-  padding: 12px 32px;
-  border-radius: 8px;
-  font-weight: bold;
-  font-size: 1.1rem;
-  cursor: pointer;
+.pig__die {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 5rem;
+  aspect-ratio: 1;
+  padding: var(--bsg-s2);
+  background: var(--bsg-surface);
+  border: 1px solid var(--bsg-line);
+  border-radius: var(--bsg-r-md);
 }
 
-.roll-button:hover {
-  transform: scale(1.05);
+.pig__pip--on {
+  margin: 20%;
+  background: var(--bsg-ink);
+  border-radius: 50%;
 }
 
-.waiting {
-  color: #888;
+.pig__total {
+  margin: 0;
+  font-size: var(--bsg-text-lg);
+}
+
+.pig__buttons {
+  display: flex;
+  gap: var(--bsg-s3);
+}
+
+.pig__button {
+  min-width: var(--bsg-tap-min);
+  min-height: var(--bsg-tap-min);
+  padding: 0 var(--bsg-s4);
+  color: var(--bsg-ink);
+  background: var(--bsg-surface-2);
+  border: 1px solid var(--bsg-line);
+  border-radius: var(--bsg-r-md);
+}
+
+.pig__button[aria-disabled='true'] {
+  color: var(--bsg-ink-2);
 }
 </style>
 ```
 
 ## Key Rules
 
-1. **Always use `die.roll()`** - Returns value AND triggers animation. Never use `Math.random()`.
-2. **Use `findElements()`** - Searches entire tree recursively to find nested elements.
-3. **No `v-if` on Die3D** - Always render with `??` fallbacks.
-4. **Pass `:roll-count`** - Required for animation to work.
-5. **Use `execute()` for roll** - Roll takes no user input.
-6. **HMR-safe element access** - Use getters (`get dice()`) not stored arrays (`dice: Die[] = []`).
-7. **Player attributes** - Use `getPlayerAttribute()` to access custom player properties from the element tree.
+1. **Roll with `random` only.** `random.nextInt(SIDES) + 1` in `apply` (or `after`). `Math.random` and the clock throw in tests and `boardsmith dev`.
+2. **Dice are plain data.** Keep the faces showing as `value<number[]>()`, replaced whole on each roll.
+3. **A roll cannot be taken back.** The engine fences a move that drew from `random`; do not promise the designer an undo of a roll.
+4. **A move with no picks is one press.** `seat.start('roll')` sends it; read `seat.moves` for whether it is offered and why not.
+5. **No roll animation hook.** Events do not reach the page; a board sees only each new view. Animate the dice with CSS on the board's own elements if the design asks for it.

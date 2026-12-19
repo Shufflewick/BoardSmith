@@ -61,12 +61,12 @@
      Example shape (illustrative only — not real content, delete-and-replace guidance stays):
 
      ### Decision 1
-     - Decision: Money is a plain `number` property on `Player`, not a dedicated `Wallet` element.
-     - Rationale: Money never needs to be a targetable/movable board element (no piece
-       represents it, no action selects "the money" as a target) — a plain property is simpler
-       and avoids an element with no meaningful selection surface.
-     - Invariant: `player.money` is always a non-negative integer; any action that would reduce
-       it below zero must be rejected before it mutates state, not clamped after.
+     - Decision: Money is a per-seat number in the schema (`money: perSeat(value<number>())`),
+       not a zone of coin pieces.
+     - Rationale: No coin is ever picked or moved on its own (no move picks "a coin"), so a plain
+       number is simpler and avoids pieces nobody ever chooses.
+     - Invariant: each seat's `money` is always a non-negative integer; any move that would reduce
+       it below zero is refused by its `when` or `check` before it applies, not clamped after.
 
      ### Decision 2
      - Decision: Board spaces are indexed 0-39, with index 0 = GO.

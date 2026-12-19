@@ -4,9 +4,10 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { createProgram } from '../../cli.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
+import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev-next.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -654,7 +655,7 @@ describe('v4.9 INGEST-01 — command ownership of the mechanical contract', () =
 
   it('the archive is a --rulebook flag on the init command line, not a separate step', () => {
     const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain('npx boardsmith init <name> --rulebook');
+    expect(scaffold).toContain('npx boardsmith init <name> --next --rulebook');
     expect(scaffold).not.toContain('4. **Archive the source rulebook');
     expect(flat(scaffold)).toMatch(/all three steps have completed/);
   });
@@ -770,7 +771,7 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     const cli = readFileSync(join(__dirname, '../../cli.ts'), 'utf-8');
     expect(cli).toContain("'--into-existing'");
     const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain('npx boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing');
+    expect(scaffold).toContain('npx boardsmith init <name> --next --rulebook <absolute-rulebookPath> --into-existing');
     expect(scaffold).not.toContain('There is no in-place mode');
     expect(read('ingest-rules.md')).toContain('init --into-existing');
     const initSrc = readFileSync(join(__dirname, '../../commands/init.ts'), 'utf-8');
@@ -786,16 +787,32 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     expect(scaffold).toContain('`<name>` is a NAME and never a path');
   });
 
-  it('dev.ts still emits the --no-open skip message scaffold.md quotes', () => {
-    const devSrc = readFileSync(join(__dirname, '../../commands/dev.ts'), 'utf-8');
-    const skipMessage = 'Skipping auto-open (--no-open): connect a client to claim seat 1 yourself.';
-    expect(devSrc).toContain(skipMessage);
-    const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain(skipMessage);
+  it('scaffolds a boardsmith/next game: every init line carries --next, with flags the CLI takes', () => {
+    const init = createProgram().commands.find((command) => command.name() === 'init')!;
+    const known = new Set(init.options.map((option) => option.long));
+    const lines = [...read('ingest/scaffold.md').matchAll(/npx boardsmith init <name>[^`\n#]*/g)].map((match) => match[0].trim());
+    expect(lines.length).toBeGreaterThan(3);
+    for (const line of lines) {
+      expect(line, line).toContain(' --next');
+      for (const flag of line.match(/--[a-z-]+/g) ?? []) expect(known.has(flag), `${line}: ${flag}`).toBe(true);
+    }
   });
 
-  it('dev.ts still emits the load-bearing ready line scaffold.md waits for verbatim', () => {
-    const devSrc = readFileSync(join(__dirname, '../../commands/dev.ts'), 'utf-8');
+  it('keeps the display name in the rules, never in boardsmith.json', () => {
+    const scaffold = flat(read('ingest/scaffold.md'));
+    expect(scaffold).toContain('`rules.game({ name })` in `src/rules/index.ts`');
+    expect(scaffold).toContain('Never add `displayName` to `boardsmith.json`');
+  });
+
+  it('points code-writing sessions at the boardsmith/next docs', () => {
+    const scaffold = read('ingest/scaffold.md');
+    for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing']) {
+      expect(scaffold).toContain(`node_modules/boardsmith/docs/${doc}.md`);
+    }
+  });
+
+  it('dev-next.ts still emits the load-bearing ready line scaffold.md waits for verbatim', () => {
+    const devSrc = readFileSync(join(__dirname, '../../commands/dev-next.ts'), 'utf-8');
     const readyLine = 'Ready! Press Ctrl+C to stop.';
     expect(devSrc).toContain(readyLine);
     const scaffold = read('ingest/scaffold.md');

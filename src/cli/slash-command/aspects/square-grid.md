@@ -1,332 +1,176 @@
 # Square Grid Aspect
 
-**Documentation:** Read `node_modules/boardsmith/docs/core-concepts.md` (Grid, Piece sections) and `node_modules/boardsmith/docs/ui-components.md` (useGameGrid) before using this template.
+**Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A square grid") and `node_modules/boardsmith/docs/ui.md` ("Paths and picks of several") before using this recipe.
 
-## Element Setup (game.ts)
+This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
-<!-- typecheck: game src/rules/game.ts -->
-```typescript
-import { Game, type GameOptions } from 'boardsmith';
-import { Board, Cell, Piece, MyPlayer } from './elements.js';
+## Rules (src/rules/index.ts)
 
-export class MyGame extends Game<MyGame, MyPlayer> {
-  // Tells the engine to construct each player as a MyPlayer
-  static PlayerClass = MyPlayer;
+Breakthrough on a 6 by 6 board: each seat starts with two rows of pawns. A pawn steps one square forward, straight onto an empty square or diagonally onto an empty square or a rival's pawn, which it takes. The first pawn to reach the far row wins; a seat with no move loses.
 
-  board!: Board;
+<!-- typecheck: game src/rules/index.ts -->
+```ts
+import { defineSchema, nextSeat, piece, rulesFor, squareGrid, value, zone, type DeepReadonly, type Offset, type StateOf } from 'boardsmith/next';
 
-  constructor(options: GameOptions) {
-    super(options);
+// A fixed shape, not state: made once, and imported by the board too.
+export const board = squareGrid(6, 6);
+const LAST_ROW = 5;
 
-    const gridSize = 8;  // Adjust as needed
+const pawn = piece({ seat: value<number>(), square: value<string>() });
+const schema = defineSchema({
+  pawns: zone(pawn),
+  turn: value<number>(),
+  winner: value<number | null>(),
+});
+type Breakthrough = DeepReadonly<StateOf<typeof schema>>;
 
-    this.registerElements([Board, Cell, Piece]);
+// Seat 1 starts on the bottom two rows and moves up the board (rows count from the top); seat 2 the reverse.
+const forward = (seat: number): number => (seat === 1 ? -1 : 1);
+const goalRow = (seat: number): number => (seat === 1 ? 0 : LAST_ROW);
 
-    // Create square grid board
-    this.board = this.create(Board, 'board', { gridSize });
-    this.board.contentsVisible();
+const pawnAt = (state: Breakthrough, square: string): string | undefined => Object.keys(state.pawns).find((id) => state.pawns[id]!.square === square);
 
-    // Create cells (row 0 = bottom, like chess)
-    for (let row = 0; row < gridSize; row++) {
-      for (let col = 0; col < gridSize; col++) {
-        this.board.create(Cell, `cell-${col}-${row}`, {
-          col,
-          row,
-          isLight: (row + col) % 2 === 0,
-        });
-      }
+// Straight ahead onto an empty square; diagonally ahead onto an empty square or a rival's pawn.
+function destinations(state: Breakthrough, from: string, seat: number): string[] {
+  const steps: readonly Offset[] = [[forward(seat), -1], [forward(seat), 0], [forward(seat), 1]];
+  return steps.flatMap(([rows, cols]) => {
+    const to = board.offset(from, [rows, cols]);
+    if (to === null) return [];
+    const there = pawnAt(state, to);
+    if (there === undefined) return [to];
+    return cols !== 0 && state.pawns[there]!.seat !== seat ? [to] : [];
+  });
+}
+
+// Picks are square names, so the Action Panel shows "b2", not a pawn's id.
+const movable = (state: Breakthrough, seat: number): string[] =>
+  Object.values(state.pawns)
+    .filter((one) => one.seat === seat && destinations(state, one.square, seat).length > 0)
+    .map((one) => one.square);
+
+const rules = rulesFor(schema);
+
+const advance = rules
+  .move({ label: 'Move a pawn', who: (state) => (state.winner === null ? state.turn : []) })
+  .choose('from', ({ state, seat }) => movable(state, seat), 'Choose a pawn')
+  .choose('to', ({ state, seat, picks }) => destinations(state, picks.from, seat), 'Choose where it goes')
+  .apply(({ draft, seat, picks, log }) => {
+    const taken = pawnAt(draft, picks.to);
+    if (taken !== undefined) delete draft.pawns[taken];
+    draft.pawns[pawnAt(draft, picks.from)!]!.square = picks.to;
+    log(`Seat ${seat} moved ${picks.from} to ${picks.to}${taken === undefined ? '' : ', taking a pawn'}.`);
+    const next = nextSeat(seat, 2);
+    if (board.cell(picks.to).row === goalRow(seat) || movable(draft, next).length === 0) draft.winner = seat;
+    else draft.turn = next;
+  });
+
+export const game = rules.game({
+  name: 'Breakthrough',
+  players: { min: 2, max: 2 },
+  setup: ({ newId }) => {
+    const pawns: StateOf<typeof schema>['pawns'] = {};
+    for (const square of board.cells) {
+      const { row } = board.cell(square);
+      if (row >= LAST_ROW - 1) pawns[newId()] = { seat: 1, square };
+      if (row <= 1) pawns[newId()] = { seat: 2, square };
     }
-  }
-}
+    return { pawns, turn: 1, winner: null };
+  },
+  moves: { advance },
+});
 ```
 
-## Elements (elements.ts)
+## Board (src/ui/Board.vue)
 
-<!-- typecheck: game src/rules/elements.ts -->
-```typescript
-import { Space, Piece as BasePiece, Player } from 'boardsmith';
-import type { MyGame } from './game.js';
+The board draws the squares in a CSS grid, highlights what the seat may pick now (its movable pawns, then that pawn's destinations), marks the picked pawn, and picks a square on a press. Every move stays in the Action Panel, which shares the move in progress with the board through `useSeat`.
 
-export class Board extends Space<MyGame, MyPlayer> {
-  gridSize!: number;
-
-  getCell(col: number, row: number): Cell | undefined {
-    return this.first(Cell, { col, row });
-  }
-}
-
-export class Cell extends Space<MyGame, MyPlayer> {
-  col!: number;
-  declare row: number;  // GameElement declares row as optional
-  isLight!: boolean;
-
-  // Algebraic notation (a1, b2, etc. - like chess)
-  get notation(): string {
-    return `${String.fromCharCode(97 + this.col)}${this.row + 1}`;
-  }
-
-  isEmpty(): boolean {
-    return this.count(Piece) === 0;
-  }
-}
-
-// Its owner is `piece.player`, which every element already has.
-export class Piece extends BasePiece<MyGame, MyPlayer> {}
-
-export class MyPlayer extends Player {
-  score: number = 0;
-}
-```
-
-## Action Pattern (actions.ts)
-
-<!-- typecheck: game src/rules/actions.ts -->
-```typescript
-import { Action, type ActionDefinition } from 'boardsmith';
-import { Cell, Piece } from './elements.js';
-import type { MyGame } from './game.js';
-
-export function createPlacePieceAction(): ActionDefinition {
-  return Action.create<MyGame>('placePiece')
-    .prompt('Place a piece')
-    .chooseElement('cell', {
-      prompt: 'Select a cell',
-      elementClass: Cell,
-      from: (ctx) => ctx.game.board,
-      filter: (cell) => cell.isEmpty(),
-      boardRef: (cell) => ({
-        id: cell.id,
-        notation: cell.notation,
-      }),
-    })
-    .execute(({ cell }, ctx) => {
-      cell.create(Piece, 'piece', { player: ctx.player });
-      ctx.game.message(`${ctx.player.name} placed at ${cell.notation}`);
-      return { success: true };
-    });
-}
-
-// Move a piece (for games like checkers)
-export function createMoveAction(): ActionDefinition {
-  return Action.create<MyGame>('move')
-    .prompt('Move a piece')
-    .chooseElement('piece', {
-      prompt: 'Select your piece',
-      elementClass: Piece,
-      from: (ctx) => ctx.game.board,
-      filter: (piece, ctx) => piece.player?.seat === ctx.player.seat,
-    })
-    .chooseElement('destination', {
-      prompt: 'Select destination',
-      elementClass: Cell,
-      from: (ctx) => ctx.game.board,
-      filter: (cell) => cell.isEmpty(),
-      boardRef: (cell) => ({
-        id: cell.id,
-        notation: cell.notation,
-      }),
-    })
-    .execute(({ piece, destination }, ctx) => {
-      piece.putInto(destination);
-      ctx.game.message(`${ctx.player.name} moved to ${destination.notation}`);
-      return { success: true };
-    });
-}
-```
-
-## Custom UI Component (GameTable.vue)
-
+<!-- typecheck: game src/ui/Board.vue -->
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { findElements, toAlgebraicNotation, type TableBoardProps } from 'boardsmith/ui';
+import { useSeat } from 'boardsmith/next/ui';
+import { board, type game } from '../rules/index.js';
 
-const props = defineProps<TableBoardProps>();
+const seat = useSeat<typeof game>();
 
-const CELL_SIZE = 60;
-const GRID_SIZE = 8;
+// Which seat's pawn stands on each square.
+const occupant = computed(() => new Map(Object.values(seat.view?.data.pawns ?? {}).map((pawn) => [pawn.square, pawn.seat])));
 
-// Find all cells
-const cells = computed(() => {
-  if (!props.gameView) return [];
-  return findElements(props.gameView, { className: 'Cell' });
-});
-
-// Get piece in a cell (if any)
-function getCellPiece(cell: any) {
-  return cell.children?.find((c: any) => c.className === 'Piece');
-}
-
-// Get player color
-function getPlayerColor(playerSeat: number) {
-  return playerSeat === 1 ? '#e74c3c' : '#3498db';
-}
-
-// Check available actions
-const canPlace = computed(() => props.availableActions.includes('placePiece'));
-const canMove = computed(() => props.availableActions.includes('move'));
-
-function handleCellClick(cell: any) {
-  if (!props.isMyTurn) return;
-
-  const piece = getCellPiece(cell);
-
-  // If placing a piece
-  if (canPlace.value && !piece) {
-    props.actionController.start('placePiece');
-    props.actionController.fill('cell', cell.id);
-    return;
-  }
-
-  // If moving - click piece first, then destination
-  if (canMove.value) {
-    const { currentAction, currentPick } = props.actionController;
-
-    if (currentAction.value !== 'move') {
-      // Start move by selecting a piece
-      if (piece && piece.attributes?.player?.seat === props.playerSeat) {
-        props.actionController.start('move');
-        props.actionController.fill('piece', piece.id);
-      }
-    } else if (currentPick.value?.name === 'destination') {
-      // Select destination
-      if (!piece) {
-        props.actionController.fill('destination', cell.id);
-      }
-    }
-  }
-}
-
-// The game is over when the flow completes. GameShell then draws its game-over
-// card, with the winners, over this board; to draw your own ending instead, see
-// "The End of the Game" in node_modules/boardsmith/docs/custom-ui-guide.md. During time travel
-// flowState is null, so this is false.
-const isGameOver = computed(() => props.state?.flowState?.complete === true);
+const dark = (square: string): boolean => {
+  const { row, col } = board.cell(square);
+  return (row + col) % 2 === 1;
+};
 </script>
 
 <template>
-  <div class="game-board">
-    <div
-      class="grid"
-      :style="{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${GRID_SIZE}, ${CELL_SIZE}px)`,
-        gap: '0',
+  <div class="grid">
+    <button
+      v-for="square in board.cells"
+      :key="square"
+      type="button"
+      class="grid__square"
+      :class="{
+        'grid__square--dark': dark(square),
+        'grid__square--target': seat.isTarget(square),
+        'grid__square--picked': seat.isPicked(square),
       }"
+      :aria-label="`${square}${occupant.get(square) ? `, seat ${occupant.get(square)}'s pawn` : ''}`"
+      @click="seat.pick(square)"
     >
-      <div
-        v-for="cell in cells"
-        :key="cell.id"
-        class="cell"
-        :class="{
-          light: cell.attributes?.isLight,
-          dark: !cell.attributes?.isLight,
-          clickable: isMyTurn && (canPlace || canMove),
-        }"
-        :style="{ width: `${CELL_SIZE}px`, height: `${CELL_SIZE}px` }"
-        @click="handleCellClick(cell)"
-      >
-        <!-- Piece if present -->
-        <div
-          v-if="getCellPiece(cell)"
-          class="piece"
-          :style="{
-            backgroundColor: getPlayerColor(getCellPiece(cell).attributes?.player?.seat),
-          }"
-        />
-
-        <!-- Notation label (corner cells) -->
-        <span
-          v-if="cell.attributes?.col === 0"
-          class="row-label"
-        >
-          {{ (cell.attributes?.row ?? 0) + 1 }}
-        </span>
-        <span
-          v-if="cell.attributes?.row === 0"
-          class="col-label"
-        >
-          {{ String.fromCharCode(97 + (cell.attributes?.col ?? 0)) }}
-        </span>
-      </div>
-    </div>
-
-    <p v-if="!isMyTurn && !isGameOver" class="waiting">Waiting for other player...</p>
+      <span v-if="occupant.get(square)" class="grid__pawn" :style="{ background: `var(--bsg-seat-${occupant.get(square)})` }" />
+    </button>
   </div>
 </template>
 
 <style scoped>
-.game-board {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px;
-  gap: 20px;
-}
-
 .grid {
-  border: 2px solid #444;
-  border-radius: 4px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: min(100%, 55dvh);
+  border: 1px solid var(--bsg-line);
 }
 
-.cell {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.2s;
+.grid__square {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: max(24px, var(--bsg-tap-min));
+  padding: 0;
+  background: var(--bsg-surface);
+  border: none;
 }
 
-.cell.light {
-  background-color: #f0d9b5;
+.grid__square--dark {
+  background: var(--bsg-surface-3);
 }
 
-.cell.dark {
-  background-color: #b58863;
+.grid__square--target {
+  box-shadow: inset 0 0 0 3px var(--bsg-accent);
 }
 
-.cell.clickable {
-  cursor: pointer;
+.grid__square--picked {
+  box-shadow: inset 0 0 0 5px var(--bsg-ok);
 }
 
-.cell.clickable:hover {
-  filter: brightness(1.1);
-}
-
-.piece {
-  width: 80%;
-  height: 80%;
+.grid__pawn {
+  width: 60%;
+  aspect-ratio: 1;
+  border: 2px solid var(--bsg-ink);
   border-radius: 50%;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
-.row-label {
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  font-size: 10px;
-  color: rgba(0, 0, 0, 0.5);
-}
-
-.col-label {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  font-size: 10px;
-  color: rgba(0, 0, 0, 0.5);
-}
-
-.waiting {
-  color: #888;
+@media (hover: hover) {
+  .grid__square:hover {
+    outline: 2px solid var(--bsg-accent);
+  }
 }
 </style>
 ```
 
 ## Key Rules
 
-1. **Row/Col coordinates** - Use `col` (x) and `row` (y) with row 0 at bottom (chess-style).
-2. **Algebraic notation** - Use `toAlgebraicNotation()` for display (a1, b2, etc.).
-3. **Cell colors** - Checkerboard pattern: `(row + col) % 2 === 0` for light squares.
-4. **Two-step moves** - Use `start()` then `fill()` for piece selection, then destination.
-5. **Board visibility** - Use `contentsVisible()` for the board.
+1. **The grid is a fixed shape, not state.** `squareGrid(cols, rows)` once at the top of the rules, exported so the board can draw it; keep positions as cell names (`a1` is the bottom-left).
+2. **`Cell` rows count from the top.** An `Offset` is `[rows down, columns right]`, so "up the board" is `-1` rows. `board.offset`, `board.ray`, `board.between` and `board.neighbors` do the geometry.
+3. **A move of a piece is two picks: from, then to.** The second pick's options read `picks.from`, so the panel and the board offer only that pawn's squares. Pick squares, not piece ids, so the panel reads as `b2`.
+4. **The board keeps no selection of its own.** `seat.pick(square)` starts the move from the first press and finishes it on the second; `seat.isPicked` shows the first press took.
+5. **A seat with no move ends the game in `apply`.** A `choose` with no options throws, so never leave a seat offered a move it cannot make.

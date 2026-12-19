@@ -2,7 +2,7 @@
 
 A real-time game has no turns: every player's browser runs the same step function 20 times a
 second, and a relay keeps the pages in step (`node_modules/boardsmith/docs/realtime-games.md`).
-It has no actions, no flow, no GameShell, no seat views and no undo; its Action Panel holds its
+It keeps its own model: no moves, no picks, no seat views and no undo; its Action Panel holds its
 controls. This file says what each pipeline step does instead. Where a step's own file says "Real-time game", follow
 the section of this file it names; everything that file says and this one does not replace
 still applies.
@@ -27,15 +27,15 @@ changes it later. Before transcription or the interview starts:
 - An answer that does not settle it goes back to the designer. Never pick a backend on your own
   guess.
 
-Real-time adds `--realtime` to the `init` command line `ingest/scaffold.md` gives, and nothing
-else changes on it (`--rulebook`, `--without-rulebook`, `--additional-source` and
-`--into-existing` work the same):
+Real-time adds `--realtime` to the `init` command line `ingest/scaffold.md` gives, in place of
+`--next`, and nothing else changes on it (`--rulebook`, `--without-rulebook`,
+`--additional-source` and `--into-existing` work the same):
 
 ```bash
 npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 ```
 
-`init` refuses `--realtime` with `--world` or `--sim`. It writes `"backend": "realtime"`, a rules
+`init` refuses `--realtime` with `--next`, `--world` or `--sim`. It writes `"backend": "realtime"`, a rules
 entry (`src/rules/index.ts`) exporting `realtimeGame` typed with `RealtimeGame`, the page
 (`index.html` and `src/ui/main.ts`, which mounts `RealtimeShell` with the controls in
 `src/ui/controls.ts`, the board `src/ui/PaintBoard.vue`, and `src/ui/TouchControls.vue` with the
@@ -43,22 +43,21 @@ touch D-pad and touch action button), starter tests (`tests/game.test.ts` plays 
 `playRealtime`, `tests/controls.test.ts` checks the input the controls send, and
 `tests/board.test.ts` is the board's and the touch controls' component test), and the smoke spec (`tests/browser/smoke.spec.ts`). The scaffold's
 Verification Sequence runs unchanged: `boardsmith typecheck`, then `npx boardsmith dev --no-open`
-until it prints `Ready! Press Ctrl+C to stop.`, then kill it. Real-time dev does not print the
-"Skipping auto-open" line; the ready line is the one to wait for.
+until it prints `Ready! Press Ctrl+C to stop.`, then kill it.
 
 Required reading for every real-time step that touches code, in place of the table docs
-(`core-concepts.md`, `actions-and-flow.md`, `custom-ui-guide.md`, `ui-components.md`):
-`node_modules/boardsmith/docs/realtime-games.md` and the touch controls in
-`node_modules/boardsmith/docs/api/client.md`. Keep out of the table rules the Action Panel stands
-on (`useBoardInteraction`, actions, picks): a real-time game reaches its panel through
+(`rules.md`, `kit.md`, `ui.md`, `testing.md`): `node_modules/boardsmith/docs/realtime-games.md`,
+the touch controls included ("Slots"). A real-time game uses none of the table model the table
+game's Action Panel stands on (moves, picks, the seat): it reaches its panel through
 `RealtimeShell` alone.
 
 ## The Page and Its Controls
 
-A real-time game's UI is its page: `index.html` mounts `RealtimeShell` from `boardsmith/ui`,
-which draws the shared chrome (seat rows, connection status, toasts, theme) and the Action Panel
-around the game's board component. There is no `src/ui/uis.ts` and no GameShell, so rules about
-them do not apply. The Action Panel rule does, in this form:
+A real-time game's UI is its page: `index.html` mounts `RealtimeShell`
+(`node_modules/boardsmith/docs/realtime-games.md` "The page"), which draws the shared chrome (seat
+rows, connection status, toasts, theme) and the Action Panel around the game's board component.
+There is no `src/ui/Board.vue` and no seat (`useSeat`) to share a move with, so the table game's
+board rules do not apply. The Action Panel rule does, in this form:
 
 - **Every control is in the Action Panel.** Each control a player has is one entry in
   `RealtimeShell`'s `controls` (`{ name, label, keys }`). The panel shows it as a press-and-hold
@@ -73,8 +72,8 @@ them do not apply. The Action Panel rule does, in this form:
   (`createTouchDpad`, `createTouchActionButton`, placed by `useHandedness`), wired as above, in
   `RealtimeShell`'s `#touch-controls` slot, never inside the board: there they stay usable while
   the phone player list is open. The slot shows only while the viewer may act (seated, playing, not
-  stopped or ended), so put no display of game state in it. Place controls that swap sides by `useHandedness()` from
-  `boardsmith/ui`, not by `handedness` directly, so the controls menu offers the player the choice
+  stopped or ended), so put no display of game state in it. Place controls that swap sides by `useHandedness()`,
+  not by `handedness` directly, so the controls menu offers the player the choice
   of hand. The panel buttons work by touch too.
 - **Design-session mocks** show the board with the Action Panel's control buttons beside it, at
   phone width with any touch controls and at desktop width with the keys on the buttons. Tokens
@@ -84,21 +83,22 @@ them do not apply. The Action Panel rule does, in this form:
 
 - **Rules tests** play input logs: `playRealtime(realtimeGame, { seed, seats, steps })`, where
   each step is `{ inputs: { <seat>: <input> }, reveal }`. A test of a rule builds the log that
-  reaches it and asserts on the state it returns. There are no verbs, so the verb-dispatch rules
-  (`doAction`, every verb dispatched through the engine) find nothing and do not apply.
-- **The playthrough** replaces the random-sim playthrough (`simulateRandomGames` takes a table
-  `Game` class and cannot play a real-time game). Write a bounded input-log playthrough: a log of
+  reaches it and asserts on the state it returns. There are no moves, so the rules about moves
+  (every move played by some test through `table.play`) find nothing and do not apply.
+- **The playthrough** replaces the random games `boardsmith test` plays for a table game, which
+  choose among moves a real-time game does not have. Write a bounded input-log playthrough: a log of
   a fixed number of steps, at the chunk's lowest and highest seat counts, that reaches the chunk's
   new behavior and asserts it happened. Claim tracing and the mutation checks stay as `build/test.md`
   says.
 - **The smoke spec** is one call, `defineRealtimeSmokeTest({ game: realtimeGame, controls })`
-  from `boardsmith/testing/browser`. A chunk that adds or changes a control adds each way to press
-  it to `controls`: its key, its Action Panel button (`{ touch: '[data-bs-control="<name>"]' }`)
-  and any touch control, in an order where each press changes the state. `npx boardsmith smoke`
-  serves the game, opens seat 1 on a phone-sized touch screen and a second page on a desktop
-  inside a host's frame, as a platform frames it, presses each control on seat 1's page, and fails unless the page sent an input, both pages played it, both hold the
-  state the steps give headless, and that state differs from the one the same steps give without
-  the press. It runs on request, as the table smoke test does.
+  (`node_modules/boardsmith/docs/realtime-games.md` "The smoke test"). A chunk that adds or changes
+  a control adds each way to press it to `controls`: its key, its Action Panel button
+  (`{ touch: '[data-bs-control="<name>"]' }`) and any touch control, in an order where each press
+  changes the state. It runs on request, as that section says: it serves the game, opens seat 1
+  on a phone-sized touch screen and a second page on a desktop inside a host's frame, as a
+  platform frames it, presses each control on seat 1's page, and fails unless the page sent an
+  input, both pages played it, both hold the state the steps give headless, and that state
+  differs from the one the same steps give without the press.
 - **The accessibility floor**: every control is in the Action Panel and has a key, and the smoke
   spec presses it both ways; a component test of the touch controls, if the game has any, shows each
   one holds through `hold` and draws `held`; text the player needs (the score, anything the board
@@ -121,8 +121,8 @@ game whose rules never end it returns null.
 
 ## Visibility
 
-Every page holds the whole state, so there is no per-seat view, and `diffPlayerViews`,
-`assertNoHiddenInfoLeak` and the seat-renderer helpers do not apply. What can leak is **when**
+Every page holds the whole state, so there is no per-seat view, and the table game's view checks
+(`table.view(seat)`, the hidden-information check `boardsmith test` runs) do not apply. What can leak is **when**
 information becomes knowable. Anything the rules keep secret until a moment (the next piece, a
 drawn card, where a bonus appears) must be drawn from `revealRandom` on the step that reveals it.
 `publicRandom` and `setup` draw from the shared seed every browser holds, so anything drawn from
@@ -149,8 +149,8 @@ builds table bots only, so never insert one.
 
 Real-time `boardsmith dev` refuses `--bot`, `--bot-level`, `--seed`, `--preset`, `--game-option`,
 `--debug`, `--reset` and `--lock-teaching`. It seats `seats.min` unless `--players <count>` names a
-count in the game's range. There is no seat selector, Follow-active-seat, UI switcher or Debug
-panel: each browser page that opens the address takes the lowest free seat, and a page past the
+count in the game's range. There is no seat picker: each browser page that opens the address
+takes the lowest free seat, and a page past the
 last seat watches. The bar above the game offers New game, from Normal start or one of the
 game's `scenarios`: to playtest one rule, declare a scenario that opens on it and pick it there.
 

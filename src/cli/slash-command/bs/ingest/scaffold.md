@@ -8,9 +8,9 @@ empty skeleton compiles and serves, and killing any server this skill starts bef
 Chunk 1 must start from a known-good, verified-compiling baseline — never begin rules work against
 an unscaffolded or uncompiling project.
 
-A real-time game, as `ingest-rules.md` Step 1 chose before this step, adds `--realtime` to
-every `init` line below; `realtime.md` "Choosing the Backend" has the line and what else
-changes.
+A real-time game, as `ingest-rules.md` Step 1 chose before this step, drops `--next` and adds
+`--realtime` to every `init` line below; `realtime.md` "Choosing the Backend" has the line and what
+else changes.
 
 ## Name Derivation (extracted verbatim from the old `/design-game` skill's Phase 1B)
 
@@ -22,7 +22,6 @@ From their answer, generate:
 
 - **Display Name:** The name as they wrote it (e.g., "Robot Arena 3000")
 - **Project Name:** A filesystem-safe kebab-case version (e.g., "robot-arena-3000")
-- **Class Name:** A PascalCase version for TypeScript classes (e.g., "RobotArena3000")
 
 Rules for generating safe names:
 
@@ -30,27 +29,22 @@ Rules for generating safe names:
 - Replace spaces and special characters with hyphens
 - Remove consecutive hyphens
 - Remove leading/trailing hyphens
-- For class names: remove hyphens and capitalize each word
 
-**You must derive the kebab-case Project Name yourself using the rules above** — `boardsmith
-init` does NOT sanitize its argument (pass it "Robot Arena 3000" and it will happily create a
-directory with spaces and derive a broken class name). The CLI's `toPascalCase`/`toDisplayName`
-helpers (`src/cli/lib/project-scaffold.ts`) split only on `-`/`_`: they derive the Class and
-Display names *from an already-kebab-cased name*, so do not re-derive the Class name — but the
-kebab-casing itself is entirely your job, and the CLI's Display Name derivation is **lossy**
-(punctuation and casing are destroyed by the kebab-case round trip), so it must be reconciled
-after `init` — see "Display Name correction" below. Use the derived Project Name (kebab-case)
+**You must derive the kebab-case Project Name yourself using the rules above**: `boardsmith
+init` refuses a name that is not kebab-case rather than fixing it. The CLI's `toDisplayName`
+helper (`src/cli/lib/project-scaffold.ts`) derives the Display Name *from the kebab-cased name*,
+and that derivation is **lossy** (punctuation and casing are destroyed by the kebab-case round
+trip), so it must be reconciled after `init`: see "Display Name correction" below. Use the derived Project Name (kebab-case)
 as `<name>` in every command below.
 
 ## Directory Framing — A New Subdirectory, or the Repository You Are In
 
-`npx boardsmith init <name> --rulebook <path>` **creates `<cwd>/<name>`** and
+`npx boardsmith init <name> --next --rulebook <path>` **creates `<cwd>/<name>`** and
 **errors** if that path already exists (`Directory "<name>" already exists` —
 `src/cli/commands/init.ts`).
 
 `<name>` is a NAME and never a path. It is simultaneously the new directory, the package name in
-package.json, the game's identifier in boardsmith.json and the prefix of every generated class, so
-it must be kebab-case: lowercase letters, digits and single hyphens, starting with a letter. A
+package.json and the game's identifier in boardsmith.json, so it must be kebab-case: lowercase letters, digits and single hyphens, starting with a letter. A
 path-shaped `<name>` (`../thing`, `/tmp/thing`, `@me/thing`) is refused outright — `cd` to the
 parent directory first, as the command line below already does. It also errors if neither `--rulebook` nor `--without-rulebook` is
 given; there is no bare `init`. The flag is written into every occurrence of this command line in
@@ -66,7 +60,7 @@ using the derived kebab-case Project Name:
 
 ```bash
 cd <parent-of-where-the-project-should-live>
-npx boardsmith init <name> --rulebook <absolute-rulebookPath>   # creates ./<name>/ ; errors if it already exists
+npx boardsmith init <name> --next --rulebook <absolute-rulebookPath>   # creates ./<name>/ ; errors if it already exists
 ```
 
 **A game that already lives in a git repository** (design research, notes, a requirements
@@ -75,7 +69,7 @@ with `--into-existing`:
 
 ```bash
 cd <the-repository's-top-folder>
-npx boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing
+npx boardsmith init <name> --next --rulebook <absolute-rulebookPath> --into-existing
 ```
 
 It writes the same files, rulebook archive and `pre-commit` hook a fresh `init` does, into the
@@ -108,7 +102,7 @@ without it the header records an explicit `not stated in the rulebook` value rat
 
 **`init` refuses to run without an explicit rulebook decision** — it exits with an error naming
 both options. That is deliberate: this flag was documented here first and a live session still
-ran the bare `npx boardsmith init <name>`, reproducing the command line from memory rather than
+ran the bare `npx boardsmith init <name> --next`, reproducing the command line from memory rather than
 from this file. An error is the one signal that reliably gets acted on.
 
 **When the rules live in more than one document, pass each other one with
@@ -117,7 +111,7 @@ companion document the rulebook incorporates by reference ("battles follow MECHC
 and a separate component document such as a card list:
 
 ```bash
-npx boardsmith init <name> --rulebook <absolute-rulebookPath> --additional-source <absolute-companionPath>
+npx boardsmith init <name> --next --rulebook <absolute-rulebookPath> --additional-source <absolute-companionPath>
 ```
 
 Each one is archived to `rulebook/source/<filename>` and recorded with its own SHA-256 in
@@ -132,7 +126,7 @@ If the second document only turns up after `init`, run
 `npx boardsmith-pipeline ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
 the primary is left as it is.
 
-When no rulebook path exists, pass `--without-rulebook` instead. Drop `--rulebook` only when no
+When no rulebook path exists, pass `--without-rulebook` instead (`npx boardsmith init <name> --next --without-rulebook`). Drop `--rulebook` only when no
 path exists at this point: the designer has no rulebook (the
 interview path writes the header values itself, per `ingest/interview-fallback.md`), or they will
 supply a path later at Step 2 — in which case run `npx boardsmith-pipeline ingest-archive <path>` from
@@ -160,15 +154,15 @@ could not classify, the record agent whose commit ran it fixes that line (`inges
 
 Mentioned here so its effects are not a surprise, not as a step to perform.
 
-**Display Name correction (immediately after `init` succeeds):** `init` sets
-`boardsmith.json`'s `displayName` by round-tripping the kebab-case argument through
-`toDisplayName` (`src/cli/commands/init.ts`), which is lossy for any name with punctuation
-or nonstandard casing — "The Duke's Gambit" kebab-cases to `the-duke-s-gambit` and
-round-trips to "The Duke S Gambit". Compare `boardsmith.json`'s `displayName` to the Display
-Name as the designer wrote it; if they differ, have a record (`routing.md` "The Designer's
-Session Writes No File") set it, as the `mechanical` role's agent, to the designer's original,
-quoted in its brief. This correction applies ONLY to `displayName` — it is user-facing verbatim text.
-Do not touch the Class name: "do not re-derive" (above) still governs it.
+**Display Name correction (immediately after `init` succeeds):** the game's display name is the
+`name` its rules give `rules.game({ name })` in `src/rules/index.ts`. `init` writes it by
+round-tripping the kebab-case argument through `toDisplayName`, which is lossy for any name with
+punctuation or nonstandard casing: "The Duke's Gambit" kebab-cases to `the-duke-s-gambit` and
+round-trips to "The Duke S Gambit". Compare that `name` to the Display Name as the designer wrote
+it; if they differ, have a record (`routing.md` "The Designer's Session Writes No File") set it,
+as the `mechanical` role's agent, to the designer's original, quoted in its brief. This correction
+applies ONLY to the display name, which is user-facing verbatim text. Never add `displayName` to
+`boardsmith.json`: the rules state it, and `boardsmith build` refuses a name stated twice.
 
 ## Verification Sequence
 
@@ -184,9 +178,9 @@ error, and what to fix) — never proceed past a failing step assuming it will "
    boardsmith typecheck
    ```
 
-   Use `vue-tsc`, never plain `tsc`: plain `tsc` cannot type a `.vue` import, so on a fresh
-   scaffold it reports TS2307 for every single-file component and can never come back clean.
-   `vue-tsc` is installed by `init` and is the same checker `boardsmith validate` runs.
+   `boardsmith typecheck` runs `vue-tsc`, never plain `tsc`: plain `tsc` cannot type a `.vue`
+   import, so once the game has a board (`src/ui/Board.vue`) it reports TS2307 and can never come
+   back clean. `vue-tsc` is installed by `init` and is the same checker `boardsmith validate` runs.
 
    If errors occur, this session does not fix them (`routing.md` "The Designer's Session Writes No
    File"): dispatch the `judgement` role's agent, `Work: scaffold fix`, handed the typecheck output
@@ -201,18 +195,17 @@ error, and what to fix) — never proceed past a failing step assuming it will "
    npx boardsmith dev --no-open
    ```
 
-   `--no-open` suppresses the browser auto-launch (`src/cli/commands/dev.ts` logs
-   `Skipping auto-open (--no-open): connect a client to claim seat 1 yourself.`) so this step never
-   depends on a browser being available. Wait for the exact ready-state line before considering the
-   server up:
+   `--no-open` stops `boardsmith dev` opening a browser tab per seat, so this step never depends
+   on a browser being available. Wait for the exact ready-state line before considering the server
+   up:
 
    ```
    Ready! Press Ctrl+C to stop.
    ```
 
-   (Emitted by `src/cli/commands/dev.ts`; the drift test pins this string against the source, so
-   trust it verbatim.) As an additional confirmation, curl the resolved dev-server URL
-   and confirm a non-error response. If the ready-state line never appears (or the curl fails),
+   (Emitted by `src/cli/commands/dev-next.ts`; the drift test pins this string against the source,
+   so trust it verbatim.) As an additional confirmation, curl the address on its
+   `Dev host running on <url>` line and confirm a non-error response. If the ready-state line never appears (or the curl fails),
    treat this as a scaffold failure — stop and report the actual server output, don't assume it's
    "probably fine."
 
@@ -231,10 +224,12 @@ sketch writing) writes its artifacts into this directory, never the parent.
 ## Required Reading Pointer
 
 A fresh session about to touch the scaffolded project's output should still read the base
-BoardSmith docs before generating any code: `node_modules/boardsmith/docs/core-concepts.md` and
-`node_modules/boardsmith/docs/common-pitfalls.md` always; `node_modules/boardsmith/docs/actions-and-flow.md` when building actions;
-`node_modules/boardsmith/docs/custom-ui-guide.md` and `node_modules/boardsmith/docs/ui-components.md` when building UI; `node_modules/boardsmith/docs/dice-and-scoring.md`
-for dice games. (This list is cited by the docs' own names deliberately — the old skill's
+BoardSmith docs before generating any code: `node_modules/boardsmith/docs/getting-started.md`,
+`node_modules/boardsmith/docs/rules.md`, `node_modules/boardsmith/docs/kit.md`,
+`node_modules/boardsmith/docs/ui.md` and `node_modules/boardsmith/docs/testing.md`. The game is
+written with `boardsmith/next`: its rules are `src/rules/index.ts` (and any modules it imports),
+exporting `game`; its board, when it has one, is `src/ui/Board.vue`; its tests use `table` from
+`boardsmith/next/testing`. (This list is cited by the docs' own names deliberately — the old skill's
 `instructions.md`, which used to host it, is deleted when the bs- skills ship; the docs
 themselves are the durable reference.) This file does not restate the docs' content;
 `/bs-build-chunk`'s own `investigate` step owns the full required-reading discipline for chunk

@@ -1,255 +1,144 @@
 # Hex Grid Aspect
 
-**Documentation:** Read `node_modules/boardsmith/docs/core-concepts.md` (Grid, Piece sections) and `node_modules/boardsmith/docs/ui-components.md` (useHexGrid) before using this template.
+**Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A hex grid") and `node_modules/boardsmith/docs/ui.md` before using this recipe.
 
-## Element Setup (game.ts)
+This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
-<!-- typecheck: game src/rules/game.ts -->
-```typescript
-import { Game, type GameOptions } from 'boardsmith';
-import { Board, Cell, Stone, MyPlayer } from './elements.js';
+## Rules (src/rules/index.ts)
 
-export class MyGame extends Game<MyGame, MyPlayer> {
-  // Tells the engine to construct each player as a MyPlayer
-  static PlayerClass = MyPlayer;
+Hex on a 5 by 5 board: seats take turns placing a stone on an empty cell. Seat 1 wins by joining the top row to the bottom; seat 2 by joining the left column to the right.
 
-  board!: Board;
+<!-- typecheck: game src/rules/index.ts -->
+```ts
+import { defineSchema, hexGrid, nextSeat, rulesFor, value, type Cell } from 'boardsmith/next';
 
-  constructor(options: GameOptions) {
-    super(options);
+export const SIZE = 5;
+// A fixed shape, not state: made once, and imported by the board too.
+export const board = hexGrid(SIZE, SIZE);
 
-    const boardSize = 7;  // Adjust as needed
+const schema = defineSchema({
+  // The seat whose stone is on each cell, by cell name; an empty cell is not a key.
+  stones: value<Record<string, number>>(),
+  turn: value<number>(),
+  winner: value<number | null>(),
+});
 
-    this.registerElements([Board, Cell, Stone]);
+// Seat 1 joins the top row to the bottom row; seat 2 the left column to the right.
+const starts = (seat: number, { row, col }: Cell): boolean => (seat === 1 ? row === 0 : col === 0);
+const ends = (seat: number, { row, col }: Cell): boolean => (seat === 1 ? row === SIZE - 1 : col === SIZE - 1);
 
-    // Create hex board
-    this.board = this.create(Board, 'board', { boardSize });
-    this.board.contentsVisible();
-
-    // Create hex cells (axial coordinates)
-    for (let r = 0; r < boardSize; r++) {
-      for (let q = 0; q < boardSize; q++) {
-        this.board.create(Cell, `cell-${q}-${r}`, { q, r });
+// Walk the seat's stones from its starting edge across neighbouring cells.
+function joined(stones: Readonly<Record<string, number>>, seat: number): boolean {
+  const mine = (at: string): boolean => stones[at] === seat;
+  const queue = board.cells.filter((at) => mine(at) && starts(seat, board.cell(at)));
+  const seen = new Set(queue);
+  for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
+    if (ends(seat, board.cell(at))) return true;
+    for (const next of board.neighbors(at)) {
+      if (mine(next) && !seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
       }
     }
   }
+  return false;
 }
+
+const rules = rulesFor(schema);
+
+const place = rules
+  .move({ label: 'Place a stone', who: (state) => (state.winner === null ? state.turn : []) })
+  .choose('cell', ({ state }) => board.cells.filter((at) => state.stones[at] === undefined), 'Choose an empty cell')
+  .apply(({ draft, seat, picks, log }) => {
+    draft.stones[picks.cell] = seat;
+    log(`Seat ${seat} placed a stone on ${picks.cell}.`);
+    if (joined(draft.stones, seat)) draft.winner = seat;
+    else draft.turn = nextSeat(seat, 2);
+  });
+
+export const game = rules.game({
+  name: 'Hex',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: {}, turn: 1, winner: null }),
+  moves: { place },
+});
 ```
 
-## Elements (elements.ts)
+## Board (src/ui/Board.vue)
 
-<!-- typecheck: game src/rules/elements.ts -->
-```typescript
-import { Space, Piece as BasePiece, Player } from 'boardsmith';
-import type { MyGame } from './game.js';
+The board draws each cell as a pointy-top hexagon in an SVG, colours stones by seat, highlights the cells the seat may pick, and picks a cell on a press. Every move stays in the Action Panel, which shares the move in progress with the board through `useSeat`.
 
-export class Board extends Space<MyGame, MyPlayer> {
-  boardSize!: number;
-
-  getCell(q: number, r: number): Cell | undefined {
-    return this.first(Cell, { q, r });
-  }
-}
-
-export class Cell extends Space<MyGame, MyPlayer> {
-  q!: number;  // Axial column
-  r!: number;  // Axial row
-
-  // Algebraic notation (a1, b2, etc.)
-  get notation(): string {
-    return `${String.fromCharCode(97 + this.q)}${this.r + 1}`;
-  }
-
-  isEmpty(): boolean {
-    return this.count(Stone) === 0;
-  }
-}
-
-// Its owner is `stone.player`, which every element already has.
-export class Stone extends BasePiece<MyGame, MyPlayer> {}
-
-export class MyPlayer extends Player {
-  score: number = 0;
-}
-```
-
-## Action Pattern (actions.ts)
-
-<!-- typecheck: game src/rules/actions.ts -->
-```typescript
-import { Action, type ActionDefinition } from 'boardsmith';
-import { Cell, Stone } from './elements.js';
-import type { MyGame } from './game.js';
-
-export function createPlaceStoneAction(): ActionDefinition {
-  return Action.create<MyGame>('placeStone')
-    .prompt('Place a stone')
-    .chooseElement('cell', {
-      prompt: 'Select a cell',
-      elementClass: Cell,
-      from: (ctx) => ctx.game.board,
-      filter: (cell) => cell.isEmpty(),
-      boardRef: (cell) => ({
-        id: cell.id,
-        notation: cell.notation,
-      }),
-    })
-    .execute(({ cell }, ctx) => {
-      cell.create(Stone, 'stone', { player: ctx.player });
-      ctx.game.message(`${ctx.player.name} placed at ${cell.notation}`);
-      return { success: true };
-    });
-}
-```
-
-## Custom UI Component (GameTable.vue)
-
+<!-- typecheck: game src/ui/Board.vue -->
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { findElements, hexToPixel, getHexPolygonPoints, type TableBoardProps } from 'boardsmith/ui';
+import { useSeat } from 'boardsmith/next/ui';
+import { SIZE, board, type game } from '../rules/index.js';
 
-const props = defineProps<TableBoardProps>();
+const seat = useSeat<typeof game>();
 
-const HEX_SIZE = 30;
-const BOARD_SIZE = 7;
+const stones = computed(() => seat.view?.data.stones ?? {});
 
-// Find all cells
-const cells = computed(() => {
-  if (!props.gameView) return [];
-  return findElements(props.gameView, { className: 'Cell' });
-});
-
-// Calculate SVG viewBox based on board size
-const viewBox = computed(() => {
-  const padding = HEX_SIZE * 2;
-  const width = HEX_SIZE * 2 * BOARD_SIZE + padding * 2;
-  const height = HEX_SIZE * Math.sqrt(3) * BOARD_SIZE + padding * 2;
-  return `-${padding} -${padding} ${width} ${height}`;
-});
-
-// One hex outline, centred on the origin; each cell's <g> moves it into place
-const HEX_POINTS = getHexPolygonPoints(HEX_SIZE, 'flat');
-
-// SVG transform that centres a cell's shapes on its pixel position
-function cellTransform(q: number, r: number) {
-  const { x, y } = hexToPixel(q, r, HEX_SIZE, 'flat');
-  return `translate(${x} ${y})`;
-}
-
-// Get stone in a cell (if any)
-function getCellStone(cell: any) {
-  return cell.children?.find((c: any) => c.className === 'Stone');
-}
-
-// Get player color
-function getPlayerColor(playerSeat: number) {
-  return playerSeat === 1 ? '#e74c3c' : '#3498db';
-}
-
-// Check if cell is playable
-const canPlace = computed(() => props.availableActions.includes('placeStone'));
-
-function handleCellClick(cell: any) {
-  if (!props.isMyTurn || !canPlace.value) return;
-  if (getCellStone(cell)) return;  // Cell occupied
-
-  props.actionController.start('placeStone');
-  props.actionController.fill('cell', cell.id);
-}
-
-// The game is over when the flow completes. GameShell then draws its game-over
-// card, with the winners, over this board; to draw your own ending instead, see
-// "The End of the Game" in node_modules/boardsmith/docs/custom-ui-guide.md. During time travel
-// flowState is null, so this is false.
-const isGameOver = computed(() => props.state?.flowState?.complete === true);
+// Pointy-top hexes of radius 1: each row sits half a hex right of the row above, as hexGrid lays them out.
+const WIDTH = Math.sqrt(3);
+const center = (at: string): { x: number; y: number } => {
+  const { row, col } = board.cell(at);
+  return { x: WIDTH * (col + row / 2 + 0.5), y: 1 + 1.5 * row };
+};
+const corners = (at: string): string => {
+  const { x, y } = center(at);
+  return [30, 90, 150, 210, 270, 330]
+    .map((degrees) => (degrees * Math.PI) / 180)
+    .map((angle) => `${x + Math.cos(angle)},${y + Math.sin(angle)}`)
+    .join(' ');
+};
+const viewBox = `0 0 ${WIDTH * (SIZE + (SIZE - 1) / 2)} ${1.5 * SIZE + 0.5}`;
 </script>
 
 <template>
-  <div class="game-board">
-    <svg :viewBox="viewBox" class="hex-board">
-      <!-- Cells -->
-      <g
-        v-for="cell in cells"
-        :key="cell.id"
-        :transform="cellTransform(cell.attributes?.q ?? 0, cell.attributes?.r ?? 0)"
-      >
-        <polygon
-          :points="HEX_POINTS"
-          class="hex-cell"
-          :class="{
-            clickable: canPlace && isMyTurn && !getCellStone(cell),
-            occupied: !!getCellStone(cell),
-          }"
-          @click="handleCellClick(cell)"
-        />
-
-        <!-- Stone if present -->
-        <circle
-          v-if="getCellStone(cell)"
-          cx="0"
-          cy="0"
-          :r="HEX_SIZE * 0.6"
-          :fill="getPlayerColor(getCellStone(cell).attributes?.player?.seat)"
-          class="stone"
-        />
-      </g>
-    </svg>
-
-    <p v-if="!isMyTurn && !isGameOver" class="waiting">Waiting for other player...</p>
-  </div>
+  <svg class="hex" :viewBox="viewBox" role="group" aria-label="Hex board">
+    <polygon
+      v-for="at in board.cells"
+      :key="at"
+      :points="corners(at)"
+      class="hex__cell"
+      :class="{ 'hex__cell--target': seat.isTarget(at) }"
+      :style="stones[at] ? { fill: `var(--bsg-seat-${stones[at]})` } : undefined"
+      :aria-label="`${at}${stones[at] ? `, seat ${stones[at]}` : ', empty'}`"
+      role="button"
+      @click="seat.pick(at)"
+    />
+  </svg>
 </template>
 
 <style scoped>
-.game-board {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px;
-  gap: 20px;
+.hex {
+  width: min(100%, 75dvh);
 }
 
-.hex-board {
-  width: 100%;
-  max-width: 500px;
-  height: auto;
+.hex__cell {
+  fill: var(--bsg-surface);
+  stroke: var(--bsg-line);
+  stroke-width: 0.05;
 }
 
-.hex-cell {
-  fill: #2a2a3e;
-  stroke: #444;
-  stroke-width: 2;
-  transition: fill 0.2s;
+.hex__cell--target {
+  stroke: var(--bsg-accent);
+  stroke-width: 0.12;
 }
 
-.hex-cell.clickable {
-  cursor: pointer;
-}
-
-.hex-cell.clickable:hover {
-  fill: #3a3a5e;
-}
-
-.hex-cell.occupied {
-  cursor: default;
-}
-
-.stone {
-  stroke: rgba(0, 0, 0, 0.3);
-  stroke-width: 2;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
-}
-
-.waiting {
-  color: #888;
+@media (hover: hover) {
+  .hex__cell--target:hover {
+    fill: var(--bsg-surface-3);
+  }
 }
 </style>
 ```
 
 ## Key Rules
 
-1. **Axial coordinates** - Use `q` (column) and `r` (row) for hex positions.
-2. **Use `hexToPixel()`** - Converts axial coords to pixel positions for SVG.
-3. **Use `getHexPolygonPoints()`** - Generates SVG polygon points for hex shapes.
-4. **Orientation** - Use `'flat'` (flat-top) or `'pointy'` (pointy-top) consistently.
-5. **Board visibility** - Use `contentsVisible()` for the board.
+1. **The grid is a fixed shape, not state.** `hexGrid(cols, rows)` once at the top of the rules; keep positions in the schema as cell names (`a1` is the bottom-left).
+2. **Neighbours come from the grid.** `board.neighbors(at)` gives the up to six cells sharing a side; `board.cell(at)` gives `{ row, col }`, counted from the top-left.
+3. **Lay hexes out as `hexGrid` does.** Each row sits half a hex right of the row above: centre x is `col + row / 2`, in hex widths.
+4. **Picks are cell names**, so the Action Panel and the board offer the same options, and the panel reads as `c3`.
+5. **Every cell is a press target** sized at least `--bsg-tap-min` at phone width; highlight with `seat.isTarget`.
