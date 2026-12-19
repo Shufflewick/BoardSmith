@@ -32,7 +32,6 @@ describe("the designer's session writes no file (#1674)", () => {
     says(section(ingest, 'Step 2: Route'), '`record interview slices`', '`judgement` role');
     says(section(ingest, 'Step 3: Synthesis'), '`Work: record synthesis`', '`judgement` role');
     says(section(ingest, 'Step 7: Write Files'), '`Work: record sketch`', '`judgement` role');
-    says(section(ingest, 'Step 0: State Detection'), '`Work: record migrated slices`', '`judgement` role');
     says(section(read('ingest/interview-fallback.md'), 'Output Re-Target'), '`Work: record interview slices`', '`judgement` role');
   });
 

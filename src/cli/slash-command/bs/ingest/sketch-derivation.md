@@ -1,10 +1,8 @@
 # Sketch Derivation
 
 Referenced by `ingest-rules.md` Step 4 ("Sketch Derivation"). This file is the chunking heuristic
-that FILLS `templates/SKETCH.template.md` — it cites that template's "## Mandated Chunks" and
-"## Ordered Chunk List" sections by name and never restates their structure inline. If you are
-extending this file, link to the template section instead of copying its rule text (the same
-citation-not-restatement convention `state-machine.md` establishes for every `bs-` skill).
+that FILLS `templates/SKETCH.template.md`; it cites that template's "## Mandated Chunks" and
+"## Ordered Chunk List" sections by name and never restates their structure.
 
 ## 1. First Chunk Is Always the Core Event Loop
 
@@ -30,11 +28,10 @@ is a screen, not a turn. Pair that first render with the single simplest real ac
 that is cheapest to make correct) so the result is a genuine, observable core-loop turn — render
 **plus one simple action**, never render-plus-every-action. Every new game's core-loop chunk also
 authors a one-sentence `firstTurnTip` (telling a brand-new player the goal and first move on Turn
-1 — wired into `boardsmith.json` / `gameDefinition` when the installed BoardSmith declares
-`firstTurnTip` per #2024, or recorded in `DESIGN.md` until then) and builds its UI portrait
+1, set as `firstTurnTip` in `boardsmith.json` or `gameDefinition`; a table game only: `realtime.md` "Running the Game") and builds its UI portrait
 one-thumb first at 390×844 per `DESIGN.md`.
 
-**Milestone flag (SKILLAUTO-01):** set the milestone flag on this chunk — SKETCH.template.md's
+**Milestone flag:** set the milestone flag on this chunk — SKETCH.template.md's
 `Milestone:` field, on the Ordered Chunk List entry — to `core-loop` at sketch-derivation time.
 This is an explicit sketch-time assignment, never inferred at runtime: write the value into this
 chunk's entry the moment it is placed in the Ordered Chunk List, so a resuming session never has
@@ -97,7 +94,7 @@ Per the same "## Mandated Chunks" section, the sketch MUST also contain:
 Do not treat any of these as optional or "implied by the last chunk" — each must appear as its
 own explicit entry in the Ordered Chunk List.
 
-**Milestone flags (SKILLAUTO-01):** set the milestone flag — SKETCH.template.md's `Milestone:`
+**Milestone flags:** set the milestone flag — SKETCH.template.md's `Milestone:`
 field — on these chunks at sketch-derivation time, the same explicit sketch-time assignment
 described in Section 1: the game-end/scoring/winner-determination chunk gets `Milestone: scoring`,
 the animation chunk gets `Milestone: animation`, and the final-acceptance chunk gets
@@ -138,8 +135,8 @@ ui: none | touches | major
 `none` — no UI surface is added or changed. `touches` — the chunk touches existing UI surface
 without introducing a new interaction pattern. `major` — the chunk introduces a new interaction
 pattern or a substantial new UI surface. This tag is what gates the final-acceptance chunk's
-design-QA/a11y audit (per Mandated Chunks above) and downstream `/bs-build-chunk` steps (UIQ-01
-through UIQ-05) — get it right at sketch time rather than leaving it blank for later
+design-QA/a11y audit (per Mandated Chunks above) and downstream `/bs-build-chunk` steps — get it
+right at sketch time rather than leaving it blank for later
 reinterpretation.
 
 Note the interaction with Section 2: when a family is split into one chunk per member, usually

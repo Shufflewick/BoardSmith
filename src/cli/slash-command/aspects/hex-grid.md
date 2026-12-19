@@ -142,9 +142,9 @@ function getCellStone(cell: any) {
   return cell.children?.find((c: any) => c.className === 'Stone');
 }
 
-// Get player color
+// Each seat's color is a theme token
 function getPlayerColor(playerSeat: number) {
-  return playerSeat === 1 ? '#e74c3c' : '#3498db';
+  return `var(--bsg-seat-${playerSeat})`;
 }
 
 // Check if cell is playable
@@ -190,7 +190,7 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
           cx="0"
           cy="0"
           :r="HEX_SIZE * 0.6"
-          :fill="getPlayerColor(getCellStone(cell).attributes?.player?.seat)"
+          :style="{ fill: getPlayerColor(getCellStone(cell).attributes?.player?.seat) }"
           class="stone"
         />
       </g>
@@ -216,8 +216,8 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 }
 
 .hex-cell {
-  fill: #2a2a3e;
-  stroke: #444;
+  fill: var(--bsg-surface-2);
+  stroke: var(--bsg-line-2);
   stroke-width: 2;
   transition: fill 0.2s;
 }
@@ -227,7 +227,7 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 }
 
 .hex-cell.clickable:hover {
-  fill: #3a3a5e;
+  fill: var(--bsg-surface-3);
 }
 
 .hex-cell.occupied {
@@ -235,13 +235,13 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 }
 
 .stone {
-  stroke: rgba(0, 0, 0, 0.3);
+  stroke: var(--bsg-line-2);
   stroke-width: 2;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+  filter: drop-shadow(var(--bsg-shadow-sm));
 }
 
 .waiting {
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 </style>
 ```

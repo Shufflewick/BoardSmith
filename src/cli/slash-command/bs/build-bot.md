@@ -30,7 +30,7 @@ gates as any chunk.
 ## When to Run This (Late Sketch Chunk)
 
 Never for a real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no actions for a
-bot to choose between, and `realtime.md` "Bot" says it gets none. Stop and say so.
+bot to choose between, and `realtime.md` "Bot" says it gets no bot-opponent chunk. Stop and say so.
 
 `/bs-build-bot` is normally invoked as a **late** sketch chunk in a `/bs-ingest-rules` +
 `/bs-build-chunk` project — after the game-end/scoring/winner-determination chunk is built and
@@ -354,9 +354,8 @@ export function getPlayoutPolicy(
   availableMoves: BotMove[],
   rng: () => number  // MUST use this for random selection
 ): BotMove {
-  if (availableMoves.length <= 1) {
-    return availableMoves[0] ?? throw new Error('No moves');
-  }
+  if (availableMoves.length === 0) throw new Error('playoutPolicy was given no moves');
+  if (availableMoves.length === 1) return availableMoves[0];
 
   // 1. Score each move based on heuristics
   const scores: number[] = [];

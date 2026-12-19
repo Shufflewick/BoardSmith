@@ -5,16 +5,13 @@ description: Build, test, audit, and playtest the next smallest unit of a BoardS
 
 # `/bs-build-chunk` — Build the Next Smallest Unit
 
-Cite `state-machine.md` and `templates/*.template.md` rather than restating their rules — if
-you are extending this skill, link to the relevant section instead of copying rule text. This
-file is a lean router: it detects state, resolves the session lock, resumes at the first
-incomplete step, routes full vs. light ceremony, and dispatches each step's heavyweight prose to
-the matching reference file. It does not explain the status enum, the step names, the session
-lock, the write order, or the session-handoff seams inline — see `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` for all of
-that.
+This file is a router: it detects state, resolves the session lock, resumes at the first
+incomplete step, routes full vs. light ceremony, and dispatches each step to its reference file.
+`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` owns the status enum, the step names, the
+session lock, the write order and the git protocol; cite it, never restate it.
 
-Run to start or resume a chunk. One entry point, routed by state — there is deliberately no
-separate verify command; verification is a step state inside the chunk.
+Run to start or resume a chunk. There is no separate verify command; verification is a step
+inside the chunk.
 
 ## How to Talk to the Designer
 
@@ -79,35 +76,29 @@ Which role does each piece of work, when review may start, and what happens when
 In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
 "The Designer's Session Writes No File".
 
-No review step starts until the chunk's fast checks (its tests and typecheck, `state-machine.md`
-"Git Protocol") have passed for the commit under review: the red team, every audit round and the
-final-acceptance pass each run `npx boardsmith verify --chunk <slug>` and then `npx boardsmith
-review-gate <slug>`, which refuses, saying to run `boardsmith verify --chunk <slug>`, when there is
-no passing result for the current commit, and when open prints the verify brief every review
-prompt carries. The full suite, build, validate and the verbs check run once,
-at publish, not per chunk. A step that fails (its verify fails, a check such as
-`claim-quote-check` refuses its work, or its reviewer asks for changes) is retried once at the same
-role with the failure output; a second failure at that role goes one role up
-(`npx boardsmith agent <role> --escalate`), and a second failure at `judgement` goes to the
-designer. Every dispatch and review round is recorded in the chunk's run log.
+No review step starts until `npx boardsmith verify --chunk <slug>` has passed for the commit under
+review and `npx boardsmith review-gate <slug>` has opened: the red team, every audit round and the
+final-acceptance pass (`routing.md` "No Review Before Verify"). A step that fails is retried as `routing.md` "When a Step Fails" says. Every dispatch and review round is
+recorded in the chunk's run log.
 
 ## Context-Economics Hard Rule
 
 **The orchestrator never reads rulebook slices, BoardSmith docs, or generated code itself.**
-Every fact this router needs about a chunk's rules or code content comes from the structured
-return-shape a dispatched subagent hands back — never by re-reading a slice or source file a
-subagent just wrote. State files are different: `CHUNK.md` is a state file, and reading state
-files is exactly the orchestrator's job (alongside dispatching subagents, recording results, and
-composing the return). In particular, the orchestrator reads the chunk-state sections the
-group-1 steps consume — `## Interpretation` and `## Visibility Declaration` after the
-investigate subagent writes them, plus `## Redteam Rounds` at the ask step (the persisted
-verdicts and round dispositions the gate consumes, especially on a cold resume) — bounded to
-this one chunk's state, never the slices or docs behind it — because that read is the
-**sanctioned channel** that supplies the numbered claims list to the redteam dispatch
-prompts and the ask presentation. The ban this rule enforces is on re-deriving content from
-sources (slices, docs, code), not on reading chunk state. `${CLAUDE_SKILL_DIR}/../bs-shared/build/investigate.md` and
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md` restate the source-reading ban because those are the two steps where the
-temptation to "double-check by re-reading the sources a subagent just read" is strongest.
+Every fact it needs about a chunk's rules or code comes from the structured return a dispatched
+subagent hands back, never from re-reading a slice or source file a subagent just wrote. Research
+(rulebook slices, docs), audits, large reads and repairs are dispatched to sub-agents, so the main
+thread stays lean: research at the `judgement` role, audits at the `judgement` and `review` roles,
+large reads at the `mechanical` role, repairs at the role whose work failed, one role up after a
+second failure there (`routing.md`).
+
+State files are different: reading them is the orchestrator's job. In particular it reads the
+chunk-state sections the group-1 steps consume — `## Interpretation` and `## Visibility
+Declaration` after investigate writes them, and `## Redteam Rounds` at the ask step (the persisted
+verdicts the gate consumes, especially on a cold resume) — bounded to this one chunk. That read is
+the sanctioned channel that supplies the numbered claims list to the redteam dispatch prompts and
+the ask record. The ban is on re-deriving content from sources (slices, docs, code), not on
+reading chunk state. `build/investigate.md` and `build/redteam.md` restate the source-reading ban
+because those are the steps where the temptation is strongest.
 
 ## Concurrency Within a Chunk
 
@@ -120,8 +111,8 @@ the rule for each of these steps.
   (`build/investigate.md` "Fan-Out Dispatch").
 - **redteam** — the two refuters and the coverage adversary are dispatched in one message
   (`build/redteam.md`).
-- **audit** — every lens, plus the design-review agent for a `ui: touches|major` chunk, is
-  dispatched in one message (`build/audit.md`).
+- **audit** — every lens, plus the design-review agent (`build/design-review.md`) for a
+  `ui: touches|major` chunk, is dispatched in one message (`build/audit.md`).
 
 What stays sequential: every write to `CHUNK.md` and the ledgers, made by the orchestrator only
 after all of a step's agents have returned (a round is persisted whole, never agent by agent), and
@@ -137,21 +128,13 @@ On entry, before any other work, run:
 npx boardsmith doctor
 ```
 
-**This is the layout gate and it is not optional.** Every design artifact — `SKETCH.md`,
-`RULINGS.md`, `chunks/<slug>/CHUNK.md`, `rulebook/` — lives under the project's `design/`
-directory, and every path named in this skill is written relative to it (see
-`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Project Layout"). `doctor` exits non-zero
-when an artifact is loose in the project root — the layout every game built before `design/`
-existed still has. On a non-zero exit run `npx boardsmith doctor --fix`, which moves everything
-into place with `git mv` and deletes nothing, then continue. Do not hand-move these files and do
-not proceed against a project that failed this gate: a stale path silently reads the wrong file.
-
-Throwaway scripts you write during this chunk (one-off probes, a repro you run once) go in
-`.boardsmith/scratch/`, never the project root. That directory is gitignored; the project root is
-not, and scratch left there gets committed. A script or capture that anything will cite as
-evidence (a measurement harness, a playtest driver, a screenshot behind a claim or a sign-off)
-goes in the committed `chunks/<slug>/evidence/` instead, and close refuses a chunk whose cited
-evidence is not in git (`state-machine.md` "Project Layout").
+**This is the layout gate and it is not optional.** Every design artifact lives under the
+project's `design/` directory, and every path named in this skill is relative to it
+(`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Project Layout", which also says that
+throwaway scripts go in `.boardsmith/scratch/` and anything cited as evidence in the committed
+`chunks/<slug>/evidence/`). On a non-zero exit run `npx boardsmith doctor --fix`,
+which moves everything into place with `git mv` and deletes nothing, then continue. Do not
+hand-move these files and do not proceed against a project that failed this gate.
 
 Then run:
 
@@ -159,50 +142,29 @@ Then run:
 npx boardsmith ingest-check
 ```
 
-**This is not optional and it is not a formality.** If it exits non-zero it has already REPAIRED
-`rulebook/` on disk, and the copy of `rulebook/INDEX.md` in your context is stale. Re-read
-`rulebook/INDEX.md` and any slice it names before continuing, then re-run the command — it will
-pass. Do not proceed to the consistency check on a non-zero exit.
-
-It also moves any recorded worked example whose slice line moved (a `Source:` line inserted
-above it, say) to the line its text is now on. An example whose text is no longer in its slice is
-reported, not repaired: the build's test step records that slice's examples again
-(`verify-example-replay` reports it pending).
-If it refuses because the example-replay ledger was written before records carried `lineText`,
-delete that ledger and re-run `ingest-check`; the build's test step then records every slice's
-examples again (`verify-example-replay` reports them pending).
-
-The one other thing it reports without repairing is a slice that does not say which document it was
-transcribed from (its `Source: rulebook/source/<file>` line), because only the transcription
-knows. Run the `npx boardsmith ingest-slice-source` line it prints. In a project with one document
-that line is complete. With several, ask the designer which document each listed slice came from
-(never infer it from the file name), then run it once per document, and re-run `ingest-check`.
-
-Why this is here: `/bs-ingest-rules` never commits, so the pre-commit hook that performs ingest
-synthesis has never run when you arrive. On 2026-07-28 a real ingest run ended with
-`## Open Rules Gaps` holding 2 of the 5 gaps its own slices recorded, and zero `Derived (p.N):`
-lines separated from presentation description. Investigate reads `INDEX.md`, so without this the
-first chunk is designed against a rulebook index that is missing three named-but-undefined rules.
-`ingest-check` is a no-op in a project whose synthesis is current, so it costs nothing to run.
+**This is not optional.** `/bs-ingest-rules` never commits, so the pre-commit hook that performs
+ingest synthesis has not run when you arrive, and investigate reads `INDEX.md`. If it exits
+non-zero it has already repaired `rulebook/` on disk, and the copy of `rulebook/INDEX.md` in your
+context is stale: re-read `rulebook/INDEX.md` and any slice it names, then re-run the command until
+it passes. Where it prints a remedy instead of repairing, follow it. For a slice that does not say
+which document it was transcribed from, it prints an `npx boardsmith ingest-slice-source` line: in
+a project with one document that line is complete; with several, ask the designer which document
+each listed slice came from (never infer it from the file name), then run it once per document,
+and re-run `ingest-check`.
 
 Then convert any state written before the design session (`state-machine.md` "Upgrading State
 Written Before the Design Session"), and run the consistency check described in
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` ("Consistency Check"). Use literal `ls <file>` checks in the current directory, never
 `**/glob` patterns that search subfolders.
 
-Then resolve the session lock (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Session Lock"). **First, check for the released/no-lock
-state:** if the lock line reads `Session Lock: none`, there is no live lock to classify — a
-cleanly-closed chunk's terminal `close` write always leaves it there
-(`${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` "Bookkeeping Sequence"). Take the lock silently — write this session's
-identity and a fresh `date -u +%Y-%m-%dT%H:%M:%SZ` clock-read — and continue; do NOT warn. This is
-what stops the same-day false alarm after a clean close: a later same-day session resuming a
-DIFFERENT next chunk finds `Session Lock: none`, not a stale-but-different lock, and never enters
-the three outcomes below.
+Then resolve the session lock (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Session
+Lock"). If the lock value is in the released/no-lock state (`Session Lock: none`, which a clean
+`close` leaves), take the lock silently — write this session's identity and a fresh
+`date -u +%Y-%m-%dT%H:%M:%SZ` clock-read — and continue; do NOT warn.
 
-If the lock is NOT `none`, outcomes 1 and 2 below
-compare the lock against **the chunk this session is about to resume**: the chunk the brief
-names, the same target Step 2 routes. Only with that target in hand can the lock be classified. Implement ALL THREE outcomes literally, never collapse them
-into one branch:
+Otherwise classify the lock against **the chunk this session is about to resume**: the chunk the
+brief names, the same target Step 2 routes. Implement ALL THREE outcomes literally, never collapse
+them into one branch:
 
 1. **Same chunk resume** — the lock names the same chunk this session is about to resume.
    This is NOT stale and does not warn. Refresh the lock's timestamp (a fresh `date -u
@@ -214,7 +176,7 @@ into one branch:
    `outcome: stuck` with `stuckDetail` reporting it as stale; the designer confirms clearing it
    before a session takes the lock.
 
-## Step 2: Resume Routing (BUILD-01)
+## Step 2: Resume Routing
 
 **No chunk is built before the design sign-off.** If `DESIGN.md` does not exist (`ls
 DESIGN.md` in `design/`), the design session
@@ -223,72 +185,52 @@ designer's session (`/bs-build-game` Step 1b, before any dispatch). Return `outc
 `stuckDetail` saying the design session has not been signed off, so the run skipped it.
 
 The resume target is the chunk the brief names, never another: `/bs-build-game` derived it with
-`npx boardsmith next-chunk`, which with nothing parked is the first chunk in `SKETCH.md` whose
-status is neither `verified` nor `verified (user-waived)` (a waived chunk is closed — the designer
-explicitly waived its playtest; surfacing accumulated waived chunks for a batch playtest is
-`/bs-check-status`'s job). A brief naming a `verified` or `verified (user-waived)` chunk returns
+`npx boardsmith next-chunk`. A brief naming a `verified` or `verified (user-waived)` chunk returns
 `outcome: stuck` rather than resuming it. Read that chunk's `chunks/<slug>/CHUNK.md` → route to the
 **first incomplete step** on its Step Checklist (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Step Names"). A chunk whose
 Status line reads `stale — re-derive before build` stops routing instead — see "Status Enum and
 Stale Marker" below.
 
 **Final-acceptance chunk target (checked BEFORE the generic tail-entry path below):** if the
-resume target is the sketch's `## Mandated Chunks` final-acceptance chunk (the special sketch
-chunk `${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md`'s `## Mandated Chunks` section requires — the full game
-played start-to-finish, a coverage check, and the design-QA/a11y pass), it is NOT an ordinary
-chunk and does NOT route against the plain `full` or `light` Step Checklist the template ships.
-Its Step Checklist is the group-4 gate with a leading content step:
+resume target is the sketch's `## Mandated Chunks` final-acceptance chunk
+(`${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md`), it is NOT an ordinary chunk and
+does NOT route against the plain `full` or `light` Step Checklist. Its ceremony is
+`final-acceptance` and its Step Checklist is exactly these four items:
 
 - [ ] final-acceptance
 - [ ] playtest
 - [ ] revise
 - [ ] close
 
-Route to the **first incomplete item** exactly as everywhere else — that is what makes this
-resumable: if `final-acceptance` is unchecked, dispatch `${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` (its coverage
-check + 7-point design-QA pass); once that content step is checked off, `playtest`/`revise`/`close`
-run **on top of** it as the ordinary group-4 gate (`${CLAUDE_SKILL_DIR}/../bs-shared/build/playtest.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md`,
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md`), because the design-QA content becomes this chunk's playtest script — it never
-replaces the human playtest/revise/close of the finished game.
+Route to the **first incomplete item** as everywhere else. `final-acceptance` dispatches
+`${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` (its coverage check and 7-point check,
+the design-QA pass); its output becomes this chunk's playtest script, and `playtest`/`revise`/`close`
+then run **on top of** it as the ordinary group-4 gate, never in place of the human playtest of the
+finished game. It has an extra handoff seam before `playtest`: a resume checkpoint, not a stop.
+Its sub-parts persist individually, so a resume after a crash re-enters mid-pass
+(`build/final-acceptance.md` "Sub-Step Resumability and the Handoff Seam Before `playtest`"); the
+session still flows straight from `final-acceptance` into `playtest` and stops at its human gate.
 
-**Why this rule runs first, and how the chunk is detailed:** the final-acceptance chunk is always
-the LAST `## Ordered Chunk List` entry, so it is itself a sketch-level tail entry (`Status:
-proposed (sketch-level — no CHUNK.md yet)`, no `chunks/<slug>/` directory) until routing first
-reaches it. This rule therefore runs **before** the "Sketch-level tail-entry target" path below —
-otherwise that generic path would pre-empt it and fill an ordinary `full`/`light` checklist,
-defeating the detection on exactly the cold resume it exists to protect. When the final-acceptance
-chunk is first detailed, detail it the same way the generic tail path details any entry (create
-`chunks/<slug>/`, fill `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md`, rewrite the SKETCH.md tail line to the
-derived-pointer form — `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Cold-Resume Parse Contract"; write order CHUNK.md
-first, SKETCH.md second) with **two mandatory differences** from an ordinary fill: write
-`## Ceremony: final-acceptance` (NOT `full`/`light`), and write the `## Step Checklist` as exactly
-the four items above (`final-acceptance / playtest / revise / close`, NOT the template's 10-item
-full or 3-item light list). `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md`'s CEREMONY-CONDITIONAL block recognizes
-this third `final-acceptance` variant, so the physical file the router reads legitimately contains
-the 4-item checklist and the per-step check-off discipline works against it. Detecting the
-final-acceptance chunk here (rather than only when the previous chunk's `close` proposes it) is
-what makes a cold session that resumes directly into the final-acceptance chunk dispatch
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` instead of running it as an ordinary checklist chunk. See Step Group 4
-and `${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` for the content itself.
+The final-acceptance chunk is always the LAST `## Ordered Chunk List` entry, so until routing first
+reaches it, it is a sketch-level tail entry with no `chunks/<slug>/` directory. That is why this
+rule runs before the generic tail-entry path: otherwise that path would fill an ordinary checklist.
+Detail it the way the tail path below does, with two differences: write
+`## Ceremony: final-acceptance`, and write the `## Step Checklist` as exactly the four items above,
+not the template's 11-item full or 3-item light list (`templates/CHUNK.template.md`'s
+CEREMONY-CONDITIONAL block recognizes this variant).
 
-**Sketch-level tail-entry target:** if the resume target is a sketch-level tail entry —
+**Sketch-level tail-entry target:** if the resume target is any other sketch-level tail entry —
 `Status: proposed (sketch-level — no CHUNK.md yet)`, no `chunks/<slug>/` directory (by design;
-the consistency check exempts tail entries) — the missing CHUNK.md is NOT a parse failure and
-does not stop the session. **Carve-out:** if that tail entry is the sketch's mandated
-final-acceptance chunk, do NOT use this generic path — detail it per the "Final-acceptance chunk
-target" rule above (ceremony `final-acceptance`, the fixed 4-item checklist), never from the
-plain `full`/`light` template. For every OTHER tail entry, CHUNK.md creation always happens here,
-lazily, when routing first reaches the entry — `close` never creates a next chunk's CHUNK.md (its
-`## Sketch-Tail Delta Gate` only re-derives tail *descriptions*, and its `## Propose the Next
-Chunk` only names the next chunk; see `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` and WR-02's reconciliation). So this router
-details the entry lazily before starting `investigate`: create `chunks/<slug>/`, derive the
-chunk's CHUNK.md by filling `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md` from the SKETCH.md entry (slug, `## ui:`
-tag, ceremony, cited slices — filling the template, never restructuring it), then rewrite the
-SKETCH.md tail line to the derived-pointer form `Status (derived from chunks/<slug>/CHUNK.md):
-proposed` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Cold-Resume Parse Contract"; write order CHUNK.md first, SKETCH.md
-second) — and only then route to `investigate` as the first incomplete step. Step 0's lock
-classification uses this same derived target: a tail entry is still a nameable chunk slug for
-lock purposes, so all three lock outcomes classify against it unchanged.
+the consistency check exempts tail entries) — the missing CHUNK.md is NOT a parse failure.
+CHUNK.md creation happens here, lazily, when routing first reaches the entry:
+`close` never creates a next chunk's CHUNK.md (`build/close.md`). Before starting `investigate`,
+create `chunks/<slug>/`, derive the chunk's CHUNK.md by filling `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md` from
+the SKETCH.md entry (slug, `## ui:` tag, ceremony, cited slices — filling the template, never
+restructuring it), then rewrite the SKETCH.md tail line to the derived-pointer form
+`Status (derived from chunks/<slug>/CHUNK.md): proposed`
+(`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Cold-Resume Parse Contract"; write order
+CHUNK.md first, SKETCH.md second) — and only then route to `investigate` as the first incomplete
+step. A tail entry is still a nameable chunk slug for Step 0's lock classification.
 
 An **awaiting-playtest** chunk — one whose first incomplete Step Checklist item is `playtest`
 (everything through `repair` checked on the full ceremony, or through `test` on the light path)
@@ -296,17 +238,14 @@ An **awaiting-playtest** chunk — one whose first incomplete Step Checklist ite
 — the exact test-script text already recorded in `CHUNK.md` — rather than restating it in new
 words or silently re-running an earlier step. `Status: built` alone is NOT the test: a full-
 ceremony chunk that has not yet run `audit`/`repair` also reads `Status: built`; only the
-checklist position decides, per the first-incomplete-step rule above.
+checklist position decides.
 
 ## Step 3: Ceremony Routing
 
-Every chunk declares its ceremony in `CHUNK.md`'s `## Ceremony` field: `full`, `light`, or — for
-the sketch's one mandated final-acceptance chunk only — `final-acceptance` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
-"Step Names"). **The `final-acceptance` chunk is exempt from this full/light ceremony routing:**
-its step group is fixed by the "Final-acceptance chunk target" rule in Step 2
-(`[final-acceptance, playtest, revise, close]`), so when `## Ceremony: final-acceptance` is read
-here, skip the full/light routing below and defer to that Step 2 rule instead. For every other
-chunk, quote both step lists verbatim — never paraphrase, never reorder:
+Every chunk declares its ceremony in `CHUNK.md`'s `## Ceremony` field: `full`, `light`, or
+`final-acceptance`. The `final-acceptance` chunk is exempt from this full/light ceremony routing;
+Step 2 routes it. For every other chunk, quote both step lists verbatim —
+never paraphrase, never reorder:
 
 **Full ceremony (11 steps, exact):**
 
@@ -322,7 +261,7 @@ chunk, quote both step lists verbatim — never paraphrase, never reorder:
 |------|------------------|------|
 | investigate | `${CLAUDE_SKILL_DIR}/../bs-shared/build/investigate.md` | `judgement` (one re-investigate round allowed) |
 | redteam | `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md` | `judgement`, after `review-gate` |
-| ask | `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md` | the designer |
+| ask | `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md` | no agent; stops for the designer only on a rules question the rulebook, its additional sources and `RULINGS.md` cannot answer |
 | spec | `${CLAUDE_SKILL_DIR}/../bs-shared/build/spec.md` | `judgement` |
 | build | `${CLAUDE_SKILL_DIR}/../bs-shared/build/build.md` | `bounded` |
 | test | `${CLAUDE_SKILL_DIR}/../bs-shared/build/test.md` | no agent: commands |
@@ -332,46 +271,26 @@ chunk, quote both step lists verbatim — never paraphrase, never reorder:
 | revise | `${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md` | the designer's triage |
 | close | `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` | no agent: bookkeeping |
 
-All 11 steps now have live dispatch targets: `${CLAUDE_SKILL_DIR}/../bs-shared/build/investigate.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md`,
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/spec.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/build.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/test.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/audit.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/repair.md`,
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/playtest.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md`, and `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` each implement their own step's
-prose, and this router does no more than route to the right one.
+### Light path (routing, not a step)
 
-### Light path (BUILD-12 — routing, not a step)
-
-Chunks tagged `light` at proposal time run `build, test, playtest` only — no
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/light.md` file exists or is needed, because the light path is a routing decision over the
-same `build.md`/`test.md`/`playtest.md` reference files, not a fourth ceremony with its own prose.
-The designer is explicitly **told which** ceremony is in effect when the chunk is proposed, so no one
-discovers mid-chunk that fewer gates ran than they expected.
-
-The light path also has no `spec` step, which is exactly what bounds the `light` tag: cite
+Chunks tagged `light` at proposal time run `build, test, playtest` only, over the same
+`build.md`/`test.md`/`playtest.md` reference files; there is no `light.md`.
+The designer is told which ceremony is in effect when the chunk is proposed. A chunk may be `light`
+only if it introduces no new game behavior, and is re-proposed as full ceremony if it turns out
+mid-build to need some. That bound, the light path's status transitions, and the `close`
+bookkeeping a light chunk's `playtest` performs are
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Step Names (exact, light path — trivial
-chunks)" — a chunk may only be proposed `light` if it introduces **no new game behavior**, because
-a chunk with a rules claim to pin must get its tests written and observed failing before its code
-exists. Do not restate that bound here; apply it when proposing the ceremony, and re-propose as
-full ceremony if a `light` chunk turns out mid-build to need new behavior.
-
-Light-path status transitions (cite `state-machine.md` "Step Names (exact, light path — trivial chunks)" — do not
-restate the transition rule beyond this pointer): the light path has no `ask` step, so
-`approved` is **unreachable** for light chunks — a light chunk moves `proposed → built` directly
-when the designer accepts the proposal and `build` + `test` complete. Because the light path has no
-`close` step, `playtest` performs `close`'s bookkeeping for light chunks — the **four-item**
-sequence `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Step Names (exact, light path — trivial chunks)" lists: bisect-anchor commit hash,
-Status line update CHUNK.md-then-SKETCH.md, decision rollup, and the terminal session-lock
-release to `Session Lock: none` (see `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md`'s
-`## Bookkeeping Sequence`, the exact sequence a light-path chunk runs on its own behalf). A
-light-path chunk does **not** detail the sketch tail or propose the next chunk from inside
-`playtest`: tail re-derivation is `close`'s user-gated `## Sketch-Tail Delta Gate`, which the
-light path does not run. Instead Step 2's lazy tail-entry detailing above derives any undetailed
-tail entry when routing next reaches it.
+chunks)". A light-path chunk does not detail the sketch tail
+or propose the next chunk: Step 2's lazy tail-entry detailing derives any undetailed tail entry
+when routing next reaches it.
 
 ## Step Group 1 Dispatch — `{investigate, redteam, ask}`
 
-This is the first of the four step groups (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Session Handoff Seams").
-A session runs continuously across the group boundaries and stops only at a human-input gate or
-a stuck automated step. `ask` does not wait for approval (below), so unless a rules question parks
-the chunk, this same session continues into group 2 (`spec → build → test`).
+A session runs continuously across the step groups (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
+"Session Handoff Seams") and stops only at a human-input gate or a stuck automated step. `ask` does
+not wait for approval, so unless a rules question parks the chunk, this same session continues
+into group 2 (`spec → build → test`), with no handoff. There is no context stop
+(`state-machine.md` "Session Handoff Seams").
 
 **Every step persists before the next starts:** when a step completes, the orchestrator checks
 off that step's item on CHUNK.md's Step Checklist (a state-file write) before dispatching the
@@ -382,57 +301,40 @@ next step — `investigate` is checked off after its return is recorded, `redtea
 unchecked step is re-run from scratch on a cold resume, so a completed-but-unchecked step would
 duplicate work — never leave a completed step unchecked.
 
-**investigate:** Delegate the entire investigate sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/build/investigate.md` — reading
-the chunk's cited slices, INDEX-discovered slices, `RULINGS.md`, `DECISIONS.md`, the relevant
-BoardSmith docs, and (for `ui: touches|major` chunks) `DESIGN.md`, and writing the numbered
-claims list and visibility declaration directly into `CHUNK.md`. Consume its return by the
-pinned field names: `claimsList`, `visibilityDeclaration`, `newlyDiscoveredCitations` — the
-return is a summary, never the full claims text. To hand the claims on, this router then reads
-`CHUNK.md`'s `## Interpretation` and `## Visibility Declaration` directly — the sanctioned
-state-file read defined in the Context-Economics Hard Rule above. That text is what gets
-embedded verbatim as `{numberedClaimsList}` in each redteam dispatch prompt and later restated
-in designer language at the ask step.
+**investigate:** Delegate the entire investigate sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/build/investigate.md`,
+which writes the numbered claims list and visibility declaration directly into `CHUNK.md`. Consume
+its return by the pinned field names: `claimsList`, `visibilityDeclaration`,
+`newlyDiscoveredCitations` — the return is a summary, never the full claims text. To hand the claims
+on, this router then reads `CHUNK.md`'s `## Interpretation` and `## Visibility Declaration`
+directly (the Context-Economics Hard Rule above). That text is what gets embedded verbatim as
+`{numberedClaimsList}` in each redteam dispatch prompt and later restated in designer language at
+the ask step.
 
-**redteam:** Delegate the entire redteam sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md` — three fresh-context
-adversarial subagents (2 refuters + 1 coverage adversary) reviewing the claims list independent
-of the investigator's framing. Consume the refuters' return by field name — `claimNumber`,
-`verdict`, `objection` — and the coverage adversary's return by field name —
-`missingInteractions` (itself keyed by `ruleDescription`, `citation`). Escalation logic
-(refuted-once re-investigate bound, refuted-twice user escalation) is `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md`'s and
-`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Redteam Escalation"'s to own — this router only routes the aggregated
-outcome to the next step or returns it as a gate.
+**redteam:** Delegate the entire redteam sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md`.
+Consume the refuters' return by field name — `claimNumber`, `verdict`, `objection` — and the
+coverage adversary's return by field name — `missingInteractions` (itself keyed by
+`ruleDescription`, `citation`). Escalation is `build/redteam.md`'s and `state-machine.md`
+"Redteam Escalation"'s to own; this router only routes the aggregated outcome to the next step or
+returns it as a gate. A refuted-twice escalation is a rules question for `ask` (`build/redteam.md`),
+which stops for the designer only when the rulebook, its additional sources and `RULINGS.md`
+cannot answer it.
 
-**ask:** Delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md` — recording the 4-part
-interpretation (interpretation, ambiguities, deferred list, zero implementation vocabulary) and
-every default taken in `DECISIONS.md` for the designer's batch review, requesting assets, and
-writing `Status: approved` **last** (cite `state-machine.md` "Write Order"). The ask step does not
-wait for the designer: only a rules question parks the chunk here (`build/ask.md` "Parking the
-Chunk on a Rules Question"), and any `RULINGS.md` entry is written only from the designer's own
-answer. A resumed session that finds `Status: approved` on disk therefore knows the interpretation
-was settled and recorded; it never infers that from anything else. Investigate's claims list and
-visibility declaration were already written progressively at the investigate step, per the same
-precedent `ingest-rules.md` Step 7 established for `ASSETS.md`/`rulebook/00-visual-survey.md`.
-
-End of group 1: unless a rules question parked the chunk, confirm everything written so far (claims list, the `## Redteam Rounds` entry, checked-off Step Checklist
-items, `Status: approved`, SKETCH.md's updated derived-status pointer — CHUNK.md first, SKETCH.md
-second, per `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Write Order" — and any `RULINGS.md`/`ASSETS.md` entries) is
-saved in the game folder, then **continue in this same session into group 2** (`spec → build → test`) —
-no handoff, no "run `/bs-build-chunk` again" prompt. The group-2 dispatches below
-(research the rulebook, audit findings, large reads, repairs) go to sub-agents rather than being
-read inline by the orchestrator (each as the role `routing.md` gives it: research at the `judgement` role, audits at the `judgement` and `review` roles, large reads at the `mechanical` role, repairs at the role whose work failed, one role up after a second failure there), so the main thread stays lean.
-If the redteam step hit a refuted-twice escalation earlier in this group, that is its own
-human-input gate: return it as a `rules-adjudication` gate before reaching `ask`.
+**ask:** Delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md`, which records the
+interpretation and every default taken in `DECISIONS.md` for the designer's batch review, requests
+assets in `ASSETS.md` (`${CLAUDE_SKILL_DIR}/../bs-shared/templates/ASSETS.template.md`), and writes `Status: approved` **last** (`state-machine.md` "Write Order"). It does not wait
+for the designer: only a rules question the rulebook, its additional sources and `RULINGS.md`
+cannot answer parks the chunk here (`build/ask.md` "Parking the Chunk on a Rules Question"), and
+any `RULINGS.md` entry (`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RULINGS.template.md`) is
+written only from the designer's own answer. A resumed session that finds
+`Status: approved` on disk therefore knows the interpretation was settled and recorded; it never
+infers that from anything else.
 
 ## Step Groups 2–3 (dispatch prose lives in their own reference files)
 
-Group 2 `{spec, build, test}` and group 3 `{audit, repair}` are live dispatches, but unlike group 1
-their per-step delegation, persistence discipline, and end-of-group close are authored inside
-`${CLAUDE_SKILL_DIR}/../bs-shared/build/spec.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/build.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/test.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/build/audit.md`, and `${CLAUDE_SKILL_DIR}/../bs-shared/build/repair.md` themselves rather than
-restated here — those five files already carry their own "Referenced by `build-chunk.md` Step N"
-framing and own their own round-persistence rules. This router's Step 3 dispatch table above names
-each target file; there is nothing further to add here for groups 2-3.
+Group 2 `{spec, build, test}` and group 3 `{audit, repair}` are dispatched per the Step 3 table;
+their delegation, persistence and end-of-group rules live in their own step files.
 
-The one thing this router does enforce across the group-2 seam is the **red-before-green ordering**:
+The one thing this router enforces across the group-2 seam is the **red-before-green ordering**:
 `spec` is dispatched first and its Step Checklist item is checked off only when CHUNK.md's
 `## Spec Manifest` shows every row at `RED Observed: yes`. `build` is never dispatched for a chunk
 whose `spec` item is unchecked — an unchecked `spec` means the failing tests were not observed, and
@@ -441,12 +343,11 @@ what the separate step exists to prevent.
 
 ## Step Group 4 Dispatch — `{playtest, revise, close}`
 
-The last of the four step groups (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Session Handoff Seams"). This group
-is reached by continuing from group 3 (`audit → repair`) in the same session — not by a handoff.
-Its stopping points are human-input gates: the `playtest` human-verification gate below, and — if
-it needs approval — `close`'s sketch-tail delta gate. The `revise` step may loop (`revise-1`,
-`revise-2`, … — see `${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md` "Round-Bounding and Persistence") entirely inside
-this one session; the group label's single `revise` denotes that whole loop, not a one-round cap.
+Reached by continuing from group 3 in the same session. Its stopping points are human-input
+gates: the `playtest` human-verification gate below, and `close`'s sketch-tail delta gate when it
+needs approval. The `revise` step may loop (`revise-1`, `revise-2`, … — see
+`${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md` "Round-Bounding and Persistence") inside this
+one session; the group label's single `revise` denotes that whole loop.
 
 **Every step persists before the next starts:** `playtest` checks off its own Step Checklist item
 as part of its Verified-Checklist gate write (see `${CLAUDE_SKILL_DIR}/../bs-shared/build/playtest.md` "The Verified Gate"); a
@@ -456,35 +357,17 @@ persists the verified commit hash and decision rollup before proposing the next 
 `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` "Bookkeeping Sequence"). An unchecked or unpersisted step is re-run from scratch
 on a cold resume — never leave a completed step's write pending.
 
-**final-acceptance (the sketch's `## Mandated Chunks` final-acceptance chunk only):** before
-`playtest` runs for that one special chunk, dispatch `${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` for its coverage
-check and 7-point design-QA pass (Step 2's "Final-acceptance chunk target" routes here on a cold
-resume). Its output — the finished game played start-to-finish — becomes this chunk's `playtest`
-script; the `{playtest, revise, close}` gate below then runs **on top of** that content, never in
-place of it. Because this content step is exceptionally heavy, the final-acceptance chunk carries an
-**extra** handoff seam ordinary chunks lack — but under the current stopping policy that seam is a
-**resume checkpoint**, not a forced stop: the same session flows from
-`final-acceptance` straight into the `{playtest, revise, close}` gate and stops at the human
-`playtest` gate that follows, exactly like any other chunk. The seam earns its "extra" status
-because `final-acceptance` is the heaviest step and thus the most likely place a crash or a `/clear`
-lands; its sub-parts persist individually so that if the session does end there, a resume
-re-enters mid-pass rather than re-dispatching the whole step (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
-"Session Handoff Seams"; see `${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` "Sub-Step Resumability and the
-Handoff Seam Before `playtest`" for that per-sub-part persistence). An ordinary chunk has no
-`final-acceptance` item on its Step Checklist and skips this step entirely.
-
-**playtest:** Delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/playtest.md`, which routes on its own Milestone/UI
-Gate (SKILLAUTO-01): only a **milestone chunk with visible UI** (SKETCH.md's `Milestone:` flag is
-`core-loop`/`scoring`/`final-acceptance` AND `ui:` is `touches`/`major`) gets the human-verification
-gate — returned as a `playtest` gate carrying the numbered click-by-click test script, which
-`/bs-build-game` puts to the designer, and a later dispatch records their item-by-item confirmation
-(`build/playtest.md`). A non-milestone or UI-less chunk skips the
-human stop entirely: `playtest.md` writes `Status: verified` off of `build/test.md`'s automated
-test/sim pass and this group flows straight through to `close` with no session pause. If the
-designer's answer confirms the whole milestone script clean, this group proceeds to `close`. If it
-reports any issue, this group proceeds to `revise` instead. A genuine rules-adjudication / open-question
-escalation surfaced during this chunk's work always stops the session regardless of milestone/UI
-status (`state-machine.md`'s human-gate list).
+**playtest:** Delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/playtest.md`, which routes on its
+own Milestone/UI Gate: only a **milestone chunk with visible UI** (SKETCH.md's `Milestone:` flag is
+not `none` AND `ui:` is `touches`/`major`; `state-machine.md` "Session Handoff Seams" lists the
+checkpoints) gets the human-verification gate — returned as a `playtest` gate carrying the
+numbered click-by-click test script, which `/bs-build-game` puts to the designer, and a later
+dispatch records their item-by-item confirmation. Any other chunk skips the human stop entirely:
+`playtest.md` writes
+`Status: verified` off `build/test.md`'s automated test/sim pass and this group flows straight
+through to `close`. If the designer's answer confirms the whole script clean, this group proceeds
+to `close`; if it reports any issue, to `revise`. A rules question surfaced during this chunk's
+work always stops it, milestone or not.
 
 **revise (only if playtest surfaced an issue):** Delegate the 4-category triage to
 `${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md` — every feedback item the human reported gets exactly one of the four
@@ -494,49 +377,14 @@ round fixed, never a blind full re-test, until every this-chunk-defect item has 
 disposition.
 
 **close:** Once `playtest` confirms the chunk clean (with or without an intervening `revise`
-loop), delegate the bookkeeping and sketch-tail delta gate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` — recording the
-verified commit hash, rolling up decisions, and presenting the sketch tail's delta (never a silent
-rewrite), returned as a `tail-delta` gate for the designer's explicit approval before SKETCH.md's
-`## Ordered Chunk List` is written. A
-light-path chunk (`build, test, playtest`, no `close` step of its own) runs this same bookkeeping
-sequence from inside its own `playtest` step instead — see `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md`'s `## Bookkeeping
-Sequence` and the light-path note above.
+loop), delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` — recording the verified
+commit hash, rolling up decisions, and presenting the sketch tail's delta (never a silent rewrite),
+returned as a `tail-delta` gate for the designer's explicit approval before SKETCH.md's
+`## Ordered Chunk List` is written. A light-path chunk runs this bookkeeping from inside its own
+`playtest` step (Step 3 "Light path").
 
-End of group 4 (and of this chunk's lifecycle): `close`'s sketch-tail delta gate is the group's
-human-input stopping point when there is a delta to approve, returned as a gate. Confirm everything
-written so far (Verified Checklist, `## Revision Rounds` entries if any, `## Verified Commit Hash`,
-`DECISIONS.md` rollup, the approved sketch-tail delta, `Status: verified`/`verified (user-waived)`,
-SKETCH.md's updated derived-status pointer — CHUNK.md first, SKETCH.md second) is saved in the game
-folder, then return `outcome: closed` once `close`'s Done Gate has passed. The run's loop, not this
-session, dispatches the next chunk.
-
-## Session Handoff Seams
-
-**Autonomy is how, never what (PROC-02).** Everything below governs how this router keeps moving
-— which step runs next, when a session stops and resumes. It never governs what the rulebook says:
-a genuine rules ambiguity is always surfaced (batched, per the queue below) and never fabricated.
-See `state-machine.md` "Autonomy Scope: How, Never What" for the full statement.
-
-Cite `state-machine.md` "Session Handoff Seams" for the four group boundaries and the stopping
-policy — do not restate them here. In short: the boundaries are cold-resume/persistence
-checkpoints, not mandatory stops; this session runs continuously across them and stops only at a
-human-input gate (a redteam refuted-twice escalation or another rules question, the `playtest`
-gate, a repair round-3 triage, a step that failed twice at `judgement`, or `close`'s delta gate),
-when an automated step hits an unrecoverable/stuck state, or when the chunk closes. There is no
-context stop: the session never winds down because its context "feels" full (`state-machine.md`
-"Session Handoff Seams" → "There is no context stop"). A `/clear` or a crash is resumed by
-re-invoking `/bs-build-game`, whose next dispatch of this chunk picks up at the first incomplete
-step. What keeps the main thread lean is **sub-agent
-offload**: research (rulebook slices, docs), audits, large reads, and repairs are dispatched to
-sub-agents rather than performed inline (each as the role `routing.md` gives it: research at the `judgement` role, audits at the `judgement` and `review` roles, large reads at the `mechanical` role, repairs at the role whose work failed, one role up after a second failure there), per this file's own "Context-Economics Hard Rule" above
-("the orchestrator never reads rulebook slices, BoardSmith docs, or generated code itself").
-
-## Git Protocol
-
-Cite `state-machine.md` "Git Protocol" — commit at every step completion
-(`chunk-<slug>/step-<name>`), revise rounds as `chunk-<slug>/revise-2` etc., and commit **before**
-`build` starts (144's territory, but the protocol is cited here since this router names `build`
-as the group-2 entry point).
+End of the chunk: return `outcome: closed` once `close`'s Done Gate has passed. The run's loop,
+not this session, dispatches the next chunk.
 
 ## Status Enum and Stale Marker (cite, do not restate)
 
@@ -545,72 +393,3 @@ This router routes on the exact enum `${CLAUDE_SKILL_DIR}/../bs-shared/state-mac
 line reads `stale — re-derive before build` (set by `/bs-insert-chunk`) is never resumed as if it
 were a normal pending chunk — this router stops and hands off to the re-derivation this stale
 marker calls for rather than guessing which step to resume.
-
-## Reference Files
-
-This skill delegates its heavyweight, step-scoped prose to:
-
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/investigate.md` — cited-slice + INDEX-discovered-slice reading, claims list +
-  visibility declaration authoring
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md` — 3-way fresh-context adversarial fan-out, escalation
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md` — 4-part presentation format, gate-before-write, asset requests
-- `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/design-session.md` — the design session before the first
-  chunk: five directions, mix and match, sign-off; writes DESIGN.md and the theme file
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/spec.md` — tests-first step: one test per numbered claim, signature-only stubs,
-  observed-failing RED evidence, per-file spec manifest
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/build.md` — code-writing step, fresh-context raw-slice exception, per-file build
-  manifest
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/test.md` — the test-step command sequence, sandbox-rule gate, a11y floor for UI chunks
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/audit.md` — 4 fresh-context adversarial lenses (fidelity, visibility, undo,
-  constraints) + design-review dispatch for UI chunks, Findings Ledger round persistence,
-  `boardsmith constraint-check`
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/repair.md`: fix-or-refute-with-citation loop, round-bound enforcement, round-3 user
-  triage
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/design-review.md` — the UI-chunk screenshot design-review agent dispatched by audit
-  for `ui: touches|major` chunks; findings land in the same Findings Ledger
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/playtest.md` — the human-verification gate, no subagent, numbered click-by-click test
-  script + item-by-item Verified Checklist
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/revise.md` — 4-category feedback triage loop, append-only Revision Rounds, loops back to
-  playtest for a targeted re-test
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` — verified-commit-hash bookkeeping, decision rollup, and the sketch-tail delta
-  gate before proposing the next chunk
-- `${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` — the sketch's mandated-chunk design-QA pass (7-point check +
-  fresh-context automatable-checks dispatch), run **as the content of** the sketch's `## Mandated
-  Chunks` final-acceptance chunk's `{playtest, revise, close}` group when that chunk is next: its
-  coverage check and design-QA pass supply that chunk's playtest script, and the standard
-  playtest/revise/close semantics still run **on top of** it (never in place of the human
-  playtest/close of the finished game)
-
-And to the shared reference files that ship with every `bs-` skill:
-
-- `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` — status enum, step names, consistency check, session lock, write order,
-  authority, session handoff seams, git protocol
-- `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`: the roles, which agent each is dispatched as,
-  no review before verify, and what happens when a step fails
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md` — the file `investigate`/`redteam`/`ask` fill (claims list,
-  visibility declaration, redteam rounds, Step Checklist check-offs, Status grammar; the
-  findings ledger belongs to `audit`/`repair`)
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RULINGS.template.md` — the ledger `ask`'s house-rule choices and redteam's
-  refuted-twice escalations append to
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md` — the project's hard constraints and
-  every growing structure with its cap or ruling, filled by `audit` and read by
-  `boardsmith constraint-check`
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/QUESTIONS.template.md` — the answer cache every gate
-  writes a question to when it is posed, so it is asked exactly once
-  (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/questions.md`)
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/FILINGS.template.md` — the filings/library-gap ledger
-  `build` writes to when the library falls short (`build/build.md` "Boundaries")
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/ASSETS.template.md` — the ledger `ask`'s asset requests append to
-
-**Installed location:** this file installs as `.claude/skills/bs-build-chunk/SKILL.md`. The
-shared `build/`, `templates/`, and `state-machine.md` referenced above install under the
-`bs-shared/` namespace root alongside `bs-build-chunk/` — one directory up from this file then
-into `bs-shared/`, at `.claude/skills/bs-shared/build/`, `.claude/skills/bs-shared/templates/`,
-and `.claude/skills/bs-shared/state-machine.md`. `${CLAUDE_SKILL_DIR}` is
-Claude Code's built-in substitution for "the directory containing THIS skill file," resolved to
-an absolute path before the model ever sees the content — so `${CLAUDE_SKILL_DIR}/../bs-shared/build/...`
-resolves correctly whether this skill is installed at the project (`.claude/skills/`) or
-personal (`~/.claude/skills/`) level. The installer phase
-(`src/cli/commands/install-claude-command.ts`) MUST preserve this layout — `build/`,
-`templates/`, and `state-machine.md` under the `bs-shared/` root beside every `bs-*` skill
-directory under `.claude/skills/` — or update this paragraph.

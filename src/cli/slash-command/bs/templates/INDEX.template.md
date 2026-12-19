@@ -1,17 +1,15 @@
 # Rulebook Index — <!-- game name -->
 
-<!-- This file is FILLED, never edited in place in the shipped skill tree — matching the
-     "never edit the shipped template itself" rule this skill family already applies to
-     SKETCH.template.md and CHUNK.template.md. Copy this file to `rulebook/INDEX.md` and fill
-     its placeholders; the shipped copy under templates/ stays byte-identical across every
-     game project. -->
+<!-- Copy this file to `rulebook/INDEX.md` and fill its placeholders; never edit the shipped
+     template itself. On the rulebook path `boardsmith init --rulebook` (`boardsmith
+     ingest-archive`) writes this same shape, so only the interview path copies this file. -->
 
 <!-- This is the rulebook slice index: the first file a designer reads to understand what
-     ingest produced. It is written ONCE, at ingest Step 3 (Synthesis), from subagent-returned
-     summaries only -- never by re-reading a slice this orchestrator just had a subagent
-     write -- and is updated by later steps (e.g. /bs-insert-chunk) that add slices. -->
+     ingest produced. It is written at ingest Step 3 (Synthesis) from subagent-returned
+     summaries only, never by re-reading a slice, and is updated by later steps (e.g.
+     /bs-insert-chunk) that add slices. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1, the four header
+<!-- PARSE CONTRACT: this file must contain, in order: this H1, the four header
      lines ("Edition:", "Source:", "Source hash:", "Transcribed:"), the "## Open Rules Gaps"
      heading, the "## Slices" heading, and the "## Term → Slice" heading. These three headings
      are LITERAL TEXT: they are never reworded, abbreviated, translated, or given a
@@ -27,12 +25,13 @@ Edition: <!-- The edition/printing, from the `edition` field the opening-pages t
      (rulebook) path, where a source file exists. -->
 
 Source: <!-- The in-project archived path, exactly "rulebook/source/<original-filename>" --
-     never an external absolute path (e.g. never "/Users/..." or "~/..."). The archive and its
-     path are produced by ingest Step 2.5, not by this step. -->
+     never an external absolute path (e.g. never "/Users/..." or "~/..."), and written only by
+     `boardsmith ingest-archive`. On the interview path, "not applicable — no source rulebook
+     (interview path)". -->
 
-Source hash: <!-- The bare 64-hex-character SHA-256 of the ARCHIVED file, computed in ingest
-     Step 2.5 by actually running `shasum -a 256` (or `sha256sum`) -- never a value that was
-     not produced by running that command. This line depends on Step 2.5 having run first. -->
+Source hash: <!-- The bare 64-hex-character SHA-256 of the archived file, written only by
+     `boardsmith ingest-archive`. On the interview path, "not applicable — no source rulebook
+     (interview path)". -->
 
 Transcribed: <!-- The ISO date (YYYY-MM-DD) of this ingest session. -->
 
@@ -42,21 +41,16 @@ Transcribed: <!-- The ISO date (YYYY-MM-DD) of this ingest session. -->
 
 ## Open Rules Gaps
 
-<!-- Built EXCLUSIVELY from the accumulated `openGaps[]` return lists the transcription
-     subagents (or the interview path) return -- never by re-reading or grepping slice files.
-     This section is ALWAYS written. When no gaps were returned, the body below is exactly
-     `_None._` and nothing else. Every returned `openGaps[]` entry is listed, one per numbered
-     list item, with NO deduplication -- a rule name recurring across slices is itself signal
-     (the rulebook names it in more than one place and defines it in none).
+<!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
+     `boardsmith ingest-gaps`, run by the `pre-commit` hook `boardsmith init` installs, fills
+     this section with every `Named-but-undefined` line in the slice files, not deduplicated,
+     and `_None._` when there are none. `boardsmith ingest-check` fails if the fences are gone.
+     It reports what transcription MARKED as named-but-undefined, not every gap the rulebook
+     has. -->
 
-     This section reports what transcription MARKED as named-but-undefined during transcription
-     -- it does not claim to be an exhaustive list of the rulebook's gaps. -->
-
-<!-- Example entry shape (do not leave this comment or example in the filled file):
-1. "Overtime" -- named in `03-scoring.md` but never defined; no rule found describing it.
--->
-
+<!-- boardsmith:gaps:begin -->
 _None._
+<!-- boardsmith:gaps:end -->
 
 ## Slices
 
@@ -69,9 +63,9 @@ _None._
 
 ## Term → Slice
 
-<!-- Built EXCLUSIVELY from the accumulated `citedTerms[]` lists the transcription subagents
-     (or the interview path) return -- never by re-reading slice files. Uses the rightwards
-     arrow U+2192 in the heading above, never the ASCII "->" digraph. -->
+<!-- Built from the accumulated `citedTerms[]` lists the transcription subagents (or the
+     interview path) return -- never by re-reading slice files. Uses the rightwards arrow
+     U+2192 in the heading above, never the ASCII "->" digraph. -->
 
 | Term | Slice(s) |
 |------|----------|

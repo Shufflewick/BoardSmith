@@ -1,10 +1,9 @@
-# Final Acceptance — Coverage Check + 7-Point Design-QA Pass (UIQ-05)
+# Final Acceptance — Coverage Check + 7-Point Design-QA Pass
 
 The sketch's `## Mandated Chunks` require a final-acceptance chunk: the full game played
 start-to-finish, a coverage check confirming every non-variant rulebook slice was built, plus the
 design-QA/a11y audit. This is a special sketch chunk, not a per-chunk step — the same
-`{playtest, revise, close}` step group (`state-machine.md` "Session Handoff Seams") still applies
-to it once its own content below is done, but its content is this file's coverage check and
+`{playtest, revise, close}` step group still applies to it, on top of its own content below, but its content is this file's coverage check and
 7-point design-QA pass, not an ordinary chunk's Interpretation/build/test cycle. "Done" for the
 whole sketch means this chunk closes clean, not just that every other chunk is individually
 `verified`.
@@ -20,16 +19,15 @@ which section) rather than silently passing final acceptance. This coverage chec
 what "done" means for the sketch — a sketch cannot pass final acceptance with an uncovered
 non-variant slice.
 
-## The 7-Point Design-QA Pass (UIQ-05)
+## The 7-Point Design-QA Pass
 
 In canonical enumeration order:
 
 1. **Screen-reader playthrough — HUMAN-narrated.** The user runs VoiceOver themselves and plays
-   through the game. This exercises Phase 140's `useAnnouncer()` floor — every `announce()` call
+   through the game. This exercises the `useAnnouncer()` floor — every `announce()` call
    the game's chunks made along the way is the a11y surface this playthrough is verifying reaches
    the screen reader correctly. This step is never dispatched to an agent; a screen reader session
-   requires a human ear, per `state-machine.md`'s human-gate discipline (mirrors `playtest.md`'s
-   own no-subagent shape).
+   requires a human ear.
 
 2. **200% zoom.** Confirm the UI remains usable and nothing clips, overlaps, or becomes
    unreachable at 200% browser zoom.
@@ -40,7 +38,7 @@ In canonical enumeration order:
    hit reliably on a real touch screen.
    Measure in a browser context with `hasTouch: true, isMobile: true` (Playwright), not a
    shrunken iframe: the shell sizes its own controls to 44px only under `(pointer: coarse)`, so a
-   mouse shows their smaller sizes (#2034). Save the first context's `storageState`, close that
+   mouse shows their smaller sizes. Save the first context's `storageState`, close that
    context so the host frees seat 1, open the touch context with it, and take seat 1 if the seat
    picker shows. Measure what a tap hits, not the box.
 
@@ -62,7 +60,7 @@ In canonical enumeration order:
 
 7. **Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1 tip.**
    Resize the GameShell iframe to 390×844 portrait via JS iframe-shrink in the page context (not
-   the whole browser window, per `CLAUDE.md` "`boardsmith dev` host (CLI)"), and confirm:
+   the whole browser window), and confirm:
    - the board is designed portrait one-thumb first (not a shrunken desktop layout) and plays
      cleanly with one thumb at 390×844;
    - **zero horizontal overflow** — after killing the dev host from the capture loop (since
@@ -72,10 +70,8 @@ In canonical enumeration order:
    - **tap-to-zoom card/component inspection** — interactively tap a card or text-heavy component
      during the 390×844 portrait pass and confirm an enlarged readable view appears with no
      pinching or sideways scrolling required to read text;
-   - **one-sentence `firstTurnTip`** — confirm a clear one-sentence `firstTurnTip` is authored:
-     wired into `boardsmith.json` / `gameDefinition` and fitting cleanly on Turn 1 at 390×844
-     portrait when the installed BoardSmith declares `firstTurnTip` (#2024), or recorded as
-     authored copy in `DESIGN.md` when the installed schema does not declare it yet.
+   - **one-sentence `firstTurnTip`** — confirm a clear one-sentence `firstTurnTip` is authored in
+     `boardsmith.json` or on `gameDefinition` and fits cleanly on Turn 1 at 390×844 portrait (a table game only: `realtime.md` "Running the Game").
 
 ## 5-Person Silent Phone Usability Gate
 
@@ -92,9 +88,7 @@ Like VoiceOver and colorblind review, this gate is human-run and never dispatche
 
 ## Automated Portion vs. Human-Narrated Portion
 
-Split the seven checks across an agent-dispatched portion and a human-narrated portion
-(146-RESEARCH.md Open Question 1's recommendation; Claude's Discretion per 146-CONTEXT.md — the
-split is documented here rather than left implicit):
+Split the seven checks across an agent-dispatched portion and a human-narrated portion:
 
 - **Agent-dispatched (checks 2, 3, 5, 6, 7):** a single fresh-context dispatch of the `review`
   role's agent (`npx boardsmith agent review`, `routing.md`) handles
@@ -169,13 +163,14 @@ its focused Action Panel button, and check 5 uses a phone viewport instead of sh
    (never the whole browser window), confirm portrait one-thumb playability (not a shrunken
    desktop layout), interactively tap a card/component with text to confirm tap-to-zoom inspection
    reads text without pinching or sideways scrolling, confirm a one-sentence `firstTurnTip` is
-   authored (in `boardsmith.json` / `gameDefinition` when the installed BoardSmith declares
-   `firstTurnTip`, else recorded in `DESIGN.md`), and after killing the dev host run
+   authored in `boardsmith.json` or on `gameDefinition` and fits on Turn 1 (a table game only:
+   `realtime.md` "Running the Game"), and after killing the
+   dev host run
    `npx boardsmith smoke` so its `sidewaysScrolls()` check verifies zero horizontal overflow at
    390×844 portrait.
 
-Capture at representative widths inside each of the 3 tiers, citing `src/ui/theme.ts`'s
-BREAKPOINTS by name and value (compact: 640, medium: 1024, wide: 1440) — capture at 390×844
+Capture at representative widths inside each of the 3 tiers, citing BoardSmith's BREAKPOINTS
+(node_modules/boardsmith/src/ui/theme.ts) by name and value (compact: 640, medium: 1024, wide: 1440) — capture at 390×844
 portrait (compact), 800 (medium), and 1440 (wide), per `build/design-review.md`'s existing tier
 table.
 
@@ -209,8 +204,7 @@ heaviest single step in the skill — a coverage check, a fresh-context agent di
 capture → kill across 3 breakpoints × 2 themes + end-to-end keyboard drag-drop), two human-narrated
 checks (VoiceOver + colorblind), and a fix-or-refute repair loop. The final-acceptance chunk
 therefore carries an **extra** handoff seam that ordinary chunks do not, between `final-acceptance`
-and `playtest`. Under the current stopping policy (`state-machine.md` "Session Handoff Seams") that
-seam is a **resume checkpoint, not a mandatory stop**: the same session flows from
+and `playtest`. That seam is a **resume checkpoint, not a mandatory stop**: the same session flows from
 `final-acceptance` straight into the `{playtest, revise, close}` gate and stops at the human
 `playtest` gate that follows, exactly like any other chunk. The seam earns its "extra" status
 because `final-acceptance` is the heaviest step and thus the likeliest place a crash or a `/clear`
@@ -235,15 +229,7 @@ The `final-acceptance` content-step Step Checklist item is checked off **only** 
 above have landed; until then a resume re-enters this step and continues from the first unrecorded
 sub-part, never from the top.
 
-## Downstream Shape (cite, never restate)
-
-Once the coverage check and all seven design-QA points are triaged (fixed, deferred, or
-refuted), this chunk still runs the standard `{playtest, revise, close}` semantics on top of this
-content — the human plays the finished game start-to-finish as this chunk's own playtest script,
-any issues route to `build/revise.md`, and `build/close.md` closes it exactly like any other
-chunk. This file does not restate that group's structure.
-
-## Game-Complete Banner + Summary Card (SKILLAUTO-07)
+## Game-Complete Banner + Summary Card
 
 Once THIS chunk (the sketch's one mandated `final-acceptance` chunk) reaches `close` — every
 finding on its Findings Ledger triaged, the human's start-to-finish playtest confirmed clean, and
@@ -279,6 +265,6 @@ consistent with the skill's voice, so long as the banner is visually loud and th
 fields (shipped / test count / deferred) are all present.
 
 That voice is `reporting.md`'s: **Shipped** lists what a player can now do, not chunk slugs;
-**Deferred** lists what the game still doesn't do, in the same terms, so the designer can decide
-what comes next. The test count is the one bare number this card carries. Nothing else about the
-build belongs here.
+**Deferred** lists what the game still doesn't do, in the same terms, adding a waived chunk's
+slug as the field list above says, so the designer can decide what comes next. The test count is
+the one bare number this card carries. Nothing else about the build belongs here.

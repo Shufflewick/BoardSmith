@@ -5,24 +5,18 @@ description: Build a whole BoardSmith game from its approved sketch — orchestr
 
 # `/bs-build-game` — Build the Whole Game
 
-Cite `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`,
-`${CLAUDE_SKILL_DIR}/../bs-shared/reporting.md`, and the `orchestrate/` reference files rather than
-restating their rules — if you are extending this skill, link to the relevant section instead of
-copying rule text. This file is a lean **run loop**: it checks the project, resolves run state,
-dispatches each chunk into a fresh subagent of the `judgement` role (independent chunks side by side when `parallel-check` allows), conducts every human gate itself, and stops
-only when it must. It does not explain the chunk pipeline, the status enum, or the session lock
-inline — `/bs-build-chunk` and `state-machine.md` own those.
+This file is a **run loop**: it checks the project, resolves run state, dispatches each chunk into
+a fresh subagent of the `judgement` role (independent chunks side by side when `parallel-check`
+allows), conducts every human gate itself, and stops only when it must.
+`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`, `/bs-build-chunk` and the `orchestrate/`
+reference files own the chunk pipeline, the status enum and the session lock; cite them, never
+restate them.
 
-Run to start or resume a full build. `/bs-build-chunk` remains the single-chunk entry point (and is
-exactly what this skill dispatches); this skill is the whole-game one.
+Run to start or resume a full build.
 
 ## What This Skill Is For
 
-Building a game is a long sequence of chunks, and the thing that used to end a session was context,
-not progress: a chunk or two of real work filled the window, the designer was told to `/clear`, and
-the next session started over — re-reading state, and too often re-asking questions they had already
-answered. This skill moves that work off the designer's session.
-Each chunk is built by a **fresh subagent** that burns its own context window and returns a short
+Each chunk is built by a **fresh subagent** that uses its own context window and returns a short
 report (`orchestrate/chunk-dispatch.md`). The orchestrator keeps only the conversation: the
 questions, the playtests, the decisions, and the run's own journal. So a whole game can be built in
 one sitting, and a `/clear` or a crash costs a re-invocation and nothing else.
@@ -58,14 +52,10 @@ In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs
 "The Designer's Session Writes No File".
 
 Each chunk is dispatched as the `judgement` role's agent (`orchestrate/chunk-dispatch.md`). No
-review step starts until the chunk's fast checks (its tests and typecheck, `state-machine.md` "Git
-Protocol") have passed for the commit under review, in any chunk the run dispatches and for the
-cross-chunk lens the run itself sends after a merge: each runs `npx boardsmith verify --chunk
-<slug>` and then `npx boardsmith review-gate <slug>`, which refuses, saying to run `boardsmith
-verify --chunk <slug>`, without a passing result for the current commit. The full checks run once,
-at publish, not per chunk. A chunk that
-returns `closed` but fails its check has failed at `judgement`, the top role: it is re-dispatched
-once at `judgement` with the check's message, and a second failure goes to the designer (Step 4).
+review step starts until `npx boardsmith verify --chunk <slug>` has passed and
+`npx boardsmith review-gate <slug>` opens, in any chunk the run dispatches and for the cross-chunk
+lens the run itself sends after a merge (`routing.md` "No Review Before Verify"). A `closed` return
+is checked as Step 4 says.
 
 ## Context-Economics Hard Rule
 
@@ -73,12 +63,9 @@ once at `judgement` with the check's message, and a second failure goes to the d
 `CHUNK.md` body.** It reads exactly: `SKETCH.md`, `RUN.md`, `QUESTIONS.md`, `FILINGS.md`, the
 `Status:`/Step-Checklist lines of the chunk it is routing, and the verbatim gate payload a subagent
 hands back. Everything else comes from a structured return
-(`orchestrate/chunk-dispatch.md` "The Return Shape").
-
-This is the rule the whole shape rests on. The moment the orchestrator starts reading slices or code
-"to check the subagent's work," its context fills at the same rate a single session's did and the run
-loses the lean thread it exists to keep. If the work needs checking, that is what the pipeline's own
-adversarial audit steps are for — dispatch, don't re-read.
+(`orchestrate/chunk-dispatch.md` "The Return Shape"). This is `build-chunk.md`
+"Context-Economics Hard Rule" one level up: if the work needs checking, the pipeline's own audit
+steps do it; dispatch, don't re-read.
 
 ## Every Write Is a Record
 
@@ -127,20 +114,17 @@ branch of the piece of work the run does next (`state-machine.md` "Branches and 
 `Open Gate:` names. Step 3 renames it `batch-<slug>` (`git branch -m`) when that chunk is built in
 a batch.
 
-Then the checks, identical to `/bs-build-chunk` Step 0, which owns them — run them, do not re-derive them:
+Then run the checks `/bs-build-chunk` Step 0 owns, handling each as it says:
 
 ```bash
 npx boardsmith doctor
 npx boardsmith ingest-check
 ```
 
-`doctor` is the layout gate: on a non-zero exit run `npx boardsmith doctor --fix` (it moves design
-artifacts under `design/` with `git mv` and deletes nothing) and continue; never proceed against a
-project that failed it. `ingest-check` repairs `rulebook/` synthesis when needed: on a non-zero exit
-re-read `rulebook/INDEX.md`, re-run it, and only then continue. A slice it reports as not naming its
-document is not repaired; handle it as `/bs-build-chunk` Step 0 says before continuing. Then convert any state written before the design session
+On a non-zero `ingest-check` exit, re-read only `rulebook/INDEX.md` (never a slice, per the
+Context-Economics Hard Rule above), re-run it, and only then continue. Then convert any state written before the design session
 (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Upgrading State Written Before the Design
-Session") and run the consistency check in
+Session"), run the consistency check in
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Consistency Check", using literal `ls <file>`
 checks, and resolve the session lock per that file's "Session Lock" — all three outcomes (same-chunk
 resume refreshes silently, a different live lock warns and stops, a stale lock is reported for the
@@ -243,22 +227,14 @@ Loop until there is nothing left to build or a stop condition fires
    `npx boardsmith agent judgement` names, per
    `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/chunk-dispatch.md` — its seven-field brief, its
    no-designer rule, and its return shape.
-5. **Consume each return by field name.** For a `closed` return, run Step 4's
-   `npx boardsmith verify --check --chunk <slug>` first, before writing anything: a chunk built in the main
-   checkout shares its tree with the run log, so filling the log first would leave the tree dirty
-   and the check would refuse every closed chunk. Then route on `outcome` per Step 4; the next
-   record (the gate's, or the next `record dispatch`) fills that entry's `Outcome`/`Detail` (a
-   refused check is recorded as not closed). A chunk built in its own worktree reaches the main checkout only through
-   `npx boardsmith chunk-merge <slug>`, one merge at a time, once it has closed; when that merge
-   records cross-chunk references, the audit's cross-chunk lens runs before anything else. When
-   this chunk and one merged while it was built both edited a source file, the merge itself
-   vouches for the combined file: it re-runs both chunks' own checks (their tests, `chunk-check`,
-   `claim-quote-check`) on the combined tree and records the file in `design/MERGE-SIGNOFFS.md`
-   naming both chunks and the merge. A source file whose provisional ledger citations the merge
-   renumbered is vouched for the same way, and so is an edit to only `test.include` or
-   `test.exclude` in `vite.config.ts` since a verified chunk signed it off, when both are plain
-   lists of strings. That needs no designer sign-off. If one of those checks
-   fails, the merge is refused naming the check and the chunk; fix it on the chunk's branch.
+5. **Consume each return by field name.** For a `closed` return, Step 4's
+   `npx boardsmith verify --check --chunk <slug>` runs first, before anything is written. Route on
+   `outcome` per Step 4; the next record (the gate's, or the next `record dispatch`) fills that
+   entry's `Outcome`/`Detail`. A chunk built in
+   its own worktree reaches the main checkout only through `npx boardsmith chunk-merge <slug>`, one
+   merge at a time, once it has closed (`orchestrate/chunk-dispatch.md` "How a Parallel Batch
+   Runs" step 5); when that merge records cross-chunk references, the audit's cross-chunk lens runs
+   before anything else. A refused merge is fixed on the chunk's branch.
 
 Between chunks, say one plain sentence about what the designer can now see in their game — or
 nothing, if there is nothing visible yet. Do not announce each dispatch.
@@ -266,11 +242,11 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
 ## Step 4: Routing a Return
 
 - **`closed`**: first run `npx boardsmith verify --check --chunk <slug>` (with `--project` set to
-  the chunk's worktree when it was built in one), before any write (Step 3 item 5). It exits zero
-  only when the chunk's last commit, on a clean tree, passed the chunk's fast checks,
-  `boardsmith verify --chunk <slug>` (`state-machine.md` "Git Protocol"). That result is enough to
-  accept the chunk as closed and merge it; a full result, such as one from `--base HEAD`, is
-  refused. A non-zero exit means the claim of done is not backed by a run: treat the chunk as unfinished,
+  the chunk's worktree when it was built in one), before any write, the run log included: a chunk
+  built in the main checkout shares its tree with the run log, so a write first would leave the
+  tree dirty and the check would refuse every closed chunk. It exits zero only when the chunk's
+  last commit, on a clean tree, passed `boardsmith verify --chunk <slug>` (`state-machine.md` "Git
+  Protocol"), which is enough to accept the chunk as closed and merge it. A non-zero exit means the claim of done is not backed by a run: treat the chunk as unfinished,
   never as closed: its dispatch failed at `judgement`, the top role. Record it `failed`. On its
   first failure there, re-dispatch the chunk once at `judgement` with the check's message in the
   brief (`Retry of:` naming the failed dispatch); on a second, stop and put it to the designer
@@ -354,9 +330,8 @@ and a `### Dispatch N` entry (`Work: insert-chunk`) in that chunk's run log, to 
 re-validates dependency order and bumps the sketch version — never edit the ordered chunk list by
 hand), then continue the loop. A persistent world has no bots: it needs no bot-opponent chunk, and
 one its sketch carries is a sketch error to remove the same way, since the world backend refuses a
-`bot`. A real-time game (`boardsmith.json` `backend` is `"realtime"`) has no bot either
-(`realtime.md` "Bot"): it needs no bot-opponent chunk, and one its sketch carries is removed the
-same way.
+`bot`. A real-time game (`boardsmith.json` `backend` is `"realtime"`) gets no bot-opponent chunk either
+(`realtime.md` "Bot"), and one its sketch carries is removed the same way.
 
 **Final acceptance.** The sketch's mandated final-acceptance chunk is the run's last chunk and runs
 through `bs-build-chunk` like any other — its own routing dispatches the coverage check and design-QA
@@ -364,42 +339,3 @@ pass and then the human playtest of the finished game (`build-chunk.md` Step 2 "
 chunk target"). When it closes, set `Run Status: complete` and tell the designer their game is
 finished, what it does, and anything still outstanding — open questions, asset debts, filings — in
 one short list. That is the run's terminus; there is no next command to print.
-
-## Reference Files
-
-This skill delegates its heavyweight prose to:
-
-- `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/chunk-dispatch.md` — the per-chunk subagent contract:
-  dispatch mechanics, the seven-field brief, the return shape
-- `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/run-state.md` — `RUN.md`, the resume algorithm, the
-  stop conditions, why there is no context stop
-- `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/questions.md` — the answer cache: ask once, record
-  always, and the answered-questions digest every dispatch carries
-- `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/filings.md` — BoardSmith bug/feature reporting via
-  `gh` to `Shufflewick/BoardSmith`, and the designer-posts fallback
-
-And to the shared reference files that ship with every `bs-` skill:
-
-- `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` — status enum, consistency check, session lock,
-  write order, authority, session handoff seams, git protocol
-- `${CLAUDE_SKILL_DIR}/../bs-shared/reporting.md` — how everything above is said to the designer
-- `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`: the roles, which agent each is dispatched
-  as, no review before verify, and what happens when a step fails
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN.template.md` — the run journal this skill creates
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/QUESTIONS.template.md` — the answer cache this skill
-  fills
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/FILINGS.template.md` — the filings ledger this skill
-  reports from
-
-The pipelines it dispatches: `${CLAUDE_SKILL_DIR}/../bs-build-chunk/SKILL.md`,
-`${CLAUDE_SKILL_DIR}/../bs-build-bot/SKILL.md`, `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md`.
-
-**Installed location:** this file installs as `.claude/skills/bs-build-game/SKILL.md`. The shared
-`orchestrate/`, `templates/`, `state-machine.md`, and `reporting.md` referenced above install under
-the `bs-shared/` namespace root alongside `bs-build-game/` — one directory up from this file then
-into `bs-shared/`. `${CLAUDE_SKILL_DIR}` is Claude Code's built-in substitution for "the directory
-containing THIS skill file," resolved to an absolute path before the model ever sees the content, so
-`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/...` resolves whether this skill is installed at the
-project (`.claude/skills/`) or personal (`~/.claude/skills/`) level. The installer phase
-(`src/cli/commands/install-claude-command.ts`) MUST preserve this layout — `orchestrate/` under the
-`bs-shared/` root beside every `bs-*` skill directory — or update this paragraph.

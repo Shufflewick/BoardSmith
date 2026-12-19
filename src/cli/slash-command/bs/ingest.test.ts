@@ -175,12 +175,6 @@ describe('INGEST-07 — state detection', () => {
     expect(ingestRules).toMatch(/re-run/i);
   });
 
-  it('names the old-project migration trio: PROJECT.md, STATE.md, HISTORY.md', () => {
-    const ingestRules = read('ingest-rules.md');
-    expect(ingestRules).toContain('PROJECT.md');
-    expect(ingestRules).toContain('STATE.md');
-    expect(ingestRules).toContain('HISTORY.md');
-  });
 });
 
 const RETURN_SHAPE_FIELDS = [
@@ -190,7 +184,6 @@ const RETURN_SHAPE_FIELDS = [
   'componentMentions[]',
   'visualEvidence[]',
   'variants[]',
-  'openGaps[]',
 ] as const;
 
 describe('SKILLAUTO-01 — milestone-chunk mandates', () => {
@@ -298,20 +291,10 @@ describe('v4.9 INGEST-02 — Derived/Visual line-prefix split', () => {
   });
 });
 
-describe('v4.9 INGEST-03 — openGaps[] return-field transport', () => {
-  it('the subagent contract defines openGaps[]', () => {
-    const contract = read('ingest/transcription-subagent.md');
-    expect(contract).toContain('openGaps[]');
-  });
-
+describe('Named-but-undefined gaps', () => {
   it('the subagent contract still contains the Named-but-undefined marker', () => {
     const contract = read('ingest/transcription-subagent.md');
     expect(contract).toContain('Named-but-undefined');
-  });
-
-  it('the Return exactly: enumeration line names openGaps[] in the same statement', () => {
-    const contract = read('ingest/transcription-subagent.md');
-    expect(contract).toMatch(/Return exactly:[\s\S]*?openGaps\[\][\s\S]*?\}/);
   });
 
   it('does not instruct re-reading the slice to collect gaps', () => {
@@ -591,7 +574,7 @@ describe('v4.9 PROC-01 — re-read gates at the long-session handoff', () => {
     expect(contract).toContain('nextStep');
     expect(flat(contract)).toMatch(/BEFORE ANY STEP 3 ACTION/);
     expect(flat(contract)).toMatch(/arrives in that session late and fresh/);
-    expect(contract).toMatch(/openGaps\[\], nextStep \}/);
+    expect(contract).toMatch(/variants\[\], nextStep \}/);
   });
 
   it('the orchestrator is told the returns carry nextStep and to act on it', () => {
@@ -667,7 +650,6 @@ describe('v4.9 INGEST-01 — command ownership of the mechanical contract', () =
 
   it('scaffold.md records why a flag survives where a step did not, and forbids re-splitting', () => {
     const scaffold = flat(read('ingest/scaffold.md'));
-    expect(scaffold).toMatch(/skipped item 4/);
     expect(scaffold).toMatch(/Do not split this back out into its own step/);
   });
 
@@ -744,11 +726,6 @@ describe('return-shape field names — pinned across the file set (WR-07)', () =
     for (const field of ['citedTerms[]', 'componentMentions[]', 'visualEvidence[]', 'variants[]']) {
       expect(ingestRules, `ingest-rules.md must reference "${field}"`).toContain(field);
     }
-  });
-
-  it('openGaps[] is still pinned in the transcription contract even though INDEX no longer reads it', () => {
-    const contract = read('ingest/transcription-subagent.md');
-    expect(contract).toContain('openGaps[]');
   });
 
   it('interview-fallback.md produces the same citedTerms[]/componentMentions[] shape by name', () => {

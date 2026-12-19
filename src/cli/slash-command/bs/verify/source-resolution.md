@@ -1,4 +1,4 @@
-# Source Resolution — Gated Adoption (VERIFY-01, decision 1)
+# Source Resolution: Gated Adoption
 
 This is the step `verify-game.md` Step 1 delegates to before any staging run is allocated. Its
 job is to decide, honestly and without guessing, which archived rulebook this verify pass runs
@@ -25,7 +25,7 @@ project root (e.g. `rules.pdf`).
 **STOP AND ASK the designer once before doing anything.** State plainly why the gate exists: this
 is the one live write the entire verify pass performs — it creates `rulebook/source/` and
 rewrites `rulebook/INDEX.md`'s provenance header — and per
-`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` ("Autonomy Scope: How, Never What (PROC-02)"),
+`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` ("Autonomy Scope: How, Never What"),
 acquiring a source-of-truth is the designer's call, never the session's, no matter how
 unblocked the rest of this pass could otherwise run.
 
@@ -35,15 +35,13 @@ On confirmation, run:
 boardsmith ingest-archive <candidate> --project <dir>
 ```
 
-with **no `--edition` flag.** The repaired command preserves an existing `Edition:` value when
-`--edition` is omitted; supplying one here would overwrite the designer's already-recorded text
-with nothing to replace it with.
+with **no `--edition` flag.** The command keeps an existing `Edition:` value when `--edition` is
+omitted; supplying one here would overwrite the designer's recorded text.
 
 **Then independently re-check `rulebook/INDEX.md` and CONFIRM it now carries a well-formed
 `Source hash:` line matching a fresh `shasum -a 256` of the archived file at
 `rulebook/source/<candidate>`.** Do not infer that adoption succeeded from `ingest-archive`'s exit
-code alone — `ingest-archive` has reported success while silently failing to do its one job before
-(`173-CONTEXT.md` decision 1b). If `rulebook/INDEX.md` has no `Source hash:` line, or its value
+code alone. If `rulebook/INDEX.md` has no `Source hash:` line, or its value
 does not match the archived file's hash, STOP and report it; that is exactly the false-success
 failure this independent re-check exists to catch.
 
@@ -52,10 +50,8 @@ It answers a different, per-chunk question — whether any chunk in the project 
 `chunk-check` run on it — and does not flip away from `"pre-provenance"` when `ingest-archive`
 succeeds; only a later, separate `chunk-check` invocation changes it. Checking it here produces a
 false STOP on every successful Case-2 adoption, since ordinary `/bs-verify-game` usage never runs
-`chunk-check`. `173-PROOF.md`'s wave-1 "Hedge Refutation" section documents this distinction in
-full; `computeVerificationScope()` in `chunk-provenance.ts` is the code-level source of truth
-this file mirrors, and `Source hash:` presence-and-match is exactly the disk-state test it
-performs.
+`chunk-check`. `computeVerificationScope()` in `chunk-provenance.ts` is the code-level source of
+truth, and `Source hash:` presence-and-match is the disk-state test it performs.
 
 ## Case 3 — Multiple candidates at root: STOP AND ASK, never guess
 

@@ -1,10 +1,5 @@
 # Filings
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is the FILINGS / LIBRARY-GAP ledger: everything this game's build discovered about
      BoardSmith itself — a bug in the library, or a core capability the game genuinely needs and
      the library does not have.
@@ -18,11 +13,11 @@
      - Any step that hits a library shortfall or a library bug — most often `build`, `test`, or
        `audit` — files it here as it is found, not at the end of the chunk.
      - `build/close.md`'s Bookkeeping Sequence re-touches an existing filing when this chunk's
-       own work resolved or advanced it (SKILLAUTO-08), so the ledger never describes a gap the
+       own work resolved or advanced it, so the ledger never describes a gap the
        library no longer has.
      - `/bs-check-status` reads this ledger; it never writes it. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1 and the "## Ledger"
+<!-- PARSE CONTRACT: this file must contain, in order: this H1 and the "## Ledger"
      heading, and (once populated) entries each carrying Kind / Title / What happened / Blocked /
      Workaround in the game / BoardSmith version / Reported / Issue. If this file exists but
      "## Ledger" is missing, a resuming session STOPS and asks the designer — it never guesses

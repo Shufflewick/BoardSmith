@@ -1,7 +1,6 @@
-# Repair — Fix-or-Refute Loop, Bounded (BUILD-08)
+# Repair — Fix-or-Refute Loop, Bounded
 
-Referenced by `build-chunk.md` Step 3 (`repair`, second of the `{audit, repair}` session step
-group — see `state-machine.md` "Session Handoff Seams"). Repair processes each finding
+Repair processes each finding
 `build/audit.md` recorded in this round's `## Findings Ledger` entry: every finding gets exactly
 one of two outcomes.
 
@@ -32,10 +31,9 @@ explicitly and record it durably, rather than leaving it implicit:
   into the Findings Ledger entry's disposition. A refutation with no citation attached is not a
   valid refutation; it is an unaddressed finding.
 
-## Repair Loop Bound (cite, never restate)
+## Repair Loop Bound
 
-Cite `state-machine.md` "Repair Loop Bound" for the governing rule — this file does not
-re-derive it in its own words, it applies it:
+`state-machine.md` "Repair Loop Bound" governs; applied here:
 
 - Maximum 3 audit rounds per chunk.
 - Round N+1 auditors see this ledger and report only NEW findings — repair never re-litigates a
@@ -54,22 +52,11 @@ re-derive it in its own words, it applies it:
   `Retry of: Dispatch N` naming the repair whose verify failed), and its prompt starts
   `Work package: <slug>` and hands over the round's findings.
 
-## Same-Group Loop-Back to Audit (cite, never restate)
+## Loop Back to Audit
 
-Repair and audit are in the SAME session group (`{audit, repair}` per `state-machine.md`
-"Session Handoff Seams"). A repair round that produces one or more fixes loops back to `audit`
-for the next round WITHOUT a session handoff — this mirrors `build/test.md`'s "Failures Loop
-Back to `build`":
-
-> A failure at any step in the ordered sequence above ... routes this chunk back to `build`
-> (still session group 2, `{spec, build, test}`); it does not advance to `audit`. `test` and `build`
-> stay in the same group specifically so a failing test can be fixed without a session handoff
-> in between.
-
-Applied here: `repair` and `audit` stay in the same group specifically so a repair round that
-fixes findings can be re-checked by a fresh audit round without a session handoff in between —
-unless the round bound above has been reached, in which case repair routes to the round-3 user
-triage instead of dispatching another audit round. The next audit round starts only through
+A repair round that produces one or more fixes loops back to `audit` for the next round in the
+same session, unless the round bound above has been reached, in which case repair routes to the
+round-3 user triage instead of dispatching another audit round. The next audit round starts only through
 `npx boardsmith review-gate <slug>`, which reads the last round from the run log, so it reviews
 only what the repair changed (`routing.md` "No Review Before Verify").
 
@@ -80,7 +67,9 @@ Write each round's dispositions (`fixed` | `deferred` | `refuted`, per finding) 
 write-before-next-step discipline `build/audit.md` and `build/redteam.md`'s "Persisting the
 Round" both establish. **Cold-resume rule:** a crashed repair round resumes by reading the
 ledger — any finding still missing a disposition is unfinished repair work; a finding with a
-recorded disposition is done and is not redone or clobbered by a resuming session.
+recorded disposition is done and is not redone or clobbered by a resuming session. Once every
+finding across all rounds has a disposition (`fixed`, `deferred`, or `refuted`) and no audit
+round remains open, the chunk goes to `playtest`.
 
 ## A Fix Is Not Done Until `boardsmith verify` Passes
 
@@ -95,7 +84,7 @@ suite is green on anything else: `chunk-signoff` refuses a commit with no passin
 verify is a failure of this repair at its role, handled by the ladder in "Repair Loop Bound" above.
 
 A round that adds a new test file that runs the game's code (a measurement test, a regression test
-for the finding) adds a Spec Manifest row for it, as `build/build.md` says for a regression test,
+for the finding) adds a Spec Manifest row for it, as `build/spec.md` "Persistence" says for a regression test,
 and runs `npx boardsmith test-step-check <slug>` before verify: only Spec Manifest files are
 mutation-tested, and that command fails on a new test file left outside the manifest.
 
@@ -121,10 +110,4 @@ work already failed at the top role and only the designer's answer lets it go on
 
 Whatever the user chooses becomes that finding's final disposition in the `## Findings Ledger`
 entry — `deferred` findings that the user routes to a later chunk are also noted in `SKETCH.md`'s
-Ideas Backlog, the same destination `build/build.md`'s category-(b) future-scope items use.
-
-## Downstream Shape (cite, never restate)
-
-Once every finding across all rounds has a disposition (`fixed`, `deferred`, or `refuted`) and no
-audit round remains open, this chunk moves to the `{playtest, revise, close}` session group. This
-file does not restate that group's structure.
+Ideas Backlog, the same destination `build/revise.md`'s category-(b) future-scope items use.

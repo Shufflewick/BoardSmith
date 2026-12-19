@@ -318,7 +318,7 @@ function redFinding(manifest: SpecManifest, row: SpecManifestRow): TestStepFindi
       detail:
         `RED Observed is "${row.redObserved || 'blank'}" for ${row.testFile}, a none (regression) row of an exempt ` +
         'chunk. It pins behaviour an earlier chunk built, so there is no failure to observe before a change: set it to ' +
-        'n/a. The mutation check still breaks the game code it runs, so it must be able to fail (build/build.md).',
+        'n/a. The mutation check still breaks the game code it runs, so it must be able to fail (build/spec.md "Persistence").',
     };
   }
   if (/^yes\b/.test(row.redObserved)) return undefined;
@@ -350,7 +350,7 @@ async function manifestRowFindings(
           `The Spec Manifest lists ${row.testFile}, a guard test. A guard reads source as text, so no change to the ` +
           "chunk's code can make it fail, and the mutation check would report every test in it. Remove the row: the " +
           `full suite runs ${GUARD_TEST_DIR} on its own. A test that cites a claim belongs in a chunk test file ` +
-          'outside that folder (build/test.md "The A11y Floor").',
+          'outside that folder (build/spec.md "Tests That Can Fail").',
       });
       continue;
     }
@@ -561,7 +561,7 @@ function guardRunsCodeFindings(scope: ChunkTestScope): TestStepFinding[] {
           'there that runs the game could pass whatever the code does. The one game module a scan may import is ' +
           'literal constants under src/ui/, such as the theme colours a contrast check needs. Move this test to ' +
           "the chunk's own test file and list that file in the Spec Manifest " +
-          '(build/test.md "The A11y Floor").',
+          '(build/spec.md "Tests That Can Fail").',
       },
     ];
   });

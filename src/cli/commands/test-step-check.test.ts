@@ -999,7 +999,7 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
     const findings = (await checkTestStep(project, 'auction')).findings;
     expect(findings.map((f) => `${f.kind} ${f.subject}`)).toEqual(['guard-in-manifest tests/guards/a11y-floor.test.ts']);
     expect(findings[0].detail).toMatch(/Remove the row/);
-    expect(findings[0].detail).toContain('build/test.md');
+    expect(findings[0].detail).toContain('build/spec.md');
   });
 
   // The mutation check's plain vitest run never collects a sim, so a sim row would cover claims with a test nothing runs.

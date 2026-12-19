@@ -142,13 +142,16 @@ returns no findings for a real-time game and says so.
 
 ## Bot
 
-A real-time game has no bot chunk. `boardsmith validate` asks no bot of it, and `/bs-build-bot`
-builds table bots only, so never insert one.
+A real-time game has no bot-opponent chunk: `/bs-build-bot` builds table bots only, and
+`boardsmith validate` asks no bot of it, so never insert one. Its bot, if it has one, is the
+optional `botInput` on `realtimeGame` (`node_modules/boardsmith/docs/realtime-games.md`), which
+`boardsmith dev --bot <seat>` plays; `dev` refuses `--bot` for a game without it.
 
 ## Running the Game: Playtest, Design Review, Final Acceptance
 
-Real-time `boardsmith dev` refuses `--bot`, `--bot-level`, `--seed`, `--preset`, `--game-option`,
-`--debug`, `--reset` and `--lock-teaching`. It seats `seats.min` unless `--players <count>` names a
+Real-time `boardsmith dev` refuses `--bot-level`, `--seed`, `--preset`, `--game-option`,
+`--tutorial`, `--debug`, `--reset` and `--lock-teaching`, and `--bot` unless the game defines
+`botInput` ("Bot"). It seats `seats.min` unless `--players <count>` names a
 count in the game's range. There is no seat selector, Follow-active-seat, UI switcher or Debug
 panel: each browser page that opens the address takes the lowest free seat, and a page past the
 last seat watches. The bar above the game offers New game, from Normal start or one of the
@@ -165,4 +168,5 @@ game's `scenarios`: to playtest one rule, declare a scenario that opens on it an
   (390 wide with touch on), never from shrinking an iframe. Check the widths those steps name and
   a phone viewport, in both themes, that the Action Panel lists every control at both, that the
   touch controls show on the phone, that a held control shows held on the panel and the board
-  alike, and that both pages show the same moment of play.
+  alike, and that both pages show the same moment of play. The real-time shell shows no Turn 1
+  tip, so a real-time game authors no `firstTurnTip` and every step skips its checks of one.

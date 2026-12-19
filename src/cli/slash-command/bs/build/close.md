@@ -1,8 +1,6 @@
-# Close — Bookkeeping + Sketch-Tail Delta Gate (BUILD-11)
+# Close — Bookkeeping + Sketch-Tail Delta Gate
 
-Referenced by `build-chunk.md` Step 11 (`close`, third and last of the
-`{playtest, revise, close}` session step group — see `state-machine.md` "Session Handoff Seams"). This is the
-step that leaves a durable, git-anchored, resumable trail behind a just-verified chunk, and
+This is the step that leaves a durable, git-anchored, resumable trail behind a just-verified chunk, and
 re-derives the sketch tail as a reviewable delta rather than a silent rewrite. Runs immediately
 after `playtest` (and any `revise` round it triggered) confirms `Status: verified` (or `verified
 (user-waived)`) on CHUNK.md.
@@ -53,32 +51,22 @@ release) and no tail detailing.
    it instead of taking that on trust. Cite `state-machine.md` "Git Protocol" for why this hash
    matters — the bisect anchor for any later regression and the diff base for "what changed
    since the human last said yes" — and for the `chunk-<slug>/step-<name>` commit convention this
-   hash sits alongside. Do not restate that rationale or that format in new words here; cite it
-   by name.
+   hash sits alongside.
 
 3. **Record what this chunk was verified against.** Run `boardsmith chunk-check <slug>`. It
-   computes the verification scope, resolves this chunk's cited slices, and writes the
-   machine-owned `## Verified Against` block. A NON-ZERO exit means it had to write or repair the
-   block: re-read `chunks/<slug>/CHUNK.md` (the copy in context is stale) and re-run the command,
-   which will then pass. Do not hand-author anything between the block's fences — that section is
-   written by this command and by nothing else. If it instead names the sign-off, re-running will
-   not help: the chunk is not closed until the designer signs it off (`build/playtest.md` "Who Signs Off").
-   The block pins what the chunk was verified against: the rulebook edition and source, the
-   SHA-256 of each slice the chunk cites, and the engine revision (the engine contract revision
-   of the installed BoardSmith, which moves whenever the engine's contract does). A change to any
-   of those makes it stale. A block written before it recorded the engine carries a
-   `BoardSmith version: 0.0.1` line instead, which names no engine; `chunk-check` records the
-   installed engine revision in it once, says so, and passes, because nothing the chunk was
-   verified against changed. Commit the CHUNK.md it rewrote. It also records the skills tree hash as provenance only, naming the skill text
-   that governed this verification: reinstalling the bs skills never makes a closed chunk stale,
-   and `chunk-check` reports the reinstall as information and passes.
+   writes the machine-owned `## Verified Against` block. A NON-ZERO exit means it had to write or
+   repair the block: re-read `chunks/<slug>/CHUNK.md` (the copy in context is stale) and re-run
+   the command, which will then pass. Do not hand-author anything between the block's fences —
+   that section is written by this command and by nothing else. If it instead names the sign-off,
+   re-running will not help: the chunk is not closed until the designer signs it off
+   (`build/playtest.md` "Who Signs Off"). Commit the CHUNK.md it rewrote.
 
 4. **Roll up decisions.** Append this chunk's settled house-rule/adaptation choices and any
    revise-round resolutions into `DECISIONS.md`'s append-only ledger, one entry per decision, so
    a future session (or `/bs-check-status`) can see what this chunk actually settled without
    re-reading its whole CHUNK.md.
 
-5. **Reconcile the paperwork ledgers (SKILLAUTO-08).** Before the lock is released, audit the
+5. **Reconcile the paperwork ledgers.** Before the lock is released, audit the
    paperwork, not just the code: reconcile, against what this chunk actually changed, the four
    ledgers this pipeline keeps —
    - the **filings / library-gap ledger** — `FILINGS.md`, per `build/build.md` "Boundaries" `## 3`
@@ -96,10 +84,8 @@ release) and no tail detailing.
      chunk's own work (a fix, a revise round) touch a chunk that is still `verified (user-waived)`
      and now deserves a real playtest instead of remaining waived?
 
-   All four are ledgers `check-status.md` surfaces (cite it by name, do not
-   re-derive the scan logic here — `check-status.md` remains the single read-only reader of
-   `ASSETS.md`'s `## Ledger` and the `## Ordered Chunk List` waived scan). This step's job is
-   narrower and different from `check-status.md`'s: it is not a report, it is the point where a
+   All four are ledgers `check-status.md` surfaces, and it stays their one read-only reader. This
+   step is not a report: it is the point where a
    fix this chunk landed **re-touches** the filing or ruling it resolved or advanced — mark a
    closed library-gap filing resolved, update an advanced one, and do not leave the paperwork
    stale once the code that made it stale has already landed. If nothing this chunk did changes
@@ -107,19 +93,8 @@ release) and no tail detailing.
    omitting the step — a reconciliation that never appears is indistinguishable from one that
    never ran.
 
-   Then run `boardsmith ledger-check`. It checks, as code, what this reconciliation is most often
-   done wrong: a ruling, decision, filing or dispatch number used twice; an entry that a later
-   one supersedes but that does not carry its `- Superseded by:` line; a filing whose
-   `Reported:`, `Issue:` and any status banner disagree; a dispatch entry in `RUN.md` instead of
-   the chunk's own `run-log/<slug>.md`; and a run log `Dispatched at` or `Finished at` that is not a real `date -u` read (later than the commit that recorded it,
-   a finish before its dispatch, or out of order). It also refuses to close a chunk whose cited
-   evidence is not in git: when `RULINGS.md`, `DECISIONS.md` or a verified CHUNK.md (its sign-off
-   included) cites a script or a capture, that file must be committed. A cited file that is
-   gitignored (anything in `.boardsmith/scratch/`), not yet added, missing, or outside the project
-   is a finding; move it into `chunks/<slug>/evidence/`, commit it, and cite that path
-   (`state-machine.md` "Project Layout"). A file cited by line (`path:N` or `path:N-M`) is held
-   to the same rule, and must also have those lines. A non-zero exit means the ledgers are wrong:
-   fix every entry it names, following the fix its message states, and run it again. This step
+   Then run `boardsmith ledger-check`. A non-zero exit means the ledgers are wrong: fix every
+   entry it names, following the fix its message states, and run it again. This step
    is not done, and the lock is not released, until it exits zero. Never edit around a finding
    by renumbering a citation you have not traced, or by deleting an entry.
 
@@ -130,22 +105,17 @@ release) and no tail detailing.
    CHUNK.md/SKETCH.md write above (the Status write already landed by `playtest`, the commit hash,
    the decision rollup, the ledger reconciliation) is append-only — never a rewrite/overwrite of
    existing CHUNK.md content, cite `state-machine.md` "Write Order" — and the lock release is the
-   last thing written. Because this section is reused BY NAME from `playtest.md`'s light path (see
-   above), the light path runs this release too: a verified terminal chunk closed on the light
-   path also ends with `Session Lock: none`.
+   last thing written. The light path runs this release too.
 
 ## Sketch-Tail Delta Gate
 
-Modeled on `build/ask.md`'s fixed-format rigidity (`ask.md` "The Fixed 4-Part Presentation
-Format" — same negotiate-then-gate posture, applied here to the sketch tail instead of a single
-chunk's design). Now this chunk's citations are settled, re-derive the next 2-3 sketch-level tail
+Now this chunk's citations are settled, re-derive the next 2-3 sketch-level tail
 entries in SKETCH.md's `## Ordered Chunk List` against the rulebook, and present ONLY the
 **delta** — entries changed, split, merged, or newly detailed — never the full tail restated as
 if nothing were already there. This is never a silent rewrite: SKETCH.md's tail is not
 overwritten until the user has explicitly approved the delta presented below.
 
-Present each changed entry in this fixed named structure — pin the structure so a future drift
-test can verify it byte-for-byte:
+Present each changed entry in this fixed named structure:
 
 ```
 before: <the tail entry as it read before this chunk closed>
@@ -164,12 +134,11 @@ For example:
 An entry with no change is simply omitted from this presentation — only the delta is shown, per
 the "never a silent rewrite" rule above.
 
-**Gate it exactly like `ask.md`:** present the delta, require the user's explicit approval, and
-only after that explicit yes write SKETCH.md's `## Ordered Chunk List` to match. Presenting is not
-approving; do not write anything durable to SKETCH.md's tail until the user has said yes. If the
-user pushes back on the delta, negotiate the same way `ask.md`'s Gate-Before-Write does — their
-answer wins unless a hard rulebook dependency is violated, in which case name the dependency
-concretely and propose the minimal resolution.
+**The gate:** present the delta, require the designer's explicit approval, and only after that
+explicit yes write SKETCH.md's `## Ordered Chunk List` to match. Presenting is not approving; do not
+write anything durable to SKETCH.md's tail until the designer has said yes. If the designer pushes
+back on the delta, their answer wins unless a hard rulebook dependency is violated, in which case
+name the dependency concretely and propose the minimal resolution.
 
 ## The Done Gate
 
@@ -187,14 +156,12 @@ file. It runs before the chunk-complete line, which is a claim of done, and befo
    publish, not at close.
 3. Run `npx boardsmith verify --check --chunk <slug>`. It is the last command close runs, and
    nothing is written or committed after it, so the commit it accepted is the commit the chunk is
-   closed on and the one the orchestrator checks (`orchestrate/chunk-dispatch.md` "The Return
-   Shape"). It accepts only a passing result step 2 made for this chunk, for this commit; that
-   is enough for the orchestrator to accept the chunk as closed and merge it.
+   closed on and the one the orchestrator checks again (`build-game.md` Step 4).
 
 When verify fails, the chunk is not closed and nothing here may say it is done: fix what the failed
 check names, commit, and run this gate again from step 1.
 
-## Chunk-Complete Line (SKILLAUTO-07)
+## Chunk-Complete Line
 
 Immediately after this chunk's `Status` is written `verified` (or `verified (user-waived)`) and
 before the next-chunk proposal below, emit a single **lighter, chunk-level completion line** —
@@ -224,22 +191,11 @@ declined. You'll see this one on screen."
 **`close` does NOT create the next chunk's `chunks/<slug>/CHUNK.md`.** Proposing the next chunk
 names it; it never derives that chunk's CHUNK.md. CHUNK.md creation is
 always lazy — `build-chunk.md` Step 2's "Sketch-level tail-entry target" path details an
-undetailed tail entry when routing first reaches it, on the run's next dispatch of that chunk. This is
-the reconciled close-gate duty (146-REVIEW WR-02): `build-chunk.md` Step 2 owns detailing; `close`
-owns only tail *description* re-derivation (the `## Sketch-Tail Delta Gate` above) and the
+undetailed tail entry when routing first reaches it, on the run's next dispatch of that chunk.
+`close` owns only tail *description* re-derivation (the `## Sketch-Tail Delta Gate` above) and the
 next-chunk proposal.
 
 **Then return.** The chunk's own lifecycle is complete, so the dispatched subagent reports
 `outcome: closed`, only once `## The Done Gate` has passed and with nothing written after it, and
-the run's loop, not this step, dispatches the next chunk into its own fresh context
-(`state-machine.md` "Session Handoff Seams" → "Cross-chunk continuation"). If the tail delta above
-needs approval, that is a gate returned for the designer, not a question asked here.
-
-## Downstream Shape (cite, never restate)
-
-Once the delta is approved and the next chunk is proposed, this chunk's lifecycle is complete —
-its `Status` is `verified` (or `verified (user-waived)`), its `## Verified Commit Hash` is set,
-and SKETCH.md reflects the (possibly updated) tail. What comes next is the run's: its loop
-dispatches the proposed chunk, or `build/final-acceptance.md`'s chunk when that is next
-(`state-machine.md` "Session Handoff Seams" → "Cross-chunk continuation"). This file does not
-restate it.
+the run's loop, not this step, dispatches the next chunk into its own fresh context. If the tail
+delta above needs approval, that is a gate returned for the designer, not a question asked here.

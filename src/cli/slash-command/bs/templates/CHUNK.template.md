@@ -1,17 +1,12 @@
 # Chunk: <!-- slug, e.g. movement (stable slug, not an ordinal — reorders in SKETCH.md never rename this) -->
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 Status: proposed
 <!-- Valid values (exact, case-sensitive): proposed | approved | built | verified | verified (user-waived) | stale — re-derive before build -->
 <!-- This line is authoritative for this chunk's status. SKETCH.md's entry for this chunk is DERIVED
      and must match — see state-machine.md ("Authority" + "Write Order" sections). On contradiction,
      THIS file wins; SKETCH.md gets repaired to match, never the other way around. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this Status line, then these
+<!-- PARSE CONTRACT: this file must contain, in order: this Status line, then these
      second-level headings, each once: "ui:", "Ceremony", "Step Checklist", "Interpretation",
      "Visibility Declaration", "Newly Discovered Citations", "Redteam Rounds", "Constraints Review",
      "Findings Ledger", "Revision Rounds", "Spec Manifest", "Build Manifest", "Playtest Test Script",
@@ -265,10 +260,9 @@ _Not yet signed off._
 ## Verified Against
 <!-- MACHINE-OWNED. Written by `boardsmith chunk-check <slug>` and by nothing else — never
      hand-author anything between the fences below; the next `chunk-check` run overwrites it
-     regardless of what a session puts there. It is fenced rather than merely documented because
-     on 2026-07-28 a session filled a machine-owned section (INDEX.md's Open Rules Gaps) by hand and the
-     result looked entirely healthy while being wrong — prose asking a session not to do this did
-     not stop it; a fence makes hand-authoring detectable, and `chunk-check` makes it fatal. -->
+     regardless of what a session puts there. A hand-filled section looks healthy while being
+     wrong, so it is fenced: the fence makes hand-authoring detectable, and `chunk-check` makes it
+     fatal. -->
 
 <!-- boardsmith:verified-against:begin -->
 _Not yet recorded._
@@ -278,10 +272,7 @@ _Not yet recorded._
 <!-- MACHINE-OWNED. Written by `boardsmith verify-impact-apply` and by nothing else —
      never hand-author anything between the fences below; the next `verify-impact-apply` run
      overwrites it regardless of what a session puts there. It is fenced for the same reason
-     "Verified Against" above is: on 2026-07-28 a session filled a machine-owned section
-     (INDEX.md's Open Rules Gaps) by hand and the result looked entirely healthy while being wrong —
-     prose asking a session not to do this did not stop it; a fence makes hand-authoring
-     detectable, and `verify-impact-apply` makes it fatal.
+     "Verified Against" above is, and `verify-impact-apply` makes hand-authoring fatal.
 
      Valid marker values (exact, case-sensitive): clear |
      rules-stale — rulebook moved since this chunk was verified

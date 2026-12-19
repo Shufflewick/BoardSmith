@@ -1,10 +1,8 @@
-# Revise — 4-Category Triage Loop, Append-Only (BUILD-10)
+# Revise — 4-Category Triage Loop, Append-Only
 
-Referenced by `build-chunk.md` Step 10 (`revise`, second of the `{playtest, revise, close}`
-session step group — see `state-machine.md` "Session Handoff Seams"). Revise processes
-each feedback item the user reported during `playtest`: every item gets exactly one of four
-dispositions. Revise has no subagent of its own — like `playtest`, the orchestrator triages the
-human's own spoken feedback directly, in the main session.
+Revise runs after a `playtest` where the designer reported an issue. Every feedback item they
+reported gets exactly one of four dispositions. Revise has no subagent of its own: like
+`playtest`, the orchestrator triages the designer's feedback directly, in the main session.
 
 ## The Four Triage Categories
 
@@ -19,8 +17,7 @@ below). This chunk cannot close until every (a)-item is resolved.
 
 **(b) Future scope.** The item is real, but it is out of scope for this chunk — a good idea for
 later, not a defect in what this chunk promised. Route it to SKETCH.md's `## Ideas Backlog`, or
-hand it directly to `/bs-insert-chunk` if it clearly warrants its own chunk (forward reference —
-`/bs-insert-chunk` is authored in Phase 147). This chunk closes regardless of how many
+hand it directly to `/bs-insert-chunk` if it clearly warrants its own chunk. This chunk closes regardless of how many
 (b)-items remain open; future scope never blocks the current chunk.
 
 **(c) Not-built-yet.** The item matches something already named in the chunk's own "what you
@@ -38,15 +35,14 @@ never overwrite or renumber a prior entry.
 recorded in `## Revision Rounds`, regardless of how many (b)-items are still open in the Ideas
 Backlog. Future scope is never a blocker.
 
-## Round-Bounding and Persistence (cite, never restate)
+## Round-Bounding and Persistence
 
 Each revise round appends a new `### Revise N` entry — `revise-1`, `revise-2`, and so on — to
 CHUNK.md's `## Revision Rounds`. Rounds are append-only: a round is never edited or renumbered
 once written, even if a later round supersedes an earlier finding. Write each round's
 dispositions into `## Revision Rounds` before the next playtest re-entry, the same
 write-before-next-step discipline `build/audit.md` and `build/repair.md` both establish for
-their own round ledgers — cite `state-machine.md` "Write Order" for the underlying rule rather
-than re-deriving it here.
+their own round ledgers (`state-machine.md` "Write Order").
 
 ## Re-Entry: Feedback Disposition Report + Targeted Re-Test
 
@@ -71,10 +67,5 @@ After presenting the disposition report and targeted re-test, this chunk loops b
 `build/playtest.md` for the human to confirm the targeted items — same session group, no
 handoff, mirroring `build/repair.md`'s same-group loop-back to `build/audit.md`. This continues,
 appending `revise-2`, `revise-3`, and so on as needed, until every (a)-item across all rounds has
-a recorded disposition.
-
-## Downstream Shape (cite, never restate)
-
-Once every (a)-item is resolved, this chunk loops one final time to `build/playtest.md` for the
-human's final confirmation, then proceeds to `build/close.md`. This file does not restate either
-file's structure.
+a recorded disposition. Once the designer confirms the last round clean, the chunk goes to
+`build/close.md`.

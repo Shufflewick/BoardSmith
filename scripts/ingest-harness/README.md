@@ -4,11 +4,9 @@ An automated stand-in for a human `/bs-ingest-rules` ingest gate. It exercises t
 text end-to-end against a real headless agent session and asserts on the artifacts a run
 actually produces, rather than on skill-text strings.
 
-Background: the 2026-07-27 human proof run (`.planning/phases/170-ingest-contract-upgrade/170-PROOF-RUN.md`)
-found that `bs-ingest-rules` does not execute its skill text literally — every contract test for
-INGEST-01..04 stayed green while the real run failed 7 of 9 checklist items. A contract test
-proves an instruction *exists*; it cannot prove an agent *received or followed* it. This harness
-closes that gap by inspecting the produced project directory itself.
+A contract test proves an instruction *exists*; it cannot prove an agent *received or followed*
+it, and an agent does not execute skill text literally. This harness closes that gap by inspecting
+the produced project directory itself.
 
 ## Why this is NOT wired into `boardsmith test` or CI
 

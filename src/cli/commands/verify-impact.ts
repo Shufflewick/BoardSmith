@@ -129,7 +129,7 @@ export function renderRulesStalenessSection(record: RulesStalenessRecord): strin
      the adjudication outcome, and the Marker itself. Anything you write here is overwritten on
      the next run.
 
-     This marker is ORTHOGONAL to the Status: line above (175-CONTEXT.md decision 1) — a
+     This marker is ORTHOGONAL to the Status: line above — a
      \`verified\` chunk stays \`verified\`; a human really did playtest it. That its rules basis
      has since moved is a second, independent axis, tracked here and nowhere else. It is fenced
      for the same reason \`## Verified Against\` is (see that section's own comment): a

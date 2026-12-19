@@ -59,12 +59,9 @@ import { verifyRepairGateCommand, verifyRepairRoundCommand, verifyRepairStatusCo
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const CONTRADICTORY_FIXTURE_ROOT = join(
-  __dirname,
-  '../../../.planning/phases/175-impact-map-repair-gating/175-FIXTURES/174-07-contradictory',
-);
+const CONTRADICTORY_FIXTURE_ROOT = join(__dirname, '__fixtures__/verify-contradictory-staged');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/175-impact-map-repair-gating/175-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { eager: true });
 
 function baseRecord(overrides: Partial<RulesStalenessRecord> = {}): RulesStalenessRecord {
   return {
@@ -473,7 +470,7 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
 
 async function readRealContradictoryClassification(): Promise<ClassificationRecord> {
   const runMdText = await fs.readFile(
-    join(CONTRADICTORY_FIXTURE_ROOT, 'staged/one-two-punch/RUN.md'),
+    join(CONTRADICTORY_FIXTURE_ROOT, 'one-two-punch/RUN.md'),
     'utf-8',
   );
   const { lines } = parseLedgerBody(runMdText, 'RUN.md');

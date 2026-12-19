@@ -125,7 +125,7 @@ export function createPlayAction(): ActionDefinition {
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { findElements, getSuitSymbol, getSuitColor, type TableBoardProps } from 'boardsmith/ui';
+import { findElements, getSuitSymbol, type TableBoardProps } from 'boardsmith/ui';
 
 const props = defineProps<TableBoardProps>();
 
@@ -155,6 +155,10 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 // Action availability
 const canDraw = computed(() => props.availableActions.includes('draw'));
 const canPlay = computed(() => props.availableActions.includes('play'));
+
+function suitClass(suit: string) {
+  return suit === 'H' || suit === 'D' ? 'red-suit' : 'black-suit';
+}
 
 function handleDraw() {
   props.actionController.start('draw');
@@ -198,8 +202,8 @@ function handlePlayCard(cardId: number) {
         >
           <!-- A card whose face this player may not see arrives without its suit -->
           <template v-if="card.attributes?.suit">
-            <span class="rank" :style="{ color: getSuitColor(card.attributes.suit) }">{{ card.attributes.rank }}</span>
-            <span class="suit" :style="{ color: getSuitColor(card.attributes.suit) }">{{ getSuitSymbol(card.attributes.suit) }}</span>
+            <span class="rank" :class="suitClass(card.attributes.suit)">{{ card.attributes.rank }}</span>
+            <span class="suit" :class="suitClass(card.attributes.suit)">{{ getSuitSymbol(card.attributes.suit) }}</span>
           </template>
           <div v-else class="card-back" />
         </div>
@@ -233,8 +237,8 @@ function handlePlayCard(cardId: number) {
 .card-back {
   width: 60px;
   height: 84px;
-  background: linear-gradient(135deg, #2c3e50, #34495e);
-  border: 2px solid #1a252f;
+  background: var(--bsg-surface-3);
+  border: 2px solid var(--bsg-line-2);
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -242,10 +246,10 @@ function handlePlayCard(cardId: number) {
 }
 
 .deck-count {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--bsg-surface);
   padding: 4px 8px;
   border-radius: 4px;
-  color: white;
+  color: var(--bsg-ink);
   font-weight: bold;
 }
 
@@ -256,7 +260,7 @@ function handlePlayCard(cardId: number) {
 
 .hand-area h3 {
   margin-bottom: 12px;
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 
 .hand {
@@ -269,8 +273,8 @@ function handlePlayCard(cardId: number) {
 .card {
   width: 60px;
   height: 84px;
-  background: white;
-  border: 2px solid #ddd;
+  background: var(--bsg-surface);
+  border: 2px solid var(--bsg-line-2);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -298,6 +302,14 @@ function handlePlayCard(cardId: number) {
   font-size: 1.2rem;
 }
 
+.red-suit {
+  color: var(--bsg-danger);
+}
+
+.black-suit {
+  color: var(--bsg-ink);
+}
+
 .action-button {
   background: var(--bsg-accent);
   color: var(--bsg-accent-ink);
@@ -309,7 +321,7 @@ function handlePlayCard(cardId: number) {
 }
 
 .waiting {
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 </style>
 ```
@@ -317,7 +329,7 @@ function handlePlayCard(cardId: number) {
 ## Key Rules
 
 1. **Use `findElements()`** - Searches entire tree recursively to find nested elements.
-2. **Use `getSuitSymbol()` and `getSuitColor()`** - From `boardsmith/ui` for card display.
+2. **Use `getSuitSymbol()`** - From `boardsmith/ui` for card display; colour suits with theme tokens, so they read in both themes.
 3. **Visibility** - Use `contentsHidden()` for deck, `contentsVisibleToOwner()` for hands.
 4. **Card movement** - Use `card.putInto(destination)` to move cards.
 5. **chooseElement actions** - Use `start()` then `fill()` for user selections.

@@ -1,23 +1,17 @@
-# Fact Reconciliation — CHECK-04's Replacement Second Judgment Contract
+# Fact Reconciliation: Second Judgment Contract of the Derived-Line Re-Check
 
-This is `verify/enumerate-facts.md`'s companion — CHECK-04's second dispatch under the
-dual-enumeration design. By the time this file runs, TWO independent dispatches of
-`verify/enumerate-facts.md` (on genuinely different model families, never two framings of one
-model) have already each produced a `facts` list for the same passage, neither having seen the
-other's output or any `Derived`/`Visual`/`Named-but-undefined` line. This contract's job is
-narrower and comes strictly after: given both completed lists (and, separately, the slice's actual
+This is `verify/enumerate-facts.md`'s companion. By the time it runs, TWO independent dispatches
+of `verify/enumerate-facts.md`, one at the `judgement` role and one at the `second-opinion` role,
+on different agents, have each produced a `facts` list for the
+same passage, neither having seen the other's output or any `Derived`/`Visual`/`Named-but-undefined`
+line. This contract comes strictly after: given both completed lists (and, separately, the slice's
 `Derived` lines), match them and report.
 
-This is a SEPARATE file with its own distinct handshake token, different from the enumeration
-contract's own token, for the same reason `verify/derive-compare.md`'s token is distinct from
-`verify/derive-recheck.md`'s: enumerating a fact and judging whether two enumerations agree are
-different jobs, and collapsing them into one dispatch risks one contract accidentally serving both
-roles.
+Its handshake token differs from the enumeration contract's because enumerating a fact and judging
+whether two enumerations agree are different jobs; one dispatch must never serve both.
 
-**Read this file in full before reconciling anything. Two rules below are the entire reason for
-this contract's existence, measured twice as real fabrication failures in the experiments that
-produced this design (`177-EXPERIMENTS/README.md` Finding 3 / `TRACK-B-FINDINGS.md`). A paraphrase
-composed from memory is exactly the failure mode that silently drops them.**
+**Read this file in full before reconciling anything. Rules 1 and 2 below are the reason this
+contract exists, and a paraphrase from memory is exactly what drops them.**
 
 ---
 
@@ -31,9 +25,8 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 ```
 DISPATCH REJECTED — missing BS-RECONCILE-V1 token.
 
-You composed this dispatch prompt instead of copying the pointer block from the orchestrator that
-should have dispatched you. Re-read that orchestrator's dispatch section and send the pointer
-block verbatim, including the token.
+This prompt was composed instead of following `verify-game.md` Step 7, which dispatches the
+token, the two enumerator returns, and `verify-derive-check --json`'s `slices[].derivedLines`.
 
 A composed prompt cannot be trusted to carry the matching-only / verbatim-quote-per-side / no-
 arithmetic rules intact — the token is proof this block was copied, not recalled, because it
@@ -69,17 +62,16 @@ into exactly one of: **found by both** (A and B independently state the same und
 substance, regardless of wording), **found by A only**, or **found by B only**.
 
 **You may never state a numeric value, a composed quantity, or any claim that is not literally
-present, verbatim or in close paraphrase, in at least one of the two source lists.** This rule
-exists because it was violated twice, measured, by exactly this design during development:
+present, verbatim or in close paraphrase, in at least one of the two source lists.** Two ways
+this goes wrong:
 
-- A reconciler credited **"5 cards each"** to BOTH enumerators' lists when only one of them had
-  actually stated it — inventing the second list's agreement rather than checking it.
-- When a prior version of this contract instructed the reconciler to "attempt cross-fact
-  arithmetic," it instead **invented operand grounding on an unrelated pairing** — composing two
-  quantities that happened to both be numbers, not two quantities the passage actually related to
-  each other.
+- Crediting **"5 cards each"** to BOTH lists when only one stated it, inventing the second list's
+  agreement rather than checking it.
+- Doing cross-fact arithmetic yourself, which yields **invented operand grounding on an unrelated
+  pairing**: composing two quantities that happen to both be numbers, not two quantities the
+  passage relates to each other.
 
-Both failures share one shape: treating "plausible" as a substitute for "stated." If a value did
+Both share one shape: treating "plausible" as a substitute for "stated." If a value did
 not come from A's list or B's list, it does not go in your output, full stop — not even a value you
 are confident is correct, not even a value that would make a "found by both" bucket look cleaner.
 **Arithmetic composition is CODE's job** (`composeArithmeticClaim`, `verify-enumerate.ts`) — your
@@ -123,7 +115,7 @@ any, cover its claim, and one of:
   are the operands; `composeArithmeticClaim` performs and checks the actual composition.
 
   Some `Derived` lines state a genuine COMPOUND relationship — more than one arithmetic step,
-  where a later step's operand is an earlier step's own result (e.g. `seven` L36: "draw 2 /
+  where a later step's operand is an earlier step's own result (e.g. from `seven`: "draw 2 /
   discard 1 nets +1 card per round; starting at 3 and ending at 10 means 7 rounds" is really three
   steps — a net-per-round subtraction, a span subtraction, then a division of the two). You do not
   need to decompose the steps yourself or decide their order — that is `composeArithmeticChain`'s
@@ -197,10 +189,8 @@ regardless of what label you proposed.
 `uncorroborated`/`contradicted` proposal on whether this project's rulebook quotes have themselves
 been verified against the archived source (`QuoteVerifiedProvenance`) — without that, your proposal
 is downgraded to `quote-unverified` regardless of how confident you are, because a `Derived` line
-judged against an unverified quote cannot be told apart from a `Derived` line that was correct all
-along but sat above a broken quote (`177-EXPERIMENTS/README.md` CORRECTION, `seven:11`: a
-`Derived` line was reported "contradicted" when the actual defect was a truncated quote line above
-it, not the inference itself). You do not need to check quote-verification status yourself — code
+judged against an unverified quote cannot be told apart from a correct `Derived` line that sits
+above a broken quote (a truncated quote line can make a correct inference look "contradicted"). You do not need to check quote-verification status yourself — code
 enforces it unconditionally — but you should not treat your own `contradicted` label as a finished
 verdict; it is a proposal code may downgrade.
 
@@ -245,8 +235,7 @@ Return exactly one object:
 - `both` entries populate `validateGrounding`'s input shape directly — `quotedFromA`/`quotedFromB`
   are REQUIRED on every entry, never optional, per Rule 2 above.
 - `aOnly`/`bOnly` entries are informational (they answer "what did the design find that the
-  existing transcription never wrote down as a `Derived` line" — the design's measured advantage,
-  the `missed`-fact signal) — quote the enumerator's own `sourceSentence`, do not paraphrase.
+  existing transcription never wrote down as a `Derived` line", the `missed`-fact signal) — quote the enumerator's own `sourceSentence`, do not paraphrase.
 - `derivedLineProposals.citedBothStatements` names which `both`-bucket entries (by their
   `statement` text) support the proposal — leave it empty only for `uncorroborated`/`absence` when
   nothing applies.
@@ -277,9 +266,5 @@ subagent asserts), and never writes a ledger record. Whatever downstream consequ
 `classifyDerivedLines` (`verify-enumerate.ts`) — a claim about that consequence in this return would
 be ignored regardless of what it says.
 
-**Context-Economics carve-out:** the two enumerator lists in THIS prompt are dispatch payloads the
-orchestrator assembled for you specifically, not the orchestrator's own transcript — the
-orchestrator itself still never opens the original slice to read it. Receiving both completed
-enumerations as a subagent's dispatch input is not the same thing as the orchestrating session
-reading a slice into its own context, exactly as `state-machine.md`'s Context Economics guidance
-already distinguishes for every other judgment-subagent dispatch in this repo.
+This prompt and your return may carry `Derived` line text: they are dispatch payloads, not the
+orchestrator's own transcript (`verify-game.md` "Context-Economics Hard Rule").

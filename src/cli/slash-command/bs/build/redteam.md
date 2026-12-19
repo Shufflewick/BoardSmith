@@ -1,25 +1,16 @@
-# Redteam — Independent Adversarial Review (BUILD-03)
+# Redteam — Independent Adversarial Review
 
-Referenced by `build-chunk.md` Step 3 (`redteam`, second of the `{investigate, redteam, ask}`
-session step group — see `state-machine.md` "Session Handoff Seams"). This is the
-independent-review gate that catches misinterpretations before the human ever sees a proposal:
-`build/investigate.md`'s numbered claims list is checked by 3 fresh-context adversarial agents
-(2 refuters + 1 coverage adversary) before `build/ask.md` ever presents it to the user. Mirrors
-`ingest/transcription.md`'s fan-out dispatch mechanics; escalation authority follows
-`state-machine.md`.
+Redteam checks `build/investigate.md`'s numbered claims list with
+3 fresh-context adversarial agents (2 refuters + 1 coverage adversary) before `build/ask.md`
+records the interpretation.
 
-## Context-Economics Hard Rule (restated here — this is where the temptation is strongest)
+## The Orchestrator Never Re-Opens the Sources
 
-**The orchestrator never reads the chunk's cited slices or any other rules source itself.** The
-numbered claims list text it embeds in each dispatch prompt comes from the one sanctioned
-state-file read — CHUNK.md's `## Interpretation` and `## Visibility Declaration`, read after
-investigate completes (see `build-chunk.md`'s Context-Economics Hard Rule) — and every fact the
-orchestrator needs about this round's outcome comes from the structured verdicts each subagent
-returns. Do not add a "let me double-check the claims against the rulebook" pass after the
-agents return — re-opening the slices silently reintroduces the exact context-exhaustion failure
-mode the fan-out design exists to avoid. If a returned verdict looks wrong, dispatch a narrower
-follow-up subagent of the `judgement` role, the role of the refuter it follows up (`routing.md`),
-or escalate to the user — never fall back to reading the sources yourself.
+The orchestrator never reads the chunk's cited slices or any other rules source to double-check
+the agents. The claims text it embeds comes from CHUNK.md's `## Interpretation` and `## Visibility
+Declaration` (`build-chunk.md` "Context-Economics Hard Rule"), and the round's outcome comes from
+the verdicts the agents return. If a returned verdict looks wrong, dispatch a narrower follow-up
+subagent of the `judgement` role (`routing.md`), or escalate to the designer.
 
 ## Independence: Fresh-Context, No-Framing Dispatch
 
@@ -31,10 +22,9 @@ another's verdict, so waiting for one before starting the next buys nothing
 (`build-chunk.md` "Concurrency Within a Chunk"). The dispatch prompt for every agent contains ONLY the raw slice path(s) and the
 numbered claims list text (the text the orchestrator read from CHUNK.md's `## Interpretation` —
 the sanctioned state-file read above) — never the orchestrator's running conversation, never the
-investigate subagent's own prompt or rationale, and never a peer agent's verdict. This is
-`transcription.md`'s "the transcribed text never flows back through the orchestrator's context"
-discipline applied one hop further: the investigator's framing must never flow to redteam,
-because framing is exactly what defeats independent review.
+investigate subagent's own prompt or rationale, and never a peer agent's verdict. The
+investigator's framing must never flow to redteam, because framing is exactly what defeats
+independent review.
 
 Concretely: prohibit confidence adjectives in the dispatch prompt. Never write "the investigator
 believes this is correct," "likely correct," or anything that signals the claims list's author
@@ -142,10 +132,9 @@ ambiguous match between a claim and its citation is not evidence the claim is co
 evidence the claim needs more scrutiny, so the refuter treats uncertainty as a finding, not as a
 pass.
 
-## Escalation Logic (cite, never restate)
+## Escalation Logic
 
-See `state-machine.md` "Redteam Escalation" and "Repair Loop Bound" for the governing rules —
-this file does not restate the max-1-round bound or the refuted-twice rule, it applies them:
+`state-machine.md` "Redteam Escalation" and "Repair Loop Bound" govern; applied here:
 
 - **Refuted once** (one refuter, or the coverage adversary alone, flags a claim/gap): hand off
   to `build/investigate.md`'s re-investigate behavior with the specific objection(s) attached —
@@ -160,7 +149,9 @@ this file does not restate the max-1-round bound or the refuted-twice rule, it a
   renumbers or edits the original (see `build/investigate.md` "Re-Investigate Round Behavior").
 - **Refuted twice** (both refuters agree a claim is refuted, or a refuter and the coverage
   adversary flag the same claim/gap on the re-investigate round): that is by definition an
-  ambiguity. Escalate to the user — disputes go to the human, never to more agents.
+  ambiguity. Escalate to the designer — disputes go to the human, never to more agents. It is a
+  rules question for `build/ask.md`, which parks the chunk on it unless the rulebook, the sources
+  archived with it or `RULINGS.md` answers it.
 
 **Round-2 dispatch vs superseded claims:** the re-investigate round appends a superseding claim
 and leaves the refuted original untouched in place (append-only — see `build/investigate.md`
@@ -224,11 +215,3 @@ The user's answer to a refuted-twice escalation is recorded as a `### Ruling N` 
 `RULINGS.md` — fill `templates/RULINGS.template.md`'s Decision / Citation interpreted or
 overridden / Rationale shape exactly; never restructure the header, and never overwrite or
 renumber a prior entry (RULINGS.md is append-only).
-
-## Downstream Shape (cite, never restate)
-
-`build/investigate.md` is the upstream claims producer and the owner of re-investigate behavior
-on a refuted-once round (see its "Re-Investigate Round Behavior" section). Once a round of
-redteam clears with no unresolved refuted-twice escalations, the settled interpretation flows to
-`build/ask.md`, the downstream consumer that presents it to the user for approval. This file
-does not restate either file's structure.

@@ -1,10 +1,5 @@
 # Design
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is the visual-design contract for this game's UI. It is written by the design session
      (ingest/design-session.md) at the moment the designer signs off, after the sketch is
      approved and before any chunk is built. It does not exist before then, and no chunk is built
@@ -21,7 +16,7 @@
      contrast and colorblind checks at sign-off; a literal color anywhere else silently escapes
      them. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1, "## Sign-Off",
+<!-- PARSE CONTRACT: this file must contain, in order: this H1, "## Sign-Off",
      "## Chosen Design", "## Theme File", "## Typography & Spacing", "## Component Recipes",
      "## Motion Intents", "## Placeholder Policy", "## Do / Don't". If any required heading is
      missing, a resuming session STOPS and asks the user — it never guesses the intended state.
