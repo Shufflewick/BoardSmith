@@ -893,36 +893,37 @@ function unreadableMoves(file: string | undefined): Error {
   return new Error(
     `${file ?? 'A rules file'}: the verbs check reads a game's moves only from an object written where rules.game is called ` +
       '(spreads of objects in the same file are fine), so it cannot tell which moves this game has. ' +
-      'Write `moves: { ... }` in that call, listing each move by name; the moves themselves may be imported.',
+      'Write `rules.game({ ..., moves: { ... } })` in that file, listing each move by name; the moves themselves may be imported.',
   );
 }
 
-// A move belongs to the line its definition starts on, so appending one to a shared `moves: { a, b }` line claims only the new one.
-function moveKeys(scoped: ScopedSource, value: unknown, file: string | undefined, onLines?: ReadonlySet<number>): string[] {
+function moveKeys(scoped: ScopedSource, value: unknown, file: string | undefined): string[] {
   if (!isNode(value) || value.type !== 'ObjectExpression') throw unreadableMoves(file);
   return (value.properties as AstNode[]).flatMap((property) => {
     if (property.type === 'SpreadElement') {
       const spread = valuesOf(scoped, property.argument, []);
       if (spread.length === 0) throw unreadableMoves(file);
-      return spread.flatMap((inner) => moveKeys(scoped, inner, file, onLines));
+      return spread.flatMap((inner) => moveKeys(scoped, inner, file));
     }
     const name = staticKey(property.key, property.computed);
     if (name === undefined) throw unreadableMoves(file);
-    const [definition] = valuesOf(scoped, property.value, []);
-    const line = isNode(definition) ? definition.loc.start.line : property.loc.start.line;
-    return !onLines || onLines.has(line) ? [name] : [];
+    return [name];
   });
 }
 
-export function findNextMoves(source: string, file?: string, onLines?: ReadonlySet<number>): string[] {
-  if (!/\bmoves\b/.test(source)) return [];
+// The names of the moves a boardsmith/next game in this file declares; throws when the file builds a game whose moves it cannot read.
+export function findNextMoves(source: string, file?: string): string[] {
+  if (!/\b(moves|game|world)\b/.test(source)) return [];
+  const usesNext = source.includes('boardsmith/next');
   const moves = new Set<string>();
   const scoped = parseScoped(source, file);
   walk(scoped.ast, (node) => {
     if (!isGameOrWorldCall(node)) return;
+    const configs = valuesOf(scoped, argAt(node, 0), []);
+    if (usesNext && !configs.some((config) => isNode(config) && config.type === 'ObjectExpression')) throw unreadableMoves(file);
     const declared = valuesOf(scoped, argAt(node, 0), ['moves']);
-    if (declared.length === 0 && valuesOf(scoped, argAt(node, 0), []).some(namesMoves)) throw unreadableMoves(file);
-    for (const value of declared) moveKeys(scoped, value, file, onLines).forEach((name) => moves.add(name));
+    if (declared.length === 0 && configs.some(namesMoves)) throw unreadableMoves(file);
+    for (const value of declared) moveKeys(scoped, value, file).forEach((name) => moves.add(name));
   });
   return [...moves];
 }

@@ -955,6 +955,23 @@ it('claim 1 and 2', async () => {
     expect((await checkTestStep(project, 'auction')).verbs).toEqual(['draw']);
   });
 
+  it('counts only the move this chunk added when the moves are imported, or a new name is given to an existing move (#2059)', async () => {
+    await write(project, {
+      'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const playCard = rules.move({}).apply(() => {});\nexport const draw = rules.move({}).apply(() => {});\n",
+      'src/rules/cards.ts': "import { rules } from './schema.js';\nimport { playCard } from './moves.js';\nexport const game = rules.game({ moves: { playCard } });\n",
+    });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-q', '-m', 'chunk-cards/step-build');
+    await build(
+      {
+        'src/rules/cards.ts': "import { rules } from './schema.js';\nimport { playCard, draw } from './moves.js';\nexport const game = rules.game({ moves: { playCard, draw, discard: playCard } });\n",
+        'tests/auction.test.ts': "import { it } from 'vitest';\nit('claim 1 and 2', () => { played.play(1, 'draw'); played.play(1, 'discard'); });\n",
+      },
+      '| tests/auction.test.ts | 1, 2 | yes |\n',
+    );
+    expect((await checkTestStep(project, 'auction')).verbs.sort()).toEqual(['discard', 'draw']);
+  });
+
   it('never demands a dispatch for a verb an earlier chunk added', async () => {
     await build(
       {

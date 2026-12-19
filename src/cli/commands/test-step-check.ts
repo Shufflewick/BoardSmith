@@ -28,7 +28,7 @@ import { scriptRegions } from './test-step-sfc.js';
 import { findCodeRun, supportFilesLoaded, type CodeRunContext } from './test-step-code-run.js';
 import { findHandBuiltShellContext } from './test-step-shell-context.js';
 import { findChunkCommits } from '../lib/chunk-commits.js';
-import { blameHeader, gitNames, gitOutput as git } from '../lib/git-output.js';
+import { blameHeader, gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { chunkMdPath, relChunkMdPath } from '../lib/project-paths.js';
 import { assertBareName } from '../lib/user-name.js';
 import { mayBeSameOrInside } from '../lib/path-inside.js';
@@ -395,17 +395,42 @@ function uncoveredClaimFindings(manifest: SpecManifest, claims: ChunkClaims): Te
     }));
 }
 
-async function definedVerbs(projectDir: string, added?: ReadonlyMap<string, ReadonlySet<number>>): Promise<string[]> {
+interface ChunkChanges {
+  added: ReadonlyMap<string, ReadonlySet<number>>;
+  commits: ReadonlySet<string>;
+}
+
+async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<string[]> {
   const implementation = await implementationNow(projectDir);
   const wrappers = findVerbWrappers(implementation);
   const verbs = new Set<string>();
   for (const { path, text } of implementation) {
-    const lines = added?.get(path);
-    if (added !== undefined && !lines) continue;
+    const lines = chunk?.added.get(path);
+    if (chunk !== undefined && !lines) continue;
     if (wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
-    findNextMoves(text, path, lines).forEach((v) => verbs.add(v));
+    const moves = chunk === undefined ? findNextMoves(text, path) : await nextMovesAdded(projectDir, path, text, chunk.commits);
+    moves.forEach((v) => verbs.add(v));
   }
   return [...verbs];
+}
+
+async function textAt(projectDir: string, revision: string, path: string): Promise<string> {
+  const spec = `${revision}:./${path}`;
+  return (await gitSucceeds(projectDir, ['cat-file', '-e', spec])) ? git(projectDir, ['show', spec]) : '';
+}
+
+// By the move names each chunk commit added, since one `moves: { a, b }` line or an imported move has no line of its own to blame.
+async function nextMovesAdded(projectDir: string, path: string, text: string, commits: ReadonlySet<string>): Promise<string[]> {
+  const now = findNextMoves(text, path);
+  if (now.length === 0) return [];
+  const added = new Set<string>();
+  const steps: Array<[string, Promise<string>]> = [...commits].map((commit) => [`${commit}^`, textAt(projectDir, commit, path)]);
+  steps.push(['HEAD', Promise.resolve(text)]);
+  for (const [before, after] of steps) {
+    const was = new Set(findNextMoves(await textAt(projectDir, before, path), path));
+    for (const name of findNextMoves(await after, path)) if (!was.has(name)) added.add(name);
+  }
+  return now.filter((name) => added.has(name));
 }
 
 async function dispatchedVerbs(projectDir: string, tests: readonly SourceFile[]): Promise<Set<string>> {
@@ -617,7 +642,7 @@ export async function checkTestStep(
   const chunkCommits = await findChunkCommits(dir, slug);
   const added = await addedImplementationLines(dir, chunkCommits);
   const rows = await manifestRowFindings(dir, manifest, claims);
-  const verbs = await definedVerbs(dir, added);
+  const verbs = await definedVerbs(dir, { added, commits: chunkCommits });
   const findings = [
     ...manifestShapeFindings(manifest, claims.inForce),
     ...rows.findings,

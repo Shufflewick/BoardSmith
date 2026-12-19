@@ -267,6 +267,19 @@ export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: 
     await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*moves[^]*object written where rules\.game is called/);
   });
 
+  it('refuses to count verbs when a boardsmith/next game takes its whole config from another file (#2059)', async () => {
+    const dir = await repo({
+      'src/rules/config.ts': "export const config = { name: 'x', moves: {} };\n",
+      'src/rules/index.ts': `import { rulesFor, defineSchema, value } from 'boardsmith/next';
+import { config } from './config.js';
+const rules = rulesFor(defineSchema({ n: value<number>() }));
+export const game = rules.game(config);
+`,
+      'tests/game.test.ts': "it('nothing', () => {});\n",
+    });
+    await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*object written where rules\.game is called/);
+  });
+
   it('counts a verb a test dispatches from data: a table row, a loop, a conditional or an order object (#1792)', async () => {
     const dir = await repo({
       'src/rules/game.ts': [
