@@ -66,8 +66,7 @@ function residency(game: GameRules<unknown>, resident: Resident): Residency {
       return key === undefined ? Object.hasOwn(data, field) : Object.hasOwn(data[field]!, key);
     },
     nameAt: (record, key) => {
-      if (key in Object.prototype) return undefined;
-      if (record === data) return layout[key]?.kind === 'single' ? key : undefined;
+      if (record === data) return Object.hasOwn(layout, key) && layout[key]!.kind === 'single' ? key : undefined;
       const field = records.get(record);
       return field === undefined ? undefined : `${field}/${key}`;
     },
@@ -83,6 +82,10 @@ function readable(world: Residency, check: (name: string) => void): Readonly<Rec
       has: (_, key) => {
         if (typeof key === 'string') read(key);
         return key in target;
+      },
+      getOwnPropertyDescriptor: (_, key) => {
+        const value = typeof key === 'string' ? read(key) : undefined;
+        return Object.hasOwn(target, key) ? { value, writable: false, enumerable: true, configurable: true } : undefined;
       },
       ownKeys: () => {
         throw new Error(LISTED);
@@ -190,7 +193,10 @@ export function worldNextPick<T>(rules: GameRules<T>, resident: Resident, partia
   );
 }
 
-/** Make a move in a world. When it reaches a partition that is not loaded, nothing changes and the answer names what to load before running it again. */
+/**
+ * Make a move in a world. When it reaches a partition that is not loaded, nothing changes and the answer names what to load before running it again.
+ * Only the mover's step goes up: a world cannot work out every seat's moves, so another seat's late submission is checked against the world as it is now.
+ */
 export function worldPlay<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, submission: Submission): WorldPlayed<E> {
   const game = asWorld(rules);
   const { seat } = submission;

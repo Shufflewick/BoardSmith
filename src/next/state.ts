@@ -268,6 +268,7 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
     },
     deleteProperty(_target, prop) {
       ensureOpen(node);
+      if (typeof prop === 'string') reachOut(node, prop);
       if (typeof prop === 'symbol' || !Object.hasOwn(current(node), prop)) return true;
       checkKey(prop, pathOf(node, prop));
       markModified(node);
@@ -288,6 +289,7 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
     },
     getOwnPropertyDescriptor(_target, prop) {
       ensureOpen(node);
+      if (typeof prop === 'string') reachOut(node, prop);
       if (!Object.hasOwn(current(node), prop)) return undefined;
       return { value: (node.proxy as Record<PropertyKey, unknown>)[prop], writable: true, enumerable: true, configurable: true };
     },

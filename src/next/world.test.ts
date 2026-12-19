@@ -33,6 +33,23 @@ const census = rules.move({ label: 'Census', who: () => SEATS }).apply(({ draft 
   draft.report = [Object.keys(draft.rooms).length];
 });
 
+const rebuild = rules.move({ label: 'Rebuild', who: () => SEATS }).apply(({ draft }) => {
+  if (!Object.hasOwn(draft.rooms, 'r1')) draft.rooms['r1'] = { seenBy: [], visitors: 0 };
+});
+
+const demolish = rules.move({ label: 'Demolish', who: () => SEATS }).apply(({ draft }) => {
+  delete draft.rooms['r1'];
+});
+
+const visit = rules
+  .move({ label: 'Visit', who: () => SEATS })
+  .choose('to', ({ state }) => ['r1', 'r7'].filter((id) => Object.hasOwn(state.rooms, id)))
+  .apply(() => {});
+
+const odd = rules.move({ label: 'Odd', who: () => SEATS }).apply(({ draft }) => {
+  draft.report = [draft.rooms['constructor']!.visitors];
+});
+
 const nosy = rules.move({ label: 'Peek', who: () => SEATS, when: ({ state }) => (state.rooms['r1']!.visitors > 0 ? true : 'Nobody has been to r1.') }).apply(() => {});
 
 const surveyor = (moves: Parameters<typeof rules.world>[0]['moves']) =>
@@ -68,6 +85,35 @@ describe('a world runs a move again when it reaches a partition that is not load
     const corridor = world(surveyor({ build }));
     expect(corridor.play(1, 'build').runs).toBe(2);
     expect(corridor.partitions['rooms/r9']).toEqual({ seenBy: [], visitors: 0 });
+  });
+
+  it('loads a partition a move asks the draft whether it holds', () => {
+    const corridor = world(surveyor({ rebuild }));
+    expect(corridor.play(1, 'rebuild').runs).toBe(2);
+    expect(corridor.partitions['rooms/r1']).toEqual({ seenBy: [], visitors: 1 });
+  });
+
+  it('loads a partition a move deletes, so the delete reaches the host', () => {
+    const corridor = world(surveyor({ demolish }));
+    corridor.play(1, 'demolish');
+    expect(corridor.partitions['rooms/r1']).toBeUndefined();
+  });
+
+  it('loads a partition a pick asks the state whether it holds', () => {
+    const corridor = world(surveyor({ visit }));
+    expect(corridor.play(1, 'visit', { to: 'r1' }).runs).toBe(3);
+  });
+
+  it('treats a key named like an object member as a partition', () => {
+    const corridor = rules.world({
+      name: 'Odd',
+      seats: 2,
+      setup: () => ({ standing: { 1: 'r0', 2: 'r0' }, rooms: { r0: { seenBy: SEATS, visitors: 0 }, constructor: { seenBy: [], visitors: 7 } }, notes: { 1: [], 2: [] }, report: [] }),
+      moves: { odd },
+    });
+    const odds = world(corridor);
+    expect(odds.play(1, 'odd').runs).toBe(2);
+    expect(odds.partitions['report']).toEqual([7]);
   });
 
   it('refuses to list every partition of a field, which would load the world', () => {
