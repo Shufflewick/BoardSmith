@@ -51,8 +51,8 @@ In canonical enumeration order:
 5. **Both themes.** Confirm the UI holds up in both the light and the dark theme, set by the
    browser's colour scheme — no invisible text, no lost contrast, no theme-only regression.
 
-6. **Drag-drop keyboard alternates end-to-end.** Verify every move the board offers by a drag or
-   a tap has a working keyboard alternate, completable start to finish with no pointer gesture at
+6. **Keyboard alternates end-to-end.** Verify every move the board offers by a tap has a
+   working keyboard alternate, completable start to finish with no pointer gesture at
    all. The alternate is the Action Panel: every move is in it (`build/build.md` "The Action Panel
    is complete, and the board never disagrees with it"), and per-chunk `test` already proves the
    board and the panel agree on each chunk's moves (`build/test.md` "The A11y Floor — All Five
@@ -97,7 +97,7 @@ split is documented here rather than left implicit):
 - **Agent-dispatched (checks 2, 3, 5, 6, 7):** a single fresh-context dispatch of the `review`
   role's agent (`npx --no-install boardsmith-pipeline agent review`, `routing.md`) handles
   every check that is a screenshot, measurement, or scripted-completion check — 200% zoom, compact
-  `--bsg-tap-min` touch targets, both themes, drag-drop keyboard alternates end-to-end, and
+  `--bsg-tap-min` touch targets, both themes, keyboard alternates end-to-end, and
   390×844 portrait one-thumb mobile layout via iframe-shrink with its zero-horizontal-overflow
   measurement, tap-to-zoom inspection, and `firstTurnTip` check. This reuses `build/design-review.md`'s "Single Fresh-Context Adversarial
   Dispatch" and "Dev-Host Lifecycle: Serve → Capture → Kill" verbatim — same independence
@@ -160,7 +160,7 @@ its focused Action Panel button, and check 5 uses a phone viewport instead of sh
 3. Both themes — capture in browser contexts set to the light and then the dark colour scheme
    (Playwright `colorScheme`), which the table page's `--bsg-*` tokens follow, and confirm no
    invisible text or lost contrast in either.
-4. Drag-drop keyboard alternates end-to-end — for every move the board offers by a drag or a tap,
+4. Keyboard alternates end-to-end: for every move the board offers by a tap,
    complete it start to finish in the Action Panel with the keyboard alone (Tab, then Enter or
    Space; no pointer or click), and confirm each works.
 5. Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1
@@ -202,7 +202,7 @@ track.
 
 The `final-acceptance` content step above (coverage check + 7-point design-QA pass) is by far the
 heaviest single step in the skill — a coverage check, a fresh-context agent dispatch (serve →
-capture → kill across 3 tiers × 2 themes + end-to-end keyboard drag-drop), two human-narrated
+capture → kill across 3 tiers × 2 themes + end-to-end keyboard alternates), two human-narrated
 checks (VoiceOver + colorblind), and a fix-or-refute repair loop. The final-acceptance chunk
 therefore carries an **extra** handoff seam that ordinary chunks do not, between `final-acceptance`
 and `playtest`. Under the current stopping policy (`state-machine.md` "Session Handoff Seams") that

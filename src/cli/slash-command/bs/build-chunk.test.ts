@@ -998,14 +998,12 @@ describe('UIQ-05 — final-acceptance', () => {
     expect(fa).toMatch(/390×844 portrait \(compact\), 800 \(medium\), and 1440 \(wide\)/);
   });
 
-  it('pins the drag-drop keyboard-alternates check and its build/test.md item-1 reuse', () => {
+  it('pins the keyboard-alternates check and its build/test.md item-1 reuse, with no drag and drop, which boardsmith/next lacks (#2059)', () => {
     const fa = read('build/final-acceptance.md');
-    expect(fa).toMatch(/drag-drop|drag and drop/i);
-    expect(fa).toMatch(/keyboard alternate/i);
-    const dragIndex = fa.search(/drag-drop|drag and drop/i);
-    expect(dragIndex).toBeGreaterThan(-1);
-    const nearby = fa.slice(Math.max(0, dragIndex - 500), dragIndex + 1000);
-    expect(nearby).toContain('build/test.md');
+    expect(fa).not.toMatch(/drag/i);
+    const keyboardIndex = fa.search(/Keyboard alternates end-to-end/);
+    expect(keyboardIndex).toBeGreaterThan(-1);
+    expect(fa.slice(keyboardIndex, keyboardIndex + 1000)).toContain('build/test.md');
   });
 });
 

@@ -30,8 +30,7 @@ is a screen, not a turn. Pair that first render with the single simplest real ac
 that is cheapest to make correct) so the result is a genuine, observable core-loop turn — render
 **plus one simple action**, never render-plus-every-action. Every new game's core-loop chunk also
 authors a one-sentence `firstTurnTip` (telling a brand-new player the goal and first move on Turn
-1 — wired into `boardsmith.json` when the installed BoardSmith declares `firstTurnTip` per
-#2024, or recorded in `DESIGN.md` until then) and builds its UI portrait
+1, written into `boardsmith.json` as `firstTurnTip`) and builds its UI portrait
 one-thumb first at 390×844 per `DESIGN.md`.
 
 **Milestone flag (SKILLAUTO-01):** set the milestone flag on this chunk — SKETCH.template.md's
