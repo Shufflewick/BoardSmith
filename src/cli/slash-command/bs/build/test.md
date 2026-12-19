@@ -160,7 +160,7 @@ here.
        extraction dispatch payload (`extractionPayload`).
 
    (b) For each pending slice, dispatch that slice's `extractionPayload` UNCHANGED to a subagent
-       of the `judgement` role (`npx boardsmith-pipeline agent judgement`, `routing.md`; a
+       of the `judgement` role (`npx --no-install boardsmith-pipeline agent judgement`, `routing.md`; a
        `### Dispatch N` entry, `Work: extract-example <slice>`, in the chunk's run log) carrying
        `${CLAUDE_SKILL_DIR}/../bs-shared/verify/extract-example.md`'s
        `BS-EXAMPLE-EXTRACT-V1` handshake, and save its return to a file UNCHANGED — the one
@@ -175,7 +175,7 @@ here.
        never duplicated in this skill's text.
 
    (d) Dispatch each returned `payloads[].translationPayload` UNCHANGED and SEPARATELY to a
-       second subagent of the `judgement` role (`npx boardsmith-pipeline agent judgement`;
+       second subagent of the `judgement` role (`npx --no-install boardsmith-pipeline agent judgement`;
        `Work: translate-example <example id>` in the run log) carrying `translate-example.md`'s
        `BS-EXAMPLE-TRANSLATE-V1` handshake.
        Two separate dispatches, never one combined pass — a combined pass would let the model
@@ -203,7 +203,7 @@ here.
        `not-run` example as `agrees` (its test passed) or `disagrees` (it failed, with the failure
        as the observed outcome).
        Both refuse while a recorded example no longer sits on the slice line whose text it
-       recorded. When the text only moved, run `npx boardsmith-pipeline ingest-check`, which moves the
+       recorded. When the text only moved, run `npx --no-install boardsmith-pipeline ingest-check`, which moves the
        record to its new line, then emit and run again. When the text is gone, (a) reports that
        slice pending again: record it again from (b).
        The recorded verdict comes from actually running the emitted test,
@@ -380,7 +380,7 @@ filled once: `Outcome: done` when it passes, or `Outcome: failed`, with the chec
 its Detail, when it does not. After a first failure, the next `build` goes to the same role again,
 handed the failed check's output and recorded as a new `### Dispatch N` entry with
 `Retry of: Dispatch N`, naming the failed build. After a second failure at `bounded`,
-`npx boardsmith-pipeline agent bounded --escalate` names the `judgement` agent that takes the next `build`,
+`npx --no-install boardsmith-pipeline agent bounded --escalate` names the `judgement` agent that takes the next `build`,
 recorded the same way. When `build` has failed twice at `judgement` too, stop and put it to the
 designer (in orchestrated mode, a `repair-triage` gate) and dispatch nothing more for it until
 they answer.

@@ -123,13 +123,13 @@ Transcription then dispatches each document separately, and every slice records 
 came from on its `Source:` line (`ingest/transcription.md`), so a changed companion reduces only
 the chunks built on it.
 If the second document only turns up after `init`, run
-`npx boardsmith-pipeline ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
+`npx --no-install boardsmith-pipeline ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
 the primary is left as it is.
 
 When no rulebook path exists, pass `--without-rulebook` instead (`npx boardsmith init <name> --next --without-rulebook`). Drop `--rulebook` only when no
 path exists at this point: the designer has no rulebook (the
 interview path writes the header values itself, per `ingest/interview-fallback.md`), or they will
-supply a path later at Step 2 — in which case run `npx boardsmith-pipeline ingest-archive <path>` from
+supply a path later at Step 2 — in which case run `npx --no-install boardsmith-pipeline ingest-archive <path>` from
 inside the project as soon as it is bound.
 
 **Why the flag rather than a separate archive step.** Eleven mechanisms were tried for this

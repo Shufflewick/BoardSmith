@@ -615,8 +615,8 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
       skill.indexOf('## Step 7: Derived-Line Re-Check'),
       skill.indexOf('## Step 9: Close'),
     );
-    expect(step7).toContain('`npx boardsmith-pipeline agent judgement`');
-    expect(step7).toContain('`npx boardsmith-pipeline agent second-opinion`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent judgement`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent second-opinion`');
     expect(step7).not.toMatch(/\b(opus|sonnet|haiku)\b/i);
   });
 
@@ -810,8 +810,8 @@ describe('verify-game.md — CHECK-04 routing and Reference Files (177.1-05)', (
       skill.indexOf('## Step 7: Derived-Line Re-Check'),
       skill.indexOf('## Step 8: Worked-Example Replay'),
     );
-    expect(step7).toContain('`npx boardsmith-pipeline agent judgement`');
-    expect(step7).toContain('`npx boardsmith-pipeline agent second-opinion`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent judgement`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent second-opinion`');
     expect(step7).not.toMatch(/\b(opus|sonnet|haiku)\b/i);
   });
 

@@ -48,7 +48,7 @@ for a designer who asks how a chunk was built.
 Before anything else, run:
 
 ```bash
-npx boardsmith-pipeline doctor
+npx --no-install boardsmith-pipeline doctor
 ```
 
 Every design artifact this skill reads — `SKETCH.md`, `chunks/<slug>/CHUNK.md`, `ASSETS.md`,

@@ -49,13 +49,13 @@
        after that Work failed is a retry of it, and is checked as one.
      - Role: mechanical | bounded | judgement | second-opinion (routing.md "Which Role Each Step
        Uses"; reviewers are recorded in review rounds, not here)
-     - Agent: the agent type actually dispatched, as `npx boardsmith-pipeline agent <role>` printed it
+     - Agent: the agent type actually dispatched, as `npx --no-install boardsmith-pipeline agent <role>` printed it
      - Retry of: none, also when this dispatch carries on one that stopped at a gate or a crash
        (Outcome gate, or still pending), which it does
        at the same role and as the same attempt; "Dispatch M" for the failed dispatch this one
        retries; or "Review Round M" for the review round that asked for changes to the work this
        one redoes. A first failure is retried once at the role that failed, a second failure there
-       one role up (`npx boardsmith-pipeline agent <role> --escalate`), and a second failure at the top goes
+       one role up (`npx --no-install boardsmith-pipeline agent <role> --escalate`), and a second failure at the top goes
        to the designer (routing.md "When a Step Fails").
      - Designer answer: only on a dispatch that does work again after it failed twice at the top
        role and the designer answered: where their answer is recorded (a RULINGS.md or DECISIONS.md entry, or
@@ -77,7 +77,7 @@
      - Detail: one line — for `gate`, which gate; for `filing`, the filing id; for `stuck`, what
        was stuck; for `failed`, which check failed; otherwise "n/a"
 
-     Each "### Review Round N" section records one review round, once `npx boardsmith-pipeline review-gate`
+     Each "### Review Round N" section records one review round, once `npx --no-install boardsmith-pipeline review-gate`
      is open, with exactly these fields:
      - Step: redteam | audit | final-acceptance | cross-chunk
      - Reviewed: "Dispatch M", the dispatch whose finished work (Outcome done or closed) the round

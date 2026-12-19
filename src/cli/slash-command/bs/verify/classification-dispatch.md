@@ -46,7 +46,7 @@ either side. They are surfaced to the designer in Step 3's close report, not jud
 
 ## Dispatch
 
-For each pending pair, dispatch one subagent, as the agent `npx boardsmith-pipeline agent judgement` names
+For each pending pair, dispatch one subagent, as the agent `npx --no-install boardsmith-pipeline agent judgement` names
 (`routing.md`), with `Work package: verify-game` as its prompt's first line and a `### Dispatch N`
 entry (`Work: classify <pair id>`) in `design/run-log/verify-game.md`. **Do not compose, restate, or summarize the
 classification contract in the dispatch prompt.** The contract lives in

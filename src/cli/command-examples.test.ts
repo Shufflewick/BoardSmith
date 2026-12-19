@@ -24,8 +24,8 @@ interface Invocation {
 // A `<placeholder>` is one word however many words it holds; quotes group as the shell groups them.
 const WORD = /(?:<[^>]*>|"[^"]*"|'[^']*'|[^\s<"'])+/g;
 const SHELL_END = new Set(['|', '||', '&&', ';', '>', '2>&1', '#']);
-const COMMAND = /^(?:npx\s+)?boardsmith(?:-pipeline)?\s/;
-const FENCED_COMMAND = /(?:^|&&)\s*(?:\$\s+)?((?:npx\s+)?boardsmith(?:-pipeline)?\s.*)$/;
+const COMMAND = /^(?:npx\s+(?:--no-install\s+)?)?boardsmith(?:-pipeline)?\s/;
+const FENCED_COMMAND = /(?:^|&&)\s*(?:\$\s+)?((?:npx\s+(?:--no-install\s+)?)?boardsmith(?:-pipeline)?\s.*)$/;
 
 function markdownInvocations(markdown: string): Invocation[] {
   const found: Invocation[] = [];
@@ -46,8 +46,8 @@ function markdownInvocations(markdown: string): Invocation[] {
 // Code spans in messages: escaped inside template literals, plain inside quoted strings; `${x}` stands for one word.
 function sourceInvocations(source: string): Invocation[] {
   const spans = [
-    ...source.matchAll(/\\`((?:npx )?boardsmith(?:-pipeline)? [^`]*?)\\`/g),
-    ...source.matchAll(/'[^'\n]*?`((?:npx )?boardsmith(?:-pipeline)? [^`'\n]*)`[^'\n]*'/g),
+    ...source.matchAll(/\\`((?:npx (?:--no-install )?)?boardsmith(?:-pipeline)? [^`]*?)\\`/g),
+    ...source.matchAll(/'[^'\n]*?`((?:npx (?:--no-install )?)?boardsmith(?:-pipeline)? [^`'\n]*)`[^'\n]*'/g),
   ];
   return spans.map(([, span]) => ({ text: span.replace(/\$\{[^}]*\}/g, '<value>'), whole: false }));
 }
@@ -159,5 +159,13 @@ describe('every boardsmith command a doc or skill shows runs as written (#1909)'
 describe('every boardsmith command a CLI message tells the reader to run runs as written (#1909)', () => {
   it.each(Object.keys(SOURCES))('%s', (path) => {
     expect(broken(sourceInvocations(SOURCES[path]))).toEqual([]);
+  });
+});
+
+// A game linked before the pipeline bin existed has no .bin/boardsmith-pipeline, and a bare npx then fetches a stranger's package of that name.
+describe('every npx call of boardsmith-pipeline refuses to download it (#2059)', () => {
+  it.each([...Object.keys(MARKDOWN), ...Object.keys(SOURCES)])('%s', (path) => {
+    const text = MARKDOWN[path] ?? SOURCES[path];
+    expect(text.match(/npx\s+boardsmith-pipeline\b[^\n]*/g) ?? [], 'write `npx --no-install boardsmith-pipeline`').toEqual([]);
   });
 });

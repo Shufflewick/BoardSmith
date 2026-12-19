@@ -435,14 +435,14 @@ describe('v4.9 PROC-01 — synthesis runs via a pre-commit hook, not an instruct
   it('Step 3 states synthesis runs itself and keeps the manual escape hatch', () => {
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).toMatch(/Synthesis runs itself — you do not need to invoke it/);
-    expect(read('ingest-rules.md')).toContain('npx boardsmith-pipeline ingest-gaps');
+    expect(read('ingest-rules.md')).toContain('npx --no-install boardsmith-pipeline ingest-gaps');
   });
 });
 
 describe('v4.9 INGEST-02 — relabel command and shared lexicon', () => {
   it('synthesis is ONE command — relabel is folded into ingest-gaps', () => {
     const ingestRules = read('ingest-rules.md');
-    expect(ingestRules).toContain('npx boardsmith-pipeline ingest-gaps');
+    expect(ingestRules).toContain('npx --no-install boardsmith-pipeline ingest-gaps');
     expect(ingestRules).not.toContain('npx boardsmith ingest-relabel');
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
     expect(cmd).toMatch(/if \(!options\.skipRelabel\) \{[\s\S]{0,120}?relabelDerivedLines\(/);
@@ -562,7 +562,7 @@ describe('#311 — every slice records the document it was transcribed from', ()
 
   it('build-chunk tells a session how to record a missing Source line, and never to guess it', () => {
     const buildChunk = flat(read('build-chunk.md'));
-    expect(buildChunk).toContain('npx boardsmith-pipeline ingest-slice-source');
+    expect(buildChunk).toContain('npx --no-install boardsmith-pipeline ingest-slice-source');
     expect(buildChunk).toMatch(/never infer it from the file name/);
   });
 });
@@ -718,7 +718,7 @@ describe('v4.9 INGEST-03 — ## Open Rules Gaps section (template fill)', () => 
 
   it('the gaps section is filled by a command that sweeps the slices, not from openGaps[] by hand', () => {
     const ingestRules = read('ingest-rules.md');
-    expect(ingestRules).toContain('npx boardsmith-pipeline ingest-gaps');
+    expect(ingestRules).toContain('npx --no-install boardsmith-pipeline ingest-gaps');
     expect(flat(ingestRules)).toMatch(/Synthesis runs itself/);
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
     expect(cmd).toContain('Named-but-undefined');

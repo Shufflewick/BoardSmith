@@ -98,7 +98,7 @@ content-driven call, unchanged from ingest's fan-out.
 
 ## Dispatch
 
-For each pending range (per Resume above), dispatch one subagent, as the agent `npx boardsmith-pipeline
+For each pending range (per Resume above), dispatch one subagent, as the agent `npx --no-install boardsmith-pipeline
 agent judgement` names (`routing.md`), with `Work package: verify-game` as its prompt's first line
 and a `### Dispatch N` entry (`Work: transcribe <range>`) in `design/run-log/verify-game.md`. **Do not compose, restate, or
 summarize the transcription contract in the dispatch prompt.** The contract lives in

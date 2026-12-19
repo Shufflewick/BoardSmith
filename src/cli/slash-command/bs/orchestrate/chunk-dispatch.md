@@ -21,7 +21,7 @@ subagents inside a run.
 
 Dispatch with the **Agent tool**: one agent per dispatch, full tool access, running in the game
 project directory, as the `judgement` role's agent: a chunk touches rulings, so it is judgement
-work (`routing.md` "Which Role Each Step Uses"). Run `npx boardsmith-pipeline agent judgement` and dispatch
+work (`routing.md` "Which Role Each Step Uses"). Run `npx --no-install boardsmith-pipeline agent judgement` and dispatch
 exactly the agent type it prints: the one the project maps the role to in `boardsmith.json`, or
 BoardSmith's own `bs-judgement`. Never name a model. The chunk's own steps are then dispatched
 role by role from inside it, as `routing.md` says. The subagent is told to **read the pipeline's own

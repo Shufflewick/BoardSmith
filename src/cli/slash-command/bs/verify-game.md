@@ -130,7 +130,7 @@ this transcript.
 Before Step 0, run:
 
 ```bash
-npx boardsmith-pipeline doctor
+npx --no-install boardsmith-pipeline doctor
 ```
 
 Every artifact this skill reads or stages — `rulebook/` and its `.verify/` staging tree,
@@ -139,7 +139,7 @@ directory, and every path named in this file is written relative to it (see
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Project Layout"): prepend `design/` whenever
 you Read or Write one directly. `doctor` exits non-zero when an artifact is still loose in the
 project root — the layout every game built before `design/` existed has, and exactly the projects
-this skill is pointed at. On a non-zero exit run `npx boardsmith-pipeline doctor --fix`, which moves
+this skill is pointed at. On a non-zero exit run `npx --no-install boardsmith-pipeline doctor --fix`, which moves
 everything into place with `git mv` and deletes nothing, then continue. Do not begin a verify run
 against a project that failed this gate: a run staged under the wrong tree is a run that has to be
 thrown away.
@@ -231,7 +231,7 @@ below, dispatches `verify/repair-dispatch.md` to actually perform it.
 Dispatch to `${CLAUDE_SKILL_DIR}/../bs-shared/verify/ruling-recheck.md` for the full judgment
 contract. In short: every `RULINGS.md` entry without a resolved `supersededBy` (parsed once, via
 `parseRulings` — the one ruling parser in this repo, never a second regex path) is dispatched, in
-turn, to a fresh-context subagent of the `judgement` role (`npx boardsmith-pipeline agent judgement`;
+turn, to a fresh-context subagent of the `judgement` role (`npx --no-install boardsmith-pipeline agent judgement`;
 `Work: ruling-recheck Ruling <n>` in the run log) carrying the `BS-RULING-RECHECK-V1` handshake token, together
 with that ruling's own full body text (Decision/Citation/Rationale) and the fresh STAGED
 transcription only — never the live `rulebook/` slices. Each subagent returns exactly one of
@@ -280,15 +280,15 @@ Step 4's staleness verdicts and not scoped to the chunks Step 6 touched.
 For each slice the command reports as pending, dispatch the SAME `slices[].enumeratorPayload`
 bytes TWICE, unchanged, to two independent subagents carrying
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/enumerate-facts.md`'s `BS-ENUMERATE-V1` handshake:
-enumerator A as the agent `npx boardsmith-pipeline agent judgement` names, enumerator B as the agent
-`npx boardsmith-pipeline agent second-opinion` names, each a `Work: enumerate <slice>` entry in the run log
+enumerator A as the agent `npx --no-install boardsmith-pipeline agent judgement` names, enumerator B as the agent
+`npx --no-install boardsmith-pipeline agent second-opinion` names, each a `Work: enumerate <slice>` entry in the run log
 with its own role. The roles come from the command's own `roles` field, so this prose and the code cannot
 drift. Independence is load-bearing: two enumerators that are
 the same agent would confirm each other's decomposition rather than independently reproduce the
 facts, which is why `boardsmith validate` refuses a `boardsmith.json` that maps `second-opinion`
 to the same agent type as `judgement`.
 
-Dispatch a THIRD subagent, as the agent `npx boardsmith-pipeline agent judgement` names (`Work: reconcile <slice>`),
+Dispatch a THIRD subagent, as the agent `npx --no-install boardsmith-pipeline agent judgement` names (`Work: reconcile <slice>`),
 carrying
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/reconcile-facts.md`'s `BS-RECONCILE-V1` handshake, the two
 enumerator returns, and `slices[].derivedLines`.
@@ -315,7 +315,7 @@ staleness verdicts and is not scoped to the chunks Step 6 touched. Run
 `boardsmith-pipeline verify-example-replay --json` PROJECT-WIDE.
 
 For each slice the command reports pending, dispatch that slice's `slices[].extractionPayload`
-UNCHANGED to a subagent of the `judgement` role (`npx boardsmith-pipeline agent judgement`;
+UNCHANGED to a subagent of the `judgement` role (`npx --no-install boardsmith-pipeline agent judgement`;
 `Work: extract-example <slice>` in the run log) carrying
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/extract-example.md`'s `BS-EXAMPLE-EXTRACT-V1` handshake,
 and save its return to a file UNCHANGED — the one `{ "examples": [...] }` object that contract
@@ -353,7 +353,7 @@ A slice reported `notDispatchable` has nothing to extract and is not pending.
 
 A slice is also reported pending when one of its recorded examples' text is no longer in it
 (`unanchored[]`, reason `text-gone` or `text-ambiguous`): record it again the same way. An example
-whose text merely moved to another line (reason `moved`) is not re-recorded: `npx boardsmith-pipeline
+whose text merely moved to another line (reason `moved`) is not re-recorded: `npx --no-install boardsmith-pipeline
 ingest-check` moves it to that line, and `verify-example-emit`/`verify-example-run` refuse to run
 until it has.
 
@@ -411,7 +411,7 @@ pair classified, the pass closes:
   that could not be recorded and does NOT fail the pass, matching this skill's standing rule that
   advisory results never gate a Close. Place this bullet before the commit bullet below, so the
   write is part of what gets committed.
-- Run `npx boardsmith-pipeline ledger-check`. It checks `design/run-log/verify-game.md`, the record of
+- Run `npx --no-install boardsmith-pipeline ledger-check`. It checks `design/run-log/verify-game.md`, the record of
   every dispatch this pass made; a refusal goes to a record with what it names, before the commit.
 - Commit per `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` ("Git Protocol").
 - Release the session lock: a record rewrites `Session Lock:` in `SKETCH.md` to exactly `none`,

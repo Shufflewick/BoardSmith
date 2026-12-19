@@ -80,7 +80,7 @@ the committed `chunks/<slug>/evidence/` instead (`state-machine.md` "Project Lay
 Because this skill scaffolds the project rather than entering an existing one, it does not run the
 `boardsmith-pipeline doctor` layout gate the other `bs-` skills open with; `init` produces the current
 layout by construction. If you are resuming into a project that predates `design/` (case 2 or 3
-below), run `npx boardsmith-pipeline doctor --fix` first.
+below), run `npx --no-install boardsmith-pipeline doctor --fix` first.
 
 ## Step 0: State Detection (INGEST-07)
 
@@ -211,12 +211,12 @@ paths it wrote, the commit, and the `variants[]` listing Step 7 needs.
 not to create the file.
 
 1. **Synthesis runs itself — you do not need to invoke it.** `init` installed a `pre-commit`
-   hook that runs `npx boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
+   hook that runs `npx --no-install boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
    record agent's commit is. Run it manually only if no commit will come before the approval
    gate:
 
    ```
-   npx boardsmith-pipeline ingest-gaps
+   npx --no-install boardsmith-pipeline ingest-gaps
    ```
 
    It does two things. First it relabels any `Derived (p.N):` line whose text is pure
@@ -344,12 +344,12 @@ No File"). The agent does the following, commits, and returns the paths and the 
   factual component inventory and visual evidence, not gated sketch state) — do not re-copy or
   re-write them here.
 
-- Run `npx boardsmith-pipeline ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
+- Run `npx --no-install boardsmith-pipeline ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
   every dispatch this skill made, and fix what it names. Then it lands the `ingest-rules` branch
   on `main` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing") and
   returns the merge commit too.
 
-When it returns, run `npx boardsmith-pipeline ledger-check` again; a refusal goes to a record with what it
+When it returns, run `npx --no-install boardsmith-pipeline ledger-check` again; a refusal goes to a record with what it
 names, on the next piece of work's branch, and is fixed before anything else.
 
 Never restate template or state-machine content inline in this file or in the written project

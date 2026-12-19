@@ -33,7 +33,7 @@ Audit runs 4 independent fresh-context agents, one per lens, plus a 5th for `ui:
 chunks. Every lens (and the design-review agent) is dispatched in one message, so they run at the
 same time (`build-chunk.md` "Concurrency Within a Chunk"). Each lens is a SEPARATE dispatch of its
 role's agent (`routing.md`: the fidelity lens is the `judgement` role, the other three and the
-design review the `review` role; `npx boardsmith-pipeline agent <role>` names the agent type): fresh context, no inherited conversation,
+design review the `review` role; `npx --no-install boardsmith-pipeline agent <role>` names the agent type): fresh context, no inherited conversation,
 never the orchestrator's running conversation, never a peer lens's findings, and never
 `## Interpretation` (per the rule above). This is `build/redteam.md`'s "Independence:
 Fresh-Context, No-Framing Dispatch" applied one step further down the pipeline: framing from any
@@ -85,7 +85,7 @@ uncommitted (the Step Checklist check-off included), runs `npx boardsmith verify
 then:
 
 ```bash
-npx boardsmith-pipeline review-gate <slug>
+npx --no-install boardsmith-pipeline review-gate <slug>
 ```
 
 It reads what is under review from the chunk's run log: every round after the first covers only
@@ -325,7 +325,7 @@ structure overruns the budget), then add the cap. In a new test file it is a new
 row, its Claims Covered `none (budget)` and its RED
 Observed `yes` once seen failing; a measurement test for a cap already in the code, which you cannot
 see fail, is appended to one of the chunk's existing Spec Manifest files instead. Then run
-`npx boardsmith-pipeline test-step-check <slug>`, which reports a new test file outside the manifest
+`npx --no-install boardsmith-pipeline test-step-check <slug>`, which reports a new test file outside the manifest
 (`build/test.md` item 2(c)) and shows the measurement test can fail.
 
 The rules are the same for a project built from a rulebook or from existing code: the check
@@ -345,7 +345,7 @@ can. `boardsmith-pipeline ledger-check` fails while any verdict is pending, so n
 further merge lands until this lens has ruled.
 
 It is a review like any other, so it waits for verify: in the main checkout, run
-`npx boardsmith verify --chunk <slug>` for the chunk just merged, then `npx boardsmith-pipeline review-gate
+`npx boardsmith verify --chunk <slug>` for the chunk just merged, then `npx --no-install boardsmith-pipeline review-gate
 <slug>`, and record the round (`Step: cross-chunk`, `Reviewed: Dispatch M` for the chunk's
 dispatch that closed) in that chunk's run log. The orchestrator then
 dispatches it as its own fresh-context agent of the `judgement` role, against the main checkout,

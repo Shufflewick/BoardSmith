@@ -665,7 +665,7 @@ export function describeUnanchoredExamples(unanchored: readonly UnanchoredExampl
     }
   }
   if (unanchored.some((u) => u.reason === 'moved')) {
-    lines.push('Run `npx boardsmith-pipeline ingest-check`, which moves each example to the line its text is now on.');
+    lines.push('Run `npx --no-install boardsmith-pipeline ingest-check`, which moves each example to the line its text is now on.');
   }
   const lostSlices = [...new Set(unanchored.filter(isLost).map((u) => u.slicePath))];
   if (lostSlices.length > 0) {

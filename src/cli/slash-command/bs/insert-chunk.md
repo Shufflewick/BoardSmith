@@ -55,7 +55,7 @@ dispatched as the `judgement` role's agent, with the work package the reshaped c
 Before anything else, run:
 
 ```bash
-npx boardsmith-pipeline doctor
+npx --no-install boardsmith-pipeline doctor
 ```
 
 Every design artifact this skill reads — `SKETCH.md`, `chunks/<slug>/CHUNK.md`, `ASSETS.md`,
@@ -63,7 +63,7 @@ Every design artifact this skill reads — `SKETCH.md`, `chunks/<slug>/CHUNK.md`
 this file is written relative to it (see `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
 "Project Layout"): prepend `design/` whenever you actually Read one. `doctor` exits non-zero when
 an artifact is still loose in the project root, which is the layout every game built before
-`design/` existed has. On a non-zero exit run `npx boardsmith-pipeline doctor --fix` — it moves everything
+`design/` existed has. On a non-zero exit run `npx --no-install boardsmith-pipeline doctor --fix` — it moves everything
 into place with `git mv` and deletes nothing — then continue. Never hand-move these files.
 
 ## Step 0: Consistency Check on Entry

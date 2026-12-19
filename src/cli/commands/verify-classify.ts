@@ -152,7 +152,7 @@ function slicePageDocument(path: string, text: string, sources: readonly string[
     `${path} does not say which document it was transcribed from, and this project has ${documents.length}: ` +
       `${documents.join(', ')}.\n` +
       `Its p.N citations could be pages of any of them, so it cannot be paired. Record its document with\n` +
-      `\`npx boardsmith-pipeline ingest-slice-source <document> ${basename(path)}\` and re-run.`,
+      `\`npx --no-install boardsmith-pipeline ingest-slice-source <document> ${basename(path)}\` and re-run.`,
   );
 }
 

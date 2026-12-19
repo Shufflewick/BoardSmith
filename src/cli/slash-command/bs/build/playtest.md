@@ -31,7 +31,7 @@ A project may hold chunks verified before BoardSmith recorded sign-offs (#291). 
 refusal names the one-time transition the designer records for the whole project:
 
 ```
-npx boardsmith-pipeline chunk-gate-transition --by "<designer's name>"
+npx --no-install boardsmith-pipeline chunk-gate-transition --by "<designer's name>"
 ```
 
 Like a sign-off, it refuses unless the commit checked out, on a clean tree, passed `boardsmith
@@ -260,7 +260,7 @@ Only after every `## Verified Checklist` item is individually confirmed by the d
 sign-off:
 
 ```bash
-npx boardsmith-pipeline chunk-signoff <slug> --by "<designer's name>" --observed 1,2,3
+npx --no-install boardsmith-pipeline chunk-signoff <slug> --by "<designer's name>" --observed 1,2,3
 ```
 
 `--observed` lists every checklist item the designer confirmed. The command refuses when any item is
@@ -276,8 +276,8 @@ the chunk's fast checks: commit what the gate wrote (`QUESTIONS.md`, the rulings
 grant. Record it with the chunks they named and the date it ends:
 
 ```bash
-npx boardsmith-pipeline chunk-waiver --chunks <slug>[,<slug>...] --by "<designer's name>" --expires YYYY-MM-DD --reason "<what they said>"
-npx boardsmith-pipeline chunk-signoff <slug> --waiver W<n>
+npx --no-install boardsmith-pipeline chunk-waiver --chunks <slug>[,<slug>...] --by "<designer's name>" --expires YYYY-MM-DD --reason "<what they said>"
+npx --no-install boardsmith-pipeline chunk-signoff <slug> --waiver W<n>
 ```
 
 The second command derives `Status: verified (user-waived)`. It refuses a waiver that does not name

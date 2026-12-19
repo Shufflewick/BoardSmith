@@ -68,7 +68,7 @@ A fresh-context subagent of the `judgement` role (`routing.md`) reads, for this 
 
 ## Fan-Out Dispatch
 
-Dispatch one fresh subagent as the `judgement` role's agent (`npx boardsmith-pipeline agent judgement`),
+Dispatch one fresh subagent as the `judgement` role's agent (`npx --no-install boardsmith-pipeline agent judgement`),
 recorded as a `### Dispatch N` entry in the chunk's run log. Fill `{gameName}`, `{slug}`, the
 resolved slice paths, and the resolved doc list from above; a fresh-context subagent has no
 inherited knowledge of where this chunk's sources live:

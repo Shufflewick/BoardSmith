@@ -66,7 +66,7 @@ failed dispatch, sent back with what is wrong (below); the session never patches
 Before every dispatch, ask the project:
 
 ```bash
-npx boardsmith-pipeline agent <role>
+npx --no-install boardsmith-pipeline agent <role>
 ```
 
 It prints `<role>: <agent type>`. Dispatch with the Agent tool as exactly that agent type, never a
@@ -133,7 +133,7 @@ and typecheck, `state-machine.md` "Git Protocol"), have passed for the commit un
 holds this line, not prose: before dispatching any reviewer, the session runs
 
 ```bash
-npx boardsmith-pipeline review-gate <slug>
+npx --no-install boardsmith-pipeline review-gate <slug>
 ```
 
 in the chunk's checkout (the main checkout, for the cross-chunk lens). It exits non-zero unless
@@ -186,7 +186,7 @@ changes. Then:
 - **A second failure at that role moves the work one role up.**
 
   ```bash
-  npx boardsmith-pipeline agent <the role that failed twice> --escalate
+  npx --no-install boardsmith-pipeline agent <the role that failed twice> --escalate
   ```
 
   prints the next role and its agent type: `mechanical`, then `bounded`, then `judgement`. The

@@ -478,7 +478,7 @@ describe('#291: one gate policy for orchestrated runs', () => {
 
   it('a rules question parks its chunk and the run keeps building what does not depend on it (#1660)', () => {
     const buildGame = flat(read('build-game.md'));
-    expect(buildGame).toMatch(/Derive the target chunk\*\* with `npx boardsmith-pipeline next-chunk`/);
+    expect(buildGame).toMatch(/Derive the target chunk\*\* with `npx --no-install boardsmith-pipeline next-chunk`/);
     expect(buildGame).toMatch(/\*\*`gate` with `kind: rules-adjudication`\*\* — park the chunk/);
     expect(buildGame).toMatch(/The run stops on it only when `next-chunk` finds nothing else to build/);
     const runState = flat(read('orchestrate/run-state.md'));
@@ -492,7 +492,7 @@ describe('#291: one gate policy for orchestrated runs', () => {
     for (const file of ['build-game.md', 'build-chunk.md']) {
       expect(flat(read(file)), file).toContain('"Upgrading State Written Before the Design Session"');
     }
-    expect(flat(read('orchestrate/run-state.md'))).toMatch(/derive the true build position with `npx boardsmith-pipeline next-chunk`/);
+    expect(flat(read('orchestrate/run-state.md'))).toMatch(/derive the true build position with `npx --no-install boardsmith-pipeline next-chunk`/);
     expect(flat(read('ingest/sketch-derivation.md'))).toMatch(/its `Depends on:` names every chunk listed before it/);
   });
 

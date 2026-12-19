@@ -13,8 +13,8 @@ in the pipeline where a lifecycle agent can fail a chunk for exactly that class 
 
 Same independence discipline as `build/redteam.md`'s "Independence: Fresh-Context, No-Framing
 Dispatch", scaled to one dispatch instead of three: this is a SEPARATE dispatch of the `review`
-role's agent (`npx boardsmith-pipeline agent review`, `routing.md`), sent in the same audit round as the
-lenses and so only after that round's `npx boardsmith-pipeline review-gate <slug>` is open
+role's agent (`npx --no-install boardsmith-pipeline agent review`, `routing.md`), sent in the same audit round as the
+lenses and so only after that round's `npx --no-install boardsmith-pipeline review-gate <slug>` is open
 (`build/audit.md` "Gate Before Dispatch"), with no inherited conversation: never the orchestrator's running conversation, never
 `build/investigate.md`'s or `build/ask.md`'s framing, and never CHUNK.md's `## Interpretation`.
 The agent reads `DESIGN.md` and the chunk's own built code fresh, takes its own screenshots, and
