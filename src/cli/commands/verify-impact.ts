@@ -3,7 +3,6 @@ import {
   RULINGS_MD,
   SKETCH_MD,
   chunkMdPath,
-  designChunksDir,
   designPath,
   relChunkMdPath,
 } from '../lib/project-paths.js';
@@ -123,7 +122,8 @@ export function renderRulesStalenessSection(record: RulesStalenessRecord): strin
 
 <!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
 
-     \`boardsmith verify-impact-apply\` computes this block: which run flagged this chunk stale,
+     \`boardsmith verify-impact-apply\` computes this block, and \`boardsmith verify-repair-close\`
+     clears its Marker once the repair is done: which run flagged this chunk stale,
      the classified rule delta, the specific rulebook slices attributed to this chunk (Phase
      174's quoted-fragment/cited-page attribution ladder), the prior/changed readings verbatim,
      the adjudication outcome, and the Marker itself. Anything you write here is overwritten on
@@ -229,8 +229,19 @@ export async function writeRulesStalenessMarker(
   input: Omit<RulesStalenessRecord, 'marker'> & { slug: string },
 ): Promise<{ chunkWritten: boolean; sketchWritten: boolean; sketchRepaired: boolean }> {
   const { slug, ...rest } = input;
-  const record: RulesStalenessRecord = { ...rest, marker: RULES_STALE_MARKER };
+  return writeRulesStaleness(projectDir, slug, { ...rest, marker: RULES_STALE_MARKER });
+}
 
+// Keeps the run's record, so a cleared marker still says which run flagged the chunk and why.
+export async function clearRulesStalenessMarker(projectDir: string, slug: string, record: RulesStalenessRecord): Promise<void> {
+  await writeRulesStaleness(projectDir, slug, { ...record, marker: RULES_STALENESS_CLEAR });
+}
+
+async function writeRulesStaleness(
+  projectDir: string,
+  slug: string,
+  record: RulesStalenessRecord,
+): Promise<{ chunkWritten: boolean; sketchWritten: boolean; sketchRepaired: boolean }> {
   const dir = resolve(projectDir);
   const chunkPath = chunkMdPath(dir, slug);
   const relChunkPath = relChunkMdPath(slug);
@@ -912,6 +923,8 @@ export interface VerifyImpactApplyResult {
   pendingPairs: string[];
   marked: Array<{ slug: string; chunkWritten: boolean; sketchWritten: boolean }>;
   skippedTailEntries: string[];
+  // Chunks whose repair this run already closed; marking them again would leave them stale with no way to close.
+  alreadyClosed: string[];
   warnings: string[];
 }
 
@@ -930,6 +943,7 @@ function refuseApply(
     pendingPairs,
     marked: [],
     skippedTailEntries: [],
+    alreadyClosed: [],
     warnings,
   };
   if (json) {
@@ -950,6 +964,17 @@ function refuseApply(
     ),
   );
   return result;
+}
+
+function adjudicationLabel(
+  classification: ClassificationRecord | undefined,
+  adjudicationByPairId: Map<string, AdjudicationRecord>,
+): string {
+  if (classification?.ruleDelta !== 'contradictory') return 'n/a';
+  const recorded = adjudicationByPairId.get(classification.pairId);
+  if (recorded?.outcome === 'resolved') return `resolved (Ruling ${recorded.rulingNumber})`;
+  if (recorded?.outcome === 'UNADJUDICATED') return 'UNADJUDICATED';
+  return 'n/a';
 }
 
 export async function verifyImpactApplyCommand(
@@ -1004,16 +1029,20 @@ export async function verifyImpactApplyCommand(
 
   const marked: VerifyImpactApplyResult['marked'] = [];
   const skippedTailEntries: string[] = [];
+  const alreadyClosed: string[] = [];
   const warnings = [...classifyStatus.warnings];
 
   for (const verdict of classifyStatus.chunkVerdicts) {
     if (!verdict.stale) continue;
 
-    const chunkDir = join(designChunksDir(projectDir), verdict.slug);
-    try {
-      await fs.stat(join(chunkDir, 'CHUNK.md'));
-    } catch {
+    const chunkText = await readIfExists(chunkMdPath(projectDir, verdict.slug), (p) => fs.readFile(p, 'utf-8'));
+    if (chunkText === undefined) {
       skippedTailEntries.push(verdict.slug);
+      continue;
+    }
+    const current = parseRulesStaleness(chunkText);
+    if (current.state === 'clear' && current.record?.runId === runId) {
+      alreadyClosed.push(verdict.slug);
       continue;
     }
 
@@ -1022,19 +1051,7 @@ export async function verifyImpactApplyCommand(
         (c) => verdict.pairIds.includes(c.pairId) && c.ruleDelta === verdict.ruleDelta,
       ) ?? verdict.pairIds.map((id) => classificationByPairId.get(id)).find((c) => c !== undefined);
 
-    let adjudication: string;
-    if (!governingClassification || governingClassification.ruleDelta !== 'contradictory') {
-      adjudication = 'n/a';
-    } else {
-      const recorded = adjudicationByPairId.get(governingClassification.pairId);
-      if (recorded?.outcome === 'resolved') {
-        adjudication = `resolved (Ruling ${recorded.rulingNumber})`;
-      } else if (recorded?.outcome === 'UNADJUDICATED') {
-        adjudication = 'UNADJUDICATED';
-      } else {
-        adjudication = 'n/a';
-      }
-    }
+    const adjudication = adjudicationLabel(governingClassification, adjudicationByPairId);
 
     const attributedSlices = verdict.attributions
       .filter((a) => a.attributed)
@@ -1083,6 +1100,7 @@ export async function verifyImpactApplyCommand(
     pendingPairs: [],
     marked,
     skippedTailEntries,
+    alreadyClosed,
     warnings,
   };
 
@@ -1094,6 +1112,9 @@ export async function verifyImpactApplyCommand(
   console.log(styleText('green', `✓ Marked ${marked.length} chunk(s) rules-stale — run ${runId}`));
   if (skippedTailEntries.length > 0) {
     console.log(`  ${styleText('yellow', 'skipped (sketch-level tail entries):')} ${skippedTailEntries.join(', ')}`);
+  }
+  if (alreadyClosed.length > 0) {
+    console.log(`  ${styleText('gray', 'skipped (repair already closed in this run):')} ${alreadyClosed.join(', ')}`);
   }
   return result;
 }

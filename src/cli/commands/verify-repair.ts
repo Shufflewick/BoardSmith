@@ -14,11 +14,16 @@ import {
 } from './verify-run.js';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import {
+  RULES_STALENESS_CLEAR,
+  clearRulesStalenessMarker,
+  parseRulesStaleness,
   verifyImpactStatusCommand,
   type ImpactMapEntry,
   type RepairGate,
 } from './verify-impact.js';
+import { recordReopen } from './chunk-signoff.js';
 import { projectDirOption } from '../lib/user-path.js';
+import { shellArg } from '../lib/replay-command.js';
 
 export function selectStaleChunks(entries: ImpactMapEntry[]): ImpactMapEntry[] {
   return entries.filter((entry) => entry.stale === true);
@@ -215,22 +220,58 @@ export async function verifyRepairRoundCommand(options: {
   return plan;
 }
 
-export async function verifyRepairGateCommand(options: {
+export interface RepairCloseResult {
+  gate: RepairGate;
+  alreadyClosed: boolean;
+}
+
+// The marker clear is the last write, so a close is done exactly when this run's marker reads clear.
+export async function verifyRepairCloseCommand(options: {
   project?: string;
   runId?: string;
   chunk: string;
   json?: boolean;
-}): Promise<RepairGate> {
+}): Promise<RepairCloseResult> {
+  assertBareName('--chunk', options.chunk, "Pass the stale chunk's slug, the name of its directory under design/chunks/.");
   const projectDir = projectDirOption(options.project);
-  const { gate } = (await staleEntryOf(projectDir, options.runId, options.chunk)).entry;
+  const { runId, entry } = await staleEntryOf(projectDir, options.runId, options.chunk);
+  const { gate } = entry;
+  const { record } = parseRulesStaleness((await readChunkMdIfExists(projectDir, options.chunk)) ?? '');
+  const apply = `\`boardsmith verify-impact-apply --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\``;
+  if (record === undefined) {
+    throw new Error(`${relChunkMdPath(options.chunk)} has no rules-staleness marker to clear. Run ${apply} first, then close the repair again.`);
+  }
+  if (record.runId !== runId) {
+    throw new Error(
+      `${relChunkMdPath(options.chunk)}'s rules-staleness marker belongs to run ${record.runId}, not ${runId}. ` +
+        `Close the repair against run ${record.runId}, or, if run ${runId} has not marked this chunk yet, run ${apply} first.`,
+    );
+  }
 
+  const alreadyClosed = record.marker === RULES_STALENESS_CLEAR;
+  if (!alreadyClosed) {
+    if (!gate.clearMarker) {
+      throw new Error(`${options.chunk} was not closed: ${gate.reason} Its rules-staleness marker stays set.`);
+    }
+    if (gate.disposition === 'reopen-playtest') {
+      await recordReopen(options.chunk, {
+        project: projectDir,
+        reason: `Verify run ${runId} repaired this chunk against a changed rulebook and its code changed, so the designer playtests it again.`,
+      });
+    }
+    await clearRulesStalenessMarker(projectDir, options.chunk, record);
+  }
+
+  const result: RepairCloseResult = { gate, alreadyClosed };
   if (options.json) {
-    console.log(JSON.stringify(gate, null, 2));
+    console.log(JSON.stringify(result, null, 2));
+  } else if (alreadyClosed) {
+    console.log(styleText('green', `✓ ${options.chunk}: already closed; its rules-staleness marker is clear`));
   } else {
-    console.log(gate.clearMarker ? styleText('green', `✓ ${options.chunk}: ${gate.disposition}`) : styleText('yellow', `⚠ ${options.chunk}: ${gate.disposition}`));
+    console.log(styleText('green', `✓ ${options.chunk}: ${gate.disposition}; rules-staleness cleared, Status: ${gate.nextStatus}`));
     console.log(`  ${gate.reason}`);
   }
-  return gate;
+  return result;
 }
 
 export interface RepairStatusRow {

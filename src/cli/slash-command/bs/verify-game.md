@@ -205,10 +205,10 @@ impact map marks `stale === true` are dispatched. For each, `boardsmith verify-r
 chunk's fresh STAGED slice paths, and the chunk goes through `build/audit.md`'s four lenses (plus
 the design review for `ui: touches|major` chunks) and `build/repair.md`'s bounded loop, reused by
 reference. Each verify run opens a fresh 3-round budget per chunk, appended after that chunk's
-existing rounds. Once every finding has a disposition, the repair-gate disposition is re-derived
-from the post-repair code, never Step 4's pre-repair snapshot: a chunk whose code changed during
-repair re-opens the human playtest gate, and a chunk that passes the lenses unchanged closes
-without re-playtesting.
+existing rounds. Once every finding has a disposition, `boardsmith verify-repair-close` re-derives
+the repair gate from the post-repair code, never Step 4's pre-repair snapshot, and applies it: a
+chunk whose code changed during repair re-opens the human playtest gate, a chunk that passes the
+lenses unchanged closes without re-playtesting, and either way its rules-staleness marker clears.
 
 ## Step 7: Derived-Line Re-Check (CHECK-04)
 

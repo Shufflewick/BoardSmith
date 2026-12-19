@@ -399,16 +399,16 @@ describe('verify-repair-round — refuses a path before it reads anything', () =
 });
 
 describe('cli — the post-repair commands are registered', () => {
-  it('registers verify-repair-round and verify-repair-gate, each requiring --chunk and taking --run-id', () => {
+  it('registers verify-repair-round and verify-repair-close, each requiring --chunk and taking --run-id', () => {
     const program = createProgram();
-    for (const name of ['verify-repair-round', 'verify-repair-gate']) {
+    for (const name of ['verify-repair-round', 'verify-repair-close']) {
       const command = program.commands.find((c) => c.name() === name);
       expect(command, `${name} is not registered`).toBeDefined();
       const chunk = command!.options.find((o) => o.long === '--chunk');
       expect(chunk?.mandatory).toBe(true);
       expect(command!.helpInformation()).toMatch(/--json/);
     }
-    for (const name of ['verify-repair-round', 'verify-repair-gate']) {
+    for (const name of ['verify-repair-round', 'verify-repair-close']) {
       const command = program.commands.find((c) => c.name() === name)!;
       expect(command.helpInformation()).toMatch(/--run-id/);
       expect(command.options.find((o) => o.long === '--episode')).toBeUndefined();

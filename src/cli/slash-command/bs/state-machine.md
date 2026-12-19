@@ -106,7 +106,7 @@ The marker's two values:
 
 It lives in a machine-owned fenced `## Rules Staleness` section in the chunk's own CHUNK.md (see `templates/CHUNK.template.md`), and is reflected as a DERIVED pointer in SKETCH.md's detailed entry (`- Rules Staleness (derived from chunks/<slug>/CHUNK.md): <value>`) — never an independently-decided value there, following the same Authority rule the Status line uses.
 
-`boardsmith verify-impact-apply` is this marker's only writer. Only a successful repair close (`/bs-verify-game`'s repair of the stale chunk) clears it back to `clear` — a verify pass never clears it, and there is no manual clear path.
+`boardsmith verify-impact-apply` is the only command that sets this marker, and `boardsmith verify-repair-close` (`/bs-verify-game`'s close of the stale chunk's repair) is the only one that clears it back to `clear`, once the repair gate closes. A verify pass never clears it, and there is no manual clear path.
 
 Distinct from the CHUNK-level stale marker above: `stale — re-derive before build` means "a PENDING chunk's CHUNK.md was invalidated by a sketch change — never built." The rules-staleness marker means the opposite situation: an already-built, already-playtested chunk whose rulebook basis has since moved. Both remain independently recognizable; neither is ever mistaken for the other.
 
