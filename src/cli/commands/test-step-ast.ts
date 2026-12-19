@@ -879,24 +879,28 @@ export function findDefinedVerbs(
 }
 
 // A boardsmith/next game names its moves as the keys of `moves` in `rules.game({ ... })` or `rules.world({ ... })`.
+function isGameOrWorldCall(node: AstNode): boolean {
+  const callee = node.callee as AstNode;
+  return node.type === 'CallExpression' && callee.type === 'MemberExpression' && ['game', 'world'].includes(calleeName(callee) ?? '');
+}
+
+function moveKeys(value: unknown, onLines?: ReadonlySet<number>): string[] {
+  if (!isNode(value) || value.type !== 'ObjectExpression') return [];
+  return (value.properties as AstNode[])
+    .filter((property) => property.type === 'Property' && (!onLines || onLines.has(property.loc.start.line)))
+    .map((property) => staticKey(property.key, property.computed))
+    .filter((name): name is string => name !== undefined);
+}
+
 export function findNextMoves(source: string, file?: string, onLines?: ReadonlySet<number>): string[] {
   if (!/\bmoves\b/.test(source)) return [];
-  const moves: string[] = [];
+  const moves = new Set<string>();
   const scoped = parseScoped(source, file);
   walk(scoped.ast, (node) => {
-    if (node.type !== 'CallExpression') return;
-    const callee = node.callee as AstNode;
-    if (callee.type !== 'MemberExpression' || !['game', 'world'].includes(calleeName(callee) ?? '')) return;
-    for (const value of valuesOf(scoped, argAt(node, 0), ['moves'])) {
-      if (!isNode(value) || value.type !== 'ObjectExpression') continue;
-      for (const property of value.properties as AstNode[]) {
-        if (property.type !== 'Property' || (onLines && !onLines.has(property.loc.start.line))) continue;
-        const name = staticKey(property.key, property.computed);
-        if (name !== undefined && !moves.includes(name)) moves.push(name);
-      }
-    }
+    if (!isGameOrWorldCall(node)) return;
+    for (const value of valuesOf(scoped, argAt(node, 0), ['moves'])) moveKeys(value, onLines).forEach((name) => moves.add(name));
   });
-  return moves;
+  return [...moves];
 }
 
 // assertActionFails and a test table's refusal are deliberately absent: a verb only ever seen failing has not been shown to work.
