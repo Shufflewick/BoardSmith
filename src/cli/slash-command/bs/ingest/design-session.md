@@ -107,7 +107,8 @@ to them in `QUESTIONS.md` as you ask it (`orchestrate/questions.md`).
 
 When the designer has a combination they want, run these on exactly that combination before
 asking them to sign it off, in a fresh subagent of the `judgement` role (`Work: design-check`,
-logged beside the mock dispatches), with Playwright (a BoardSmith dependency) and axe-core (in
+logged beside the mock dispatches), with Playwright (a dependency of BoardSmith, not of the game: load it through
+`node_modules/boardsmith`) and axe-core (in
 every game's devDependencies):
 
 - **Portrait one-thumb phone (390×844):** at 390×844 portrait in light and dark, zero horizontal

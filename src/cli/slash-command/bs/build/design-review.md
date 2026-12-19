@@ -148,10 +148,10 @@ Panel's own buttons are BoardSmith's: report one under the floor as a BoardSmith
 browser-automation tooling this session provides: navigate to the dev host URL, resize and set
 the colour scheme as above, and capture. Do not hardcode a single `mcp__`-prefixed tool name in
 this file — the exact Claude-in-Chrome MCP tool names are not stable across sessions. The proven
-fallback, if no browser tool is otherwise available: Playwright headless (project memory
-`browser-testing-playwright-fallback`) — launch Chromium, `page.goto()` the dev host's
-`:5173/?seat=1` URL, use `page.frames()` to reach the table iframe, then screenshot each of the 6
-combinations from there.
+fallback, if no browser tool is otherwise available: Playwright headless, which BoardSmith depends
+on (load it through `node_modules/boardsmith`, since the game does not list it) — launch Chromium,
+`page.goto()` the `?seat=1` address `boardsmith dev` printed, use `page.frames()` to reach the table
+iframe, then screenshot each of the 6 combinations from there.
 
 ## Review Against DESIGN.md and Cohesion Drift
 

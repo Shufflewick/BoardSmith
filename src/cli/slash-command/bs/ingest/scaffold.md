@@ -164,6 +164,12 @@ as the `mechanical` role's agent, to the designer's original, quoted in its brie
 applies ONLY to the display name, which is user-facing verbatim text. Never add `displayName` to
 `boardsmith.json`: the rules state it, and `boardsmith build` refuses a name stated twice.
 
+**The scaffold's game is a placeholder.** `init` writes a small take-the-last-stone game in
+`src/rules/index.ts` and `tests/game.test.ts`, and a matching `description` and `tags` in
+`boardsmith.json`. The first chunk's build replaces the rules and tests with the game's own, and
+the same record that corrects the display name sets `description` and `tags` from the rulebook,
+so a listing never ships describing stones.
+
 ## Verification Sequence
 
 Run the following as ONE numbered sequence immediately after `init` succeeds. Do not skip steps,
@@ -175,12 +181,14 @@ error, and what to fix) — never proceed past a failing step assuming it will "
 
    ```bash
    cd <name>   # skip this line after --into-existing: you are already in the project
+   npm install
    boardsmith typecheck
    ```
 
    `boardsmith typecheck` runs `vue-tsc`, never plain `tsc`: plain `tsc` cannot type a `.vue`
    import, so once the game has a board (`src/ui/Board.vue`) it reports TS2307 and can never come
-   back clean. `vue-tsc` is installed by `init` and is the same checker `boardsmith validate` runs.
+   back clean. `vue-tsc` is in the devDependencies `init` writes, so `npm install` puts it in place;
+it is the same checker `boardsmith validate` runs.
 
    If errors occur, this session does not fix them (`routing.md` "The Designer's Session Writes No
    File"): dispatch the `judgement` role's agent, `Work: scaffold fix`, handed the typecheck output

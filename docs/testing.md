@@ -100,7 +100,7 @@ export const game = rules.game({
 | `refusal(seat, move, picks)` | Returns the reason the rules refuse the move. Throws when the move is accepted, so a test cannot pass by accident. |
 | `data` | The game's data now, as the rules see it (every field, hidden or not). |
 | `view(seat)` | What that seat is sent: `{ data, derived }`, typed from the schema. |
-| `offers(seat)` | The seat's moves now: `{ step, moves }`, each move with `move`, `label`, `available` and, when not available, `reason`. Throws for a seat not at the table. |
+| `offers(seat)` | The seat's moves now: `{ step, moves }`, each move with `move`, `label` and `available`, and `reason` only when `available` is `false` (check `available` before reading `reason`, or the type will not let you). Throws for a seat not at the table. |
 | `moves` | Every move played so far, in order: `{ seat, move, picks }`. |
 | `state` | The whole engine state (`data` plus each seat's step, the random state and the next id), for the lower-level calls below. |
 | `recording()` | What this table played, as a [recording](#recordings) to keep or replay. |
