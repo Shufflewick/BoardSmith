@@ -100,16 +100,17 @@ const checkersAsWorld = project(`export { checkers as game } from ${example('che
 const checkersAsWorldFailure = await built(checkersAsWorld);
 
 describe('boardsmith build for a game written with boardsmith/next (#2052)', () => {
-  it('derives the manifest from the game definition, with no version, which the platform assigns', () => {
+  it('derives the manifest from the game definition, with no version, which the platform assigns, and says whether the game has a bot', () => {
     expect(checkersFailure).toBeUndefined();
     expect(manifestOf(checkers)).toMatchObject({ name: 'example', backend: 'table' });
-    expect(parseNextManifest(manifestOf(checkers))).toEqual({ backend: 'table', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+    expect(parseNextManifest(manifestOf(checkers))).toEqual({ backend: 'table', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, bot: true, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
     expect(manifestOf(checkers)).not.toHaveProperty('version');
     expect(cribbageFailure).toBeUndefined();
     expect(parseNextManifest(manifestOf(cribbage))).toMatchObject({
       gameOptions: [{ id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 }],
       firstTurnTip: 'Discard two cards to the crib.',
     });
+    expect(manifestOf(cribbage)).not.toHaveProperty('bot');
     expect(printed.get(cribbage)).toContain('Building Cribbage...');
   });
 

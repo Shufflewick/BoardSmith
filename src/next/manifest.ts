@@ -5,6 +5,8 @@ import { checkOptions, type GameOption, type GameOptions } from './options.js';
 export type NextManifest = {
   readonly displayName: string;
   readonly firstTurnTip?: string;
+  /** Set when the rules define a bot, so a host offers bot seats without running game code. */
+  readonly bot?: true;
   readonly engineRevision: number;
   readonly rulesWire: number;
 } & Seating;
@@ -100,16 +102,18 @@ function seating(raw: Record<string, unknown>): Seating {
 // A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
 export function parseNextManifest(raw: unknown): NextManifest {
   if (!isObject(raw)) refuse('The manifest must be an object.');
-  const { displayName, firstTurnTip, engineRevision, rulesWire } = raw;
+  const { displayName, firstTurnTip, bot, engineRevision, rulesWire } = raw;
   if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
   if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
   const tipProblem = firstTurnTipProblem(firstTurnTip, 'The manifest\'s');
   if (tipProblem !== undefined) refuse(tipProblem);
+  if (bot !== undefined && bot !== true) refuse(`The manifest's "bot" must be true or left out, got ${JSON.stringify(bot)}.`);
   return {
     displayName,
     ...seating(raw),
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}),
+    ...(bot === true ? { bot } : {}),
     engineRevision,
     rulesWire,
   };
