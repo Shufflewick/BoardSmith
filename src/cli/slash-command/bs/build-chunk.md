@@ -142,8 +142,9 @@ Then run:
 npx boardsmith ingest-check
 ```
 
-**This is not optional.** `/bs-ingest-rules` never commits, so the pre-commit hook that performs
-ingest synthesis has not run when you arrive, and investigate reads `INDEX.md`. If it exits
+**This is not optional.** The pre-commit hook that performs ingest synthesis runs only when a
+commit is made, so a slice edited by hand since the last commit, or a project made before the hook existed, can
+leave `rulebook/` out of step with its slices, and investigate reads `INDEX.md`. If it exits
 non-zero it has already repaired `rulebook/` on disk, and the copy of `rulebook/INDEX.md` in your
 context is stale: re-read `rulebook/INDEX.md` and any slice it names, then re-run the command until
 it passes. Where it prints a remedy instead of repairing, follow it. For a slice that does not say
@@ -336,7 +337,8 @@ their delegation, persistence and end-of-group rules live in their own step file
 
 The one thing this router enforces across the group-2 seam is the **red-before-green ordering**:
 `spec` is dispatched first and its Step Checklist item is checked off only when CHUNK.md's
-`## Spec Manifest` shows every row at `RED Observed: yes`. `build` is never dispatched for a chunk
+`## Spec Manifest` is complete (`${CLAUDE_SKILL_DIR}/../bs-shared/build/spec.md` "Persistence —
+`## Spec Manifest` (crash/resume)"). `build` is never dispatched for a chunk
 whose `spec` item is unchecked — an unchecked `spec` means the failing tests were not observed, and
 dispatching `build` anyway produces code with no red-phase evidence behind it, which is precisely
 what the separate step exists to prevent.

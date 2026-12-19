@@ -207,7 +207,7 @@ outside the table, wherever in the project it is:
   cap already in the code) is appended to one of this chunk's existing Spec Manifest files, never
   put in a new file: a row claims an observed RED, and there was none to observe.
 - **An exempt chunk** has no such file: a test pinning an earlier chunk's behaviour goes in a new
-  file as its own row, `| <file> | none (regression) | n/a |`. That row alone is excused from
+  file as its own row, `| <file> | none (regression) | n/a |`. That row is excused from
   `RED Observed: yes`, because the behaviour already exists; its RED Observed reads `n/a` only. It
   is still mutation-tested, on the game code its test runs rather than the chunk's own lines (a
   mock is mutated only as far as it lets the real code run), at most 100 mutants per row, so it
@@ -234,8 +234,9 @@ is unfinished work, a row with `yes` is done and must not be rewritten. This is 
 resume signal for `spec`, exactly parallel to `## Build Manifest`'s role for `build` — finer-grained
 than the step-level Step Checklist, because a single `spec` step can span many files.
 
-The Step Checklist's `spec` item is checked off only when every row reads `yes` and every numbered
-claim is covered or exempted. An unchecked step is re-run from scratch on a cold resume, so never
+The Step Checklist's `spec` item is checked off only when every row reads `yes`, or `n/a` where this
+file allows it (the exemption row and an exempt chunk's `none (regression)` rows), no row reads
+`pending`, and every numbered claim is covered or exempted. An unchecked step is re-run from scratch on a cold resume, so never
 leave a completed `spec` unchecked (`build-chunk.md` "Every step persists before the next starts").
 
 ## Exemptions — named, never silent
