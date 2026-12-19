@@ -50,12 +50,13 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
   }
 
   discardRecord(run);
-  if (context === 'standalone' && patterns.length === 0 && !options.sims && options.changed === undefined) await runEngineChecks(cwd);
+  if (context === 'standalone') await runEngineChecks(cwd, patterns, options);
   await reportPassed(cwd, run.progress.files, options);
 }
 
 // A whole run of a boardsmith/next game's tests also runs the checks every such game needs, which ship here rather than in each game.
-async function runEngineChecks(cwd: string): Promise<void> {
+async function runEngineChecks(cwd: string, patterns: readonly string[], options: TestOptions): Promise<void> {
+  if (patterns.length > 0 || options.sims || options.changed !== undefined) return;
   let passed: string[] | undefined;
   try {
     passed = await projectEngineChecks(cwd, 'test');

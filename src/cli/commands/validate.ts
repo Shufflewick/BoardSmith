@@ -102,10 +102,9 @@ async function runValidation(
   const realtime = resolveRealtimeMode(config);
   const backend = worldMode ? 'world' : realtime ? 'realtime' : 'table';
   const loaded = backend === 'table' ? await nextGameIn(cwd, config) : { game: undefined };
-  const next = 'game' in loaded ? loaded.game : undefined;
 
   // displayName is the one field the engines disagree on, so it waits for rules that load to say which engine they use.
-  results.push(validateMetadata(config, next !== undefined || 'failed' in loaded));
+  results.push(validateMetadata(config, !('game' in loaded && loaded.game === undefined)));
 
   const typeCheck = options.typeCheck ?? (await typeCheckProject(cwd));
   results.push(typeCheck.result);
@@ -120,42 +119,34 @@ async function runValidation(
 
   results.push(await validateBundleSize(cwd, backend));
 
-  if ('failed' in loaded) {
-    results.push(loaded.failed);
-    return { results, backend };
-  }
-
-  results.push(await validateRequiredFiles(cwd, next === undefined ? backend : 'next', config));
-
-  if (realtime) {
-    results.push(...await validateRealtimeRules(cwd, config));
-    return { results, backend };
-  }
-
-  if (next !== undefined) {
-    results.push(...await validateNextRules(cwd, config, next));
-    return { results, backend };
-  }
-
-  const rules = projectRules(cwd, config);
-
-  results.push(...await validateServerBundle(rules, worldMode ? 'world' : 'table'));
-
-  results.push(...await validateChoiceCardinality(rules, worldMode));
-
-  results.push(await validateRulesAgreement(rules));
-
-  if (!worldMode) results.push(await validateSpriteImages(rules));
-
-  if (!worldMode) results.push(await validateBot(rules));
-
-  if (worldMode) results.push(await validateWorldFixtures(rules));
+  results.push(...await rulesChecks(cwd, config, backend, loaded));
 
   return { results, backend };
 }
 
+type LoadedRules = { readonly game: GameRules<unknown> | undefined } | { readonly failed: ValidationResult };
+
+async function rulesChecks(cwd: string, config: ProjectConfig, backend: ValidationRun['backend'], loaded: LoadedRules): Promise<ValidationResult[]> {
+  if ('failed' in loaded) return [loaded.failed];
+  const next = loaded.game;
+  const requiredFiles = await validateRequiredFiles(cwd, next === undefined ? backend : 'next', config);
+  if (backend === 'realtime') return [requiredFiles, ...await validateRealtimeRules(cwd, config)];
+  if (next !== undefined) return [requiredFiles, ...await validateNextRules(cwd, config, next)];
+  return [requiredFiles, ...await elementRulesChecks(projectRules(cwd, config), backend === 'world')];
+}
+
+async function elementRulesChecks(rules: ReturnType<typeof projectRules>, worldMode: boolean): Promise<ValidationResult[]> {
+  const results = [
+    ...await validateServerBundle(rules, worldMode ? 'world' : 'table'),
+    ...await validateChoiceCardinality(rules, worldMode),
+    await validateRulesAgreement(rules),
+  ];
+  if (worldMode) return [...results, await validateWorldFixtures(rules)];
+  return [...results, await validateSpriteImages(rules), await validateBot(rules)];
+}
+
 // Which engine the rules are written for is known only once they load, so rules that do not load are the one failure reported.
-async function nextGameIn(cwd: string, config: ProjectConfig): Promise<{ readonly game: GameRules<unknown> | undefined } | { readonly failed: ValidationResult }> {
+async function nextGameIn(cwd: string, config: ProjectConfig): Promise<LoadedRules> {
   const { configuredNextGame } = await import('../lib/next-game.js');
   try {
     return { game: await configuredNextGame(cwd, config, 'validate') };

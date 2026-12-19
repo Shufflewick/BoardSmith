@@ -70,12 +70,7 @@ const TABLE_SCAFFOLD: ProjectScaffold = {
   sources: (config) => [...tableRulesFiles(config), ...tableUiFiles(config, ['draw', 'play'])],
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${styleText('dim', 'This will start the development server and open player tabs in your browser.')}
 
 ${styleText('cyan', 'Everything else runs through the same CLI:')}
@@ -156,12 +151,7 @@ const WORLD_SCAFFOLD: ProjectScaffold = {
   },
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${worldScaffoldStatus()
   .map((line) => styleText('dim', line))
   .join('\n')}
@@ -170,6 +160,11 @@ ${worldScaffoldStatus()
 `);
   },
 };
+
+// What a scaffold says first: the steps into the project, then boardsmith dev.
+function devFirst(firstSteps: readonly string[]): string {
+  return `\n${styleText('cyan', 'Next steps:')}\n\n${firstSteps.map((step) => `  ${step}`).join('\n')}\n  boardsmith dev\n`;
+}
 
 const REALTIME_SCAFFOLD: ProjectScaffold = {
   config: (name) => ({
@@ -184,12 +179,7 @@ const REALTIME_SCAFFOLD: ProjectScaffold = {
   sources: (config) => realtimeScaffoldFiles(config.displayName),
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${styleText('dim', 'Open the address it prints in one browser tab per seat: each tab takes the lowest free seat.')}
 
 ${styleText('cyan', 'Everything else runs through the same CLI:')}
@@ -208,12 +198,7 @@ const NEXT_SCAFFOLD: ProjectScaffold = {
   sources: (config) => nextScaffoldFiles(config.displayName),
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${styleText('dim', 'Open the address it prints: each browser tab picks its seat, and saving the rules replays the moves so far.')}
 
 ${styleText('cyan', 'The game is src/rules/index.ts. Three commands take it to players:')}

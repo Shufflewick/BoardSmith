@@ -284,16 +284,16 @@ async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   if (verdict !== undefined || !report) return unpassedSuite(ctx.projectDir, verdict, report, new Set(ctx.changed.files), suite);
   discardRecord(run);
   const counts = suiteCounts(report);
-  const where = ctx.chunk === undefined ? plural(counts.files, 'file') : `${plural(counts.files, 'file')} the chunk added or changed`;
-  const engine = ctx.chunk === undefined ? await engineChecksOutcome(ctx.projectDir) : undefined;
-  if (engine !== undefined && !engine.passed) return { ...engine, counts };
-  return { passed: true, summary: `${plural(counts.passed, 'test')} passed in ${where}.${engine === undefined ? '' : ` ${engine.summary}`}`, counts };
+  if (ctx.chunk !== undefined) return { passed: true, summary: `${plural(counts.passed, 'test')} passed in ${plural(counts.files, 'file')} the chunk added or changed.`, counts };
+  const passed = `${plural(counts.passed, 'test')} passed in ${plural(counts.files, 'file')}.`;
+  return { ...(await withEngineChecks(ctx.projectDir, passed)), counts };
 }
 
-async function engineChecksOutcome(projectDir: string): Promise<VerifyCheckOutcome | undefined> {
+// The full suite of a boardsmith/next game also runs the checks every such game needs.
+async function withEngineChecks(projectDir: string, passed: string): Promise<VerifyCheckOutcome> {
   try {
-    const passed = await projectEngineChecks(projectDir, 'verify');
-    return passed === undefined ? undefined : { passed: true, summary: "The engine's checks of the game passed." };
+    const engine = await projectEngineChecks(projectDir, 'verify');
+    return { passed: true, summary: engine === undefined ? passed : `${passed} The engine's checks of the game passed.` };
   } catch (error) {
     return { passed: false, summary: `The engine's checks of this game failed: ${(error as Error).message}`, next: 'Run `boardsmith test` to see them.' };
   }
