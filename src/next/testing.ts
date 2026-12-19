@@ -4,6 +4,9 @@ import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
 import { view, type SeatView } from './views.js';
+import type { Told } from './events.js';
+import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
+import { worldOffers, worldPlay, type WorldPlayed } from './world.js';
 
 type DataOf<G> = G extends GameRules<infer T> ? T : never;
 
@@ -175,4 +178,74 @@ export function checkGame<T>(game: GameRules<T>, options: { readonly maxStateByt
     throw new Error(`${game.name}'s state grew to ${largestState} bytes in a random game, and a host keeps at most ${options.maxStateBytes}. Keep less in the state: derive what can be worked out, and drop what is done with.`);
   }
   return { positions, largestState };
+}
+
+/** What a move in a test world told the seats, and how many times the host ran it before every partition it reached was loaded. */
+export type WorldMove = Told<unknown> & { readonly runs: number };
+
+/** A world for a test, held as a host holds one: each partition stored on its own, a seat shown only what it sees, and a move run on only the partitions it reaches. */
+export interface HostedWorld<G> {
+  /** Make a move by name, with picks typed from the rules; throws the world's reason when it is refused. */
+  play<K extends MoveName<G>>(seat: number, move: K, ...picks: PicksArg<G, K>): WorldMove;
+  /** The reason the world refuses this move; throws when the world takes it. */
+  refusal<K extends MoveName<G>>(seat: number, move: K, ...picks: PicksArg<G, K>): string;
+  /** The seat's moves, worked out from the partitions it sees alone. */
+  offers(seat: number): SeatOffers;
+  /** What the seat is sent, built from the partitions it sees alone. */
+  view(seat: number): SeatView<G>;
+  /** Every partition stored, by name. */
+  readonly partitions: Readonly<Record<string, Json>>;
+}
+
+/** Start a world for a test, from its setup, with every seat it holds. */
+export function world<G>(game: G, setup: { readonly seed?: string } = {}): HostedWorld<G> {
+  const rules = game as unknown as GameRules<unknown>;
+  const { schema } = rules;
+  const { data, ...first } = start(rules, { seed: setup.seed ?? DEFAULT_SEED, seats: rules.players.max }).state;
+  let engine: Omit<State<unknown>, 'data'> = first;
+  const stored = new Map(Object.entries(partitionsOf(schema, data as Readonly<Record<string, Json>>)));
+  const seenBy = (seat: number): Set<string> =>
+    new Set([...stored].filter(([name, value]) => {
+      const audience = audienceOf(schema, name, value);
+      return audience === 'everyone' || audience.includes(seat);
+    }).map(([name]) => name));
+  const resident = (names: ReadonlySet<string>, absent: ReadonlySet<string>) => ({
+    state: residentState(schema, engine, Object.fromEntries([...names].map((name) => [name, stored.get(name)!]))),
+    absent: [...absent],
+  });
+  // As a host does: start from what the seat sees, and load what each run reaches until the move runs through.
+  const attempt = (seat: number, move: string, picks: unknown = {}): { readonly played: Exclude<WorldPlayed<unknown>, { missing: unknown }>; readonly runs: number } => {
+    const loaded = seenBy(seat);
+    const absent = new Set<string>();
+    for (let runs = 1; ; runs += 1) {
+      const played = worldPlay(rules, resident(loaded, absent), { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: engine.steps[seat] ?? 0 });
+      if (!('missing' in played)) return { played, runs };
+      for (const name of played.missing) {
+        if (loaded.has(name) || absent.has(name)) throw new Error(`The rules asked again for ${name}, which was given to them.`);
+        (stored.has(name) ? loaded : absent).add(name);
+      }
+    }
+  };
+  return {
+    play(seat, move, ...[picks]) {
+      const { played, runs } = attempt(seat, move, picks);
+      if (!played.ok) throw new Error(`Seat ${seat} could not make "${move}": ${played.reason}`);
+      const { written, deleted } = changedPartitions(schema, played.state, played.changes);
+      for (const [name, value] of Object.entries(written)) stored.set(name, value);
+      for (const name of deleted) stored.delete(name);
+      const { data: _, ...after } = played.state;
+      engine = after;
+      return { runs, log: played.log, events: played.events };
+    },
+    refusal(seat, move, ...[picks]) {
+      const { played } = attempt(seat, move, picks);
+      if (played.ok) throw new Error(`Seat ${seat} made "${move}", which was expected to be refused.`);
+      return played.reason;
+    },
+    offers: (seat) => worldOffers(rules, resident(seenBy(seat), new Set()), seat),
+    view: (seat) => view(rules, resident(seenBy(seat), new Set()).state, seat) as SeatView<G>,
+    get partitions() {
+      return Object.fromEntries(stored);
+    },
+  };
 }

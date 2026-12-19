@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { schemaFromJson, start, view, viewOf, type Json, type State } from './index.js';
+import { audienceOf, changedPartitions, partitionsOf, residentState, schemaFromJson, start, view, viewOf, type Json, type State } from './index.js';
+import { hall } from './examples/hall.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
@@ -59,5 +60,25 @@ describe('the rules wire', () => {
     if (!('result' in unit)) throw new Error('A battle of no troops ends at once.');
     const fought = sent(skirmishWire.finish(both.state, { work: work!.name, input: work!.input, result: unit.result }));
     expect(fought.ok && fought.log).toEqual([{ what: 'Round 1: a draw.' }]);
+  });
+
+  it('runs a world move on the partitions a host loads, asking for each one it reaches', () => {
+    const hallWire = rulesWire(hall);
+    const schema = schemaFromJson(sent(hallWire.schema));
+    const { state } = sent(hallWire.setup({ seed: 'wire', seats: 40, options: {} }));
+    const { data, ...engine } = state;
+    const stored = partitionsOf(schema, data as Record<string, Json>);
+    const seen = Object.keys(stored).filter((name) => {
+      const audience = audienceOf(schema, name, stored[name]!);
+      return audience === 'everyone' || audience.includes(1);
+    });
+    expect(seen).toEqual(['standing', 'rooms/hall']);
+    const resident = (names: string[]) => ({ state: residentState(schema, engine, Object.fromEntries(names.map((name) => [name, stored[name]!]))), absent: [] });
+    const submission = { seat: 1, move: 'move', picks: { to: 'garden' }, step: 0 };
+    expect(sent(hallWire.worldOffers(resident(seen), 1)).moves.map((offer) => offer.move)).toEqual(['look', 'move', 'say']);
+    expect(sent(hallWire.worldPlay(resident(seen), submission))).toEqual({ ok: false, missing: ['rooms/garden'] });
+    const moved = sent(hallWire.worldPlay(resident([...seen, 'rooms/garden']), submission));
+    if (!moved.ok) throw new Error('missing' in moved ? moved.missing.join() : moved.reason);
+    expect(Object.keys(changedPartitions(schema, moved.state, moved.changes).written).sort()).toEqual(['rooms/garden', 'rooms/hall', 'standing']);
   });
 });

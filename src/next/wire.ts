@@ -6,6 +6,7 @@ import type { Json, State } from './state.js';
 import type { Told } from './events.js';
 import { canUndo, undo, type Undone } from './undo.js';
 import { derivedFor } from './views.js';
+import { worldNextPick, worldOffers, worldPlay, type Missing, type Resident, type WorldPlayed } from './world.js';
 
 /** A game's data as the wire carries it: a JSON object the host keeps and sends back without reading. */
 export type WireData = Readonly<Record<string, unknown>>;
@@ -39,6 +40,12 @@ export interface RulesWire {
   expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Played<WireData, Json>;
   /** The move a bot makes for a seat, searched from the seat's view alone, so a player's browser can run it. */
   bot(request: BotRequest): BotAnswer;
+  /** A seat's moves in a world, worked out from the partitions the seat sees. */
+  worldOffers(resident: Resident, seat: number): SeatOffers;
+  /** The next pick of a move in a world, or the partitions to load before asking again. */
+  worldNextPick(resident: Resident, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } | Missing;
+  /** Make a move in a world, or name the partitions to load before running it again. */
+  worldPlay(resident: Resident, submission: Submission): WorldPlayed;
 }
 
 export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>): RulesWire {
@@ -60,5 +67,8 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     finish: (state, report) => finish(game, state, report),
     expire: (state, request) => expire(game, state, request),
     bot: (request) => searchMove(game, request),
+    worldOffers: (resident, seat) => worldOffers(game, resident, seat),
+    worldNextPick: (resident, partial) => worldNextPick(game, resident, partial),
+    worldPlay: (resident, submission) => worldPlay(game, resident, submission),
   };
 }

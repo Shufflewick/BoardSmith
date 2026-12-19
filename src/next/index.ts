@@ -3,7 +3,7 @@ export type { FaceDown, FaceUp, Field, FieldJson, Hidden, PieceKind, Schema, Sch
 export { createState, edit, applyChanges } from './state.js';
 export type { State, Draft, DeepReadonly, Json, Change, Edit, Random, Tools, SetupTools } from './state.js';
 export { rulesFor, start, offers, nextPick, play } from './moves.js';
-export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Players, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, UndoRow, Settled, Reaction, ReactionOptions, Work, WorkOptions, WorkContext, Advanced, Timer, IdleMove, Bot, Tutorial } from './moves.js';
+export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Players, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, Loads, UndoRow, Settled, Reaction, ReactionOptions, Work, WorkOptions, WorkContext, Advanced, Timer, IdleMove, Bot, Tutorial } from './moves.js';
 export { startTutorial, followTutorial } from './tutorial.js';
 export { searchMove } from './bot.js';
 export type { BotAnswer, BotLevel, BotRequest } from './bot.js';
@@ -24,4 +24,7 @@ export type { NextManifest } from './manifest.js';
 export { cardFields, standardCard, standardDeck, handOf, movePiece, nextSeat } from './kit.js';
 export type { Suit, StandardCard } from './kit.js';
 export { directions, squareGrid, hexGrid } from './grids.js';
+export { worldOffers, worldNextPick, worldPlay } from './world.js';
+export type { Missing, Resident, WorldPlayed } from './world.js';
+export { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
 export type { Board, Cell, Offset } from './grids.js';
