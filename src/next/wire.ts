@@ -1,4 +1,5 @@
 import { nextPick, offers, play, start, type Advanced, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
+import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
 import { advance, due, expire, finish, type Due } from './platform.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
 import type { Json, State } from './state.js';
@@ -36,6 +37,8 @@ export interface RulesWire {
   finish(state: State<WireData>, report: { readonly work: string; readonly input: Json; readonly result: Json }): Played<WireData, Json>;
   /** Make the idle move for a seat whose time ran out in the window named. */
   expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Played<WireData, Json>;
+  /** The move a bot makes for a seat, searched from the seat's view alone, so a player's browser can run it. */
+  bot(request: BotRequest): BotAnswer;
 }
 
 export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>): RulesWire {
@@ -56,5 +59,6 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     advance: (request) => advance(game, request),
     finish: (state, report) => finish(game, state, report),
     expire: (state, request) => expire(game, state, request),
+    bot: (request) => searchMove(game, request),
   };
 }

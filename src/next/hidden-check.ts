@@ -1,6 +1,7 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
-import { begin, nextPick, offers, play, setUp, type GameRules, type PickOffer } from './moves.js';
+import { availableMoves, candidates } from './picking.js';
+import { begin, nextPick, offers, play, setUp, type GameRules } from './moves.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
@@ -117,30 +118,6 @@ function swapIds(field: Field<unknown>, data: unknown, a: string, b: string): un
   }
 }
 
-const MAX_CANDIDATES = 30;
-
-function candidates(offer: PickOffer): unknown[] {
-  switch (offer.kind) {
-    case 'choose':
-      return [...offer.options];
-    case 'number':
-      return Array.from({ length: Math.min(Math.floor(offer.max) - Math.ceil(offer.min) + 1, MAX_CANDIDATES) }, (_, i) => Math.ceil(offer.min) + i);
-    case 'text':
-      return ['x'.repeat(offer.minLength)];
-    case 'chooseMany': {
-      const found: unknown[][] = [];
-      const grow = (from: number, picked: unknown[]) => {
-        if (found.length >= MAX_CANDIDATES) return;
-        if (picked.length >= offer.min) found.push(picked);
-        if (picked.length === offer.max) return;
-        for (let i = from; i < offer.from.length; i += 1) grow(i + 1, [...picked, offer.from[i]]);
-      };
-      grow(0, []);
-      return found;
-    }
-  }
-}
-
 const MAX_LINES = 400;
 
 function attempt(run: () => unknown): string {
@@ -174,7 +151,7 @@ function offered<T>(game: GameRules<T>, state: State<T>, seat: number): string[]
 }
 
 function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom): { seat: number; move: string; picks: Record<string, unknown> } | null {
-  const choices = Object.entries(offers(game, state)).flatMap(([seat, { moves }]) => moves.filter((offer) => offer.available).map((offer) => ({ seat: Number(seat), move: offer.move })));
+  const choices = availableMoves(offers(game, state));
   for (const { seat, move } of random.shuffle(choices)) {
     for (let tries = 0; tries < 5; tries += 1) {
       const picks: Record<string, unknown> = {};

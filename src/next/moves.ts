@@ -201,6 +201,16 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly timer?: (state: DeepReadonly<T>) => Timer<IdleMove<M>> | null;
   /** Long work the game hands the platform, by name, whose result the platform applies as its own move. */
   readonly work?: Readonly<Record<string, Work<T>>>;
+  /** How a bot plays this game, when one can. */
+  readonly bot?: Bot<T, W>;
+}
+
+/** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
+export interface Bot<T, W extends Views> {
+  /** A whole state that agrees with the seat's view, with what the seat cannot see guessed. Handed the view, never the state, so it cannot read what the seat may not see. */
+  fill(view: W['seat'], tools: Tools & { readonly seat: number; readonly seats: number }): DeepReadonly<T>;
+  /** How the position stands for the seat, from 0 (lost) to 1 (won): read where the game ends and where a playout stops. */
+  score(state: DeepReadonly<T>, seat: number): number;
 }
 
 // Methods rather than function properties, so a game with its own views still passes where any game is expected.
@@ -380,7 +390,7 @@ export interface Settled<T> {
 /** A move made, with its events and log lines beside its changes, or the reason it was refused. */
 export type Played<T, E = unknown> = ({ readonly ok: true; readonly undo: UndoRow } & Settled<T> & Told<E>) | { readonly ok: false; readonly reason: string };
 
-function definitionOf(move: Move<unknown>): MoveDefinition {
+export function definitionOf(move: Move<unknown>): MoveDefinition {
   return move as unknown as MoveDefinition;
 }
 
@@ -431,7 +441,7 @@ export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, S
   return pure("Listing each seat's moves", () => listOffers(game, state));
 }
 
-function listOffers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
+export function listOffers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
   const waiting = waitingOn(game, state.data);
   return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat, waiting) }]));
 }
@@ -486,7 +496,7 @@ const KINDS: { readonly [K in StageSpec['kind']]: Kind<Extract<StageSpec, { kind
 
 const kindOf = (spec: StageSpec): Kind<StageSpec> => KINDS[spec.kind] as Kind<StageSpec>;
 
-function specOf(name: string, seat: number, stage: StageDefinition, context: AnyContext): StageSpec {
+export function specOf(name: string, seat: number, stage: StageDefinition, context: AnyContext): StageSpec {
   const given = stage.spec(context);
   const spec = (stage.kind === 'choose' ? { kind: 'choose', options: given } : { kind: stage.kind, ...given }) as StageSpec;
   if (kindOf(spec).empty(spec)) {
@@ -556,6 +566,16 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
   return made(game, state, { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) }, (draft, tools) => {
     effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools });
   });
+}
+
+const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };
+
+// No draft and no record: a search throws its copies away, and tracking cost a hundred times more in the spike.
+export function playInPlace<T>(game: GameRules<T>, state: State<T>, choice: Omit<Submission, 'step'>, tools: Tools): void {
+  const draft = state.data as Draft<T>;
+  // A pick may be an object in the state, which play's draft copies before the move changes it; here a copy of the picks does that.
+  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: structuredClone(choice.picks) as Record<string, unknown>, ...tools, ...SILENT });
+  goOn(game, draft, { ...tools, ...SILENT });
 }
 
 // The platform makes its moves as seat 0, which no seat's undo ever reaches.
