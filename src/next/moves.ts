@@ -207,15 +207,25 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly tutorial?: Tutorial<T, M>;
 }
 
+type PicksOfMove<X> = X extends Move<infer _T, infer P> ? P : never;
+
 type StepOf<M, K extends keyof M & string> = {
   readonly move: K;
-  /** The picks the learner must make; a pick left out is the learner's to choose. */
-  readonly picks?: Partial<M[K] extends Move<infer _T, infer P> ? P : never>;
-  /** What the learner is told to do, and why. */
+  /** What the learner is told: what to do, or what another seat did, and why. */
   readonly text: string;
-};
+} & (
+  | {
+      readonly seat?: undefined;
+      /** The picks the learner must make; a pick left out is the learner's to choose. */
+      readonly picks?: Partial<PicksOfMove<M[K]>>;
+    }
+  | ({
+      /** Another seat's move, which the host makes for it with every pick named. */
+      readonly seat: number;
+    } & ({} extends PicksOfMove<M[K]> ? { readonly picks?: PicksOfMove<M[K]> } : { readonly picks: PicksOfMove<M[K]> }))
+);
 
-/** One move the learner must make next, typed from the game's moves, so renaming a move cannot leave a step behind. */
+/** The move the learner, or another seat, makes next, typed from the game's moves, so renaming a move cannot leave a step behind. */
 export type TutorialStep<M> = { [K in keyof M & string]: StepOf<M, K> }[keyof M & string];
 
 export interface Tutorial<T, M> {
@@ -294,13 +304,21 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
   };
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly tutorial?: { readonly learner: number } }): void {
+function checkGame(definition: {
+  readonly name: string;
+  readonly players: Players;
+  readonly moves: object;
+  readonly work?: object;
+  readonly options?: GameOptions;
+  readonly tutorial?: { readonly learner: number; readonly steps: readonly { readonly seat?: number }[] };
+}): void {
   const { name, players, tutorial } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
   }
-  if (tutorial !== undefined && !(Number.isInteger(tutorial.learner) && tutorial.learner >= 1 && tutorial.learner <= players.min)) {
-    throw new Error(`${name}’s tutorial names seat ${tutorial.learner} as its learner, but it starts with ${players.min} seat${players.min === 1 ? '' : 's'} (the fewest the game takes). Name a seat from 1 to ${players.min}.`);
+  const stray = tutorial && [tutorial.learner, ...tutorial.steps.flatMap(({ seat }) => seat ?? [])].find((seat) => !(Number.isInteger(seat) && seat >= 1 && seat <= players.min));
+  if (stray !== undefined) {
+    throw new Error(`${name}’s tutorial names seat ${stray}, but it starts with ${players.min} seat${players.min === 1 ? '' : 's'} (the fewest the game takes). Name seats from 1 to ${players.min}.`);
   }
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);

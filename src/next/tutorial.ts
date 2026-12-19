@@ -1,4 +1,4 @@
-import { begin, key, play, setUp, type GameRules, type Played, type Submission, type Tutorial } from './moves.js';
+import { begin, definitionOf, key, play, setUp, type GameRules, type Move, type Played, type Submission, type Tutorial } from './moves.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
 import type { State } from './state.js';
@@ -18,13 +18,22 @@ export function startTutorial<T, E>(game: GameRules<T, Views, unknown, unknown, 
   return pure('The tutorial setup', () => begin(game, setUp({ ...game, setup: tutorial.setup ?? game.setup }, { seed: TUTORIAL_SEED, seats: game.players.min })));
 }
 
-/** Make the learner's move once `done` steps of the tutorial are made: refused, with the step's text, unless it is the move and picks the next step names. */
+// A pick of several is a set, as the move takes it: the same options in any order are the same pick.
+const sameSet = (a: unknown, b: unknown): boolean => Array.isArray(a) && Array.isArray(b) && key(a.map(key).sort()) === key(b.map(key).sort());
+
+/** Make the next move once `done` steps of the tutorial are made: refused, with the step's text, unless it is the seat, move and picks the step names. */
 export function followTutorial<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, done: number, submission: Submission): Played<T, E> {
   const tutorial = tutorialOf(game as GameRules<T>);
   const step = tutorial.steps[done];
   if (step === undefined) return { ok: false, reason: 'The tutorial is over.' };
-  if (submission.seat !== tutorial.learner) return { ok: false, reason: `In this tutorial, seat ${tutorial.learner} plays.` };
-  const named = Object.entries((step.picks ?? {}) as Record<string, unknown>);
-  if (submission.move !== step.move || named.some(([pick, value]) => key(submission.picks[pick]) !== key(value))) return { ok: false, reason: step.text };
+  const seat = step.seat ?? tutorial.learner;
+  if (submission.seat !== seat) return { ok: false, reason: `This step of the tutorial is seat ${seat}’s to make.` };
+  if (submission.move !== step.move) return { ok: false, reason: step.text };
+  const { stages } = definitionOf(game.moves[step.move] as Move<unknown>);
+  const differs = ([pick, value]: [string, unknown]) => {
+    const made = submission.picks[pick];
+    return stages.find(({ name }) => name === pick)?.kind === 'chooseMany' ? !sameSet(made, value) : key(made) !== key(value);
+  };
+  if (Object.entries((step.picks ?? {}) as Record<string, unknown>).some(differs)) return { ok: false, reason: step.text };
   return play(game, state, submission);
 }

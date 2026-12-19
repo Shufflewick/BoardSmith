@@ -1,4 +1,4 @@
-import { nextPick, offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers } from './moves.js';
+import { nextPick, offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type TutorialStep } from './moves.js';
 import { candidates } from './picking.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { checkHiddenInformation } from './hidden-check.js';
@@ -121,24 +121,39 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   return state as State<DataOf<G>>;
 }
 
-/** Play the game's tutorial through, filling each pick a step leaves to the learner with its first option; throws naming the first step that cannot be made. */
+// Each pick a step leaves out gets its first option.
+function stepPicks(rules: GameRules<unknown>, state: State<unknown>, seat: number, step: TutorialStep<Record<string, unknown>>): Record<string, unknown> {
+  const named = (step.picks ?? {}) as Readonly<Record<string, unknown>>;
+  const picks: Record<string, unknown> = {};
+  for (;;) {
+    const found = nextPick(rules, state, { seat, move: step.move, picks });
+    if (!found.ok) throw new Error(found.reason);
+    if (found.next === null) return picks;
+    picks[found.next.name] = Object.hasOwn(named, found.next.name) ? named[found.next.name] : candidates(found.next)[0];
+  }
+}
+
+const failed = (prefix: string, error: unknown): Error => new Error(`${prefix}${(error as Error).message}`);
+
+/** Play the game's tutorial through, every seat's steps, filling each pick a step leaves to the learner with its first option; throws naming the first step that cannot be made. */
 export function playTutorial<G>(game: G): State<DataOf<G>> {
   const rules = game as unknown as GameRules<unknown>;
   const { learner, steps } = tutorialOf(rules);
-  let { state } = startTutorial(rules);
+  let state: State<unknown>;
+  try {
+    state = startTutorial(rules).state;
+  } catch (error) {
+    throw failed('The tutorial could not start: ', error);
+  }
   for (const [index, step] of steps.entries()) {
-    const named = (step.picks ?? {}) as Readonly<Record<string, unknown>>;
-    const fail = (reason: string) => new Error(`Step ${index + 1} of the tutorial ("${step.text}") cannot be made: ${reason}`);
-    const picks: Record<string, unknown> = {};
-    for (;;) {
-      const found = nextPick(rules, state, { seat: learner, move: step.move, picks });
-      if (!found.ok) throw fail(found.reason);
-      if (found.next === null) break;
-      picks[found.next.name] = Object.hasOwn(named, found.next.name) ? named[found.next.name] : candidates(found.next)[0];
+    const seat = step.seat ?? learner;
+    try {
+      const followed = followTutorial(rules, state, index, { seat, move: step.move, picks: stepPicks(rules, state, seat, step), step: state.steps[seat]! });
+      if (!followed.ok) throw new Error(followed.reason);
+      state = followed.state;
+    } catch (error) {
+      throw failed(`Step ${index + 1} of the tutorial ("${step.text}") cannot be made: `, error);
     }
-    const followed = followTutorial(rules, state, index, { seat: learner, move: step.move, picks, step: state.steps[learner]! });
-    if (!followed.ok) throw fail(followed.reason);
-    state = followed.state;
   }
   return state as State<DataOf<G>>;
 }
