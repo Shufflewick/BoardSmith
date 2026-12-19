@@ -285,11 +285,41 @@ export const game = rules.game(config);
     ['passes a config imported beside its rules', "import { rules, config } from './config.js';\nexport const game = rules.game(config);\n"],
   ])('refuses to count verbs when a game %s (#2059)', async (_what, index) => {
     const dir = await repo({
-      'src/rules/config.ts': "export const rules = {} as any;\nexport const config = {};\nexport const gameDefinition = {};\n",
+      'src/rules/config.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nexport const rules = rulesFor(schema);\nexport const config = {};\nexport const gameDefinition = {};\n",
       'src/rules/index.ts': index,
       'tests/game.test.ts': "it('nothing', () => {});\n",
     });
     await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*object written where rules\.game is called/);
+  });
+
+  it('passes over a game or world call that is not on the rules, such as a camera or an API client (#2059)', async () => {
+    const dir = await repo({
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+import { api } from './api.js';
+declare const camera: { world(point: number): number };
+const rules = rulesFor(defineSchema({ n: value<number>() }));
+const take = rules.move({ who: () => 1 }).apply(() => {});
+export const origin = camera.world(0);
+export const loaded = api.game('id');
+export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves: { take } });
+`,
+      'src/rules/api.ts': "export const api = { game: (id: string) => id };\n",
+      'tests/game.test.ts': "it('nothing', () => {});\n",
+    });
+    expect((await verbs(dir)).summary).toBe('1 of 1 verb the game defines is not dispatched through the engine by any test: take.');
+  });
+
+  it('reads the moves of a game built with game taken out of the rules (#2059)', async () => {
+    const dir = await repo({
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const rules = rulesFor(defineSchema({ n: value<number>() }));
+const { game: defineGame } = rules;
+const take = rules.move({ who: () => 1 }).apply(() => {});
+export const game = defineGame({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves: { take } });
+`,
+      'tests/game.test.ts': "it('nothing', () => {});\n",
+    });
+    expect((await verbs(dir)).summary).toBe('1 of 1 verb the game defines is not dispatched through the engine by any test: take.');
   });
 
   it('counts a verb a test dispatches from data: a table row, a loop, a conditional or an order object (#1792)', async () => {

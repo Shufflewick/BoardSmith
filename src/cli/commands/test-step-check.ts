@@ -14,6 +14,7 @@ import {
   DISPATCH_FORMS,
   findDefinedVerbs,
   findNextMoves,
+  findRulesExports,
   findDispatchWrappers,
   findFixtureWrappers,
   findStartedFixtures,
@@ -21,6 +22,7 @@ import {
   findTestBlocks,
   findUnreachableGuards,
   findVerbWrappers,
+  type RulesExports,
   type SourceFile,
 } from './test-step-ast.js';
 import { runMutationCheck, type MutationSummary } from './test-step-mutation.js';
@@ -403,23 +405,23 @@ interface ChunkChanges {
 async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<string[]> {
   const implementation = await implementationNow(projectDir);
   const wrappers = findVerbWrappers(implementation);
+  const rules = findRulesExports(implementation);
   const verbs = new Set<string>();
   for (const { path, text } of implementation) {
     const lines = chunk?.added.get(path);
     if (chunk !== undefined && !lines) continue;
     if (wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
-    const moves = chunk === undefined ? findNextMoves(text, path) : await nextMovesAdded(projectDir, path, text, chunk.commits);
+    const moves = chunk === undefined ? findNextMoves(text, path, rules) : await nextMovesAdded(projectDir, { path, text }, rules, chunk.commits);
     moves.forEach((v) => verbs.add(v));
   }
   return [...verbs];
 }
 
-// An earlier revision the check cannot read counts as having no moves, so a later commit that fixes it is enough; the current text is held to it.
-function movesIn(text: string, path: string): string[] {
+function movesIn(text: string, path: string, rules: RulesExports): string[] | undefined {
   try {
-    return findNextMoves(text, path);
+    return findNextMoves(text, path, rules);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -428,16 +430,28 @@ async function textAt(projectDir: string, revision: string, path: string): Promi
   return (await gitSucceeds(projectDir, ['cat-file', '-e', spec])) ? git(projectDir, ['show', spec]) : '';
 }
 
+// The moves at the newest revision up to this one the check can read, so a commit that left them unreadable does not make old moves look new.
+async function readableMovesAt(projectDir: string, revision: string, path: string, rules: RulesExports): Promise<string[]> {
+  const moves = movesIn(await textAt(projectDir, revision, path), path, rules);
+  if (moves) return moves;
+  const changes = (await git(projectDir, ['rev-list', revision, '--', path])).split('\n').filter(Boolean);
+  for (const at of changes) {
+    const earlier = movesIn(await textAt(projectDir, at, path), path, rules);
+    if (earlier) return earlier;
+  }
+  return [];
+}
+
 // By the move names each chunk commit added, since one `moves: { a, b }` line or an imported move has no line of its own to blame.
-async function nextMovesAdded(projectDir: string, path: string, text: string, commits: ReadonlySet<string>): Promise<string[]> {
-  const now = findNextMoves(text, path);
+async function nextMovesAdded(projectDir: string, file: SourceFile, rules: RulesExports, commits: ReadonlySet<string>): Promise<string[]> {
+  const now = findNextMoves(file.text, file.path, rules);
   if (now.length === 0) return [];
   const added = new Set<string>();
-  const steps: Array<[string, Promise<string>]> = [...commits].map((commit) => [`${commit}^`, textAt(projectDir, commit, path)]);
-  steps.push(['HEAD', Promise.resolve(text)]);
+  const steps: Array<[string, Promise<string>]> = [...commits].map((commit) => [`${commit}^`, textAt(projectDir, commit, file.path)]);
+  steps.push(['HEAD', Promise.resolve(file.text)]);
   for (const [before, after] of steps) {
-    const was = new Set(movesIn(await textAt(projectDir, before, path), path));
-    for (const name of movesIn(await after, path)) if (!was.has(name)) added.add(name);
+    const was = new Set(await readableMovesAt(projectDir, before, file.path, rules));
+    for (const name of movesIn(await after, file.path, rules) ?? []) if (!was.has(name)) added.add(name);
   }
   return now.filter((name) => added.has(name));
 }

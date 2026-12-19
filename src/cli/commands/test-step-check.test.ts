@@ -958,6 +958,7 @@ it('claim 1 and 2', async () => {
   it('counts only the move this chunk added when the moves are imported, or a new name is given to an existing move (#2059)', async () => {
     await write(project, {
       'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const playCard = rules.move({}).apply(() => {});\nexport const draw = rules.move({}).apply(() => {});\n",
+      'src/rules/schema.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nexport const rules = rulesFor(schema);\n",
       'src/rules/cards.ts': "import { rules } from './schema.js';\nimport { playCard } from './moves.js';\nexport const game = rules.game({ moves: { playCard } });\n",
     });
     git(project, 'add', '-A');
@@ -983,6 +984,24 @@ it('claim 1 and 2', async () => {
     );
     await write(project, {
       'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves: { draw: moves.draw } });\n",
+    });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-q', '-m', 'chunk-auction/step-build');
+    expect((await checkTestStep(project, 'auction')).verbs).toEqual(['draw']);
+  });
+
+  it('does not count moves an earlier chunk added as new when a chunk commit leaves the moves unreadable for a while (#2059)', async () => {
+    const head = "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nconst rules = rulesFor(schema);\n";
+    await write(project, {
+      'src/rules/moves.ts': "export const moves = {};\n",
+      'src/rules/cards.ts': `${head}const playCard = rules.move({}).apply(() => {});\nexport const game = rules.game({ moves: { playCard } });\n`,
+    });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-q', '-m', 'chunk-cards/step-build');
+    await build({ 'src/rules/cards.ts': `${head}export const game = rules.game({ moves });\n` }, '| tests/auction.test.ts | 1, 2 | yes |\n');
+    await write(project, {
+      'src/rules/cards.ts': `${head}const playCard = rules.move({}).apply(() => {});\nconst draw = rules.move({}).apply(() => {});\nexport const game = rules.game({ moves: { playCard, draw } });\n`,
+      'tests/auction.test.ts': "import { it } from 'vitest';\nit('claim 1 and 2', () => { played.play(1, 'draw'); });\n",
     });
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'chunk-auction/step-build');
