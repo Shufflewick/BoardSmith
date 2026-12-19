@@ -9,7 +9,8 @@ export type NextManifest = {
   readonly rulesWire: number;
 } & Seating;
 
-type Seating =
+/** How the platform seats a game: a table by its seat range and options, a world up to its seats. */
+export type Seating =
   | {
       readonly backend: 'table';
       readonly playerCount: { readonly min: number; readonly max: number };
