@@ -13,6 +13,7 @@ import {
 import {
   DISPATCH_FORMS,
   findDefinedVerbs,
+  findNextMoves,
   findDispatchWrappers,
   findFixtureWrappers,
   findStartedFixtures,
@@ -400,7 +401,9 @@ async function definedVerbs(projectDir: string, added?: ReadonlyMap<string, Read
   const verbs = new Set<string>();
   for (const { path, text } of implementation) {
     const lines = added?.get(path);
-    if ((added === undefined || lines) && wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
+    if (added !== undefined && !lines) continue;
+    if (wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
+    findNextMoves(text, path, lines).forEach((v) => verbs.add(v));
   }
   return [...verbs];
 }
@@ -432,7 +435,7 @@ async function verbFindings(projectDir: string, verbs: string[], testFiles: Chun
       subject: verb,
       detail:
         `This chunk adds the verb "${verb}", but none of its test files dispatches it through the engine. ` +
-        `Calling the rules function directly skips the engine's selections, conditions and flow. Add a test that ` +
+        `Calling the rules function directly skips the engine's checks of who may make it and what may be picked. Add a test that ` +
         `runs it with ${DISPATCH_FORMS}.`,
     }));
 }

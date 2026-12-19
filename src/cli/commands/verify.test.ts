@@ -222,6 +222,23 @@ describe('the verbs check: every verb the game defines is dispatched through the
     expect(await verbs(dir)).toEqual({ passed: true, summary: 'Every one of the 2 verbs the game defines is dispatched through the engine by a test.' });
   });
 
+  it('names a boardsmith/next move no test plays, and counts a refused one as not played (#2059)', async () => {
+    const dir = await repo({
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const rules = rulesFor(defineSchema({ n: value<number>() }));
+const take = rules.move({ who: () => 1 }).apply(() => {});
+const pass = rules.move({ who: () => 1 }).apply(() => {});
+const moves = { take, 'pass': pass };
+export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves });
+`,
+      'tests/game.test.ts': "it('takes', () => { played.play(1, 'take'); expect(played.refusal(1, 'pass')).toMatch(/./); });\n",
+    });
+    expect((await verbs(dir)).summary).toBe('1 of 2 verbs the game defines is not dispatched through the engine by any test: pass.');
+
+    await write(dir, { 'tests/pass.test.ts': "it('passes', () => { played.play(1, 'pass'); });\n" });
+    expect((await verbs(dir)).passed).toBe(true);
+  });
+
   it('counts a verb a test dispatches from data: a table row, a loop, a conditional or an order object (#1792)', async () => {
     const dir = await repo({
       'src/rules/game.ts': [

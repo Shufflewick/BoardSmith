@@ -878,11 +878,33 @@ export function findDefinedVerbs(
   return verbs;
 }
 
-// assertActionFails is deliberately absent: a verb only ever seen failing has not been shown to work.
+// A boardsmith/next game names its moves as the keys of `moves` in `rules.game({ ... })` or `rules.world({ ... })`.
+export function findNextMoves(source: string, file?: string, onLines?: ReadonlySet<number>): string[] {
+  if (!/\bmoves\b/.test(source)) return [];
+  const moves: string[] = [];
+  const scoped = parseScoped(source, file);
+  walk(scoped.ast, (node) => {
+    if (node.type !== 'CallExpression') return;
+    const callee = node.callee as AstNode;
+    if (callee.type !== 'MemberExpression' || !['game', 'world'].includes(calleeName(callee) ?? '')) return;
+    for (const value of valuesOf(scoped, argAt(node, 0), ['moves'])) {
+      if (!isNode(value) || value.type !== 'ObjectExpression') continue;
+      for (const property of value.properties as AstNode[]) {
+        if (property.type !== 'Property' || (onLines && !onLines.has(property.loc.start.line))) continue;
+        const name = staticKey(property.key, property.computed);
+        if (name !== undefined && !moves.includes(name)) moves.push(name);
+      }
+    }
+  });
+  return moves;
+}
+
+// assertActionFails and a test table's refusal are deliberately absent: a verb only ever seen failing has not been shown to work.
 const DISPATCH_ENTRY_POINTS: Readonly<Record<string, number>> = Object.freeze({
   doAction: 1,
   tryAction: 1,
   take: 1,
+  play: 1,
   performAction: 0,
 });
 
@@ -891,6 +913,7 @@ export const DISPATCH_FORMS =
   "testGame.action('verb', seat)...execute(), runner.performAction('verb', seat), " +
   "session.send(seat, { type: 'action', actionName: 'verb', ... }) on the live session host, " +
   "world.take(seat, 'verb'), " +
+  "table.play(seat, 'move') or world.play(seat, 'move') from boardsmith/next/testing, " +
   "runner.apply({ command: { name: 'verb', ... }, ... }) on the world runner, " +
   'or a helper of the project\'s own ' +
   'under tests/ that passes the verb name, or the whole command, it is given to one of these (or to the world engine\'s applyCommand). ' +

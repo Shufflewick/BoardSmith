@@ -1041,6 +1041,7 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
     ['imports a component', `import Bid from '../../src/ui/Bid.vue';\nit('x', () => { expect(Bid).toBeTruthy(); });\n`, 1],
     ['mounts with @vue/test-utils', `import { mount } from '@vue/test-utils';\nit('x', () => { mount({}); });\n`, 1],
     ['uses boardsmith/testing', `import { createTestGame } from 'boardsmith/testing';\nit('x', () => { createTestGame(); });\n`, 1],
+    ['uses boardsmith/next/testing', `import { table } from 'boardsmith/next/testing';\nit('x', () => { table(); });\n`, 1],
     ['calls renderAsSeat', `import { it } from 'vitest';\nimport { renderAsSeat } from '../support';\nit('x', () => { renderAsSeat(); });\n`, 2],
     ['dispatches an action', `import { it } from 'vitest';\nit('x', () => {\n  testGame.doAction(1, 'bid');\n});\n`, 3],
   ])('reports a guard the chunk wrote that %s, and says where the test belongs (#443)', async (_what, guard, line) => {
