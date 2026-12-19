@@ -211,7 +211,7 @@ paths it wrote, the commit, and the `variants[]` listing Step 7 needs.
 not to create the file.
 
 1. **Synthesis runs itself — you do not need to invoke it.** `init` installed a `pre-commit`
-   hook that runs `npx --no-install boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
+   hook that runs the project's `boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
    record agent's commit is. Run it manually only if no commit will come before the approval
    gate:
 

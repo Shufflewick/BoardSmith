@@ -1,7 +1,7 @@
 import { DESIGN_DIR } from '../lib/project-paths.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { constants as fsConstants, promises as fs, realpathSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { constants as fsConstants, existsSync, promises as fs, realpathSync } from 'node:fs';
+import { execSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookState, installIngestHook } from './ingest-hook.js';
@@ -368,19 +368,23 @@ describe('the hook script itself', () => {
     ).not.toThrow();
   });
 
-  it('is not fatal when the boardsmith CLI cannot be resolved', async () => {
+  it('skips the synthesis at once, without starting npx, when the project has not installed boardsmith-pipeline', async () => {
     const p = await gitProject();
     await installIngestHook(p);
     await fs.mkdir(join(p, DESIGN_DIR, 'rulebook'), { recursive: true });
     await fs.writeFile(join(p, DESIGN_DIR, 'rulebook', 'INDEX.md'), '# Index\n\n## Open Rules Gaps\n\n_None._\n');
     await fs.writeFile(join(p, DESIGN_DIR, 'rulebook', '01-x.md'), 'Named-but-undefined (p.1): thing\n');
+    const stubs = tempTree('bs-ingest-npx-');
+    await fs.writeFile(join(stubs, 'npx'), `#!/bin/sh\ntouch "${join(stubs, 'npx-ran')}"\nexit 1\n`, { mode: 0o755 });
     execSync('git add -A', { cwd: p, stdio: 'ignore' });
-    expect(() =>
-      execSync('git -c user.email=t@t -c user.name=t commit -m slices', {
-        cwd: p,
-        stdio: 'ignore',
-      }),
-    ).not.toThrow();
+    const commit = spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'slices'], {
+      cwd: p,
+      encoding: 'utf-8',
+      env: { ...process.env, PATH: `${stubs}:${process.env.PATH}` },
+    });
+    expect(commit.status).toBe(0);
+    expect(commit.stderr).toContain("ingest synthesis skipped (could not run 'boardsmith-pipeline ingest-gaps')");
+    expect(existsSync(join(stubs, 'npx-ran'))).toBe(false);
   });
 
   it('excludes INDEX.md and the visual survey when detecting slices', () => {

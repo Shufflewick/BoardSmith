@@ -29,8 +29,10 @@ fi
 SLICES=$(ls "$RULEBOOK"/*.md 2>/dev/null | grep -v 'INDEX.md$' | grep -v '00-visual-survey.md$' | head -1)
 [ -n "$SLICES" ] || exit 0
 
+# The project's own install, run directly: npx would take seconds just to find it missing.
+PIPELINE=node_modules/.bin/boardsmith-pipeline
 CHANGED=$(mktemp) || exit 0
-if ! npx --no-install boardsmith-pipeline ingest-gaps --print-changed >"$CHANGED" 2>/dev/null; then
+if [ ! -x "$PIPELINE" ] || ! "$PIPELINE" ingest-gaps --print-changed >"$CHANGED" 2>/dev/null; then
   rm -f "$CHANGED"
   echo "boardsmith: ingest synthesis skipped (could not run 'boardsmith-pipeline ingest-gaps')." >&2
   echo "boardsmith: run it manually before relying on $RULEBOOK/INDEX.md." >&2
