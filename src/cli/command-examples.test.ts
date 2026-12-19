@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Command, Option } from 'commander';
 import { createProgram } from './cli.js';
+import { createPipelineProgram } from './pipeline-cli.js';
 
 // Imported so `--changed` links this test to the Markdown (#1370); the migration guide names removed commands on purpose.
 const MARKDOWN = import.meta.glob<string>(
@@ -23,8 +24,8 @@ interface Invocation {
 // A `<placeholder>` is one word however many words it holds; quotes group as the shell groups them.
 const WORD = /(?:<[^>]*>|"[^"]*"|'[^']*'|[^\s<"'])+/g;
 const SHELL_END = new Set(['|', '||', '&&', ';', '>', '2>&1', '#']);
-const COMMAND = /^(?:npx\s+)?boardsmith\s/;
-const FENCED_COMMAND = /(?:^|&&)\s*(?:\$\s+)?((?:npx\s+)?boardsmith\s.*)$/;
+const COMMAND = /^(?:npx\s+)?boardsmith(?:-pipeline)?\s/;
+const FENCED_COMMAND = /(?:^|&&)\s*(?:\$\s+)?((?:npx\s+)?boardsmith(?:-pipeline)?\s.*)$/;
 
 function markdownInvocations(markdown: string): Invocation[] {
   const found: Invocation[] = [];
@@ -45,19 +46,23 @@ function markdownInvocations(markdown: string): Invocation[] {
 // Code spans in messages: escaped inside template literals, plain inside quoted strings; `${x}` stands for one word.
 function sourceInvocations(source: string): Invocation[] {
   const spans = [
-    ...source.matchAll(/\\`((?:npx )?boardsmith [^`]*?)\\`/g),
-    ...source.matchAll(/'[^'\n]*?`((?:npx )?boardsmith [^`'\n]*)`[^'\n]*'/g),
+    ...source.matchAll(/\\`((?:npx )?boardsmith(?:-pipeline)? [^`]*?)\\`/g),
+    ...source.matchAll(/'[^'\n]*?`((?:npx )?boardsmith(?:-pipeline)? [^`'\n]*)`[^'\n]*'/g),
   ];
   return spans.map(([, span]) => ({ text: span.replace(/\$\{[^}]*\}/g, '<value>'), whole: false }));
 }
 
-function wordsAfterBoardsmith(text: string): string[] {
+const PROGRAMS: Record<string, Command> = { boardsmith: createProgram(), 'boardsmith-pipeline': createPipelineProgram() };
+
+// The program a line runs and the words after its name.
+function programWords(text: string): { program: Command; words: string[] } {
   const words: string[] = [];
   for (const [word] of text.matchAll(WORD)) {
     if (SHELL_END.has(word)) break;
     words.push(word);
   }
-  return words.slice(words.indexOf('boardsmith') + 1);
+  const at = words.findIndex((word) => word in PROGRAMS);
+  return { program: PROGRAMS[words[at]], words: words.slice(at + 1) };
 }
 
 function subcommand(program: Command, words: string[]): Command {
@@ -123,14 +128,14 @@ function missing(command: Command, { positionals, given }: Parsed): string | und
   return missingOption && `"${command.name()}" needs ${missingOption.long}`;
 }
 
-function topLevelProblem(first: string | undefined): string | undefined {
-  return first === undefined || isHelp(first) || first === '--version' ? undefined : `boardsmith has no "${first}" command`;
+function topLevelProblem(program: Command, first: string | undefined): string | undefined {
+  return first === undefined || isHelp(first) || first === '--version' ? undefined : `${program.name()} has no "${first}" command`;
 }
 
-function problem(program: Command, { text, whole }: Invocation): string | undefined {
-  const words = wordsAfterBoardsmith(text);
+function problem({ text, whole }: Invocation): string | undefined {
+  const { program, words } = programWords(text);
   const command = subcommand(program, words);
-  if (command === program) return topLevelProblem(words[0]);
+  if (command === program) return topLevelProblem(program, words[0]);
   if (!words.length || isHelp(words[0])) return undefined;
   const parsed = parse(command, words, whole);
   if (typeof parsed !== 'object') return parsed;
@@ -139,9 +144,8 @@ function problem(program: Command, { text, whole }: Invocation): string | undefi
 }
 
 function broken(invocations: Invocation[]): Array<{ invocation: string; problem: string }> {
-  const program = createProgram();
   return invocations.flatMap((invocation) => {
-    const found = problem(program, invocation);
+    const found = problem(invocation);
     return found === undefined ? [] : [{ invocation: invocation.text, problem: found }];
   });
 }

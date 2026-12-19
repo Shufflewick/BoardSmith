@@ -5,7 +5,7 @@ job is to decide, honestly and without guessing, which archived rulebook this ve
 against — and, when nothing is archived yet, to gate the one live write this whole pipeline
 performs behind an explicit designer confirmation.
 
-Determine which of four cases applies by running `boardsmith chunk-provenance-status --json` and
+Determine which of four cases applies by running `boardsmith-pipeline chunk-provenance-status --json` and
 inspecting its `projectProvenanceState` field, then, if needed, listing files at the project
 root (`ls`, never a `**/glob` that searches subfolders).
 
@@ -32,7 +32,7 @@ unblocked the rest of this pass could otherwise run.
 On confirmation, run:
 
 ```
-boardsmith ingest-archive <candidate> --project <dir>
+boardsmith-pipeline ingest-archive <candidate> --project <dir>
 ```
 
 with **no `--edition` flag.** The repaired command preserves an existing `Edition:` value when
@@ -81,7 +81,7 @@ the reduction reaches only what came from the document that moved: `chunk-check`
 scope of a chunk whose cited slices came from it, and a pair of its slices whose chunks were
 verified against an older version reads as `source-changed`. Chunks and pairs built only on the
 other documents are unaffected. Name the document in the report. A slice that names no document
-may have come from any of them, so it is treated as coming from all; `boardsmith ingest-check`
+may have come from any of them, so it is treated as coming from all; `boardsmith-pipeline ingest-check`
 lists such slices. This is the `source-changed` SIGNAL, not an error —
 re-verifying against a new edition of the rulebook is the entire point of this pipeline. Record
 the mismatch and PROCEED with the current archived copy. **Never overwrite the archived file on

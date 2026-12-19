@@ -97,7 +97,7 @@ Split the seven checks across an agent-dispatched portion and a human-narrated p
 split is documented here rather than left implicit):
 
 - **Agent-dispatched (checks 2, 3, 5, 6, 7):** a single fresh-context dispatch of the `review`
-  role's agent (`npx boardsmith agent review`, `routing.md`) handles
+  role's agent (`npx boardsmith-pipeline agent review`, `routing.md`) handles
   every check that is a screenshot, measurement, or scripted-completion check — 200% zoom, compact
   `--bsg-tap-min` touch targets, both themes, drag-drop keyboard alternates end-to-end, and
   390×844 portrait one-thumb mobile layout via iframe-shrink plus `npx boardsmith smoke`'s
@@ -118,7 +118,7 @@ split is documented here rather than left implicit):
 
 This is a review, so it waits for verify like every other (`routing.md` "No Review Before
 Verify"): commit, run `npx boardsmith verify --chunk <slug>` for this final-acceptance chunk, then
-`npx boardsmith review-gate <slug>`. A refusal means nothing is dispatched; fix what verify names
+`npx boardsmith-pipeline review-gate <slug>`. A refusal means nothing is dispatched; fix what verify names
 first. When this chunk has added or changed no test file, its `## Spec Manifest` carries the one
 `| exempt | <reason> | n/a |` row (`build/spec.md` "Exemptions"), so its fast checks pass on
 typecheck alone; without that row they fail. Open, its brief fills `{verifyResult}` below, and the round is recorded as a

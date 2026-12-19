@@ -13,7 +13,7 @@ step. Mirrors `build/ask.md`'s no-subagent shape exactly, not `build/redteam.md`
 
 Only the designer answers a rules question or signs off a playtest. An unattended run parks the
 chunk at that question and keeps building the chunks that do not need the answer. A chunk's `Status: verified` is
-never typed: it is derived from a sign-off that `boardsmith chunk-signoff` records (who, when, and
+never typed: it is derived from a sign-off that `boardsmith-pipeline chunk-signoff` records (who, when, and
 which checklist items were observed), and the provenance check at close refuses a verified status
 that no sign-off backs. A designer decision about one chunk is never a precedent for another: a
 "machine playtest" or "skip it" decision is a waiver, it names its chunks one by one, and it expires. A sign-off
@@ -21,8 +21,8 @@ covers only the chunk as it was signed: it records each source file its Build Ma
 later chunk that edits a shared file (one rules module, one test support file) does not cancel it,
 because that chunk's own sign-off will cover the edit: an edit counts as accounted for when a later
 sign-off saw the file as it is now, while another chunk naming the file is being built, or when
-`boardsmith chunk-merge` vouched for the file as two chunks built side by side combined it. An edit
-nothing accounts for, such as a signed chunk reworked without a reopen, voids the sign-off. A verified chunk goes back to `built` for rework only through `boardsmith chunk-reopen <slug>
+`boardsmith-pipeline chunk-merge` vouched for the file as two chunks built side by side combined it. An edit
+nothing accounts for, such as a signed chunk reworked without a reopen, voids the sign-off. A verified chunk goes back to `built` for rework only through `boardsmith-pipeline chunk-reopen <slug>
 --reason "<why>"`, which voids its sign-off, so the reworked chunk needs a fresh `chunk-signoff`.
 
 ### Chunks Verified Before the Gates
@@ -31,7 +31,7 @@ A project may hold chunks verified before BoardSmith recorded sign-offs (#291). 
 refusal names the one-time transition the designer records for the whole project:
 
 ```
-npx boardsmith chunk-gate-transition --by "<designer's name>"
+npx boardsmith-pipeline chunk-gate-transition --by "<designer's name>"
 ```
 
 Like a sign-off, it refuses unless the commit checked out, on a clean tree, passed `boardsmith
@@ -69,9 +69,9 @@ scoping; this file implements it. When either condition is false, this step's hu
 skipped entirely — but its content is NOT skipped: `build/test.md`'s random-sim/self-playtest
 pass already exercised the chunk's new behavior at `test`, and that automated result is what
 `Status: built → verified` relies on for a non-milestone or UI-less chunk. Record it with
-`boardsmith chunk-signoff <slug> --automated "<the test/sim pass that stands in, e.g. its test
+`boardsmith-pipeline chunk-signoff <slug> --automated "<the test/sim pass that stands in, e.g. its test
 file and sim run>"`. When that evidence names a script or a capture, cite it by its committed
-`chunks/<slug>/evidence/` path; close's `boardsmith ledger-check` refuses a cited file that is not
+`chunks/<slug>/evidence/` path; close's `boardsmith-pipeline ledger-check` refuses a cited file that is not
 in git (`state-machine.md` "Project Layout"). That command writes the sign-off, derives `Status: verified` in CHUNK.md, and
 mirrors SKETCH.md's pointer (CHUNK.md first, then SKETCH.md second, per "Write Order"). It refuses an
 automated sign-off for a chunk that does need a designer playtest. Then flow straight through to
@@ -256,7 +256,7 @@ Only after every `## Verified Checklist` item is individually confirmed by the d
 sign-off:
 
 ```bash
-npx boardsmith chunk-signoff <slug> --by "<designer's name>" --observed 1,2,3
+npx boardsmith-pipeline chunk-signoff <slug> --by "<designer's name>" --observed 1,2,3
 ```
 
 `--observed` lists every checklist item the designer confirmed. The command refuses when any item is
@@ -272,8 +272,8 @@ the chunk's fast checks: commit what the gate wrote (`QUESTIONS.md`, the rulings
 grant. Record it with the chunks they named and the date it ends:
 
 ```bash
-npx boardsmith chunk-waiver --chunks <slug>[,<slug>...] --by "<designer's name>" --expires YYYY-MM-DD --reason "<what they said>"
-npx boardsmith chunk-signoff <slug> --waiver W<n>
+npx boardsmith-pipeline chunk-waiver --chunks <slug>[,<slug>...] --by "<designer's name>" --expires YYYY-MM-DD --reason "<what they said>"
+npx boardsmith-pipeline chunk-signoff <slug> --waiver W<n>
 ```
 
 The second command derives `Status: verified (user-waived)`. It refuses a waiver that does not name

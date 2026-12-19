@@ -19,7 +19,7 @@ with full context, instead of one interruption per finding scattered through the
 Run:
 
 ```
-boardsmith verify-impact-gate --project <dir> --run-id <runId> --json
+boardsmith-pipeline verify-impact-gate --project <dir> --run-id <runId> --json
 ```
 
 FORMAT its output — **formatted, never computed** by this file; every number and pair id in the
@@ -66,7 +66,7 @@ Then the two terminal answers, and only these two:
 - **Resolved** — the designer names which reading governs, and why. Record it with:
 
   ```
-  boardsmith verify-impact-adjudicate --project <dir> --run-id <runId> --pair-id <pairId> \
+  boardsmith-pipeline verify-impact-adjudicate --project <dir> --run-id <runId> --pair-id <pairId> \
     --outcome resolved --decision "<text>" --citation "<text>" --rationale "<text>"
   ```
 
@@ -77,7 +77,7 @@ Then the two terminal answers, and only these two:
 - **Deferred / aborted** — record it with:
 
   ```
-  boardsmith verify-impact-adjudicate --project <dir> --run-id <runId> --pair-id <pairId> \
+  boardsmith-pipeline verify-impact-adjudicate --project <dir> --run-id <runId> --pair-id <pairId> \
     --outcome UNADJUDICATED
   ```
 
@@ -94,7 +94,7 @@ Once every pending contradiction from sub-step 2 has an answer recorded (or imme
 `summary.pending` was already `0`), run:
 
 ```
-boardsmith verify-impact-apply --project <dir> --run-id <runId> --json
+boardsmith-pipeline verify-impact-apply --project <dir> --run-id <runId> --json
 ```
 
 State what it does and in which order, citing
@@ -112,7 +112,7 @@ this prose is a description of that refusal, not the only thing enforcing it.
 Run:
 
 ```
-boardsmith verify-impact-status --project <dir> --run-id <runId> --json
+boardsmith-pipeline verify-impact-status --project <dir> --run-id <runId> --json
 ```
 
 and format it: the `"N of M chunks rules-stale"` fraction (uncapped — every stale slug listed, per

@@ -25,7 +25,7 @@ the implementation passes is its exact inversion.
 
 Adding NEW tests here is fine and expected: regression tests for a bug found mid-build, edge cases the
 implementation reveals. The rule constrains changing `spec`'s tests, not growing the suite. Where a
-new test goes decides whether `boardsmith test-step-check` passes, because only Spec Manifest files
+new test goes decides whether `boardsmith-pipeline test-step-check` passes, because only Spec Manifest files
 are mutation-tested (`build/test.md` item 2(c)):
 
 - **A test you can see fail** (a regression test written before the fix, run red against the bug)
@@ -42,7 +42,7 @@ are mutation-tested (`build/test.md` item 2(c)):
   its own and the test pins an earlier chunk's. That row alone is excused from `RED Observed: yes`,
   because the behaviour already exists: its RED Observed reads `n/a` only, never `pending` or `yes`.
   The mutation check still runs it, so it must be able to fail. The chunk's own lines cannot reach
-  an earlier chunk's behaviour, so `boardsmith test-step-check` breaks the game code the test runs
+  an earlier chunk's behaviour, so `boardsmith-pipeline test-step-check` breaks the game code the test runs
   instead: it runs the file once with coverage and mutates only code under `src/` that the file's
   tests actually ran (what a mock lets run is decided by that, not by the `vi.mock` call: an
   automock's functions never run, a spy's do). A big game gives thousands of places to
@@ -69,7 +69,7 @@ game behaviour, so `build` writes its `## Spec Manifest` as the one row
 `| exempt | <reason> | n/a |` (`build/spec.md` "Exemptions"), in the same commit as the code. The
 reason must not be empty: name why there is no new behaviour (an asset swap, a restyle, a copy
 change). The only other rows allowed beside it are `none (regression)` rows (above); an exempt row
-beside any other row, or with no reason, is refused by `boardsmith test-step-check` and
+beside any other row, or with no reason, is refused by `boardsmith-pipeline test-step-check` and
 `boardsmith verify --chunk <slug>`. If the chunk turns out to need new behaviour, stop: that is a
 re-proposal on the full ceremony, not an exempt row.
 

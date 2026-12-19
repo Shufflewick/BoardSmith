@@ -14,7 +14,7 @@ const MERGE_CHECKS = 'tests, chunk-check, claim-quote-check';
 
 const HEADER = `# Merge Sign-offs
 
-<!-- MACHINE-OWNED. Written by \`boardsmith chunk-merge\` and \`boardsmith fix-signoff\`.
+<!-- MACHINE-OWNED. Written by \`boardsmith-pipeline chunk-merge\` and \`boardsmith-pipeline fix-signoff\`.
      Each entry records a file as it was when the named chunks passed their checks. -->
 `;
 
@@ -29,7 +29,7 @@ function parseEntry(path: string, body: string): MergeSignoff {
     throw new Error(
       `design/${MERGE_SIGNOFFS_MD}'s entry for ${path} is missing a Content, Chunks, Merge or When ` +
         `line or has conflicting Merge and Fix lines. Restore the file from git. It is ` +
-        `written by \`boardsmith chunk-merge\` and \`boardsmith fix-signoff\`.`,
+        `written by \`boardsmith-pipeline chunk-merge\` and \`boardsmith-pipeline fix-signoff\`.`,
     );
   }
   return { path, content, chunks: chunks.split(',').map((c) => c.trim()), when, ...source };

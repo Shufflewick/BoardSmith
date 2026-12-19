@@ -25,7 +25,7 @@ has the sign-off recorded. It never draws a mock itself, and writes no file
 (`routing.md` "The Designer's Session Writes No File"): each question it records below is a
 `record` dispatch, and so is the sign-off.
 
-The mocks are made by a fresh subagent of the `judgement` role (`npx boardsmith agent judgement`;
+The mocks are made by a fresh subagent of the `judgement` role (`npx boardsmith-pipeline agent judgement`;
 `routing.md`), dispatched with the `frontend-design` skill: its brief says to invoke that skill
 first and hold every mock to it. Each round of mocks is one dispatch, logged as a
 `### Dispatch N` entry with `Work: design-session` in `design/run-log/design-session.md`

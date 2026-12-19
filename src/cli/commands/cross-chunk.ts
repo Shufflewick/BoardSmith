@@ -125,13 +125,13 @@ export function crossReferences(branch: ChangedSide, main: ChangedSide): CrossRe
 
 const HEADER = `# Cross-Chunk References
 
-<!-- Written by \`boardsmith chunk-merge\` (#294), one entry per merge of a chunk that was built
+<!-- Written by \`boardsmith-pipeline chunk-merge\` (#294), one entry per merge of a chunk that was built
      at the same time as other chunks. Each entry lists every place the merged chunk's changes
      meet what the main line gained while it was being built. The audit's cross-chunk lens
      (build/audit.md) reads the combined code at each one and replaces "pending" with a verdict:
        - Verdict: no conflict: <why these references are safe>
-       - Verdict: conflict: <slug> reopened, <what breaks>   (after \`boardsmith chunk-reopen <slug>\`)
-     \`boardsmith ledger-check\` fails while any verdict is pending, so no chunk closes and no
+       - Verdict: conflict: <slug> reopened, <what breaks>   (after \`boardsmith-pipeline chunk-reopen <slug>\`)
+     \`boardsmith-pipeline ledger-check\` fails while any verdict is pending, so no chunk closes and no
      further merge lands until every entry is ruled on. -->
 `;
 
@@ -168,7 +168,7 @@ export function appendCrossChunkEntry(
 function verdictProblem(n: string, verdict: string | undefined, chunks: readonly string[]): string | undefined {
   const fix =
     'Run the audit\'s cross-chunk lens (build/audit.md) on the combined code and write its ruling as ' +
-    '"- Verdict: no conflict: <why>" or, after `boardsmith chunk-reopen <slug>`, ' +
+    '"- Verdict: no conflict: <why>" or, after `boardsmith-pipeline chunk-reopen <slug>`, ' +
     '"- Verdict: conflict: <slug> reopened, <what breaks>".';
   if (verdict === undefined || verdict === 'pending') {
     return `Merge ${n} has references between chunks built at the same time that have not been reviewed. ${fix}`;

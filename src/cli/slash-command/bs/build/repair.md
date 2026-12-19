@@ -45,7 +45,7 @@ re-derive it in its own words, it applies it:
 - Who repairs follows the role ladder (`routing.md` "When a Step Fails"). An audit round with
   findings is a request for changes, a failure of the work it reviewed, so the repair is
   dispatched at the role that last changed the work on its first failure there, and one role up on
-  its second: `npx boardsmith agent <that role> --escalate` names it. A repair whose verify fails
+  its second: `npx boardsmith-pipeline agent <that role> --escalate` names it. A repair whose verify fails
   is a failure too, counted the same way. After a `bounded` build the first repair runs at
   `bounded`, and the next at `judgement`; a second failure at `judgement` goes to the designer.
   The round bound above still ends the loop: findings after round 3 go to the round-3 triage
@@ -70,7 +70,7 @@ Applied here: `repair` and `audit` stay in the same group specifically so a repa
 fixes findings can be re-checked by a fresh audit round without a session handoff in between —
 unless the round bound above has been reached, in which case repair routes to the round-3 user
 triage instead of dispatching another audit round. The next audit round starts only through
-`npx boardsmith review-gate <slug>`, which reads the last round from the run log, so it reviews
+`npx boardsmith-pipeline review-gate <slug>`, which reads the last round from the run log, so it reviews
 only what the repair changed (`routing.md` "No Review Before Verify").
 
 ## Persisting Dispositions — Write Before the Next Audit Round Starts
@@ -96,7 +96,7 @@ verify is a failure of this repair at its role, handled by the ladder in "Repair
 
 A round that adds a new test file that runs the game's code (a measurement test, a regression test
 for the finding) adds a Spec Manifest row for it, as `build/build.md` says for a regression test,
-and runs `npx boardsmith test-step-check <slug>` before verify: only Spec Manifest files are
+and runs `npx boardsmith-pipeline test-step-check <slug>` before verify: only Spec Manifest files are
 mutation-tested, and that command fails on a new test file left outside the manifest.
 
 ## Round-3 User Triage — Plain Language, Never Raw

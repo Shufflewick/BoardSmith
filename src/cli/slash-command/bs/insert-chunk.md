@@ -55,7 +55,7 @@ dispatched as the `judgement` role's agent, with the work package the reshaped c
 Before anything else, run:
 
 ```bash
-npx boardsmith doctor
+npx boardsmith-pipeline doctor
 ```
 
 Every design artifact this skill reads — `SKETCH.md`, `chunks/<slug>/CHUNK.md`, `ASSETS.md`,
@@ -63,7 +63,7 @@ Every design artifact this skill reads — `SKETCH.md`, `chunks/<slug>/CHUNK.md`
 this file is written relative to it (see `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
 "Project Layout"): prepend `design/` whenever you actually Read one. `doctor` exits non-zero when
 an artifact is still loose in the project root, which is the layout every game built before
-`design/` existed has. On a non-zero exit run `npx boardsmith doctor --fix` — it moves everything
+`design/` existed has. On a non-zero exit run `npx boardsmith-pipeline doctor --fix` — it moves everything
 into place with `git mv` and deletes nothing — then continue. Never hand-move these files.
 
 ## Step 0: Consistency Check on Entry
@@ -115,7 +115,7 @@ The same operation keeps the sketch's `- Depends on:` lines true (`ingest/sketch
 "The `Depends on:` Line"): a new or split entry gets one naming the chunks it builds on, a removed
 chunk is taken out of every line that named it (its dependents now depend on what it depended on),
 and a reorder never places a chunk above one it depends on. These lines are what
-`boardsmith parallel-check` reads, together with the same citation set operation (b) below
+`boardsmith-pipeline parallel-check` reads, together with the same citation set operation (b) below
 intersects, to decide which chunks may be built at the same time; an entry missing its line is
 never built beside another.
 

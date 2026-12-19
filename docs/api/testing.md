@@ -655,7 +655,7 @@ itself, to mount a part of a board rather than the whole of it. Each resolves to
 `{ provide, actionController, stop }`: `provide` holds exactly what the real
 shell gives its board, built by the same function, and takes the same `provide`
 option, checked the same way. Use one instead of providing `GAME_CONTEXT_KEYS`
-by hand; `boardsmith test-step-check` reports a test file that provides, by
+by hand; `boardsmith-pipeline test-step-check` reports a test file that provides, by
 hand, a key only one shell provides.
 
 ```typescript

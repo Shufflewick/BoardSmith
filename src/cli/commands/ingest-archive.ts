@@ -84,9 +84,9 @@ function renderAdditionalSourcesSection(records: AdditionalSourceRecord[]): stri
 
      A project's PRIMARY \`Source:\`/\`Source hash:\` pair (in the header above) is the one
      \`computeVerificationScope()\` checks — that contract is unchanged. Additional archived source
-     documents are recorded here instead, so a second \`boardsmith ingest-archive <file>\` call
+     documents are recorded here instead, so a second \`boardsmith-pipeline ingest-archive <file>\` call
      augments this project's provenance rather than silently discarding the first source's record.
-     Written and repaired by \`boardsmith ingest-archive\`; do not edit by hand. -->
+     Written and repaired by \`boardsmith-pipeline ingest-archive\`; do not edit by hand. -->
 
 ${ADDITIONAL_SOURCES_BEGIN}
 | file | sha256 |
@@ -154,7 +154,7 @@ Source: ${archivedPath}
 Source hash: ${sourceHash}
 Transcribed: ${transcribed}
 
-<!-- The four header lines above are written by \`boardsmith ingest-archive\` and are the
+<!-- The four header lines above are written by \`boardsmith-pipeline ingest-archive\` and are the
      provenance record a later verify pass reads. Do not edit them by hand.
 
      The two TABLE sections below are scaffolding for this ingest session to FILL. Keep every
@@ -167,16 +167,16 @@ ${INDEX_HEADINGS[0]}
 
 <!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
 
-     \`boardsmith ingest-gaps\` fills this section by sweeping every
+     \`boardsmith-pipeline ingest-gaps\` fills this section by sweeping every
      \`Named-but-undefined (p.N): <rule name>\` marker out of the slice files. It runs
      automatically from the pre-commit hook \`boardsmith init\` installs, and from
-     \`boardsmith ingest-check\`. Anything you write here is overwritten on the next run.
+     \`boardsmith-pipeline ingest-check\`. Anything you write here is overwritten on the next run.
 
      Why this is fenced rather than requested politely: on 2026-07-28 an ingest session filled
      this section by hand with 2 entries while its own slices carried 5 markers. Three real gaps
      vanished, and the result looked perfectly healthy — both entries were correctly worded. A
      hand-authored section cannot be distinguished from a swept one by reading it, so it is made
-     structurally impossible instead. \`boardsmith ingest-check\` fails if the fences are gone.
+     structurally impossible instead. \`boardsmith-pipeline ingest-check\` fails if the fences are gone.
 
      Do NOT deduplicate these entries anywhere downstream, and note that the sweep does not
      either: a rule named in two slices and defined in neither is two entries, and that
@@ -221,7 +221,7 @@ export async function ingestGapsCommand(
   if (index === undefined) {
     throw new Error(
       `No rulebook/INDEX.md in ${projectDir}.\n` +
-        `Run \`boardsmith init <name> --rulebook <path>\` first, or \`boardsmith ingest-archive <path>\` in an existing project.`,
+        `Run \`boardsmith init <name> --rulebook <path>\` first, or \`boardsmith-pipeline ingest-archive <path>\` in an existing project.`,
     );
   }
 
@@ -250,8 +250,8 @@ export async function ingestGapsCommand(
     throw new Error(
       `rulebook/INDEX.md's "${heading}" section is missing its machine-owned fences.\n` +
         `Expected ${GAPS_BEGIN} ... ${GAPS_END}.\n` +
-        `This section is written by \`boardsmith ingest-gaps\`, never by hand. Restore the fences by\n` +
-        `re-running \`boardsmith ingest-archive <rulebook>\`, then re-run this command.`,
+        `This section is written by \`boardsmith-pipeline ingest-gaps\`, never by hand. Restore the fences by\n` +
+        `re-running \`boardsmith-pipeline ingest-archive <rulebook>\`, then re-run this command.`,
     );
   }
 

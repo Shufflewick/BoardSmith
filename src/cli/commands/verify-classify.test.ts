@@ -44,8 +44,8 @@ import {
   RUN_LEDGER_END,
 } from './verify-run.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { createProgram } from '../cli.js';
-import { spawnCli } from '../spawn-cli.test-helper.js';
+import { createPipelineProgram } from '../pipeline-cli.js';
+import { spawnPipelineCli } from '../spawn-cli.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_ROOT = join(
@@ -1206,7 +1206,7 @@ describe('a staged slice edited after its pair was classified (#837)', () => {
     expect(ua2Warning).not.toContain('--reset-range');
     expect(ua2Warning).not.toContain('NOT recorded');
     expect(ua2Warning).toContain('cannot be recorded again in this run');
-    expect(ua2Warning).toContain('`boardsmith verify-run-init` (no `--run-id`)');
+    expect(ua2Warning).toContain('`boardsmith-pipeline verify-run-init` (no `--run-id`)');
     const pairA = pairs.pairs.find((p) => p.pairId === pairIdA)!;
     expect(pairA.kind).toBe('paired');
     expect(pairA.stagedUnits).toEqual(['ua']);
@@ -2064,7 +2064,7 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
 describe('CLI registration — real entry point', () => {
   // Registration is read in-process: a --help spawn per command took seconds each and timed out on a loaded machine (#340).
   it('cli-1: all three commands are registered and name their documented options', () => {
-    const program = createProgram();
+    const program = createPipelineProgram();
     const help = (name: string): string => {
       const command = program.commands.find((c) => c.name() === name);
       expect(command, `${name} is not registered`).toBeDefined();
@@ -2086,7 +2086,7 @@ describe('CLI registration — real entry point', () => {
 
   it('cli-2: verify-classify-status --json run as a real child process prints parseable JSON and exits 0', async () => {
     const { project, runId } = await threeGroupProject();
-    const result = await spawnCli(['verify-classify-status', '--project', project, '--run-id', runId, '--json']);
+    const result = await spawnPipelineCli(['verify-classify-status', '--project', project, '--run-id', runId, '--json']);
     expect(result.code).toBe(0);
     const parsed = JSON.parse(result.stdout);
     expect(parsed.runId).toBe(runId);

@@ -1056,7 +1056,7 @@ describe('QuoteVerifiedProvenance.covers() — multi-source honesty (177-19, #31
     expect(coverage.covered === false && coverage.why).toMatch(/additional-source-hash-mismatch/);
   });
 
-  it('the loop closes: once the SECOND source is archived via `boardsmith ingest-archive`, a slice naming none is covered again', async () => {
+  it('the loop closes: once the SECOND source is archived via `boardsmith-pipeline ingest-archive`, a slice naming none is covered again', async () => {
     const { project } = await buildProjectWithSources('closes-the-loop', 'rules.pdf', ['cards.pdf']);
     const before = await QuoteVerifiedProvenance.obtain(project);
     expect(before!.unarchivedSources).toEqual(['cards.pdf']);

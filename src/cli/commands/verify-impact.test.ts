@@ -173,7 +173,7 @@ describe('marker — renderRulesStalenessSection', () => {
     const section = renderRulesStalenessSection(baseRecord());
     expect(section).toContain(RULES_STALENESS_HEADING);
     expect(section).toContain('MACHINE-OWNED');
-    expect(section).toContain('boardsmith verify-impact-apply');
+    expect(section).toContain('boardsmith-pipeline verify-impact-apply');
     expect(section).toContain(RULES_STALENESS_BEGIN);
     expect(section).toContain(RULES_STALENESS_END);
   });
@@ -448,7 +448,7 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     const rejection = writeRulesStalenessMarker(dir, fixtureRecord());
     await expect(rejection).rejects.toThrow(/boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/);
     await expect(rejection).rejects.toThrow(
-      `re-run \`boardsmith verify-impact-apply --project ${dir} --run-id ${fixtureRecord().runId}\``,
+      `re-run \`boardsmith-pipeline verify-impact-apply --project ${dir} --run-id ${fixtureRecord().runId}\``,
     );
 
     const after = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
@@ -1682,7 +1682,7 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
     const printed = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     logSpy.mockRestore();
     expect(printed).toContain(
-      `boardsmith verify-classify-record --project ${project} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
+      `boardsmith-pipeline verify-classify-record --project ${project} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
     );
     expect(printed).toContain('A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.');
   });

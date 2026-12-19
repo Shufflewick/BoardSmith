@@ -445,7 +445,7 @@ function noQuoteRefusal(claim: ParsedClaim, preGate: PreGateClaims): string {
   const offer = preGate.offer
     ? ' This chunk is verified: if its claims were written before claims carried quotes, the ' +
       'designer records them once for the whole project with ' +
-      '`boardsmith chunk-gate-transition --by "<designer>"`, after which only a claim added or ' +
+      '`boardsmith-pipeline chunk-gate-transition --by "<designer>"`, after which only a claim added or ' +
       'changed needs a quote.'
     : '';
   return (

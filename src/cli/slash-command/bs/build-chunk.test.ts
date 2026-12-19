@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { skillMarkdown } from '../skill-markdown.test-helper.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob('../../cli.ts');
+import.meta.glob(['../../cli.ts', '../../pipeline-cli.ts']);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -405,12 +405,12 @@ describe('#529 — the keyboard test runs on the live session host', () => {
 });
 
 describe('#290 — test-step-check gate', () => {
-  const cli = readFileSync(join(__dirname, '..', '..', 'cli.ts'), 'utf-8');
+  const cli = readFileSync(join(__dirname, '..', '..', 'pipeline-cli.ts'), 'utf-8');
 
-  it('test.md item 2 runs `boardsmith test-step-check <slug>` as a build-blocking gate', () => {
+  it('test.md item 2 runs `boardsmith-pipeline test-step-check <slug>` as a build-blocking gate', () => {
     const test = read('build/test.md');
     expect(cli).toContain(".command('test-step-check <slug>')");
-    expect(test).toContain('boardsmith test-step-check <slug>');
+    expect(test).toContain('boardsmith-pipeline test-step-check <slug>');
     expect(test).toMatch(/test-step-check[\s\S]{0,400}non-zero/);
   });
 
@@ -421,7 +421,7 @@ describe('#290 — test-step-check gate', () => {
     ['build/test.md', /called unreachable/],
     ['build/test.md', /human-readable error/],
     ['build/spec.md', /dispatched through the engine/],
-    ['build/spec.md', /boardsmith test-step-check/],
+    ['build/spec.md', /boardsmith-pipeline test-step-check/],
     ['build/spec.md', /mutation check/],
     ['build/spec.md', /Nothing is called unreachable/],
     ['build/spec.md', /\| exempt \| <reason> \| n\/a \|/],
@@ -547,11 +547,11 @@ describe('BUILD-06 / TEST-01 — worked-example step (178-08)', () => {
 
   it('names all five real commands, including verify-example-translate as the cited producer of the translation dispatch bytes', () => {
     const test = read('build/test.md');
-    expect(test).toContain('boardsmith verify-example-replay');
-    expect(test).toContain('boardsmith verify-example-translate');
-    expect(test).toContain('boardsmith verify-example-record');
-    expect(test).toContain('boardsmith verify-example-emit');
-    expect(test).toContain('boardsmith verify-example-run');
+    expect(test).toContain('boardsmith-pipeline verify-example-replay');
+    expect(test).toContain('boardsmith-pipeline verify-example-translate');
+    expect(test).toContain('boardsmith-pipeline verify-example-record');
+    expect(test).toContain('boardsmith-pipeline verify-example-emit');
+    expect(test).toContain('boardsmith-pipeline verify-example-run');
     expect(test).toMatch(/verify-example-translate.{0,260}ONLY source of those bytes/s);
   });
 
@@ -1319,7 +1319,7 @@ describe('SKILLAUTO-01 — milestone playtest gates', () => {
   it('state-machine.md says neither the ask step nor a rules question stops the work while other chunks remain (#1660)', () => {
     expect(flatStateMachine()).toMatch(/\*\*Not a stop: the `ask` step, and a rules question\.\*\*/);
     expect(flatStateMachine()).toMatch(/parks only the chunk that needs the answer/);
-    expect(flatStateMachine()).toMatch(/stops only when every remaining chunk waits on the designer \(`boardsmith next-chunk`/);
+    expect(flatStateMachine()).toMatch(/stops only when every remaining chunk waits on the designer \(`boardsmith-pipeline next-chunk`/);
   });
 
   it('state-machine.md never routes a human playtest for a UI-less chunk', () => {
@@ -1712,18 +1712,18 @@ describe('PROC-02 — Part D survives the autonomy rewrite', () => {
 });
 
 describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by citation not duplication', () => {
-  it('close.md\'s Bookkeeping Sequence invokes `boardsmith chunk-check`', () => {
+  it('close.md\'s Bookkeeping Sequence invokes `boardsmith-pipeline chunk-check`', () => {
     const close = read('build/close.md');
-    expect(close).toContain('boardsmith chunk-check');
+    expect(close).toContain('boardsmith-pipeline chunk-check');
   });
 
-  it('close.md\'s ledger reconciliation (item 5) runs `boardsmith ledger-check` and does not pass on a non-zero exit (#293)', () => {
+  it('close.md\'s ledger reconciliation (item 5) runs `boardsmith-pipeline ledger-check` and does not pass on a non-zero exit (#293)', () => {
     const close = read('build/close.md');
     const item5 = close.slice(
       close.indexOf('5. **Reconcile the paperwork ledgers'),
       close.indexOf('6. **Release the lock.**'),
     );
-    expect(item5).toContain('boardsmith ledger-check');
+    expect(item5).toContain('boardsmith-pipeline ledger-check');
     expect(item5.replace(/\s+/g, ' ')).toMatch(/non-zero exit/i);
   });
 
@@ -1745,7 +1745,7 @@ describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by cit
     expect(section).toContain('.boardsmith/scratch/');
     const flat = section.replace(/\s+/g, ' ');
     expect(flat).toMatch(/Evidence goes in `chunks\/<slug>\/evidence\/`/);
-    expect(flat).toContain('boardsmith ledger-check');
+    expect(flat).toContain('boardsmith-pipeline ledger-check');
   });
 
   it('no skill step sends a script someone will rely on to scratch without naming the evidence folder (#292)', () => {
@@ -1760,7 +1760,7 @@ describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by cit
   it('playtest.md\'s Light-Path Bookkeeping cites close.md\'s Bookkeeping Sequence BY NAME and does not duplicate the chunk-check text', () => {
     const playtest = read('build/playtest.md');
     expect(playtest).toContain('## Bookkeeping Sequence');
-    expect(playtest).not.toContain('boardsmith chunk-check');
+    expect(playtest).not.toContain('boardsmith-pipeline chunk-check');
   });
 });
 
@@ -1877,7 +1877,7 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
 describe('#289 — claims carry quoted source; unsupported claims become designer questions', () => {
   it('investigate.md states the quote + Source format, the open-question form, and runs the check before redteam', () => {
     const investigate = read('build/investigate.md');
-    expect(investigate).toContain('boardsmith claim-quote-check');
+    expect(investigate).toContain('boardsmith-pipeline claim-quote-check');
     expect(investigate).toMatch(/Source: rulebook\/[^\n]*§"/);
     expect(investigate).toMatch(/Source: [^\n]*:\d+-\d+/);
     expect(investigate).toContain('Searched:');
@@ -1888,7 +1888,7 @@ describe('#289 — claims carry quoted source; unsupported claims become designe
 
   it('redteam.md gates dispatch on the check and makes refuters re-open each cited location', () => {
     const redteam = read('build/redteam.md');
-    expect(redteam).toContain('boardsmith claim-quote-check');
+    expect(redteam).toContain('boardsmith-pipeline claim-quote-check');
     expect(redteam).toMatch(/re-open/i);
     expect(redteam).toMatch(/rather\s+than\s+the\s+claim\s+text/i);
     expect(redteam).toMatch(/open question/i);
@@ -1897,7 +1897,7 @@ describe('#289 — claims carry quoted source; unsupported claims become designe
   it("audit.md's fidelity lens re-opens every quoted source and routes an unsupported finding to a question", () => {
     const audit = read('build/audit.md');
     const fidelity = audit.slice(audit.indexOf('**Fidelity lens:**'), audit.indexOf('**Visibility lens:**'));
-    expect(audit).toContain('boardsmith claim-quote-check {slug} --json');
+    expect(audit).toContain('boardsmith-pipeline claim-quote-check {slug} --json');
     expect(fidelity).toMatch(/re-open/i);
     expect(fidelity).toContain('quote');
     expect(fidelity).toMatch(/question/i);
@@ -1913,7 +1913,7 @@ describe('#289 — claims carry quoted source; unsupported claims become designe
     const template = read('templates/CHUNK.template.md');
     expect(template).toContain('Source:');
     expect(template).toContain('Searched:');
-    expect(template).toContain('boardsmith claim-quote-check');
+    expect(template).toContain('boardsmith-pipeline claim-quote-check');
   });
 });
 
@@ -1953,8 +1953,8 @@ describe('#288 — the audit dispatches a constraints lens', () => {
     expect(lens).toMatch(/maximum population/i);
   });
 
-  it('audit runs boardsmith constraint-check and writes the Constraints Review and the ledger', () => {
-    expect(audit).toContain('boardsmith constraint-check {slug}');
+  it('audit runs boardsmith-pipeline constraint-check and writes the Constraints Review and the ledger', () => {
+    expect(audit).toContain('boardsmith-pipeline constraint-check {slug}');
     expect(audit).toContain('## Constraints Review');
     expect(audit).toMatch(/rulebook or from existing code/i);
     expect(audit).toContain('RULINGS.md');
@@ -2178,9 +2178,9 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     const audit = flatRead('build/audit.md');
     const fix = audit.split('`repair` fixes a constraints finding')[1].split('## The Cross-Chunk Lens')[0];
     expect(fix).toMatch(/Spec Manifest/);
-    expect(fix).toMatch(/boardsmith test-step-check <slug>/);
+    expect(fix).toMatch(/boardsmith-pipeline test-step-check <slug>/);
     const repair = flatRead('build/repair.md').split('## A Fix Is Not Done Until `boardsmith verify` Passes')[1];
-    expect(repair).toMatch(/new test file[^]*Spec Manifest row[^]*boardsmith test-step-check <slug>/);
+    expect(repair).toMatch(/new test file[^]*Spec Manifest row[^]*boardsmith-pipeline test-step-check <slug>/);
   });
 
   it("widens spec's and the template's row rule to every new test file, at any step, with the exemptions", () => {

@@ -798,7 +798,7 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
         expect(exitCode).toBe(1);
         expect(output).toContain('rulebook/02-turn.md');
         expect(output).not.toContain('rulebook/01-core.md');
-        expect(output).toContain(`npx boardsmith ingest-slice-source ${PRIMARY} 02-turn.md`);
+        expect(output).toContain(`npx boardsmith-pipeline ingest-slice-source ${PRIMARY} 02-turn.md`);
         expect(await fs.readFile(slicePath(project, '02-turn.md'), 'utf-8')).not.toContain('Source:');
       });
 

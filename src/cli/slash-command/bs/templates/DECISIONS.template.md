@@ -36,7 +36,7 @@
      stands, since it points at the evidence and is not the decision. The decision and its
      reasons stay as written.
 
-     CHECKED AS CODE: `boardsmith ledger-check` fails on a decision number used twice (take the
+     CHECKED AS CODE: `boardsmith-pipeline ledger-check` fails on a decision number used twice (take the
      next unused number, never reuse one), on a "Supersedes Decision M" whose Decision M lacks the
      `- Superseded by:` line, and on either naming a decision that does not exist. -->
 

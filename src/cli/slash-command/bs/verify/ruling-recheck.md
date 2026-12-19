@@ -6,7 +6,7 @@ split as `verify/classification-subagent.md` (`state-machine.md` "Session Handof
 touched by this file; cite it, do not restate it): **the CLI enumerates and records; a
 fresh-context subagent judges.** The orchestrator dispatching this contract never reads a ruling
 body or a slice itself — it dispatches, then records exactly what comes back through
-`boardsmith verify-ruling-record`, and nothing else.
+`boardsmith-pipeline verify-ruling-record`, and nothing else.
 
 This contract lives in its own file for the same reason
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/classification-subagent.md` does: the part that matters
@@ -169,7 +169,7 @@ Return exactly one object:
 ## Scope limit
 
 This subagent never writes `RULINGS.md`, never edits a ruling, and never fixes reference-game
-content. It reports a verdict plus reasoning; the orchestrator records it with `boardsmith
+content. It reports a verdict plus reasoning; the orchestrator records it with `boardsmith-pipeline
 verify-ruling-record`, which persists through the single atomic ledger write path
 (`atomicWriteFile`, `lib/atomic-write-file.ts`) into the run's own `RULING-VERDICTS.md`, upsert-appending so
 recording one ruling never destroys another's verdict. Whatever downstream consequence a

@@ -186,7 +186,7 @@ export async function verifyExampleRunCommand(
   if (onDisk !== tests.fileText) {
     throw new Error(
       `${tests.relTestFilePath} is ${onDisk === undefined ? 'missing' : 'out of date with the ledger'}.\n` +
-        `Run \`boardsmith verify-example-emit --chunk ${chunk}\` first, then run this again.`,
+        `Run \`boardsmith-pipeline verify-example-emit --chunk ${chunk}\` first, then run this again.`,
     );
   }
 

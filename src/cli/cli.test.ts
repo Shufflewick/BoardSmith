@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promises as fs, readdirSync, readFileSync } from 'node:fs';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { renderIndex } from './commands/ingest-archive.js';
-import { REPO_ROOT, spawnCli } from './spawn-cli.test-helper.js';
+import { REPO_ROOT, spawnCli, spawnPipelineCli } from './spawn-cli.test-helper.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/cli/**/*.{ts,mjs}', '!**/*.test.ts']);
@@ -24,7 +24,7 @@ describe('verify-derive-check — end to end', () => {
       'Card numbers range from 1 to 7.\n\nDerived (p.1): There are 7 unique numbers.\n',
     );
 
-    const result = await spawnCli(['verify-derive-check', '--project', project, '--json']);
+    const result = await spawnPipelineCli(['verify-derive-check', '--project', project, '--json']);
 
     expect(result.code).toBe(0);
     const parsed = JSON.parse(result.stdout);
@@ -57,7 +57,7 @@ describe('verify-example-replay — end to end (CHECK-06)', () => {
       'p.1, Punch Examples:\n"If you are punched while READY, you become EXHAUSTED."\n',
     );
 
-    const result = await spawnCli(['verify-example-replay', '--project', project, '--json']);
+    const result = await spawnPipelineCli(['verify-example-replay', '--project', project, '--json']);
 
     expect(result.code).toBe(0);
     const parsed = JSON.parse(result.stdout);
@@ -69,7 +69,7 @@ describe('verify-example-replay — end to end (CHECK-06)', () => {
 
 describe('verify-example-record — required options (CHECK-06, the extraction/translation write surface)', () => {
   it('exits non-zero with a message naming the missing required options when none are supplied', async () => {
-    const result = await spawnCli(['verify-example-record', '--project', '/tmp']);
+    const result = await spawnPipelineCli(['verify-example-record', '--project', '/tmp']);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('required option');
   });
@@ -111,7 +111,7 @@ describe('a ledger written before records carried lineText (#1700)', () => {
         '<!-- boardsmith:example-replay-verdicts:end -->\n',
     );
 
-    const refused = await spawnCli(['ingest-check', '--project', project, '--json']);
+    const refused = await spawnPipelineCli(['ingest-check', '--project', project, '--json']);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain('1 record(s) written before records carried lineText');
     expect(refused.stderr).toContain("Delete the ledger and record every slice's examples again");
@@ -122,7 +122,7 @@ describe('a ledger written before records carried lineText (#1700)', () => {
 
 describe('chunk-gate-transition — the one-time transition of chunks verified before the gates (#397)', () => {
   it('refuses without the designer, in a readable message', async () => {
-    const result = await spawnCli(['chunk-gate-transition', '--project', '/tmp']);
+    const result = await spawnPipelineCli(['chunk-gate-transition', '--project', '/tmp']);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('--by');
     expect(result.stderr).not.toMatch(/\bat \S+\.ts:\d+/);
@@ -131,7 +131,7 @@ describe('chunk-gate-transition — the one-time transition of chunks verified b
 
 describe('verify-example-translate — end to end (CHECK-06, the second dispatch\'s byte source)', () => {
   it('exits non-zero with a message naming the missing required options when none are supplied', async () => {
-    const result = await spawnCli(['verify-example-translate', '--project', '/tmp']);
+    const result = await spawnPipelineCli(['verify-example-translate', '--project', '/tmp']);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('required option');
   });
@@ -169,7 +169,7 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
     const extractionPath = join(dir, 'extraction.json');
     await fs.writeFile(extractionPath, JSON.stringify(extraction, null, 2));
 
-    const result = await spawnCli([
+    const result = await spawnPipelineCli([
       'verify-example-translate',
       '--project',
       project,
@@ -191,7 +191,7 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
 
 describe('verify-example-emit — end to end (TEST-01, the build-side write surface)', () => {
   it('exits non-zero naming --chunk as required when it is not supplied', async () => {
-    const result = await spawnCli(['verify-example-emit', '--project', '/tmp']);
+    const result = await spawnPipelineCli(['verify-example-emit', '--project', '/tmp']);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('required option');
     expect(result.stderr).toContain('--chunk');
@@ -208,7 +208,7 @@ describe('verify-example-emit — end to end (TEST-01, the build-side write surf
       '# chunk-a\n\n## Verified Against\n\nCites rulebook/01-x.md.\n',
     );
 
-    const result = await spawnCli([
+    const result = await spawnPipelineCli([
       'verify-example-emit',
       '--project',
       project,
@@ -231,7 +231,7 @@ describe('verify-example-emit — end to end (TEST-01, the build-side write surf
 
 describe('verify-example-run — required options (the only source of agrees/disagrees)', () => {
   it('exits non-zero naming --chunk as required when it is not supplied', async () => {
-    const result = await spawnCli(['verify-example-run', '--project', '/tmp']);
+    const result = await spawnPipelineCli(['verify-example-run', '--project', '/tmp']);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('--chunk');
   });

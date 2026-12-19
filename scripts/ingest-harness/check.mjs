@@ -233,7 +233,7 @@ function checkGapsMachineOwned(indexText) {
     return makeResult(
       'gaps-machine-owned',
       false,
-      `machine-owned fences missing (begin=${begin !== -1}, end=${end !== -1}) — the section was rewritten wholesale rather than left to \`boardsmith ingest-gaps\``,
+      `machine-owned fences missing (begin=${begin !== -1}, end=${end !== -1}) — the section was rewritten wholesale rather than left to \`boardsmith-pipeline ingest-gaps\``,
     );
   }
   if (end < begin) {

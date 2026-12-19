@@ -167,7 +167,7 @@ function renderExampleTestFile(input: {
   const lines: string[] = [];
 
   lines.push('// GENERATED FILE — do not hand-edit. Regenerate with:');
-  lines.push(`//   boardsmith verify-example-emit --chunk ${commentSafeLine(chunkSlug)}`);
+  lines.push(`//   boardsmith-pipeline verify-example-emit --chunk ${commentSafeLine(chunkSlug)}`);
   lines.push(
     '// One example test file per chunk (178-CONTEXT.md decision 8) — re-running this command ' +
       "for this chunk regenerates ONLY this file, never another chunk's.",
@@ -413,7 +413,7 @@ export async function verifyExampleEmitCommand(
     ),
   );
   if (result.emittedCount > 0) {
-    console.log(`  Run boardsmith verify-example-run --chunk ${chunkSlug} to record their verdicts.`);
+    console.log(`  Run boardsmith-pipeline verify-example-run --chunk ${chunkSlug} to record their verdicts.`);
   }
   return result;
 }

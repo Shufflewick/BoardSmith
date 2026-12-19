@@ -431,9 +431,9 @@ async function provisionalOnMainLine(projectDir: string): Promise<LedgerFinding[
         kind: 'provisional-on-main-line',
         detail:
           `${id} is a provisional id, which only a chunk's own worktree may hold; it reached the main ` +
-          `checkout without \`boardsmith chunk-merge\`, so no real number was allocated and the ` +
+          `checkout without \`boardsmith-pipeline chunk-merge\`, so no real number was allocated and the ` +
           `combined tree was never checked. Give it the next unused number, update every citation of ` +
-          `it, and run \`boardsmith ledger-check\` and \`boardsmith constraint-check\` on this tree.`,
+          `it, and run \`boardsmith-pipeline ledger-check\` and \`boardsmith-pipeline constraint-check\` on this tree.`,
       });
     }
   }
@@ -463,9 +463,9 @@ async function provisionalCitedOnMainLine(projectDir: string, headed: LedgerFind
         kind: 'provisional-on-main-line',
         detail:
           `${file} cites ${id}, a provisional id, which only a chunk's own worktree may hold; it reached ` +
-          `the main checkout without \`boardsmith chunk-merge\`, so it names no real entry. Replace it ` +
+          `the main checkout without \`boardsmith-pipeline chunk-merge\`, so it names no real entry. Replace it ` +
           `with the real number its entry was given (the merge commit that allocated it says which), ` +
-          `then run \`boardsmith ledger-check\` again.`,
+          `then run \`boardsmith-pipeline ledger-check\` again.`,
       });
     }
   }
@@ -889,7 +889,7 @@ export async function ledgerCheckCommand(
   options: { project?: string; json?: boolean } = {},
 ): Promise<void> {
   const projectDir = projectDirOption(options.project);
-  const result = await ledgerCheck(projectDir, 'boardsmith ledger-check');
+  const result = await ledgerCheck(projectDir, 'boardsmith-pipeline ledger-check');
   if (result.findings.length > 0) process.exitCode = 1;
 
   if (options.json) {
@@ -905,7 +905,7 @@ export async function ledgerCheckCommand(
     console.log(`Ledgers consistent: ${result.checked.join(', ')}.`);
     return;
   }
-  console.log(`Ledger check found ${result.findings.length} problem(s). Fix each one, then run \`boardsmith ledger-check\` again:`);
+  console.log(`Ledger check found ${result.findings.length} problem(s). Fix each one, then run \`boardsmith-pipeline ledger-check\` again:`);
   for (const f of result.findings) {
     console.log(`  ${describeFinding(f)}`);
   }

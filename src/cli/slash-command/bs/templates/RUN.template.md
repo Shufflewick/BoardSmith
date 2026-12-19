@@ -47,5 +47,5 @@ Stop Reason: <!-- none | designer-stopped | stuck | gate-open -->
      design/run-log/<slug>.md, created from RUN-LOG.template.md the first time that chunk is
      dispatched. Chunks built at the same time on separate branches each append only to their
      own file, so no two writers ever share a field; this file holds only the three run-level
-     lines above, written only by the orchestrator in the main checkout. `boardsmith
+     lines above, written only by the orchestrator in the main checkout. `boardsmith-pipeline
      ledger-check` fails a dispatch entry written here. -->

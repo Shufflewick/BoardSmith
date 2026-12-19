@@ -116,7 +116,7 @@ function howToRetry(f: Failure, role: DispatchRole): string {
     );
   }
   return (
-    `Its work has now failed twice at ${failed}, so it goes one role up, ${role}: run \`boardsmith agent ${failed} --escalate\`, ` +
+    `Its work has now failed twice at ${failed}, so it goes one role up, ${role}: run \`boardsmith-pipeline agent ${failed} --escalate\`, ` +
     `dispatch the agent it prints, and write "Retry of: ${f.name}".`
   );
 }
@@ -174,7 +174,7 @@ class RunLogChecker {
     const role = readRole(name, entry, out);
     const agent = valueOf(entry, 'Agent');
     if (agent === undefined) {
-      out.push(missing(name, entry, 'Agent', 'the agent type actually dispatched, as `boardsmith agent <role>` printed it'));
+      out.push(missing(name, entry, 'Agent', 'the agent type actually dispatched, as `boardsmith-pipeline agent <role>` printed it'));
     } else if (role !== undefined) {
       const fit = agentRoleProblem(name, role, agent, rolesDispatchedAs(this.projectConfig, agent));
       if (fit !== undefined) out.push(fit);
@@ -334,7 +334,7 @@ function agentRoleProblem(name: string, role: DispatchRole, agent: string, mappe
   return (
     `${name} has "Role: ${role}" but "Agent: ${agent}", the agent this project dispatches as the ${mapped.join(' and ')} ` +
     `role${mapped.length > 1 ? 's' : ''}, not as ${role}. Record the role the work was dispatched as, or, if ${role} was ` +
-    `right, run \`boardsmith agent ${role}\` and dispatch the agent it prints.`
+    `right, run \`boardsmith-pipeline agent ${role}\` and dispatch the agent it prints.`
   );
 }
 
@@ -354,7 +354,7 @@ function lineage(d: Dispatch): Dispatch[] {
   return chain;
 }
 
-const GATE = 'A review round starts only once `boardsmith review-gate <slug>` is open';
+const GATE = 'A review round starts only once `boardsmith-pipeline review-gate <slug>` is open';
 
 interface RoundField {
   field: string;
@@ -370,11 +370,11 @@ const ROUND_FIELDS: RoundField[] = [
   },
   {
     field: 'Level',
-    add: 'light or full, as `boardsmith review-gate` printed it',
+    add: 'light or full, as `boardsmith-pipeline review-gate` printed it',
     check: (v) =>
       REVIEW_LEVELS.includes(v)
         ? undefined
-        : 'Write light or full, as `boardsmith review-gate` printed it; a change review-gate sized "none" has no review round.',
+        : 'Write light or full, as `boardsmith-pipeline review-gate` printed it; a change review-gate sized "none" has no review round.',
   },
   {
     field: 'Verify',
@@ -442,7 +442,7 @@ export function reviewScope(text: string, logName: string): { since?: { round: s
     if (commit === undefined) {
       throw new Error(
         `${logName}: ${round} has no "- Verify: <commit> passed" line, so what it reviewed is unknown. ` +
-          'Run `boardsmith ledger-check` and fix what it names.',
+          'Run `boardsmith-pipeline ledger-check` and fix what it names.',
       );
     }
     if (valueOf(e, 'Outcome') === 'pending') return;

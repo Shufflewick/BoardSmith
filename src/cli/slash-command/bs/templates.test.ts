@@ -578,7 +578,7 @@ describe('decision 1 orthogonality guard — the Status enum did not move', () =
   });
 });
 
-describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
+describe('#293 — ledger templates agree with boardsmith-pipeline ledger-check', () => {
   const LEDGERS = {
     'RULINGS.md': 'templates/RULINGS.template.md',
     'DECISIONS.md': 'templates/DECISIONS.template.md',
@@ -597,7 +597,7 @@ describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
   it('RUN-LOG.template.md defines "Finished at" with the same date -u rule as "Dispatched at"', () => {
     const run = flat(read('templates/RUN-LOG.template.md'));
     expect(run).toMatch(/Finished at: `pending` while the dispatch runs, then an ISO timestamp from `date -u \+%Y-%m-%dT%H:%M:%SZ`/);
-    expect(run).toContain('boardsmith ledger-check');
+    expect(run).toContain('boardsmith-pipeline ledger-check');
   });
 
   it('each numbered ledger template documents the in-place "Superseded by" pointer', () => {
@@ -625,7 +625,7 @@ describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
     for (const [file, template] of Object.entries(LEDGERS)) {
       writeFileSync(join(dir, 'design', file), read(template));
     }
-    const result = await ledgerCheck(dir, 'boardsmith ledger-check');
+    const result = await ledgerCheck(dir, 'boardsmith-pipeline ledger-check');
     expect(result.findings).toEqual([]);
     expect(result.checked).toEqual([
       'RULINGS.md',

@@ -2,7 +2,7 @@
 
 This is `verify-game.md`'s delegate for CHECK-02. By the time this file runs, Step 4's
 `verify/adjudication-gate.md` has already written the rules-staleness marker and the impact map
-(`boardsmith verify-impact-status --json`); this file consumes that map's `stale === true`
+(`boardsmith-pipeline verify-impact-status --json`); this file consumes that map's `stale === true`
 entries and routes each one, in turn, into `build/audit.md`'s three lenses and
 `build/repair.md`'s bounded loop — **the SAME audit lenses and the SAME loop the build pipeline
 already trusts, reused by reference, never forked.**
@@ -35,7 +35,7 @@ re-check the code against the very text this verify pass just called into questi
 transcription is unavailable for a chunk, report SCOPE-LIMITED following PROV-02's pattern —
 there is no fallback to live slices, silent or otherwise (decision 10).
 
-Run `boardsmith verify-repair --project <dir> --run-id <runId> --json` once at the start of this step. Each row is one stale
+Run `boardsmith-pipeline verify-repair --project <dir> --run-id <runId> --json` once at the start of this step. Each row is one stale
 chunk: its `slicePaths` (or `scopeLimitedReason`), and in `roundPlan` this run's next round for
 that chunk. The run id is what Steps 4 to 6 pass on; CHUNK.md records each round under it, so a
 resumed session counts the rounds this run already opened.
@@ -76,7 +76,7 @@ slices and `RULINGS.md` directly, exactly as `build/audit.md` requires for a bui
 Follow `build/audit.md`'s "Persisting the Round — Write to the Findings Ledger BEFORE Repair
 Starts" exactly: append this round's `### Audit Round N` entry before repair begins, and follow
 its cold-resume rule for a partial or missing current-round entry. Open
-every round of this verify run with `boardsmith verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json`, using the
+every round of this verify run with `boardsmith-pipeline verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json`, using the
 same run id from Step 2 each time, including each round `build/repair.md` loops back to `build/audit.md` for
 (its "Same-Group Loop-Back to Audit"). The command writes the round's heading into the Findings
 Ledger, in place of the plain heading `build/audit.md` would write, and the round's findings go
@@ -114,7 +114,7 @@ build's own round sequence.
 Once every finding across this chunk's rounds for this run has a disposition and no round
 remains open, re-derive the repair-gate disposition from freshly re-checked post-repair code
 state — never reuse the pre-repair `ImpactMapEntry.gate` Step 4 already computed. Run
-`boardsmith verify-repair-gate --project <dir> --run-id <runId> --chunk <slug> --json`, which re-checks the chunk's code now. **Repair MAY
+`boardsmith-pipeline verify-repair-gate --project <dir> --run-id <runId> --chunk <slug> --json`, which re-checks the chunk's code now. **Repair MAY
 change code, and that changes the gate's answer:** a chunk whose code changed during repair
 re-opens the human playtest gate (`reopen-playtest`); a chunk that passes the lenses with no code
 change closes without re-playtesting (`close-without-replaytest`). State this seam plainly rather

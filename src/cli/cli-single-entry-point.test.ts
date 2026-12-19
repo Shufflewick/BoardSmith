@@ -14,6 +14,7 @@ const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..');
 const CLI_BIN = join(REPO_ROOT, 'bin', 'boardsmith.js');
+const PIPELINE_BIN = join(REPO_ROOT, 'bin', 'boardsmith-pipeline.js');
 
 const LINK_COMMAND = 'npm link';
 
@@ -34,8 +35,8 @@ describe('the CLI is the only entry point', () => {
       }
     });
 
-    it('still exposes the boardsmith bin that the link script installs', () => {
-      expect(pkg.bin).toHaveProperty('boardsmith');
+    it('still exposes the boardsmith bins that the link script installs', () => {
+      expect(Object.keys(pkg.bin)).toEqual(['boardsmith', 'boardsmith-pipeline']);
     });
   });
 
@@ -66,10 +67,10 @@ describe('the CLI is the only entry point', () => {
     let help = '';
 
     beforeAll(async () => {
-      const { stdout } = await execFileAsync(process.execPath, [CLI_BIN, '--help'], {
-        cwd: REPO_ROOT,
-      });
-      help = stdout;
+      const [author, pipeline] = await Promise.all(
+        [CLI_BIN, PIPELINE_BIN].map((bin) => execFileAsync(process.execPath, [bin, '--help'], { cwd: REPO_ROOT })),
+      );
+      help = author.stdout + pipeline.stdout;
     });
 
     const replacements: Array<[removedScript: string, command: string]> = [
@@ -85,7 +86,7 @@ describe('the CLI is the only entry point', () => {
     ];
 
     for (const [removedScript, command] of replacements) {
-      it(`\`npm run ${removedScript}\` -> \`boardsmith ${command}\``, () => {
+      it(`\`npm run ${removedScript}\` -> \`${command}\` command`, () => {
         expect(help).toMatch(new RegExp(`^\\s+${command}[\\s[]`, 'm'));
       });
     }

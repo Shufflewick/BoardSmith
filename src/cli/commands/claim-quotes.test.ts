@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { checkClaimQuotes, claimQuoteCheckCommand, parseInterpretationQuotes, withoutQuotedPassages } from './claim-quotes.js';
 import { parseInterpretationClaims } from './build-manifest.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { spawnCli } from '../spawn-cli.test-helper.js';
+import { spawnPipelineCli } from '../spawn-cli.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 let project: string;
@@ -525,7 +525,7 @@ describe('claim-quote-check through the real CLI entry point', () => {
   // One spawn: the refusal must survive the real entry point; in-process tests cover the exit-0 path (#340).
   it('is registered and exits 1 on an unquoted claim', async () => {
     await writeChunk(`1. **Ties go against combatant 1.**`);
-    const refused = await spawnCli(['claim-quote-check', 'combat', '--project', project]);
+    const refused = await spawnPipelineCli(['claim-quote-check', 'combat', '--project', project]);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toMatch(/Claim 1 has no quoted passage/);
   });

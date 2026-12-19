@@ -382,14 +382,14 @@ function assertCmd(opts) {
   // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
   let checkRepaired = false;
   try {
-    execFileSync('npx', ['--no-install', 'boardsmith', 'ingest-check'], {
+    execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check'], {
       cwd: projectDir,
       stdio: 'ignore',
     });
-    console.log('[assert] `boardsmith ingest-check` exited 0 — synthesis was already current');
+    console.log('[assert] `boardsmith-pipeline ingest-check` exited 0 — synthesis was already current');
   } catch {
     checkRepaired = true;
-    console.log('[assert] `boardsmith ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
+    console.log('[assert] `boardsmith-pipeline ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
   }
 
   if (!existsSync(path.join(projectDir, '.git'))) {
@@ -452,7 +452,7 @@ function assertCmd(opts) {
   });
   console.log('');
   console.log(
-    `Synthesis at end of ingest: ${checkRepaired ? 'STALE — repaired by `boardsmith ingest-check` (as /bs-build-chunk Step 0 does)' : 'already current'}`,
+    `Synthesis at end of ingest: ${checkRepaired ? 'STALE — repaired by `boardsmith-pipeline ingest-check` (as /bs-build-chunk Step 0 does)' : 'already current'}`,
   );
   console.log(`SUMMARY: ${passCount}/${allChecks.length} checks passing.`);
   console.log(overallPass ? 'OVERALL: PASS' : 'OVERALL: FAIL');

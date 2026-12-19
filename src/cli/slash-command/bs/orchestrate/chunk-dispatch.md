@@ -21,7 +21,7 @@ subagents inside a run.
 
 Dispatch with the **Agent tool**: one agent per dispatch, full tool access, running in the game
 project directory, as the `judgement` role's agent: a chunk touches rulings, so it is judgement
-work (`routing.md` "Which Role Each Step Uses"). Run `npx boardsmith agent judgement` and dispatch
+work (`routing.md` "Which Role Each Step Uses"). Run `npx boardsmith-pipeline agent judgement` and dispatch
 exactly the agent type it prints: the one the project maps the role to in `boardsmith.json`, or
 BoardSmith's own `bs-judgement`. Never name a model. The chunk's own steps are then dispatched
 role by role from inside it, as `routing.md` says. The subagent is told to **read the pipeline's own
@@ -42,7 +42,7 @@ below. Either way the session lock (`state-machine.md` "Session Lock") stays hel
 
 ## Parallel Dispatch
 
-Chunks may be built at the same time when, and only when, `boardsmith parallel-check <slug> <slug>
+Chunks may be built at the same time when, and only when, `boardsmith-pipeline parallel-check <slug> <slug>
 [...]` exits zero for the whole batch. It passes chunks that are **independent in the sketch's
 dependency graph** (every chunk each one names in its `- Depends on:` line is already verified, so
 none of them waits on another) and that have **no rulebook section in common** (the citations in
@@ -79,7 +79,7 @@ five; the last two are dispatches it is never asked about:
 
 ### How a Parallel Batch Runs
 
-1. **Check.** Run `boardsmith parallel-check <slug> <slug> [...]` from the main checkout. A non-zero
+1. **Check.** Run `boardsmith-pipeline parallel-check <slug> <slug> [...]` from the main checkout. A non-zero
    exit ends the attempt: dispatch the first of them alone and continue in order.
 2. **One worktree per chunk.** The main checkout is on the batch's own `batch-<slug>` branch, named
    after its first chunk and made from `main` (`state-machine.md` "Branches and Landing"), so the
@@ -97,7 +97,7 @@ five; the last two are dispatches it is never asked about:
 4. **Gates.** A chunk that returns a gate is handled as always, one gate at a time with the
    designer. Its answers are written in that chunk's worktree, numbered provisionally, and its
    re-dispatch goes back to the same worktree. `RUN.md`'s `Open Gate:` lists every open gate.
-5. **Merge, one merge at a time.** When a chunk closes, run `boardsmith chunk-merge <slug>` from the
+5. **Merge, one merge at a time.** When a chunk closes, run `boardsmith-pipeline chunk-merge <slug>` from the
    main checkout. Never merge a chunk branch by hand: this command is the gate. It merges under a
    lock, allocates real ledger numbers on the combined tree, re-runs `ledger-check`,
    `constraint-check` with its measurement tests and every sign-off, then the merged chunk's fast
@@ -213,7 +213,7 @@ again; that entry writes `Retry of: Dispatch N`, naming the failed dispatch. On 
 there it stops and puts it to the designer with the check's message (`build-game.md` Step 4).
 Once they answer, the chunk is re-dispatched with the answer and the check's message in the
 brief, and that entry writes `Retry of: none` and records where the designer's answer is in
-`Designer answer:`; `boardsmith ledger-check` refuses a third attempt at `judgement` without it.
+`Designer answer:`; `boardsmith-pipeline ledger-check` refuses a third attempt at `judgement` without it.
 
 A return missing a field its `outcome` requires is itself a stuck dispatch: the orchestrator does
 not guess the missing half. Re-dispatch once with the missing field named; if the second return is

@@ -48,7 +48,7 @@ for a designer who asks how a chunk was built.
 Before anything else, run:
 
 ```bash
-npx boardsmith doctor
+npx boardsmith-pipeline doctor
 ```
 
 Every design artifact this skill reads — `SKETCH.md`, `chunks/<slug>/CHUNK.md`, `ASSETS.md`,
@@ -61,7 +61,7 @@ an artifact is still loose in the project root, which is the layout every game b
 **This skill is read-only, so it never passes `--fix`.** On a non-zero exit, read the paths from
 the plain `doctor` report so the rest of this status pass reads the files where they actually are,
 and tell the designer their project predates the current layout and one command
-(`boardsmith doctor --fix`) moves it — then let them decide. Repair is `/bs-build-chunk`'s job,
+(`boardsmith-pipeline doctor --fix`) moves it — then let them decide. Repair is `/bs-build-chunk`'s job,
 exactly as it is for every other inconsistency this skill finds.
 
 ## Step 0: Consistency Check on Entry
@@ -154,12 +154,12 @@ from the state just read:
   never fires for it. Documented here only so the next-command mapping is complete: that case maps
   to `/bs-ingest-rules`.
 
-**8. Verification provenance and drift.** Run `boardsmith chunk-provenance-status --json` and
+**8. Verification provenance and drift.** Run `boardsmith-pipeline chunk-provenance-status --json` and
 FORMAT its output — do not compute any of it here. Report: how many chunks are `full`,
 `code-conformance-only` (with each one's reason code), and `unknown`; which rulebook edition and
 skills-tree hash and engine revision each group was verified against, calling out drift when more
 than one of any is present (engine revision `unknown` is a block written before it recorded the
-engine; `boardsmith chunk-check <slug>` records it without making the chunk stale) (skills-tree drift is information about which skill text governed each verification,
+engine; `boardsmith-pipeline chunk-check <slug>` records it without making the chunk stale) (skills-tree drift is information about which skill text governed each verification,
 never staleness: a skills reinstall leaves a closed chunk current); and, under its own heading, every slug in `verifiedWithoutProvenance` — chunks that
 claim verification with no provenance record behind them. `unknown` means the chunk was verified
 before provenance recording existed; it is not the same as `code-conformance-only` and must not
@@ -185,7 +185,7 @@ does not recompute it.
 This command is read-only — item 8 does not violate this skill's no-writes-of-any-kind posture
 (see `## Read-Only Posture (explicit)` below).
 
-**9. Rules staleness and the repair gate.** Run `boardsmith verify-impact-status --json` and
+**9. Rules staleness and the repair gate.** Run `boardsmith-pipeline verify-impact-status --json` and
 FORMAT its output — do not compute any of it here. Distinguish this explicitly from item 8: item 8
 reports what a chunk was verified AGAINST; item 9 reports whether the rulebook underneath it has
 since MOVED. The chunk-level marker's value is `rules-stale — rulebook moved since this chunk was verified`.
@@ -237,7 +237,7 @@ does not exist, check for a pre-conversion ledger under the older hand-rolled na
 job, not this skill's (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/filings.md` "Adopting a
 Pre-Existing Bug Ledger"). If neither exists, this game has hit no library gaps — say that plainly.
 
-**12. Ledger integrity.** Run `boardsmith ledger-check --json` and FORMAT its output — do not
+**12. Ledger integrity.** Run `boardsmith-pipeline ledger-check --json` and FORMAT its output — do not
 re-derive any of it here. List every finding under the ledger it names (`RULINGS.md`,
 `DECISIONS.md`, `FILINGS.md`, `QUESTIONS.md`, `RUN.md`, a chunk's `run-log/<slug>.md`,
 `CROSS-CHUNK.md`, or a verified chunk's `chunks/<slug>/CHUNK.md` whose cited
@@ -257,8 +257,8 @@ This skill performs **no writes** of any kind — not to `SKETCH.md`, not to any
 `ASSETS.md`, not to `QUESTIONS.md`, `FILINGS.md`, or `RUN.md`, and not to the session-lock timestamp
 inside `SKETCH.md`. Items 10 and 11 read their ledgers and report them; answering a pending question
 and reporting a filing upstream are `/bs-build-game`'s jobs. Item 8's
-`boardsmith chunk-provenance-status --json` call and item 9's
-`boardsmith verify-impact-status --json` call and item 12's `boardsmith ledger-check --json` call
+`boardsmith-pipeline chunk-provenance-status --json` call and item 9's
+`boardsmith-pipeline verify-impact-status --json` call and item 12's `boardsmith-pipeline ledger-check --json` call
 are themselves read-only (they aggregate and report; none ever writes a file), so none violates
 this posture. It may REPORT the
 `## Session Lock` note it finds (cite `state-machine.md` "Session Lock") — whether a lock exists,
@@ -273,8 +273,8 @@ skill to fix something it found, direct them to `/bs-build-game`, `/bs-build-chu
 ## Reference Files
 
 This skill cites the shared reference files that ship with every `bs-` skill — it does not
-duplicate their content. Item 8 above additionally runs `boardsmith chunk-provenance-status
---json`, and item 9 runs `boardsmith verify-impact-status --json` — both CLI commands, not files,
+duplicate their content. Item 8 above additionally runs `boardsmith-pipeline chunk-provenance-status
+--json`, and item 9 runs `boardsmith-pipeline verify-impact-status --json` — both CLI commands, not files,
 so each is described in the body where its item is synthesized rather than listed here:
 
 - `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` — status enum, consistency check, session lock, write order, authority

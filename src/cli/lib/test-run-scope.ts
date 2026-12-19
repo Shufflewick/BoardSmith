@@ -65,7 +65,7 @@ export async function testRunScopeProblem(projectDir: string): Promise<string | 
     `${what}, so its test runs would also collect the unfinished chunks under .boardsmith/worktrees/, the agent ` +
     `threads under .worktrees/ and the in-browser smoke test under tests/browser/. A game's ${GAME_VITE_CONFIG_FILE} is ` +
     `this, with any settings of its own passed in, and there is no vitest.config.*:\n${GAME_VITE_CONFIG}` +
-    'Run `boardsmith doctor --fix` to rewrite it, then run this again.'
+    'Run `boardsmith-pipeline doctor --fix` to rewrite it, then run this again.'
   );
 }
 

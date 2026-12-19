@@ -1205,7 +1205,7 @@ describe('buildExampleTranslationPayload — the declaration budget (#1087)', ()
 });
 
 describe('SC-3 — both pipeline sides derive from one module', () => {
-  const CLI_PATH = fileURLToPath(new URL('../cli.ts', import.meta.url));
+  const CLI_PATH = fileURLToPath(new URL('../pipeline-cli.ts', import.meta.url));
   const REPLAY_PATH = fileURLToPath(new URL('./verify-example-replay.ts', import.meta.url));
   const EMIT_PATH = fileURLToPath(new URL('./example-test-emit.ts', import.meta.url));
   const RUN_PATH = fileURLToPath(new URL('./example-test-run.ts', import.meta.url));
@@ -1225,7 +1225,7 @@ describe('SC-3 — both pipeline sides derive from one module', () => {
 
   it(
     '(a) every verify-example-* command cited by build/test.md and verify-game.md is registered ' +
-      "in cli.ts, and each registration's handler module reaches example-derivation.ts, directly or " +
+      "in pipeline-cli.ts, and each registration's handler module reaches example-derivation.ts, directly or " +
       'through verify-example-replay.ts (which test (b) pins to it) ' +
       '— fails the moment a skill cites a command that is never registered, or whose handler module ' +
       'stops importing example-derivation.ts',
@@ -1262,7 +1262,7 @@ describe('SC-3 — both pipeline sides derive from one module', () => {
       };
 
       for (const command of citedCommands) {
-        expect(cliSource, `${command} must be registered via .command('${command}') in cli.ts`).toContain(
+        expect(cliSource, `${command} must be registered via .command('${command}') in pipeline-cli.ts`).toContain(
           `.command('${command}')`,
         );
         const handlerModule = COMMAND_TO_HANDLER_MODULE[command];

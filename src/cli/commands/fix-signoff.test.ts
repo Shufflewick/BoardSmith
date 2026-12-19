@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { createProgram } from '../cli.js';
+import { createPipelineProgram } from '../pipeline-cli.js';
 import { generateTsConfig } from '../lib/project-scaffold.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
 import { commitAll, git, recordPassingVerify, writeFiles } from '../lib/verify-result.test-helper.js';
@@ -18,7 +18,7 @@ const deck = 'export const cards = [1, 2];\n';
 const slugs = ['deal', 'draw'];
 const status = (project: string) => chunkProvenanceStatusCommand({ project, quiet: true });
 async function signFix(project: string, ...args: string[]): Promise<void> {
-  await createProgram().exitOverride().parseAsync(['fix-signoff', '--project', project, ...args], { from: 'user' });
+  await createPipelineProgram().exitOverride().parseAsync(['fix-signoff', '--project', project, ...args], { from: 'user' });
 }
 
 async function fixBranch(): Promise<string> {

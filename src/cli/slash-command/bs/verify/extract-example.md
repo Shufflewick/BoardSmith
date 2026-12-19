@@ -140,8 +140,8 @@ worth reporting about that example.
 ## RETURN a structured object only
 
 Return exactly one JSON object, and nothing else — the orchestrator saves it to a file unchanged
-and hands that file to `boardsmith verify-example-translate --extraction` and
-`boardsmith verify-example-record --extraction`, which accept this object and nothing else (a
+and hands that file to `boardsmith-pipeline verify-example-translate --extraction` and
+`boardsmith-pipeline verify-example-record --extraction`, which accept this object and nothing else (a
 bare array is refused). Its shape:
 
 ```

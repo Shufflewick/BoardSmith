@@ -88,7 +88,7 @@ Source: rulebook/source/<file>
 
 copied from the Source record your dispatch gave you, followed by a blank line. Every `p.N` in the
 slice is a page of THAT document. The verify pass reads this line to know which document to
-re-check a slice against and which document's pages to pair it with, and `boardsmith ingest-check`
+re-check a slice against and which document's pages to pair it with, and `boardsmith-pipeline ingest-check`
 fails on a slice without it. It is not a quote line and never moves further down the slice.
 
 Slice text is made of **three visually distinct kinds of line — never blend them.**

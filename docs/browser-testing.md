@@ -1027,7 +1027,7 @@ The walk fails on everything it would fail on without them:
 It walks the UI players get: the `defaultUI` entry in `src/ui/uis.ts`, not a
 `devUI`. Board tests stand in for the shell with `renderAsSeat`,
 `tableShellContext` or `worldShellContext` from `boardsmith/testing`, which give
-exactly the keys the real shell gives; `boardsmith test-step-check` reports a
+exactly the keys the real shell gives; `boardsmith-pipeline test-step-check` reports a
 test that provides a key only one of the two shells provides.
 
 ---

@@ -101,7 +101,7 @@ step and not optional-when-convenient. With it, `init` archives the source to
 provenance header lines, empty `## Slices` and `## Term → Slice` tables for Step 3 to fill, and a
 **machine-owned** `## Open Rules Gaps` section which Step 3 must NOT fill — it is fenced between
 `<!-- boardsmith:gaps:begin -->` and `<!-- boardsmith:gaps:end -->` and is written only by
-`boardsmith ingest-gaps` / `boardsmith ingest-check`. On 2026-07-28 an ingest session filled it by
+`boardsmith-pipeline ingest-gaps` / `boardsmith-pipeline ingest-check`. On 2026-07-28 an ingest session filled it by
 hand with 2 entries while its own slices carried 5 markers; leave it alone and the sweep gets all
 five. Add `--edition "<edition>"` too if the edition is already known;
 without it the header records an explicit `not stated in the rulebook` value rather than a blank.
@@ -129,13 +129,13 @@ Transcription then dispatches each document separately, and every slice records 
 came from on its `Source:` line (`ingest/transcription.md`), so a changed companion reduces only
 the chunks built on it.
 If the second document only turns up after `init`, run
-`npx boardsmith ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
+`npx boardsmith-pipeline ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
 the primary is left as it is.
 
 When no rulebook path exists, pass `--without-rulebook` instead. Drop `--rulebook` only when no
 path exists at this point: the designer has no rulebook (the
 interview path writes the header values itself, per `ingest/interview-fallback.md`), or they will
-supply a path later at Step 2 — in which case run `npx boardsmith ingest-archive <path>` from
+supply a path later at Step 2 — in which case run `npx boardsmith-pipeline ingest-archive <path>` from
 inside the project as soon as it is bound.
 
 **Why the flag rather than a separate archive step.** Eleven mechanisms were tried for this
@@ -152,7 +152,7 @@ If the directory already exists, stop and ask the designer how to proceed (a dif
 than guessing.
 
 **`init` also installs a `pre-commit` hook** in the new project that runs
-`boardsmith ingest-gaps` — filling `rulebook/INDEX.md`'s `## Open Rules Gaps` from the slices and
+`boardsmith-pipeline ingest-gaps` — filling `rulebook/INDEX.md`'s `## Open Rules Gaps` from the slices and
 relabelling presentation-only `Derived (p.N):` lines as `Visual (p.N):`. It is a no-op until
 slices exist, idempotent afterwards, stages its own corrections, and never blocks a commit. You do
 not need to invoke it; it runs on the first commit after transcription. If it reports a line it

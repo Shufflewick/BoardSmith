@@ -24,7 +24,7 @@ Three reasons, all load-bearing:
    honestly.
 
 The rule this creates: **a skill-text change is not verified by a green contract test. It is
-verified by `boardsmith harness-ingest` reporting the relevant check green.** Contract tests remain
+verified by `boardsmith-pipeline harness-ingest` reporting the relevant check green.** Contract tests remain
 useful fast regression pins (they catch a reword that deletes a required string), but they are
 explicitly **not** the acceptance bar for this phase — every one of them was green on 2026-07-27
 while all four INGEST requirements failed against a real run.
@@ -47,15 +47,15 @@ reference game repo, but that repo is **read-only** for the entire run:
 
 ```bash
 # Run all three steps in order (the common case):
-npx boardsmith harness-ingest
+npx boardsmith-pipeline harness-ingest
 
 # Or invoke each step individually. `stage` prints the folder it created; pass it to the others:
-npx boardsmith harness-ingest stage                        # fresh throwaway project + current skill text install
-npx boardsmith harness-ingest drive --work-dir <that dir>  # real headless agent session against it
-npx boardsmith harness-ingest assert --work-dir <that dir> # report the eleven checks, exit 0 only if all pass and the session completed
+npx boardsmith-pipeline harness-ingest stage                        # fresh throwaway project + current skill text install
+npx boardsmith-pipeline harness-ingest drive --work-dir <that dir>  # real headless agent session against it
+npx boardsmith-pipeline harness-ingest assert --work-dir <that dir> # report the eleven checks, exit 0 only if all pass and the session completed
 
 # Options (see --help for the full list and defaults):
-npx boardsmith harness-ingest --work-dir /tmp/my-harness-run --model sonnet
+npx boardsmith-pipeline harness-ingest --work-dir /tmp/my-harness-run --model sonnet
 ```
 
 Without `--work-dir`, `stage` creates a new folder under the system temp dir

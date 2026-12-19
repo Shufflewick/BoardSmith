@@ -91,14 +91,14 @@ metrics in `src/rules/metrics.ts`. See [boardsmith/sim](./api/sim.md), and
 from a simulator to a playable game one stage at a time.
 
 `init` also installs a git `pre-commit` hook that runs the rulebook ingest
-synthesis (`boardsmith ingest-gaps`) on every commit. A fresh clone has no hook,
-and a BoardSmith upgrade can change it, so `boardsmith doctor` reports a missing
-or outdated hook and `boardsmith doctor --fix` writes the current one, along
+synthesis (`boardsmith-pipeline ingest-gaps`) on every commit. A fresh clone has no hook,
+and a BoardSmith upgrade can change it, so `boardsmith-pipeline doctor` reports a missing
+or outdated hook and `boardsmith-pipeline doctor --fix` writes the current one, along
 with the rest of the project layout it checks. A `pre-commit` hook BoardSmith
 did not write, or one doctor cannot read, is left alone: doctor prints a note
 and its exit code does not change. To use BoardSmith's hook instead, move your
 own commands elsewhere, delete `.git/hooks/pre-commit` and run
-`boardsmith doctor --fix`, or run `boardsmith ingest-gaps` yourself after
+`boardsmith-pipeline doctor --fix`, or run `boardsmith-pipeline ingest-gaps` yourself after
 transcription.
 
 #### Starting as a simulator, with no UI yet
@@ -289,8 +289,8 @@ or `replayRandomGame` from `boardsmith/testing`, `playGame` from
 loads, with a message telling you to rename it to `.sim.test.ts`.
 
 A measurement named in `design/CONSTRAINTS.md` (a `- Test:` or `- Measured by:`
-line) must be a unit test, because `boardsmith constraint-check` and the
-`chunk-merge` gate run it, and no gate runs a sim. `boardsmith constraint-check`
+line) must be a unit test, because `boardsmith-pipeline constraint-check` and the
+`chunk-merge` gate run it, and no gate runs a sim. `boardsmith-pipeline constraint-check`
 refuses a measurement named `*.sim.test.ts`. Keep a whole-match budget run as a
 sim, and measure the cap with a smaller unit test that builds the structure full
 at its cap.
@@ -495,7 +495,7 @@ The smoke test runs only under Playwright. The project's `vite.config.ts` builds
 its config with `defineGameViteConfig` from `boardsmith/vite-config`, which
 leaves `'**/tests/browser/**'` out of vitest runs, at any depth, so a copy of the
 spec in a git worktree kept inside the project is left out too. `boardsmith test`
-refuses a config not built with it, and `boardsmith doctor --fix` rewrites one. The run
+refuses a config not built with it, and `boardsmith-pipeline doctor --fix` rewrites one. The run
 stops every process it started, and removes its copy, whether it passed, failed
 or was interrupted. `boardsmith smoke` runs this check alone, on the files as
 they stand, while you work.
@@ -525,7 +525,7 @@ the fast checks the chunk's gates need: the test files the chunk added or change
 since the commit before its first `chunk-<slug>/` commit, and typecheck. A chunk
 that added or changed no test file fails it. The full checks above run once,
 before the game is published, not per chunk. `boardsmith verify --check --chunk
-<slug>`, `boardsmith review-gate <slug>` and `boardsmith chunk-signoff <slug>`
+<slug>`, `boardsmith-pipeline review-gate <slug>` and `boardsmith-pipeline chunk-signoff <slug>`
 accept only that chunk's passing fast checks, and every other question accepts
 only the full verify, so neither stands in for the other.
 
@@ -550,12 +550,12 @@ use other agents, map roles in `boardsmith.json`; a role left out stays on its
 ```
 
 ```bash
-boardsmith agent judgement              # the agent type to dispatch the role as
-boardsmith agent bounded --escalate     # the step failed there twice: the next role up
-boardsmith review-gate deal             # may a model review of chunk deal start?
+boardsmith-pipeline agent judgement              # the agent type to dispatch the role as
+boardsmith-pipeline agent bounded --escalate     # the step failed there twice: the next role up
+boardsmith-pipeline review-gate deal             # may a model review of chunk deal start?
 ```
 
-`boardsmith review-gate <slug>` refuses unless the current commit passed
+`boardsmith-pipeline review-gate <slug>` refuses unless the current commit passed
 `boardsmith verify --chunk <slug>`, and otherwise prints the verify result every
 review prompt carries: that only the chunk's tests and typecheck ran, and that
 the full suite, build, validate and the verbs check run at

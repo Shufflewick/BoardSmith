@@ -56,7 +56,7 @@ release) and no tail detailing.
    hash sits alongside. Do not restate that rationale or that format in new words here; cite it
    by name.
 
-3. **Record what this chunk was verified against.** Run `boardsmith chunk-check <slug>`. It
+3. **Record what this chunk was verified against.** Run `boardsmith-pipeline chunk-check <slug>`. It
    computes the verification scope, resolves this chunk's cited slices, and writes the
    machine-owned `## Verified Against` block. A NON-ZERO exit means it had to write or repair the
    block: re-read `chunks/<slug>/CHUNK.md` (the copy in context is stale) and re-run the command,
@@ -107,7 +107,7 @@ release) and no tail detailing.
    omitting the step — a reconciliation that never appears is indistinguishable from one that
    never ran.
 
-   Then run `boardsmith ledger-check`. It checks, as code, what this reconciliation is most often
+   Then run `boardsmith-pipeline ledger-check`. It checks, as code, what this reconciliation is most often
    done wrong: a ruling, decision, filing or dispatch number used twice; an entry that a later
    one supersedes but that does not carry its `- Superseded by:` line; a filing whose
    `Reported:`, `Issue:` and any status banner disagree; a dispatch entry in `RUN.md` instead of

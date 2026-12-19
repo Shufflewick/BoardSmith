@@ -81,14 +81,14 @@ In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs
 
 No review step starts until the chunk's fast checks (its tests and typecheck, `state-machine.md`
 "Git Protocol") have passed for the commit under review: the red team, every audit round and the
-final-acceptance pass each run `npx boardsmith verify --chunk <slug>` and then `npx boardsmith
+final-acceptance pass each run `npx boardsmith verify --chunk <slug>` and then `npx boardsmith-pipeline
 review-gate <slug>`, which refuses, saying to run `boardsmith verify --chunk <slug>`, when there is
 no passing result for the current commit, and when open prints the verify brief every review
 prompt carries. The full suite, build, validate and the verbs check run once,
 at publish, not per chunk. A step that fails (its verify fails, a check such as
 `claim-quote-check` refuses its work, or its reviewer asks for changes) is retried once at the same
 role with the failure output; a second failure at that role goes one role up
-(`npx boardsmith agent <role> --escalate`), and a second failure at `judgement` goes to the
+(`npx boardsmith-pipeline agent <role> --escalate`), and a second failure at `judgement` goes to the
 designer. Every dispatch and review round is recorded in the chunk's run log.
 
 ## Context-Economics Hard Rule
@@ -134,7 +134,7 @@ Dispatch".
 On entry, before any other work, run:
 
 ```bash
-npx boardsmith doctor
+npx boardsmith-pipeline doctor
 ```
 
 **This is the layout gate and it is not optional.** Every design artifact — `SKETCH.md`,
@@ -142,7 +142,7 @@ npx boardsmith doctor
 directory, and every path named in this skill is written relative to it (see
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Project Layout"). `doctor` exits non-zero
 when an artifact is loose in the project root — the layout every game built before `design/`
-existed still has. On a non-zero exit run `npx boardsmith doctor --fix`, which moves everything
+existed still has. On a non-zero exit run `npx boardsmith-pipeline doctor --fix`, which moves everything
 into place with `git mv` and deletes nothing, then continue. Do not hand-move these files and do
 not proceed against a project that failed this gate: a stale path silently reads the wrong file.
 
@@ -156,7 +156,7 @@ evidence is not in git (`state-machine.md` "Project Layout").
 Then run:
 
 ```bash
-npx boardsmith ingest-check
+npx boardsmith-pipeline ingest-check
 ```
 
 **This is not optional and it is not a formality.** If it exits non-zero it has already REPAIRED
@@ -174,7 +174,7 @@ examples again (`verify-example-replay` reports them pending).
 
 The one other thing it reports without repairing is a slice that does not say which document it was
 transcribed from (its `Source: rulebook/source/<file>` line), because only the transcription
-knows. Run the `npx boardsmith ingest-slice-source` line it prints. In a project with one document
+knows. Run the `npx boardsmith-pipeline ingest-slice-source` line it prints. In a project with one document
 that line is complete. With several, ask the designer which document each listed slice came from
 (never infer it from the file name), then run it once per document, and re-run `ingest-check`.
 
@@ -223,7 +223,7 @@ designer's session (`/bs-build-game` Step 1b, before any dispatch). Return `outc
 `stuckDetail` saying the design session has not been signed off, so the run skipped it.
 
 The resume target is the chunk the brief names, never another: `/bs-build-game` derived it with
-`npx boardsmith next-chunk`, which with nothing parked is the first chunk in `SKETCH.md` whose
+`npx boardsmith-pipeline next-chunk`, which with nothing parked is the first chunk in `SKETCH.md` whose
 status is neither `verified` nor `verified (user-waived)` (a waived chunk is closed — the designer
 explicitly waived its playtest; surfacing accumulated waived chunks for a batch playtest is
 `/bs-check-status`'s job). A brief naming a `verified` or `verified (user-waived)` chunk returns
@@ -563,7 +563,7 @@ This skill delegates its heavyweight, step-scoped prose to:
 - `${CLAUDE_SKILL_DIR}/../bs-shared/build/test.md` — the test-step command sequence, sandbox-rule gate, a11y floor for UI chunks
 - `${CLAUDE_SKILL_DIR}/../bs-shared/build/audit.md` — 4 fresh-context adversarial lenses (fidelity, visibility, undo,
   constraints) + design-review dispatch for UI chunks, Findings Ledger round persistence,
-  `boardsmith constraint-check`
+  `boardsmith-pipeline constraint-check`
 - `${CLAUDE_SKILL_DIR}/../bs-shared/build/repair.md`: fix-or-refute-with-citation loop, round-bound enforcement, round-3 user
   triage
 - `${CLAUDE_SKILL_DIR}/../bs-shared/build/design-review.md` — the UI-chunk screenshot design-review agent dispatched by audit
@@ -594,7 +594,7 @@ And to the shared reference files that ship with every `bs-` skill:
   refuted-twice escalations append to
 - `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md` — the project's hard constraints and
   every growing structure with its cap or ruling, filled by `audit` and read by
-  `boardsmith constraint-check`
+  `boardsmith-pipeline constraint-check`
 - `${CLAUDE_SKILL_DIR}/../bs-shared/templates/QUESTIONS.template.md` — the answer cache every gate
   writes a question to when it is posed, so it is asked exactly once
   (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/questions.md`)

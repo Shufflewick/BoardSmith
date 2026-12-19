@@ -67,7 +67,7 @@ A fresh-context subagent of the `judgement` role (`routing.md`) reads, for this 
 
 ## Fan-Out Dispatch
 
-Dispatch one fresh subagent as the `judgement` role's agent (`npx boardsmith agent judgement`),
+Dispatch one fresh subagent as the `judgement` role's agent (`npx boardsmith-pipeline agent judgement`),
 recorded as a `### Dispatch N` entry in the chunk's run log. Fill `{gameName}`, `{slug}`, the
 resolved slice paths, and the resolved doc list from above; a fresh-context subagent has no
 inherited knowledge of where this chunk's sources live:
@@ -128,7 +128,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      Never write that the source is missing without those `Searched:` lines: a gap you did not
      show is a gap nobody can check. Append new claims after any already present — never
      renumber existing claims (CHUNK.template.md's parse contract). When you are done, run
-     `boardsmith claim-quote-check {slug}` and fix every claim it refuses before you return.
+     `boardsmith-pipeline claim-quote-check {slug}` and fix every claim it refuses before you return.
   2. `## Visibility Declaration` — what is hidden from whom, keyed to the claim numbers above
      (e.g. "claim 3: the drawn card is hidden from all other seats until played"). If this chunk
      has no hidden information, write that explicitly ("none — no hidden information in this
@@ -136,7 +136,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
   3. `## Newly Discovered Citations` — append any INDEX-discovered slice not already cited by
      the chunk, so the record shows what search surfaced beyond the original citations. Cite it
      by section or by line (`rulebook/<file>.md §"<section>"`, `rulebook/<file>.md:N-M`): a bare
-     slice path claims the whole page, and `boardsmith parallel-check` then keeps this chunk from
+     slice path claims the whole page, and `boardsmith-pipeline parallel-check` then keeps this chunk from
      running beside any chunk that cites another part of that page.
 
 Do not restructure CHUNK.md's other sections. Fill only the three named above.
@@ -161,12 +161,12 @@ state-file read — see the Context-Economics Hard Rule above) and embeds that t
 
 Every rule claim carries its exact quote and location, and a claim the sources do not back is an
 open question (`Q<N>.`) that shows where it looked (the shape is in the dispatch prompt above).
-`boardsmith claim-quote-check <slug>` enforces this: it re-opens every cited location and refuses
+`boardsmith-pipeline claim-quote-check <slug>` enforces this: it re-opens every cited location and refuses
 a claim with no quote, a quote that is not at its citation, a location that does not exist, and an
 open question with no `Searched:` line. It works the same for a rulebook-sourced project (cite a
 heading) and a code-sourced one (cite file and lines).
 
-The orchestrator runs `boardsmith claim-quote-check <slug>` itself once the investigate subagent
+The orchestrator runs `boardsmith-pipeline claim-quote-check <slug>` itself once the investigate subagent
 returns, before checking off `investigate`, and before it fills that dispatch's run log Outcome.
 A non-zero exit means the claims are not done, and the investigate (or re-investigate) dispatch
 has failed at `judgement`: record its Outcome `failed` with the refusals in its Detail. The claims
@@ -181,7 +181,7 @@ non-zero. Open questions go to `build/ask.md` as part
 
 ### Chunks Verified Before Claims Carried Quotes
 
-A chunk verified before #289 has claims with no quotes. The one-time `boardsmith
+A chunk verified before #289 has claims with no quotes. The one-time `boardsmith-pipeline
 chunk-gate-transition` (`build/playtest.md` "Chunks Verified Before the Gates") records each such
 claim with a hash of its text in `design/GATE-TRANSITION.md`, and from then on `claim-quote-check`
 accepts it, reported `preGate`, while its text is unchanged. A repair or re-audit of such a chunk
@@ -211,7 +211,7 @@ The investigate subagent writes every section named above; the orchestrator accu
 returned `claimsList`, `visibilityDeclaration`, and `newlyDiscoveredCitations` fields, then
 performs the sanctioned bounded read of CHUNK.md's `## Interpretation` and `## Visibility
 Declaration` to obtain the numbered claims list text it will embed in the redteam dispatch
-prompts and restate at ask. Before that it runs `boardsmith claim-quote-check <slug>` (see
+prompts and restate at ask. Before that it runs `boardsmith-pipeline claim-quote-check <slug>` (see
 "Quoted Claims, Checked as Code" above); a non-zero exit blocks the check-off. It never re-opens the chunk's sources — slices, docs, RULINGS.md,
 DECISIONS.md, DESIGN.md — to verify the subagent's work. If a returned summary or the written
 claims look incomplete or wrong, dispatch a narrower follow-up investigate subagent of the

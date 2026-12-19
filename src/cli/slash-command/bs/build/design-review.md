@@ -13,8 +13,8 @@ in the pipeline where a lifecycle agent can fail a chunk for exactly that class 
 
 Same independence discipline as `build/redteam.md`'s "Independence: Fresh-Context, No-Framing
 Dispatch", scaled to one dispatch instead of three: this is a SEPARATE dispatch of the `review`
-role's agent (`npx boardsmith agent review`, `routing.md`), sent in the same audit round as the
-lenses and so only after that round's `npx boardsmith review-gate <slug>` is open
+role's agent (`npx boardsmith-pipeline agent review`, `routing.md`), sent in the same audit round as the
+lenses and so only after that round's `npx boardsmith-pipeline review-gate <slug>` is open
 (`build/audit.md` "Gate Before Dispatch"), with no inherited conversation: never the orchestrator's running conversation, never
 `build/investigate.md`'s or `build/ask.md`'s framing, and never CHUNK.md's `## Interpretation`.
 The agent reads `DESIGN.md` and the chunk's own built code fresh, takes its own screenshots, and
@@ -239,7 +239,7 @@ orchestrator, returned in the same flat `{ findingId, lens: 'design', descriptio
 severity }` shape (see "Dispatch Template" above) and carrying the same stable-ID (`F1`, `F2`,
 ...) and disposition (`fixed` / `deferred` / `refuted`) shape the fidelity/visibility/undo lenses
 already use. A finding never cites a screenshot path: the screenshots are deleted, and
-`boardsmith ledger-check` refuses a cited capture that is not committed (`state-machine.md`).
+`boardsmith-pipeline ledger-check` refuses a cited capture that is not committed (`state-machine.md`).
 Cite the `DESIGN.md` section and the code that breaks it, and name the tier and theme the defect
 shows at (`compact`, dark). This is not a separate ledger
 and not a separate repair track — `build/repair.md`'s fix-or-refute-with-citation loop and

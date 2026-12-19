@@ -18,7 +18,7 @@ turns, the raw dispatch prompt, and the raw subagent return — contains no quot
 ## Pair Enumeration
 
 ```
-boardsmith verify-classify-pairs --project <dir> --run-id <runId> --json
+boardsmith-pipeline verify-classify-pairs --project <dir> --run-id <runId> --json
 ```
 
 Take the pair set from its JSON output. **Never derive pairs by filename, never by reading
@@ -32,7 +32,7 @@ finding.
 ## Resume — Before Any Dispatch
 
 ```
-boardsmith verify-classify-status --project <dir> --run-id <runId> --json
+boardsmith-pipeline verify-classify-status --project <dir> --run-id <runId> --json
 ```
 
 Dispatch only the pairs its `pendingPairs` field names. **The ledger, not the filesystem, is the
@@ -46,7 +46,7 @@ either side. They are surfaced to the designer in Step 3's close report, not jud
 
 ## Dispatch
 
-For each pending pair, dispatch one subagent, as the agent `npx boardsmith agent judgement` names
+For each pending pair, dispatch one subagent, as the agent `npx boardsmith-pipeline agent judgement` names
 (`routing.md`), with `Work package: verify-game` as its prompt's first line and a `### Dispatch N`
 entry (`Work: classify <pair id>`) in `design/run-log/verify-game.md`. **Do not compose, restate, or summarize the
 classification contract in the dispatch prompt.** The contract lives in
@@ -75,7 +75,7 @@ classification prompt is remembered to look like. Copy the block; do not retype 
 For each subagent return, record its verdict:
 
 ```
-boardsmith verify-classify-record --run-id <runId> --pair-id <pairId> --label <label> --evidence <text> --quoted-pass1 <text> --quoted-pass2 <text> --project <dir> --json
+boardsmith-pipeline verify-classify-record --run-id <runId> --pair-id <pairId> --label <label> --evidence <text> --quoted-pass1 <text> --quoted-pass2 <text> --project <dir> --json
 ```
 
 using exactly the fields the subagent's return carries — the orchestrator records from those
@@ -89,7 +89,7 @@ designer is the correct outcome when the subagent could not judge it.
 
 ## Close
 
-When `boardsmith verify-classify-status --run-id <runId> --project <dir> --json` reports
+When `boardsmith-pipeline verify-classify-status --run-id <runId> --project <dir> --json` reports
 `pendingPairs` empty, this step is done and `verify-game.md` Step 3 (formerly the Close step) takes
 over. This phase records verdicts and nothing else: no marker is flipped in `CHUNK.md` or
 `SKETCH.md`, no repair loop is opened, no human adjudication gate is run (Phase 175's work), and no

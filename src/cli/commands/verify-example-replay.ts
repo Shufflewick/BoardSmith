@@ -665,12 +665,12 @@ export function describeUnanchoredExamples(unanchored: readonly UnanchoredExampl
     }
   }
   if (unanchored.some((u) => u.reason === 'moved')) {
-    lines.push('Run `npx boardsmith ingest-check`, which moves each example to the line its text is now on.');
+    lines.push('Run `npx boardsmith-pipeline ingest-check`, which moves each example to the line its text is now on.');
   }
   const lostSlices = [...new Set(unanchored.filter(isLost).map((u) => u.slicePath))];
   if (lostSlices.length > 0) {
     lines.push(
-      `Record the worked examples of ${lostSlices.join(', ')} again: \`boardsmith verify-example-replay\` ` +
+      `Record the worked examples of ${lostSlices.join(', ')} again: \`boardsmith-pipeline verify-example-replay\` ` +
         `lists ${lostSlices.length === 1 ? 'it' : 'them'} as pending, and verify-example-record replaces ` +
         `everything the slice held.`,
     );
@@ -1089,8 +1089,8 @@ export async function verifyExampleReplayCommand(
   if (notRun.length > 0) {
     console.log(
       styleText('yellow',
-        `  translated but not run yet — run boardsmith verify-example-emit and then ` +
-          `boardsmith verify-example-run for a chunk that cites each slice:`,
+        `  translated but not run yet — run boardsmith-pipeline verify-example-emit and then ` +
+          `boardsmith-pipeline verify-example-run for a chunk that cites each slice:`,
       ),
     );
     for (const record of notRun) console.log(`    ${record.slicePath}:${record.lineNumber}`);
@@ -1483,8 +1483,8 @@ export async function verifyExampleRecordCommand(
   const notRun = records.filter((r) => r.verdict === 'not-run').length;
   if (notRun > 0) {
     console.log(
-      `  ${notRun} translated test(s) not run yet: run boardsmith verify-example-emit, then ` +
-        `boardsmith verify-example-run, for the chunk that cites this slice.`,
+      `  ${notRun} translated test(s) not run yet: run boardsmith-pipeline verify-example-emit, then ` +
+        `boardsmith-pipeline verify-example-run, for the chunk that cites this slice.`,
     );
   }
   for (const repair of repairs) {

@@ -270,7 +270,7 @@ export async function doctorCommand(
   if (!(await exists(join(projectDir, 'boardsmith.json')))) {
     throw new Error(
       `No boardsmith.json in ${projectDir}.\n` +
-        `boardsmith doctor checks a game project's layout — run it from inside a project\n` +
+        `boardsmith-pipeline doctor checks a game project's layout — run it from inside a project\n` +
         `created by "boardsmith init", or pass --project <dir>.`,
     );
   }
@@ -363,7 +363,7 @@ function printReport(result: DoctorResult, fixed: boolean): void {
 }
 
 function closingAdvice(pending: number, conflicts: number): string {
-  const fixCommand = styleText('cyan', 'boardsmith doctor --fix');
+  const fixCommand = styleText('cyan', 'boardsmith-pipeline doctor --fix');
   const handEdit = '--fix cannot resolve them. Follow the instructions printed under each one above.';
   if (conflicts === 0) return `${pending} to fix.\nRun ${fixCommand} to put them right.`;
   if (pending === 0) return `${conflicts} conflict(s) need a hand edit; ${handEdit}`;

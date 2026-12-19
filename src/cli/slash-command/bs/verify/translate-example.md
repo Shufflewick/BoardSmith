@@ -183,7 +183,7 @@ persisted state (mirror the surrounding project's own patterns for referencing e
 
 Return exactly one JSON object, and nothing else. You never return an id or a line number: the
 orchestrator files your return, unchanged, under the `exampleId` it dispatched you for, and
-`boardsmith verify-example-record --translations` reads it from there. Its shape:
+`boardsmith-pipeline verify-example-record --translations` reads it from there. Its shape:
 
 ```
 {

@@ -95,7 +95,7 @@ describe('testRunScopeProblem', () => {
     const problem = await testRunScopeProblem(dir);
     expect(problem).toMatch(/^vite\.config\.ts does not build its config with defineGameViteConfig/);
     expect(problem).toContain("import { defineGameViteConfig } from 'boardsmith/vite-config';");
-    expect(problem).toMatch(/boardsmith doctor --fix/);
+    expect(problem).toMatch(/boardsmith-pipeline doctor --fix/);
   });
 
   it('is not fooled by the import written in a comment', async () => {
@@ -112,6 +112,6 @@ describe('testRunScopeProblem', () => {
 
   it('refuses a project with no config at all', async () => {
     const dir = await project({});
-    expect(await testRunScopeProblem(dir)).toMatch(/^This project has no vite\.config\.ts.*boardsmith doctor --fix/s);
+    expect(await testRunScopeProblem(dir)).toMatch(/^This project has no vite\.config\.ts.*boardsmith-pipeline doctor --fix/s);
   });
 });

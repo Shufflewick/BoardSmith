@@ -568,7 +568,7 @@ describe('verifyExampleEmitCommand', () => {
     await recordExampleReplayVerdicts(project, [translatedRecord(2)]);
 
     await expect(verifyExampleEmitCommand({ project, chunk: 'chunk-moved' })).rejects.toThrow(
-      /rulebook\/02-punch\.md:2.*now on line 4.*npx boardsmith ingest-check/s,
+      /rulebook\/02-punch\.md:2.*now on line 4.*npx boardsmith-pipeline ingest-check/s,
     );
     await expect(fs.access(generatedTestFilePath(project, 'chunk-moved'))).rejects.toThrow();
   });

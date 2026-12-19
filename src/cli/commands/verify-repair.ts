@@ -176,7 +176,7 @@ function noFindingsLedger(slug: string): string {
 async function staleEntryOf(projectDir: string, runId: string | undefined, chunk: string): Promise<{ runId: string; entry: ImpactMapEntry }> {
   const impactStatus = await verifyImpactStatusCommand({ project: projectDir, runId, quiet: true });
   const entry = impactStatus.entries.find((e) => e.slug === chunk);
-  const seeStatus = 'run `boardsmith verify-impact-status` to see which chunks it covers.';
+  const seeStatus = 'run `boardsmith-pipeline verify-impact-status` to see which chunks it covers.';
   if (entry === undefined) throw new Error(`Chunk "${chunk}" is not in run ${impactStatus.runId}'s impact map — ${seeStatus}`);
   if (!entry.stale) throw new Error(`Chunk "${chunk}" is not stale in run ${impactStatus.runId}, so it has nothing to repair — ${seeStatus}`);
   // A run whose map has entries always has an id.

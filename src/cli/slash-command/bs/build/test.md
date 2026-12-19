@@ -64,7 +64,7 @@ here.
    Both checks are cheap and they are the only thing standing between "the tests pass" and "the
    tests still test what `ask` approved."
 
-   (c) **The tests can fail — run `boardsmith test-step-check <slug>`.** A green suite says the
+   (c) **The tests can fail — run `boardsmith-pipeline test-step-check <slug>`.** A green suite says the
        tests pass; it does not say they would catch a regression. Run this command once the chunk's
        tests are green. It exits non-zero on any finding, and a non-zero exit is a failure of this
        step like any other: route the chunk back per "Failures Loop Back to `build`". There is no
@@ -170,18 +170,18 @@ here.
    real commands below — never compose their output by hand and never restate their logic in
    this file's own prose:
 
-   (a) Run `boardsmith verify-example-replay --project <dir> --chunk <this chunk's slug> --json`
+   (a) Run `boardsmith-pipeline verify-example-replay --project <dir> --chunk <this chunk's slug> --json`
        to enumerate this chunk's cited rulebook slices and obtain each pending slice's
        extraction dispatch payload (`extractionPayload`).
 
    (b) For each pending slice, dispatch that slice's `extractionPayload` UNCHANGED to a subagent
-       of the `judgement` role (`npx boardsmith agent judgement`, `routing.md`; a
+       of the `judgement` role (`npx boardsmith-pipeline agent judgement`, `routing.md`; a
        `### Dispatch N` entry, `Work: extract-example <slice>`, in the chunk's run log) carrying
        `${CLAUDE_SKILL_DIR}/../bs-shared/verify/extract-example.md`'s
        `BS-EXAMPLE-EXTRACT-V1` handshake, and save its return to a file UNCHANGED — the one
        `{ "examples": [...] }` object that contract returns. Never unwrap it or rebuild it.
 
-   (c) Run `boardsmith verify-example-translate --project <dir> --chunk <this chunk's slug>
+   (c) Run `boardsmith-pipeline verify-example-translate --project <dir> --chunk <this chunk's slug>
        --slice-path <that slice> --extraction <that return file> --json` to obtain one translation
        dispatch payload per extracted example. This command is the ONLY source of those bytes:
        never compose a translation prompt by hand here, and never restate the project's exported
@@ -190,7 +190,7 @@ here.
        never duplicated in this skill's text.
 
    (d) Dispatch each returned `payloads[].translationPayload` UNCHANGED and SEPARATELY to a
-       second subagent of the `judgement` role (`npx boardsmith agent judgement`;
+       second subagent of the `judgement` role (`npx boardsmith-pipeline agent judgement`;
        `Work: translate-example <example id>` in the run log) carrying `translate-example.md`'s
        `BS-EXAMPLE-TRANSLATE-V1` handshake.
        Two separate dispatches, never one combined pass — a combined pass would let the model
@@ -199,7 +199,7 @@ here.
        that files each return, unchanged, under the `exampleId` its payload came with —
        `{ "<exampleId>": <that example's return>, ... }`.
 
-   (e) Record both files through exactly ONE `boardsmith verify-example-record --project <dir>
+   (e) Record both files through exactly ONE `boardsmith-pipeline verify-example-record --project <dir>
        --chunk <this chunk's slug> --slice-path <p> --extraction <f> --translations <f>` invocation
        per SLICE. It replaces everything the ledger held for that slice, leaving other slices alone.
        It records each example as `example-inconsistent`, `unexecutable` (with the translator's
@@ -212,13 +212,13 @@ here.
        extractor reads change. A slice (a) reports `notDispatchable` has nothing to extract and
        is not pending; skip it.
 
-   (f) Run `boardsmith verify-example-emit --project <dir> --chunk <slug>` to write this chunk's
-       single generated test file from the ledger, then `boardsmith verify-example-run --project
+   (f) Run `boardsmith-pipeline verify-example-emit --project <dir> --chunk <slug>` to write this chunk's
+       single generated test file from the ledger, then `boardsmith-pipeline verify-example-run --project
        <dir> --chunk <slug>`, which runs that file with the project's own vitest and records each
        `not-run` example as `agrees` (its test passed) or `disagrees` (it failed, with the failure
        as the observed outcome).
        Both refuse while a recorded example no longer sits on the slice line whose text it
-       recorded. When the text only moved, run `npx boardsmith ingest-check`, which moves the
+       recorded. When the text only moved, run `npx boardsmith-pipeline ingest-check`, which moves the
        record to its new line, then emit and run again. When the text is gone, (a) reports that
        slice pending again: record it again from (b).
        The recorded verdict comes from actually running the emitted test,
@@ -232,7 +232,7 @@ here.
        which is advisory: in build, the chunk was JUST written to satisfy those exact slices, so a
        mismatch here is precisely the drift this step exists to catch, not a staleness question a
        verify pass has to weigh separately. Once `build` has fixed the code, run
-       `boardsmith verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
+       `boardsmith-pipeline verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
        re-emit.
 
    (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure. Route an
@@ -384,7 +384,7 @@ here.
    typecheck alone. The
    full suite, build, validate and the verbs check run once, at publish, as
    `boardsmith verify`; the full suite is the regression check that a chunk did not break an
-   earlier chunk's tests. `boardsmith chunk-merge` runs only the merged chunk's fast checks on the
+   earlier chunk's tests. `boardsmith-pipeline chunk-merge` runs only the merged chunk's fast checks on the
    combined tree, not the full suite. The smoke
    test, the game's `tests/browser/smoke.spec.ts` (a required output of any chunk that adds an
    action or a UI control, `build/spec.md`), is not part of verify: it plays whole seeded games, so
@@ -407,7 +407,7 @@ place of the five items below.
 Every `ui: touches|major` chunk's test step runs all five of these, every time, as executable
 tests — never a manual visual pass.
 
-Where each test lives decides whether `boardsmith test-step-check` can pass. Items 1, 2, 4 and 5
+Where each test lives decides whether `boardsmith-pipeline test-step-check` can pass. Items 1, 2, 4 and 5
 mount the chunk's components and assert what they do, so they go in the chunk's own test file and
 its Spec Manifest row, where the mutation check shows they can fail. The scans (item 3's colour
 grep and contrast assertion, and the asset-reachability scan, sequence item 5 above) read source as
@@ -554,7 +554,7 @@ filled once: `Outcome: done` when it passes, or `Outcome: failed`, with the chec
 its Detail, when it does not. After a first failure, the next `build` goes to the same role again,
 handed the failed check's output and recorded as a new `### Dispatch N` entry with
 `Retry of: Dispatch N`, naming the failed build. After a second failure at `bounded`,
-`npx boardsmith agent bounded --escalate` names the `judgement` agent that takes the next `build`,
+`npx boardsmith-pipeline agent bounded --escalate` names the `judgement` agent that takes the next `build`,
 recorded the same way. When `build` has failed twice at `judgement` too, stop and put it to the
 designer (in orchestrated mode, a `repair-triage` gate) and dispatch nothing more for it until
 they answer.

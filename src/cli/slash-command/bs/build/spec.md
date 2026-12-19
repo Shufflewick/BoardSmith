@@ -48,7 +48,7 @@ failure this per-claim rule exists to make impossible.
 
 ## Tests That Can Fail (checked as code at `test`)
 
-`build/test.md` item 2(c) runs `boardsmith test-step-check <slug>` against what this step writes,
+`build/test.md` item 2(c) runs `boardsmith-pipeline test-step-check <slug>` against what this step writes,
 and it fails the chunk on each of these, so write the tests to meet them now:
 
 - **A claim listed in the Spec Manifest has a test that cites it.** A row's Claims Covered is a
@@ -176,12 +176,12 @@ header. Add a row per test file this chunk introduces, and flip `RED Observed` f
 `yes` the moment that file's tests have actually been run and seen failing — not in a batch at the
 end, and never ahead of the run. The one exception is a guard: a file under `tests/guards/` holds
 scans that read source as text, never claims, and is never a row (`build/test.md` "The A11y
-Floor"); `boardsmith test-step-check` reports a row that names one.
+Floor"); `boardsmith-pipeline test-step-check` reports a row that names one.
 
 The table is not only this step's. Every new test file this chunk writes that runs the game's code
 is a row, at any step: here, in `build` (a regression test, `build/build.md`) and in `repair` (a
 measurement test, `build/audit.md`), because only Spec Manifest files are mutation-tested and
-`boardsmith test-step-check` reports a new test file left outside the table, wherever in the project
+`boardsmith-pipeline test-step-check` reports a new test file left outside the table, wherever in the project
 it is. Moving an earlier chunk's test file (or deleting it and writing a similar one) counts as
 creating a new file, so the moved file needs a row here. Six kinds of file are never rows: every
 file under `tests/browser/`, which only Playwright runs and vitest never collects (the browser smoke
@@ -213,7 +213,7 @@ leave a completed `spec` unchecked (`build-chunk.md` "Every step persists before
 A chunk that introduces no new game behavior — a pure asset swap, a restyle, a refactor with no
 rules change — has no claims to pin and writes no behavioral tests. Name that exemption explicitly
 as the one row in `## Spec Manifest`, written exactly `| exempt | <reason> | n/a |` so
-`boardsmith test-step-check` can read it (an exempt row on a chunk that has claims is a finding).
+`boardsmith-pipeline test-step-check` can read it (an exempt row on a chunk that has claims is a finding).
 The reason cell must not be empty, and the only other rows allowed beside it are `none (regression)`
 rows; anything else is refused. The row is written that way
 so `boardsmith verify --chunk <slug>` can read it too: an exempt chunk that adds or changes no test file

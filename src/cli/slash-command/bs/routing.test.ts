@@ -36,10 +36,10 @@ function allSkillFiles(dir = ''): string[] {
 
 const ROLE_NAMES = '(?:mechanical|bounded|judgement|review|second-opinion)';
 
-const NAMES_ROLE = new RegExp(`npx boardsmith agent ${ROLE_NAMES}\\b|\`${ROLE_NAMES}\` role`);
+const NAMES_ROLE = new RegExp(`npx boardsmith-pipeline agent ${ROLE_NAMES}\\b|\`${ROLE_NAMES}\` role`);
 
 function dispatchSites(text: string): Array<{ paragraph: string; at: string }> {
-  const keep = new RegExp(`^\`(?:npx boardsmith agent )?${ROLE_NAMES}\`$`);
+  const keep = new RegExp(`^\`(?:npx boardsmith-pipeline agent )?${ROLE_NAMES}\`$`);
   const prose = text.replace(/^```[\s\S]*?^```$/gm, '').replace(/`[^`\n]*`/g, (code) => (keep.test(code) ? code : '`code`'));
   const verb = /(^|[^\w-])((?:re-)?[Dd]ispatch(?:es)?|(?:is|are) dispatched(?:, in turn,)? to)(?=[\s*])(?!\s+(?:prompts?|templates?|payloads?|handshakes?|briefs?|entry|entries|tokens?)\b)/g;
   const notAVerb = /(?:\b(?:a|an|the|each|every|one|this|that|its|no|per|any|first|second|third|never|not)|`)\s*$/i;
@@ -98,14 +98,14 @@ describe('roles, never models (#454)', () => {
     const unnamed = allSkillFiles()
       .filter((file) => file !== 'routing.md')
       .flatMap((file) => dispatchSites(read(file)).filter((site) => !NAMES_ROLE.test(site.paragraph)).map((site) => `${file}: ...${site.at}...`));
-    expect(unnamed, 'each of these dispatches names no role: add `npx boardsmith agent <role>` or "the `<role>` role"').toEqual([]);
+    expect(unnamed, 'each of these dispatches names no role: add `npx boardsmith-pipeline agent <role>` or "the `<role>` role"').toEqual([]);
   });
 
   it('the dispatch-site check finds an unnamed dispatch, and passes one that names its role', () => {
     const unnamed = dispatchSites('For each pending range, dispatch one subagent. Copy the pointer block.');
     expect(unnamed).toHaveLength(1);
     expect(NAMES_ROLE.test(unnamed[0].paragraph)).toBe(false);
-    const named = dispatchSites('Dispatch one subagent per range, as the agent `npx boardsmith agent judgement` names.');
+    const named = dispatchSites('Dispatch one subagent per range, as the agent `npx boardsmith-pipeline agent judgement` names.');
     expect(named).toHaveLength(1);
     expect(NAMES_ROLE.test(named[0].paragraph)).toBe(true);
     expect(dispatchSites('This skill dispatches no agent, and the raw dispatch prompt names the subagent. Dispatch N records it.')).toEqual([]);
@@ -140,9 +140,9 @@ describe('roles, never models (#454)', () => {
     }
   });
 
-  it('routing.md says to dispatch the agent `boardsmith agent <role>` prints, mapped in boardsmith.json or the bs- default', () => {
+  it('routing.md says to dispatch the agent `boardsmith-pipeline agent <role>` prints, mapped in boardsmith.json or the bs- default', () => {
     const routing = flat(read('routing.md'));
-    expect(routing).toContain('npx boardsmith agent <role>');
+    expect(routing).toContain('npx boardsmith-pipeline agent <role>');
     expect(routing).toContain('"agents": { "judgement": "senior", "review": "reviewer" }');
     expect(routing).toContain('`bs-<role>`');
     expect(routing).toMatch(/Nothing is detected or guessed/);
@@ -150,7 +150,7 @@ describe('roles, never models (#454)', () => {
 
   it('the chunk dispatch sends a whole chunk to the judgement role\'s agent, and every brief starts with the work package', () => {
     const dispatch = flat(read('orchestrate/chunk-dispatch.md'));
-    expect(dispatch).toContain('npx boardsmith agent judgement');
+    expect(dispatch).toContain('npx boardsmith-pipeline agent judgement');
     expect(dispatch).toMatch(/first line of the brief is `Work package: <slug>`/);
     expect(flat(read('routing.md'))).toMatch(/The first line of every dispatch prompt, in every `bs-` skill, is: ``` Work package: <id> ```/);
   });
@@ -160,7 +160,7 @@ describe('no model review before verify (#454)', () => {
   it('build-chunk and build-game refuse a review step without a passing verify, through review-gate, and say to run boardsmith verify', () => {
     for (const file of ['build-chunk.md', 'build-game.md']) {
       const text = flat(read(file));
-      expect(text, file).toContain('npx boardsmith review-gate <slug>');
+      expect(text, file).toContain('npx boardsmith-pipeline review-gate <slug>');
       expect(text, file).toMatch(/No review step starts until/);
       expect(text, file).toContain('npx boardsmith verify --chunk <slug>');
     }
@@ -168,7 +168,7 @@ describe('no model review before verify (#454)', () => {
 
   it('every review step runs review-gate before it dispatches a reviewer', () => {
     for (const file of ['build/redteam.md', 'build/audit.md', 'build/final-acceptance.md', 'build/design-review.md']) {
-      expect(flat(read(file)), file).toContain('npx boardsmith review-gate');
+      expect(flat(read(file)), file).toContain('npx boardsmith-pipeline review-gate');
     }
   });
 
@@ -202,10 +202,10 @@ describe('no model review before verify (#454)', () => {
 });
 
 describe('a failed step: one retry at the same role, then one role up, then the designer (#454)', () => {
-  it('routing.md retries a first failure at the same role, moves a second one role up with `boardsmith agent --escalate`, and sends a second failure at judgement to the designer', () => {
+  it('routing.md retries a first failure at the same role, moves a second one role up with `boardsmith-pipeline agent --escalate`, and sends a second failure at judgement to the designer', () => {
     routingSays(
       /\*\*A first failure at a role is retried once at that same role\.\*\*.*handed the failed attempt's report and the failure output/,
-      /\*\*A second failure at that role moves the work one role up\.\*\* ```bash npx boardsmith agent <the role that failed twice> --escalate ```/,
+      /\*\*A second failure at that role moves the work one role up\.\*\* ```bash npx boardsmith-pipeline agent <the role that failed twice> --escalate ```/,
       /`mechanical`, then `bounded`, then `judgement`/,
       /\*\*A second failure at `judgement` goes to the designer\.\*\*.*\*\*stops and asks the designer\*\*/,
       /no work gets a third attempt at one role/,
@@ -225,7 +225,7 @@ describe('a failed step: one retry at the same role, then one role up, then the 
     }
     expect(flat(read('state-machine.md'))).toMatch(/Any step that has failed twice at the `judgement` role/);
     routingSays(
-      /A step fails when its verify fails, when a check run on its return refuses its work \(`boardsmith claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote, `boardsmith verify-run-record` refusing a page range it transcribed\), or when its reviewer asks for changes/,
+      /A step fails when its verify fails, when a check run on its return refuses its work \(`boardsmith-pipeline claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote, `boardsmith-pipeline verify-run-record` refusing a page range it transcribed\), or when its reviewer asks for changes/,
       /That is the claims' one retry at `judgement`: if the check refuses again, or the red team then refutes them, the designer decides/,
       /gets one `re-investigate` at `judgement`, the claims' one retry/,
       /a page range `verify-run-record` refuses is transcribed once more at `judgement`, then goes to the designer/,

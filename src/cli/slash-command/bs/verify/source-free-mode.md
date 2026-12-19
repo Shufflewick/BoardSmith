@@ -27,8 +27,8 @@ only honest option available.
 
 In order:
 
-1. `boardsmith trace-check --json` (CHECK-03) — source-free by construction since Phase 172.
-2. `boardsmith drift-check --json` (CHECK-05) — source-free by construction since Phase 172.
+1. `boardsmith-pipeline trace-check --json` (CHECK-03) — source-free by construction since Phase 172.
+2. `boardsmith-pipeline drift-check --json` (CHECK-05) — source-free by construction since Phase 172.
 3. `verify-game.md` Step 7 (CHECK-04, Derived-Line Re-Check), unchanged. Dispatch it exactly as
    written there — this file adds no second copy of that dispatch sequence.
 4. `verify-game.md` Step 8 (CHECK-06, Worked-Example Replay), unchanged. Dispatch it exactly as
@@ -50,7 +50,7 @@ unchanged; this file restates none of its mechanism.
 
 ## The unchecked-classes report — formatted, never computed
 
-Run `boardsmith verify-source-free-check --json` and format its `uncheckedDefectClasses[]`, one
+Run `boardsmith-pipeline verify-source-free-check --json` and format its `uncheckedDefectClasses[]`, one
 line per entry, naming the class and the check that would have caught it (`defectClass` and
 `wouldHaveBeenCaughtBy`, verbatim from the command's JSON).
 
@@ -73,7 +73,7 @@ absence of source is an honest, reportable fact about the project, not a defect 
 The Close DISPATCHES:
 
 ```
-boardsmith verify-close-record --project <dir>
+boardsmith-pipeline verify-close-record --project <dir>
 ```
 
 **With no `--run`.** Source-free mode never allocated a staging run (Step 2 did not execute), so
