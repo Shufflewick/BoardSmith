@@ -1,8 +1,6 @@
-# Audit — Fresh Adversarial Review of Built Code (BUILD-07)
+# Audit — Fresh Adversarial Review of Built Code
 
-Referenced by `build-chunk.md` Step 3 (`audit`, first of the `{audit, repair}` session step
-group — see `state-machine.md` "Session Handoff Seams"). `build/test.md`'s automated sequence
-has passed under the selected verification policy. Its recorded checks and random-sim
+`build/test.md`'s automated sequence has passed. Its recorded checks and random-sim
 playthrough do not catch every rulebook-fidelity defect (the code
 runs, but implements the wrong rule) or a hidden-information leak (the code runs, but a seat sees
 something it should not) because neither is a type error or a crash. `audit` is the first point
@@ -67,8 +65,8 @@ upstream step is exactly what would defeat an independent audit.
    it works the same whether the project was built from a rulebook or from existing code. See
    "The Constraints Lens" below for what the orchestrator does with its report.
 
-For `ui: touches|major` chunks, a 5th agent is dispatched via `build/design-review.md`
-(forward-reference — authored in this phase's Plan 02): a screenshot-armed review against
+For `ui: touches|major` chunks, a 5th agent is dispatched via `build/design-review.md`: a
+screenshot-armed review against
 `DESIGN.md` and frontend-design craft criteria. Its findings land in the same `## Findings
 Ledger` as the four lenses above, through the orchestrator, never a separate track.
 
@@ -151,8 +149,8 @@ citation listing where you looked.
 
 A fidelity `question` is never repaired by guessing. The orchestrator records it in the
 `## Findings Ledger` like any finding and puts it to the designer the way `build/ask.md` puts an
-open question: a `QUESTIONS.md` entry with `Answer: pending` (the batched-question queue in
-`state-machine.md`), in designer language. The answer becomes a `RULINGS.md` ruling, and only
+open question: a `QUESTIONS.md` entry with `Answer: pending` (`orchestrate/questions.md`), in
+designer language. The answer becomes a `RULINGS.md` ruling, and only
 then does `repair` act on it.
 
 **Visibility lens:**
@@ -184,8 +182,8 @@ Judgement checks (the only ones you make):
   - Does anything reach a seat that should not see it?
 
 To probe the second, using the generated project's own test harness, make a two-seat diff via
-`diffPlayerViews(testGame, seatA, seatB)` (the atomic overload — avoids the WR-02
-different-instants footgun) from `boardsmith/testing`, and check the rendered UI output with
+`diffPlayerViews(testGame, seatA, seatB)` (the atomic overload, which reads both views at the
+same instant) from `boardsmith/testing`, and check the rendered UI output with
 `assertNoHiddenInfoLeak(...)` from the same package. Report anything either check surfaces as
 visible to a seat that — per the raw slice(s) + RULINGS.md — should not see it, including cases
 where the Visibility Declaration itself is wrong about what should be hidden.
@@ -297,14 +295,10 @@ The measurement test is a unit test, never a sim (`*.sim.test.ts`, `build/test.m
 gate runs a sim, so `boardsmith constraint-check` refuses one. A whole-match budget run stays a
 sim; the measurement builds the structure full at its cap directly and checks the budget.
 
-The measurement test lives in the Spec Manifest and is
-mutation-tested like the chunk's other tests. Write it before the cap and run it red (the
-structure overruns the budget), then add the cap. In a new test file it is a new Spec Manifest
-row, its Claims Covered `none (budget)` and its RED
-Observed `yes` once seen failing; a measurement test for a cap already in the code, which you cannot
-see fail, is appended to one of the chunk's existing Spec Manifest files instead. Then run
-`npx boardsmith test-step-check <slug>`, which reports a new test file outside the manifest
-(`build/test.md` item 2(c)) and shows the measurement test can fail.
+The measurement test lives in the Spec Manifest and is mutation-tested like the chunk's other
+tests. Write it before the cap and run it red (the structure overruns the budget), then add the
+cap. Its row follows `build/spec.md` "Persistence"; then run `npx boardsmith test-step-check
+<slug>`.
 
 The rules are the same for a project built from a rulebook or from existing code: the check
 reads CLAUDE.md, the ledger and the code, never the rulebook. With no slug,
@@ -363,12 +357,11 @@ two shapes, and a conflict must name a chunk that exists.
 
 ## Visibility Lens — Real APIs, Cited by Exact Name
 
-The visibility lens must cite the real functions, not describe the check in prose alone
-(per 145-RESEARCH.md "Don't Hand-Roll"). A real-time game has no seat views, so these do not apply
+The visibility lens must cite the real functions, not describe the check in prose alone. A real-time game has no seat views, so these do not apply
 to it; its check is `realtime.md` "Visibility".
 
 - `diffPlayerViews(testGame, seatA, seatB)` (`src/testing/view-diff.ts`) — the atomic overload,
-  which avoids the WR-02 footgun of diffing two views captured at different game-state instants.
+  which never diffs two views captured at different game-state instants.
   Returns `{ onlyInA, onlyInB, attributeDiffs, describe() }`.
 - `assertNoHiddenInfoLeak(testGame, seat, options?)` (`src/testing/dom-leak.ts`) — a DOM-rendered
   leak assertion, catching UI-smuggled hidden values (e.g. a placeholder `aria-label` that echoes
@@ -396,14 +389,7 @@ until the full `### Audit Round N` entry lands. A session resuming at `repair` f
 round's entry already persisted and reads it directly; it never re-runs `audit` to reconstruct
 findings that are already on disk.
 
-**Only-new-findings on round N+1:** per `state-machine.md` "Repair Loop Bound" (cite, do not
-restate the bound itself here — see `build/repair.md` for the round-count enforcement), a
-second or third audit round's lenses read the existing `## Findings Ledger` first and report
-only NEW findings — they do not re-litigate a finding already recorded there.
-
-## Downstream Shape (cite, never restate)
-
-Once this round's findings land in `## Findings Ledger`, the next step in this same session
-group is `build/repair.md` — fix each finding or refute it with a citation, then loop back to
-`audit` for the next round, bounded by `state-machine.md` "Repair Loop Bound". This file does not
-restate that step's structure.
+**Only-new-findings on round N+1:** per `state-machine.md` "Repair Loop Bound" (enforced in
+`build/repair.md`), a second or third audit round's lenses read the existing `## Findings Ledger`
+first and report only NEW findings — they do not re-litigate a finding already recorded there.
+Once the round lands, `build/repair.md` takes its findings.

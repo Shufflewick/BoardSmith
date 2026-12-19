@@ -1,10 +1,8 @@
-# Spec — Executable Tests First, Observed Failing (BUILD-04a / TDD-01)
+# Spec — Executable Tests First, Observed Failing
 
-Referenced by `build-chunk.md` Step 4 (`spec`, first of the `{spec, build, test}` session step
-group — see `state-machine.md` "Session Handoff Seams"). This is the step that turns the
-ask-approved interpretation into **executable, currently-failing tests** — before a single line of
-this chunk's implementation exists. `build` (Step 5) then writes the code that makes these tests
-pass; `test` (Step 6) runs the full verification sequence on top of them.
+This is the step that turns the ask-approved interpretation into **executable, currently-failing
+tests** — before a single line of this chunk's implementation exists. `build` then writes the code
+that makes these tests pass; `test` runs the verification sequence on top of them.
 
 The discipline in one line: **RED here, GREEN in `build`.** A test written after the code it tests
 can only confirm what the code already does; a test written from the approved interpretation and
@@ -54,18 +52,37 @@ and it fails the chunk on each of these, so write the tests to meet them now:
 - **A claim listed in the Spec Manifest has a test that cites it.** A row's Claims Covered is a
   promise that a test in that file, not skipped, names each of those claims. List only what the
   file really covers.
-- **Every verb this chunk adds is dispatched through the engine** in at least one test —
-  `testGame.doAction(seat, 'verb', args)` or one of the other engine entry points `build/test.md`
-  names, with the verb's name a literal the check can trace to the call (`build/test.md` says
-  how far it traces). A test that calls the rules function directly never exercises the
-  engine's selections, conditions or flow.
+- **Every verb this chunk adds is dispatched through the engine** in at least one test:
+  `testGame.doAction(seat, 'verb', args)`, `tryAction`, `action(...).execute()`,
+  `runner.performAction`, an `action` op sent to the live session host
+  (`session.send(seat, { type: 'action', actionName: 'verb', ... })`), or a world's `take`. The
+  verb's name must be a literal the check can trace to the call: written there, or read from an
+  `it.each` row, a `for...of`, `forEach`, `map` or `flatMap` over a literal list, a field of an
+  object literal (one handed to a helper too), or either branch of a conditional. A test that
+  calls the rules function directly never exercises the engine's selections, conditions or flow,
+  and a verb only ever dispatched through `assertActionFails` does not count.
 - **Each test must be able to fail.** A test that asserts a value it just set up, a mock's own
   return, or a constant passes whatever the implementation does. The mutation check breaks the
   implementation in small ways and requires every test, and at least one test per claim, to fail
-  under some break. Assert on the outcome the claim describes, reached through the game.
+  under some break. Assert on the outcome the claim describes, reached through the game. When it
+  lists the breaks a test passed under, assert the outcome of any that changes what the game does.
+- **Each test file passes on its own.** The mutation check runs a file alone, so a test that needs
+  something another test file left behind fails it.
 - **Nothing is called unreachable.** If a claim needs a guard, the guard's error is written for
   the person who hits it and a test reaches it. A case only the compiler can rule out is an
   exhaustive `never` check, not a comment saying it cannot happen.
+- **No test hand-builds a shell's context.** A board test mounts with `renderAsSeat`,
+  `tableShellContext` or `worldShellContext` (boardsmith/testing), never with game-context keys
+  provided by hand: a board reading a key only one of the two shells provides passes the test and
+  throws in the other shell.
+- **A scan is a guard, and a guard runs nothing.** A test that only reads source as text (with
+  `readFileSync`, an import ending `?raw`, or `import.meta.glob` with `query: '?raw'`) goes under
+  `tests/guards/`, never in a Spec Manifest row, since no break in the code can make it fail. A
+  guard never runs the game's code: no `.vue` component import (`?raw` is fine), no
+  `@vue/test-utils` or `boardsmith/testing`, no dispatched action, and no other import from the
+  game's `src/`, directly or through a support file under `tests/`. The one exception is a module
+  under `src/ui/` that runs nothing when it loads (a palette a contrast check reads): a guard may
+  import its literal constants and types, never its functions.
 
 Real-time game (`boardsmith.json` `backend` is `"realtime"`): tests play input logs, there are no
 verbs to dispatch, and the smoke spec lists controls, not actions, all as `realtime.md` "Tests"
@@ -90,9 +107,7 @@ which a walk never plays.' }`. An action that ends the
 game, or that needs another seat to act first, is not one: the walk reaches both. Once the walk
 sees a declared action enabled, it must take it like any other, so a declaration never hides an
 offered action that does nothing; when it takes a declared action anyway, its summary says so:
-remove the declaration. A board test mounts with `renderAsSeat`, `tableShellContext` or `worldShellContext`
-(boardsmith/testing), never with game-context keys provided by hand: `test-step-check` reports a
-test that provides a key only one of the two shells provides.
+remove the declaration.
 
 Tests belong to the chunk's own test files in the GENERATED game project — never BoardSmith's repo,
 and never appended to an earlier chunk's test file. Extending an earlier chunk's file is how a
@@ -152,9 +167,8 @@ which of the two cases it is and act on that.
 
 - **Never writes implementation.** Signature-only stubs, nothing more (above).
 - **Never re-litigates the interpretation.** `ask` settled it; if writing the tests exposes a genuine
-  rules gap the rulebook and `RULINGS.md` do not settle, it is SURFACED — queued per
-  `state-machine.md`'s batched-question model, see `build/ask.md` "Ask Triple-Gate
-  (SKILLAUTO-02)" — never quietly decided here. Same "surface, don't unilaterally decide" boundary
+  rules gap the rulebook and `RULINGS.md` do not settle, it is SURFACED as a question
+  (`build/ask.md` "Ask Triple-Gate"), never quietly decided here. Same "surface, don't unilaterally decide" boundary
   `build/build.md` "Extends, Never Restructures" enforces for code shape.
 - **Never restructures verified code.** The user gate in `build/build.md` "Extends, Never
   Restructures" applies verbatim to this step: renaming an existing export or changing an existing
@@ -174,30 +188,45 @@ Fill CHUNK.md's existing `## Spec Manifest` table row-by-row as each test file i
 never invent a new section, never restructure the `| Test File | Claims Covered | RED Observed |`
 header. Add a row per test file this chunk introduces, and flip `RED Observed` from `pending` to
 `yes` the moment that file's tests have actually been run and seen failing — not in a batch at the
-end, and never ahead of the run. The one exception is a guard: a file under `tests/guards/` holds
-scans that read source as text, never claims, and is never a row (`build/test.md` "The A11y
-Floor"); `boardsmith test-step-check` reports a row that names one.
+end, and never ahead of the run. A guard under `tests/guards/` (above) is never a row.
 
-The table is not only this step's. Every new test file this chunk writes that runs the game's code
-is a row, at any step: here, in `build` (a regression test, `build/build.md`) and in `repair` (a
-measurement test, `build/audit.md`), because only Spec Manifest files are mutation-tested and
-`boardsmith test-step-check` reports a new test file left outside the table, wherever in the project
-it is. Moving an earlier chunk's test file (or deleting it and writing a similar one) counts as
-creating a new file, so the moved file needs a row here. Six kinds of file are never rows: every
-file under `tests/browser/`, which only Playwright runs and vitest never collects (the browser smoke
-test `tests/browser/smoke.spec.ts`, which every chunk that adds an action edits, among them), every
-sim (`*.sim.test.ts`, `build/test.md` item 4), which only `boardsmith test --sims` runs, the
-generated `tests/examples/<slug>.examples.test.ts`, a measurement harness under
-`design/chunks/<slug>/evidence/` (`state-machine.md` "Project Layout"), a scan-only guard under
-`tests/guards/`, and an earlier chunk's test file this chunk edits in place (which is that chunk's
-row). Every row needs `RED Observed: yes` but one: an exempt chunk that pins an earlier chunk's
-behaviour lists that test as its own row with Claims Covered `none (regression)`, excused from the
-observed red because the behaviour already exists, so its RED Observed reads `n/a` only. It is
-still mutation-tested: the chunk's own lines cannot reach that behaviour, so the check breaks the
-game code the test runs instead (code under `src/` its tests ran, measured with coverage, so a mock
-is mutated only as far as it lets the real code run), at most 100 mutants per row, and credits a
-test only for a failure on an assertion of its own (an `expect`, `assert`, `toThrow` or snapshot
-failure), never for an error the broken game code threw on the way (`build/build.md`).
+The table is not only this step's, and this section is its one statement of the rules. Every new
+test file this chunk writes that runs the game's code is a row, at any step, because only Spec
+Manifest files are mutation-tested and `boardsmith test-step-check` reports a new test file left
+outside the table, wherever in the project it is:
+
+- **A test you can see fail** (a regression test `build` writes before its fix, run red against
+  the bug) may go in a new test file of this chunk under `tests/`, never in `evidence/` (a repro
+  that proves a fix is a regression test, `state-machine.md` "Project Layout"), as a row
+  whose Claims Covered lists the claims it pins, or `none (regression)`, with `RED Observed: yes`
+  once seen failing. Add the row in the same edit that adds the file.
+- **A measurement test** `repair` writes (`build/audit.md` "The Constraints Lens") before its cap
+  and runs red is, in a new file, a row with Claims Covered `none (budget)` and `RED Observed: yes` once seen
+  failing.
+- **A test you cannot see fail** (an edge case of code already right, or a measurement test for a
+  cap already in the code) is appended to one of this chunk's existing Spec Manifest files, never
+  put in a new file: a row claims an observed RED, and there was none to observe.
+- **An exempt chunk** has no such file: a test pinning an earlier chunk's behaviour goes in a new
+  file as its own row, `| <file> | none (regression) | n/a |`. That row alone is excused from
+  `RED Observed: yes`, because the behaviour already exists; its RED Observed reads `n/a` only. It
+  is still mutation-tested, on the game code its test runs rather than the chunk's own lines (a
+  mock is mutated only as far as it lets the real code run), at most 100 mutants per row, so it
+  must be able to fail.
+
+The mutation check credits a test only when a break makes one of its own assertions fail (an
+`expect` or `assert` on an outcome, an `expect(() => ...).toThrow`, `.not.toThrow` or `rejects`, or
+a snapshot mismatch). A test that fails only because the broken game code threw, or only on an
+`expect.assertions(n)` count, is not credited. `.not.toThrow` earns credit only when it wraps the
+pinned action or behaviour. Wrapping the game's setup in it is still a setup-only test, not a pin.
+
+Moving an earlier chunk's test file (or deleting it and writing a similar one) counts as creating a
+new file, so the moved file needs a row here. Six kinds of file are never rows: every file under
+`tests/browser/`, which only Playwright runs and vitest never collects (the browser smoke test
+`tests/browser/smoke.spec.ts` among them), every sim (`*.sim.test.ts`, `build/test.md` item 4),
+which only `boardsmith test --sims` runs, the generated `tests/examples/<slug>.examples.test.ts`, a
+measurement harness under `design/chunks/<slug>/evidence/` (`state-machine.md` "Project Layout"), a
+guard under `tests/guards/`, and an earlier chunk's test file this chunk edits in place (which is
+that chunk's row).
 
 A session that crashes mid-spec resumes by reading this table: a row with `RED Observed: pending`
 is unfinished work, a row with `yes` is done and must not be rewritten. This is the file-by-file
@@ -218,14 +247,13 @@ The reason cell must not be empty, and the only other rows allowed beside it are
 rows; anything else is refused. The row is written that way
 so `boardsmith verify --chunk <slug>` can read it too: an exempt chunk that adds or changes no test file
 passes its fast checks on typecheck alone, while any other chunk with no test of its own fails
-them from its `chunk-<slug>/step-spec` commit on (`state-machine.md` "Git Protocol"). It is the same "name the exemption explicitly rather than
-silently omitting" discipline `build/test.md` items 3(i) and 4 already use. A chunk trivial enough
+them from its `chunk-<slug>/step-spec` commit on (`state-machine.md` "Git Protocol"). A chunk trivial enough
 to be genuinely exempt is usually a chunk that should have been tagged `light` at proposal time
 (`state-machine.md` "Step Names (exact, light path — trivial chunks)").
 
-## Git Protocol (cite, never restate)
+## Git Protocol
 
-Cite `state-machine.md` "Git Protocol" — commit at every step completion
+`state-machine.md` "Git Protocol": commit at every step completion
 (`chunk-<slug>/step-<name>`). This step's commit is `chunk-<slug>/step-spec`, and it is **the RED
 anchor**: it contains this chunk's failing tests and signature-only stubs, and no implementation.
 That commit is what makes the TDD claim auditable after the fact — `git show chunk-<slug>/step-spec`
@@ -236,10 +264,3 @@ Three commits, three distinct states, never conflated: `step-ask` is the verifie
 is GREEN (tests pass). A session resuming mid-group tells these apart from git history alone, which
 is what the per-file `## Spec Manifest` and `## Build Manifest` tables make explicit inside
 CHUNK.md as well.
-
-## Downstream Shape (cite, never restate)
-
-Once every numbered claim is covered or exempted and every `## Spec Manifest` row reads
-`RED Observed: yes`, the next step in this same session group is `build/build.md` — which makes
-these exact tests pass and may not edit them to do it. This file does not restate that step's
-structure.

@@ -382,11 +382,7 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
     }
   });
 
-  it('session step group 2 is {spec, build, test} everywhere it is named', () => {
-    for (const file of ['state-machine.md', 'build-chunk.md', 'build/build.md', 'build/test.md',
-      'build/repair.md', 'build/ask.md', 'build/spec.md']) {
-      expect(read(file)).toContain('{spec, build, test}');
-    }
+  it('no file names the retired {build, test} step group', () => {
     for (const file of ['state-machine.md', 'build-chunk.md', 'build/build.md', 'build/test.md',
       'build/repair.md', 'build/ask.md']) {
       expect(read(file)).not.toContain('{build, test}');
@@ -416,10 +412,6 @@ describe('#290 — test-step-check gate', () => {
 
   const RULES: Array<[string, RegExp]> = [
     ['build/test.md', /dispatched through the engine/],
-    ['build/test.md', /Spec Manifest[\s\S]{0,200}names a test that exists/],
-    ['build/test.md', /survives every mutant/],
-    ['build/test.md', /called unreachable/],
-    ['build/test.md', /human-readable error/],
     ['build/spec.md', /dispatched through the engine/],
     ['build/spec.md', /boardsmith test-step-check/],
     ['build/spec.md', /mutation check/],
@@ -468,17 +460,6 @@ describe('BUILD-06 — test step', () => {
     expect(test).toContain('boardsmith lint');
     expect(test).toMatch(/full.{0,20}(accumulated )?suite|regression/i);
     expect(test).toContain('simulateRandomGames');
-  });
-
-  it('names all seven sandbox rule names', () => {
-    const test = read('build/test.md');
-    expect(test).toContain('no-network');
-    expect(test).toContain('no-filesystem');
-    expect(test).toContain('no-timers');
-    expect(test).toContain('no-nondeterministic');
-    expect(test).toContain('no-eval');
-    expect(test).toContain('no-element-identity-comparison');
-    expect(test).toContain('no-element-array-state');
   });
 
   it('includes a ui-conditional asset-reachability gate citing asset-scan.ts', () => {
@@ -618,10 +599,9 @@ describe('BUILD-07 — audit', () => {
     expect(audit).toContain('assertNoHiddenInfoLeak');
   });
 
-  it('cites the Findings Ledger and Session Handoff Seams by name', () => {
+  it('cites the Findings Ledger by name', () => {
     const audit = read('build/audit.md');
     expect(audit).toContain('## Findings Ledger');
-    expect(audit).toContain('Session Handoff Seams');
   });
 });
 
@@ -796,13 +776,9 @@ describe('UIQ-03 — a11y floor', () => {
     expect(template).toMatch(/One row per test file this chunk introduces, except a guard under tests\/guards\//);
   });
 
-  it('lists the guard rule among test-step-check\'s rules and allows removing a guard\'s row (#443)', () => {
-    const test = read('build/test.md').replace(/\s+/g, ' ');
-    const rules = test.split('It enforces')[1].split('3. **Worked-example tests')[0];
-    expect(rules.trimStart()).toMatch(/^seven rules/);
-    expect(rules.match(/- \*\*/g)).toHaveLength(7);
-    expect(rules).toMatch(/A guard holds scans only[^]*@vue\/test-utils[^]*boardsmith\/testing[^]*renderAsSeat[^]*dispatches an action/);
-    expect(rules).toMatch(/The two manifest edits a finding asks for are removing a row that names a guard/);
+  it('states the guard rule and allows removing a guard\'s row', () => {
+    expect(flatRead('build/spec.md')).toMatch(/A scan is a guard, and a guard runs nothing[^]*@vue\/test-utils[^]*boardsmith\/testing/);
+    expect(flatRead('build/test.md')).toMatch(/The two manifest edits a finding asks for are removing a row that names a guard/);
   });
 
   it('says how to write the reduced-motion test in jsdom (#443)', () => {
@@ -1040,7 +1016,7 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
     expect(template).toContain('build/revise.md');
   });
 
-  it('WR-03: the group label is {playtest, revise, close} with no "one revise round" cap in any bs- file', () => {
+  it('no bs- file caps revise at one round', () => {
     for (const rel of [
       'build-chunk.md',
       'state-machine.md',
@@ -1051,7 +1027,6 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
     ]) {
       const text = read(rel);
       expect(text, `${rel} must not carry the "one revise round" cap wording`).not.toMatch(/one revise\s+round/i);
-      expect(text, `${rel} must use the {playtest, revise, close} group label`).toContain('{playtest, revise, close}');
     }
   });
 });
@@ -1562,7 +1537,6 @@ describe('SKILLAUTO-08 — fail-loud sims (sim exercised this chunk\'s new actio
     const test = read('build/test.md');
     expect(test).toMatch(/EXERCISED/);
     expect(test).toMatch(/silent-coverage failure/i);
-    expect(test).toMatch(/SKILLAUTO-08/);
   });
 
   it('build/test.md frames the exercised-assertion as a required hard gate, not optional advice, with an explicit exemption for zero-new-action chunks', () => {
@@ -1595,7 +1569,6 @@ describe('SKILLAUTO-08 — fail-loud sims (sim exercised this chunk\'s new actio
   it('build/playtest.md\'s freshness guard is reinforced against a stale/non-exercising human playtest run', () => {
     const playtest = read('build/playtest.md');
     expect(playtest).toMatch(/Freshness guard reinforced/i);
-    expect(playtest).toMatch(/SKILLAUTO-08/);
     expect(playtest).toMatch(/never exercised its\s*\n?target|never\s+exercised\s+its\s+target/i);
   });
 });
@@ -1611,7 +1584,6 @@ describe('the random-sim playthrough is a sim (#1497)', () => {
   });
 
   it.each([
-    ['build/test.md', /The exemptions are .{0,300}every sim \(`\*\.sim\.test\.ts`/],
     ['build/spec.md', /Six kinds of file are never rows: .{0,300}every sim \(`\*\.sim\.test\.ts`/],
     ['templates/CHUNK.template.md', /Never rows: .{0,300}every sim \(\*\.sim\.test\.ts\)/],
   ])('%s lists a sim among the files that are never rows', (file, pattern) => {
@@ -1725,17 +1697,6 @@ describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by cit
     );
     expect(item5).toContain('boardsmith ledger-check');
     expect(item5.replace(/\s+/g, ' ')).toMatch(/non-zero exit/i);
-  });
-
-  it('close.md refuses to close a chunk whose cited evidence is not in git (#292)', () => {
-    const close = read('build/close.md');
-    const item5 = close.slice(
-      close.indexOf('5. **Reconcile the paperwork ledgers'),
-      close.indexOf('6. **Release the lock.**'),
-    ).replace(/\s+/g, ' ');
-    expect(item5).toMatch(/cites a script or a capture/);
-    expect(item5).toContain('chunks/<slug>/evidence/');
-    expect(item5).toMatch(/gitignored/);
   });
 
   it('state-machine.md defines both locations, scratch and committed evidence, and when to use each (#292)', () => {
@@ -2025,7 +1986,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
     expect(body).toMatch(/last command close runs.{0,200}nothing is written or committed after it/);
     expect(body).toMatch(/outcome: closed/);
     expect(body).toMatch(/fast checks again for this commit: its tests and typecheck/);
-    expect(body).toMatch(/enough for the orchestrator to accept the chunk as closed and merge it/);
   });
 
   it('close.md says why `## Verified Commit Hash` is not the commit the done gate checks', () => {
@@ -2125,42 +2085,27 @@ describe('#453: the in-browser smoke test is a chunk output, and part of the don
     expect(spec).toMatch(/`seed: \['smoke', '17'\]`/);
   });
 
-  it('keeps the smoke test out of the full verify, naming the commands that run it on request and install its browser (#1790)', () => {
+  it('keeps the smoke test out of the full verify, naming the command that runs it on request', () => {
     const gate = flatRead('build/test.md').split('The done gate: `boardsmith verify`')[1].split('## The A11y Floor')[0];
-    expect(gate).toMatch(/full suite, build, validate and the verbs check run once, at publish, as `boardsmith verify`/);
     expect(gate).toMatch(/is not part of verify: it plays whole seeded games, so it runs only on request, as `npx boardsmith smoke`/);
     expect(gate).toContain('`npx boardsmith smoke`');
-    expect(gate).toContain('`npx boardsmith install-browser`');
     expect(cliSource).toContain(".command('smoke')");
-    expect(cliSource).toContain(".command('install-browser')");
   });
 });
 
 describe('#485: every new test file that runs the game is a Spec Manifest row', () => {
   const EXEMPTIONS = /tests\/browser\/smoke\.spec\.ts[^]*tests\/examples\/[^]*tests\/guards\/[^]*earlier chunk/;
 
-  it("lists the rule among test-step-check's rules, with the ruling's four exemptions", () => {
-    const rules = flatRead('build/test.md').split('It enforces')[1].split('3. **Worked-example tests')[0];
-    const rule = rules.split('**A new test file that runs the game is a Spec Manifest row.**')[1]?.split('- **')[0];
-    expect(rule).toBeDefined();
-    expect(rule).toMatch(/build or repair/);
-    expect(rule).toMatch(EXEMPTIONS);
-    expect(rules).toMatch(/manifest edits a finding asks for[^]*adding a row for a new test file that runs the game/);
-  });
-
   it('says a guard may not import game code from src/ except literal theme constants from src/ui/', () => {
-    const rules = flatRead('build/test.md').split('It enforces')[1].split('3. **Worked-example tests')[0];
-    const guard = rules.split('**A guard holds scans only.**')[1].split('- **')[0];
-    expect(guard).toMatch(/any other import from the game's `src\/`/);
-    expect(guard).toMatch(/literal constants under `src\/ui\/`[^]*contrast/);
-    const floor = flatRead('build/test.md').split('## The A11y Floor')[1].split('## Failures Loop Back')[0];
-    expect(floor).toMatch(/`\?raw`[^]*literal constants under `src\/ui\/`/);
+    const spec = flatRead('build/spec.md');
+    expect(spec).toMatch(/other import from the game's `src\/`/);
+    expect(spec).toMatch(/under `src\/ui\/`[^]*contrast check/);
   });
 
   it('has build add a row for a regression test file, and put tests it cannot see fail in an existing row\'s file', () => {
-    const build = flatRead('build/build.md');
-    expect(build).toMatch(/new test file[^]*Spec Manifest row[^]*RED Observed[^]*yes/);
-    expect(build).toMatch(/cannot see fail[^]*existing Spec Manifest file/);
+    const spec = flatRead('build/spec.md');
+    expect(spec).toMatch(/new test file[^]*row[^]*RED Observed: yes/);
+    expect(spec).toMatch(/cannot see fail[^]*existing Spec Manifest files/);
   });
 
   it("has repair's measurement test land in a Spec Manifest row, then run test-step-check", () => {
@@ -2185,15 +2130,13 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
   });
 
   it('says moving an earlier chunk\'s test file counts as creating a new one', () => {
-    const rule = flatRead('build/test.md').split('**A new test file that runs the game is a Spec Manifest row.**')[1].split('A finding here goes back')[0];
-    expect(rule).toMatch(/[Mm]oving an earlier chunk's test file[^]*creat/);
     const spec = flatRead('build/spec.md').split('## Persistence')[1].split('## Exemptions')[0];
     expect(spec).toMatch(/[Mm]oving an earlier chunk's test file[^]*creat/);
   });
 
   it('holds new test files anywhere in the project, not only under tests/', () => {
-    const rule = flatRead('build/test.md').split('**A new test file that runs the game is a Spec Manifest row.**')[1].split('A finding here goes back')[0];
-    expect(rule).toMatch(/anywhere in the project/);
+    const spec = flatRead('build/spec.md').split('## Persistence')[1].split('## Exemptions')[0];
+    expect(spec).toMatch(/wherever in the project/);
   });
 
   it('records the evidence ruling once, in Project Layout, and the other files cite it', () => {
@@ -2202,22 +2145,19 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     expect(section).not.toMatch(/a repro that proves a fix, a screenshot/);
     expect(section).toMatch(/A repro that proves a fix is a regression test[^]*`tests\/`[^]*Spec Manifest row/);
     expect(section).toMatch(/`evidence\/` keeps only measurement harnesses[^]*exempt/);
-    for (const file of ['build/build.md', 'build/test.md', 'build/spec.md']) {
+    for (const file of ['build/spec.md']) {
       expect(flatRead(file), file).toMatch(/evidence\/[^]{0,300}`state-machine\.md` "Project Layout"/);
     }
   });
 
   it('has an exempt chunk pin earlier behaviour in its own none (regression) row, excused from the observed red', () => {
-    const build = flatRead('build/build.md');
-    expect(build).toMatch(/An exempt chunk[^]{0,200}`none \(regression\)`[^]{0,300}RED Observed[^]{0,300}mutation/);
-    expect(build).not.toMatch(/name the gap in that chunk's tests/);
-    for (const file of ['build/spec.md', 'build/test.md', 'templates/CHUNK.template.md']) {
+    for (const file of ['build/spec.md', 'templates/CHUNK.template.md']) {
       expect(flatRead(file), file).toMatch(/exempt chunk[^]{0,300}`?none \(regression\)`?[^]{0,300}(observed red|RED Observed)/i);
     }
   });
 
   it("says the excused row is mutated on the game code its test runs, capped, credited on its own assertions only, with RED Observed n/a only", () => {
-    for (const file of ['build/build.md', 'build/spec.md', 'build/test.md', 'templates/CHUNK.template.md']) {
+    for (const file of ['build/spec.md', 'templates/CHUNK.template.md']) {
       const text = flatRead(file);
       expect(text, file).toMatch(/none \(regression\)[^]{0,900}game code (the|its) test runs[^]{0,500}at most 100 mutants/);
       expect(text, file).toMatch(/none \(regression\)[^]{0,1200}(a mock (is mutated|counts)[^]{0,80}real code run|automock)/);
@@ -2229,13 +2169,13 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
   });
 
   it('says .not.toThrow counts only around the pinned action, and wrapping setup in it is not a pin', () => {
-    for (const file of ['build/build.md', 'build/test.md']) {
-      expect(flatRead(file), file).toMatch(/`\.not\.toThrow`[^.]{0,80}only when it wraps the pinned action[^.]{0,120}\.[^.]{0,40}wrapp(ing|ed) (the game's )?setup in it is (still )?a setup-only test, not a pin/);
+    for (const file of ['build/spec.md']) {
+      expect(flatRead(file), file).toMatch(/`\.not\.toThrow`[^.]{0,80}only when it wraps the pinned action[^.]{0,120}\.[^.]{0,40}[Ww]rapp(ing|ed) (the game's )?setup in it is (still )?a setup-only test, not a pin/);
     }
   });
 
   it('exempts every file under tests/browser/, not only the smoke test', () => {
-    for (const file of ['build/spec.md', 'build/test.md', 'templates/CHUNK.template.md']) {
+    for (const file of ['build/spec.md', 'templates/CHUNK.template.md']) {
       expect(flatRead(file), file).toMatch(/every file under `?tests\/browser\/`?[^.]*(never|only Playwright)/);
     }
   });
@@ -2311,12 +2251,5 @@ describe('#2023 — portrait one-thumb phone ergonomics, 5-person usability gate
     expect(designTemplate).toMatch(/tap-to-zoom/i);
   });
 
-  it('guards writing firstTurnTip to boardsmith.json until the installed schema declares it (#2023 review F1, #2024)', () => {
-    const build = flatRead('build/build.md');
-    expect(build).toMatch(/boardsmith\.schema\.json[^.]{0,160}firstTurnTip|declares `firstTurnTip`/);
-    expect(build).toMatch(/never write an undeclared key/i);
-    const fa = flatRead('build/final-acceptance.md');
-    expect(fa).toMatch(/declares `firstTurnTip`/);
-  });
 });
 

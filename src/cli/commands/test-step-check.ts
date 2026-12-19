@@ -318,7 +318,7 @@ function redFinding(manifest: SpecManifest, row: SpecManifestRow): TestStepFindi
       detail:
         `RED Observed is "${row.redObserved || 'blank'}" for ${row.testFile}, a none (regression) row of an exempt ` +
         'chunk. It pins behaviour an earlier chunk built, so there is no failure to observe before a change: set it to ' +
-        'n/a. The mutation check still breaks the game code it runs, so it must be able to fail (build/build.md).',
+        'n/a. The mutation check still breaks the game code it runs, so it must be able to fail (build/spec.md "Persistence").',
     };
   }
   if (/^yes\b/.test(row.redObserved)) return undefined;
