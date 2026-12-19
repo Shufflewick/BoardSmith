@@ -1,8 +1,6 @@
 import { defineSchema, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from '../index.js';
 
-// Windup Warfare's round in miniature: both seats deploy at once against the clock, a seat still
-// deploying when it runs out is readied by the platform, and the battle the round locks is fought by
-// the platform, in bounded units, and handed back as a move no seat can make.
+// Windup Warfare's round in miniature: a timed deployment, its idle move, and a battle the platform fights.
 
 export const schema = defineSchema({
   round: value<number>(),
@@ -39,8 +37,7 @@ const cheer = rules.move({ label: 'Cheer', who: () => SEATS }).apply(({ seat, lo
   log(`Seat ${seat} cheers.`);
 });
 
-// Each unit of the battle fights one tick; the side with more troops loses one fewer each tick.
-// Each round's troops fight only that round's battle.
+// Each unit fights one tick, in which the side with more troops loses one fewer.
 const battle = rules.work({
   label: 'the battle',
   input: (state) => state.battle,

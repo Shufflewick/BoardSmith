@@ -1,8 +1,6 @@
 import { defineSchema, piece, rulesFor, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
 
-// MERC's Epinephrine Shot (accessory-healing claims 46, 53; Decision 879), on a small fight: a MERC
-// left with no health waits while each seat whose MERC there carries a shot is asked, its own first,
-// then the others in seat order, out of turn. Seat 1 is the dictator; the other seats are rebels.
+// MERC's Epinephrine Shot (accessory-healing claims 46, 53; Decision 879) on a small fight; seat 1 is the dictator, the others rebels.
 
 const merc = piece({ seat: value<number>(), sector: value<string>(), health: value<number>(), shot: value<boolean>() });
 

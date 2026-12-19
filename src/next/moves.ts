@@ -100,7 +100,6 @@ interface MoveDefinition {
   readonly stages: readonly StageDefinition[];
   readonly checks: readonly ((context: AnyContext) => true | string)[];
   readonly effect: (context: ApplyContext<unknown, Record<string, unknown>, unknown>) => void;
-  /** The reaction the move answers, when it is one of a reaction's moves. */
   readonly reaction?: ReactionOptions<unknown>;
 }
 
@@ -306,7 +305,6 @@ function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft: Draft
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
 
-/** What the game waits on before anything else goes on: a reaction that asks some seats, or work for the platform. */
 export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting | null {
   const waiting = [...reactionsAsking(game, data), ...workWaiting(game, data)];
   if (waiting.length > 1) {
@@ -560,7 +558,7 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
   });
 }
 
-/** A move made: by a seat, or by the platform as seat 0. The steps nobody chooses follow it. */
+// The platform makes its moves as seat 0, which no seat's undo ever reaches.
 export function made<T, E>(
   game: GameRules<T, Views, unknown, unknown, E>,
   state: State<T>,
