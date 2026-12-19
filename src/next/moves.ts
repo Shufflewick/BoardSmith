@@ -203,6 +203,27 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly work?: Readonly<Record<string, Work<T>>>;
   /** How a bot plays this game, when one can. */
   readonly bot?: Bot<T, W>;
+  /** A tutorial: the moves a learner makes, one step at a time, from a position of its own. */
+  readonly tutorial?: Tutorial<T, M>;
+}
+
+type StepOf<M, K extends keyof M & string> = {
+  readonly move: K;
+  /** The picks the learner must make; a pick left out is the learner's to choose. */
+  readonly picks?: Partial<M[K] extends Move<infer _T, infer P> ? P : never>;
+  /** What the learner is told to do, and why. */
+  readonly text: string;
+};
+
+/** One move the learner must make next, typed from the game's moves, so renaming a move cannot leave a step behind. */
+export type TutorialStep<M> = { [K in keyof M & string]: StepOf<M, K> }[keyof M & string];
+
+export interface Tutorial<T, M> {
+  /** The seat the learner plays. The tutorial starts with the fewest seats the game takes. */
+  readonly learner: number;
+  /** The position the tutorial starts from, in place of the game's own setup. */
+  readonly setup?: GameRules<T>['setup'];
+  readonly steps: readonly [TutorialStep<M>, ...TutorialStep<M>[]];
 }
 
 /** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
@@ -222,7 +243,8 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
+  readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
   readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
@@ -272,10 +294,13 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
   };
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions }): void {
-  const { name, players } = definition;
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly tutorial?: { readonly learner: number } }): void {
+  const { name, players, tutorial } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
+  }
+  if (tutorial !== undefined && !(Number.isInteger(tutorial.learner) && tutorial.learner >= 1 && tutorial.learner <= players.min)) {
+    throw new Error(`${name}’s tutorial names seat ${tutorial.learner} as its learner, but it starts with ${players.min} seat${players.min === 1 ? '' : 's'} (the fewest the game takes). Name a seat from 1 to ${players.min}.`);
   }
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);

@@ -1,4 +1,6 @@
-import { offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers } from './moves.js';
+import { nextPick, offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers } from './moves.js';
+import { candidates } from './picking.js';
+import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
 import { view, type SeatView } from './views.js';
@@ -115,6 +117,28 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   }
   if (JSON.stringify(state.data) !== JSON.stringify(recording.data)) {
     throw new Error('The recording ended in another position than the one it recorded: the rules changed what its moves do. If the change is meant, record the game again.');
+  }
+  return state as State<DataOf<G>>;
+}
+
+/** Play the game's tutorial through, filling each pick a step leaves to the learner with its first option; throws naming the first step that cannot be made. */
+export function playTutorial<G>(game: G): State<DataOf<G>> {
+  const rules = game as unknown as GameRules<unknown>;
+  const { learner, steps } = tutorialOf(rules);
+  let { state } = startTutorial(rules);
+  for (const [index, step] of steps.entries()) {
+    const named = (step.picks ?? {}) as Readonly<Record<string, unknown>>;
+    const fail = (reason: string) => new Error(`Step ${index + 1} of the tutorial ("${step.text}") cannot be made: ${reason}`);
+    const picks: Record<string, unknown> = {};
+    for (;;) {
+      const found = nextPick(rules, state, { seat: learner, move: step.move, picks });
+      if (!found.ok) throw fail(found.reason);
+      if (found.next === null) break;
+      picks[found.next.name] = Object.hasOwn(named, found.next.name) ? named[found.next.name] : candidates(found.next)[0];
+    }
+    const followed = followTutorial(rules, state, index, { seat: learner, move: step.move, picks, step: state.steps[learner]! });
+    if (!followed.ok) throw fail(followed.reason);
+    state = followed.state;
   }
   return state as State<DataOf<G>>;
 }

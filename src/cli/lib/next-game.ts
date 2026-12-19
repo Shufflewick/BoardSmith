@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkGame, replay, type Recording } from '../../next/testing.js';
+import { checkGame, playTutorial, replay, type Recording } from '../../next/testing.js';
 import type { GameRules } from '../../next/index.js';
 import { deriveNextManifest } from '../commands/build.js';
 import { loadNextGame } from '../commands/game-runtime.js';
@@ -54,7 +54,13 @@ export function nextGameChecks(cwd: string, game: GameRules<unknown>): string[] 
     'The manifest derives from the rules.',
     `Random games reached ${positions} positions with no hidden information leaked; the largest state was ${largestState} of ${MAX_STATE_BYTES} bytes.`,
     replayed.length === 0 ? `No recorded games in ${RECORDINGS_DIR}/.` : `Replayed ${replayed.join(', ')}.`,
+    ...(game.tutorial === undefined ? [] : [tutorialPlayed(game, game.tutorial.steps.length)]),
   ];
+}
+
+function tutorialPlayed(game: GameRules<unknown>, steps: number): string {
+  playTutorial(game);
+  return `The tutorial plays through its ${steps} step${steps === 1 ? '' : 's'}.`;
 }
 
 export async function projectEngineChecks(cwd: string, command: BuildingCommand): Promise<string[] | undefined> {
