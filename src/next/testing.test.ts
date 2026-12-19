@@ -45,7 +45,7 @@ describe('the boardsmith/next test kit', () => {
     expect(replay(checkers, recording).data).toEqual(game.data);
     const changed = { ...recording, moves: [recording.moves[1]!, recording.moves[0]!] };
     expect(() => replay(checkers, changed)).toThrow('Move 1 of the recording (seat 1 "endTurn") was refused');
-    expect(() => replay(checkers, { ...recording, data: { ...recording.data, turn: 1 } })).toThrow('The recording ended in another position');
+    expect(() => replay(checkers, { ...recording, data: { ...(recording.data as object), turn: 1 } })).toThrow('The recording ended in another position');
   });
 
   it('plays random games at the fewest and the most seats, and fails a game whose state outgrows the host', () => {

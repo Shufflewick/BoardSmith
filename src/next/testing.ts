@@ -51,9 +51,13 @@ export interface TestTable<G> {
 
 const DEFAULT_SEED = 'test';
 
+type Options = Readonly<Record<string, Json>>;
+
+const optionsOf = <G>(setup: TableStart<G>): Options => (setup as { readonly options?: Options }).options ?? {};
+
 function firstState<G>(game: GameRules<unknown>, setup: TableStart<G>): State<unknown> {
   const seed = setup.seed ?? DEFAULT_SEED;
-  if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: setup.options ?? {} }).state;
+  if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: optionsOf(setup) }).state;
   return createState({ schema: game.schema, seed, seats: setup.seats, setup: () => setup.data as never });
 }
 
@@ -62,11 +66,11 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
   const rules = game as unknown as GameRules<unknown>;
   let state = firstState(rules, setup);
   const moves: RecordedMove[] = [];
-  const attempt = (seat: number, move: string, picks: object = {}) => play(rules, state, { seat, move, picks, step: state.steps[seat] ?? 0 });
+  const attempt = (seat: number, move: string, picks: unknown = {}) => play(rules, state, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: state.steps[seat] ?? 0 });
   const began: Omit<Recording, 'moves' | 'data'> = {
     seats: setup.seats,
     seed: setup.seed ?? DEFAULT_SEED,
-    ...(setup.data === undefined ? { options: setup.options ?? {} } : { position: state.data as Json }),
+    ...(setup.data === undefined ? { options: optionsOf(setup) } : { position: state.data as Json }),
   };
   return {
     get state() {
@@ -120,7 +124,7 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
  * and the most seats, failing on a hidden-information leak (see checkHiddenInformation) or a state
  * larger than a host keeps.
  */
-export function checkGame(game: GameRules<unknown>, options: { readonly maxStateBytes: number; readonly games?: number }): { readonly positions: number; readonly largestState: number } {
+export function checkGame<T>(game: GameRules<T>, options: { readonly maxStateBytes: number; readonly games?: number }): { readonly positions: number; readonly largestState: number } {
   let positions = 0;
   let largestState = 0;
   for (const seats of new Set([game.players.min, game.players.max])) {
