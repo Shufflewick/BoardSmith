@@ -239,6 +239,34 @@ export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: 
     expect((await verbs(dir)).passed).toBe(true);
   });
 
+  it('reads a boardsmith/next move spread into moves from an object in the same file (#2059)', async () => {
+    const dir = await repo({
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const rules = rulesFor(defineSchema({ n: value<number>() }));
+const take = rules.move({ who: () => 1 }).apply(() => {});
+const pass = rules.move({ who: () => 1 }).apply(() => {});
+const combat = { take };
+export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves: { ...combat, pass } });
+`,
+      'tests/game.test.ts': "it('passes', () => { played.play(1, 'pass'); });\n",
+    });
+    expect((await verbs(dir)).summary).toBe('1 of 2 verbs the game defines is not dispatched through the engine by any test: take.');
+  });
+
+  it('refuses to count verbs when a boardsmith/next game takes its moves from another file, rather than reporting none (#2059)', async () => {
+    const dir = await repo({
+      'src/rules/moves.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+export const rules = rulesFor(defineSchema({ n: value<number>() }));
+export const moves = { take: rules.move({ who: () => 1 }).apply(() => {}) };
+`,
+      'src/rules/index.ts': `import { moves, rules } from './moves.js';
+export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves });
+`,
+      'tests/game.test.ts': "it('nothing', () => {});\n",
+    });
+    await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*moves[^]*object written where rules\.game is called/);
+  });
+
   it('counts a verb a test dispatches from data: a table row, a loop, a conditional or an order object (#1792)', async () => {
     const dir = await repo({
       'src/rules/game.ts': [

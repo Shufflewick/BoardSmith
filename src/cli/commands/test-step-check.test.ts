@@ -940,6 +940,21 @@ it('claim 1 and 2', async () => {
     expect(result.findings).toEqual([]);
   });
 
+  it('counts only the boardsmith/next move this chunk added when it appends one to a moves line an earlier chunk wrote (#2059)', async () => {
+    const head = "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nconst playCard = rules.move({}).apply(() => {});\n";
+    await write(project, { 'src/rules/cards.ts': `${head}export const game = rules.game({ moves: { playCard } });\n` });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-q', '-m', 'chunk-cards/step-build');
+    await build(
+      {
+        'src/rules/cards.ts': `${head}const draw = rules.move({}).apply(() => {});\nexport const game = rules.game({ moves: { playCard, draw } });\n`,
+        'tests/auction.test.ts': "import { it } from 'vitest';\nit('claim 1 and 2', () => { played.play(1, 'draw'); });\n",
+      },
+      '| tests/auction.test.ts | 1, 2 | yes |\n',
+    );
+    expect((await checkTestStep(project, 'auction')).verbs).toEqual(['draw']);
+  });
+
   it('never demands a dispatch for a verb an earlier chunk added', async () => {
     await build(
       {

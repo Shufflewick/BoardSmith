@@ -884,12 +884,34 @@ function isGameOrWorldCall(node: AstNode): boolean {
   return node.type === 'CallExpression' && callee.type === 'MemberExpression' && ['game', 'world'].includes(calleeName(callee) ?? '');
 }
 
-function moveKeys(value: unknown, onLines?: ReadonlySet<number>): string[] {
-  if (!isNode(value) || value.type !== 'ObjectExpression') return [];
-  return (value.properties as AstNode[])
-    .filter((property) => property.type === 'Property' && (!onLines || onLines.has(property.loc.start.line)))
-    .map((property) => staticKey(property.key, property.computed))
-    .filter((name): name is string => name !== undefined);
+const namesMoves = (config: unknown): boolean =>
+  isNode(config) &&
+  config.type === 'ObjectExpression' &&
+  (config.properties as AstNode[]).some((property) => property.type === 'Property' && staticKey(property.key, property.computed) === 'moves');
+
+function unreadableMoves(file: string | undefined): Error {
+  return new Error(
+    `${file ?? 'A rules file'}: the verbs check reads a game's moves only from an object written where rules.game is called ` +
+      '(spreads of objects in the same file are fine), so it cannot tell which moves this game has. ' +
+      'Write `moves: { ... }` in that call, listing each move by name; the moves themselves may be imported.',
+  );
+}
+
+// A move belongs to the line its definition starts on, so appending one to a shared `moves: { a, b }` line claims only the new one.
+function moveKeys(scoped: ScopedSource, value: unknown, file: string | undefined, onLines?: ReadonlySet<number>): string[] {
+  if (!isNode(value) || value.type !== 'ObjectExpression') throw unreadableMoves(file);
+  return (value.properties as AstNode[]).flatMap((property) => {
+    if (property.type === 'SpreadElement') {
+      const spread = valuesOf(scoped, property.argument, []);
+      if (spread.length === 0) throw unreadableMoves(file);
+      return spread.flatMap((inner) => moveKeys(scoped, inner, file, onLines));
+    }
+    const name = staticKey(property.key, property.computed);
+    if (name === undefined) throw unreadableMoves(file);
+    const [definition] = valuesOf(scoped, property.value, []);
+    const line = isNode(definition) ? definition.loc.start.line : property.loc.start.line;
+    return !onLines || onLines.has(line) ? [name] : [];
+  });
 }
 
 export function findNextMoves(source: string, file?: string, onLines?: ReadonlySet<number>): string[] {
@@ -898,7 +920,9 @@ export function findNextMoves(source: string, file?: string, onLines?: ReadonlyS
   const scoped = parseScoped(source, file);
   walk(scoped.ast, (node) => {
     if (!isGameOrWorldCall(node)) return;
-    for (const value of valuesOf(scoped, argAt(node, 0), ['moves'])) moveKeys(value, onLines).forEach((name) => moves.add(name));
+    const declared = valuesOf(scoped, argAt(node, 0), ['moves']);
+    if (declared.length === 0 && valuesOf(scoped, argAt(node, 0), []).some(namesMoves)) throw unreadableMoves(file);
+    for (const value of declared) moveKeys(scoped, value, file, onLines).forEach((name) => moves.add(name));
   });
   return [...moves];
 }
