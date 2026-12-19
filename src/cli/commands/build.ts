@@ -13,6 +13,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, tableUiState } from '../lib/game-project.js';
 import { ensureWorldEntry, WORLD_ENTRY_HTML } from '../lib/world-entry.js';
+import { NEXT_BOARD, nextPageConfig, strayPageProblem } from '../lib/next-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
@@ -245,7 +246,7 @@ type BuiltSurfaces = {
   readonly layout: readonly string[];
 } & ({ readonly rules: ManifestRules; readonly artifacts: { tableUi: boolean; worldUi: boolean } } | { readonly manifest: Record<string, unknown> });
 
-// A boardsmith/next game builds its rules alone: the host runs them, and its UI is not built here yet.
+// A boardsmith/next game's rules, which the host runs, and its table page, built around its board.
 async function buildNextRules(
   project: { cwd: string; outDir: string; config: Record<string, unknown>; pkg: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
   spinner: Ora,
@@ -257,7 +258,24 @@ async function buildNextRules(
   mkdirSync(join(outDir, 'rules'), { recursive: true });
   writeFileSync(join(outDir, 'rules', 'rules.js'), bundle);
   spinner.succeed('Game rules built');
-  return { manifest, layout: ['rules/  - Game rules bundle'] };
+  spinner.start('Building the table page...');
+  const page = nextPageConfig(cwd, project.game.name);
+  await viteBuild({
+    ...page,
+    base: './',
+    build: {
+      ...floorBuildOptions,
+      outDir: join(outDir, 'ui'),
+      copyPublicDir: false,
+      emptyOutDir: true,
+      rollupOptions: { input: join(cwd, 'index.html') },
+    },
+    esbuild: floorEsbuildOptions,
+    plugins: [...page.plugins!, browserFloorCheck()],
+    logLevel: 'warn',
+  });
+  spinner.succeed('Table page built');
+  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The table page${existsSync(join(cwd, NEXT_BOARD)) ? `, with ${NEXT_BOARD}` : ''}`] };
 }
 
 async function buildTableSurfaces(
@@ -499,6 +517,8 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   requireRulesIndex(rulesPath);
   const game = backend === 'table' ? await findNextGame(cwd, rulesPath, context) : undefined;
   if (game === undefined) requireProjectUi(cwd, config);
+  const strayPage = game === undefined ? undefined : strayPageProblem(cwd);
+  if (strayPage !== undefined) throw new Error(strayPage);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });
   emptyBuildOutputDir(cwd, outDir);
