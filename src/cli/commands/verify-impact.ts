@@ -123,7 +123,8 @@ export function renderRulesStalenessSection(record: RulesStalenessRecord): strin
 
 <!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
 
-     \`boardsmith verify-impact-apply\` computes this block: which run flagged this chunk stale,
+     \`boardsmith verify-impact-apply\` computes this block, and \`boardsmith verify-repair-close\`
+     clears its Marker once the repair is done: which run flagged this chunk stale,
      the classified rule delta, the specific rulebook slices attributed to this chunk (Phase
      174's quoted-fragment/cited-page attribution ladder), the prior/changed readings verbatim,
      the adjudication outcome, and the Marker itself. Anything you write here is overwritten on
@@ -229,8 +230,19 @@ export async function writeRulesStalenessMarker(
   input: Omit<RulesStalenessRecord, 'marker'> & { slug: string },
 ): Promise<{ chunkWritten: boolean; sketchWritten: boolean; sketchRepaired: boolean }> {
   const { slug, ...rest } = input;
-  const record: RulesStalenessRecord = { ...rest, marker: RULES_STALE_MARKER };
+  return writeRulesStaleness(projectDir, slug, { ...rest, marker: RULES_STALE_MARKER });
+}
 
+// Keeps the run's record, so a cleared marker still says which run flagged the chunk and why.
+export async function clearRulesStalenessMarker(projectDir: string, slug: string, record: RulesStalenessRecord): Promise<void> {
+  await writeRulesStaleness(projectDir, slug, { ...record, marker: RULES_STALENESS_CLEAR });
+}
+
+async function writeRulesStaleness(
+  projectDir: string,
+  slug: string,
+  record: RulesStalenessRecord,
+): Promise<{ chunkWritten: boolean; sketchWritten: boolean; sketchRepaired: boolean }> {
   const dir = resolve(projectDir);
   const chunkPath = chunkMdPath(dir, slug);
   const relChunkPath = relChunkMdPath(slug);

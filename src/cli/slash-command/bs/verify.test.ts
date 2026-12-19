@@ -946,7 +946,7 @@ describe('CHECK-02 no-fork guard — lens/repair prose sourced from build/*.md a
     const doc = read('verify/repair-dispatch.md');
     expect(doc).toContain('boardsmith verify-repair --project <dir> --run-id <runId> --json');
     expect(doc).toContain('boardsmith verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json');
-    expect(doc).toContain('boardsmith verify-repair-gate --project <dir> --run-id <runId> --chunk <slug> --json');
+    expect(doc).toContain('boardsmith verify-repair-close --project <dir> --run-id <runId> --chunk <slug> --json');
   });
 
   it('repair-dispatch.md opens EVERY round of the run with verify-repair-round, including each loop-back to audit, carries on with a round still open, and sends triage to round-3 triage (#838, #1302)', () => {

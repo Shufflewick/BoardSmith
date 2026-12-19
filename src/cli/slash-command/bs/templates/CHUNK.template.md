@@ -269,7 +269,8 @@ _Not yet recorded._
 <!-- boardsmith:verified-against:end -->
 
 ## Rules Staleness
-<!-- MACHINE-OWNED. Written by `boardsmith verify-impact-apply` and by nothing else —
+<!-- MACHINE-OWNED. Set by `boardsmith verify-impact-apply` and cleared by
+     `boardsmith verify-repair-close` once a repair closes, and by nothing else —
      never hand-author anything between the fences below; the next `verify-impact-apply` run
      overwrites it regardless of what a session puts there. It is fenced for the same reason
      "Verified Against" above is, and `verify-impact-apply` makes hand-authoring fatal.

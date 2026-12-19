@@ -89,15 +89,19 @@ history could never be re-checked. The bound guards one session's audit/repair l
 cycling forever; a chunk re-checked against a changed rulebook is a new question. Each round
 heading names its run id, so a reader of CHUNK.md can tell which rounds belong to which run.
 
-## 6. Re-derive the repair gate after the loop closes, never Step 4's snapshot
+## 6. Close the repair with the gate re-derived now, never Step 4's snapshot
 
 Once every finding across this chunk's rounds for this run has a disposition and no round remains
-open, run `boardsmith verify-repair-gate --project <dir> --run-id <runId> --chunk <slug> --json`,
-which re-checks the chunk's code now. Never reuse the pre-repair `ImpactMapEntry.gate` Step 4
-computed. **Repair MAY change code, and that changes the gate's answer:** a chunk whose code
-changed during repair re-opens the human playtest gate (`reopen-playtest`); a chunk that passes the
-lenses with no code change closes without re-playtesting (`close-without-replaytest`). Treating
-Step 4's snapshot as current after repair would misreport a chunk whose code moved as clean.
+open, run `boardsmith verify-repair-close --project <dir> --run-id <runId> --chunk <slug> --json`.
+It re-checks the chunk's code now, never reusing the pre-repair `ImpactMapEntry.gate` Step 4
+computed, and applies the answer. **Repair MAY change code, and that changes the gate's answer:**
+a chunk whose code changed during repair re-opens the human playtest gate (`reopen-playtest`,
+Status moves to `built`); a chunk that passes the lenses with no code change closes without
+re-playtesting (`close-without-replaytest`, Status kept). Either way it clears the chunk's
+rules-staleness marker in CHUNK.md, then SKETCH.md's derived pointer. If the gate cannot close
+(`unknown-drift`, or `not-applicable`), it refuses with the reason and writes nothing: report that
+chunk as still rules-stale. `alreadyClosed: true` means an earlier close finished; nothing was
+written.
 
 ## 7. Scope-limited and report-don't-fix
 
