@@ -841,7 +841,6 @@ function readDeferredVariants(sketchText: string): string[] {
   return items;
 }
 
-// A chunk the sketch lists counts even with no chunk file; one only on disk counts once its file exists.
 function chunkStatus(chunkMd: string | undefined, entry: SketchChunk | undefined): string {
   return ((chunkMd ? readStatus(chunkMd) : undefined) ?? entry?.status ?? 'proposed').trim();
 }
@@ -850,6 +849,7 @@ function chunkBuilds(chunkMd: string | undefined, entry: SketchChunk | undefined
   return entry?.whatItBuilds ?? (chunkMd ? summarizeChunkInterpretation(chunkMd) ?? '' : '');
 }
 
+// A chunk the sketch lists counts even with no chunk file; one only on disk counts once its file exists.
 async function deferredChunk(projectDir: string, slug: string, entry: SketchChunk | undefined): Promise<DeferredChunkSummary | null> {
   const chunkMd = (await readChunkMdIfExists(projectDir, slug)) || undefined;
   if (entry === undefined && chunkMd === undefined) return null;
