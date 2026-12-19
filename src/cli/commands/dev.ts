@@ -30,7 +30,7 @@ import { resolveUserPath } from '../lib/user-path.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import { loadWorldRuntime, startWorldDevServer, type WorldRuntime } from './dev-world.js';
-import { startNextDevServer } from './dev-next.js';
+import { nextDevTutorial, startNextDevServer } from './dev-next.js';
 import { configuredNextGame } from '../lib/next-game.js';
 import type { GameRules } from '../../next/index.js';
 import { strayPageProblem } from '../lib/next-page.js';
@@ -104,9 +104,9 @@ function refuseTableFlags(options: DevOptions): void {
   );
 }
 
-const NEXT_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [...REALTIME_REFUSED_FLAGS, ['bot', '--bot'], ['lobby', '--lobby']];
+const NEXT_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [...REALTIME_REFUSED_FLAGS.filter(([key]) => key !== 'tutorial'), ['bot', '--bot'], ['lobby', '--lobby']];
 
-// A boardsmith/next game has no bots, lobby, presets or recorded states in dev yet.
+// A boardsmith/next game has no bots, lobby, presets or recorded states in dev yet; --tutorial is nextDevTutorial's to check.
 function refuseNextFlags(options: DevOptions): void {
   const refused = NEXT_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
   if (refused.length === 0) return;
@@ -484,6 +484,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       holdings,
       openBrowser,
       watch: options.watch !== false,
+      tutorial: nextDevTutorial(options.tutorial, nextGame),
     });
     return;
   }
