@@ -618,6 +618,17 @@ function failedOnlyOnTimeOuts(report: { files: ReportedFile[]; errors: string[] 
   return errors.length > 0 && errors.every((error) => error !== undefined && VITEST_TIME_OUT.test(error));
 }
 
+function outcomeOf(path: string, test: ReportedFile['tests'][number], strip: (text: string) => string): Outcome {
+  return {
+    path,
+    fullName: test.fullName,
+    line: test.line,
+    status: test.status,
+    failedOnAssertion: test.status === 'failed' && test.errors.some(isAssertionFailure),
+    reason: test.errors[0]?.message === undefined ? undefined : strip(test.errors[0].message).replace(/\.$/, ''),
+  };
+}
+
 async function readReport(
   reportPath: string,
   projectDir: string,
@@ -635,18 +646,10 @@ async function readReport(
     if (path === undefined) continue;
     filesRun.add(path);
     if (file.failed && !file.tests.some((t) => t.status === 'failed')) {
-      failedFiles.push({ path, reason: file.errors[0] === undefined ? undefined : stripProjectDir(file.errors[0]).replace(/\.$/, '') });
+      const reason = file.errors[0];
+      failedFiles.push({ path, reason: reason === undefined ? undefined : stripProjectDir(reason).replace(/\.$/, '') });
     }
-    for (const test of file.tests) {
-      outcomes.push({
-        path,
-        fullName: test.fullName,
-        line: test.line,
-        status: test.status,
-        failedOnAssertion: test.status === 'failed' && test.errors.some(isAssertionFailure),
-        reason: test.errors[0]?.message === undefined ? undefined : stripProjectDir(test.errors[0].message).replace(/\.$/, ''),
-      });
-    }
+    outcomes.push(...file.tests.map((test) => outcomeOf(path, test, stripProjectDir)));
   }
   return {
     outcomes,
@@ -672,18 +675,18 @@ export interface VitestInstall {
   major: number;
 }
 
-// Read from node_modules/vitest, where npm, pnpm and yarn all link the bin; pnpm's bin is a script, not a link.
-// Running the package's JS entry via process.execPath avoids POSIX .bin shims on Windows and preserves Node IPC (#2074).
-export async function resolveVitest(projectDir: string): Promise<VitestInstall> {
-  const { command: vitestBin } = toolCommand('vitest', [], projectDir);
-  const vitestDir = join(projectDir, 'node_modules', 'vitest');
-  let manifest: { version?: unknown; bin?: unknown } | undefined;
+type VitestManifest = { version?: unknown; bin?: unknown };
+
+async function readVitestManifest(vitestDir: string): Promise<VitestManifest | undefined> {
   try {
-    manifest = JSON.parse(await fs.readFile(join(vitestDir, 'package.json'), 'utf-8')) as { version?: unknown; bin?: unknown };
+    return JSON.parse(await fs.readFile(join(vitestDir, 'package.json'), 'utf-8')) as VitestManifest;
   } catch {
     // A missing or unparsable manifest gets the same answer as a bad version: reinstall.
+    return undefined;
   }
-  const version = manifest?.version;
+}
+
+function installedMajor(version: unknown): number {
   const major = typeof version === 'string' ? /^(\d+)\./.exec(version)?.[1] : undefined;
   if (major === undefined) {
     throw new Error(
@@ -697,17 +700,25 @@ export async function resolveVitest(projectDir: string): Promise<VitestInstall> 
       + 'Upgrade it with: npm install -D vitest@3',
     );
   }
-  const binField = manifest?.bin;
-  const relBin = typeof binField === 'string'
-    ? binField
-    : binField && typeof binField === 'object' && typeof (binField as Record<string, unknown>).vitest === 'string'
-      ? (binField as Record<string, string>).vitest
-      : undefined;
-  const entry = relBin !== undefined ? join(vitestDir, relBin) : undefined;
-  if (entry !== undefined && existsSync(entry)) {
-    return { command: process.execPath, prefixArgs: [entry], major: Number(major) };
-  }
-  return { command: vitestBin, prefixArgs: [], major: Number(major) };
+  return Number(major);
+}
+
+function vitestBinPath(bin: unknown): string | undefined {
+  if (typeof bin === 'string') return bin;
+  const named = typeof bin === 'object' && bin !== null ? (bin as Record<string, unknown>).vitest : undefined;
+  return typeof named === 'string' ? named : undefined;
+}
+
+// Runs node_modules/vitest's JS entry with this node, since a .bin shim is a POSIX script Windows cannot run and pnpm's is never a link (#2074).
+export async function resolveVitest(projectDir: string): Promise<VitestInstall> {
+  const { command: vitestBin } = toolCommand('vitest', [], projectDir);
+  const vitestDir = join(projectDir, 'node_modules', 'vitest');
+  const manifest = await readVitestManifest(vitestDir);
+  const major = installedMajor(manifest?.version);
+  const relBin = vitestBinPath(manifest?.bin);
+  const entry = relBin === undefined ? undefined : join(vitestDir, relBin);
+  if (entry !== undefined && existsSync(entry)) return { command: process.execPath, prefixArgs: [entry], major };
+  return { command: vitestBin, prefixArgs: [], major };
 }
 
 // Vitest 4 removed --minWorkers and rejects it.
