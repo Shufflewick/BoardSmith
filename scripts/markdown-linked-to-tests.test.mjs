@@ -6,7 +6,7 @@ import policy from '../.agent-policy.json';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links this guard to the Markdown and tests it checks, so `--changed` runs it when one changes; nothing loads.
-import.meta.glob(['/**/*.md', '/.planning/**/*.md', '/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
+import.meta.glob(['/**/*.md', '/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { untested = [] } = policy;

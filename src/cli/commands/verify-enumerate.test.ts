@@ -27,12 +27,9 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const FIXTURES_ROOT = join(
-  __dirname,
-  '../../../.planning/phases/177-derived-line-re-derivation/177-FIXTURES',
-);
+const FIXTURES_ROOT = join(__dirname, '__fixtures__/verify-enumerate');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/177-derived-line-re-derivation/177-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-enumerate/**/*.md', { eager: true });
 
 async function readFixture(relPath: string): Promise<string> {
   return fs.readFile(join(FIXTURES_ROOT, relPath), 'utf-8');
