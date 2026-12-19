@@ -75,8 +75,10 @@ are left out.
 A game written with `boardsmith/next` builds to a `rules.js` that exports
 `RulesWire` (`src/next/wire.ts`): the schema with who sees each part, and pure
 functions over JSON state (set up, the legal moves, the next pick, play, undo,
-derived values). The host owns sessions, views, undo rows, the log and
-storage, so the wire stays small.
+derived values, and from version 2 the time limit and work the game waits on,
+one unit of that work, its result and a timed-out seat's idle move). The host
+owns sessions, views, undo rows, the log, storage, the clock and running the
+work, so the wire stays small.
 
 It only grows. `src/contract/rules-wire.json` records, for each version, a
 fingerprint of every member. `boardsmith contract` fails when a recorded member

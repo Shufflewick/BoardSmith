@@ -3,6 +3,7 @@ import { schemaFromJson, start, view, viewOf, type Json, type State } from './in
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
+import { skirmish } from './examples/skirmish.js';
 
 // What a host gets across the sandbox boundary: plain JSON, nothing frozen and nothing shared.
 const sent = <X>(value: X): X => JSON.parse(JSON.stringify(value)) as X;
@@ -34,5 +35,21 @@ describe('the rules wire', () => {
     expect({ data: seat.view, derived: cribbageWire.derived(spectator, seat) }).toEqual(view(cribbage, state as State<never>, 1));
     expect(cribbageWire.derived(spectator)).toEqual(view(cribbage, state as State<never>, 'spectator').derived);
     expect((state.data as { target: Json }).target).toBe(61);
+  });
+
+  it('hands the host the clock and the work, and takes the idle move and the result back as the platform', () => {
+    const skirmishWire = rulesWire(skirmish);
+    const { state } = sent(skirmishWire.setup({ seed: 'wire', seats: 2, options: {} }));
+    expect(sent(skirmishWire.due(state))).toEqual({ timer: { window: 1, seconds: 30, idle: 'ready' }, work: null });
+    const first = sent(skirmishWire.expire(state, { seat: 1, window: 1 }));
+    if (!first.ok) throw new Error(first.reason);
+    const both = sent(skirmishWire.expire(first.state, { seat: 2, window: 1 }));
+    if (!both.ok) throw new Error(both.reason);
+    const { work } = sent(skirmishWire.due(both.state));
+    expect(work).toEqual({ name: 'battle', input: { round: 1, troops: [0, 0] } });
+    const unit = sent(skirmishWire.advance({ work: work!.name, input: work!.input }));
+    if (!('result' in unit)) throw new Error('A battle of no troops ends at once.');
+    const fought = sent(skirmishWire.finish(both.state, { work: work!.name, input: work!.input, result: unit.result }));
+    expect(fought.ok && fought.log).toEqual([{ what: 'Round 1: a draw.' }]);
   });
 });

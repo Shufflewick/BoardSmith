@@ -1,4 +1,5 @@
-import { nextPick, offers, play, start, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
+import { nextPick, offers, play, start, type Advanced, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
+import { advance, due, expire, finish, type Due } from './platform.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
 import type { Json, State } from './state.js';
 import type { Told } from './events.js';
@@ -27,6 +28,14 @@ export interface RulesWire {
   canUndo(state: State<WireData>, rows: readonly UndoRow[], seat: number): true | string;
   /** The derived values an audience is sent: from the spectator's view, and for a seat also from its own. */
   derived(spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json;
+  /** The time limit the game is under and the work it waits on, for the host to run after each change. */
+  due(state: State<WireData>): Due;
+  /** One bounded unit of the named work: the host keeps the progress and calls again until it gets the result. */
+  advance(request: { readonly work: string; readonly input: Json; readonly progress?: Json }): Advanced<Json, Json>;
+  /** Apply the work's result as the platform's own move, which no seat can make. */
+  finish(state: State<WireData>, report: { readonly work: string; readonly input: Json; readonly result: Json }): Played<WireData, Json>;
+  /** Make the idle move for a seat whose time ran out in the window named. */
+  expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Played<WireData, Json>;
 }
 
 export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>): RulesWire {
@@ -43,5 +52,9 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     undo: (state, rows, request) => undo(game, state, rows, request),
     canUndo: (state, rows, seat) => canUndo(game, state, rows, seat),
     derived: (spectator, seat) => derivedFor(game as GameRules<unknown>, spectator, seat),
+    due: (state) => due(game, state),
+    advance: (request) => advance(game, request),
+    finish: (state, report) => finish(game, state, report),
+    expire: (state, request) => expire(game, state, request),
   };
 }

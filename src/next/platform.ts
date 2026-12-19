@@ -1,0 +1,68 @@
+import { key, made, offers, play, waitingOn, type Advanced, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
+import { pure } from './pure.js';
+import type { Views } from './schema.js';
+import type { Json, State } from './state.js';
+
+/** What the platform owes a game now: a clock to run, and work to do. */
+export interface Due {
+  readonly timer: Timer | null;
+  readonly work: { readonly name: string; readonly input: Json } | null;
+}
+
+type AnyWork = WorkOptions<unknown, Json, Json, Json, unknown>;
+
+function timerOf<T>(game: GameRules<T>, state: State<T>): Timer | null {
+  const timer = game.timer?.(state.data) ?? null;
+  if (timer === null) return null;
+  const { seconds, idle } = timer;
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`${game.name}'s timer gives ${seconds} seconds. Give a time limit of more than 0 seconds, or return null for none.`);
+  const move = game.moves[idle] as unknown as { readonly stages?: readonly unknown[] } | undefined;
+  if (move === undefined) throw new Error(`${game.name}'s timer names the idle move ${idle}, which is not one of its moves.`);
+  if (move.stages!.length > 0) throw new Error(`${game.name}'s timer names the idle move ${idle}, which takes picks. The platform has nothing to pick with: name a move that takes none.`);
+  return timer;
+}
+
+/** The time limit the game is under now, and the work it waits on, for the host to run. */
+export function due<T>(game: GameRules<T>, state: State<T>): Due {
+  return pure('The timer and the work the game waits on', () => {
+    const waiting = waitingOn(game, state.data);
+    return { timer: timerOf(game, state), work: waiting !== null && 'work' in waiting ? { name: waiting.work, input: waiting.input } : null };
+  });
+}
+
+function workNamed<T>(game: GameRules<T>, name: string): AnyWork | undefined {
+  return Object.hasOwn(game.work ?? {}, name) ? (game.work![name] as unknown as AnyWork) : undefined;
+}
+
+/** One bounded unit of the named work, from its input and the progress so far. */
+export function advance<T>(game: GameRules<T>, request: { readonly work: string; readonly input: Json; readonly progress?: Json }): Advanced<Json, Json> {
+  const work = workNamed(game, request.work);
+  if (work === undefined) throw new Error(`${game.name} has no work named "${request.work}".`);
+  const unit = pure(`The work "${request.work}"`, () => work.advance(request.input, request.progress));
+  if (('progress' in unit) === ('result' in unit)) throw new Error(`The work "${request.work}" returned ${'progress' in unit ? 'both progress and a result' : 'neither progress nor a result'}. Return { progress } to go on, or { result } once it is done.`);
+  return 'result' in unit ? { result: unit.result! } : { progress: unit.progress! };
+}
+
+/** Apply the result of the work the game waits on, as a move only the platform makes: no move before it can be taken back. */
+export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, report: { readonly work: string; readonly input: Json; readonly result: Json }): Played<T, E> {
+  const work = workNamed(game, report.work);
+  if (work === undefined) return { ok: false, reason: `This game has no work named "${report.work}".` };
+  return pure(`The work "${report.work}"`, () => {
+    const waiting = waitingOn(game, state.data);
+    if (waiting === null || !('work' in waiting) || waiting.work !== report.work) return { ok: false, reason: `The game is not waiting on ${work.label}.` };
+    if (key(waiting.input) !== key(report.input)) return { ok: false, reason: `This result was worked out for another ${work.label} than the one the game waits on.` };
+    const done = made(game, state, { seat: 0, move: report.work, picks: {} }, (draft, tools) => work.apply({ ...tools, draft, result: report.result }));
+    return { ...done, undo: { ...done.undo, fence: `The game went on with the result of ${work.label}, so no move before it can be taken back.` } };
+  });
+}
+
+/** Make the idle move for a seat whose time ran out in the window named. The seat cannot take it, or its moves before it, back. */
+export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, request: { readonly seat: number; readonly window: string | number }): Played<T, E> {
+  const { seat } = request;
+  const timer = pure('The timer', () => timerOf(game, state));
+  if (timer === null || timer.window !== request.window) return { ok: false, reason: 'This time limit is for a window the game has left.' };
+  const idle = offers(game, state)[seat]?.moves.find((offer) => offer.move === timer.idle && offer.available);
+  if (idle === undefined) return { ok: false, reason: `Seat ${seat} has no ${(game.moves[timer.idle] as unknown as { options: { label: string } }).options.label} to make now, so its time running out changes nothing.` };
+  const played = play(game, state, { seat, move: timer.idle, picks: {}, step: state.steps[seat]! });
+  return played.ok ? { ...played, undo: { ...played.undo, fence: 'Your time ran out, so your moves before it cannot be taken back.' } } : played;
+}
