@@ -198,7 +198,7 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly moves: M;
   /** Values the UI needs, such as scores or an outcome, computed from what each audience may see. */
   readonly derived?: Derived<W, Shared, Mine>;
-  /** The time limit the game is under now, or null when there is none. */
+  /** The time limit the game is under now, or null when there is none. No clock runs while a reaction or work holds the game; its window starts again once nothing waits. */
   readonly timer?: (state: DeepReadonly<T>) => Timer<IdleMove<M>> | null;
   /** Long work the game hands the platform, by name, whose result the platform applies as its own move. */
   readonly work?: Readonly<Record<string, Work<T>>>;
@@ -307,13 +307,13 @@ export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting
   const reactions = new Set(Object.values(game.moves).flatMap((move) => definitionOf(move as Move<unknown>).reaction ?? []));
   const waiting: Waiting[] = [];
   for (const reaction of reactions) {
-    const asked = reaction.asks(data);
+    const asked = reaction.asks(data) ?? null;
     const seats = asked === null ? [] : typeof asked === 'number' ? [asked] : asked;
     if (seats.length > 0) waiting.push({ label: reaction.label, reaction, seats });
   }
   for (const [name, work] of Object.entries(game.work ?? {})) {
     const { label, input } = work as unknown as WorkOptions<T, Json, Json, Json, unknown>;
-    const found = input(data);
+    const found = input(data) ?? null;
     if (found !== null) waiting.push({ label, work: name, input: found });
   }
   if (waiting.length > 1) {
@@ -571,7 +571,7 @@ function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, rai
   if (after.changes.some((change) => change.path[0] === 'random')) return { fence: 'Your last move led to a random draw, so it cannot be taken back.' };
   if (revealed(game.schema, before, after.state, after.changes)) return { fence: 'Your last move showed hidden information, so it cannot be taken back.' };
   if (raised.some((other) => other !== seat)) return { fence: 'Your last move changed what another player may do, so it cannot be taken back.' };
-  if (Object.values(after.offers).every(({ moves }) => moves.length === 0)) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
+  if (waitingOn(game, after.state.data) === null && Object.values(after.offers).every(({ moves }) => moves.length === 0)) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
   return {};
 }
 

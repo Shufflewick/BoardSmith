@@ -40,13 +40,14 @@ const cheer = rules.move({ label: 'Cheer', who: () => SEATS }).apply(({ seat, lo
 });
 
 // Each unit of the battle fights one tick; the side with more troops loses one fewer each tick.
+// Each round's troops fight only that round's battle.
 const battle = rules.work({
   label: 'the battle',
   input: (state) => state.battle,
-  advance: (input, progress: readonly number[] | undefined) => {
-    const left = progress ?? input.troops;
-    if (left.some((troops) => troops <= 0)) return { result: { winner: left[0]! > left[1]! ? 1 : left[1]! > left[0]! ? 2 : 0, ticks: input.troops[0]! + input.troops[1]! } };
-    return { progress: left.map((troops, index) => troops - (troops >= left[1 - index]! ? 1 : 2)) };
+  advance: (input, progress: { readonly left: readonly number[]; readonly ticks: number } | undefined) => {
+    const { left, ticks } = progress ?? { left: input.troops, ticks: 0 };
+    if (left.some((troops) => troops <= 0)) return { result: { winner: left[0]! > left[1]! ? 1 : left[1]! > left[0]! ? 2 : 0, ticks } };
+    return { progress: { left: left.map((troops, index) => troops - (troops >= left[1 - index]! ? 1 : 2)), ticks: ticks + 1 } };
   },
   apply: ({ draft, result, log }) => {
     if (result.winner !== 0) draft.wins[result.winner]! += 1;
@@ -54,7 +55,10 @@ const battle = rules.work({
     draft.battle = null;
     draft.replaySeconds = result.ticks;
     draft.round += 1;
-    for (const seat of SEATS) draft.ready[seat] = false;
+    for (const seat of SEATS) {
+      draft.ready[seat] = false;
+      draft.troops[seat] = 0;
+    }
   },
 });
 

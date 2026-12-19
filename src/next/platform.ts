@@ -13,12 +13,12 @@ type AnyWork = WorkOptions<unknown, Json, Json, Json, unknown>;
 
 function timerOf<T>(game: GameRules<T>, state: State<T>): Timer | null {
   const timer = game.timer?.(state.data) ?? null;
-  if (timer === null) return null;
+  if (timer === null || waitingOn(game, state.data) !== null) return null;
   const { seconds, idle } = timer;
   if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`${game.name}'s timer gives ${seconds} seconds. Give a time limit of more than 0 seconds, or return null for none.`);
-  const move = game.moves[idle] as unknown as { readonly stages?: readonly unknown[] } | undefined;
+  const move = Object.hasOwn(game.moves, idle) ? (game.moves[idle] as unknown as { readonly stages: readonly unknown[] }) : undefined;
   if (move === undefined) throw new Error(`${game.name}'s timer names the idle move ${idle}, which is not one of its moves.`);
-  if (move.stages!.length > 0) throw new Error(`${game.name}'s timer names the idle move ${idle}, which takes picks. The platform has nothing to pick with: name a move that takes none.`);
+  if (move.stages.length > 0) throw new Error(`${game.name}'s timer names the idle move ${idle}, which takes picks. The platform has nothing to pick with: name a move that takes none.`);
   return timer;
 }
 
@@ -38,9 +38,9 @@ function workNamed<T>(game: GameRules<T>, name: string): AnyWork | undefined {
 export function advance<T>(game: GameRules<T>, request: { readonly work: string; readonly input: Json; readonly progress?: Json }): Advanced<Json, Json> {
   const work = workNamed(game, request.work);
   if (work === undefined) throw new Error(`${game.name} has no work named "${request.work}".`);
-  const unit = pure(`The work "${request.work}"`, () => work.advance(request.input, request.progress));
+  const unit: object = pure(`The work "${request.work}"`, () => work.advance(request.input, request.progress)) ?? {};
   if (('progress' in unit) === ('result' in unit)) throw new Error(`The work "${request.work}" returned ${'progress' in unit ? 'both progress and a result' : 'neither progress nor a result'}. Return { progress } to go on, or { result } once it is done.`);
-  return 'result' in unit ? { result: unit.result! } : { progress: unit.progress! };
+  return 'result' in unit ? { result: unit.result as Json } : { progress: (unit as { progress: Json }).progress };
 }
 
 /** Apply the result of the work the game waits on, as a move only the platform makes: no move before it can be taken back. */
@@ -50,7 +50,7 @@ export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   return pure(`The work "${report.work}"`, () => {
     const waiting = waitingOn(game, state.data);
     if (waiting === null || !('work' in waiting) || waiting.work !== report.work) return { ok: false, reason: `The game is not waiting on ${work.label}.` };
-    if (key(waiting.input) !== key(report.input)) return { ok: false, reason: `This result was worked out for another ${work.label} than the one the game waits on.` };
+    if (key(waiting.input) !== key(report.input)) return { ok: false, reason: `This result was worked out from other input than the one ${work.label} waits on.` };
     const done = made(game, state, { seat: 0, move: report.work, picks: {} }, (draft, tools) => work.apply({ ...tools, draft, result: report.result }));
     return { ...done, undo: { ...done.undo, fence: `The game went on with the result of ${work.label}, so no move before it can be taken back.` } };
   });
