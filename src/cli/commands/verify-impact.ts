@@ -966,6 +966,17 @@ function refuseApply(
   return result;
 }
 
+function adjudicationLabel(
+  classification: ClassificationRecord | undefined,
+  adjudicationByPairId: Map<string, AdjudicationRecord>,
+): string {
+  if (classification?.ruleDelta !== 'contradictory') return 'n/a';
+  const recorded = adjudicationByPairId.get(classification.pairId);
+  if (recorded?.outcome === 'resolved') return `resolved (Ruling ${recorded.rulingNumber})`;
+  if (recorded?.outcome === 'UNADJUDICATED') return 'UNADJUDICATED';
+  return 'n/a';
+}
+
 export async function verifyImpactApplyCommand(
   options: { project?: string; runId?: string; json?: boolean } = {},
 ): Promise<VerifyImpactApplyResult> {
@@ -1040,19 +1051,7 @@ export async function verifyImpactApplyCommand(
         (c) => verdict.pairIds.includes(c.pairId) && c.ruleDelta === verdict.ruleDelta,
       ) ?? verdict.pairIds.map((id) => classificationByPairId.get(id)).find((c) => c !== undefined);
 
-    let adjudication: string;
-    if (!governingClassification || governingClassification.ruleDelta !== 'contradictory') {
-      adjudication = 'n/a';
-    } else {
-      const recorded = adjudicationByPairId.get(governingClassification.pairId);
-      if (recorded?.outcome === 'resolved') {
-        adjudication = `resolved (Ruling ${recorded.rulingNumber})`;
-      } else if (recorded?.outcome === 'UNADJUDICATED') {
-        adjudication = 'UNADJUDICATED';
-      } else {
-        adjudication = 'n/a';
-      }
-    }
+    const adjudication = adjudicationLabel(governingClassification, adjudicationByPairId);
 
     const attributedSlices = verdict.attributions
       .filter((a) => a.attributed)
