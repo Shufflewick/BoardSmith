@@ -611,6 +611,13 @@ Dev and prod are separate deployments, so a publish reads and writes only its
 own platform's block. If a platform is reset, delete that platform's block and
 publish to it again with `--publisher <slug>`; the other block is untouched.
 
+A game written with `boardsmith/next` keeps no ids and no version. The platform
+finds it by publisher and slug, so `--publisher <slug>` is saved as `publisher`
+in `boardsmith.json` and later publishes reuse it, and a `platforms` block left
+from a copied project is removed. The platform numbers each version it
+publishes (1, 2, 3, ...) and publish prints the number, so `package.json` needs
+no `version`.
+
 ## Understanding the Generated Code
 
 ### Game Configuration (boardsmith.json)

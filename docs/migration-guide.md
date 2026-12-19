@@ -1,5 +1,11 @@
 # Migration Guide
 
+## The platform numbers a `boardsmith/next` game's versions (#2071)
+
+- `boardsmith build` no longer reads `package.json`'s `version` for a `boardsmith/next` game, and its manifest has no `version`. `boardsmith publish` sends none and prints the number the platform assigns.
+- `boardsmith publish` finds a `boardsmith/next` game by publisher and slug: it reads `--publisher` or `publisher` in `boardsmith.json`, and removes a `platforms` block instead of saving ids there.
+- `boardsmith/next` exports `parseNextManifest` and `NextManifest`, the manifest fields BoardSmith writes for such a game, for a host to check an uploaded manifest with.
+
 ## Move hints and the move heatmap are removed (#2039)
 
 - The `hint` and `heatmapToggle` ops are gone, along with their results, `PlayerGameState.hint`, `PlayerGameState.heatmap` and `HeatmapEntry`. The controls menu has no "Get a hint" or "Show move quality" item; its Teaching group holds only the bot demo.

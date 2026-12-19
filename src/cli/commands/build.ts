@@ -24,7 +24,7 @@ import { mergePlayerOptions } from '../lib/player-options.js';
 import { readWorldDefinition, type WorldDefinition } from '../../world/index.js';
 import type { GameBackend, GameDefinition } from '../../session/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
-import type { GameRules } from '../../next/index.js';
+import type { GameRules, NextManifest } from '../../next/index.js';
 import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/protocol.js';
 import {
   GAME_BACKENDS,
@@ -116,9 +116,8 @@ const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name',
 // Table-engine settings a boardsmith/next game has no use for yet, refused rather than published unread.
 const NOT_IN_NEXT: Readonly<Record<string, string>> = { playerOptions: 'per-player options', colorPalette: 'per-player colours' };
 
-// Everything the definition states comes from it, so the author writes each once (#2052).
-export function deriveNextManifest(config: Record<string, unknown>, pkg: Record<string, unknown>, game: GameRules<unknown>): Record<string, unknown> {
-  const version = resolveGameVersion(config, pkg);
+// Everything the definition states comes from it, so the author writes each once (#2052); no version, which the platform assigns (#2071).
+export function deriveNextManifest(config: Record<string, unknown>, game: GameRules<unknown>): NextManifest & Record<string, unknown> {
   checkConfig(config);
   for (const [key, field] of Object.entries(STATED_IN_RULES)) {
     if (Object.hasOwn(config, key)) throw new Error(`boardsmith.json declares "${key}", which this game states in its rules as \`${field}\`. Delete it from boardsmith.json.`);
@@ -130,18 +129,15 @@ export function deriveNextManifest(config: Record<string, unknown>, pkg: Record<
   if (tipProblem !== undefined) throw new Error(tipProblem);
   const options = Object.entries(game.options).map(([id, option]) => ({ id, ...option }));
   const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, ...rest } = config;
-  return {
-    ...rest,
-    ...coverArtPaths(config),
-    ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
+  const owned: NextManifest = {
     displayName: game.name,
     playerCount: { min: game.players.min, max: game.players.max },
     ...(options.length === 0 ? {} : { gameOptions: options }),
-    buildTime: new Date().toISOString(),
-    version,
+    ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
     engineRevision: ENGINE_REVISION,
     rulesWire: RULES_WIRE_VERSION,
   };
+  return { ...rest, ...coverArtPaths(config), buildTime: new Date().toISOString(), ...owned };
 }
 
 function publishedGameOptions(list: unknown): unknown[] {
@@ -248,11 +244,11 @@ type BuiltSurfaces = {
 
 // A boardsmith/next game's rules, which the host runs, and its table page, built around its board.
 async function buildNextRules(
-  project: { cwd: string; outDir: string; config: Record<string, unknown>; pkg: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
+  project: { cwd: string; outDir: string; config: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
   spinner: Ora,
 ): Promise<BuiltSurfaces> {
   const { cwd, outDir, context, rulesPath } = project;
-  const manifest = deriveNextManifest(project.config, project.pkg, project.game);
+  const manifest = deriveNextManifest(project.config, project.game);
   spinner.start('Building game rules...');
   const bundle = await withCommandBuildDir(cwd, 'build', (tempDir) => buildNextBundle({ rulesPath, tempDir, context, members: RULES_WIRE_MEMBERS }));
   mkdirSync(join(outDir, 'rules'), { recursive: true });
@@ -511,12 +507,14 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   }
 
   const { config, pkg } = requireGameProjectManifests(cwd);
-  resolveGameVersion(config, pkg);
   const backend = readBackend(config);
   const rulesPath = resolveRulesDir(cwd, config);
   requireRulesIndex(rulesPath);
   const game = backend === 'table' ? await findNextGame(cwd, rulesPath, context) : undefined;
-  if (game === undefined) requireProjectUi(cwd, config);
+  if (game === undefined) {
+    resolveGameVersion(config, pkg);
+    requireProjectUi(cwd, config);
+  }
   const strayPage = game === undefined ? undefined : strayPageProblem(cwd);
   if (strayPage !== undefined) throw new Error(strayPage);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
@@ -531,7 +529,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
     const built = backend === 'realtime'
       ? await buildRealtimeSurfaces(cwd, outDir, config, spinner)
       : game !== undefined
-        ? await buildNextRules({ cwd, outDir, config, pkg, context, rulesPath, game }, spinner)
+        ? await buildNextRules({ cwd, outDir, config, context, rulesPath, game }, spinner)
         : await buildTableSurfaces({ cwd, outDir, config, context, rulesPath, backend }, spinner);
 
     const publicDir = join(cwd, 'public');

@@ -38,8 +38,7 @@ function recordings(cwd: string): string[] {
 
 // The checks every boardsmith/next game needs ship here and run from `boardsmith test`, so no game copies them.
 export function nextGameChecks(cwd: string, game: GameRules<unknown>): string[] {
-  const { config, pkg } = requireGameProjectManifests(cwd);
-  deriveNextManifest(config, pkg, game);
+  deriveNextManifest(requireGameProjectManifests(cwd).config, game);
   const { positions, largestState } = checkGame(game, { maxStateBytes: MAX_STATE_BYTES });
   const replayed = recordings(cwd).map((file) => {
     const path = join(RECORDINGS_DIR, file);

@@ -19,3 +19,5 @@ export { events, addressedTo } from './events.js';
 export type { Addressed, Effects, EventTypes, Told } from './events.js';
 export type { GameOption, OptionValues } from './options.js';
 export type { RulesWire, Started, WireData } from './wire.js';
+export { parseNextManifest } from './manifest.js';
+export type { NextManifest } from './manifest.js';

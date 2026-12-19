@@ -238,25 +238,27 @@ describe('abortInFlightPublish (#745: a refused abort is reported, not silent)',
 });
 
 describe('publish requires a full, passing boardsmith verify for the commit on a clean tree (#984)', () => {
-  function writeDist(dir: string, rules = 'export {};\n'): void {
+  const TABLE_MANIFEST = { backend: 'table', audience: 'casual', playerCount: { min: 2, max: 2 } };
+
+  function writeDist(dir: string, rules = 'export {};\n', manifest: Record<string, unknown> = TABLE_MANIFEST): void {
     mkdirSync(join(dir, 'dist', 'rules'), { recursive: true });
-    writeFileSync(join(dir, 'dist', 'manifest.json'), JSON.stringify({ backend: 'table', audience: 'casual', playerCount: { min: 2, max: 2 } }));
+    writeFileSync(join(dir, 'dist', 'manifest.json'), JSON.stringify(manifest));
     writeFileSync(join(dir, 'dist', 'rules', 'rules.js'), rules);
     mkdirSync(join(dir, 'dist', 'ui'), { recursive: true });
     writeFileSync(join(dir, 'dist', 'ui', 'index.html'), '<!doctype html>\n');
   }
 
-  async function game(): Promise<{ dir: string; head: string }> {
+  async function game(project: { config?: object; pkg?: object; manifest?: Record<string, unknown> } = {}): Promise<{ dir: string; head: string }> {
     const dir = join(tempTree('bs984-'), 'game');
     await writeFiles(dir, {
       '.gitignore': '.boardsmith/\ndist/\n',
-      'boardsmith.json': JSON.stringify({ name: 'x' }),
-      'package.json': JSON.stringify({ name: 'x', version: '1.0.0' }),
+      'boardsmith.json': JSON.stringify(project.config ?? { name: 'x' }),
+      'package.json': JSON.stringify(project.pkg ?? { name: 'x', version: '1.0.0' }),
       'index.html': '<!doctype html>\n',
       'src/rules.ts': 'export const x = 1;\n',
     });
     initRepo(dir);
-    writeDist(dir);
+    writeDist(dir, undefined, project.manifest);
     return { dir, head: commitAll(dir, 'first') };
   }
 
@@ -360,24 +362,45 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       vi.restoreAllMocks();
     });
 
-    it('uploads the bundle verify built, without validating, type-checking or building again (#1495)', async () => {
-      const { dir, head } = await game();
-      await verified(dir, head);
+    // Publishes the verified game in dir, the platform numbering it `version`; returns what was printed.
+    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string): Promise<string> {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
       const errors: string[] = [];
       vi.spyOn(process, 'exit').mockImplementation((code) => { throw new Error(`process.exit(${code}): ${errors.join(' ')}`); });
-      vi.spyOn(console, 'log').mockImplementation(() => {});
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
       vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args.join(' ')); });
       vi.mocked(checkVersionAvailable).mockResolvedValueOnce();
       vi.mocked(fetchTaxonomy).mockResolvedValueOnce({ audiences: AUDIENCES });
-      vi.mocked(initiatePublish).mockResolvedValueOnce({ versionId: 'v', gameId: 'g', publisherId: 'p', uploadUrl: 'u', uploadCode: 'c' });
+      vi.mocked(initiatePublish).mockResolvedValueOnce({ versionId: 'v', gameId: 'g', publisherId: 'p', version, uploadUrl: 'u', uploadCode: 'c' });
       vi.mocked(uploadBundle).mockResolvedValueOnce();
       vi.mocked(completePublish).mockResolvedValueOnce({ gameUrl: 'https://example.test/x' });
-      await publishCommand({ prod: true, publisher: 'pub' });
+      await publishCommand(options);
+      return log.mock.calls.flat().join('\n');
+    }
+
+    it('uploads the bundle verify built, without validating, type-checking or building again (#1495)', async () => {
+      const { dir, head } = await game();
+      await verified(dir, head);
+      await published(dir, { prod: true, publisher: 'pub' }, '1.0.0');
       expect(vi.mocked(uploadBundle).mock.calls[0]?.[2]).toEqual(createZip(readDistDir(join(dir, 'dist'))));
       expect(validateCommand).not.toHaveBeenCalled();
       expect(typeCheckProject).not.toHaveBeenCalled();
       expect(buildCommand).not.toHaveBeenCalled();
+    });
+
+    it('publishes a boardsmith/next game under the version the platform assigns, by publisher and slug, and drops ids copied with the project (#2071)', async () => {
+      const manifest = { ...TABLE_MANIFEST, displayName: 'Stones', rulesWire: 1, engineRevision: 1 };
+      const { dir, head } = await game({
+        config: { name: 'stones', backend: 'table', publisher: 'pub', platforms: { dev: { gameId: 'copied', publisherId: 'copied-pub' } } },
+        pkg: { name: 'stones' },
+        manifest,
+      });
+      await verified(dir, head);
+      const printed = await published(dir, { dev: true }, '3');
+      expect(checkVersionAvailable).not.toHaveBeenCalled();
+      expect(vi.mocked(initiatePublish).mock.calls[0]?.slice(2)).toEqual([{ gameSlug: 'stones', publisherSlug: 'pub', manifest }]);
+      expect(printed).toContain('Stones v3');
+      expect(JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf8'))).toEqual({ name: 'stones', backend: 'table', publisher: 'pub' });
     });
   });
 });
