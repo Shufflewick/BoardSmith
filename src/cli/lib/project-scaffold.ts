@@ -18,6 +18,8 @@ interface ProjectConfigBase {
 interface TableProjectConfig extends ProjectConfigBase {
   backend: Extract<GameBackend, 'table'>;
   playerCount: { min: number; max: number };
+  /** Written with boardsmith/next, whose rules state the name, seats and rules index themselves. */
+  next?: true;
 }
 
 interface WorldProjectConfig extends ProjectConfigBase {
@@ -63,7 +65,7 @@ export function generateBoardsmithJson(config: ProjectConfig): string {
   const json = {
     name: config.name,
     backend: config.backend,
-    displayName: config.displayName,
+    ...(config.backend === 'table' && config.next ? {} : { displayName: config.displayName }),
     description: config.description,
     audience: config.audience || 'casual',
     tags: config.tags || [],
@@ -519,7 +521,7 @@ export function generateScaffoldFiles(config: ProjectConfig, projectPath: string
     { path: '.gitignore', content: generateGitignore() },
   ];
 
-  if (config.backend !== 'table') return shared;
+  if (config.backend !== 'table' || config.next) return shared;
 
   return [...shared, { path: 'src/rules/index.ts', content: generateRulesIndexTs(config) }];
 }

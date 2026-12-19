@@ -18,7 +18,6 @@ import {
 import { topLevelIdMessage } from '../lib/config-schema.js';
 import {
   requireGameProjectManifests,
-  requireProjectUi,
   type GameProjectConfig,
   type PlatformIds,
 } from '../lib/game-project.js';
@@ -108,7 +107,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
 
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
-  requireProjectUi(cwd, config);
+  // No UI check of its own: the gate refuses a verify that skipped its build, and a boardsmith/next game's build makes its page.
   const verified = await publishGate(cwd);
   if ('problem' in verified) {
     console.error(styleText('red', verified.problem));
@@ -140,7 +139,8 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     process.exit(1);
   }
 
-  const displayName = config.displayName || config.name || 'Unknown';
+  const manifest = JSON.parse(new TextDecoder().decode(verified.files.get('boardsmith.json')));
+  const displayName = manifest.displayName || config.name || 'Unknown';
   const platformUrl = getPlatformUrl(target);
 
   const existingGameId = saved.gameId;
@@ -191,8 +191,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     console.log('');
     return;
   }
-
-  const manifest = JSON.parse(new TextDecoder().decode(fileMap.get('boardsmith.json')));
 
   await preflightAudience(platformUrl, manifest.audience);
 

@@ -13,6 +13,9 @@ export const MAX_TABLE_RULES_ENCODED_BYTES = 2 * 1024 * 1024;
 
 const TABLE_RULES_WARN_FRACTION = 0.8;
 
+// games/src/sandbox/state-budget.ts MAX_PERSISTED_STATE_BYTES: a boardsmith/next table's whole state goes to the sandbox on every move.
+export const MAX_STATE_BYTES = 8_323_072;
+
 // The executor gets rules.js as a JSON string, so its escaped UTF-8 size counts; on-disk size once passed publish and failed every start.
 export function encodedRulesBytes(source: string): number {
   return new TextEncoder().encode(JSON.stringify(source)).length;

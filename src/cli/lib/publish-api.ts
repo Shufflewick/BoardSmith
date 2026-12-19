@@ -77,7 +77,8 @@ function buildInitiateManifest(
     // Absent stays absent: an explicit undefined would make a game with no table look like one nobody derived.
     ...(manifest.playerCount === undefined ? {} : { playerCount: manifest.playerCount }),
     ...(manifest.world === undefined ? {} : { world: manifest.world }),
-    capabilities: manifest.capabilities,
+    // A boardsmith/next game carries its rules wire and no capability set; the platform reads the one to know it is new.
+    ...(manifest.rulesWire === undefined ? { capabilities: manifest.capabilities } : { rulesWire: manifest.rulesWire }),
     displayName: manifest.displayName ?? manifest.name ?? gameSlug,
   };
 }

@@ -6,6 +6,7 @@ import { runTool } from '../lib/run-tool.js';
 import { discardRecord, runVitestRecorded, testRunVerdict } from '../lib/vitest-run.js';
 import { requireGameProject } from '../lib/game-project.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
+import { projectEngineChecks } from '../lib/next-game.js';
 import { runTypecheck } from './typecheck.js';
 import { projectGitNames } from '../lib/git-output.js';
 import { SIM_FILE, SIM_MODE } from '../../vite-config/test-files.js';
@@ -49,7 +50,19 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
   }
 
   discardRecord(run);
+  if (context === 'standalone' && patterns.length === 0 && !options.sims && options.changed === undefined) await runEngineChecks(cwd);
   await reportPassed(cwd, run.progress.files, options);
+}
+
+// A whole run of a boardsmith/next game's tests also runs the checks every such game needs, which ship here rather than in each game.
+async function runEngineChecks(cwd: string): Promise<void> {
+  let passed: string[] | undefined;
+  try {
+    passed = await projectEngineChecks(cwd, 'test');
+  } catch (error) {
+    fail(`The engine's checks of this game failed: ${(error as Error).message}`, 1);
+  }
+  for (const line of passed ?? []) console.log(styleText('green', `  ${line}`));
 }
 
 async function reportPassed(cwd: string, files: string[] | undefined, options: TestOptions): Promise<void> {

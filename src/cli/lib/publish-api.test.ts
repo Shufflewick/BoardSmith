@@ -228,6 +228,12 @@ describe('initiatePublish manifest payload', () => {
     expect(sent.capabilities).toEqual(capabilities);
   });
 
+  it("marks a boardsmith/next game's version with its rules wire, and sends no capability set it does not have", async () => {
+    const sent = await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 1 });
+    expect(sent.rulesWire).toBe(1);
+    expect(sent).not.toHaveProperty('capabilities');
+  });
+
   it('threads the derived backend through beside the set', async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'world' })).backend)
       .toBe('world');
