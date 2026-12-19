@@ -19,6 +19,7 @@ function hostPage(first: State<unknown>) {
     const reply = (result: Extract<FrameHostMessage, { type: 'server_response' }>['result']) =>
       queueMicrotask(() => frame.receive(sent({ source: 'shufflewick', type: 'server_response', requestId, result })));
     if (message.op === 'nextPick') return reply(nextPick(checkers as never, state, { seat: 1, ...message.payload }));
+    if (message.op === 'undo') return reply({ ok: false, reason: 'You have no moves to take back.' });
     const played = play(checkers as never, state, { seat: 1, ...message.payload });
     if (!played.ok) return reply(played);
     state = played.state;
@@ -69,11 +70,23 @@ describe('a table page in the host frame', () => {
     expect(wrapper.get('[aria-label="Game state"]').text()).toContain('turn1');
   });
 
-  it('says the game is over and who won', async () => {
+  it("asks the host to undo at the seat's step, and shows why it was refused", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
-    host.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {} }, isComplete: true, winners: [2] });
+    host.showState();
+    await flushPromises();
+    await wrapper.findAll('.bs-next-panel button').find((button) => button.text() === 'Undo')!.trigger('click');
+    await flushPromises();
+    expect(host.posted.at(-1)).toMatchObject({ type: 'server_request', op: 'undo', payload: { step: 0 } });
+    expect(wrapper.get('[role="alert"]').text()).toBe('You have no moves to take back.');
+  });
+
+  it('says the game is over and who won, and offers no move or Undo', async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    host.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 4, moves: [] } }, isComplete: true, winners: [2] });
     await flushPromises();
     expect(wrapper.get('[role="status"]').text()).toBe('The game is over. Seat 2 won.');
+    expect(wrapper.findAll('.bs-next-panel button')).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { createState, defineSchema, nextPick, offers, play, rulesFor, start, value, view, type GameRules, type State, type StateOf } from '../index.js';
+import { createState, defineSchema, nextPick, offers, play, rulesFor, start, undo, value, view, type GameRules, type State, type StateOf, type UndoRow } from '../index.js';
 import { checkers, schema } from '../examples/checkers.js';
 import { createSeat, type Seat, type TableLink, type TableView } from './seat.js';
 
@@ -11,6 +11,7 @@ export const sent = <X>(crossing: X): X => JSON.parse(JSON.stringify(crossing)) 
 export function table<G, T>(game: G, first: State<T>) {
   const rules = game as unknown as GameRules<unknown>;
   let state = first as State<unknown>;
+  let rows: readonly UndoRow[] = [];
   const seats = new Map<number, Seat<G>>();
   let shown: Promise<unknown> = Promise.resolve();
   const showAll = () => {
@@ -23,6 +24,15 @@ export function table<G, T>(game: G, first: State<T>) {
       const played = play(rules, state, { seat, ...submission });
       if (!played.ok) return played;
       state = played.state;
+      rows = [...rows, played.undo];
+      void showAll();
+      return { ok: true };
+    },
+    undo: async (request) => {
+      const undone = undo(rules, state, rows, { seat, ...request });
+      if (!undone.ok) return undone;
+      state = undone.state;
+      rows = undone.rows;
       void showAll();
       return { ok: true };
     },

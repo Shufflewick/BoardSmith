@@ -13,7 +13,8 @@ type Picks = Readonly<Record<string, unknown>>;
 export type FramePageMessage =
   | { readonly source: typeof PAGE; readonly type: 'game_ready' }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
-  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } };
+  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
+  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
 
 /** What the host page sends the table page it frames. The page checks each one, since any frame can post. */
 export type FrameHostMessage =
@@ -60,6 +61,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const link: TableLink = {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
     play: (submission) => ask({ op: 'play', payload: submission }),
+    undo: (request) => ask({ op: 'undo', payload: request }),
   };
   const seat = createSeat<GameRules<unknown>>(link);
   const log = shallowRef<readonly string[]>([]);
@@ -75,7 +77,8 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     } else if (data.type === 'game_state') {
       log.value = data.log ?? [];
       ending.value = data.isComplete ? { winners: data.winners } : null;
-      void seat.show(data.view);
+      // A finished game takes no more moves, so every seat watches it.
+      void seat.show(data.isComplete ? { data: data.view.data, derived: data.view.derived } : data.view);
     } else if (data.type === 'init') {
       applyTheme(data.theme, { scheme: data.scheme });
     }

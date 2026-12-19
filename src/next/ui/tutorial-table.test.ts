@@ -33,14 +33,14 @@ describe('the browser tutorial table of a boardsmith/next game', () => {
   it('refuses a move the step does not ask for with the step’s text, and makes no progress', () => {
     const table = createTutorialTable(counting);
     expect(table.play({ move: 'add', picks: { amount: 3 }, step: 0 })).toEqual({ ok: false, reason: 'Add two.' });
-    expect(table.shown()).toMatchObject({ text: 'Add two.', done: 0, steps: 3, canUndo: false });
+    expect(table.shown()).toMatchObject({ text: 'Add two.', done: 0, steps: 3 });
     expect(total(table)).toBe(0);
   });
 
   it('plays the other seat’s scripted reply after the learner’s step, so the learner is to act again', () => {
     const table = createTutorialTable(counting);
     expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toEqual({ ok: true });
-    expect(table.shown()).toMatchObject({ text: 'Add three to reach six.', done: 2, canUndo: true });
+    expect(table.shown()).toMatchObject({ text: 'Add three to reach six.', done: 2 });
     expect(total(table)).toBe(3);
     expect(table.shown().view.offers?.moves.map(({ move }) => move)).toEqual(['add']);
   });
@@ -50,7 +50,7 @@ describe('the browser tutorial table of a boardsmith/next game', () => {
     expect(table.undo()).toEqual({ ok: false, reason: 'You have made no step of the tutorial yet, so there is nothing to undo.' });
     table.play({ move: 'add', picks: { amount: 2 }, step: 0 });
     expect(table.undo()).toEqual({ ok: true });
-    expect(table.shown()).toMatchObject({ text: 'Add two.', done: 0, canUndo: false });
+    expect(table.shown()).toMatchObject({ text: 'Add two.', done: 0 });
     expect(total(table)).toBe(0);
     expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toEqual({ ok: true });
     expect(total(table)).toBe(3);
@@ -61,7 +61,7 @@ describe('the browser tutorial table of a boardsmith/next game', () => {
     table.play({ move: 'add', picks: { amount: 2 }, step: 0 });
     const { step } = table.shown().view.offers!;
     expect(table.play({ move: 'add', picks: { amount: 3 }, step })).toEqual({ ok: true });
-    expect(table.shown()).toMatchObject({ text: null, done: 3, canUndo: false });
+    expect(table.shown()).toMatchObject({ text: null, done: 3 });
     expect(table.shown().view.offers).toBeUndefined();
     expect(table.undo()).toEqual({ ok: false, reason: 'The tutorial is complete, so its steps can no longer be undone.' });
   });

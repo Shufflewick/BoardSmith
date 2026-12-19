@@ -10,7 +10,6 @@ export interface TutorialShown {
   readonly text: string | null;
   readonly done: number;
   readonly steps: number;
-  readonly canUndo: boolean;
 }
 
 interface Position<T> {
@@ -54,7 +53,6 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
         text: steps[done]?.text ?? null,
         done,
         steps: steps.length,
-        canUndo: before.length > 0 && !over(),
       };
     },
     nextPick(partial: { readonly move: string; readonly picks: Picks }): Answer<{ readonly next: PickOffer | null }> {
