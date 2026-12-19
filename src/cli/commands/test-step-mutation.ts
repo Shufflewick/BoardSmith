@@ -686,7 +686,7 @@ async function readVitestManifest(vitestDir: string): Promise<VitestManifest | u
   }
 }
 
-function vitestMajor(version: unknown): number {
+function installedMajor(version: unknown): number {
   const major = typeof version === 'string' ? /^(\d+)\./.exec(version)?.[1] : undefined;
   if (major === undefined) {
     throw new Error(
@@ -715,7 +715,7 @@ export async function resolveVitest(projectDir: string): Promise<VitestInstall> 
   const { command: vitestBin } = toolCommand('vitest', [], projectDir);
   const vitestDir = join(projectDir, 'node_modules', 'vitest');
   const manifest = await readVitestManifest(vitestDir);
-  const major = vitestMajor(manifest?.version);
+  const major = installedMajor(manifest?.version);
   const relBin = vitestBinPath(manifest?.bin);
   const entry = relBin === undefined ? undefined : join(vitestDir, relBin);
   if (entry !== undefined && existsSync(entry)) return { command: process.execPath, prefixArgs: [entry], major };
