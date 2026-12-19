@@ -9,16 +9,17 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative, isAbsolute } from 'node:path';
+import { delimiter, dirname, join, relative, isAbsolute } from 'node:path';
 import { fixtureSandbox } from './fixture-sandbox.test-helper.js';
 import { tempTree } from './temp-tree.test-helper.js';
 
 // A macOS node linked through @rpath dies in dyld when copied alone, so its libraries are copied too (#542).
 function runnableNodeCopy(dir: string): string {
   const realNode = realpathSync(process.execPath);
-  const copy = join(dir, 'bin', 'node');
+  const copy = join(dir, 'bin', process.platform === 'win32' ? 'node.exe' : 'node');
   mkdirSync(dirname(copy));
   copyFileSync(realNode, copy, constants.COPYFILE_FICLONE);
   if (process.platform !== 'darwin') return copy;
@@ -50,6 +51,26 @@ const nodeCopy = runnableNodeCopy(nodeCopyDir);
 function inside(root: string, path: string): boolean {
   const rel = relative(realpathSync(root), path);
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+// Windows access() reads only the read-only flag, never the folder's ACL, so there a write is tried and undone.
+function writable(dir: string): boolean {
+  if (process.platform !== 'win32') {
+    try {
+      accessSync(dir, constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const probe = join(dir, `bs-sandbox-probe-${process.pid}`);
+    writeFileSync(probe, '', { flag: 'wx' });
+    unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function runNode(node: string, env: NodeJS.ProcessEnv, source: string, args: string[] = []) {
@@ -107,12 +128,23 @@ describe('fixtureSandbox (#430)', () => {
     expect(readFileSync(nodeCopy).equals(before)).toBe(true);
   });
 
-  it('puts nothing writable on PATH outside its tree, and runs the real node through a wrapper, not a link', () => {
+  it('puts nothing writable on PATH outside its tree', () => {
     const sandbox = fixtureSandbox('bs-sandbox-', { tools: ['git'] });
-    for (const dir of sandbox.env.PATH!.split(':')) {
+    for (const dir of sandbox.env.PATH!.split(delimiter)) {
       if (inside(sandbox.root, realpathSync(dir))) continue;
-      expect(() => accessSync(dir, constants.W_OK), `${dir} is on the sandbox PATH and writable`).toThrow();
+      expect(writable(dir), `${dir} is on the sandbox PATH and writable`).toBe(false);
     }
+    const run = spawnSync('git', ['--version'], { encoding: 'utf8', env: sandbox.env });
+    expect(run.status, run.error?.message ?? run.stderr).toBe(0);
+    expect(run.stdout).toContain('git version');
+    const node = spawnSync('node', ['-p', 'process.version'], { encoding: 'utf8', env: sandbox.env });
+    expect(node.status, node.error?.message ?? node.stderr).toBe(0);
+    expect(node.stdout).toContain(process.version);
+  });
+
+  // Windows spawn runs only .exe and .com from PATH, so the sandbox there lists the tools' own folders, not wrappers.
+  it.skipIf(process.platform === 'win32')('runs the real node through a wrapper, not a link', () => {
+    const sandbox = fixtureSandbox('bs-sandbox-', { tools: ['git'] });
     for (const tool of ['node', 'git']) {
       const wrapper = join(sandbox.root, 'bin', tool);
       // A symlink would hand a write to the wrapper's path straight through to the real binary.

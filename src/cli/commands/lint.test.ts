@@ -4,13 +4,14 @@ import { dirname, join } from 'node:path';
 import { lintCommand, lintFile } from './lint.js';
 import { runTool } from '../lib/run-tool.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { stubHome } from '../../testing/home.test-helper.js';
 
 vi.mock('../lib/run-tool.js', () => ({ runTool: vi.fn(async () => 0) }));
 
 // Real path: Stylelint compares HOME with the real cwd, and macOS's temp folder is a symlink.
 function isolateHome(): string {
   const home = realpathSync(tempTree('boardsmith-lint-home-'));
-  vi.stubEnv('HOME', home);
+  stubHome(home);
   vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
   vi.stubEnv('APPDATA', join(home, 'AppData', 'Roaming'));
   return home;
@@ -172,8 +173,8 @@ describe('lint finds a config wherever the linter itself would (#1094)', () => {
     writeFileSync(join(root, '.stylelintrc.json'), '{}');
     const home = join(root, 'home');
     mkdirSync(home);
-    // os.homedir() reads HOME, so this moves Stylelint's stopping point into the temp tree.
-    vi.stubEnv('HOME', realpathSync(home));
+    // os.homedir() reads this, so it moves Stylelint's stopping point into the temp tree.
+    stubHome(realpathSync(home));
     gameIn(home);
 
     await lintCommand({});
@@ -191,7 +192,7 @@ describe('lint finds a config wherever the linter itself would (#1094)', () => {
 
   it('a test cannot see the global Stylelint config of the home folder it started in', async () => {
     const devHome = realpathSync(tempTree('boardsmith-lint-dev-home-'));
-    vi.stubEnv('HOME', devHome);
+    stubHome(devHome);
     mkdirSync(stylelintGlobalDir(devHome), { recursive: true });
     writeFileSync(join(stylelintGlobalDir(devHome), 'config.json'), '{}');
     isolateHome();

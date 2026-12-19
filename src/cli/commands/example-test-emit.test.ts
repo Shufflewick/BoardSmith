@@ -1,7 +1,7 @@
 import { DESIGN_DIR } from '../lib/project-paths.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parse as parseTypeScript } from '@typescript-eslint/parser';
@@ -18,7 +18,7 @@ import {
   type ExampleTranslation,
 } from './verify-example-replay.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
+import { INSTALLED_MODULES, VITEST_SCRIPT } from '../../testing/installed-modules.test-helper.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -27,7 +27,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 async function runVitestIn(project: string): Promise<string> {
   await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
-  const { stdout } = await execFileAsync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], {
+  const { stdout } = await execFileAsync(process.execPath, [VITEST_SCRIPT, 'run'], {
     cwd: project,
   });
   return stdout;
@@ -76,7 +76,7 @@ function translatedRecord(
 describe('generatedTestFilePath', () => {
   it('resolves to tests/examples/<chunkSlug>.examples.test.ts under projectDir', () => {
     expect(generatedTestFilePath('/proj', 'my-chunk')).toBe(
-      '/proj/tests/examples/my-chunk.examples.test.ts',
+      resolve('/proj/tests/examples/my-chunk.examples.test.ts'),
     );
   });
 

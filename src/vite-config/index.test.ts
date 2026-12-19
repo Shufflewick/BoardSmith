@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configDefaults } from 'vitest/config';
 import { defineGameViteConfig } from './index.js';
 import { VITEST_EXCLUDES } from './test-files.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
-import { INSTALLED_MODULES } from '../testing/installed-modules.test-helper.js';
+import { INSTALLED_MODULES, VITEST_SCRIPT } from '../testing/installed-modules.test-helper.js';
 import { commitAll, git, initRepo } from '../cli/lib/verify-result.test-helper.js';
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -38,8 +38,11 @@ describe('defineGameViteConfig', () => {
 
   it("anchors the rerun triggers at the project root, not a test root inside it (#1307)", () => {
     const plugin = defineGameViteConfig().plugins?.flat().find((p) => p && typeof p === 'object' && 'name' in p && p.name === 'boardsmith:rerun-triggers') as unknown as { config: (c: object) => { test: { forceRerunTriggers: string[] } } };
-    const { test } = plugin.config({ root: '/p/game', test: { root: '/p/game/tests' } });
-    expect(test.forceRerunTriggers).toEqual([...configDefaults.forceRerunTriggers, '{vitest,vite}.config.*', 'boardsmith.json'].map((t) => `/p/game/${t}`));
+    // Resolved, so on Windows the root carries its drive, as a real project root does.
+    const root = resolve('/p/game');
+    const { test } = plugin.config({ root, test: { root: join(root, 'tests') } });
+    const forward = root.split(sep).join('/');
+    expect(test.forceRerunTriggers).toEqual([...configDefaults.forceRerunTriggers, '{vitest,vite}.config.*', 'boardsmith.json'].map((t) => `${forward}/${t}`));
   });
 
   it("keeps a game's own settings, adding its excludes to the shipped ones", () => {
@@ -62,7 +65,7 @@ describe('defineGameViteConfig', () => {
       writeFileSync(join(game, file), "import { it } from 'vitest';\nit('holds', () => {});\n");
     }
 
-    const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly'], { cwd: game, encoding: 'utf-8' });
+    const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly'], { cwd: game, encoding: 'utf-8' });
 
     expect(`${listed.stdout}${listed.stderr}`.trim()).toBe('tests/a.test.ts');
     expect(listed.status).toBe(0);
@@ -87,7 +90,7 @@ describe('defineGameViteConfig', () => {
     const files = ['tests/a.test.ts', 'tests/b.sim.test.ts', 'tests/c.sim.spec.ts', 'tests/d.sim.test.js', 'tests/e.spec.js'];
     const game = packedGameWith('bs-vite-config-classes-', Object.fromEntries(files.map((file) => [file, PASSING])));
 
-    const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
+    const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
 
     expect(`${listed.stdout}${listed.stderr}`.trim().split('\n').sort()).toEqual(expected);
     expect(listed.status).toBe(0);
@@ -108,7 +111,7 @@ describe('defineGameViteConfig', () => {
       'tests/rules.check.ts': PASSING,
     });
 
-    const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', '--mode', 'sims'], { cwd: game, encoding: 'utf-8' });
+    const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', '--mode', 'sims'], { cwd: game, encoding: 'utf-8' });
 
     expect(`${listed.stdout}${listed.stderr}`.trim()).toBe(expected);
     expect(listed.status).toBe(0);
@@ -132,7 +135,7 @@ describe('defineGameViteConfig', () => {
       'ui/d.sim.test.ts': PASSING,
     });
 
-    const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
+    const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
 
     expect(`${listed.stdout}${listed.stderr}`.trim().split('\n').sort()).toEqual(expected);
     expect(listed.status).toBe(0);
@@ -146,7 +149,7 @@ describe('defineGameViteConfig', () => {
     const game = packedGameWith('bs-vite-config-classes-project-refused-', { ...files, 'tests/b.sim.test.ts': PASSING });
 
     for (const args of [[], ['--mode', 'sims']]) {
-      const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
+      const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
 
       expect(`${listed.stdout}${listed.stderr}`).toContain(refusal);
       expect(listed.status).not.toBe(0);
@@ -159,7 +162,7 @@ describe('defineGameViteConfig', () => {
       'tests/b.sim.test.ts': PASSING,
     });
 
-    const listed = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['list', '--filesOnly', '--mode', 'sims'], { cwd: game, encoding: 'utf-8' });
+    const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', '--mode', 'sims'], { cwd: game, encoding: 'utf-8' });
 
     expect(`${listed.stdout}${listed.stderr}`).toContain(
       "The test include '{tests/**/*.ts,ui/*.ts}' groups a / in its last part, so a sims run cannot narrow it to the sims among its files. Write each alternative as its own include pattern.",
@@ -172,7 +175,7 @@ describe('defineGameViteConfig', () => {
       'tests/a.test.ts': "import { it } from 'vitest';\nimport { simulateRandomGames } from 'boardsmith/testing';\nit('plays', () => simulateRandomGames);\n",
     });
 
-    const run = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], { cwd: game, encoding: 'utf-8' });
+    const run = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: game, encoding: 'utf-8' });
 
     expect(`${run.stdout}${run.stderr}`).toContain(
       'tests/a.test.ts uses simulateRandomGames from boardsmith/testing, which plays whole games. A test that does is a sim, and sims run only on request: rename it to tests/a.sim.test.ts and run it with `boardsmith test --sims`.',
@@ -224,7 +227,7 @@ describe('defineGameViteConfig', () => {
     commitAll(game, 'base');
     appendFileSync(join(game, changed), '\n');
     expect(git(game, 'status', '--porcelain')).toBe(` M ${changed}\n`);
-    return spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run', '--changed', 'HEAD', '--passWithNoTests'], { cwd: game, encoding: 'utf-8' });
+    return spawnSync(process.execPath, [VITEST_SCRIPT, 'run', '--changed', 'HEAD', '--passWithNoTests'], { cwd: game, encoding: 'utf-8' });
   }
 
   it.each([

@@ -109,8 +109,10 @@ describe('ingest harness work dir', () => {
   it('refuses a folder that holds the BoardSmith checkout', () => {
     const sandbox = fixtureSandbox('bs-harness-repoparent-');
     const repoParent = path.resolve(path.dirname(RUN), '..', '..', '..');
+    // On Windows the temp folder, and so the sandbox home, sits inside the user folder that holds the checkout.
+    const home = path.parse(repoParent).root;
 
-    const res = runHarness(sandbox, ['stage', '--work-dir', repoParent]);
+    const res = runHarness({ ...sandbox, env: { ...sandbox.env, HOME: home, USERPROFILE: home } }, ['stage', '--work-dir', repoParent]);
 
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('holds the BoardSmith checkout');

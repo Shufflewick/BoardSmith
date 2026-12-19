@@ -3,10 +3,10 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { agentCommand } from './agent.js';
+import { stubHome } from '../../testing/home.test-helper.js';
 
 let project: string;
 let home: string;
-let realHome: string | undefined;
 let printed: string[];
 
 beforeEach(async () => {
@@ -15,8 +15,7 @@ beforeEach(async () => {
   home = join(tree, 'home');
   await fs.mkdir(project, { recursive: true });
   await fs.mkdir(home, { recursive: true });
-  realHome = process.env.HOME;
-  process.env.HOME = home;
+  stubHome(home);
   printed = [];
   vi.spyOn(console, 'log').mockImplementation((line: string) => {
     printed.push(line);
@@ -24,7 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  process.env.HOME = realHome;
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 

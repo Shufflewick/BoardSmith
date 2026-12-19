@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROBE_MARKER } from './temp-tree.probe.test.js';
+import { VITEST_SCRIPT } from './installed-modules.test-helper.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
@@ -46,7 +47,7 @@ const walk = (dir: string): string[] => {
 const testFiles = (): string[] =>
   includeGlobs()
     .flatMap(({ root, suffix }) => walk(join(REPO, root)).filter((f) => f.endsWith(suffix)))
-    .map((f) => relative(REPO, f))
+    .map((f) => relative(REPO, f).split(sep).join('/'))
     .filter((f) => !OWN_FILES.includes(f))
     .sort();
 
@@ -58,8 +59,8 @@ const filesUsingTempTrees = () =>
 describe('#236: the temp tree has one owner', () => {
   it('removes the tree a bare test body made', () => {
     const output = execFileSync(
-      'npx',
-      ['vitest', 'run', 'src/testing/temp-tree.probe.test.ts'],
+      process.execPath,
+      [VITEST_SCRIPT, 'run', 'src/testing/temp-tree.probe.test.ts'],
       { cwd: REPO, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
 
