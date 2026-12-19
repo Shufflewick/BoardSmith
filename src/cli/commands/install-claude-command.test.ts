@@ -7,7 +7,7 @@ import { installClaudeCommand, uninstallClaudeCommand, SKILL_NAMES, skillSourceF
 import { installedSkillsTree, uninstalledSkillsTree } from './installed-skills.test-helper.js';
 import { readBoardsmithVersion } from '../lib/boardsmith-version.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import type { BotStrategy } from '../../bot/index.js';
+import type { Bot, Views } from '../../next/index.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..', '..');
@@ -156,25 +156,16 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
   });
 
   describe('DIST-02', () => {
-    it('bs-build-bot renamed and repositioned: generate-bot/ and bs-generate-bot/ absent, bs-build-bot/SKILL.md present naming every BotStrategy hook', () => {
+    it('bs-build-bot renamed and repositioned: generate-bot/ and bs-generate-bot/ absent, bs-build-bot/SKILL.md present naming both functions a bot is written as', () => {
       expect(existsSync(join(skills.root, 'generate-bot'))).toBe(false);
       expect(existsSync(join(skills.root, 'bs-generate-bot'))).toBe(false);
       const body = readFileSync(join(skills.root, 'bs-build-bot', 'SKILL.md'), 'utf-8');
-      // Typed by BotStrategy's keys, so a new hook fails typecheck until listed here and in the skill (#1392).
-      const hooks: Record<keyof BotStrategy, true> = {
-        objectives: true,
-        sharedObjectives: true,
-        threatResponseMoves: true,
-        playoutPolicy: true,
-        moveOrdering: true,
-        candidateMoves: true,
-        uctConstant: true,
-        determinize: true,
-        levels: true,
-      };
-      for (const hook of Object.keys(hooks)) {
-        expect(body).toContain(`\`${hook}\``);
+      // Typed by Bot's keys, so a new member fails typecheck until listed here and in the skill.
+      const members: Record<keyof Bot<unknown, Views>, true> = { fill: true, score: true };
+      for (const member of Object.keys(members)) {
+        expect(body).toContain(`\`${member}\``);
       }
+      expect(body).toContain('searchMove');
       expect(body).toMatch(/late sketch chunk|terminal state|game-end/i);
     });
   });

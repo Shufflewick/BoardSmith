@@ -23,8 +23,6 @@ export const GENERATED_TEST_SANDBOX_RULES = Object.freeze([
   'boardsmith/no-network',
   'boardsmith/no-timers',
   'boardsmith/no-eval',
-  'boardsmith/no-element-identity-comparison',
-  'boardsmith/no-element-array-state',
 ] as const);
 
 export function scanGeneratedTestCode(code: string, relPath: string): SandboxViolation[] {

@@ -87,7 +87,7 @@ shapes appear across the corpus, and none of them share a keyword:
 
 - **A state→action→state transition.** `one-two-punch`'s two Punch Examples: a concrete starting
   arrangement of Guard cards, a Punch, and the concrete resulting arrangement — directly
-  executable as a game action.
+  playable as a move.
 - **A definition illustration.** `seven`'s `"example: 5, 5, 5"` / `"example: 5, 6, 7"` — a specific
   instance of a defined term (`Set`, `Run`), never a state-changing action, executable only at the
   level of the predicate the definition names.

@@ -12,7 +12,7 @@ import {
 import { verifyExampleEmitCommand } from './example-test-emit.js';
 import { verifyExampleRunCommand } from './example-test-run.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
+import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 
@@ -29,14 +29,34 @@ const SLICE_TEXT = [
   '',
 ].join('\n');
 
-const GUARDS_SOURCE = [
-  "export type GuardState = 'READY' | 'EXHAUSTED';",
+const RULES_SOURCE = [
+  "import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/next';",
   '',
-  '/** Being punched exhausts your first READY Guard. */',
-  'export function punch(guards: readonly GuardState[]): GuardState[] {',
-  "  const first = guards.indexOf('READY');",
-  "  return guards.map((g, i) => (i === first ? 'EXHAUSTED' : g));",
-  '}',
+  "export type Guard = 'READY' | 'EXHAUSTED';",
+  '',
+  'const schema = defineSchema({',
+  '  guards: perSeat(value<Guard[]>()),',
+  '  turn: value<number>(),',
+  '});',
+  '',
+  'const rules = rulesFor(schema);',
+  '',
+  "// A punch exhausts the other seat's first READY Guard.",
+  'const punch = rules',
+  "  .move({ label: 'Punch', who: (state) => (Object.values(state.guards).some((guards) => !guards.includes('READY')) ? [] : state.turn) })",
+  '  .apply(({ draft, seat }) => {',
+  '    const target = draft.guards[3 - seat]!;',
+  "    const first = target.indexOf('READY');",
+  "    draft.guards[3 - seat] = target.map((guard, index) => (index === first ? 'EXHAUSTED' : guard));",
+  '    draft.turn = 3 - seat;',
+  '  });',
+  '',
+  'export const game = rules.game({',
+  "  name: 'Guards',",
+  '  players: { min: 2, max: 2 },',
+  "  setup: ({ perSeat: eachSeat }) => ({ guards: eachSeat(() => ['READY', 'READY', 'READY']), turn: 1 }),",
+  '  moves: { punch },',
+  '});',
   '',
 ].join('\n');
 
@@ -72,10 +92,8 @@ describe('the worked-example contracts feed the commands they go to (#319)', () 
     );
     await fs.mkdir(join(project, 'src', 'rules'), { recursive: true });
     await fs.writeFile(join(project, 'tsconfig.json'), generateTsConfig());
-    await fs.writeFile(join(project, 'src', 'rules', 'guards.ts'), GUARDS_SOURCE);
-    await fs.writeFile(join(project, 'src', 'rules', 'index.ts'), "export * from './guards.js';\n");
-    // The live-symlink layout games use, so the emitted test resolves vitest as a generated game does.
-    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+    await fs.writeFile(join(project, 'src', 'rules', 'index.ts'), RULES_SOURCE);
+    linkGameModules(project);
   });
 
   it("extract-example.md's example payload is what verify-example-replay dispatches for the example slice", () => {

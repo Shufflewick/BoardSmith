@@ -1108,7 +1108,7 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
     expect(payload).toContain(EXAMPLE_TRANSLATION_TOKEN);
   });
 
-  it('the transition payload names the action-execution target shape', () => {
+  it('the transition payload names the table a transition is played on', () => {
     const api: GameApiSurface = {
       projectDir: SYNTHETIC_PROJECT_DIR,
       testDir: join(SYNTHETIC_PROJECT_DIR, 'tests'),
@@ -1116,7 +1116,8 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
       referencedTypes: [],
     };
     const payload = buildExampleTranslationPayload(transitionSpec, api);
-    expect(payload).toContain('doAction');
+    expect(payload).toContain('table(game, { seats, data })');
+    expect(payload).not.toContain('doAction');
     expect(payload).toContain('TRANSITION');
   });
 
@@ -1140,7 +1141,7 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
     };
     const payload = buildExampleTranslationPayload(transitionSpec, api);
     expect(payload).toContain('two nested directories below the project root');
-    expect(payload).toContain('../../src/rules/game.js');
+    expect(payload).toContain('../../src/rules/index.js');
     expect(payload).not.toContain('tests/');
   });
 

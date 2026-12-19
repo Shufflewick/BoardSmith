@@ -713,13 +713,14 @@ describe('translate-example.md — CHECK-06/TEST-01\'s second judgment contract 
     expect(doc).toContain(EXAMPLE_TRANSLATION_TOKEN);
   });
 
-  it('has separately-headed transition and predicate branches; predicate names ScoringPattern, check, and the card-element input shape', () => {
+  it('has separately-headed transition and predicate branches; a transition starts a table at a position and plays the move', () => {
     const doc = read('verify/translate-example.md');
     expect(doc).toMatch(/\*\*`transition`:\*\*/);
     expect(doc).toMatch(/\*\*`predicate`:\*\*/);
-    expect(doc).toContain('ScoringPattern');
-    expect(doc).toContain('.check');
-    expect(doc).toMatch(/constructed card elements, not raw numbers/);
+    expect(doc).toContain('table(game, { seats, data })');
+    expect(doc).toContain("played.play(seat, '<move>'");
+    expect(doc).toContain('played.refusal');
+    expect(doc).not.toContain('doAction');
   });
 
   it('enumerates at least three named unexecutable reasons and forbids guessing at an absent API', () => {
@@ -745,7 +746,7 @@ describe('translate-example.md — CHECK-06/TEST-01\'s second judgment contract 
     );
   });
 
-  it('names GENERATED_TEST_SANDBOX_RULES\' five rules explicitly', () => {
+  it('names every GENERATED_TEST_SANDBOX_RULES rule explicitly', () => {
         const doc = read('verify/translate-example.md');
     expect(GENERATED_TEST_SANDBOX_RULES.length).toBeGreaterThan(0);
     for (const rule of GENERATED_TEST_SANDBOX_RULES) {
