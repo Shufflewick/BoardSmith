@@ -12,19 +12,23 @@ const lines = globalThis.__boardsmithReach ? ['*'] : [];
 globalThis.__boardsmithReach = true;
 let node;
 try {
-  const [{ Session }, fs, url] = await Promise.all([import('node:inspector'), import('node:fs'), import('node:url')]);
+  const [{ Session }, fs, url, pathMod] = await Promise.all([import('node:inspector'), import('node:fs'), import('node:url'), import('node:path')]);
   const session = new Session();
   session.connect();
-  node = { session, fs, url };
+  node = { session, fs, url, path: pathMod };
 } catch {
   // No inspector here (a browser, or Node's permission model), so no record: this file runs for every mutant.
 }
 let record;
 if (node && lines.length === 0) {
-  const root = process.env.BOARDSMITH_REACH_ROOT;
+  const sep = node.path.sep;
+  const normalize = (p) => p.replaceAll('/', sep).replace(/^[A-Za-z]:/, (d) => d.toLowerCase());
+  const normRoot = normalize(process.env.BOARDSMITH_REACH_ROOT);
+  const nodeModules = sep + 'node_modules' + sep;
   node.session.on('Debugger.scriptParsed', ({ params }) => {
-    const path = (params.url.startsWith('file://') ? node.url.fileURLToPath(params.url) : params.url).split('?')[0];
-    if (!path.startsWith(root) || path.includes('/node_modules/')) return;
+    const raw = (params.url.startsWith('file://') ? node.url.fileURLToPath(params.url) : params.url).split('?')[0];
+    const path = raw.replaceAll('/', sep);
+    if (!normalize(path).startsWith(normRoot) || path.includes(nodeModules)) return;
     if (record) node.fs.appendFileSync(record, path + '\\n');
     else lines.push(path);
   });
@@ -36,7 +40,7 @@ if (node && lines.length === 0) {
 // The file's own task names it: a shared worker's expect state still names the file before.
 beforeAll((file) => {
   if (!node) return;
-  record = process.env.BOARDSMITH_REACH + '/' + encodeURIComponent(file.filepath);
+  record = node.path.join(process.env.BOARDSMITH_REACH, encodeURIComponent(node.fs.realpathSync(file.filepath)));
   node.fs.appendFileSync(record, lines.map((line) => line + '\\n').join(''));
 });
 `;

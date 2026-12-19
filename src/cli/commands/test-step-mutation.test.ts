@@ -6,6 +6,7 @@ import {
   generateMutants,
   isAssertionFailure,
   orderPinSites,
+  resolveVitest,
   runDiffMutationCheck,
   runMutationCheck,
   sampleChunkMutants,
@@ -224,10 +225,12 @@ describe('isAssertionFailure', () => {
   });
 });
 
+const DIR_SYMLINK = process.platform === 'win32' ? 'junction' : 'dir';
+
 async function makeProject(files: Record<string, string>): Promise<string> {
   const tree = tempTree('bs-mutation-');
   const project = await designProjectFixtures(() => tree).makeProject(files);
-  await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+  await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), DIR_SYMLINK);
   return project;
 }
 
@@ -1097,7 +1100,7 @@ export function fee(price: number): number {
   testTimeout: 120000, cache: false,
 } };\n`,
     });
-    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), DIR_SYMLINK);
     await suite(project, {
       'tests/busy.test.ts': `import { it } from 'vitest';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -1148,7 +1151,7 @@ it('catches the changed value after the other worker starts', async () => {
   include: ['tests/**/*.test.ts'], minWorkers: 1, maxWorkers: 1, cache: false,
 } };\n`,
     });
-    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), DIR_SYMLINK);
     await suite(project, {
       'tests/survivor.test.ts': `import { it, expect, afterEach, afterAll } from 'vitest';
 import { writeFileSync } from 'node:fs';
@@ -1437,7 +1440,7 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       const modules = join(project, 'node_modules');
       await fs.mkdir(join(modules, '.bin'), { recursive: true });
       await fs.writeFile(join(modules, '.bin', 'vitest'), '#!/bin/sh\nexec node "$(dirname "$0")/../vitest/vitest.mjs" "$@"\n', { mode: 0o755 });
-      if (vitest === 'installed') await fs.symlink(join(INSTALLED_MODULES, 'vitest'), join(modules, 'vitest'), 'dir');
+      if (vitest === 'installed') await fs.symlink(join(INSTALLED_MODULES, 'vitest'), join(modules, 'vitest'), DIR_SYMLINK);
       else if (vitest !== 'missing') {
         await fs.mkdir(join(modules, 'vitest'));
         await fs.writeFile(join(modules, 'vitest', 'package.json'), JSON.stringify({ name: 'vitest', version: vitest.version }));
@@ -1618,4 +1621,85 @@ it('quadruples', () => { expect(quadruple(2)).toBe(8); });
     const result = await runDiffMutationCheck({ projectDir: project, added: new Map([['src/rules.ts', lines(3)]]), log: () => {} });
     expect(result).toEqual({ summary: { files: 0, mutants: 0, killed: 0, survived: 0, timedOut: 0, unreached: 0 }, survivors: [], unreached: [], timedOut: [], equivalent: [] });
   });
+});
+
+describe('resolveVitest (#2074)', () => {
+  it('resolves the vitest package JS entry to run via process.execPath so Windows and IPC both work', async () => {
+    const project = await makeProject({ 'package.json': '{}' });
+    const resolved = await resolveVitest(project);
+    expect(resolved.command).toBe(process.execPath);
+    expect(resolved.prefixArgs).toEqual([join(project, 'node_modules', 'vitest', 'vitest.mjs')]);
+    expect(resolved.major).toBeGreaterThanOrEqual(3);
+  });
+
+  it('supports a string bin field in node_modules/vitest/package.json', async () => {
+    const tree = tempTree('bs-resolve-vitest-');
+    const project = await designProjectFixtures(() => tree).makeProject({
+      'node_modules/.bin/vitest': '#!/bin/sh\n',
+      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.7', bin: './cli.mjs' }),
+      'node_modules/vitest/cli.mjs': 'export {};\n',
+    });
+    const resolved = await resolveVitest(project);
+    expect(resolved).toEqual({
+      command: process.execPath,
+      prefixArgs: [join(project, 'node_modules', 'vitest', 'cli.mjs')],
+      major: 3,
+    });
+  });
+
+  it('falls back to node_modules/.bin/vitest when vitest/package.json declares no bin script', async () => {
+    const tree = tempTree('bs-resolve-vitest-');
+    const project = await designProjectFixtures(() => tree).makeProject({
+      'node_modules/.bin/vitest': '#!/usr/bin/env node\n',
+      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.7' }),
+    });
+    const resolved = await resolveVitest(project);
+    expect(resolved).toEqual({
+      command: join(project, 'node_modules', '.bin', 'vitest'),
+      prefixArgs: [],
+      major: 3,
+    });
+  });
+
+  it('cancels a busy sibling worker over Node IPC and terminates its process tree cleanly on bail', async () => {
+    const project = await makeProject({
+      'src/rules.ts': 'export const enabled = true;\n',
+      'vitest.config.ts': `export default { test: {
+  include: ['tests/**/*.test.ts'], pool: 'forks', minWorkers: 2, maxWorkers: 2,
+  testTimeout: 120000, cache: false,
+} };\n`,
+      'tests/busy.test.ts': `import { it } from 'vitest';
+import { existsSync, writeFileSync } from 'node:fs';
+import '../src/rules';
+const phase = process.env.BOARDSMITH_MUTANT ? 'mutant' : 'baseline';
+it('stays busy until released', async () => {
+  writeFileSync(new URL('./' + phase + '-busy', import.meta.url), 'started');
+  while (!existsSync(new URL('./' + phase + '-release', import.meta.url))) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  writeFileSync(new URL('./' + phase + '-finished', import.meta.url), 'finished');
+});\n`,
+      'tests/check.test.ts': `import { it, expect } from 'vitest';
+import { existsSync, writeFileSync } from 'node:fs';
+import { enabled } from '../src/rules';
+const phase = process.env.BOARDSMITH_MUTANT ? 'mutant' : 'baseline';
+it('catches the mutant while the other worker is busy', async () => {
+  while (!existsSync(new URL('./' + phase + '-busy', import.meta.url))) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(enabled).toBe(true);
+  writeFileSync(new URL('./' + phase + '-release', import.meta.url), 'released');
+});\n`,
+    });
+    const result = await runDiffMutationCheck({
+      projectDir: project,
+      added: new Map([['src/rules.ts', lines(1)]]),
+      log: () => {},
+    });
+    expect(result.summary).toEqual({ files: 1, mutants: 1, killed: 1, survived: 0, timedOut: 0, unreached: 0 });
+    expect(await fs.readFile(join(project, 'tests/baseline-finished'), 'utf-8')).toBe('finished');
+    expect(await fs.readFile(join(project, 'tests/mutant-busy'), 'utf-8')).toBe('started');
+    await expect(fs.access(join(project, 'tests/mutant-finished'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await fs.readdir(join(project, '.boardsmith'))).toEqual([]);
+  }, 60_000);
 });

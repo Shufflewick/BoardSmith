@@ -45,10 +45,11 @@ export function toolCommand(bin: string, args: string[], cwd: string): { command
     return { command: process.execPath, commandArgs: [boardsmithToolScript(bin, pkg), ...args] };
   }
   const localBin = join(cwd, 'node_modules', '.bin', bin);
-  if (!existsSync(localBin)) {
+  const resolvedBin = process.platform === 'win32' && !existsSync(localBin) ? `${localBin}.cmd` : localBin;
+  if (!existsSync(resolvedBin)) {
     throw new Error(`${bin} is not installed in this project.\nInstall it with: npm install -D ${bin}`);
   }
-  return { command: localBin, commandArgs: args };
+  return { command: resolvedBin, commandArgs: args };
 }
 
 export function fallowCommandLine(args: string[], cwd: string): string {
