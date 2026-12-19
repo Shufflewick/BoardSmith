@@ -315,8 +315,9 @@ Consume the refuters' return by field name — `claimNumber`, `verdict`, `object
 coverage adversary's return by field name — `missingInteractions` (itself keyed by
 `ruleDescription`, `citation`). Escalation is `build/redteam.md`'s and `state-machine.md`
 "Redteam Escalation"'s to own; this router only routes the aggregated outcome to the next step or
-returns it as a gate. A refuted-twice escalation is its own human-input gate: return it as a
-`rules-adjudication` gate before reaching `ask`.
+returns it as a gate. A refuted-twice escalation is a rules question for `ask` (`build/redteam.md`),
+which stops for the designer only when the rulebook, its additional sources and `RULINGS.md`
+cannot answer it.
 
 **ask:** Delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md`, which records the
 interpretation and every default taken in `DECISIONS.md` for the designer's batch review, requests

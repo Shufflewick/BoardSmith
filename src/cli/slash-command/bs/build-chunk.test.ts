@@ -919,7 +919,7 @@ describe('UIQ-05 — final-acceptance', () => {
   });
 });
 
-describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, pinned)', () => {
+describe('UIQ-05 — final-acceptance router coherence', () => {
   it('CR-01: build-chunk.md Step 2 has a Final-acceptance chunk resume-routing rule that dispatches final-acceptance.md', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/Final-acceptance chunk target/i);
@@ -982,7 +982,7 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
   });
 });
 
-describe('UIQ-05 — final-acceptance coherent-cluster fixes (146-REVIEW iter-2 CR-01/WR-01..04, pinned)', () => {
+describe('UIQ-05 — final-acceptance coherent-cluster fixes', () => {
   it('CR-01: final-acceptance detection runs BEFORE the generic lazy tail-entry detailing in Step 2', () => {
     const buildChunk = read('build-chunk.md');
     const faIdx = buildChunk.indexOf('**Final-acceptance chunk target');

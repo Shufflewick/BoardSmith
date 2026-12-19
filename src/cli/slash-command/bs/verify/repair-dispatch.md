@@ -40,9 +40,10 @@ specifies and at the roles it gives (the fidelity lens at the `judgement` role, 
 `review` role, `routing.md`), under the chunk's slug as the work package and recorded in
 that chunk's run log, not in the verify pass's own log. The round's `Reviewed:` names the chunk's
 latest finished dispatch, the work being checked again. Fill every template placeholder as
-`build/audit.md` does, with one change: `{slicePaths}` is this chunk's FRESH STAGED paths from
-section 2, never the live paths a build-time audit would use. Every other word of the templates is
-reused unchanged.
+`build/audit.md` does, with two changes: `{slicePaths}` is this chunk's FRESH STAGED paths from
+section 2, never the live paths a build-time audit would use, and `{quotedSourcesJson}` is `[]`,
+because `claim-quote-check` reports locations in the live slices this pass called into question.
+Every other word of the templates is reused unchanged.
 
 For `ui: touches|major` chunks, dispatch the design review too, exactly as `build/audit.md`
 specifies. Its findings land in the same `## Findings Ledger` as the lenses, through this

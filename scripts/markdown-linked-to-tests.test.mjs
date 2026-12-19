@@ -20,9 +20,10 @@ const untestedMarkdown = new Set(untestedPathspecs.length ? trackedFiles(unteste
 const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => join(ROOT, file)) }, { root: ROOT });
 await vitest.getRelevantTestSpecifications();
 const { moduleGraph } = vitest.projects[0].vite;
-const GUARD = fileURLToPath(import.meta.url);
+// Guards that link every file they scan without reading it as a test would.
+const SCANNERS = new Set([fileURLToPath(import.meta.url), join(ROOT, 'scripts/no-planning-folder.test.mjs')]);
 const importedByATest = (file) =>
-  [...(moduleGraph.getModulesByFile(join(ROOT, file)) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== GUARD));
+  [...(moduleGraph.getModulesByFile(join(ROOT, file)) ?? [])].some((mod) => [...mod.importers].some((importer) => !SCANNERS.has(importer.file)));
 const imported = new Set(markdown.filter(importedByATest));
 await vitest.close();
 

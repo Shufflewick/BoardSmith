@@ -54,7 +54,7 @@ So a file of your own in `design/` (one no skill names, like `design/NOTES.md`) 
   The design review's screenshots are not evidence: they are deleted when the review ends and no
   ledger entry cites them (`build/design-review.md`).
 - **A repro that proves a fix is a regression test, not evidence.** A repro that proves a fix goes in `tests/` with a Spec
-  Manifest row (`build/build.md`), where `boardsmith test-step-check` shows it can fail. `evidence/`
+  Manifest row (`build/spec.md` "Persistence"), where `boardsmith test-step-check` shows it can fail. `evidence/`
   keeps only measurement harnesses among scripts, which are exempt from the Spec Manifest even when
   vitest would collect them. This is the one statement of the split; other steps cite it here.
 

@@ -873,7 +873,7 @@ beforeEach(async () => {
 });
 
 describe('QuoteVerifiedProvenance', () => {
-  it('is null for the real 177-FIXTURES corpus — neither game has recorded provenance yet', async () => {
+  it('is null for the real fixture corpus — neither game has recorded provenance yet', async () => {
     const seven = await QuoteVerifiedProvenance.obtain(
       join(FIXTURES_ROOT, 'seven', 'live', '..'),
     );

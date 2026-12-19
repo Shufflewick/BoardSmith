@@ -163,7 +163,8 @@ its focused Action Panel button, and check 5 uses a phone viewport instead of sh
    (never the whole browser window), confirm portrait one-thumb playability (not a shrunken
    desktop layout), interactively tap a card/component with text to confirm tap-to-zoom inspection
    reads text without pinching or sideways scrolling, confirm a one-sentence `firstTurnTip` is
-   authored in `boardsmith.json` or on `gameDefinition` and fits on Turn 1, and after killing the
+   authored in `boardsmith.json` or on `gameDefinition` and fits on Turn 1 (a table game only:
+   `realtime.md` "Running the Game"), and after killing the
    dev host run
    `npx boardsmith smoke` so its `sidewaysScrolls()` check verifies zero horizontal overflow at
    390×844 portrait.

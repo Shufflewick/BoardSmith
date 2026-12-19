@@ -100,19 +100,6 @@ describe('decision 7 — VERIFY_PIPELINE_STEPS coverage of the real pipeline', (
     }
   });
 
-  it(
-    'DEMONSTRATED LIVE during 179-01 execution: temporarily appending "## Step 10: Anything" to ' +
-      'verify-game.md — with no matching VERIFY_PIPELINE_STEPS entry — made the first coverage ' +
-      'test above fail. The verbatim failure output is recorded in 179-01-SUMMARY.md, not ' +
-      're-asserted here (a self-testing test that mutates its own fixture would not be testing ' +
-      'the real file). This test exists only to document, for a future reader, exactly what edit ' +
-      'reproduces that demonstration.',
-    () => {
-      const text = VERIFY_GAME_MD;
-      expect(text).not.toContain('## Step 10:');
-    },
-  );
-
   it('VERIFY_PIPELINE_STEPS is declared in exactly one file under src/ (single-definition guard)', () => {
     // src/ only: the repo root holds Vite's transient config bundles, which another run deletes mid-walk.
     const srcDir = join(__dirname, '../..');

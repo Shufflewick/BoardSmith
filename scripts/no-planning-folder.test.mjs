@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
-// Links this guard to the code it scans, so `--changed` runs it when one changes; Markdown is left out because importing it would mark it tested.
-import.meta.glob(['/**/*.{ts,mjs,vue}', '/.planning/**']);
+// Links this guard to the files it scans, so `--changed` runs it when one changes; nothing loads.
+import.meta.glob(['/**/*.{md,ts,mjs,vue}', '/.planning/**']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = 'scripts/no-planning-folder.test.mjs';
@@ -13,10 +13,12 @@ const FOLDER = '.planning';
 
 // A leading identifier character or `)` means a member access such as `host.planning(`, not the folder.
 const FOLDER_MENTION = '(^|[^[:alnum:]_$)])\\.planning([^[:alnum:]_]|$)';
+// The folder's own documents, such as 177-CONTEXT.md or 170-PROOF-RUN-2.md, went with it.
+const DOCUMENT_MENTION = '[0-9]-(CONTEXT|RESEARCH|PROOF|EXPERIMENTS|PLAN|REVIEW|SUMMARY|FIXTURES)([^[:alnum:]]|$)';
 
-function folderMentions() {
+function mentions(pattern) {
   try {
-    return execFileSync('git', ['grep', '-n', '-E', FOLDER_MENTION, '--', `:!${SELF}`], { cwd: ROOT, encoding: 'utf-8' })
+    return execFileSync('git', ['grep', '-n', '-E', pattern, '--', `:!${SELF}`], { cwd: ROOT, encoding: 'utf-8' })
       .split('\n')
       .filter(Boolean);
   } catch (error) {
@@ -31,6 +33,10 @@ describe(`the retired ${FOLDER} folder`, () => {
   });
 
   it('is named by no tracked file', () => {
-    expect(folderMentions(), `Point at a file that exists in the repository, or drop the reference.`).toEqual([]);
+    expect(mentions(FOLDER_MENTION), `Point at a file that exists in the repository, or drop the reference.`).toEqual([]);
+  });
+
+  it('is named by no tracked file through one of its documents', () => {
+    expect(mentions(DOCUMENT_MENTION), `State the rule itself instead of citing the retired planning document.`).toEqual([]);
   });
 });

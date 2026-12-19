@@ -637,7 +637,7 @@ describe('init — an explicit rulebook decision is required', () => {
   }, 60_000);
 });
 
-describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)', () => {
+describe('machine-owned gaps section and ingest-check', () => {
   async function withSlices(entries: string[], derivedLines: string[] = []) {
     const project = await run();
     await fs.writeFile(

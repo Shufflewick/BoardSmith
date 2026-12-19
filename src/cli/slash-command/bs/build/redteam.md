@@ -150,8 +150,8 @@ pass.
 - **Refuted twice** (both refuters agree a claim is refuted, or a refuter and the coverage
   adversary flag the same claim/gap on the re-investigate round): that is by definition an
   ambiguity. Escalate to the designer — disputes go to the human, never to more agents. It is a
-  rules question for `build/ask.md`, which parks the chunk on it unless a ruling already answers
-  it.
+  rules question for `build/ask.md`, which parks the chunk on it unless the rulebook, the sources
+  archived with it or `RULINGS.md` answers it.
 
 **Round-2 dispatch vs superseded claims:** the re-investigate round appends a superseding claim
 and leaves the refuted original untouched in place (append-only — see `build/investigate.md`

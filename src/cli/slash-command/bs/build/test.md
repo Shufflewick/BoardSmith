@@ -273,8 +273,8 @@ below); it does not get silently worked around here.
    added or changed no test file fails it, unless its Spec Manifest marks it exempt
    (`build/spec.md` "Exemptions"), which passes on typecheck alone. The smoke test
    (`build/spec.md`) is not part of verify: it plays whole seeded games, so it runs only on
-   request, as `npx boardsmith smoke`. A
-   real-time game's smoke test is the two-page control check `realtime.md` "Tests" describes, run
+   request, as `npx boardsmith smoke` (a machine without its browser runs
+   `npx boardsmith install-browser` once). A real-time game's smoke test is the two-page control check `realtime.md` "Tests" describes, run
    the same way. This step is not done until it exits zero on a clean tree; a failure routes
    the chunk back per "Failures Loop Back to `build`", using what each failed check names, and the
    gate runs again on the new commit. Never report this step, the chunk, or the suite as done or

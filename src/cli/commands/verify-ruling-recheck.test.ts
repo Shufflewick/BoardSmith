@@ -353,7 +353,7 @@ describe('resolveFreshTranscription', () => {
   });
 });
 
-describe('recordRulingVerdicts — the one atomic write path (176-CONTEXT.md decision, CR-01)', () => {
+describe('recordRulingVerdicts — the one atomic write path', () => {
   it('keeps every verdict when several record calls run in parallel (#831)', async () => {
     const project = join(dir, 'game');
     const runId = '2026-07-30T10-00-00Z';

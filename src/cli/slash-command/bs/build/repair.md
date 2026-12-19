@@ -84,7 +84,7 @@ suite is green on anything else: `chunk-signoff` refuses a commit with no passin
 verify is a failure of this repair at its role, handled by the ladder in "Repair Loop Bound" above.
 
 A round that adds a new test file that runs the game's code (a measurement test, a regression test
-for the finding) adds a Spec Manifest row for it, as `build/build.md` says for a regression test,
+for the finding) adds a Spec Manifest row for it, as `build/spec.md` "Persistence" says for a regression test,
 and runs `npx boardsmith test-step-check <slug>` before verify: only Spec Manifest files are
 mutation-tested, and that command fails on a new test file left outside the manifest.
 
