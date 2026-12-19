@@ -271,7 +271,7 @@ async function buildNextRules(
   spinner.succeed('Game rules built');
   spinner.start('Building the page...');
   const file = nextPageFile(project.game);
-  const page = await nextPageConfig(cwd, project.game.name, file);
+  const page = await nextPageConfig(cwd, project.game);
   await viteBuild({
     ...page,
     base: './',
@@ -531,7 +531,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
     resolveGameVersion(config, pkg);
     requireProjectUi(cwd, config);
   }
-  const strayPage = game === undefined ? undefined : strayPageProblem(cwd, nextPageFile(game));
+  const strayPage = game === undefined ? undefined : strayPageProblem(cwd, game);
   if (strayPage !== undefined) throw new Error(strayPage);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });

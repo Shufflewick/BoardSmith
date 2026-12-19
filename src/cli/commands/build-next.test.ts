@@ -94,6 +94,8 @@ const hallAsTable = project(`export { hall as game } from ${example('hall.ts')};
 const hallAsTableFailure = await built(hallAsTable);
 const optionedHall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world', gameOptions: [] });
 const optionedHallFailure = await built(optionedHall);
+const pagedHall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world' }, { 'world.html': '<!doctype html><title>Mine</title>' });
+const pagedHallFailure = await built(pagedHall);
 const checkersAsWorld = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { backend: 'world' });
 const checkersAsWorldFailure = await built(checkersAsWorld);
 
@@ -163,6 +165,10 @@ describe('boardsmith build for a world written with boardsmith/next', () => {
     expect(new TextDecoder().decode(files.get('world.html'))).toContain('<title>The Hall</title>');
     expect(files.has('index.html')).toBe(false);
     expect(files.has('rules.js')).toBe(true);
+  });
+
+  it('refuses a world.html of its own, which the built page would never show', () => {
+    expect(pagedHallFailure?.message).toMatch(/whose table page BoardSmith builds itself, so \S*\/world\.html would never be shown/);
   });
 
   it('refuses options in boardsmith.json, which a world does not have', () => {

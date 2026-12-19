@@ -172,6 +172,7 @@ async function validateNextRules(cwd: string, config: ProjectConfig, game: GameR
     const code = await withCommandBuildDir(cwd, 'validate', (tempDir) =>
       buildNextBundle({ rulesPath: resolveRulesDir(cwd, config), tempDir, context: getProjectContext(cwd), members: RULES_WIRE_MEMBERS }),
     );
+    // A host runs a world's rules.js in the same sandbox as a table's, under the same limit; only an old-engine world loads its own.
     return [manifest, checkServerBundleSize(code, 'table')];
   } catch (error) {
     return [manifest, { name: 'Server Bundle', passed: false, message: 'rules.js could not be built', details: [(error as Error).message] }];

@@ -53,18 +53,19 @@ function nextPagePlugin(cwd: string, page: { path: string; title: string }): Plu
 }
 
 // Vite settings for a boardsmith/next game's page, shared by build and dev so dev serves what a build ships.
-export async function nextPageConfig(cwd: string, title: string, file: string): Promise<InlineConfig & { root: string }> {
+export async function nextPageConfig(cwd: string, game: GameRules<unknown>): Promise<InlineConfig & { root: string }> {
   // Loaded only when a page is built: plugin-vue picks Vue's development or production compiler from NODE_ENV as it loads.
   const { default: vue } = await import('@vitejs/plugin-vue');
   return {
     root: cwd,
     configFile: false,
-    plugins: [vue({ template: { compilerOptions: { comments: false } } }), nextPagePlugin(cwd, { path: join(cwd, file), title })],
+    plugins: [vue({ template: { compilerOptions: { comments: false } } }), nextPagePlugin(cwd, { path: join(cwd, nextPageFile(game)), title: game.name })],
     resolve: { dedupe: ['vue'] },
   };
 }
 
-export function strayPageProblem(cwd: string, file: string): string | undefined {
+export function strayPageProblem(cwd: string, game: GameRules<unknown>): string | undefined {
+  const file = nextPageFile(game);
   if (!existsSync(join(cwd, file))) return undefined;
   return `This game is written with boardsmith/next, whose table page BoardSmith builds itself, so ${join(cwd, file)} would never be shown. Delete it, and put the game's board in ${NEXT_BOARD}.`;
 }
