@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'path';
 import vue from '@vitejs/plugin-vue';
-import { rerunTriggers } from './src/vite-config/index.js';
+import { TEST_POOL_OPTIONS, rerunTriggers } from './src/vite-config/index.js';
 
 export default defineConfig({
   // The checkout, not the working directory, so the rerun triggers stay anchored here when vitest starts elsewhere (#1420).
@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    poolOptions: TEST_POOL_OPTIONS,
     include: [
       'src/**/*.test.ts',
       'docs/**/*.test.ts',

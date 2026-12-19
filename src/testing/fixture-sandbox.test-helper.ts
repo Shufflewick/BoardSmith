@@ -42,7 +42,8 @@ export function fixtureSandbox(prefix: string, options: { tools?: string[] } = {
       HOME: home,
       TMPDIR: tmp,
       PATH: `${bin}:/usr/bin:/bin`,
-      NODE_OPTIONS: `--permission --allow-fs-read=* --allow-fs-write=${root}`,
+      // Node 26 warns on stderr whenever a fixture adds --allow-child-process, and fixtures assert their stderr.
+      NODE_OPTIONS: `--permission --allow-fs-read=* --allow-fs-write=${root} --disable-warning=SecurityWarning`,
     },
   };
 }
