@@ -1,12 +1,13 @@
-import { nextPick, offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type TutorialStep } from './moves.js';
-import { candidates } from './picking.js';
+import { nextPick, offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
+import { candidates, pickRandomMove } from './picking.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { worldOffers, worldPlay, type WorldPlayed } from './world.js';
+import { worldNextPick, worldOffers, worldPlay, type Missing, type Resident, type WorldPlayed } from './world.js';
+import { SeededRandom } from '../utils/random.js';
 
 type DataOf<G> = G extends GameRules<infer T> ? T : never;
 
@@ -197,11 +198,10 @@ export interface HostedWorld<G> {
   readonly partitions: Readonly<Record<string, Json>>;
 }
 
-/** Start a world for a test, from its setup, with every seat it holds. */
-export function world<G>(game: G, setup: { readonly seed?: string } = {}): HostedWorld<G> {
-  const rules = game as unknown as GameRules<unknown>;
+// A world held as a host holds one: each partition stored apart, a seat shown what it sees, and each call run again with what it reached loaded.
+function hosting(rules: GameRules<unknown>, seed: string) {
   const { schema } = rules;
-  const { data, ...first } = start(rules, { seed: setup.seed ?? DEFAULT_SEED, seats: rules.players.max }).state;
+  const { data, ...first } = start(rules, { seed, seats: rules.players.max }).state;
   let engine: Omit<State<unknown>, 'data'> = first;
   const stored = new Map(Object.entries(partitionsOf(schema, data as Readonly<Record<string, Json>>)));
   const seenBy = (seat: number): Set<string> =>
@@ -209,43 +209,92 @@ export function world<G>(game: G, setup: { readonly seed?: string } = {}): Hoste
       const audience = audienceOf(schema, name, value);
       return audience === 'everyone' || audience.includes(seat);
     }).map(([name]) => name));
-  const resident = (names: ReadonlySet<string>, absent: ReadonlySet<string>) => ({
+  const resident = (names: ReadonlySet<string>, absent: ReadonlySet<string>): Resident => ({
     state: residentState(schema, engine, Object.fromEntries([...names].map((name) => [name, stored.get(name)!]))),
     absent: [...absent],
   });
-  // As a host does: start from what the seat sees, and load what each run reaches until the move runs through.
-  const attempt = (seat: number, move: string, picks: unknown = {}): { readonly played: Exclude<WorldPlayed<unknown>, { missing: unknown }>; readonly runs: number } => {
+  // As a host does: start from what the seat sees, and load what each run reaches until the call runs through.
+  const loading = <R extends object>(seat: number, call: (resident: Resident) => R | Missing): { readonly answer: Exclude<R, Missing>; readonly runs: number } => {
     const loaded = seenBy(seat);
     const absent = new Set<string>();
     for (let runs = 1; ; runs += 1) {
-      const played = worldPlay(rules, resident(loaded, absent), { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: engine.steps[seat] ?? 0 });
-      if (!('missing' in played)) return { played, runs };
-      for (const name of played.missing) {
+      const answer = call(resident(loaded, absent));
+      if (!('missing' in answer)) return { answer: answer as Exclude<R, Missing>, runs };
+      for (const name of answer.missing) {
         if (loaded.has(name) || absent.has(name)) throw new Error(`The rules asked again for ${name}, which was given to them.`);
         (stored.has(name) ? loaded : absent).add(name);
       }
     }
   };
   return {
-    play(seat, move, ...[picks]) {
-      const { played, runs } = attempt(seat, move, picks);
-      if (!played.ok) throw new Error(`Seat ${seat} could not make "${move}": ${played.reason}`);
+    seats: rules.players.max,
+    attempt: (seat: number, move: string, picks: unknown = {}) => {
+      const { answer, runs } = loading(seat, (given) => worldPlay(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: engine.steps[seat] ?? 0 }));
+      return { played: answer, runs };
+    },
+    nextPick: (partial: Omit<Submission, 'step'>) => loading(partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
+    keep: (played: Extract<WorldPlayed<unknown>, { readonly ok: true }>) => {
       const { written, deleted } = changedPartitions(schema, played.state, played.changes);
       for (const [name, value] of Object.entries(written)) stored.set(name, value);
       for (const name of deleted) stored.delete(name);
       const { data: _, ...after } = played.state;
       engine = after;
+    },
+    offers: (seat: number) => worldOffers(rules, resident(seenBy(seat), new Set()), seat),
+    view: (seat: number) => view(rules, resident(seenBy(seat), new Set()).state, seat),
+    stored,
+  };
+}
+
+/** Start a world for a test, from its setup, with every seat it holds. */
+export function world<G>(game: G, setup: { readonly seed?: string } = {}): HostedWorld<G> {
+  const host = hosting(game as unknown as GameRules<unknown>, setup.seed ?? DEFAULT_SEED);
+  return {
+    play(seat, move, ...[picks]) {
+      const { played, runs } = host.attempt(seat, move, picks);
+      if (!played.ok) throw new Error(`Seat ${seat} could not make "${move}": ${played.reason}`);
+      host.keep(played);
       return { runs, log: played.log, events: played.events };
     },
     refusal(seat, move, ...[picks]) {
-      const { played } = attempt(seat, move, picks);
+      const { played } = host.attempt(seat, move, picks);
       if (played.ok) throw new Error(`Seat ${seat} made "${move}", which was expected to be refused.`);
       return played.reason;
     },
-    offers: (seat) => worldOffers(rules, resident(seenBy(seat), new Set()), seat),
-    view: (seat) => view(rules, resident(seenBy(seat), new Set()).state, seat) as SeatView<G>,
+    offers: host.offers,
+    view: (seat) => host.view(seat) as SeatView<G>,
     get partitions() {
-      return Object.fromEntries(stored);
+      return Object.fromEntries(host.stored);
     },
   };
 }
+
+/**
+ * The checks every world needs, which `boardsmith test` runs on each world: random moves made through a
+ * hosted world, which fail where a who or when reads a partition the seat does not see or a move reaches
+ * every partition of a field, and the hidden-information check on a few seats at each position.
+ */
+export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly games?: number; readonly moves?: number } = {}): { readonly positions: number } {
+  const rules = game as unknown as GameRules<unknown>;
+  const host = hosting(rules, 'check:world');
+  const random = new SeededRandom('check:world:moves');
+  const everySeat = Array.from({ length: host.seats }, (_, i) => i + 1);
+  const moves = options.moves ?? 200;
+  let made = 0;
+  try {
+    for (; made < moves; made += 1) {
+      const next = pickRandomMove({ offers: () => Object.fromEntries(everySeat.map((seat) => [seat, host.offers(seat)])), nextPick: host.nextPick }, random);
+      if (next === null) break;
+      const { played } = host.attempt(next.seat, next.move, next.picks);
+      if (!played.ok) throw new Error(`The world offered seat ${next.seat} "${next.move}" and then refused it: ${played.reason}`);
+      host.keep(played);
+    }
+  } catch (error) {
+    throw new Error(`In the hosted world after ${made} moves: ${(error as Error).message}`);
+  }
+  const hidden = checkHiddenInformation(game, { seats: host.seats, games: options.games ?? 5, seed: 'check:world', watched: WATCHED_SEATS });
+  return { positions: made + 1 + hidden.positions };
+}
+
+// A world may hold hundreds of seats; checking each at every position is slow and finds what a few find.
+const WATCHED_SEATS = 4;

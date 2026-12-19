@@ -168,4 +168,26 @@ describe('the hidden-information check', () => {
     expect(checkHiddenInformation(cribbage, { seats: 2, games: 2, plies: 60 }).comparisons).toBeGreaterThan(0);
     expect(checkHiddenInformation(checkers, { seats: 2, games: 2, plies: 40 }).comparisons).toBe(0);
   });
+
+  it('lets a world show a seat what it could not see, since a world has no undo', () => {
+    const roomSchema = defineSchema({ rooms: zone(piece({ seenBy: value<number[]>(), gold: value<number>() }), { see: 'each' }), heard: value<number[]>() });
+    const roomRules = rulesFor(roomSchema);
+    const listen = roomRules.move({ label: 'Listen', who: () => [1, 2] }).apply(({ draft, seat }) => {
+      draft.heard = [...draft.heard, draft.rooms[seat === 1 ? 'b' : 'a']!.gold];
+    });
+    const rooms = roomRules.world({
+      name: 'Rooms',
+      seats: 2,
+      setup: ({ random }) => ({ rooms: { a: { seenBy: [1], gold: random.nextInt(9) }, b: { seenBy: [2], gold: random.nextInt(9) }, c: { seenBy: [2], gold: random.nextInt(9) } }, heard: [] }),
+      moves: { listen },
+    });
+    expect(checkHiddenInformation(rooms, { seats: 2, games: 3, plies: 4 }).comparisons).toBeGreaterThan(0);
+  });
+
+  it('checks only as many seats at each position as it is asked to watch', () => {
+    const all = checkHiddenInformation(withMoves({}), { seats: 4, games: 2, plies: 10 });
+    const watched = checkHiddenInformation(withMoves({}), { seats: 4, games: 2, plies: 10, watched: 1 });
+    expect(watched.comparisons).toBeGreaterThan(0);
+    expect(watched.comparisons).toBeLessThan(all.comparisons);
+  });
 });

@@ -65,7 +65,7 @@ export async function startNextDevServer(options: {
   });
 
   const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'next-host-main.ts');
-  const page = await nextPageConfig(cwd, options.game.name);
+  const page = await nextPageConfig(cwd, options.game);
   const served = await options.holdings.acquire(
     () =>
       serveVite({
@@ -93,8 +93,10 @@ export async function startNextDevServer(options: {
   console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. Each tab plays the seat in its address (?seat=2); the bar switches it.`));
   console.log(styleText('dim', '  Click a move in the list to go back to it. Saving the rules replays the moves into them.'));
   console.log(styleText('dim', `  "Save as test" writes the moves so far to ${RECORDINGS_DIR}/, which \`boardsmith test\` replays.`));
+  // A world may hold hundreds of seats, so it opens one tab; its bar switches seats.
+  const tabs = options.game.world === true ? 1 : options.seats;
   if (options.openBrowser) {
-    for (let seat = 1; seat <= options.seats; seat += 1) await open(`${served.localUrl}/?seat=${seat}`);
+    for (let seat = 1; seat <= tabs; seat += 1) await open(`${served.localUrl}/?seat=${seat}`);
   }
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
 }

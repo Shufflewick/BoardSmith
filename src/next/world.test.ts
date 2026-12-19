@@ -66,6 +66,20 @@ const surveyor = (moves: Parameters<typeof rules.world>[0]['moves']) =>
   });
 
 describe('a world runs a move again when it reaches a partition that is not loaded', () => {
+  it('is marked a world, which only rules.world can mark', () => {
+    expect(surveyor({}).world).toBe(true);
+    const claimed = () =>
+      rules.game({
+        name: 'Not a world',
+        players: { min: 1, max: 1 },
+        setup: () => ({ standing: {}, rooms: {}, notes: {}, report: [] }),
+        moves: {},
+        // @ts-expect-error a game cannot mark itself a world, which a host would then store partition by partition
+        world: true,
+      });
+    expect(claimed).toBeTypeOf('function');
+  });
+
   it('runs a six-room survey seven times without a hint and twice with one', () => {
     expect(world(surveyor({ survey })).play(1, 'survey').runs).toBe(7);
     const hinted = world(surveyor({ survey: hintedSurvey }));

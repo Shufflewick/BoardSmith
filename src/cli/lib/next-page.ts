@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import type { InlineConfig, Plugin } from 'vite';
 import { packageSourceFile, toPosix } from '../commands/game-runtime.js';
 import { escapeHtml } from './project-scaffold.js';
+import { WORLD_ENTRY_HTML } from './world-entry.js';
+import type { GameRules } from '../../next/index.js';
 
 // Where a boardsmith/next game keeps its board, if it has one; the page shows the action panel either way.
 export const NEXT_BOARD = 'src/ui/Board.vue';
@@ -10,6 +12,11 @@ export const NEXT_BOARD = 'src/ui/Board.vue';
 const ENTRY = '/@boardsmith/next-page.ts';
 const ENTRY_ID = '\0boardsmith-next-page';
 
+
+// The file a build ships the page as: the platform loads a world's page from world.html and a table's from index.html.
+export function nextPageFile(game: GameRules<unknown>): string {
+  return game.world === true ? WORLD_ENTRY_HTML : 'index.html';
+}
 
 // The table page's HTML: the one a build ships and dev serves in each seat's frame.
 export function nextPageHtml(title: string): string {
@@ -46,18 +53,19 @@ function nextPagePlugin(cwd: string, page: { path: string; title: string }): Plu
 }
 
 // Vite settings for a boardsmith/next game's page, shared by build and dev so dev serves what a build ships.
-export async function nextPageConfig(cwd: string, title: string): Promise<InlineConfig & { root: string }> {
+export async function nextPageConfig(cwd: string, game: GameRules<unknown>): Promise<InlineConfig & { root: string }> {
   // Loaded only when a page is built: plugin-vue picks Vue's development or production compiler from NODE_ENV as it loads.
   const { default: vue } = await import('@vitejs/plugin-vue');
   return {
     root: cwd,
     configFile: false,
-    plugins: [vue({ template: { compilerOptions: { comments: false } } }), nextPagePlugin(cwd, { path: join(cwd, 'index.html'), title })],
+    plugins: [vue({ template: { compilerOptions: { comments: false } } }), nextPagePlugin(cwd, { path: join(cwd, nextPageFile(game)), title: game.name })],
     resolve: { dedupe: ['vue'] },
   };
 }
 
-export function strayPageProblem(cwd: string): string | undefined {
-  if (!existsSync(join(cwd, 'index.html'))) return undefined;
-  return `This game is written with boardsmith/next, whose table page BoardSmith builds itself, so ${join(cwd, 'index.html')} would never be shown. Delete it, and put the game's board in ${NEXT_BOARD}.`;
+export function strayPageProblem(cwd: string, game: GameRules<unknown>): string | undefined {
+  const file = nextPageFile(game);
+  if (!existsSync(join(cwd, file))) return undefined;
+  return `This game is written with boardsmith/next, whose table page BoardSmith builds itself, so ${join(cwd, file)} would never be shown. Delete it, and put the game's board in ${NEXT_BOARD}.`;
 }

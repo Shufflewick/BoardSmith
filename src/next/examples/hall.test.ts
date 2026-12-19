@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressedTo } from '../index.js';
+import { addressedTo, checkHiddenInformation } from '../index.js';
 import { world } from '../testing.js';
 import { hall } from './hall.js';
 
@@ -7,8 +7,8 @@ describe("example-mud's hall as a world, whose moves name no partitions", () => 
   it('walks a wanderer into the cellar, telling each room what it saw', () => {
     const hallWorld = world(hall);
     const walked = hallWorld.play(1, 'move', { to: 'cellar' });
-    expect(addressedTo(walked.log, 2)).toEqual(['Seat 1 leaves for The Root Cellar.']);
-    expect(addressedTo(walked.log, 1)).toEqual(['Seat 1 arrives from The Dusk Hall.']);
+    expect(addressedTo(walked.log, 2)).toEqual(['Seat 1 leaves for the cellar.']);
+    expect(addressedTo(walked.log, 1)).toEqual(['Seat 1 arrives from the hall.']);
     expect(hallWorld.partitions['standing']).toMatchObject({ 1: 'cellar', 2: 'hall' });
   });
 
@@ -42,5 +42,9 @@ describe("example-mud's hall as a world, whose moves name no partitions", () => 
     const hallWorld = world(hall);
     hallWorld.play(1, 'move', { to: 'cellar' });
     expect(hallWorld.refusal(1, 'move', { to: 'garden' })).toBe('"garden" is not one of the options for to.');
+  });
+
+  it('tells no seat anything about a room it does not stand in', () => {
+    expect(checkHiddenInformation(hall, { seats: 40, seed: 'hall', games: 2, watched: 4 }).comparisons).toBeGreaterThan(0);
   });
 });

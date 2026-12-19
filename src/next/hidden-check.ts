@@ -1,6 +1,6 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
-import { availableMoves, candidates } from './picking.js';
+import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import { begin, nextPick, offers, play, setUp, type GameRules } from './moves.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
@@ -13,6 +13,8 @@ export interface HiddenCheckOptions {
   /** The most moves each game plays; the position after the last is checked too. */
   readonly plies?: number;
   readonly seed?: string;
+  /** How many seats, chosen at random, to check at each position; every seat when left out. A world of many seats checks a few. */
+  readonly watched?: number;
 }
 
 interface Slot {
@@ -150,20 +152,8 @@ function offered<T>(game: GameRules<T>, state: State<T>, seat: number): string[]
   return lines;
 }
 
-function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom): { seat: number; move: string; picks: Record<string, unknown> } | null {
-  const choices = availableMoves(offers(game, state));
-  for (const { seat, move } of random.shuffle(choices)) {
-    for (let tries = 0; tries < 5; tries += 1) {
-      const picks: Record<string, unknown> = {};
-      for (;;) {
-        const result = nextPick(game, state, { seat, move, picks });
-        if (!result.ok) break;
-        if (!result.next) return { seat, move, picks };
-        picks[result.next.name] = random.pick(candidates(result.next));
-      }
-    }
-  }
-  return null;
+function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom): RandomMove | null {
+  return pickRandomMove({ offers: () => offers(game, state), nextPick: (partial) => nextPick(game, state, partial) }, random);
 }
 
 /**
@@ -176,9 +166,9 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * undo cannot see. Types protect the UI, not the rules: this is the check for rules code.
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): HiddenCheckCounts {
-  const { seats, games = 10, plies = 100, seed = 'hidden-check' } = options;
+  const { seats, games = 10, plies = 100, seed = 'hidden-check', watched = seats } = options;
   const counts = { positions: 0, comparisons: 0, largestState: 0 };
-  for (let g = 0; g < games; g += 1) checkRandomGame(game, { seats, plies, seed: `${seed}:${g}`, name: `random game ${g}` }, counts);
+  for (let g = 0; g < games; g += 1) checkRandomGame(game, { seats, watched, plies, seed: `${seed}:${g}`, name: `random game ${g}` }, counts);
   return counts;
 }
 
@@ -189,27 +179,30 @@ interface HiddenCheckCounts {
   readonly largestState: number;
 }
 
-function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; plies: number; seed: string; name: string }, counts: { -readonly [K in keyof HiddenCheckCounts]: number }): void {
+function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watched: number; plies: number; seed: string; name: string }, counts: { -readonly [K in keyof HiddenCheckCounts]: number }): void {
   const { seats, plies, seed } = options;
   const random = new SeededRandom(`${seed}:moves`);
   const held = new Map<string, Set<string>>();
   const run = (where: string): Run => ({ held, random, where });
+  const everySeat = Array.from({ length: seats }, (_, i) => i + 1);
+  const watched = () => (options.watched >= seats ? everySeat : random.shuffle(everySeat).slice(0, options.watched));
   const first = setUp(game, { seed, seats });
   const begun = begin(game, first);
-  const opening = new Map(Array.from({ length: seats }, (_, i) => [i + 1, sameView(game, first, i + 1, run(''))] as const));
+  const opening = new Map(watched().map((seat) => [seat, sameView(game, first, seat, run(''))] as const));
   counts.comparisons += checkReplays(game, begun, (variant) => begin(game, variant), opening, { where: `In ${options.name} (seed "${seed}"), the start of the game`, undoable: false });
   let state = begun.state;
   for (let ply = 0; ; ply += 1) {
     counts.positions += 1;
     counts.largestState = Math.max(counts.largestState, new TextEncoder().encode(JSON.stringify(state)).length);
     const where = `In ${options.name} (seed "${seed}") after ${ply} moves`;
-    const unseenBy = new Map(Array.from({ length: seats }, (_, i) => [i + 1, checkSeat(game, state, i + 1, run(where))] as const));
+    const unseenBy = new Map(watched().map((seat) => [seat, checkSeat(game, state, seat, run(where))] as const));
     for (const variants of unseenBy.values()) counts.comparisons += variants.length;
     const next = ply < plies ? randomMove(game, state, random) : null;
     if (!next) return;
     const result = play(game, state, { ...next, step: state.steps[next.seat]! });
     if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
-    const undoable = result.undo.fence === undefined && result.undo.irreversible === undefined;
+    // A world keeps no undo, so a move may show what it reads.
+    const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
     const again = (variant: State<T>) => {
       const replayed = play(game, variant, { ...next, step: variant.steps[next.seat]! });
       return replayed.ok ? replayed : null;

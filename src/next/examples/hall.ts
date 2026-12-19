@@ -35,13 +35,15 @@ const move = rules
   .move({ label: 'Move', who: wanderers })
   .choose('to', ({ state, seat }) => state.rooms[standing(state, seat)]!.exits)
   .apply(({ draft, seat, picks, log }) => {
-    const from = draft.rooms[standing(draft, seat)]!;
+    // Told by room id, which both rooms' exits show: a room's title is only for those who stand in it.
+    const fromId = standing(draft, seat);
+    const from = draft.rooms[fromId]!;
     const to = draft.rooms[picks.to]!;
     from.seenBy = from.seenBy.filter((other) => other !== seat);
     to.seenBy = [...to.seenBy, seat];
     draft.standing[seat] = picks.to;
-    log(`Seat ${seat} leaves for ${to.title}.`, { to: from.seenBy });
-    log(`Seat ${seat} arrives from ${from.title}.`, { to: to.seenBy });
+    log(`Seat ${seat} leaves for the ${picks.to}.`, { to: from.seenBy });
+    log(`Seat ${seat} arrives from the ${fromId}.`, { to: to.seenBy });
   });
 
 const say = rules
