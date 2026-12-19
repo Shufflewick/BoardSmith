@@ -21,6 +21,8 @@ export interface TableLink {
   /** The next pick a move needs after these picks, or null when the move is ready to play. */
   nextPick(partial: { readonly move: string; readonly picks: Picks }): Promise<Answer<{ readonly next: PickOffer | null }>>;
   play(submission: { readonly move: string; readonly picks: Picks; readonly step: number }): Promise<Answer>;
+  /** Take back the seat's last move, asked at the step the seat was offered its moves at. */
+  undo(request: { readonly step: number }): Promise<Answer>;
 }
 
 // A seat typed by no game takes any move name and any value, as the action panel does.
@@ -58,6 +60,8 @@ export interface Seat<G> {
   readonly choices: readonly Json[];
   /** Why the last thing the seat tried was refused, or could not be sent. */
   readonly error: string | null;
+  /** Whether the seat plays: a spectator, and every seat of a finished game, only watches. */
+  readonly playing: boolean;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
   /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
@@ -69,6 +73,8 @@ export interface Seat<G> {
   /** Take back the last square, mark or pick, or stop making the move when there is none. */
   back(): Promise<void>;
   cancel(): void;
+  /** Take back the seat's last move; the table says why when it may not. */
+  undo(): Promise<void>;
   /** Whether picking this option now does something: highlight it. */
   isTarget(option: PickOption<G>): boolean;
   /** Whether adding this square to the path now does something: highlight it. */
@@ -301,12 +307,20 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     get error() {
       return error.value;
     },
+    get playing() {
+      return shown.value?.offers !== undefined;
+    },
     start,
     pick: (option) => pick(option as Json),
     extend: (square) => extend(square as Json),
     confirm: () => choose(making.value!.marked),
     back,
     cancel,
+    undo: async () => {
+      error.value = null;
+      const answer = await link.undo({ step: step()! }).catch((): Answer => ({ ok: false, reason: LOST }));
+      if (!answer.ok) error.value = answer.reason;
+    },
     isTarget: (option) => targets.value.some((one) => same(one, option)),
     canExtend: (square) => squares.value.some((one) => same(one, square)),
     isPicked: (value) => pickedNow.value.some((one) => same(one, value)),

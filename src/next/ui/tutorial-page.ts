@@ -31,19 +31,18 @@ function takeSafeArea(message: Record<string, unknown>): void {
   for (const [side, inset] of Object.entries(insets)) document.documentElement.style.setProperty(`--safe-${side}`, `${inset}px`);
 }
 
-// The bar with the step to make, its progress and Undo, above the frame holding the game's table page.
+// The bar with the step to make and its progress, above the frame holding the game's table page.
 function mountLayout(title: string) {
   document.head.append(element('style', { textContent: STYLE }));
   const progress = element('span', { className: 'bs-tutorial-bar__progress' });
   const text = element('p', { className: 'bs-tutorial-bar__text' });
   text.setAttribute('aria-live', 'polite');
-  const undo = element('button', { type: 'button', textContent: 'Undo' });
   const bar = element('header', { className: 'bs-tutorial-bar' });
   bar.setAttribute('aria-label', 'Tutorial');
-  bar.append(progress, text, undo);
+  bar.append(progress, text);
   const frame = element('iframe', { src: './index.html', title });
   document.body.append(bar, frame);
-  return { progress, text, undo, frame };
+  return { progress, text, frame };
 }
 
 type Request = Extract<FramePageMessage, { type: 'server_request' }>;
@@ -53,7 +52,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
   const table = createTutorialTable(game);
   const host = window.parent === window ? null : window.parent;
   const toHost = (type: TutorialPageMessage['type']) => host?.postMessage({ source: PAGE, type } satisfies TutorialPageMessage, '*');
-  const { progress, text, undo, frame } = mountLayout(game.name);
+  const { progress, text, frame } = mountLayout(game.name);
   const toFrame = (message: Unsourced<FrameHostMessage>) => frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
   let frameReady = false;
   let toldOver = false;
@@ -62,7 +61,6 @@ export function mountTutorial(game: GameRules<unknown>): void {
     const shown = table.shown();
     progress.textContent = `Step ${Math.min(shown.done + 1, shown.steps)} of ${shown.steps}`;
     text.textContent = shown.text ?? 'Tutorial complete.';
-    undo.hidden = !shown.canUndo;
     if (frameReady) toFrame({ type: 'game_state', view: shown.view, log: shown.log, isComplete: false, winners: [] });
     if (shown.text === null && !toldOver) {
       toldOver = true;
@@ -70,17 +68,13 @@ export function mountTutorial(game: GameRules<unknown>): void {
     }
   };
 
-  undo.addEventListener('click', () => {
-    if (table.undo().ok) show();
-  });
-
   const answer = ({ requestId, op, payload }: Request): void => {
-    if (op !== 'nextPick' && op !== 'play') {
-      return toFrame({ type: 'server_response', requestId, result: { ok: false, reason: `The tutorial answers nextPick and play, not ${String(op)}.` } });
+    if (op !== 'nextPick' && op !== 'play' && op !== 'undo') {
+      return toFrame({ type: 'server_response', requestId, result: { ok: false, reason: `The tutorial answers nextPick, play and undo, not ${String(op)}.` } });
     }
-    const result = op === 'nextPick' ? table.nextPick(payload) : table.play(payload as Extract<Request, { op: 'play' }>['payload']);
+    const result = op === 'nextPick' ? table.nextPick(payload) : op === 'play' ? table.play(payload) : table.undo(payload);
     // The new view goes before the answer, as the platform's table sends it.
-    if (op === 'play' && result.ok) show();
+    if (op !== 'nextPick' && result.ok) show();
     toFrame({ type: 'server_response', requestId, result });
   };
 

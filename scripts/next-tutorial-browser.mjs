@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/next game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078).
+// A boardsmith/next game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -46,7 +46,11 @@ const fieldIs = async (page, name, expected) => {
 };
 const panel = (page) => tableOf(page).locator('[aria-label="Actions"]');
 const press = (page, label) => panel(page).getByRole('button', { name: label, exact: true }).click();
-const undo = (page) => tutorialOf(page).getByRole('button', { name: 'Undo' });
+const refusal = async (page, expected) => {
+  const said = await waitUntil(() => panel(page).getByRole('alert').textContent().catch(() => null), (text) => text === expected);
+  assert(said === expected, `the panel says "${said}", not "${expected}"`);
+};
+const NOTHING_TO_UNDO = 'You have made no step of the tutorial yet, so there is nothing to undo.';
 
 async function open(browser, hostUrl, name) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -79,12 +83,13 @@ await runBrowserRegression({ script: 'next-tutorial-browser.mjs', nextTutorials:
     });
     await check('checkers: the learner makes the capture, undoes it, and makes it again', async () => {
       await showsStep(checkers, 'A capture is available, and in checkers you must take it. Move your piece: jump c5 to d4, then c3 to b2. A multi-jump is one move.');
-      assert(await undo(checkers).isHidden(), 'Undo shows before the learner has made a step');
+      await press(checkers, 'Undo');
+      await refusal(checkers, NOTHING_TO_UNDO);
       await press(checkers, 'Move');
       await press(checkers, 'learner');
       await press(checkers, 'd4 → b2');
       await showsStep(checkers, 'The capture chain is complete. End your turn.');
-      await undo(checkers).click();
+      await press(checkers, 'Undo');
       await showsStep(checkers, 'A capture is available, and in checkers you must take it. Move your piece: jump c5 to d4, then c3 to b2. A multi-jump is one move.');
       await press(checkers, 'Move');
       await press(checkers, 'learner');
@@ -96,9 +101,8 @@ await runBrowserRegression({ script: 'next-tutorial-browser.mjs', nextTutorials:
       await showsStep(checkers, 'Tutorial complete.');
       const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('game_over_shown'));
       assert(told.filter((type) => type === 'game_over_shown').length === 1, `the host heard ${JSON.stringify(told)}, not one game_over_shown`);
-      assert(await undo(checkers).isHidden(), 'Undo still shows once the tutorial is complete');
       const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
-      assert(moves === 0, `the action panel still offers ${moves} moves once the tutorial is complete`);
+      assert(moves === 0, `the action panel still offers ${moves} buttons, moves or Undo, once the tutorial is complete`);
     });
 
     const counting = await open(browser, hostUrl, 'counting');
@@ -106,8 +110,7 @@ await runBrowserRegression({ script: 'next-tutorial-browser.mjs', nextTutorials:
       await showsStep(counting, 'Add two.');
       await press(counting, 'Add');
       await press(counting, '3');
-      const error = await waitUntil(() => panel(counting).getByRole('alert').textContent().catch(() => null), (text) => text === 'Add two.');
-      assert(error === 'Add two.', `the panel says "${error}" after the wrong move, not the step's text`);
+      await refusal(counting, 'Add two.');
       await fieldIs(counting, 'total', '0');
       await showsStep(counting, 'Add two.');
     });
@@ -119,10 +122,11 @@ await runBrowserRegression({ script: 'next-tutorial-browser.mjs', nextTutorials:
       await fieldIs(counting, 'turn', '1');
     });
     await check('counting: undo takes back the move and the reply, back to the earlier instruction', async () => {
-      await undo(counting).click();
+      await press(counting, 'Undo');
       await showsStep(counting, 'Add two.');
       await fieldIs(counting, 'total', '0');
-      assert(await undo(counting).isHidden(), 'Undo still shows with no step of the learner left to take back');
+      await press(counting, 'Undo');
+      await refusal(counting, NOTHING_TO_UNDO);
     });
   } finally {
     await browser.close();

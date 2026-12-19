@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { styleText } from 'node:util';
-import type { Json } from '../../next/index.js';
 import type { RecordedMove } from '../../next/testing.js';
 import type { DevTableShown } from '../dev-host/next-dev-table.js';
 import type { NextTableCalls, NextTableStart } from '../dev-host/next-table-worker.js';
@@ -11,14 +10,19 @@ import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
 
+// A request the seat's table page sent, for the table to answer by the call of the same name.
+type Asked<K extends 'nextPick' | 'play' | 'undo'> = { readonly type: 'request'; readonly requestId: string; readonly seat: number; readonly op: K; readonly payload: NextTableCalls[K][0][1] };
+
 export type FromPage =
-  | { readonly type: 'request'; readonly requestId: string; readonly seat: number; readonly op: string; readonly payload: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number } }
+  | Asked<'nextPick'>
+  | Asked<'play'>
+  | Asked<'undo'>
   | { readonly type: 'travel'; readonly to: number }
   | { readonly type: 'restart' }
   | { readonly type: 'save' };
 
 export type ToPage =
-  | { readonly type: 'answer'; readonly requestId: string; readonly result: NextTableCalls['play'][1] | NextTableCalls['nextPick'][1] }
+  | { readonly type: 'answer'; readonly requestId: string; readonly result: NextTableCalls['play' | 'nextPick' | 'undo'][1] }
   | ({ readonly type: 'table'; readonly notice?: string } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
@@ -87,16 +91,17 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     return path;
   };
 
+  const answer = async ({ requestId, seat, op, payload }: Extract<FromPage, { type: 'request' }>, page: (message: ToPage) => void): Promise<void> => {
+    if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
+    if (op !== 'play' && op !== 'undo') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick, play and undo, not ${String(op)}.` } });
+    const result = op === 'play' ? await call('play', seat, payload) : await call('undo', seat, payload);
+    // The table pushes the new views before it answers, as the Pub's does.
+    if (result.ok) await show();
+    return page({ type: 'answer', requestId, result });
+  };
+
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
-    if (message.type === 'request') {
-      const { requestId, seat, op, payload } = message;
-      if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
-      if (op !== 'play') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick and play, not ${op}.` } });
-      const result = await call('play', seat, payload);
-      // The table pushes the new views before it answers, as the Pub's does.
-      if (result.ok) await show();
-      return page({ type: 'answer', requestId, result });
-    }
+    if (message.type === 'request') return answer(message, page);
     if (message.type === 'travel') await call('travel', message.to);
     if (message.type === 'restart') await call('restart');
     await show(message.type === 'save' ? `Saved ${await save()}; \`boardsmith test\` replays it.` : undefined);

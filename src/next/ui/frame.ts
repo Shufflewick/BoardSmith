@@ -13,7 +13,8 @@ type Picks = Readonly<Record<string, unknown>>;
 export type FramePageMessage =
   | { readonly source: typeof PAGE; readonly type: 'game_ready' }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
-  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } };
+  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
+  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
 
 /** What the host page sends the table page it frames. The page checks each one, since any frame can post. */
 export type FrameHostMessage =
@@ -46,6 +47,9 @@ export interface Frame {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+// A finished game takes no more moves, so every seat watches it.
+const viewOf = ({ view, isComplete }: Extract<FrameHostMessage, { type: 'game_state' }>): TableView => (isComplete ? { data: view.data, derived: view.derived } : view);
+
 /** A seat whose table is the host page, reached by posting it messages. */
 export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const waiting = new Map<string, (answer: Answer<{ readonly next?: unknown }>) => void>();
@@ -60,6 +64,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const link: TableLink = {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
     play: (submission) => ask({ op: 'play', payload: submission }),
+    undo: (request) => ask({ op: 'undo', payload: request }),
   };
   const seat = createSeat<GameRules<unknown>>(link);
   const log = shallowRef<readonly string[]>([]);
@@ -75,7 +80,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     } else if (data.type === 'game_state') {
       log.value = data.log ?? [];
       ending.value = data.isComplete ? { winners: data.winners } : null;
-      void seat.show(data.view);
+      void seat.show(viewOf(data));
     } else if (data.type === 'init') {
       applyTheme(data.theme, { scheme: data.scheme });
     }
