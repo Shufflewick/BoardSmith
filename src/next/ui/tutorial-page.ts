@@ -72,7 +72,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (op !== 'nextPick' && op !== 'play' && op !== 'undo') {
       return toFrame({ type: 'server_response', requestId, result: { ok: false, reason: `The tutorial answers nextPick, play and undo, not ${String(op)}.` } });
     }
-    const result = op === 'nextPick' ? table.nextPick(payload) : op === 'play' ? table.play(payload) : table.undo();
+    const result = op === 'nextPick' ? table.nextPick(payload) : op === 'play' ? table.play(payload) : table.undo(payload);
     // The new view goes before the answer, as the platform's table sends it.
     if (op !== 'nextPick' && result.ok) show();
     toFrame({ type: 'server_response', requestId, result });

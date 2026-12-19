@@ -47,9 +47,11 @@ describe('the browser tutorial table of a boardsmith/next game', () => {
 
   it('undoes the learner’s last step with the scripted reply after it, back to the earlier instruction', () => {
     const table = createTutorialTable(counting);
-    expect(table.undo()).toEqual({ ok: false, reason: 'You have made no step of the tutorial yet, so there is nothing to undo.' });
+    expect(table.undo({ step: 0 })).toEqual({ ok: false, reason: 'You have made no step of the tutorial yet, so there is nothing to undo.' });
     table.play({ move: 'add', picks: { amount: 2 }, step: 0 });
-    expect(table.undo()).toEqual({ ok: true });
+    const { step } = table.shown().view.offers!;
+    expect(table.undo({ step })).toEqual({ ok: true });
+    expect(table.undo({ step })).toEqual({ ok: false, reason: 'This undo was asked for against an earlier step of the tutorial. Look at the board again.' });
     expect(table.shown()).toMatchObject({ text: 'Add two.', done: 0 });
     expect(total(table)).toBe(0);
     expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toEqual({ ok: true });
@@ -63,7 +65,7 @@ describe('the browser tutorial table of a boardsmith/next game', () => {
     expect(table.play({ move: 'add', picks: { amount: 3 }, step })).toEqual({ ok: true });
     expect(table.shown()).toMatchObject({ text: null, done: 3 });
     expect(table.shown().view.offers).toBeUndefined();
-    expect(table.undo()).toEqual({ ok: false, reason: 'The tutorial is complete, so its steps can no longer be undone.' });
+    expect(table.undo({ step })).toEqual({ ok: false, reason: 'The tutorial is complete, so its steps can no longer be undone.' });
   });
 
   it('plays the checkers tutorial: the double jump, then the end of the turn', () => {
