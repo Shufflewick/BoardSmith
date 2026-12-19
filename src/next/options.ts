@@ -49,8 +49,9 @@ export function chooseOptions(game: string, options: GameOptions, chosen: Readon
   return Object.fromEntries(
     Object.entries(options).map(([name, option]) => {
       if (!Object.hasOwn(chosen, name)) return [name, option.default];
-      if (!accepts(option, chosen[name])) throw new Error(`The option ${name} takes ${takes(option)}, not ${JSON.stringify(chosen[name])}.`);
-      return [name, chosen[name]];
+      const value = chosen[name];
+      if (value === undefined || !accepts(option, value)) throw new Error(`The option ${name} takes ${takes(option)}, not ${JSON.stringify(value)}.`);
+      return [name, value];
     }),
   );
 }
