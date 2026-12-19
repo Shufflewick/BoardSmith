@@ -114,6 +114,40 @@ describe("the dev host's table for a boardsmith/next game", () => {
     expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({ ok: false, reason: 'You have no moves to take back.' });
   });
 
+  it("keeps the pieces later moves made with the ids they had, and each seat's step, when a move before them is taken back", () => {
+    const tokens = rulesFor(defineSchema({ tokens: value<Record<string, { seat: number; spent: boolean }>>() }));
+    const has = (state: { tokens: Record<string, { seat: number }> }, seat: number) => Object.values(state.tokens).some((token) => token.seat === seat);
+    const game = tokens.game({
+      name: 'Tokens',
+      players: { min: 3, max: 3 },
+      setup: () => ({ tokens: {} }),
+      moves: {
+        make: tokens
+          .move({ label: 'Make', who: (state) => [1, 2, 3].filter((seat) => !has(state, seat)) })
+          .apply(({ draft, seat, newId }) => {
+            draft.tokens[newId()] = { seat, spent: false };
+          }),
+        spend: tokens
+          .move({ label: 'Spend', who: (state) => [1, 2, 3].filter((seat) => Object.values(state.tokens).some((token) => token.seat === seat && !token.spent)) })
+          .choose('token', ({ state, seat }) => Object.keys(state.tokens).filter((id) => state.tokens[id]!.seat === seat))
+          .apply(({ draft, picks }) => {
+            draft.tokens[picks.token]!.spent = true;
+          }),
+      },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 3, seed: 'dev' });
+    const step = (seat: number) => table.shown().frames[seat]!.view.offers!.step;
+    table.play(1, { move: 'make', picks: {}, step: step(1) });
+    table.play(2, { move: 'make', picks: {}, step: step(2) });
+    table.play(2, { move: 'spend', picks: { token: '2' }, step: step(2) });
+    const before = step(1);
+    expect(table.undo(1, { step: before })).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ at: 2, moves: [{ seat: 2, move: 'make' }, { seat: 2, move: 'spend' }], frames: { 1: { view: { data: { tokens: { 2: { seat: 2, spent: true } } } } } } });
+    expect(step(1)).toBeGreaterThan(before);
+    table.travel(1);
+    expect(table.shown().frames[1]!.view.data).toEqual({ tokens: { 2: { seat: 2, spent: false } } });
+  });
+
   it('saves what it played as a recording the test kit replays', () => {
     const game = stones(3);
     const table = createDevTable(game, { seats: 2, seed: 'dev' });

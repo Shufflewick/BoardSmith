@@ -97,14 +97,23 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       at = moves.length;
       return { ok: true };
     },
-    // The engine says whether the seat may take its last move back; the move list without it is then played again, as a reload would play it.
+    // The moves after the one taken back are played again without it, each with the ids it first had, as the engine's undo checked them.
     undo(seat: number, request: { readonly step: number }): Answer {
       const standing = rows.slice(0, at);
       const undone = undo(game, positions[at]!.state, standing, { seat, ...request });
       if (!undone.ok) return undone;
       const taken = standing.findIndex((row) => !undone.rows.includes(row));
-      const { dropped } = replay(moves.slice(0, at).filter((_, index) => index !== taken));
-      if (dropped !== undefined) throw new Error(`Move ${taken + 1} was taken back, but move ${dropped.index + 2} no longer plays without it, so the table stands after the moves before: ${dropped.reason}`);
+      const kept = positions.slice(0, taken + 1);
+      for (const row of standing.slice(taken + 1)) {
+        const before = kept.at(-1)!;
+        const played = play(game, { ...before.state, nextId: row.nextId }, { seat: row.seat, move: row.move, picks: row.picks, step: before.state.steps[row.seat]! });
+        if (!played.ok) throw new Error(`The engine let seat ${seat} take back move ${taken + 1}, but ${row.move} by seat ${row.seat} after it then did not play: ${played.reason}`);
+        kept.push({ state: played.state, log: [...before.log, ...played.log] });
+      }
+      positions = [...kept.slice(0, -1), { state: undone.state, log: kept.at(-1)!.log }];
+      moves = moves.slice(0, at).filter((_, index) => index !== taken);
+      rows = [...undone.rows];
+      at = moves.length;
       return { ok: true };
     },
     travel(to: number): void {
