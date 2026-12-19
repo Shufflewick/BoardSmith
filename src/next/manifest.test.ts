@@ -57,6 +57,7 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     const [target, mode] = owned.gameOptions!;
     expect(refusal({ gameOptions: [{ ...target, id: '' }] })).toContain('option 1 has no "id"');
     expect(refusal({ gameOptions: [target, target] })).toContain('names the option target twice');
+    expect(refusal({ gameOptions: [{ id: '__proto__', type: 'boolean', label: 'Odd', default: 'no' }] })).toContain('The option __proto__ has default "no", which it does not take');
     expect(refusal({ gameOptions: [{ ...target, type: 'color' }] })).toContain('The option target has type "color"');
     expect(refusal({ gameOptions: [{ ...target, step: '60' }] })).toContain('The option target has step "60"');
     expect(refusal({ gameOptions: [{ ...target, default: 7 }] })).toContain('The option target has default 7, which it does not take');

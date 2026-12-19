@@ -43,7 +43,8 @@ function parseOption(option: Record<string, unknown>, name: string): GameOption 
 
 function parseGameOptions(list: unknown): NextManifest['gameOptions'] {
   if (!Array.isArray(list)) refuse(`The manifest's "gameOptions" must be a list, got ${JSON.stringify(list)}.`);
-  const options: Record<string, GameOption> = {};
+  // No prototype, so an option named __proto__ is kept and checked like any other.
+  const options: Record<string, GameOption> = Object.create(null);
   list.forEach((entry: unknown, index) => {
     const id = isObject(entry) ? entry.id : undefined;
     if (typeof id !== 'string' || id === '') refuse(`The manifest's game option ${index + 1} has no "id".`);
