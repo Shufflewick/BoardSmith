@@ -17,6 +17,7 @@ export interface NextTableCalls {
   shown: [[], DevTableShown];
   nextPick: [[seat: number, partial: MoveSoFar], Answer<{ readonly next: PickOffer | null }>];
   play: [[seat: number, submission: MoveSoFar & { readonly step: number }], Answer];
+  undo: [[seat: number, request: { readonly step: number }], Answer];
   travel: [[to: number], void];
   restart: [[], void];
   recording: [[], Recording];
@@ -34,6 +35,7 @@ export function serveNextTable(game: GameRules<unknown> | undefined, index: stri
       shown: () => table.shown(),
       nextPick: ([seat, partial]) => table.nextPick(seat, partial),
       play: ([seat, submission]) => table.play(seat, submission),
+      undo: ([seat, request]) => table.undo(seat, request),
       travel: ([to]) => table.travel(to),
       restart: () => table.restart(),
       recording: () => table.recording(),

@@ -1,4 +1,4 @@
-import { addressedTo, due, type Addressed, nextPick, offers, play, start, view, type GameRules, type Json, type PickOffer, type State } from '../../next/index.js';
+import { addressedTo, due, type Addressed, nextPick, offers, play, start, undo, view, type GameRules, type Json, type PickOffer, type State, type UndoRow } from '../../next/index.js';
 import type { Answer, TableView } from '../../next/ui/index.js';
 import type { RecordedMove, Recording } from '../../next/testing.js';
 
@@ -26,6 +26,8 @@ interface Position {
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it.
 export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string }) {
   let moves: RecordedMove[] = [];
+  // Each move's undo row, beside it in the move list.
+  let rows: UndoRow[] = [];
   let positions: Position[] = [];
   let at = 0;
 
@@ -38,6 +40,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   const replay = (list: readonly RecordedMove[]): { readonly dropped?: { readonly index: number; readonly reason: string } } => {
     const replayed: Position[] = [begin()];
     const kept: RecordedMove[] = [];
+    const keptRows: UndoRow[] = [];
     let dropped: { readonly index: number; readonly reason: string } | undefined;
     for (const [index, move] of list.entries()) {
       const before = replayed.at(-1)!;
@@ -49,6 +52,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
         }
         replayed.push({ state: played.state, log: [...before.log, ...played.log] });
         kept.push(move);
+        keptRows.push(played.undo);
       } catch (error) {
         dropped = { index, reason: `the rules threw: ${error instanceof Error ? error.message : String(error)}` };
         break;
@@ -56,6 +60,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     }
     positions = replayed;
     moves = kept;
+    rows = keptRows;
     at = moves.length;
     return dropped === undefined ? {} : { dropped };
   };
@@ -87,7 +92,27 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const played = play(game, before.state, { seat, ...submission });
       if (!played.ok) return played;
       moves = [...moves.slice(0, at), { seat, move: submission.move, picks: submission.picks }];
+      rows = [...rows.slice(0, at), played.undo];
       positions = [...positions.slice(0, at + 1), { state: played.state, log: [...before.log, ...played.log] }];
+      at = moves.length;
+      return { ok: true };
+    },
+    // The moves after the one taken back are played again without it, each with the ids it first had, as the engine's undo checked them.
+    undo(seat: number, request: { readonly step: number }): Answer {
+      const standing = rows.slice(0, at);
+      const undone = undo(game, positions[at]!.state, standing, { seat, ...request });
+      if (!undone.ok) return undone;
+      const taken = standing.findIndex((row) => !undone.rows.includes(row));
+      const kept = positions.slice(0, taken + 1);
+      for (const row of standing.slice(taken + 1)) {
+        const before = kept.at(-1)!;
+        const played = play(game, { ...before.state, nextId: row.nextId }, { seat: row.seat, move: row.move, picks: row.picks, step: before.state.steps[row.seat]! });
+        if (!played.ok) throw new Error(`The engine let seat ${seat} take back move ${taken + 1}, but ${row.move} by seat ${row.seat} after it then did not play: ${played.reason}`);
+        kept.push({ state: played.state, log: [...before.log, ...played.log] });
+      }
+      positions = [...kept.slice(0, -1), { state: undone.state, log: kept.at(-1)!.log }];
+      moves = moves.slice(0, at).filter((_, index) => index !== taken);
+      rows = [...undone.rows];
       at = moves.length;
       return { ok: true };
     },

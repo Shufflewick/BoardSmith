@@ -10,7 +10,6 @@ export interface TutorialShown {
   readonly text: string | null;
   readonly done: number;
   readonly steps: number;
-  readonly canUndo: boolean;
 }
 
 interface Position<T> {
@@ -54,7 +53,6 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
         text: steps[done]?.text ?? null,
         done,
         steps: steps.length,
-        canUndo: before.length > 0 && !over(),
       };
     },
     nextPick(partial: { readonly move: string; readonly picks: Picks }): Answer<{ readonly next: PickOffer | null }> {
@@ -67,8 +65,9 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
       position = scripted({ state: played.state, log: [...position.log, ...played.log], done: position.done + 1 });
       return { ok: true };
     },
-    undo(): Answer {
+    undo(request: { readonly step: number }): Answer {
       if (over()) return { ok: false, reason: 'The tutorial is complete, so its steps can no longer be undone.' };
+      if (request.step !== position.state.steps[learner]) return { ok: false, reason: 'This undo was asked for against an earlier step of the tutorial. Look at the board again.' };
       const last = before.pop();
       if (last === undefined) return { ok: false, reason: 'You have made no step of the tutorial yet, so there is nothing to undo.' };
       position = last;
