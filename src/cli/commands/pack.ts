@@ -12,6 +12,7 @@ import { takeOsLock } from '../lib/os-lock.js';
 import { gitOutput } from '../lib/git-output.js';
 import { filesContentHash } from '../lib/hash.js';
 import { npmPackedFiles } from '../lib/npm-packed-files.js';
+import { npmCommand } from '../lib/npm-command.js';
 
 interface PackOptions {
   outDir?: string;
@@ -102,7 +103,8 @@ async function packPackage(
     writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2) + '\n');
 
     // Asynchronous, so a SIGINT or SIGTERM reaches the restore while npm runs.
-    npm = spawn('npm', ['pack'], { cwd: pkgPath, stdio: ['ignore', 'ignore', 'pipe'] });
+    const pack = npmCommand(['pack']);
+    npm = spawn(pack.command, pack.args, { cwd: pkgPath, stdio: ['ignore', 'ignore', 'pipe'], shell: pack.shell });
     let stderr = '';
     npm.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
     const [code, signal] = await once(npm, 'close');

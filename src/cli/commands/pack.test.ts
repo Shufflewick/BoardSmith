@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { packInto, packOutputDir, readContractRevision } from './pack.js';
@@ -14,19 +14,20 @@ describe('boardsmith pack options (#1949)', () => {
   });
 });
 
+// Resolved, since a Windows path carries the current drive.
 describe('packOutputDir', () => {
   it('honours an absolute --out-dir', () => {
     expect(packOutputDir('/repo/root', '/private/tmp/scratch/packcheck')).toBe(
-      '/private/tmp/scratch/packcheck',
+      resolve('/private/tmp/scratch/packcheck'),
     );
   });
 
   it('resolves a relative --out-dir against the invocation directory', () => {
-    expect(packOutputDir('/repo/root', 'out/tarballs')).toBe('/repo/root/out/tarballs');
+    expect(packOutputDir('/repo/root', 'out/tarballs')).toBe(resolve('/repo/root/out/tarballs'));
   });
 
   it('defaults to .boardsmith/tarballs under the invocation directory', () => {
-    expect(packOutputDir('/repo/root', undefined)).toBe('/repo/root/.boardsmith/tarballs');
+    expect(packOutputDir('/repo/root', undefined)).toBe(resolve('/repo/root/.boardsmith/tarballs'));
   });
 });
 
