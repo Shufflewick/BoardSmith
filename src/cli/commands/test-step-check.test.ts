@@ -1538,7 +1538,7 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });
       'src/rules/engine.ts': 'export const Action = { create: (name: string) => ({ name }) };\n',
       '.gitignore': 'node_modules\n.boardsmith\n',
     });
-    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     git(project, 'init', '-q');
     git(project, 'config', 'user.email', 't@example.com');
     git(project, 'config', 'user.name', 'T');

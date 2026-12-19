@@ -213,6 +213,17 @@ describe('a tool the workspace must install itself', () => {
     },
   );
 
+  it.runIf(process.platform === 'win32')('resolves a .cmd shim on Windows when no POSIX shim exists', () => {
+    const binDir = join(workspace, 'node_modules', '.bin');
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(join(binDir, 'vitest.cmd'), '@echo off\r\n');
+
+    expect(toolCommand('vitest', ['run'], workspace)).toEqual({
+      command: join(binDir, 'vitest.cmd'),
+      commandArgs: ['run'],
+    });
+  });
+
   it('never runs npx, even when one is on PATH', async () => {
     const pathDir = join(workspace, 'path-bin');
     const marker = join(workspace, 'npx-ran');

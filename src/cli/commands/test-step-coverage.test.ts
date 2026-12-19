@@ -61,10 +61,10 @@ export default defineConfig({ plugins: [vue()], test: { environment: 'jsdom', in
       await fs.mkdir(dirname(join(project, path)), { recursive: true });
       await fs.writeFile(join(project, path), text);
     }
-    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const coverageDir = join(project, 'coverage');
     await fs.mkdir(coverageDir);
-    execFileSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], {
+    execFileSync(process.execPath, [join(INSTALLED_MODULES, 'vitest', 'vitest.mjs'), 'run'], {
       cwd: project,
       env: { ...process.env, ...coverageEnv(coverageDir, project) },
       stdio: 'pipe',
