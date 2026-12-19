@@ -264,6 +264,13 @@ describe('the lanterns world', () => {
     lanterns.play(1, 'take');
     expect(lanterns.refusal(1, 'take')).toBe('There is no lantern here.');
   });
+
+  it('lights a lantern the seat carries, for every seat to see', () => {
+    const lanterns = world(game);
+    lanterns.play(1, 'take');
+    lanterns.play(1, 'light');
+    expect(lanterns.view(2).data.lit).toBe(1);
+  });
 });
 ```
 

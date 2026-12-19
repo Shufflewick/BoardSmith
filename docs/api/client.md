@@ -1,20 +1,18 @@
 # boardsmith/client
 
-> The dev-host driver, the shell's audio service, touch controls, and the state types a host sends.
+> The dev-host driver, the player's sound settings, touch controls, and the state types a host sends.
 
 ## When to Use
 
 A game does not connect to a server itself. A host (ShufflewickPub in
-production, `boardsmith dev` locally) mounts `GameShell` in an iframe and feeds
-it state over postMessage. Opened directly, outside a host, `GameShell` shows one
-sentence saying how to run the game.
+production, `boardsmith dev` locally) mounts the game's page in an iframe and
+feeds it state over postMessage.
 
 Import from `boardsmith/client` when you want to:
 
 - drive a running `boardsmith dev` host from a script (`createDevHostClient`),
-- control the shell's sounds (`audioService`),
-- put a touch D-pad and action button over the game's view and place them by the player's handedness (`createTouchDpad`, `createTouchActionButton`, `handedness`), or
-- type the state a board receives (`GameState`, `PublicFlowState`; the seat's own state is `PlayerGameState` from `boardsmith/session`).
+- read or change the player's sound settings (`audioService`), or
+- put a touch D-pad and action button over the game's view and place them by the player's handedness (`createTouchDpad`, `createTouchActionButton`, `handedness`).
 
 ## Exports
 
@@ -58,10 +56,8 @@ const state = await client.getState();
 
 ### Audio Service
 
-`GameShell` initialises the service and plays the turn chime itself. Every
-game's controls menu has a "Sound" switch and a "Volume" slider in
-"Preferences", in GameShell and WorldShell, that set it. The settings are saved
-in this browser for every BoardSmith game. A game that makes its own sound reads
+The Sound and Volume settings are saved in this browser for every BoardSmith
+game. A game that makes its own sound reads
 them when it plays, and can change them or follow a change:
 
 <!-- typecheck: game src/ui/sound.ts -->

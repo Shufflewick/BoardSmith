@@ -64,7 +64,7 @@ Tests drive the game the way a host does, through `table(game, start)` from
   its `reason` when not. A claim about who sees what asserts on `view(seat)`, never on `data`.
 
 A board test (a `ui: touches|major` chunk) mounts `src/ui/Board.vue` with a seat the way
-BoardSmith's `src/next/examples/CheckersBoard.test.ts` does: the board beside the real
+`node_modules/boardsmith/docs/testing.md` "Testing a board" does: the board beside the real
 `ActionPanel`, both under one seat from `createSeat` and `provideSeat` (`boardsmith/next/ui`), the
 seat's table link answering from the rules (`build/test.md` "The A11y Floor" says how). It presses
 the board as a player does and asserts the move's outcome in the rules' data, and that the panel

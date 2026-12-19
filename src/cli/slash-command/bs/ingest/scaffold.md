@@ -34,7 +34,7 @@ Rules for generating safe names:
 init` refuses a name that is not kebab-case rather than fixing it. The CLI's `toDisplayName`
 helper (`src/cli/lib/project-scaffold.ts`) derives the Display Name *from the kebab-cased name*,
 and that derivation is **lossy** (punctuation and casing are destroyed by the kebab-case round
-trip), so it must be reconciled after `init`: see "Display Name correction" below. Use the derived Project Name (kebab-case)
+trip), so it must be reconciled after `init`: see "The Display Name and the Listing" below. Use the derived Project Name (kebab-case)
 as `<name>` in every command below.
 
 ## Directory Framing — A New Subdirectory, or the Repository You Are In
@@ -154,22 +154,6 @@ could not classify, the record agent whose commit ran it fixes that line (`inges
 
 Mentioned here so its effects are not a surprise, not as a step to perform.
 
-**Display Name correction (immediately after `init` succeeds):** the game's display name is the
-`name` its rules give `rules.game({ name })` in `src/rules/index.ts`. `init` writes it by
-round-tripping the kebab-case argument through `toDisplayName`, which is lossy for any name with
-punctuation or nonstandard casing: "The Duke's Gambit" kebab-cases to `the-duke-s-gambit` and
-round-trips to "The Duke S Gambit". Compare that `name` to the Display Name as the designer wrote
-it; if they differ, have a record (`routing.md` "The Designer's Session Writes No File") set it,
-as the `mechanical` role's agent, to the designer's original, quoted in its brief. This correction
-applies ONLY to the display name, which is user-facing verbatim text. Never add `displayName` to
-`boardsmith.json`: the rules state it, and `boardsmith build` refuses a name stated twice.
-
-**The scaffold's game is a placeholder.** `init` writes a small take-the-last-stone game in
-`src/rules/index.ts` and `tests/game.test.ts`, and a matching `description` and `tags` in
-`boardsmith.json`. The first chunk's build replaces the rules and tests with the game's own, and
-the same record that corrects the display name sets `description` and `tags` from the rulebook,
-so a listing never ships describing stones.
-
 ## Verification Sequence
 
 Run the following as ONE numbered sequence immediately after `init` succeeds. Do not skip steps,
@@ -228,6 +212,26 @@ Only once all three steps have completed (compile clean, serve confirmed, proces
 scaffold considered verified and chunk 1 work may begin against it. The session stays inside the
 project (`<name>/`, or the repository's top folder after `--into-existing`) from here on — every subsequent ingest step (transcription/interview, synthesis,
 sketch writing) writes its artifacts into this directory, never the parent.
+
+## The Display Name and the Listing
+
+Once the verification sequence has passed and the `ingest-rules` branch exists (`ingest-rules.md`
+says when it is made), have one record (`routing.md` "The Designer's Session Writes No File"), as
+the `mechanical` role's agent, make these edits on that branch, quoting the designer's Display Name
+in its brief:
+
+- **The display name.** `init` writes it by round-tripping the kebab-case argument through
+  `toDisplayName`, which is lossy for any name with punctuation or nonstandard casing: "The Duke's
+  Gambit" kebab-cases to `the-duke-s-gambit` and round-trips to "The Duke S Gambit". For a table
+  game it is the `name` given to `rules.game({ name })` in `src/rules/index.ts`, and never
+  `displayName` in `boardsmith.json`: the rules state it, and `boardsmith build` refuses a name
+  stated twice. For a real-time game (`--realtime`) it is `displayName` in `boardsmith.json`, where
+  that scaffold puts it. Set it to the designer's original when it differs. This applies ONLY to
+  the display name, which is user-facing verbatim text.
+- **The listing.** `init` writes a small take-the-last-stone game, with a matching `description`
+  and `tags` in `boardsmith.json`. Always set `description` and `tags` from the rulebook, so a
+  listing never ships describing stones. The first chunk's build replaces the placeholder rules
+  and tests with the game's own.
 
 ## Required Reading Pointer
 

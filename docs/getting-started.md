@@ -89,7 +89,7 @@ crazy-eights/
   .agent-policy.json  the checks a coding agent runs before merging
   src/rules/index.ts  the whole game: a small take-the-last-stone game to start from
   tests/game.test.ts  two tests of it
-  public/             files served with the page: public/x.png is /x.png
+  public/             files served with the page, named by a relative path: public/x.png is x.png
   design/             notes for the bs- skills
 ```
 

@@ -669,7 +669,7 @@ export const skirmish = rules.game({
 
 Here both seats deploy at the same time on a 30-second clock; a seat that has not readied when time runs out is readied by the platform. Once both are ready, `after` sets `battle`, the game waits on the work, and the platform fights it and applies the result.
 
-**Work runs only on the platform.** In `boardsmith dev` a game that waits on work stays waiting, with every move greyed out. Test work with the [test kit](./testing.md), or call `advance` yourself in a test.
+**Work runs only on the platform.** In `boardsmith dev` a game that waits on work stays waiting, with every move greyed out. Test work by doing what the platform does, with three functions from `boardsmith/next`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
 
 ## Not covered here
 

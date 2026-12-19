@@ -393,7 +393,7 @@ describe('the board test mounts the board beside the real Action Panel under one
     for (const member of ['play(seat, \'move\', picks)', 'refusal(seat, \'move\', picks)', '`data`', 'view(seat)', 'offers(seat)']) {
       expect(spec).toContain(member);
     }
-    expect(spec).toMatch(/mounts `src\/ui\/Board\.vue` with a seat the way BoardSmith's `src\/next\/examples\/CheckersBoard\.test\.ts` does/);
+    expect(spec).toMatch(/mounts `src\/ui\/Board\.vue` with a seat the way `node_modules\/boardsmith\/docs\/testing\.md` "Testing a board" does/);
   });
 
   it('test.md mounts the board with createSeat and provideSeat from boardsmith/next/ui, never with a faked seat', () => {

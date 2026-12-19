@@ -248,7 +248,8 @@ schema>`, under the game's own name); export it if the rules do not yet. Then wr
 1. **The bot plays a whole game against itself.** From `start(game, { seed, seats })`, ask
    `botMove` for whichever seat is `due` until none is, at `easy`, a fresh seed per move; expect
    the game's own end (its outcome field is set).
-2. **`fill` agrees with every seat's view.** Play a seeded game with `randomMove`, and at every
+2. **`fill` agrees with every seat's view.** Play a seeded game, with `randomMove` when every pick
+   is a `choose` and with `botMove` at `easy` (a fresh seed per move) when any is not, and at every
    position call `searchMove` for every seat, not only the one to move; when it answers
    `{ ok: false }`, expect the reason `Seat N has no move to make now.` and nothing else. The
    search checks the filled state against the view before anything else, so a `fill` that changes
