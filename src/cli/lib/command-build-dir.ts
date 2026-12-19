@@ -14,7 +14,8 @@ export type BuildingCommand =
   | 'mutate'
   | 'test-step-check'
   | 'typecheck'
-  | 'test';
+  | 'test'
+  | 'publish';
 
 export function commandBuildDirPrefix(command: BuildingCommand): string {
   return `${command}-tmp-`;

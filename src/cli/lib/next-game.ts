@@ -6,7 +6,7 @@ import { deriveNextManifest } from '../commands/build.js';
 import { loadNextGame } from '../commands/game-runtime.js';
 import { MAX_STATE_BYTES } from './bundle-limits.js';
 import { withCommandBuildDir, type BuildingCommand } from './command-build-dir.js';
-import { requireGameProjectManifests, resolveRulesDir } from './game-project.js';
+import { projectUiProblem, requireGameProjectManifests, requireProjectUi, resolveRulesDir } from './game-project.js';
 import { getProjectContext } from './project-context.js';
 
 /** Where dev saves a game played at its table, for `boardsmith test` to replay. */
@@ -22,6 +22,12 @@ export async function configuredNextGame(cwd: string, config: { backend?: unknow
   const rulesPath = resolveRulesDir(cwd, config);
   if (config.backend !== 'table' || !existsSync(join(rulesPath, 'index.ts'))) return undefined;
   return withCommandBuildDir(cwd, command, (tempDir) => loadNextGame(rulesPath, tempDir, getProjectContext(cwd)));
+}
+
+/** requireProjectUi, except for a boardsmith/next game, whose page build makes around its board. */
+export async function requireProjectPage(cwd: string, config: { backend?: unknown; paths?: { rules?: string; ui?: string } }, command: BuildingCommand): Promise<void> {
+  if (projectUiProblem(cwd, config) === undefined) return;
+  if ((await configuredNextGame(cwd, config, command)) === undefined) requireProjectUi(cwd, config);
 }
 
 function recordings(cwd: string): string[] {

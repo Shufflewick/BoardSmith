@@ -22,6 +22,7 @@ import {
   type PlatformIds,
 } from '../lib/game-project.js';
 import { publishGate } from '../lib/publish-gate.js';
+import { requireProjectPage } from '../lib/next-game.js';
 
 // Never returns, so the caller cannot carry on with a half-published version.
 function reportPublishFailure(err: unknown): never {
@@ -107,7 +108,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
 
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
-  // No UI check of its own: the gate refuses a verify that skipped its build, and a boardsmith/next game's build makes its page.
+  await requireProjectPage(cwd, config, 'publish');
   const verified = await publishGate(cwd);
   if ('problem' in verified) {
     console.error(styleText('red', verified.problem));
