@@ -76,7 +76,8 @@ npm install
 rulebook decision: `--without-rulebook` says there is none, and
 `--rulebook <path>` archives one into the project for the `bs-` skills.
 
-`init` writes these files and commits them as the first commit:
+`init` writes these files, commits them as the first commit, and makes the empty
+`public/` and `design/` folders:
 
 ```
 crazy-eights/
@@ -474,7 +475,7 @@ boardsmith dev
 
 `boardsmith dev` serves the game at the address it prints and opens one tab per
 seat, at the fewest seats the game takes. `--players 4` seats four, and
-`--no-open` opens no tabs.
+`--no-open` opens no tabs, and `--port <number>` picks the port.
 Each tab plays the seat in its address (`?seat=2`), and the bar at the top
 switches it.
 
@@ -482,7 +483,7 @@ The page is the one a player gets on ShufflewickPub. With no board of your own
 it lists every field of the seat's view, the Action Panel beside it lists the
 seat's moves as buttons (a greyed move shows its reason), and the message log
 sits under the panel. Choosing "Play an eight" asks for the card and then the
-suit; Back and Cancel step out of a move before it is sent.
+suit (until the game has a board, the panel names each card by its id); Back and Cancel step out of a move before it is sent.
 
 The bar above the page:
 
@@ -507,7 +508,8 @@ says when undo is allowed.
 
 ## Add a board
 
-The page uses `src/ui/Board.vue` when it exists. The board and the Action Panel
+The page uses `src/ui/Board.vue` when it exists. Stop and start `boardsmith dev`
+after adding or deleting the file; dev notices that only when it starts. The board and the Action Panel
 share one seat, from `useSeat`, so a pick made on either shows on both:
 
 - `seat.view` is the seat's view, typed from the rules (`null` until the first
@@ -630,57 +632,10 @@ field or move fails the type check (and `boardsmith verify`), not a game in
 progress.
 [The game page](./ui.md) covers the board in full.
 
-## Verify and publish
-
-```bash
-git add src tests boardsmith.json
-git commit -m "Crazy Eights"
-boardsmith verify
-```
-
-`boardsmith verify` is the check before a change is done and before a publish.
-It needs a clean, committed tree. It runs `boardsmith test`,
-`boardsmith typecheck`, `boardsmith build` and `boardsmith validate` side by
-side, and records the result for the commit (the `verbs` line has nothing to
-check in a game written with `boardsmith/next`):
-
-```
-  pass  test       7 tests passed in 1 file. The engine's checks of the game passed.
-  pass  typecheck  No type errors.
-  pass  build      `boardsmith build` passed.
-  pass  validate   `boardsmith validate` passed.
-  pass  verbs      Every one of the 0 verbs the game defines is dispatched through the engine by a test.
-```
-
-`boardsmith build` writes the bundle to `dist/`: the rules the host runs
-(`dist/rules/rules.js`), the page (`dist/ui/index.html`, with your board), the
-files in `public/`, and `dist/manifest.json`, which is derived from the rules
-and `boardsmith.json`. `boardsmith validate` checks the listing, the types,
-asset paths, cover art and the bundle's size.
-
-Then publish. Every publish names its platform, and there is no default:
-
-```bash
-boardsmith publish --dev --publisher <slug>    # a local ShufflewickPub at http://localhost:3006
-boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players see it
-```
-
-- Publish refuses unless `boardsmith verify` passed for the exact commit on a
-  clean tree, and it uploads the bundle verify built.
-- `--publisher <slug>` names the publisher that owns the game on the platform.
-  It is saved as `publisher` in `boardsmith.json`, so later publishes leave it out.
-- The first publish to a platform needs its API key: add
-  `--api-key spk_...` once and it is saved for that platform.
-- The platform finds the game by publisher and by the slug of `name` in
-  `boardsmith.json`, and numbers each version it publishes (1, 2, 3, ...).
-  Publish prints the number and the game's address. `package.json` needs no
-  version.
-- `--dry-run` shows what would be published without uploading.
-
 ## The game's listing: boardsmith.json
 
-`boardsmith.json` holds what the platform lists about the game. For Crazy
-Eights:
+`boardsmith.json` holds what the platform lists about the game. Replace the
+scaffold's with Crazy Eights':
 
 ```json
 {
@@ -749,6 +704,53 @@ slash. Prefer the prefix: it opens one folder at one commit, not a whole host.
 It covers images only. `boardsmith validate` scans the built bundle for remote
 image URLs and fails on any that no entry covers, so a picture that shows on
 your machine cannot be blocked once the game is published.
+
+## Verify and publish
+
+```bash
+git add src tests boardsmith.json package-lock.json
+git commit -m "Crazy Eights"
+boardsmith verify
+```
+
+`boardsmith verify` is the check before a change is done and before a publish.
+It needs a clean, committed tree. It runs `boardsmith test`,
+`boardsmith typecheck`, `boardsmith build` and `boardsmith validate` side by
+side, checks that a test plays each of the game's moves, and records the result
+for the commit:
+
+```
+  pass  test       7 tests passed in 1 file. The engine's checks of the game passed.
+  pass  typecheck  No type errors.
+  pass  build      `boardsmith build` passed.
+  pass  validate   `boardsmith validate` passed.
+  pass  verbs      Every one of the 3 verbs the game defines is dispatched through the engine by a test.
+```
+
+`boardsmith build` writes the bundle to `dist/`: the rules the host runs
+(`dist/rules/rules.js`), the page (`dist/ui/index.html`, with your board), the
+files in `public/`, and `dist/manifest.json`, which is derived from the rules
+and `boardsmith.json`. `boardsmith validate` checks the listing, the types,
+asset paths, cover art and the bundle's size.
+
+Then publish. Every publish names its platform, and there is no default:
+
+```bash
+boardsmith publish --dev --publisher <slug>    # a local ShufflewickPub at http://localhost:3006
+boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players see it
+```
+
+- Publish refuses unless `boardsmith verify` passed for the exact commit on a
+  clean tree, and it uploads the bundle verify built.
+- `--publisher <slug>` names the publisher that owns the game on the platform.
+  It is saved as `publisher` in `boardsmith.json`, so later publishes leave it out.
+- The first publish to a platform needs its API key: add
+  `--api-key spk_...` once and it is saved for that platform.
+- The platform finds the game by publisher and by the slug of `name` in
+  `boardsmith.json`, and numbers each version it publishes (1, 2, 3, ...).
+  Publish prints the number and the game's address. `package.json` needs no
+  version.
+- `--dry-run` shows what would be published without uploading.
 
 ## Next steps
 
