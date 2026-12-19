@@ -3,8 +3,8 @@ import path from 'node:path';
 import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 
-// Links the files the program below compiles, so `--changed` runs this test when one changes; nothing loads.
-import.meta.glob(['./*.ts', '!./*.test.ts']);
+// Links the files the program below compiles (src/next and the utils and globals it imports), so `--changed` runs this test when one changes; nothing loads.
+import.meta.glob(['./*.ts', '../utils/*.ts', '../types/node-globals.d.ts', '!./*.test.ts', '!../utils/*.test.ts']);
 
 const ENTRY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.ts');
 // Built at the top of the file, where no test timeout applies; flags match a Nuxt app's tsconfig, as Shufflewick Pub's play page compiles it (#2070)
