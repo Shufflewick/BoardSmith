@@ -14,8 +14,8 @@ export function getPlatformUrl(target: PlatformTarget): string {
 interface InitiateResponse {
   versionId: string;
   gameId: string;
-  // The number the platform gave this version: the package's for a table-engine game, the next in line for a boardsmith/next one.
-  version: string;
+  // The number the platform gave a boardsmith/next game's version; a platform from before #2071 sends none.
+  version?: string;
   uploadUrl: string;
   uploadCode: string;
   publisherId: string;

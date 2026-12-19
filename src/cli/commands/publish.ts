@@ -256,6 +256,13 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     reportPublishFailure(err);
   }
 
+  const published = version ?? initResult.version;
+  if (published === undefined) {
+    spinner.fail('Publish failed');
+    await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
+    reportPublishFailure(`The platform at ${platformUrl} did not number this version, so it cannot publish a boardsmith/next game yet. Update the platform and publish again.`);
+  }
+
   let configDirty = next
     ? forgetPlatformIds(config)
     : recordPlatformIds(config, target, { gameId: initResult.gameId, publisherId: initResult.publisherId });
@@ -281,7 +288,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     const result = await completePublish(platformUrl, apiKey, initResult.versionId);
     spinner.succeed('Published!');
     console.log('');
-    console.log(styleText('green', `  ${displayName} v${initResult.version}`));
+    console.log(styleText('green', `  ${displayName} v${published}`));
     console.log(styleText('green', `  ${result.gameUrl}`));
     console.log('');
   } catch (err: unknown) {

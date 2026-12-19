@@ -363,7 +363,7 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     });
 
     // Publishes the verified game in dir, the platform numbering it `version`; returns what was printed.
-    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string): Promise<string> {
+    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string | undefined): Promise<string> {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
       const errors: string[] = [];
       vi.spyOn(process, 'exit').mockImplementation((code) => { throw new Error(`process.exit(${code}): ${errors.join(' ')}`); });
@@ -371,7 +371,8 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args.join(' ')); });
       vi.mocked(checkVersionAvailable).mockResolvedValueOnce();
       vi.mocked(fetchTaxonomy).mockResolvedValueOnce({ audiences: AUDIENCES });
-      vi.mocked(initiatePublish).mockResolvedValueOnce({ versionId: 'v', gameId: 'g', publisherId: 'p', version, uploadUrl: 'u', uploadCode: 'c' });
+      vi.mocked(initiatePublish).mockResolvedValueOnce({ versionId: 'v', gameId: 'g', publisherId: 'p', uploadUrl: 'u', uploadCode: 'c', ...(version === undefined ? {} : { version }) });
+      vi.mocked(abortPublish).mockResolvedValueOnce();
       vi.mocked(uploadBundle).mockResolvedValueOnce();
       vi.mocked(completePublish).mockResolvedValueOnce({ gameUrl: 'https://example.test/x' });
       await publishCommand(options);
@@ -381,7 +382,8 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     it('uploads the bundle verify built, without validating, type-checking or building again (#1495)', async () => {
       const { dir, head } = await game();
       await verified(dir, head);
-      await published(dir, { prod: true, publisher: 'pub' }, '1.0.0');
+      // A platform from before #2071 says no version; the package's is the one published.
+      expect(await published(dir, { prod: true, publisher: 'pub' }, undefined)).toMatch(/^ {2}x v1\.0\.0$/m);
       expect(vi.mocked(uploadBundle).mock.calls[0]?.[2]).toEqual(createZip(readDistDir(join(dir, 'dist'))));
       expect(validateCommand).not.toHaveBeenCalled();
       expect(typeCheckProject).not.toHaveBeenCalled();
@@ -401,6 +403,14 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       expect(vi.mocked(initiatePublish).mock.calls[0]?.slice(2)).toEqual([{ gameSlug: 'stones', publisherSlug: 'pub', manifest }]);
       expect(printed).toContain('Stones v3');
       expect(JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf8'))).toEqual({ name: 'stones', backend: 'table', publisher: 'pub' });
+    });
+
+    it('refuses a boardsmith/next game on a platform that does not number its versions, cleaning up the started publish (#2071)', async () => {
+      const { dir, head } = await game({ config: { name: 'stones', backend: 'table', publisher: 'pub' }, pkg: { name: 'stones' }, manifest: { ...TABLE_MANIFEST, rulesWire: 1 } });
+      await verified(dir, head);
+      await expect(published(dir, { dev: true }, undefined)).rejects.toThrow('did not number this version');
+      expect(uploadBundle).not.toHaveBeenCalled();
+      expect(abortPublish).toHaveBeenCalledWith(getPlatformUrl('dev'), 'spk_test', 'v');
     });
   });
 });
