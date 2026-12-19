@@ -154,6 +154,7 @@ export function deriveNextManifest(config: Record<string, unknown>, game: GameRu
     displayName: game.name,
     ...seating,
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
+    ...(game.bot === undefined ? {} : { bot: true }),
     engineRevision: ENGINE_REVISION,
     rulesWire: RULES_WIRE_VERSION,
   };

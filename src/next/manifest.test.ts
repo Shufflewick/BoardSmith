@@ -36,6 +36,11 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     expect(parseNextManifest(bare)).toEqual(bare);
   });
 
+  it('reads that the game has a bot, which a host needs before seating one (#2077)', () => {
+    expect(parseNextManifest({ ...owned, bot: true })).toEqual({ ...owned, bot: true });
+    expect(parseNextManifest({ ...world, bot: true })).toEqual({ ...world, bot: true });
+  });
+
   it('drops keys an option does not have', () => {
     const [target] = owned.gameOptions!;
     expect(parseNextManifest({ ...owned, gameOptions: [{ ...target, color: 'red' }] })).toEqual({ ...owned, gameOptions: [target] });
@@ -54,6 +59,7 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     expect(refusal({ rulesWire: undefined })).toContain('"rulesWire"');
     expect(refusal({ firstTurnTip: 3 })).toContain('"firstTurnTip"');
     expect(refusal({ gameOptions: {} })).toContain('"gameOptions" must be a list');
+    expect(refusal({ bot: false })).toContain('The manifest\'s "bot" must be true or left out, got false.');
   });
 
   it('refuses an option a lobby could not show, naming it', () => {

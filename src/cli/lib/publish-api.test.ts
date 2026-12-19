@@ -234,6 +234,11 @@ describe('initiatePublish manifest payload', () => {
     expect(sent).not.toHaveProperty('capabilities');
   });
 
+  it("sends a boardsmith/next game's bot, which the lobby needs to offer bot seats, and omits it for a game with none (#2077)", async () => {
+    expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 4, bot: true })).bot).toBe(true);
+    expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 4 })).not.toHaveProperty('bot');
+  });
+
   it('threads the derived backend through beside the set', async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'world' })).backend)
       .toBe('world');
