@@ -2,20 +2,9 @@
 
 Referenced by `build-game.md` Step 3 (The Chunk Loop). This file owns the dispatch contract: what
 the orchestrator hands a chunk subagent, what that subagent is allowed to do, and the exact shape it
-hands back. The orchestrator holds the designer's conversation; the subagent holds the work.
-
-## Why a Subagent Per Chunk
-
-A chunk's work — reading rulebook slices, writing code, running the adversarial audit lenses — is
-what fills a context window. Running chunk after chunk in one session is what forced a `/clear`
-every chunk or two, and every `/clear` cost the designer their answers and the run its momentum.
-Dispatching each chunk into a **fresh context** moves that cost off the designer's session: the
-subagent burns its window, returns a small structured report, and dies. The orchestrator's own
-context grows by a few hundred tokens per chunk, so a whole game can be built in one sitting.
-
-This is the same sub-agent-offload lever `state-machine.md` "Session Handoff Seams" already names,
-applied one level up: there, steps offload to subagents inside a chunk; here, chunks offload to
-subagents inside a run.
+hands back. The orchestrator holds the designer's conversation; the subagent, in a fresh context,
+holds the work and returns a small structured report (`build-chunk.md` "Context-Economics Hard
+Rule", one level up).
 
 ## Dispatch Mechanics
 
@@ -43,25 +32,11 @@ below. Either way the session lock (`state-machine.md` "Session Lock") stays hel
 ## Parallel Dispatch
 
 Chunks may be built at the same time when, and only when, `boardsmith parallel-check <slug> <slug>
-[...]` exits zero for the whole batch. It passes chunks that are **independent in the sketch's
-dependency graph** (every chunk each one names in its `- Depends on:` line is already verified, so
-none of them waits on another) and that have **no rulebook section in common** (the citations in
-each chunk's sketch `Citations:` line and its CHUNK.md `## Interpretation`, less the claims a later
-claim supersedes, and `## Newly Discovered Citations`). The unit is a section of a slice, not the
-slice, so chunks that cite different parts of one shared page (a designer-decisions page) can run
-together. A citation claims:
-
-- `rulebook/<file>.md §"<section>"`: that section, named by its heading or by its citation prefix
-  without the page (`p.2, Designer Decisions > Economy:` is `§"Designer Decisions > Economy"`); a
-  heading also claims every section under it;
-- `rulebook/<file>.md:N-M`: the sections holding those lines;
-- `rulebook/<file>.md` alone, whatever prose follows it: the whole page, every section of it.
-
-A refusal names the shared sections. A refusal over a whole-page citation is lifted by narrowing
-that citation to the sections the chunk needs, never by guessing. A citation that names no slice
-file, no section of it, or lines it does not have, or a chunk with no citations yet, cannot be shown
-to be independent, so it is refused. Never start a batch the check refused, and never start one
-without running it.
+[...]` exits zero for the whole batch: chunks **independent in the sketch's dependency graph** that
+have **no rulebook section in common**. A refusal names what blocks it. A refusal over a whole-page
+citation (`rulebook/<file>.md` alone) is lifted by narrowing that citation to the sections the
+chunk needs (`rulebook/<file>.md §"<section>"`), never by guessing. Never start a batch the check
+refused, and never start one without running it.
 
 ### When Chunks Run One at a Time
 
@@ -98,28 +73,19 @@ five; the last two are dispatches it is never asked about:
    designer. Its answers are written in that chunk's worktree, numbered provisionally, and its
    re-dispatch goes back to the same worktree. `RUN.md`'s `Open Gate:` lists every open gate.
 5. **Merge, one merge at a time.** When a chunk closes, run `boardsmith chunk-merge <slug>` from the
-   main checkout. Never merge a chunk branch by hand: this command is the gate. It merges under a
-   lock, allocates real ledger numbers on the combined tree, re-runs `ledger-check`,
-   `constraint-check` with its measurement tests and every sign-off, then the merged chunk's fast
-   checks (the test files it added or changed since its base, and typecheck), all on the
-   combined tree, and refuses (leaving the main checkout exactly as it was) when any of them fails,
-   even though the branch passed them alone. A source file this chunk and one merged while it was
-   built both edited is code neither sign-off saw: the merge vouches for it by re-running both
-   chunks' own tests, `chunk-check` and `claim-quote-check` on the combined tree, then records it
-   in `design/MERGE-SIGNOFFS.md` (the file, both chunks, the merge), which the sign-off check
-   accepts. A source file whose provisional ledger citations the merge renumbered to real numbers
-   is vouched for the same way, and so is `vite.config.ts` when the only edit since a verified
-   chunk signed it off is to `test.include` or `test.exclude`, each a plain list of strings (and
-   spreads of vitest's `configDefaults` lists): that chunk's own checks must pass on the combined
-   tree with every one of its test files run, and no other file run with them. Any other edit to
-   the config, or a value that is code, voids the sign-off. No designer sign-off is asked for. When one of those checks fails, the refusal names
-   the check and the chunk. A branch never writes `design/MERGE-SIGNOFFS.md` itself. A refusal is fixed on the chunk's branch: merge the
-   main line into it in its worktree, resolve and re-test there, commit, and run `chunk-merge`
-   again. When the merge lists references between this chunk and the chunks merged while it was
-   being built, they land in `design/CROSS-CHUNK.md` as pending, and `ledger-check` (so every close
-   and every later merge) fails until the audit rules on them: dispatch the cross-chunk lens, the
-   `judgement` role's agent (`build/audit.md` "The Cross-Chunk Lens"), against the main checkout
-   before anything else.
+   main checkout. Never merge a chunk branch by hand: this command is the gate. It re-runs the
+   checks on the combined tree, allocates real ledger numbers, and refuses, naming the check and
+   the chunk and leaving the main checkout exactly as it was, when one fails. For a source file
+   this chunk and one merged while it was built both edited, the merge re-runs both chunks' own
+   tests, `chunk-check` and `claim-quote-check` on the combined tree and records the file in
+   `design/MERGE-SIGNOFFS.md`; no designer sign-off is asked for. A branch never writes
+   `design/MERGE-SIGNOFFS.md` itself. A refusal is fixed on the chunk's branch:
+   merge the main line into it in its worktree, resolve and re-test there, commit, and run
+   `chunk-merge` again. When the merge lists references between this chunk and the chunks merged
+   while it was being built, they land in `design/CROSS-CHUNK.md` as pending, and `ledger-check`
+   (so every close and every later merge) fails until the audit rules on them: dispatch the
+   cross-chunk lens, the `judgement` role's agent (`build/audit.md` "The Cross-Chunk Lens"),
+   against the main checkout before anything else.
 6. **Clean up.** After a chunk merges, `git worktree remove .boardsmith/worktrees/<slug>` and
    `git branch -d chunk/<slug>`. Removing the worktree loses nothing review-gate needs:
    `chunk-merge` has already copied the chunk's verify results (`.boardsmith/verify/`) into the
@@ -171,12 +137,9 @@ already owns:
   - `closed` — the chunk reached `close` (or the light path's equivalent) and its status is
     `verified` or `verified (user-waived)`, and close ended with `build/close.md` "The Done Gate":
     its last command was `npx boardsmith verify --check --chunk <slug>`, which exited zero, and
-    nothing was written or committed after it. So the chunk's last commit, on a clean tree, has
-    passed the chunk's fast checks, `boardsmith verify --chunk <slug>` (its tests and typecheck,
-    `state-machine.md` "Git Protocol"). That is enough to accept the chunk as closed and merge it;
-    the full checks run at publish.
-    A subagent never returns `closed`, and never says done or green anywhere in its report, without
-    that; the orchestrator runs the same check before it believes one.
+    nothing was written or committed after it. A subagent never returns `closed`, and never says
+    done or green anywhere in its report, without that; the orchestrator runs the same check
+    before it believes one (`build-game.md` Step 4).
   - `gate` — work stopped at a human gate. Requires `gate`.
   - `filing` — work stopped because a library gap or bug blocks the chunk outright. Requires
     `filings`, and the chunk is left at its last persisted step.
@@ -203,17 +166,8 @@ already owns:
 - `stuckDetail` — present when `outcome: stuck`: what was stuck, what was tried, and what it would
   take to unblock.
 
-A `closed` return whose checkout fails `npx boardsmith verify --check --chunk <slug>` is not
-closed, whatever its `designerSummary` says. It is a failure of the chunk's dispatch at the
-`judgement` role, the top of the ladder (`routing.md` "When a Step Fails: Once More at the Same
-Role, Then One Role Up"). The orchestrator records the dispatch `failed`. On the chunk's first
-failure at `judgement` it re-dispatches the chunk once at that role, with the check's message in
-the brief, so the fresh subagent fixes what it names and runs `build/close.md` "The Done Gate"
-again; that entry writes `Retry of: Dispatch N`, naming the failed dispatch. On a second failure
-there it stops and puts it to the designer with the check's message (`build-game.md` Step 4).
-Once they answer, the chunk is re-dispatched with the answer and the check's message in the
-brief, and that entry writes `Retry of: none` and records where the designer's answer is in
-`Designer answer:`; `boardsmith ledger-check` refuses a third attempt at `judgement` without it.
+A `closed` return whose checkout fails that check is not closed, whatever its `designerSummary`
+says: `build-game.md` Step 4 says how it is retried.
 
 A return missing a field its `outcome` requires is itself a stuck dispatch: the orchestrator does
 not guess the missing half. Re-dispatch once with the missing field named; if the second return is
@@ -222,10 +176,8 @@ also malformed, stop the run and tell the designer plainly what did not come bac
 ## After the Return
 
 The orchestrator, in this order: for a `closed` return, first runs
-`npx boardsmith verify --check --chunk <slug>` in the chunk's checkout (`build-game.md` Step 4)
-before anything is written, since any write to that
-checkout (the run log included) leaves its tree dirty and the check would refuse the chunk for the
-orchestrator's own change; then has a record (`build-game.md` "Every Write Is a Record") fill the
+`npx boardsmith verify --check --chunk <slug>` in the chunk's checkout (`build-game.md` Step 4),
+before anything is written; then has a record (`build-game.md` "Every Write Is a Record") fill the
 chunk's `design/run-log/<slug>.md` dispatch entry's `Outcome`/`Detail`
 (`orchestrate/run-state.md` "Writing It"), recording a refused check as `failed`, and record any `questions` and `filings`
 (`orchestrate/questions.md`, `orchestrate/filings.md`); relays `designerSummary` if there is

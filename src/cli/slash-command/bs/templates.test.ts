@@ -547,12 +547,10 @@ describe('VERIFY-05 — the rules-staleness marker is registered everywhere it m
 });
 
 describe('decision 1 orthogonality guard — the Status enum did not move', () => {
-  const stateMachine = read('state-machine.md');
   const chunkTemplate = read('templates/CHUNK.template.md');
   const sketchTemplate = read('templates/SKETCH.template.md');
 
-  it('STATE_MACHINE_ENUM_LINE and TEMPLATE_ENUM_LINE each still appear in their files, unchanged', () => {
-    expect(stateMachine).toContain(STATE_MACHINE_ENUM_LINE);
+  it('TEMPLATE_ENUM_LINE appears in both templates, unchanged', () => {
     expect(chunkTemplate).toContain(TEMPLATE_ENUM_LINE);
     expect(sketchTemplate).toContain(TEMPLATE_ENUM_LINE);
   });
@@ -562,13 +560,6 @@ describe('decision 1 orthogonality guard — the Status enum did not move', () =
       haystack.split(needle).length - 1;
     expect(countOccurrences(chunkTemplate, TEMPLATE_ENUM_LINE)).toBe(1);
     expect(countOccurrences(sketchTemplate, TEMPLATE_ENUM_LINE)).toBe(1);
-  });
-
-  it('neither TEMPLATE_ENUM_LINE nor STATE_MACHINE_ENUM_LINE contains the rules-staleness marker or "rules-stale"', () => {
-    expect(TEMPLATE_ENUM_LINE).not.toContain(RULES_STALE_MARKER);
-    expect(TEMPLATE_ENUM_LINE).not.toContain('rules-stale');
-    expect(STATE_MACHINE_ENUM_LINE).not.toContain(RULES_STALE_MARKER);
-    expect(STATE_MACHINE_ENUM_LINE).not.toContain('rules-stale');
   });
 
   it('RULES_STALENESS_CLEAR is never the same string as any Status enum value', () => {

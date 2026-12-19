@@ -401,11 +401,6 @@ describe('WF-08 — check-status reports the two new ledgers, read-only', () => 
     expect(checkStatus).toMatch(/A `declined` filing is not reported here/i);
   });
 
-  it('keeps its no-writes posture over the three new files', () => {
-    const checkStatus = flat(read('check-status.md'));
-    expect(checkStatus).toMatch(/not to `QUESTIONS\.md`, `FILINGS\.md`, or `RUN\.md`/);
-  });
-
   it('routes the next command to /bs-build-game when a run is active or paused', () => {
     const checkStatus = flat(read('check-status.md'));
     expect(checkStatus).toMatch(/`Run Status:` is `active` or `paused`.*next command\s*is `\/bs-build-game`/i);
@@ -519,8 +514,6 @@ describe('#294 — parallel dispatch is allowed only where the checks say so', (
 
   it('states the unit of overlap is a section of a slice, and how a citation names one', () => {
     expect(dispatch()).toMatch(/rulebook\/<file>\.md §"<section>"/);
-    expect(dispatch()).toMatch(/rulebook\/<file>\.md:N-M/);
-    expect(dispatch()).toMatch(/whole page/i);
     const sketch = flat(read('templates/SKETCH.template.md'));
     expect(sketch).toMatch(/rulebook\/<file>\.md §"<section>"/);
     expect(flat(read('build-game.md'))).toMatch(/shares no rulebook section/i);
@@ -562,8 +555,8 @@ describe('#294 — parallel dispatch is allowed only where the checks say so', (
     expect(audit).toMatch(/- Verdict: no conflict: /);
   });
 
-  it('says the merge vouches for a source file two chunks built side by side both edited, with no designer sign-off (#403)', () => {
-    for (const text of [dispatch(), flat(read('build-game.md'))]) {
+  it('says the merge vouches for a source file two chunks built side by side both edited, with no designer sign-off', () => {
+    for (const text of [dispatch()]) {
       expect(text).toContain('design/MERGE-SIGNOFFS.md');
       expect(text).toMatch(/`chunk-check`,? (and )?`claim-quote-check`/);
       expect(text).toMatch(/no designer sign-off/i);

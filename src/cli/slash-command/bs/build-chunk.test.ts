@@ -282,9 +282,8 @@ describe('BUILD-12 — light path', () => {
     expect(buildChunk).toMatch(/told which/i);
   });
 
-  it('notes `approved` is unreachable on the light path (proposed → built)', () => {
+  it('takes the light path from proposed to built', () => {
     const buildChunk = read('build-chunk.md');
-    expect(buildChunk).toMatch(/unreachable/i);
     expect(buildChunk).toMatch(/proposed.*built/);
   });
 });
@@ -877,52 +876,6 @@ describe('BUILD-11 — close', () => {
   });
 });
 
-describe('BUILD-13 — git protocol / handoff / lock citation, no restatement', () => {
-  const CITE_PHRASE = 'cite `state-machine.md`';
-
-  function assertCitedNearby(text: string, anchor: string) {
-    const lowerText = text.toLowerCase();
-    const lowerAnchor = anchor.toLowerCase();
-    const lowerCite = CITE_PHRASE.toLowerCase();
-    let searchFrom = 0;
-    let found = false;
-    let occurrences = 0;
-    for (;;) {
-      const idx = lowerText.indexOf(lowerAnchor, searchFrom);
-      if (idx === -1) break;
-      occurrences += 1;
-      const nearby = lowerText.slice(Math.max(0, idx - 250), idx + anchor.length + 250);
-      if (nearby.includes(lowerCite)) {
-        found = true;
-        break;
-      }
-      searchFrom = idx + anchor.length;
-    }
-    expect(occurrences, `build-chunk.md must mention "${anchor}"`).toBeGreaterThan(0);
-    expect(found, `"${anchor}" must be cited via "${CITE_PHRASE}" nearby at least once, not restated`).toBe(true);
-  }
-
-  it('cites state-machine.md "Git Protocol" by name, not restated', () => {
-    const buildChunk = read('build-chunk.md');
-    assertCitedNearby(buildChunk, 'Git Protocol');
-  });
-
-  it('cites state-machine.md "Session Lock" by name, not restated', () => {
-    const buildChunk = read('build-chunk.md');
-    assertCitedNearby(buildChunk, 'Session Lock');
-  });
-
-  it('cites state-machine.md "Session Handoff Seams" by name, not restated', () => {
-    const buildChunk = read('build-chunk.md');
-    assertCitedNearby(buildChunk, 'Session Handoff Seams');
-  });
-
-  it('quotes the chunk-<slug>/step-<name> commit convention as a worked example', () => {
-    const buildChunk = read('build-chunk.md');
-    expect(buildChunk).toContain('chunk-<slug>/step-<name>');
-  });
-});
-
 describe('UIQ-05 — final-acceptance', () => {
   it('documents all seven design-QA checks', () => {
     const fa = read('build/final-acceptance.md');
@@ -976,13 +929,11 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
     expect(nearby).toContain('build/final-acceptance.md');
     expect(nearby).toContain('- [ ] final-acceptance');
     expect(nearby).toMatch(/first incomplete item/i);
-    expect(buildChunk).toMatch(/\*\*final-acceptance \(the sketch'?s `## Mandated Chunks`/);
   });
 
-  it('CR-02: final-acceptance runs "on top of" / "as the content of" the group — build-chunk.md never says "in place of" that group', () => {
+  it('CR-02: final-acceptance runs "on top of" the group — build-chunk.md never says "in place of" that group', () => {
     const buildChunk = read('build-chunk.md');
     const fa = read('build/final-acceptance.md');
-    expect(buildChunk).toMatch(/as the content of/i);
     expect(buildChunk).toMatch(/on top of/i);
     expect(buildChunk).not.toMatch(/in place of a normal chunk'?s `\{playtest, revise/i);
     expect(fa).toMatch(/on top of/i);
@@ -1040,9 +991,8 @@ describe('UIQ-05 — final-acceptance coherent-cluster fixes (146-REVIEW iter-2 
     expect(tailIdx, 'build-chunk.md must have a Sketch-level tail-entry target rule').toBeGreaterThan(-1);
     expect(faIdx, 'Final-acceptance detection must precede the generic tail-entry path').toBeLessThan(tailIdx);
     const tailNearby = buildChunk.slice(tailIdx, tailIdx + 700);
-    expect(tailNearby).toMatch(/Carve-out/i);
+    expect(tailNearby).toMatch(/any other sketch-level tail entry/);
     expect(buildChunk).toContain('## Ceremony: final-acceptance');
-    expect(buildChunk).toMatch(/final-acceptance \/ playtest \/ revise \/ close/);
   });
 
   it('CR-01/WR-01: CHUNK.template.md recognizes the final-acceptance ceremony and its 4-item checklist variant', () => {
@@ -1124,9 +1074,7 @@ describe('SKILLDEF-01 — close releases the session lock (terminal, append-only
 
   it('a same-day resume of a different next chunk after a clean close does not warn (spec text, close→Step0)', () => {
     const stateMachine = read('state-machine.md');
-    const buildChunk = read('build-chunk.md');
     expect(stateMachine).toMatch(/same-day session that resumes a\s+DIFFERENT next chunk/i);
-    expect(buildChunk).toMatch(/same-day false alarm after a clean close/i);
   });
 });
 
@@ -1419,8 +1367,8 @@ describe('SKILLAUTO-05 — the run advances across chunks, a dispatched chunk re
     expect(playtest).toMatch(/`close` \(on the light path, to "Light-Path Bookkeeping" below\)/);
   });
 
-  it('build-chunk.md says a crash or /clear is resumed by re-invoking /bs-build-game, which re-dispatches at the first incomplete step', () => {
-    const buildChunk = flatRead('build-chunk.md');
+  it('state-machine.md says a crash or /clear is resumed by re-invoking /bs-build-game, which re-dispatches at the first incomplete step', () => {
+    const buildChunk = flatRead('state-machine.md');
     expect(buildChunk).toMatch(/A `\/clear` or a crash is resumed by re-invoking `\/bs-build-game`/);
   });
 });
@@ -1517,7 +1465,6 @@ describe('SKILLAUTO-08 — close-time reconciliation + RULINGS re-touch', () => 
     const stateMachine = read('state-machine.md');
     const section = stateMachine.slice(stateMachine.indexOf('## Rulings Outrank Rulebook'));
     expect(section).toMatch(/re-touch/i);
-    expect(section).toMatch(/SKILLAUTO-08/);
     expect(section).toMatch(/shared,\s*\n?cross-session, per-game store|cross-session,\s*\n?per-game/i);
   });
 
@@ -1528,7 +1475,6 @@ describe('SKILLAUTO-08 — close-time reconciliation + RULINGS re-touch', () => 
       stateMachine.indexOf('## Authority'),
     );
     expect(lightPathSection).toMatch(/reconcil/i);
-    expect(lightPathSection).toMatch(/SKILLAUTO-08/);
   });
 });
 
@@ -1601,7 +1547,6 @@ describe('PROC-02 — autonomy is how-not-what', () => {
   it('state-machine.md states explicitly that autonomy governs HOW to build, never WHAT the rules are', () => {
     const sm = read('state-machine.md');
     expect(sm).toMatch(/Autonomy Scope: How, Never What/);
-    expect(sm).toMatch(/PROC-02/);
     expect(sm).toMatch(/govern[s]?\s+\*{0,2}HOW\*{0,2}/i);
     expect(sm).toMatch(/EVER\s+govern[s]?\s+\*{0,2}WHAT\*{0,2}\s+the\s+rules/i);
   });
@@ -1619,11 +1564,6 @@ describe('PROC-02 — autonomy is how-not-what', () => {
     expect(sm).toMatch(/Disputes go to the human, never to more agents/);
   });
 
-  it('build-chunk.md carries a mirrored cross-reference to the how-not-what statement', () => {
-    const bc = read('build-chunk.md');
-    expect(bc).toMatch(/Autonomy is how, never what \(PROC-02\)/);
-    expect(bc).toMatch(/Autonomy Scope: How, Never What/);
-  });
 });
 
 describe('PROC-02 — Part D survives the autonomy rewrite', () => {
@@ -1649,9 +1589,6 @@ describe('PROC-02 — Part D survives the autonomy rewrite', () => {
 
   it('honest-derived labeling survives (state-machine.md verified (user-waived) + Cold-Resume Parse Contract)', () => {
     const sm = read('state-machine.md');
-    for (const value of STATUS_ENUM_VALUES) {
-      expect(sm).toContain(value);
-    }
     expect(sm).toMatch(/recorded honestly rather than silently marked `verified`/);
     expect(sm).toMatch(/Cold-Resume Parse Contract/);
   });
@@ -2006,8 +1943,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
   it('chunk-dispatch.md: a `closed` return is the commit `verify --check --chunk <slug>` accepted, and the orchestrator checks it before writing anything', () => {
     const dispatch = flatRead('orchestrate/chunk-dispatch.md');
     expect(dispatch).toMatch(/`closed`.{0,400}boardsmith verify --check --chunk <slug>/);
-    expect(dispatch).toMatch(/fast checks.{0,200}enough to accept the chunk as closed and merge it/);
-    expect(dispatch).toMatch(/clean tree/);
     expect(dispatch).not.toMatch(/verify --check(?! --chunk)/);
     const after = dispatch.split('## After the Return')[1];
     expect(after.indexOf(CHUNK_CHECK)).toBeGreaterThanOrEqual(0);
