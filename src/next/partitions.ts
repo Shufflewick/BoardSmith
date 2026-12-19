@@ -1,7 +1,6 @@
 import { declarationOf, type Schema } from './schema.js';
 import type { Change, Json, State } from './state.js';
 
-/** How a world keeps one top-level field: as one partition, one per key, or one per seat, and who sees each. */
 export type Part =
   | { readonly kind: 'single'; readonly seen: boolean }
   | { readonly kind: 'keyed'; readonly seen: boolean }
@@ -26,7 +25,6 @@ function partOf(name: string, field: Schema<unknown>['fields'][string]): Part {
   }
 }
 
-/** How a world keeps each top-level field of its schema; throws naming a field a world cannot keep. */
 export function layoutOf(schema: Schema<unknown>): Readonly<Record<string, Part>> {
   const known = layouts.get(schema);
   if (known !== undefined) return known;
@@ -39,7 +37,6 @@ export function checkWorld(schema: Schema<unknown>): void {
   layoutOf(schema);
 }
 
-/** A partition's field, and its key when the field is kept one partition per key or per seat. */
 export function parsePartition(layout: Readonly<Record<string, Part>>, name: string): { readonly field: string; readonly key?: string } {
   const cut = name.indexOf('/');
   const field = cut === -1 ? name : name.slice(0, cut);
