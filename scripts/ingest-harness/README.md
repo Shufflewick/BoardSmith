@@ -52,7 +52,7 @@ npx --no-install boardsmith-pipeline harness-ingest
 # Or invoke each step individually. `stage` prints the folder it created; pass it to the others:
 npx --no-install boardsmith-pipeline harness-ingest stage                        # fresh throwaway project + current skill text install
 npx --no-install boardsmith-pipeline harness-ingest drive --work-dir <that dir>  # real headless agent session against it
-npx --no-install boardsmith-pipeline harness-ingest assert --work-dir <that dir> # report the eleven checks, exit 0 only if all pass and the session completed
+npx --no-install boardsmith-pipeline harness-ingest assert --work-dir <that dir> # report the twelve checks, exit 0 only if all pass and the session completed
 
 # Options (see --help for the full list and defaults):
 npx --no-install boardsmith-pipeline harness-ingest --work-dir /tmp/my-harness-run --model sonnet
@@ -91,8 +91,9 @@ is written.
 
 Locates the single project directory the run produced, calls `checkIngestArtifacts()` (the
 deterministic checker from `check.mjs`) for the ten produced-artifact checks, re-verifies the
-reference repo's git cleanliness/HEAD as gate item (g), prints an eleven-row table, and exits 0 only
-when all eleven pass and `drive` recorded a completed session. A run that hit the turn cap or whose
+reference repo's git cleanliness/HEAD as gate item (g), runs `ingest-check` and gates on it leaving
+nothing unrepaired as item (h), prints a twelve-row table, and exits 0 only
+when all twelve pass and `drive` recorded a completed session. A run that hit the turn cap or whose
 session exited non-zero prints `OVERALL: FAIL` and exits 1, whatever the checks say (#918).
 
 ## Acceptance bar

@@ -240,7 +240,7 @@ describe('ingest harness work dir', () => {
   });
 });
 
-function assertAfterDrive(drive, extraArgs = [], { pipelineBin = true } = {}) {
+function assertAfterDrive(drive, extraArgs = [], { pipelineBin = REPAIRING_INGEST_CHECK } = {}) {
   const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git', 'npx'] });
   const workDir = path.join(sandbox.root, 'run');
   const project = path.join(workDir, 'seven');
@@ -248,7 +248,7 @@ function assertAfterDrive(drive, extraArgs = [], { pipelineBin = true } = {}) {
   cpSync(CONFORMING_DIR, project, { recursive: true });
   if (pipelineBin) {
     mkdirSync(path.join(project, 'node_modules', '.bin'), { recursive: true });
-    writeFileSync(path.join(project, 'node_modules', '.bin', 'boardsmith-pipeline'), REPAIRING_INGEST_CHECK, { mode: 0o755 });
+    writeFileSync(path.join(project, 'node_modules', '.bin', 'boardsmith-pipeline'), pipelineBin, { mode: 0o755 });
   }
   git(sandbox, ['init', '-q', project]);
   git(sandbox, ['init', '-q', reference]);
@@ -269,22 +269,30 @@ describe('ingest harness overall verdict (#918)', () => {
   });
 
   it('fails when ingest-check could not run, rather than counting that as a repair (#2059)', () => {
-    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: false });
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: null });
     expect(res.stdout).not.toContain('repaired stale synthesis');
     expect(res.stderr).toContain('ingest-check');
     expect(res.status).toBe(1);
   });
 
+  it('reports what ingest-check left unrepaired in its check table, and fails (#2059)', () => {
+    const leftUnrepaired = '#!/bin/sh\necho \'{ "repaired": true, "unattributedSlices": ["rulebook/01-setup.md"], "unrecordedSliceSources": [], "unanchoredExamples": [] }\'\nexit 1\n';
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: leftUnrepaired });
+    expect(res.stdout).toMatch(/ingest-check-left-nothing[^\n]*FAIL[^\n]*rulebook\/01-setup\.md/);
+    expect(res.stdout).toContain('OVERALL: FAIL');
+    expect(res.status).toBe(1);
+  });
+
   it('fails when the session hit the turn cap, even with every check passing', () => {
     const res = assertAfterDrive({ turnsTaken: 12, maxTurns: 12, stoppedReason: 'turn-cap', hitTurnCap: true });
-    expect(res.stdout, res.stderr).toContain('SUMMARY: 11/11 checks passing.');
+    expect(res.stdout, res.stderr).toContain('SUMMARY: 12/12 checks passing.');
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);
   });
 
   it('fails when the session exited non-zero, even with every check passing', () => {
     const res = assertAfterDrive({ turnsTaken: 3, maxTurns: 12, stoppedReason: 'nonzero-exit', hitTurnCap: false });
-    expect(res.stdout, res.stderr).toContain('SUMMARY: 11/11 checks passing.');
+    expect(res.stdout, res.stderr).toContain('SUMMARY: 12/12 checks passing.');
     expect(res.stdout).toContain('SESSION DID NOT COMPLETE');
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);
@@ -292,7 +300,7 @@ describe('ingest harness overall verdict (#918)', () => {
 
   it('fails when no drive was recorded, and says the session did not complete', () => {
     const res = assertAfterDrive({});
-    expect(res.stdout, res.stderr).toContain('SUMMARY: 11/11 checks passing.');
+    expect(res.stdout, res.stderr).toContain('SUMMARY: 12/12 checks passing.');
     expect(res.stdout).toContain('SESSION DID NOT COMPLETE');
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);

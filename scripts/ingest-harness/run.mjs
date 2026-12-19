@@ -76,7 +76,7 @@ Subcommands:
            same session with a scripted designer answer, reproducing accumulated interactive
            context instead of one single-shot auto-answer instruction.
   assert   Report the ten produced-artifact checks plus gate item (g), print a summary and the
-           turn-count diagnostic, exit 0 only if all eleven pass.
+           turn-count diagnostic, exit 0 only if all twelve pass.
 
 Options:
   --work-dir <dir>         Throwaway project root. 'stage' refuses an existing folder it did not
@@ -103,11 +103,15 @@ function sha256File(filePath) {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-function ingestCheckRepaired(stdout) {
+// ingest-check --json's report, or undefined when it did not run far enough to print one.
+function readIngestCheck(stdout) {
   try {
-    return JSON.parse(stdout ?? '').repaired === true;
+    const report = JSON.parse(stdout ?? '');
+    return typeof report.repaired === 'boolean'
+      ? { unattributedSlices: [], unrecordedSliceSources: [], unanchoredExamples: [], ...report }
+      : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -395,24 +399,31 @@ function assertCmd(opts) {
   }
 
   // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
-  let checkRepaired = false;
+  let ingestCheck;
   try {
-    execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
-      cwd: projectDir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    console.log('[assert] `boardsmith-pipeline ingest-check` exited 0 — synthesis was already current');
+    ingestCheck = readIngestCheck(
+      execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
+        cwd: projectDir,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }),
+    );
   } catch (error) {
-    if (!ingestCheckRepaired(error.stdout)) {
+    ingestCheck = readIngestCheck(error.stdout);
+    if (!ingestCheck) {
       fail(
-        `\`npx --no-install boardsmith-pipeline ingest-check\` failed in ${projectDir} without repairing anything:\n` +
+        `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
           `${error.stderr || error.message}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
       );
     }
-    checkRepaired = true;
-    console.log('[assert] `boardsmith-pipeline ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
   }
+  const checkRepaired = ingestCheck.repaired;
+  const leftUnrepaired = [...ingestCheck.unattributedSlices, ...ingestCheck.unrecordedSliceSources, ...ingestCheck.unanchoredExamples.map((example) => JSON.stringify(example))];
+  console.log(
+    checkRepaired
+      ? '[assert] `boardsmith-pipeline ingest-check` repaired stale synthesis (expected after ingest)'
+      : '[assert] `boardsmith-pipeline ingest-check` found the synthesis already current',
+  );
 
   try {
     execFileSync('git', ['-C', projectDir, 'add', '-A'], { stdio: 'ignore' });
@@ -453,8 +464,15 @@ function assertCmd(opts) {
       ? { ...asLeftCheck, detail: `${asLeftCheck.detail} [asserted on the as-left tree]` }
       : c;
   });
-  const allChecks = [...checksGating, gCheck];
-  const overallPass = checksGating.every((c) => c.pass) && gPass && sessionCompleted(state);
+  const ingestCheckClean = {
+    id: 'ingest-check-left-nothing',
+    letter: 'h',
+    label: 'ingest-check left nothing unrepaired',
+    pass: leftUnrepaired.length === 0,
+    detail: leftUnrepaired.length === 0 ? 'nothing left unrepaired' : `left unrepaired: ${leftUnrepaired.join(', ')}`,
+  };
+  const allChecks = [...checksGating, gCheck, ingestCheckClean];
+  const overallPass = checksGating.every((c) => c.pass) && gPass && ingestCheckClean.pass && sessionCompleted(state);
   const passCount = allChecks.filter((c) => c.pass).length;
 
   console.log('');
