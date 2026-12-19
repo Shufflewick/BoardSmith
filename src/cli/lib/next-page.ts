@@ -90,6 +90,11 @@ export async function nextPageConfig(cwd: string, rulesPath: string, game: GameR
 
 export function strayPageProblem(cwd: string, game: GameRules<unknown>): string | undefined {
   const file = nextPageFile(game);
-  if (!existsSync(join(cwd, file))) return undefined;
-  return `This game is written with boardsmith/next, whose table page BoardSmith builds itself, so ${join(cwd, file)} would never be shown. Delete it, and put the game's board in ${NEXT_BOARD}.`;
+  if (existsSync(join(cwd, file))) {
+    return `This game is written with boardsmith/next, whose table page BoardSmith builds itself, so ${join(cwd, file)} would never be shown. Delete it, and put the game's board in ${NEXT_BOARD}.`;
+  }
+  if (game.tutorial !== undefined && existsSync(join(cwd, NEXT_TUTORIAL))) {
+    return `This game is written with boardsmith/next, whose tutorial page BoardSmith builds itself, so ${join(cwd, NEXT_TUTORIAL)} would never be shown. Delete it.`;
+  }
+  return undefined;
 }
