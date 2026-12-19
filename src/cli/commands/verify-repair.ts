@@ -14,6 +14,7 @@ import {
 } from './verify-run.js';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import {
+  RULES_STALENESS_CLEAR,
   clearRulesStalenessMarker,
   parseRulesStaleness,
   verifyImpactStatusCommand,
@@ -224,7 +225,7 @@ export interface RepairCloseResult {
   alreadyClosed: boolean;
 }
 
-// Clears the marker before reopening, so a run cut short between the two still re-derives the same gate and finishes.
+// The marker clear is the last write, so a close is done exactly when this run's marker reads clear.
 export async function verifyRepairCloseCommand(options: {
   project?: string;
   runId?: string;
@@ -235,29 +236,31 @@ export async function verifyRepairCloseCommand(options: {
   const projectDir = projectDirOption(options.project);
   const { runId, entry } = await staleEntryOf(projectDir, options.runId, options.chunk);
   const { gate } = entry;
-  const marker = parseRulesStaleness((await readChunkMdIfExists(projectDir, options.chunk)) ?? '');
+  const { record } = parseRulesStaleness((await readChunkMdIfExists(projectDir, options.chunk)) ?? '');
+  const apply = `\`boardsmith verify-impact-apply --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\``;
+  if (record === undefined) {
+    throw new Error(`${relChunkMdPath(options.chunk)} has no rules-staleness marker to clear. Run ${apply} first, then close the repair again.`);
+  }
+  if (record.runId !== runId) {
+    throw new Error(
+      `${relChunkMdPath(options.chunk)}'s rules-staleness marker belongs to run ${record.runId}, not ${runId}. ` +
+        `Close the repair against run ${record.runId}, or, if run ${runId} has not marked this chunk yet, run ${apply} first.`,
+    );
+  }
 
-  const markerClear = marker.state === 'clear';
-  if (!gate.clearMarker && !markerClear) {
-    throw new Error(`${options.chunk} was not closed: ${gate.reason} Its rules-staleness marker stays set.`);
-  }
-  if (gate.clearMarker && !markerClear) {
-    if (marker.record === undefined) {
-      throw new Error(
-        `${relChunkMdPath(options.chunk)} has no rules-staleness marker to clear. Run ` +
-          `\`boardsmith verify-impact-apply --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\` first, then close the repair again.`,
-      );
+  const alreadyClosed = record.marker === RULES_STALENESS_CLEAR;
+  if (!alreadyClosed) {
+    if (!gate.clearMarker) {
+      throw new Error(`${options.chunk} was not closed: ${gate.reason} Its rules-staleness marker stays set.`);
     }
-    await clearRulesStalenessMarker(projectDir, options.chunk, marker.record);
+    if (gate.disposition === 'reopen-playtest') {
+      await recordReopen(options.chunk, {
+        project: projectDir,
+        reason: `Verify run ${runId} repaired this chunk against a changed rulebook and its code changed, so the designer playtests it again.`,
+      });
+    }
+    await clearRulesStalenessMarker(projectDir, options.chunk, record);
   }
-  const reopen = gate.disposition === 'reopen-playtest';
-  if (reopen) {
-    await recordReopen(options.chunk, {
-      project: projectDir,
-      reason: `Verify run ${runId} repaired this chunk against a changed rulebook and its code changed, so the designer playtests it again.`,
-    });
-  }
-  const alreadyClosed = markerClear && !reopen;
 
   const result: RepairCloseResult = { gate, alreadyClosed };
   if (options.json) {

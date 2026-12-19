@@ -1604,6 +1604,34 @@ describe('verify-repair-close applies the post-repair gate (#2099)', () => {
     expect((await verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).alreadyClosed).toBe(true);
   });
 
+  it('a closed repair stays closed: later code changes do not reopen it, and verify-impact-apply for the same run does not mark it again', async () => {
+    const { project, runId } = await markedProject();
+    await verifyRepairCloseCommand({ project, runId, chunk: 'movement' });
+    await commitRepair(project);
+    const before = await sha256OfProject(project);
+
+    expect(await verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).toMatchObject({
+      gate: { disposition: 'reopen-playtest' },
+      alreadyClosed: true,
+    });
+    const applied = await verifyImpactApplyCommand({ project, runId, json: true });
+    expect(applied.alreadyClosed).toEqual(['movement']);
+    expect(applied.marked).toEqual([]);
+    expect(await sha256OfProject(project)).toEqual(before);
+  });
+
+  it("refuses, writing nothing, when the chunk's marker belongs to another run", async () => {
+    const { project, runId } = await markedProject();
+    const text = await fs.readFile(chunkMd(project), 'utf-8');
+    await fs.writeFile(chunkMd(project), text.replace(`Run: ${runId}`, 'Run: other-run'));
+    const before = await sha256OfProject(project);
+
+    await expect(verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).rejects.toThrow(
+      `rules-staleness marker belongs to run other-run, not ${runId}`,
+    );
+    expect(await sha256OfProject(project)).toEqual(before);
+  });
+
   it('refuses to close, writing nothing, when it cannot say whether the code moved', async () => {
     const { project, runId } = await markedProject();
     const text = await fs.readFile(chunkMd(project), 'utf-8');

@@ -3,7 +3,6 @@ import {
   RULINGS_MD,
   SKETCH_MD,
   chunkMdPath,
-  designChunksDir,
   designPath,
   relChunkMdPath,
 } from '../lib/project-paths.js';
@@ -924,6 +923,8 @@ export interface VerifyImpactApplyResult {
   pendingPairs: string[];
   marked: Array<{ slug: string; chunkWritten: boolean; sketchWritten: boolean }>;
   skippedTailEntries: string[];
+  // Chunks whose repair this run already closed; marking them again would leave them stale with no way to close.
+  alreadyClosed: string[];
   warnings: string[];
 }
 
@@ -942,6 +943,7 @@ function refuseApply(
     pendingPairs,
     marked: [],
     skippedTailEntries: [],
+    alreadyClosed: [],
     warnings,
   };
   if (json) {
@@ -1016,16 +1018,20 @@ export async function verifyImpactApplyCommand(
 
   const marked: VerifyImpactApplyResult['marked'] = [];
   const skippedTailEntries: string[] = [];
+  const alreadyClosed: string[] = [];
   const warnings = [...classifyStatus.warnings];
 
   for (const verdict of classifyStatus.chunkVerdicts) {
     if (!verdict.stale) continue;
 
-    const chunkDir = join(designChunksDir(projectDir), verdict.slug);
-    try {
-      await fs.stat(join(chunkDir, 'CHUNK.md'));
-    } catch {
+    const chunkText = await readIfExists(chunkMdPath(projectDir, verdict.slug), (p) => fs.readFile(p, 'utf-8'));
+    if (chunkText === undefined) {
       skippedTailEntries.push(verdict.slug);
+      continue;
+    }
+    const current = parseRulesStaleness(chunkText);
+    if (current.state === 'clear' && current.record?.runId === runId) {
+      alreadyClosed.push(verdict.slug);
       continue;
     }
 
@@ -1095,6 +1101,7 @@ export async function verifyImpactApplyCommand(
     pendingPairs: [],
     marked,
     skippedTailEntries,
+    alreadyClosed,
     warnings,
   };
 
@@ -1106,6 +1113,9 @@ export async function verifyImpactApplyCommand(
   console.log(styleText('green', `✓ Marked ${marked.length} chunk(s) rules-stale — run ${runId}`));
   if (skippedTailEntries.length > 0) {
     console.log(`  ${styleText('yellow', 'skipped (sketch-level tail entries):')} ${skippedTailEntries.join(', ')}`);
+  }
+  if (alreadyClosed.length > 0) {
+    console.log(`  ${styleText('gray', 'skipped (repair already closed in this run):')} ${alreadyClosed.join(', ')}`);
   }
   return result;
 }
