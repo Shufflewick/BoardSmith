@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
+// Links this guard to the code it scans, so `--changed` runs it when one changes; Markdown is left out because importing it would mark it tested.
+import.meta.glob(['/**/*.{ts,mjs,vue}', '/.planning/**']);
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = 'scripts/no-planning-folder.test.mjs';
 const FOLDER = '.planning';

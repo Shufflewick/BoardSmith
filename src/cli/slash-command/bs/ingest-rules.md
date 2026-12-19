@@ -85,7 +85,7 @@ On entry, before any other work, run the consistency check described in `${CLAUD
 ("Consistency Check"). Then determine which of three cases applies (use `ls <file>` direct
 checks in the current directory, never `**/glob` patterns that search subfolders):
 
-1. **Empty / fresh directory** — no `design/`. The current directory is the
+1. **Empty / fresh directory** — no `design/` and no `PROJECT.md`. The current directory is the
    **parent** the game project will be created under. Proceed straight to Step 1, which scaffolds
    `<name>/`; every subsequent step then runs from inside `<name>/`. **Exception:** when the
    current directory is the top folder of a git repository (a `.git` folder is present), ask the
@@ -106,6 +106,10 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    re-ingesting is destructive to sketch state (it would overwrite the ordered chunk list and
    rulebook slices). STOP and ask the user to explicitly confirm before proceeding. Do not treat
    re-run as a resume — resuming mid-sketch is `/bs-build-chunk`'s job, not this skill's.
+
+A folder with `PROJECT.md` and no `design/` matches none of these: it holds a project this skill
+did not make. STOP and tell the designer to run the skill from the folder the new game should go
+under; never scaffold inside it.
 
 ## Step 1: Scaffold + Verify
 

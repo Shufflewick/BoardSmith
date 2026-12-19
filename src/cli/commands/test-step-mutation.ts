@@ -1232,7 +1232,7 @@ function chunkSurvivorDetail(judgement: Exclude<Judgement, { kind: 'not-judged' 
     'If the test asserts something the chunk does not control (a value it set up itself, a mock, a constant), rewrite it ' +
     'to assert what the game does, or delete it if another test already pins that. A test that scans source ' +
     'as text (the a11y floor\'s colour-literal or asset scan) is a guard: move it to tests/guards/ and take it ' +
-    'out of the Spec Manifest (build/test.md "The A11y Floor").';
+    'out of the Spec Manifest (build/spec.md "Tests That Can Fail").';
 }
 
 export async function runMutationCheck(

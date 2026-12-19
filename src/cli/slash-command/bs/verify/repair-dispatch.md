@@ -64,7 +64,7 @@ Open every round of this verify run with
 `boardsmith verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json`, using the
 same run id each time,
 including each round `build/repair.md` loops back to `build/audit.md` for
-(its "Same-Group Loop-Back to Audit"). The command writes the round's heading into the Findings
+(its "Loop Back to Audit"). The command writes the round's heading into the Findings
 Ledger, in place of the plain heading `build/audit.md` would write, and the round's findings go
 under it. If it reports `alreadyOpen: true`, the round was opened before, by this run, and nothing
 is written under it yet, so it wrote nothing again: carry on with it.

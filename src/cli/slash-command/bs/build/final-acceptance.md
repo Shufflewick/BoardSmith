@@ -264,5 +264,6 @@ consistent with the skill's voice, so long as the banner is visually loud and th
 fields (shipped / test count / deferred) are all present.
 
 That voice is `reporting.md`'s: **Shipped** lists what a player can now do, not chunk slugs;
-**Deferred** names each item by slug, as above, so the designer can decide what comes next. The test count is the one bare number this card carries. Nothing else about the
-build belongs here.
+**Deferred** lists what the game still doesn't do, in the same terms, adding a waived chunk's
+slug as the field list above says, so the designer can decide what comes next. The test count is
+the one bare number this card carries. Nothing else about the build belongs here.
