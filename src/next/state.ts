@@ -82,8 +82,16 @@ function checked<S extends object>(state: S): S {
   return CHECKED.has(state) ? state : (freezeJson(state, 'state') as unknown as S);
 }
 
-export function edit<T>(state: State<T>, rules: (draft: Draft<T>, tools: Tools) => void): Edit<T> {
-  const scope: Scope = { open: true };
+/** What a draft does with a part of the state it does not hold: a world's state holds only the partitions loaded. */
+export interface Unloaded {
+  /** Called when rules reach a key `record` does not hold. */
+  reach(record: object, key: string): void;
+  /** Called when rules list the keys of `record`. */
+  list(record: object): void;
+}
+
+export function edit<T>(state: State<T>, rules: (draft: Draft<T>, tools: Tools) => void, unloaded?: Unloaded): Edit<T> {
+  const scope: Scope = { open: true, ...(unloaded === undefined ? {} : { unloaded }) };
   const base = checked(state);
   const root = draftNode(base, null, '', scope);
   let engine: SeededRandom | undefined;
@@ -159,6 +167,7 @@ const ABSENT = Symbol('absent');
 
 interface Scope {
   open: boolean;
+  readonly unloaded?: Unloaded;
 }
 
 interface Finalizing {
@@ -223,12 +232,19 @@ function markModified(node: Node): void {
   if (node.parent) markModified(node.parent);
 }
 
+// A key the draft has set or deleted is known, so only one it never held reaches past what is loaded.
+function reachOut(node: Node, key: string): void {
+  const { unloaded } = node.scope;
+  if (unloaded !== undefined && !Object.hasOwn(current(node), key) && !node.assigned.has(key)) unloaded.reach(node.base, key);
+}
+
 function draftNode(base: object, parent: Node | null, key: string, scope: Scope): Node {
   const node = { base, parent, key, scope, copy: null, assigned: new Map(), children: new Map() } as unknown as Node;
   (node as { proxy: object }).proxy = new Proxy(Object.create(null) as object, {
     get(_target, prop) {
       if (prop === NODE) return node;
       ensureOpen(node);
+      if (typeof prop === 'string') reachOut(node, prop);
       const value = (current(node) as Record<PropertyKey, unknown>)[prop];
       if (typeof prop === 'symbol' || !isPlainObject(value) || !CHECKED.has(value)) return value;
       const known = node.children.get(prop);
@@ -262,10 +278,12 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
     },
     has(_target, prop) {
       ensureOpen(node);
+      if (typeof prop === 'string') reachOut(node, prop);
       return prop in current(node);
     },
     ownKeys() {
       ensureOpen(node);
+      node.scope.unloaded?.list(node.base);
       return Reflect.ownKeys(current(node));
     },
     getOwnPropertyDescriptor(_target, prop) {

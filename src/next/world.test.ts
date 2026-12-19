@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { defineSchema, perSeat, piece, rulesFor, value, zone } from './index.js';
+import { world } from './testing.js';
+import { residentState, worldOffers, worldPlay } from './index.js';
+
+const room = piece({ seenBy: value<number[]>(), visitors: value<number>() });
+const schema = defineSchema({
+  standing: value<Record<string, string>>(),
+  rooms: zone(room, { see: 'each' }),
+  notes: perSeat(value<string[]>(), { see: 'owner' }),
+  report: value<number[]>(),
+});
+const rules = rulesFor(schema);
+const SEATS = [1, 2];
+const OTHERS = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
+
+const survey = rules.move({ label: 'Survey', who: () => SEATS }).apply(({ draft }) => {
+  draft.report = OTHERS.map((id) => draft.rooms[id]!.visitors);
+});
+
+const hintedSurvey = rules
+  .move({ label: 'Survey', who: () => SEATS })
+  .hint(() => ({ rooms: OTHERS }))
+  .apply(({ draft }) => {
+    draft.report = OTHERS.map((id) => draft.rooms[id]!.visitors);
+  });
+
+const build = rules.move({ label: 'Build', who: () => SEATS }).apply(({ draft }) => {
+  if (draft.rooms['r9'] === undefined) draft.rooms['r9'] = { seenBy: [], visitors: 0 };
+});
+
+const census = rules.move({ label: 'Census', who: () => SEATS }).apply(({ draft }) => {
+  draft.report = [Object.keys(draft.rooms).length];
+});
+
+const nosy = rules.move({ label: 'Peek', who: () => SEATS, when: ({ state }) => (state.rooms['r1']!.visitors > 0 ? true : 'Nobody has been to r1.') }).apply(() => {});
+
+const surveyor = (moves: Parameters<typeof rules.world>[0]['moves']) =>
+  rules.world({
+    name: 'Corridor',
+    seats: 2,
+    setup: () => ({
+      standing: { 1: 'r0', 2: 'r0' },
+      rooms: Object.fromEntries(['r0', ...OTHERS].map((id, index) => [id, { seenBy: id === 'r0' ? SEATS : [], visitors: index }])),
+      notes: { 1: [], 2: [] },
+      report: [],
+    }),
+    moves,
+  });
+
+describe('a world runs a move again when it reaches a partition that is not loaded', () => {
+  it('runs a six-room survey seven times without a hint and twice with one', () => {
+    expect(world(surveyor({ survey })).play(1, 'survey').runs).toBe(7);
+    const hinted = world(surveyor({ survey: hintedSurvey }));
+    expect(hinted.play(1, 'survey').runs).toBe(2);
+    expect(hinted.partitions['report']).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('stores only the partitions a move changed', () => {
+    const corridor = world(surveyor({ survey }));
+    const before = corridor.partitions;
+    corridor.play(1, 'survey');
+    const changed = Object.keys(before).filter((name) => JSON.stringify(before[name]) !== JSON.stringify(corridor.partitions[name]));
+    expect(changed).toEqual(['report']);
+  });
+
+  it('reads a partition the host found does not exist as nothing, and creates it', () => {
+    const corridor = world(surveyor({ build }));
+    expect(corridor.play(1, 'build').runs).toBe(2);
+    expect(corridor.partitions['rooms/r9']).toEqual({ seenBy: [], visitors: 0 });
+  });
+
+  it('refuses to list every partition of a field, which would load the world', () => {
+    expect(() => world(surveyor({ census })).play(1, 'census')).toThrow('Rules cannot list every partition of a world');
+  });
+
+  it('answers the host with the partitions to load, changing nothing', () => {
+    const corridor = surveyor({ survey: hintedSurvey });
+    const state = residentState(corridor.schema, { random: { s0: 1, s1: 2, s2: 3, s3: 4 } as never, nextId: 1, steps: { 1: 0, 2: 0 } }, { standing: { 1: 'r0', 2: 'r0' }, report: [] });
+    expect(worldPlay(corridor, { state, absent: [] }, { seat: 1, move: 'survey', picks: {}, step: 0 })).toEqual({ ok: false, missing: OTHERS.map((id) => `rooms/${id}`) });
+  });
+});
+
+describe('whether a move is available never loads a partition', () => {
+  it('fails in a test when a when reads a partition the seat does not see', () => {
+    expect(() => world(surveyor({ nosy })).offers(1)).toThrow("A move's who or when read rooms/r1, which seat 1 does not see.");
+  });
+
+  it('fails even when the partition happens to be loaded', () => {
+    const corridor = surveyor({ nosy });
+    const loaded = residentState(corridor.schema, { random: { s0: 1, s1: 2, s2: 3, s3: 4 } as never, nextId: 1, steps: { 1: 0, 2: 0 } }, {
+      standing: { 1: 'r0', 2: 'r0' },
+      report: [],
+      'rooms/r1': { seenBy: [], visitors: 1 },
+    });
+    expect(() => worldOffers(corridor, { state: loaded, absent: [] }, 1)).toThrow('which seat 1 does not see');
+    expect(() => worldPlay(corridor, { state: loaded, absent: [] }, { seat: 1, move: 'nosy', picks: {}, step: 0 })).toThrow('which seat 1 does not see');
+  });
+
+  it('shows a seat its own per-seat partition and not another seat’s', () => {
+    expect(world(surveyor({ survey })).view(1).data.notes).toEqual({ mine: [], others: {} });
+  });
+});
+
+describe('a world declares who sees each partition', () => {
+  it('refuses a zone seen by everyone, which would put the whole world in every view', () => {
+    const open = rulesFor(defineSchema({ rooms: zone(room) }));
+    expect(() => open.world({ name: 'Open', seats: 1, setup: () => ({ rooms: {} }), moves: {} })).toThrow("Declare it { see: 'each' }");
+  });
+});
