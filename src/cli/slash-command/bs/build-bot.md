@@ -256,8 +256,9 @@ schema>`, under the game's own name); export it if the rules do not yet. Then wr
    what a seat sees throws here. Skip this test only when `fill` is `(view) => view`.
 3. **The bot finds the clearly best move.** Start `table(game, { seats, data })` at a position,
    written as a literal typed against the state, where one move is plainly best: a winning move,
-   a block, a capture. Expect `botMove(played.state, seat, seed, 'easy').picks` to be that move's
-   picks. Add one test per position the designer named in Phase 3.
+   a block, a capture. Expect `botMove(played.state, seat, seed, 'easy')` to have that move's
+   `move` and `picks` together (`toMatchObject({ move, picks })`): two moves with no picks share
+   `{}`. Add one test per position the designer named in Phase 3.
 4. **The bot beats a random player.** Over 10 seeded games (seed `match ${n}`, draws `draws(n)`),
    seat 1 plays `botMove` at `easy` and every other seat plays `randomMove`; expect the bot to win
    more than half, judged from the game's own outcome field. Write it only when every pick is a

@@ -57,8 +57,8 @@
      sign-off from the chosen design and imported by the board (`src/ui/Board.vue`) once a chunk
      adds it. It holds custom properties only: the `--bsg-*` values (node_modules/boardsmith/docs/ui.md
      "Styling and layout" lists them) and the game's own `--game-*` tokens, for both schemes, in the
-     four selectors the page's light and dark follow (`:root`; `:root:not([data-theme])` inside
-     `@media (prefers-color-scheme: dark)`; `html[data-theme="light"]`; `html[data-theme="dark"]`). The CSS lives there, not here, so the
+     four selectors the page's light and dark follow (`:root` (dark, the default); `:root:not([data-theme])` inside
+     `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`). The CSS lives there, not here, so the
      signed-off design is carried into code as-is rather than re-interpreted. List here what each
      `--game-*` token is for. -->
 

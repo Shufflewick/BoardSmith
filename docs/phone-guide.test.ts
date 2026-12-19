@@ -58,3 +58,11 @@ describe('getting-started.md mobile-first bar (#2023)', () => {
     expect(brokenLink('./ui.md#playing-on-a-phone', gettingStarted)).toBeNull();
   });
 });
+
+describe('ui.md names the selectors the page theme uses for each scheme (#2059)', () => {
+  it('names each media query and attribute selector themeCSS has, so a game sets its tokens where the page does', () => {
+    const selectors = [...themeCSS.matchAll(/^\s*(@media \([^)]*\)|html\[data-theme="\w+"\]|:root:not\(\[data-theme\]\))/gm)].map((m) => m[1]);
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const selector of selectors) expect(guide).toContain(selector);
+  });
+});

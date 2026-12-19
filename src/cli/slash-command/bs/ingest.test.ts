@@ -798,7 +798,7 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     }
   });
 
-  it('keeps a table game's display name in the rules, a real-time game's in boardsmith.json, and corrects it on the ingest branch', () => {
+  it('keeps a table game display name in the rules, a real-time game one in boardsmith.json, and corrects it on the ingest branch', () => {
     const scaffold = flat(read('ingest/scaffold.md'));
     expect(scaffold).toContain('the `name` given to `rules.game({ name })` in `src/rules/index.ts`, and never `displayName` in `boardsmith.json`');
     expect(scaffold).toContain('For a real-time game (`--realtime`) it is `displayName` in `boardsmith.json`');

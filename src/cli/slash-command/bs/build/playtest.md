@@ -151,7 +151,7 @@ npx boardsmith dev --players <count>  # states the seat count for this chunk: on
 The designer plays every seat themselves, one tab per seat: the address says the seat
 (`/?seat=2`), and the bar's seat picker switches a tab to another seat. There are no bots in the
 dev host, and game options always take their defaults there. Also teach, once, the rest of the
-bar: **New game** deals again, the move list goes back to any earlier move when clicked (a move
+bar: **New game** starts again from the same deal (stop and start `boardsmith dev` for a new one), the move list goes back to any earlier move when clicked (a move
 made from there replaces the later ones), **Undo** in the Action Panel takes back the seat's own
 last move, and **Save as test** writes the moves so far to `tests/recordings/`, which
 `boardsmith test` replays from then on: a position worth keeping is one click away from being a

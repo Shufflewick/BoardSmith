@@ -67,7 +67,9 @@ here.
          claims coverage no test gives is a false record, not a formatting slip.
        - **Every move the chunk adds is dispatched through the engine** in at least one of the
          chunk's tests. A move the chunk adds is a key of `moves` in `rules.game({ ... })` (or
-         `rules.world({ ... })`) on a line the chunk added. It is dispatched by
+         `rules.world({ ... })`) that one of the chunk's commits added; the check compares the
+         `moves` keys before and after each commit, so the moves must be listed by name in that
+         call. It is dispatched by
          `table.play(seat, 'move', picks)` from `boardsmith/next/testing` (`world.play` for a
          world), or by a helper of the project's own under `tests/` that passes the move name to
          one, with the move's name a literal the check can trace to the call: written there, or

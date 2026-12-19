@@ -141,8 +141,8 @@ following, in this order, and returns the commit:
 
 1. Fill the sign-off's `QUESTIONS.md` entry with their answer.
 2. Write `src/ui/theme.css` from the chosen combination: the `--bsg-*` values and the `--game-*`
-   tokens for both schemes, in the four selectors the page's light and dark follow (`:root`;
-   `:root:not([data-theme])` inside `@media (prefers-color-scheme: dark)`;
+   tokens for both schemes, in the four selectors the page's light and dark follow (`:root` (dark, the default);
+   `:root:not([data-theme])` inside `@media (prefers-color-scheme: light)` (light);
    `html[data-theme="light"]`; `html[data-theme="dark"]`). It holds custom properties only. The
    game has no board yet, so nothing imports it now; the chunk that adds `src/ui/Board.vue`
    imports it there (`import './theme.css';`).

@@ -1,6 +1,6 @@
 # boardsmith/client
 
-> The dev-host driver, the player's sound settings, touch controls, and the state types a host sends.
+> The player's sound settings and touch controls.
 
 ## When to Use
 
@@ -10,20 +10,14 @@ feeds it state over postMessage.
 
 Import from `boardsmith/client` when you want to:
 
-- drive a running `boardsmith dev` host from a script (`createDevHostClient`),
 - read or change the player's sound settings (`audioService`), or
 - put a touch D-pad and action button over the game's view and place them by the player's handedness (`createTouchDpad`, `createTouchActionButton`, `handedness`).
 
 ## Exports
 
-### Functions
-
-- `createDevHostClient(url, options?)` - A WebSocket client for the `boardsmith dev` host.
-- `applyViewPatch(held, patch)`, from `boardsmith/view-patch` (#1624), which imports nothing, so a page compiles none of the engine - The seat view a pushed `patch` turns the view a page holds into, unchanged parts shared with `held` (#1616). A page relaying pushed state to `GameShell` keeps the whole view, replaces it with what this returns on every `game_state` carrying a `patch`, and relays the frame to `GameShell` with the `patch` in place of `view` (#1629); `GameShell` applies it to the view it holds and, when it does not hold the patch's base, posts `request-state`, which the page answers with the whole view it keeps. It returns `undefined` when the page does not hold the view the patch was made against (it missed a push): ask the host for the whole view.
-
 ### Audio
 
-- `audioService` - The shell's notification sounds (the "your turn" chime).
+- `audioService` - The player's Sound and Volume settings.
 
 ### Touch controls
 
@@ -33,26 +27,10 @@ Import from `boardsmith/client` when you want to:
 
 ### Types
 
-- `DevHostClient`, `DevHostClientOptions`, `DevHostLobbyReply`, `DevHostStateReply`, `DevHostInboundMessage` - The dev-host client and its replies
-- `DevHostSeatInfo` - One lobby seat, the host's own `LobbySeat`: `seat`, `held`, `mine`, `name`, `color`, `connected`, `bot` and `playerOptions`
-- `GameState` - What a host sends one seat: `{ flowState, state, playerSeat, isSpectator }`, where `state` is the seat's own `PlayerGameState` from `boardsmith/session` (`players`, `view`, `isMyTurn`, `actionMetadata`, `messages`, ...)
-- `PublicFlowState` - What a seat is told of the flow
 - `AudioServiceOptions` - Audio service options
 - `DpadDirection`, `DpadDirections`, `TouchDpad`, `TouchDpadOptions`, `DiagonalTouchDpadOptions`, `TouchActionButton`, `TouchActionButtonOptions`, `Handedness` - The touch controls' types
 
 ## Examples
-
-### Driving the dev host
-
-<!-- typecheck: game scripts/drive.ts -->
-```typescript
-import { createDevHostClient } from 'boardsmith/client';
-
-const client = createDevHostClient('ws://localhost:5173/__boardsmith/ws');
-await client.opened;
-client.hello();
-const state = await client.getState();
-```
 
 ### Audio Service
 
