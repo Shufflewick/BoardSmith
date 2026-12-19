@@ -1070,7 +1070,7 @@
     modal: null,
     helpItem: null,
     showDisabled: false,
-    unreadLog: 2,
+    unreadLog: 0,
     unreadChat: 1,
     autoEndTurn: true,
     reduceMotion: false,
@@ -1230,7 +1230,7 @@
         `<div class="modal-card" role="dialog" aria-label="Game controls">` +
         `<div class="modal-head"><span>Game controls</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
         `<label class="ctrl-row"><span>Auto end turn</span><input type="checkbox" data-pref="autoEndTurn" ${state.autoEndTurn ? 'checked' : ''}></label>` +
-        `<div class="ctrl-slider"><span>Zoom</span><input type="range" min="75" max="150" value="${state.zoom}" data-pref="zoom"><span style="font-variant-numeric:tabular-nums;width:36px;text-align:right">${state.zoom}%</span></div>` +
+        `<div class="ctrl-slider"><span>Zoom</span><input type="range" min="75" max="150" value="${state.zoom}" data-pref="zoom"><span data-pref-value="zoom" style="font-variant-numeric:tabular-nums;width:36px;text-align:right">${state.zoom}%</span></div>` +
         `<label class="ctrl-row"><span>Show action help (?)</span><input type="checkbox" data-pref="showActionHelp" ${state.showActionHelp ? 'checked' : ''}></label>` +
         `<label class="ctrl-row"><span>Sound</span><input type="checkbox" data-pref="soundOn" ${state.soundOn ? 'checked' : ''}></label>` +
         `<label class="ctrl-row"><span>Reduce motion</span><input type="checkbox" data-pref="reduceMotion" ${state.reduceMotion ? 'checked' : ''}></label>` +
@@ -1430,7 +1430,12 @@
       state.overflowOpen = false;
       state.railSwOpen = false;
       state.modal = null;
-      if (state.view !== 'desktop') state.phoneDrawerOpen = true;
+      if (state.view !== 'desktop') {
+        state.phoneDrawerOpen = true;
+        state.unreadLog = 0;
+      } else if (!state.sidebarRail) {
+        state.unreadLog = 0;
+      }
       render();
       return;
     }
@@ -1441,6 +1446,8 @@
     if (el.dataset.gameAct) {
       const name = el.dataset.gameAct;
       state.log.unshift('Player 1: ' + name + '.');
+      const logVisible = (state.view !== 'desktop' && state.phoneDrawerOpen) || (state.view === 'desktop' && !state.sidebarRail);
+      if (!logVisible) state.unreadLog += 1;
       state.modal = null;
       render();
       showToast(name);
@@ -1464,6 +1471,7 @@
     } else if (act === 'toggleRail') {
       state.sidebarRail = !state.sidebarRail;
       state.railSwOpen = false;
+      if (!state.sidebarRail) state.unreadLog = 0;
     } else if (act === 'toggleRailSw') {
       state.railSwOpen = !state.railSwOpen;
     } else if (act === 'toggleActions') {
@@ -1539,6 +1547,12 @@
   document.addEventListener('input', (e) => {
     const p = e.target.dataset && e.target.dataset.pref;
     if (!p) return;
+    if (e.target.type === 'range') {
+      state[p] = Number(e.target.value);
+      const valEl = document.querySelector(`[data-pref-value="${p}"]`);
+      if (valEl) valEl.textContent = `${state[p]}%`;
+      return;
+    }
     if (e.target.type === 'checkbox') state[p] = e.target.checked;
     else state[p] = Number(e.target.value);
     render();
