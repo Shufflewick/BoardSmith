@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import type { InlineConfig, Plugin } from 'vite';
 import { packageSourceFile, toPosix } from '../commands/game-runtime.js';
+import { escapeHtml } from './project-scaffold.js';
 
 /** Where a boardsmith/next game keeps its board, if it has one; the page shows the action panel either way. */
 export const NEXT_BOARD = 'src/ui/Board.vue';
@@ -10,7 +11,6 @@ export const NEXT_BOARD = 'src/ui/Board.vue';
 const ENTRY = '/@boardsmith/next-page.ts';
 const ENTRY_ID = '\0boardsmith-next-page';
 
-const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 
 /** The table page's HTML: the one a build ships and dev serves in each seat's frame. */
 export function nextPageHtml(title: string): string {

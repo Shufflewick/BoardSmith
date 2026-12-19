@@ -1,11 +1,10 @@
 // The dev host page for a boardsmith/next game: it frames the table page and speaks to it as the Pub's play page does.
 import { themeCSS } from '../../ui/theme.js';
+import type { ToPage } from '../commands/next-dev-host.js';
 import type { DevTableShown } from './next-dev-table.js';
 
 const SOCKET = '/__boardsmith-next';
 const TABLE_PAGE = '/__table.html';
-
-type FromHost = { readonly type: 'answer'; readonly requestId: string; readonly result: unknown } | ({ readonly type: 'table'; readonly notice?: string } & DevTableShown);
 
 const style = document.createElement('style');
 style.textContent = `${themeCSS}
@@ -32,7 +31,8 @@ bar.append(seatPicker, restart, save, moves, notice);
 const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
 document.body.append(bar, frame);
 
-let seat = Number(new URLSearchParams(location.search).get('seat') ?? '1');
+const asked = new URLSearchParams(location.search).get('seat');
+let seat = Number(asked ?? '1');
 let shown: DevTableShown | null = null;
 let frameReady = false;
 
@@ -72,14 +72,26 @@ seatPicker.addEventListener('change', () => {
 restart.addEventListener('click', () => send({ type: 'restart' }));
 save.addEventListener('click', () => send({ type: 'save' }));
 
+// An address naming no seat at the table plays seat 1, and says so.
+function seatProblem(table: DevTableShown): string | undefined {
+  if (Number.isInteger(seat) && seat >= 1 && seat <= table.seats) return undefined;
+  seat = 1;
+  history.replaceState(null, '', '?seat=1');
+  return `There is no seat ${asked} at this table of ${table.seats}, so this tab plays seat 1.`;
+}
+
 socket.addEventListener('message', (event) => {
-  const message = JSON.parse(String(event.data)) as FromHost;
+  const message = JSON.parse(String(event.data)) as ToPage;
   if (message.type === 'answer') {
     toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
     return;
   }
+  if (message.type === 'notice') {
+    notice.textContent = message.notice;
+    return;
+  }
   shown = message;
-  notice.textContent = message.notice ?? '';
+  notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
   showBar(message);
   showFrame();
 });

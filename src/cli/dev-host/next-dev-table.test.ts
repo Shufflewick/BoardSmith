@@ -53,19 +53,46 @@ describe("the dev host's table for a boardsmith/next game", () => {
     expect(() => table.travel(5)).toThrow('There is no move 5 to go back to');
   });
 
-  it('replays the moves into the changed rules, and stops at the first one they refuse', () => {
+  it('resumes the moves into changed rules, and stops at the first one they refuse', () => {
     const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
     take(table, 1, 1);
     take(table, 2, 3);
-    expect(table.reload(stones(3))).toBeUndefined();
-    expect(table.shown().frames[1]!.view.data).toEqual({ stones: 3, turn: 1 });
-    expect(table.reload(stones(2))).toMatch(/^Move 2 no longer plays under the changed rules, so the table stands after move 1: .+/);
-    expect(table.shown()).toMatchObject({ at: 1, moves: [{ picks: { count: 1 } }] });
+    const same = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    expect(same.resume(table.recording().moves)).toBeUndefined();
+    expect(same.shown().frames[1]!.view.data).toEqual({ stones: 3, turn: 1 });
+    const fewer = createDevTable(stones(2), { seats: 2, seed: 'dev' });
+    expect(fewer.resume(table.recording().moves)).toMatch(/^Move 2 no longer plays under the changed rules, so the table stands after move 1: .+/);
+    expect(fewer.shown()).toMatchObject({ at: 1, moves: [{ picks: { count: 1 } }] });
+  });
+
+  it('stops at a move the changed rules throw at, and still shows the table', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    take(table, 1, 1);
+    take(table, 2, 3);
+    const throwing = rules.game({
+      name: 'Stones',
+      players: { min: 2, max: 2 },
+      setup: () => ({ stones: 7, turn: 1 }),
+      moves: {
+        take: rules
+          .move({ label: 'Take', who: (state) => state.turn })
+          .number('count', () => ({ min: 1, max: 3 }))
+          .apply(({ draft, picks, seat }) => {
+            if (picks.count === 3) throw new Error('three is broken');
+            draft.stones -= picks.count;
+            draft.turn = 3 - seat;
+          }),
+      },
+    }) as unknown as GameRules<unknown>;
+    const resumed = createDevTable(throwing, { seats: 2, seed: 'dev' });
+    expect(resumed.resume(table.recording().moves)).toMatch(/Move 2 no longer plays .*: the rules threw: three is broken$/);
+    expect(resumed.shown()).toMatchObject({ at: 1, frames: { 1: { view: { data: { stones: 6, turn: 2 } } } } });
   });
 
   it('saves what it played as a recording the test kit replays', () => {
-    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const game = stones(3);
+    const table = createDevTable(game, { seats: 2, seed: 'dev' });
     take(table, 1, 2);
-    expect(replay(table.game, table.recording()).data).toEqual({ stones: 5, turn: 2 });
+    expect(replay(game, table.recording()).data).toEqual({ stones: 5, turn: 2 });
   });
 });

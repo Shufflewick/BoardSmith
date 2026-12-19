@@ -26,10 +26,9 @@ interface Position {
 
 /**
  * The table `boardsmith dev` runs for a boardsmith/next game: it keeps the move list, so it can travel back to any
- * move, and replays the list when the rules change.
+ * move, and a table on changed rules resumes the list another table played.
  */
-export function createDevTable(first: GameRules<unknown>, options: { readonly seats: number; readonly seed: string }) {
-  let game = first;
+export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string }) {
   let moves: RecordedMove[] = [];
   let positions: Position[] = [];
   let at = 0;
@@ -39,18 +38,30 @@ export function createDevTable(first: GameRules<unknown>, options: { readonly se
     return { state: started.state, log: started.log };
   };
 
-  // Plays the moves again under the rules now loaded; the first one they refuse, and every move after it, is dropped.
+  // Plays the moves again; the first one the rules refuse or throw at, and every move after it, is dropped.
   const replay = (list: readonly RecordedMove[]): { readonly dropped?: { readonly index: number; readonly reason: string } } => {
-    positions = [begin()];
-    moves = [];
+    const replayed: Position[] = [begin()];
+    const kept: RecordedMove[] = [];
+    let dropped: { readonly index: number; readonly reason: string } | undefined;
     for (const [index, move] of list.entries()) {
-      const before = positions.at(-1)!;
-      const played = play(game, before.state, { ...move, step: before.state.steps[move.seat] ?? 0 });
-      if (!played.ok) return { dropped: { index, reason: played.reason } };
-      positions.push({ state: played.state, log: [...before.log, ...played.log] });
-      moves.push(move);
+      const before = replayed.at(-1)!;
+      try {
+        const played = play(game, before.state, { ...move, step: before.state.steps[move.seat] ?? 0 });
+        if (!played.ok) {
+          dropped = { index, reason: played.reason };
+          break;
+        }
+        replayed.push({ state: played.state, log: [...before.log, ...played.log] });
+        kept.push(move);
+      } catch (error) {
+        dropped = { index, reason: `the rules threw: ${error instanceof Error ? error.message : String(error)}` };
+        break;
+      }
     }
-    return {};
+    positions = replayed;
+    moves = kept;
+    at = moves.length;
+    return dropped === undefined ? {} : { dropped };
   };
   replay([]);
 
@@ -66,9 +77,6 @@ export function createDevTable(first: GameRules<unknown>, options: { readonly se
   };
 
   return {
-    get game() {
-      return game;
-    },
     shown(): DevTableShown {
       const position = positions[at]!;
       const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position)]));
@@ -93,13 +101,10 @@ export function createDevTable(first: GameRules<unknown>, options: { readonly se
     },
     restart(): void {
       replay([]);
-      at = 0;
     },
-    /** Load changed rules and replay the moves up to where the table stands; returns why a move no longer plays, if one does not. */
-    reload(changed: GameRules<unknown>): string | undefined {
-      game = changed;
-      const { dropped } = replay(moves.slice(0, at));
-      at = moves.length;
+    /** Play the moves another table stood after; returns why a move no longer plays, if one does not. */
+    resume(list: readonly RecordedMove[]): string | undefined {
+      const { dropped } = replay(list);
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
