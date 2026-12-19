@@ -1,4 +1,5 @@
-import { key, type PickOffer, type SeatOffers } from './moves.js';
+import { key, type PickOffer, type SeatOffers, type Submission } from './moves.js';
+import type { SeededRandom } from '../utils/random.js';
 
 const MAX_CANDIDATES = 30;
 
@@ -28,4 +29,32 @@ export function candidates(offer: PickOffer): unknown[] {
 
 export function availableMoves(offers: Readonly<Record<number, SeatOffers>>): { readonly seat: number; readonly move: string }[] {
   return Object.entries(offers).flatMap(([seat, { moves }]) => moves.filter((offer) => offer.available).map((offer) => ({ seat: Number(seat), move: offer.move })));
+}
+
+export interface RandomMove {
+  readonly seat: number;
+  readonly move: string;
+  readonly picks: Record<string, unknown>;
+}
+
+// A move some seat may make, with picks chosen at random; a move whose picks run into a refusal is tried again a few times, then left for another.
+export function pickRandomMove(
+  ask: {
+    offers(): Readonly<Record<number, SeatOffers>>;
+    nextPick(partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false };
+  },
+  random: SeededRandom,
+): RandomMove | null {
+  for (const { seat, move } of random.shuffle(availableMoves(ask.offers()))) {
+    for (let tries = 0; tries < 5; tries += 1) {
+      const picks: Record<string, unknown> = {};
+      for (;;) {
+        const result = ask.nextPick({ seat, move, picks });
+        if (!result.ok) break;
+        if (!result.next) return { seat, move, picks };
+        picks[result.next.name] = random.pick(candidates(result.next));
+      }
+    }
+  }
+  return null;
 }

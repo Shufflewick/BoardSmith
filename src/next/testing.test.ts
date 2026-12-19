@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
-import { checkGame, replay, table } from './testing.js';
+import { hall } from './examples/hall.js';
+import { defineSchema, piece, rulesFor, value, zone } from './index.js';
+import { checkGame, checkHostedWorld, replay, table } from './testing.js';
 
 const jumps = {
   pieces: { a: { seat: 1, king: false, square: 'c7' }, b: { seat: 2, king: false, square: 'd6' }, c: { seat: 2, king: false, square: 'd4' }, d: { seat: 2, king: false, square: 'f4' } },
@@ -54,5 +56,19 @@ describe('the boardsmith/next test kit', () => {
     expect(() => checkGame(cribbage, { maxStateBytes: report.largestState - 1, games: 2 })).toThrow(
       `Cribbage's state grew to ${report.largestState} bytes in a random game, and a host keeps at most ${report.largestState - 1}.`,
     );
+  });
+});
+
+describe("the engine's checks of a world", () => {
+  it('plays random moves through a hosted world and checks what each seat is told', () => {
+    expect(checkHostedWorld(hall, { games: 1 }).positions).toBeGreaterThan(100);
+  });
+
+  it("fails a world whose who or when reads a partition the seat does not see, which a host would have to load to list a seat's moves", () => {
+    const schema = defineSchema({ rooms: zone(piece({ seenBy: value<number[]>(), visitors: value<number>() }), { see: 'each' }) });
+    const rules = rulesFor(schema);
+    const peek = rules.move({ label: 'Peek', who: () => [1, 2], when: ({ state }) => (state.rooms['b']!.visitors > 0 ? true : 'Nobody has been to b.') }).apply(() => {});
+    const nosy = rules.world({ name: 'Nosy', seats: 2, setup: () => ({ rooms: { a: { seenBy: [1, 2], visitors: 0 }, b: { seenBy: [2], visitors: 0 } } }), moves: { peek } });
+    expect(() => checkHostedWorld(nosy, { games: 1 })).toThrow("In the hosted world after 0 moves: A move's who or when read rooms/b, which seat 1 does not see.");
   });
 });
