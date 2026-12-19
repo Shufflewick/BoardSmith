@@ -26,7 +26,7 @@ import {
 } from './verify-derive-check.js';
 import { resolveCitedSlices, withoutVerifiedAgainst } from './chunk-provenance.js';
 import { readStatus } from './chunk-signoff.js';
-import { parseSketchChunks } from './sketch-chunks.js';
+import { parseSketchChunks, type SketchChunk } from './sketch-chunks.js';
 import { extractSection, stripHtmlComments } from './build-manifest.js';
 import { QuoteVerifiedProvenance } from './verify-enumerate.js';
 import {
@@ -686,45 +686,31 @@ function printUnanchoredExamples(unanchored: readonly UnanchoredExample[]): void
   for (const line of describeUnanchoredExamples(unanchored)) console.log(`  ${line}`);
 }
 
+function warnSlices(slices: readonly VerifyExampleReplaySlice[], warning: string, line: (s: VerifyExampleReplaySlice) => string = (s) => s.slicePath): void {
+  if (slices.length === 0) return;
+  console.log(styleText('yellow', `  ⚠ ${slices.length} ${warning}`));
+  for (const s of slices) console.log(`    ${line(s)}`);
+}
+
 function printSlicesWithoutExamples(slices: readonly VerifyExampleReplaySlice[]): void {
   const recorded = slices.filter((s) => s.noWorkedExamples === 'recorded');
-  const changed = slices.filter((s) => s.noWorkedExamples === 'slice-changed');
   if (recorded.length > 0) {
     console.log(`  ${recorded.length} slice(s) checked and recorded as having no worked examples.`);
   }
-  if (changed.length > 0) {
-    console.log(
-      styleText('yellow',
-        `  ⚠ ${changed.length} slice(s) recorded as having no worked examples have changed since, ` +
-          `so they are pending again: extract and record each once more.`,
-      ),
-    );
-    for (const s of changed) console.log(`    ${s.slicePath}`);
-  }
-  const examplesChanged = slices.filter((s) => s.examples === 'slice-changed');
-  if (examplesChanged.length > 0) {
-    console.log(
-      styleText('yellow',
-        `  ⚠ ${examplesChanged.length} slice(s) with recorded worked examples have changed since they ` +
-          `were extracted, or were recorded before the ledger kept a fingerprint of the slice, so they ` +
-          `may hold examples nobody has tested: extract and record each once more.`,
-      ),
-    );
-    for (const s of examplesChanged) console.log(`    ${s.slicePath}`);
-  }
-  const unexecutableRecheck = slices.filter((s) => s.examples === 'unexecutable-recheck');
-  if (unexecutableRecheck.length > 0) {
-    console.log(
-      styleText('yellow',
-        `  ⚠ ${unexecutableRecheck.length} slice(s) have previously unexecutable worked examples ` +
-          `that need re-evaluation for this scope, so they are pending again:`,
-      ),
-    );
-    for (const s of unexecutableRecheck) {
-      const ids = s.recheckableExamples?.length ? ` (${s.recheckableExamples.join(', ')})` : '';
-      console.log(`    ${s.slicePath}${ids}`);
-    }
-  }
+  warnSlices(
+    slices.filter((s) => s.noWorkedExamples === 'slice-changed'),
+    'slice(s) recorded as having no worked examples have changed since, so they are pending again: extract and record each once more.',
+  );
+  warnSlices(
+    slices.filter((s) => s.examples === 'slice-changed'),
+    'slice(s) with recorded worked examples have changed since they were extracted, or were recorded before the ledger kept a fingerprint of the slice, ' +
+      'so they may hold examples nobody has tested: extract and record each once more.',
+  );
+  warnSlices(
+    slices.filter((s) => s.examples === 'unexecutable-recheck'),
+    'slice(s) have previously unexecutable worked examples that need re-evaluation for this scope, so they are pending again:',
+    (s) => `${s.slicePath}${s.recheckableExamples?.length ? ` (${s.recheckableExamples.join(', ')})` : ''}`,
+  );
 }
 
 export interface VerifyExampleReplayOptions {
@@ -855,52 +841,51 @@ function readDeferredVariants(sketchText: string): string[] {
   return items;
 }
 
+// A chunk the sketch lists counts even with no chunk file; one only on disk counts once its file exists.
+function chunkStatus(chunkMd: string | undefined, entry: SketchChunk | undefined): string {
+  return ((chunkMd ? readStatus(chunkMd) : undefined) ?? entry?.status ?? 'proposed').trim();
+}
+
+function chunkBuilds(chunkMd: string | undefined, entry: SketchChunk | undefined): string {
+  return entry?.whatItBuilds ?? (chunkMd ? summarizeChunkInterpretation(chunkMd) ?? '' : '');
+}
+
+async function deferredChunk(projectDir: string, slug: string, entry: SketchChunk | undefined): Promise<DeferredChunkSummary | null> {
+  const chunkMd = (await readChunkMdIfExists(projectDir, slug)) || undefined;
+  if (entry === undefined && chunkMd === undefined) return null;
+  const status = chunkStatus(chunkMd, entry);
+  return BUILT_OR_VERIFIED_CHUNK_STATUSES.has(status.toLowerCase()) ? null : { slug, status, whatItBuilds: chunkBuilds(chunkMd, entry) };
+}
+
+// The chunk's own file and its sketch entry, both of which may cite the slices it covers.
+async function readChunkCitations(projectDir: string, chunkSlug: string) {
+  const chunkText = await readChunkFile(projectDir, chunkSlug);
+  const sketchText = await readIfExists(designPath(projectDir, SKETCH_MD), (p) => fs.readFile(p, 'utf-8'));
+  const sketchChunks = sketchText ? parseSketchChunks(sketchText) : [];
+  const entry = sketchChunks.find((c) => c.slug === chunkSlug);
+  return { chunkText, sketchText, sketchChunks, entry, citationSources: [withoutVerifiedAgainst(chunkText), entry?.citations ?? ''] };
+}
+
 async function readChunkTranslationScope(
   projectDir: string,
   chunkSlug: string,
   slicePath: string,
   sliceText: string,
 ): Promise<ExampleTranslationChunkScope> {
-  const chunkText = await readChunkFile(projectDir, chunkSlug);
-  const sketchText = await readIfExists(designPath(projectDir, SKETCH_MD), (p) => fs.readFile(p, 'utf-8'));
-  const sketchChunks = sketchText ? parseSketchChunks(sketchText) : [];
-  const currentEntry = sketchChunks.find((c) => c.slug === chunkSlug);
-
-  const citedScope = resolveCitedSliceScope(
-    [withoutVerifiedAgainst(chunkText), currentEntry?.citations ?? ''],
-    slicePath,
-    sliceText,
-  );
+  const { chunkText, sketchText, sketchChunks, entry: currentEntry, citationSources } = await readChunkCitations(projectDir, chunkSlug);
+  const citedScope = resolveCitedSliceScope(citationSources, slicePath, sliceText);
 
   const deferredChunks: DeferredChunkSummary[] = [];
   const seenSlugs = new Set<string>([chunkSlug]);
-
-  for (const entry of sketchChunks) {
-    if (seenSlugs.has(entry.slug)) continue;
-    seenSlugs.add(entry.slug);
-    const otherChunkMd = await readChunkMdIfExists(projectDir, entry.slug);
-    const authoritativeStatus =
-      (otherChunkMd ? readStatus(otherChunkMd) : undefined) ?? entry.status ?? 'proposed';
-    if (BUILT_OR_VERIFIED_CHUNK_STATUSES.has(authoritativeStatus.trim().toLowerCase())) continue;
-    deferredChunks.push({
-      slug: entry.slug,
-      status: authoritativeStatus.trim(),
-      whatItBuilds: entry.whatItBuilds ?? (otherChunkMd ? summarizeChunkInterpretation(otherChunkMd) ?? '' : ''),
-    });
-  }
-
-  for (const slug of await chunkSlugs(projectDir)) {
+  const candidates: { slug: string; entry?: SketchChunk }[] = [
+    ...sketchChunks.map((entry) => ({ slug: entry.slug, entry })),
+    ...(await chunkSlugs(projectDir)).map((slug) => ({ slug })),
+  ];
+  for (const { slug, entry } of candidates) {
     if (seenSlugs.has(slug)) continue;
     seenSlugs.add(slug);
-    const otherChunkMd = await readChunkMdIfExists(projectDir, slug);
-    if (!otherChunkMd) continue;
-    const authoritativeStatus = readStatus(otherChunkMd) ?? 'proposed';
-    if (BUILT_OR_VERIFIED_CHUNK_STATUSES.has(authoritativeStatus.trim().toLowerCase())) continue;
-    deferredChunks.push({
-      slug,
-      status: authoritativeStatus.trim(),
-      whatItBuilds: summarizeChunkInterpretation(otherChunkMd) ?? '',
-    });
+    const deferred = await deferredChunk(projectDir, slug, entry);
+    if (deferred) deferredChunks.push(deferred);
   }
 
   return {
@@ -910,6 +895,68 @@ async function readChunkTranslationScope(
     deferredChunks,
     deferredVariants: sketchText ? readDeferredVariants(sketchText) : [],
   };
+}
+
+interface SliceContext {
+  readonly verdicts: readonly ExampleReplayRecord[];
+  readonly withoutExamples: ReadonlyMap<string, SliceWithoutExamplesRecord>;
+  readonly slicesWithLostExamples: ReadonlySet<string>;
+  readonly chunkCitationSources: readonly string[] | undefined;
+  readonly options: VerifyExampleReplayOptions;
+}
+
+function withRecordedExamples(
+  slice: Pick<VerifyExampleReplaySlice, 'slicePath' | 'extractionPayload'>,
+  citedScope: CitedSliceScope | undefined,
+  sliceRecords: readonly ExampleReplayRecord[],
+  hash: string,
+  lost: boolean,
+  options: VerifyExampleReplayOptions,
+): VerifyExampleReplaySlice {
+  const current = sliceRecords.every((r) => r.extractionHash === hash);
+  const recheckable = sliceRecords
+    .filter((r) => needsUnexecutableRecheck(r, options))
+    .map((r) => r.exampleId)
+    .sort();
+  const examplesStatus: VerifyExampleReplaySlice['examples'] = !current ? 'slice-changed' : recheckable.length > 0 ? 'unexecutable-recheck' : 'recorded';
+  return {
+    ...slice,
+    examples: examplesStatus,
+    ...(recheckable.length > 0 ? { recheckableExamples: recheckable } : {}),
+    ...(citedScope ? { citedScope } : {}),
+    pending: lost || !current || recheckable.length > 0,
+  };
+}
+
+function withoutRecordedExamples(
+  slice: Pick<VerifyExampleReplaySlice, 'slicePath' | 'extractionPayload'>,
+  citedScope: CitedSliceScope | undefined,
+  none: SliceWithoutExamplesRecord | undefined,
+  hash: string,
+): VerifyExampleReplaySlice {
+  if (none === undefined) return { ...slice, ...(citedScope ? { citedScope } : {}), pending: true };
+  const current = none.extractionHash === hash;
+  return { ...slice, noWorkedExamples: current ? 'recorded' : 'slice-changed', ...(citedScope ? { citedScope } : {}), pending: !current };
+}
+
+function describeSlice(s: { readonly path: string; readonly text: string }, context: SliceContext): VerifyExampleReplaySlice {
+  const lost = context.slicesWithLostExamples.has(s.path);
+  const sliceRecords = context.verdicts.filter((v) => v.slicePath === s.path);
+  const citedScope = context.chunkCitationSources ? resolveCitedSliceScope(context.chunkCitationSources, s.path, s.text) : undefined;
+  let extraction: ExampleExtractionPayload;
+  try {
+    extraction = buildExampleExtractionPayload({ path: s.path, text: s.text });
+  } catch (err) {
+    return { slicePath: s.path, extractionError: (err as Error).message, ...(citedScope ? { citedScope } : {}), pending: lost || sliceRecords.length === 0 };
+  }
+  if (extraction.lines.length === 0) {
+    return { slicePath: s.path, notDispatchable: 'no-extractable-content', ...(citedScope ? { citedScope } : {}), pending: lost };
+  }
+  const hash = sliceExtractionHash({ path: s.path, text: s.text });
+  const extracted = { slicePath: s.path, extractionPayload: extraction.payload };
+  return sliceRecords.length > 0
+    ? withRecordedExamples(extracted, citedScope, sliceRecords, hash, lost, context.options)
+    : withoutRecordedExamples(extracted, citedScope, context.withoutExamples.get(s.path), hash);
 }
 
 // Advisory: never sets process.exitCode, even when every verdict disagrees; only a tool failure throws.
@@ -925,10 +972,8 @@ export async function verifyExampleReplayCommand(
   let chunkCitationSources: string[] | undefined;
 
   if (options.chunk !== undefined) {
-    const chunkText = await readChunkFile(projectDir, options.chunk);
-    const sketchText = await readIfExists(designPath(projectDir, SKETCH_MD), (p) => fs.readFile(p, 'utf-8'));
-    const sketchEntry = sketchText ? parseSketchChunks(sketchText).find((c) => c.slug === options.chunk) : undefined;
-    chunkCitationSources = [withoutVerifiedAgainst(chunkText), sketchEntry?.citations ?? ''];
+    const { chunkText, citationSources } = await readChunkCitations(projectDir, options.chunk);
+    chunkCitationSources = citationSources;
     const sliceFilenames = liveSlices.map((s) => s.path.slice('rulebook/'.length));
     const { resolved } = resolveCitedSlices(chunkText, sliceFilenames);
     const resolvedSet = new Set(resolved);
@@ -942,72 +987,9 @@ export async function verifyExampleReplayCommand(
   const unanchored = findUnanchoredExamples(verdicts, liveSlices);
   const slicesWithLostExamples = new Set(unanchored.filter(isLost).map((u) => u.slicePath));
 
+  const context: SliceContext = { verdicts, withoutExamples, slicesWithLostExamples, chunkCitationSources, options };
   const slices: VerifyExampleReplaySlice[] = liveSlices
-    .map((s): VerifyExampleReplaySlice => {
-      const lost = slicesWithLostExamples.has(s.path);
-      const sliceRecords = verdicts.filter((v) => v.slicePath === s.path);
-      const hasExamples = sliceRecords.length > 0;
-      const citedScope = chunkCitationSources
-        ? resolveCitedSliceScope(chunkCitationSources, s.path, s.text)
-        : undefined;
-      let extraction: ExampleExtractionPayload;
-      try {
-        extraction = buildExampleExtractionPayload({ path: s.path, text: s.text });
-      } catch (err) {
-        return {
-          slicePath: s.path,
-          extractionError: (err as Error).message,
-          ...(citedScope ? { citedScope } : {}),
-          pending: lost || !hasExamples,
-        };
-      }
-      if (extraction.lines.length === 0) {
-        return {
-          slicePath: s.path,
-          notDispatchable: 'no-extractable-content',
-          ...(citedScope ? { citedScope } : {}),
-          pending: lost,
-        };
-      }
-      const hash = sliceExtractionHash({ path: s.path, text: s.text });
-      if (hasExamples) {
-        const current = sliceRecords.every((r) => r.extractionHash === hash);
-        const recheckable = sliceRecords
-          .filter((r) => needsUnexecutableRecheck(r, options))
-          .map((r) => r.exampleId)
-          .sort();
-        const examplesStatus: VerifyExampleReplaySlice['examples'] = !current
-          ? 'slice-changed'
-          : recheckable.length > 0
-            ? 'unexecutable-recheck'
-            : 'recorded';
-        return {
-          slicePath: s.path,
-          extractionPayload: extraction.payload,
-          examples: examplesStatus,
-          ...(recheckable.length > 0 ? { recheckableExamples: recheckable } : {}),
-          ...(citedScope ? { citedScope } : {}),
-          pending: lost || !current || recheckable.length > 0,
-        };
-      }
-      const none = withoutExamples.get(s.path);
-      if (none === undefined) {
-        return {
-          slicePath: s.path,
-          extractionPayload: extraction.payload,
-          ...(citedScope ? { citedScope } : {}),
-          pending: true,
-        };
-      }
-      const current = none.extractionHash === hash;
-      return {
-        slicePath: s.path,
-        extractionPayload: extraction.payload,
-        noWorkedExamples: current ? 'recorded' : 'slice-changed',
-        ...(citedScope ? { citedScope } : {}),
-        pending: !current,
-      };
-    })
+    .map((s) => describeSlice(s, context))
     .sort((a, b) => a.slicePath.localeCompare(b.slicePath));
 
   const counts = emptyExampleReplayVerdictCounts();
