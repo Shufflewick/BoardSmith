@@ -3,6 +3,7 @@ import { extractSection } from './build-manifest.js';
 
 export interface SketchChunk {
   slug: string;
+  whatItBuilds?: string;
   citations: string | undefined;
   dependsOn: string[] | undefined;
   milestone: string | undefined;
@@ -28,6 +29,7 @@ export function parseSketchChunks(sketch: string): SketchChunk[] {
     const entry = list.slice(match.index, i + 1 < headings.length ? headings[i + 1].index : list.length);
     return {
       slug: match[1],
+      whatItBuilds: bodyField(entry, 'What it builds'),
       citations: bodyField(entry, 'Citations'),
       dependsOn: readDependsOn(entry),
       milestone: bodyField(entry, 'Milestone'),

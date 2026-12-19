@@ -28,7 +28,11 @@ async function mkProject(dir: string): Promise<string> {
     join(project, DESIGN_DIR, 'chunks', 'punch', 'CHUNK.md'),
     `# punch\n\n## Verified Against\n\nCites ${SLICE_PATH}.\n`,
   );
-  await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+  await fs.symlink(
+    INSTALLED_MODULES,
+    join(project, 'node_modules'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
   return project;
 }
 
@@ -207,4 +211,62 @@ describe('verifyExampleRunCommand', () => {
     expect(result.records).toEqual([]);
     expect(await readExampleReplayVerdicts(project)).toEqual([]);
   });
+
+  it('a chunk whose only recorded example is deferred-to-later-chunk does not fail verify-example-run (#2079)', async () => {
+    await recordExampleReplayVerdicts(project, [
+      createExampleReplayRecord({
+        exampleId: `${SLICE_PATH}:2`,
+        slicePath: SLICE_PATH,
+        lineNumber: 2,
+        lineText: SLICE_TEXT.split('\n')[1],
+        kind: 'transition',
+        verdict: 'unexecutable',
+        reason:
+          'deferred-to-later-chunk: the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk.',
+        provenance: 'quote-verified',
+        evaluatedForChunk: 'punch',
+      }),
+    ]);
+    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    expect(result.records).toEqual([]);
+    const verdicts = await readExampleReplayVerdicts(project);
+    expect(verdicts).toHaveLength(1);
+    expect(verdicts[0].verdict).toBe('unexecutable');
+    expect(verdicts[0].evaluatedForChunk).toBe('punch');
+  });
+
+  it('runs in-scope translated examples and skips deferred-to-later-chunk examples, preserving evaluatedForChunk (#2079)', async () => {
+    await recordExampleReplayVerdicts(project, [
+      createExampleReplayRecord({
+        ...notRunRecord(2, PASSING),
+        supportingQuoteLines: [...notRunRecord(2, PASSING).supportingQuoteLines],
+        evaluatedForChunk: 'punch',
+      }),
+      createExampleReplayRecord({
+        exampleId: `${SLICE_PATH}:3`,
+        slicePath: SLICE_PATH,
+        lineNumber: 3,
+        lineText: SLICE_TEXT.split('\n')[2],
+        kind: 'transition',
+        verdict: 'unexecutable',
+        reason:
+          'deferred-to-later-chunk: the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk.',
+        provenance: 'quote-verified',
+        evaluatedForChunk: 'punch',
+      }),
+    ]);
+    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    expect(result.records.map((r) => [r.lineNumber, r.verdict, r.evaluatedForChunk])).toEqual([
+      [2, 'agrees', 'punch'],
+    ]);
+    const byLine = new Map(
+      (await readExampleReplayVerdicts(project)).map((r) => [r.lineNumber, r]),
+    );
+    expect(byLine.get(2)?.verdict).toBe('agrees');
+    expect(byLine.get(2)?.evaluatedForChunk).toBe('punch');
+    expect(byLine.get(3)?.verdict).toBe('unexecutable');
+    expect(byLine.get(3)?.evaluatedForChunk).toBe('punch');
+  }, 60_000);
 });

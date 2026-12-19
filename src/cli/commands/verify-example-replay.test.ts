@@ -934,7 +934,7 @@ describe('verifyExampleRecordCommand — record', () => {
     expect(result.records[0].verdict).toBe('not-run');
   });
 
-  it.each(['unmodeled-component-state', 'missing-api-declaration'])('an unexecutable translator return is recorded unexecutable with its named reason (%s) and no test', async (unexecutableReason) => {
+  it.each(['unmodeled-component-state', 'missing-api-declaration', 'deferred-to-later-chunk'])('an unexecutable translator return is recorded unexecutable with its named reason (%s) and no test', async (unexecutableReason) => {
     const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
@@ -1995,5 +1995,409 @@ describe('verify-example-record: an unreadable --extraction (#1110)', () => {
         translations: join(project, 'translations.json'),
       }),
     ).rejects.toThrow(`Could not read ${folder} (EISDIR)`);
+  });
+});
+
+describe('deferred-chunk worked examples and cross-chunk re-evaluation (#2079)', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = tempTree('bs-example-deferred-chunk-');
+  });
+
+  const WALKTHROUGH_SLICE = 'rulebook/01-walkthrough.md';
+  const WALKTHROUGH_TEXT = [
+    '# Walkthrough',
+    '',
+    '## Turn 1: Room Resolution',
+    'p.1, Turn 1:',
+    '"Example: Armory grants +2 Ammo, clamped at 7."',
+    '',
+    '## Turn 2: Opening a Crate',
+    'p.2, Turn 2:',
+    '"Example: Storage opens a Small Crate for +1 Oxygen."',
+    '',
+    '## Turn 3: Image Sample',
+    'Worked example content (p.3, panel -1-, verbatim from card art):',
+    '"AMBIGUOUS ICON"',
+    '',
+  ].join('\n');
+
+  const SKETCH_TEXT = [
+    '# Sketch: Multi-Chunk Game',
+    '',
+    '## Ordered Chunk List',
+    '',
+    '### core-turn',
+    '- What it builds: Core turn loop and Armory room resolution (+2 Ammo clamped at 7).',
+    '- Citations: rulebook/01-walkthrough.md §"Turn 1: Room Resolution"',
+    '- Depends on: none',
+    '- Status (derived from chunks/core-turn/CHUNK.md): approved',
+    '',
+    '### opening-crates',
+    '- What it builds: Storage room and Opening Crates resolution.',
+    '- Citations: rulebook/01-walkthrough.md §"Turn 2: Opening a Crate"',
+    '- Depends on: core-turn',
+    '- Status (derived from chunks/opening-crates/CHUNK.md): proposed',
+    '',
+    '### conflict-encounter',
+    '- What it builds: Alien conflict combat and retaliation.',
+    '- Depends on: opening-crates',
+    '- Status: proposed (sketch-level — no CHUNK.md yet)',
+    '',
+    '## Variants (deferred)',
+    '- Hardcore mode: start with 2 Oxygen.',
+    '',
+  ].join('\n');
+
+  const CORE_CHUNK_MD = [
+    '# Chunk: core-turn',
+    '',
+    'Status: approved',
+    '',
+    '## Interpretation',
+    '1. **Armory Room (+2 Ammo).** Resolving Armory grants +2 Ammo.',
+    '   Source: rulebook/01-walkthrough.md §"Turn 1: Room Resolution"',
+    '',
+    '## Verified Against',
+    '<!-- boardsmith:verified-against:begin -->',
+    'Cited slices:',
+    '',
+    '| slice | sha256 |',
+    '|---|---|',
+    '| rulebook/01-walkthrough.md | 0000 |',
+    '<!-- boardsmith:verified-against:end -->',
+    '',
+  ].join('\n');
+
+  const CRATES_CHUNK_MD = [
+    '# Chunk: opening-crates',
+    '',
+    'Status: proposed',
+    '',
+    '## Interpretation',
+    '1. **Opening Crates.** Storage opens a Small Crate.',
+    '   Source: rulebook/01-walkthrough.md §"Turn 2: Opening a Crate"',
+    '',
+  ].join('\n');
+
+  const { writeJson } = designProjectFixtures(() => dir);
+  const { writeExtraction, writeTranslations } = exampleReturnWriters(writeJson);
+
+  async function makeMultiChunkProject(overrides: Record<string, string> = {}): Promise<string> {
+    const project = join(dir, 'project');
+    const files: Record<string, string> = {
+      'SKETCH.md': SKETCH_TEXT,
+      [WALKTHROUGH_SLICE]: WALKTHROUGH_TEXT,
+      'chunks/core-turn/CHUNK.md': CORE_CHUNK_MD,
+      'chunks/opening-crates/CHUNK.md': CRATES_CHUNK_MD,
+      'tsconfig.json': generateTsConfig(),
+      'src/rules/index.ts':
+        'export function resolveArmory(ammo: number): number {\n  return Math.min(7, ammo + 2);\n}\n',
+      ...overrides,
+    };
+    for (const [relPath, text] of Object.entries(files)) {
+      const full = resolveDesignRelative(project, relPath);
+      await fs.mkdir(dirname(full), { recursive: true });
+      await fs.writeFile(full, text);
+    }
+    return project;
+  }
+
+  function walkthroughExtractionEntries() {
+    return [
+      {
+        lineNumber: 5,
+        pageCitation: 'p.1, Turn 1',
+        kind: 'transition',
+        sourceText: 'Example: Armory grants +2 Ammo, clamped at 7.',
+        setup: 'Ammo is 6.',
+        action: 'Resolve Armory.',
+        expected: 'Ammo is 7.',
+      },
+      {
+        lineNumber: 9,
+        pageCitation: 'p.2, Turn 2',
+        kind: 'transition',
+        sourceText: 'Example: Storage opens a Small Crate for +1 Oxygen.',
+        setup: 'Oxygen is 3.',
+        action: 'Resolve Storage and pick +1 Oxygen.',
+        expected: 'Oxygen is 4.',
+      },
+    ];
+  }
+
+  it('verify-example-replay --chunk attaches citedScope resolved from CHUNK.md sections, ignoring Verified Against', async () => {
+    const project = await makeMultiChunkProject();
+    const result = await verifyExampleReplayCommand({ project, chunk: 'core-turn', json: true });
+
+    expect(result.slices).toHaveLength(1);
+    expect(result.slices[0].citedScope).toEqual({
+      wholeSlice: false,
+      citations: ['§"Turn 1: Room Resolution"'],
+      lineRanges: [{ section: 'Turn 1: Room Resolution', startLine: 3, endLine: 6 }],
+      allCitationsResolved: true,
+    });
+  });
+
+  it('verify-example-translate --chunk passes chunk scope, cited section bounds, and deferred unbuilt chunks', async () => {
+    const project = await makeMultiChunkProject();
+    const extractionPath = await writeExtraction('walkthrough-extraction.json', walkthroughExtractionEntries());
+
+    const result = await verifyExampleTranslateCommand({
+      project,
+      slicePath: WALKTHROUGH_SLICE,
+      extraction: extractionPath,
+      chunk: 'core-turn',
+      json: true,
+    });
+
+    expect(result.chunk).toBe('core-turn');
+    expect(result.payloads).toHaveLength(2);
+
+    const armoryPayload = result.payloads[0].translationPayload;
+    const cratePayload = result.payloads[1].translationPayload;
+
+    expect(armoryPayload).toContain('Current chunk: core-turn');
+    expect(armoryPayload).toContain('Core turn loop and Armory room resolution');
+    expect(armoryPayload).toContain('opening-crates');
+    expect(armoryPayload).toContain('conflict-encounter');
+    expect(armoryPayload).toContain('deferred-to-later-chunk');
+    expect(armoryPayload).toContain('Hardcore mode: start with 2 Oxygen.');
+    expect(armoryPayload).toMatch(/line 5.*INSIDE/i);
+
+    expect(cratePayload).toContain('Current chunk: core-turn');
+    expect(cratePayload).toContain('Storage room and Opening Crates resolution');
+    expect(cratePayload).toContain('deferred-to-later-chunk');
+    expect(cratePayload).toMatch(/line 9.*OUTSIDE/i);
+  });
+
+  it('verify-example-translate --chunk excludes already-verified chunks from the deferred list', async () => {
+    const project = await makeMultiChunkProject({
+      'chunks/core-turn/CHUNK.md': CORE_CHUNK_MD.replace('Status: approved', 'Status: verified'),
+      'chunks/opening-crates/CHUNK.md': CRATES_CHUNK_MD.replace('Status: proposed', 'Status: approved'),
+    });
+    const extractionPath = await writeExtraction('walkthrough-extraction.json', walkthroughExtractionEntries());
+
+    const result = await verifyExampleTranslateCommand({
+      project,
+      slicePath: WALKTHROUGH_SLICE,
+      extraction: extractionPath,
+      chunk: 'opening-crates',
+      json: true,
+    });
+
+    const cratePayload = result.payloads[1].translationPayload;
+    expect(cratePayload).toContain('Current chunk: opening-crates');
+    expect(cratePayload).toMatch(/line 9.*INSIDE/i);
+    expect(cratePayload).toContain('conflict-encounter');
+    expect(cratePayload).not.toContain('- core-turn (');
+  });
+
+  it('verify-example-translate --chunk rejects a path-escaping or missing chunk', async () => {
+    const project = await makeMultiChunkProject();
+    const extractionPath = await writeExtraction('walkthrough-extraction.json', walkthroughExtractionEntries());
+
+    await expect(
+      verifyExampleTranslateCommand({
+        project,
+        slicePath: WALKTHROUGH_SLICE,
+        extraction: extractionPath,
+        chunk: '../../etc/passwd',
+      }),
+    ).rejects.toThrow(/resolves outside/);
+
+    await expect(
+      verifyExampleTranslateCommand({
+        project,
+        slicePath: WALKTHROUGH_SLICE,
+        extraction: extractionPath,
+        chunk: 'no-such-chunk',
+      }),
+    ).rejects.toThrow(/No chunk named "no-such-chunk"/);
+  });
+
+  it('re-offers previously deferred/unmodeled unexecutable examples on later chunks and whole-game replay, and replaces verdicts cleanly when re-recorded', async () => {
+    const project = await makeMultiChunkProject();
+    const extractionPath = await writeExtraction('walkthrough-extraction.json', walkthroughExtractionEntries());
+    const chunk1Translations = await writeTranslations('chunk1-translations.json', [
+      {
+        slicePath: WALKTHROUGH_SLICE,
+        lineNumber: 5,
+        testCode: "it('Armory clamps at 7', () => { expect(7).toBe(7); });",
+        imports: [],
+        verdictHint: 'agrees',
+      },
+      {
+        slicePath: WALKTHROUGH_SLICE,
+        lineNumber: 9,
+        testCode: '',
+        imports: [],
+        verdictHint: 'unexecutable',
+        unexecutableReason: 'deferred-to-later-chunk',
+      },
+    ]);
+
+    const rec1 = await verifyExampleRecordCommand({
+      project,
+      slicePath: WALKTHROUGH_SLICE,
+      extraction: extractionPath,
+      translations: chunk1Translations,
+      chunk: 'core-turn',
+      json: true,
+    });
+    expect(rec1.records.map((r) => [r.lineNumber, r.verdict, r.evaluatedForChunk])).toEqual([
+      [5, 'not-run', 'core-turn'],
+      [9, 'unexecutable', 'core-turn'],
+    ]);
+    expect(rec1.records[1].reason).toMatch(/^deferred-to-later-chunk: /);
+
+    // Same chunk stays settled (not pending again)
+    const replaySameChunk = await verifyExampleReplayCommand({ project, chunk: 'core-turn', json: true });
+    expect(replaySameChunk.slices[0].pending).toBe(false);
+    expect(replaySameChunk.slices[0].examples).toBe('recorded');
+
+    // Explicit --recheck-unexecutable forces re-evaluation even on the same chunk
+    const replayForce = await verifyExampleReplayCommand({
+      project,
+      chunk: 'core-turn',
+      recheckUnexecutable: true,
+      json: true,
+    });
+    expect(replayForce.slices[0].pending).toBe(true);
+    expect(replayForce.slices[0].examples).toBe('unexecutable-recheck');
+    expect(replayForce.slices[0].recheckableExamples).toEqual([`${WALKTHROUGH_SLICE}:9`]);
+
+    // Later chunk citing the same slice sees the deferred example as pending again
+    const replayLaterChunk = await verifyExampleReplayCommand({
+      project,
+      chunk: 'opening-crates',
+      json: true,
+    });
+    expect(replayLaterChunk.slices[0].pending).toBe(true);
+    expect(replayLaterChunk.slices[0].examples).toBe('unexecutable-recheck');
+    expect(replayLaterChunk.slices[0].recheckableExamples).toEqual([`${WALKTHROUGH_SLICE}:9`]);
+
+    // Whole-game replay (no --chunk) also refuses to treat a deferred-to-later-chunk verdict as settled
+    const replayWholeGame = await verifyExampleReplayCommand({ project, json: true });
+    expect(replayWholeGame.slices[0].pending).toBe(true);
+    expect(replayWholeGame.slices[0].examples).toBe('unexecutable-recheck');
+
+    // Chunk 2 translates line 9 and re-records cleanly, replacing the old unexecutable verdict
+    const chunk2Translations = await writeTranslations('chunk2-translations.json', [
+      {
+        slicePath: WALKTHROUGH_SLICE,
+        lineNumber: 5,
+        testCode: "it('Armory clamps at 7', () => { expect(7).toBe(7); });",
+        imports: [],
+        verdictHint: 'agrees',
+      },
+      {
+        slicePath: WALKTHROUGH_SLICE,
+        lineNumber: 9,
+        testCode: "it('Storage grants +1 Oxygen', () => { expect(4).toBe(4); });",
+        imports: [],
+        verdictHint: 'agrees',
+      },
+    ]);
+    await verifyExampleRecordCommand({
+      project,
+      slicePath: WALKTHROUGH_SLICE,
+      extraction: extractionPath,
+      translations: chunk2Translations,
+      chunk: 'opening-crates',
+      json: true,
+    });
+
+    const after = await readExampleReplayVerdicts(project);
+    expect(after.map((r) => [r.lineNumber, r.verdict, r.evaluatedForChunk])).toEqual([
+      [5, 'not-run', 'opening-crates'],
+      [9, 'not-run', 'opening-crates'],
+    ]);
+
+    const replayChunk2After = await verifyExampleReplayCommand({
+      project,
+      chunk: 'opening-crates',
+      json: true,
+    });
+    expect(replayChunk2After.slices[0].pending).toBe(false);
+    expect(replayChunk2After.slices[0].examples).toBe('recorded');
+  });
+
+  it('re-offers unmodeled-component-state on later chunks, but does not churn on image-derived-indeterminate unless --recheck-unexecutable is passed', async () => {
+    const project = await makeMultiChunkProject();
+    const extractionPath = await writeExtraction('img-extraction.json', [
+      {
+        lineNumber: 13,
+        pageCitation: 'p.3, panel -1-',
+        kind: 'predicate',
+        sourceText: 'AMBIGUOUS ICON',
+        setup: 'Card art shows an icon.',
+        expected: 'Some effect happens.',
+      },
+    ]);
+    const translationsPath = await writeTranslations('img-translations.json', [
+      {
+        slicePath: WALKTHROUGH_SLICE,
+        lineNumber: 13,
+        testCode: '',
+        imports: [],
+        verdictHint: 'unexecutable',
+        unexecutableReason: 'image-derived-indeterminate',
+      },
+    ]);
+
+    await verifyExampleRecordCommand({
+      project,
+      slicePath: WALKTHROUGH_SLICE,
+      extraction: extractionPath,
+      translations: translationsPath,
+      chunk: 'core-turn',
+      json: true,
+    });
+
+    const laterWithoutFlag = await verifyExampleReplayCommand({
+      project,
+      chunk: 'opening-crates',
+      json: true,
+    });
+    expect(laterWithoutFlag.slices[0].pending).toBe(false);
+
+    const laterWithFlag = await verifyExampleReplayCommand({
+      project,
+      chunk: 'opening-crates',
+      recheckUnexecutable: true,
+      json: true,
+    });
+    expect(laterWithFlag.slices[0].pending).toBe(true);
+    expect(laterWithFlag.slices[0].examples).toBe('unexecutable-recheck');
+
+    // Now test unmodeled-component-state recorded in chunk 1: later chunk DOES re-offer it
+    const unmodeledTranslations = await writeTranslations('unmodeled-translations.json', [
+      {
+        slicePath: WALKTHROUGH_SLICE,
+        lineNumber: 13,
+        testCode: '',
+        imports: [],
+        verdictHint: 'unexecutable',
+        unexecutableReason: 'unmodeled-component-state',
+      },
+    ]);
+    await verifyExampleRecordCommand({
+      project,
+      slicePath: WALKTHROUGH_SLICE,
+      extraction: extractionPath,
+      translations: unmodeledTranslations,
+      chunk: 'core-turn',
+      json: true,
+    });
+
+    const laterUnmodeled = await verifyExampleReplayCommand({
+      project,
+      chunk: 'opening-crates',
+      json: true,
+    });
+    expect(laterUnmodeled.slices[0].pending).toBe(true);
+    expect(laterUnmodeled.slices[0].examples).toBe('unexecutable-recheck');
   });
 });

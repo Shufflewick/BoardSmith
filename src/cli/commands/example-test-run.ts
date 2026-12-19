@@ -138,6 +138,7 @@ function observeExample(
     testFilePath: relTestFilePath,
     translation: record.translation,
     extractionHash: record.extractionHash,
+    ...(record.evaluatedForChunk ? { evaluatedForChunk: record.evaluatedForChunk } : {}),
   };
   if (failed.length === 0) {
     return createExampleReplayRecord({
