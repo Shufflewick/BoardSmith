@@ -181,11 +181,12 @@ here.
        `BS-EXAMPLE-EXTRACT-V1` handshake, and save its return to a file UNCHANGED — the one
        `{ "examples": [...] }` object that contract returns. Never unwrap it or rebuild it.
 
-   (c) Run `boardsmith verify-example-translate --project <dir> --slice-path <that slice>
-       --extraction <that return file> --json` to obtain one translation dispatch payload per
-       extracted example. This command is the ONLY source of those bytes: never compose a
-       translation prompt by hand here, and never restate the project's exported API surface in
-       this file's own prose — that surface is collected mechanically inside the command above,
+   (c) Run `boardsmith verify-example-translate --project <dir> --chunk <this chunk's slug>
+       --slice-path <that slice> --extraction <that return file> --json` to obtain one translation
+       dispatch payload per extracted example. This command is the ONLY source of those bytes:
+       never compose a translation prompt by hand here, and never restate the project's exported
+       API surface in this file's own prose — that surface and this chunk's scope / deferred later
+       chunks (for `deferred-to-later-chunk`) are collected mechanically inside the command above,
        never duplicated in this skill's text.
 
    (d) Dispatch each returned `payloads[].translationPayload` UNCHANGED and SEPARATELY to a
@@ -199,10 +200,12 @@ here.
        `{ "<exampleId>": <that example's return>, ... }`.
 
    (e) Record both files through exactly ONE `boardsmith verify-example-record --project <dir>
-       --slice-path <p> --extraction <f> --translations <f>` invocation per SLICE. It replaces
-       everything the ledger held for that slice, leaving other slices alone. It records each example as
-       `example-inconsistent`, `unexecutable` (with the translator's named reason), or `not-run`
-       carrying the test the translator wrote.
+       --chunk <this chunk's slug> --slice-path <p> --extraction <f> --translations <f>` invocation
+       per SLICE. It replaces everything the ledger held for that slice, leaving other slices alone.
+       It records each example as `example-inconsistent`, `unexecutable` (with the translator's
+       named reason — later chunks citing the slice automatically re-evaluate `deferred-to-later-chunk`
+       and other build-dependent `unexecutable` verdicts), or `not-run` carrying the test the
+       translator wrote.
        A slice whose extraction returned `{ "examples": [] }` is recorded too, with `{}` as its
        translations file (steps (c) and (d) have nothing to do for it): the ledger then records it
        as having no worked examples, and (a) stops reporting it pending until the lines the

@@ -141,6 +141,11 @@ list (state which one applies; do not invent another without naming it as a genu
 - **`unmodeled-component-state`** — the example depends on component/element state the current
   chunk's exported surface does not model yet (e.g. a zone, a card kind, a flag that would need to
   exist for the example to be constructible, but does not appear anywhere in the surface).
+- **`deferred-to-later-chunk`** — when the payload carries a `Chunk scope (--chunk <slug>)` block,
+  the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk listed there
+  (or lies outside this chunk's cited sections and exercises unbuilt later-chunk behavior), even
+  when underlying decks, discards, or stat trackers already exist in the exported surface. Later
+  chunks that implement that mechanic will re-evaluate it automatically.
 - **`image-derived-indeterminate`** — the example is image-derived (a `Worked example content (`
   or `Diagram description (` sourced spec) and its content is not determinate enough to assert a
   specific outcome from — `doom-machine`'s panel-7 example is the designed fixture for this case.
@@ -185,7 +190,7 @@ orchestrator files your return, unchanged, under the `exampleId` it dispatched y
   testCode: string,           // required when a translation is possible; '' when unexecutable
   imports: string[],          // the import statements testCode depends on, one per entry
   verdictHint: "agrees" | "disagrees" | "unexecutable",   // ADVISORY ONLY — see below
-  unexecutableReason?: "no-matching-symbol" | "missing-api-declaration" | "unmodeled-component-state" | "image-derived-indeterminate"
+  unexecutableReason?: "no-matching-symbol" | "missing-api-declaration" | "unmodeled-component-state" | "deferred-to-later-chunk" | "image-derived-indeterminate"
 }
 ```
 
@@ -210,7 +215,7 @@ orchestrator files your return, unchanged, under the `exampleId` it dispatched y
   is useful triage signal for a human or for build-time reporting — but do not treat it, or expect
   it to be treated, as the verdict of record.
 - `unexecutableReason` is REQUIRED when `verdictHint` is `"unexecutable"`, and must be one of the
-  four named reasons above — never omitted, never a free-form string in its place.
+  five named reasons above — never omitted, never a free-form string in its place.
 - **Never return the spec's fields back verbatim, and never return the project's exported-symbol
   listing back.** Return only the code, its imports, and your hint.
 

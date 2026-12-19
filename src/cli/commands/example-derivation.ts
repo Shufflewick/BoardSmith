@@ -11,6 +11,7 @@ import { DERIVED_LINE_RE } from './derived-line-pattern.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { isFile } from '../lib/read-if-exists.js';
 import { fieldWithFenceMarker } from '../lib/fenced-json-ledger.js';
+import { escapeRegExp } from '../../utils/regexp.js';
 
 export const WORKED_EXAMPLE_KINDS = Object.freeze(['transition', 'predicate'] as const);
 
@@ -783,10 +784,218 @@ export async function collectGameApiSurface(projectDir: string): Promise<GameApi
 
 export const TRANSLATION_DECLARATION_BUDGET = 60_000;
 
+export interface CitedLineRange {
+  startLine: number;
+  endLine: number;
+  section?: string;
+}
+
+export interface CitedSliceScope {
+  wholeSlice: boolean;
+  citations: string[];
+  lineRanges: CitedLineRange[];
+  allCitationsResolved: boolean;
+}
+
+export interface DeferredChunkSummary {
+  slug: string;
+  status: string;
+  whatItBuilds: string;
+}
+
+export interface ExampleTranslationChunkScope {
+  chunkSlug: string;
+  whatItBuilds?: string;
+  citedScope: CitedSliceScope;
+  deferredChunks: DeferredChunkSummary[];
+  deferredVariants: string[];
+}
+
+function normalizeHeadingTitle(text: string): string {
+  return text
+    .replace(/`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function resolveSectionLineRanges(sliceText: string, sectionTitle: string): CitedLineRange[] {
+  const rawLines = sliceText.split('\n');
+  const headings: { lineNumber: number; level: number; title: string }[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const match = /^(#{1,6})\s+(.+?)\s*#*$/.exec(rawLines[i].trim());
+    if (match) {
+      headings.push({ lineNumber: i + 1, level: match[1].length, title: match[2].trim() });
+    }
+  }
+  const exact = headings.filter((h) => h.title === sectionTitle);
+  const matches =
+    exact.length > 0
+      ? exact
+      : headings.filter((h) => normalizeHeadingTitle(h.title) === normalizeHeadingTitle(sectionTitle));
+  return matches.map((h) => {
+    const idx = headings.indexOf(h);
+    const next = headings.slice(idx + 1).find((later) => later.level <= h.level);
+    const endLine = next ? next.lineNumber - 1 : rawLines.length;
+    return { section: sectionTitle, startLine: h.lineNumber, endLine };
+  });
+}
+
+function parseSliceCitationsFromText(
+  text: string,
+  slicePath: string,
+): { found: boolean; hasBareCitation: boolean; sections: string[]; explicitRanges: CitedLineRange[]; citations: string[] } {
+  const escaped = escapeRegExp(slicePath);
+  const pathRe = new RegExp(`${escaped}(?![A-Za-z0-9._-])`, 'g');
+  const sections: string[] = [];
+  const explicitRanges: CitedLineRange[] = [];
+  const citations: string[] = [];
+  const seenCitations = new Set<string>();
+  let found = false;
+  let hasBareCitation = false;
+
+  for (const match of text.matchAll(pathRe)) {
+    found = true;
+    const afterStart = (match.index ?? 0) + match[0].length;
+    const lineEndIdx = text.indexOf('\n', afterStart);
+    let tail = lineEndIdx === -1 ? text.slice(afterStart) : text.slice(afterStart, lineEndIdx);
+    if (tail.startsWith('`')) tail = tail.slice(1);
+
+    const lineMatch = /^:(\d+)(?:[-–](\d+))?/.exec(tail);
+    if (lineMatch) {
+      const startLine = Number(lineMatch[1]);
+      const endLine = lineMatch[2] !== undefined ? Number(lineMatch[2]) : startLine;
+      const raw = lineMatch[2] !== undefined ? `:${startLine}-${endLine}` : `:${startLine}`;
+      if (!seenCitations.has(raw)) {
+        seenCitations.add(raw);
+        citations.push(raw);
+        explicitRanges.push({ startLine: Math.min(startLine, endLine), endLine: Math.max(startLine, endLine) });
+      }
+      continue;
+    }
+
+    const sectionTokenRe = /^\s*(?:,\s*)?§\s*["“']([^"”'\n]+)["”']/;
+    let remaining = tail;
+    let matchedSection = false;
+    for (;;) {
+      const secMatch = sectionTokenRe.exec(remaining);
+      if (!secMatch) break;
+      matchedSection = true;
+      const title = secMatch[1].trim();
+      const raw = `§"${title}"`;
+      if (!seenCitations.has(raw)) {
+        seenCitations.add(raw);
+        citations.push(raw);
+        sections.push(title);
+      }
+      remaining = remaining.slice(secMatch[0].length);
+    }
+
+    if (!matchedSection) {
+      hasBareCitation = true;
+    }
+  }
+
+  return { found, hasBareCitation, sections, explicitRanges, citations };
+}
+
+export function resolveCitedSliceScope(
+  citationSources: readonly string[],
+  slicePath: string,
+  sliceText: string,
+): CitedSliceScope {
+  for (const source of citationSources) {
+    if (!source) continue;
+    const parsed = parseSliceCitationsFromText(source, slicePath);
+    if (!parsed.found) continue;
+    if (parsed.hasBareCitation || parsed.citations.length === 0) {
+      return { wholeSlice: true, citations: [], lineRanges: [], allCitationsResolved: false };
+    }
+    const lineRanges: CitedLineRange[] = [...parsed.explicitRanges];
+    let allResolved = true;
+    for (const section of parsed.sections) {
+      const resolved = resolveSectionLineRanges(sliceText, section);
+      if (resolved.length === 0) {
+        allResolved = false;
+      } else {
+        lineRanges.push(...resolved);
+      }
+    }
+    lineRanges.sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
+    return {
+      wholeSlice: false,
+      citations: parsed.citations,
+      lineRanges,
+      allCitationsResolved: allResolved,
+    };
+  }
+  return { wholeSlice: true, citations: [], lineRanges: [], allCitationsResolved: false };
+}
+
+function formatChunkScopeLines(spec: WorkedExampleSpec, chunkScope: ExampleTranslationChunkScope): string[] {
+  const lines: string[] = [];
+  lines.push(`Chunk scope (--chunk ${chunkScope.chunkSlug}):`);
+  lines.push(`Current chunk: ${chunkScope.chunkSlug}`);
+  if (chunkScope.whatItBuilds) {
+    lines.push(`What this chunk builds: ${chunkScope.whatItBuilds}`);
+  }
+
+  const { citedScope } = chunkScope;
+  if (citedScope.wholeSlice) {
+    lines.push(`Cited scope in ${spec.slicePath}: whole slice.`);
+  } else {
+    const formattedRanges = citedScope.lineRanges.map((r) =>
+      r.section ? `§"${r.section}" (lines ${r.startLine}-${r.endLine})` : `lines ${r.startLine}-${r.endLine}`,
+    );
+    lines.push(
+      `Cited sections of ${spec.slicePath} for ${chunkScope.chunkSlug}: ` +
+        `${formattedRanges.length > 0 ? formattedRanges.join(', ') : citedScope.citations.join(', ')}`,
+    );
+    if (citedScope.allCitationsResolved && citedScope.lineRanges.length > 0) {
+      const inside = citedScope.lineRanges.some(
+        (r) => spec.lineNumber >= r.startLine && spec.lineNumber <= r.endLine,
+      );
+      lines.push(
+        inside
+          ? `Example location: line ${spec.lineNumber} is INSIDE ${chunkScope.chunkSlug}'s cited section(s) of ${spec.slicePath}.`
+          : `Example location: line ${spec.lineNumber} is OUTSIDE ${chunkScope.chunkSlug}'s cited section(s) of ${spec.slicePath}.`,
+      );
+    }
+  }
+
+  if (chunkScope.deferredChunks.length > 0) {
+    lines.push(`Later unbuilt chunks (mechanics deferred out of ${chunkScope.chunkSlug}):`);
+    for (const deferred of chunkScope.deferredChunks) {
+      lines.push(
+        deferred.whatItBuilds
+          ? `- ${deferred.slug} (${deferred.status}): ${deferred.whatItBuilds}`
+          : `- ${deferred.slug} (${deferred.status})`,
+      );
+    }
+  }
+
+  if (chunkScope.deferredVariants.length > 0) {
+    lines.push('Deferred variants (out of scope):');
+    for (const variant of chunkScope.deferredVariants) {
+      lines.push(`- ${variant}`);
+    }
+  }
+
+  lines.push(
+    `Deferred-chunk rule: if this worked example tests a rule or mechanic explicitly deferred to a ` +
+      `later unbuilt chunk above (or lies outside ${chunkScope.chunkSlug}'s cited sections and exercises ` +
+      `unbuilt later-chunk behavior — even when underlying decks, discards, or stat trackers already ` +
+      `exist in the exported API surface), return verdictHint "unexecutable" with unexecutableReason ` +
+      `"deferred-to-later-chunk" and testCode "". Do NOT write a test asserting unbuilt later-chunk behavior.`,
+  );
+  return lines;
+}
+
 // Never carries test text: a translator that sees an existing test writes agreement with it, not a test of the example.
 export function buildExampleTranslationPayload(
   spec: WorkedExampleSpec,
   api: GameApiSurface,
+  chunkScope?: ExampleTranslationChunkScope,
 ): string {
   let budget = TRANSLATION_DECLARATION_BUDGET;
   const reasonsPrinted = new Map<string, string>();
@@ -859,6 +1068,7 @@ export function buildExampleTranslationPayload(
       'Getting this prefix wrong is the single most common way an otherwise-correct translation ' +
       'fails to even load.',
     '',
+    ...(chunkScope ? [...formatChunkScopeLines(spec, chunkScope), ''] : []),
     'If no viable target exists in the exported surface above for this example, return ' +
       'verdictHint "unexecutable" with a named unexecutableReason — never force a mismatched ' +
       'target and never silently drop the example.',

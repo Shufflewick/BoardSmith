@@ -726,6 +726,7 @@ describe('translate-example.md — CHECK-06/TEST-01\'s second judgment contract 
     const doc = read('verify/translate-example.md');
     expect(doc).toContain('no-matching-symbol');
     expect(doc).toContain('unmodeled-component-state');
+    expect(doc).toContain('deferred-to-later-chunk');
     expect(doc).toContain('image-derived-indeterminate');
     expect(doc).toContain('missing-api-declaration');
     const flat_ = flat(doc);
