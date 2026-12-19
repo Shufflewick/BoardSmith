@@ -106,7 +106,10 @@ const viewBox = `0 0 ${WIDTH * (SIZE + (SIZE - 1) / 2)} ${1.5 * SIZE + 0.5}`;
       :style="stones[at] ? { fill: `var(--bsg-seat-${stones[at]})` } : undefined"
       :aria-label="`${at}${stones[at] ? `, seat ${stones[at]}` : ', empty'}`"
       role="button"
+      tabindex="0"
       @click="seat.pick(at)"
+      @keydown.enter.prevent="seat.pick(at)"
+      @keydown.space.prevent="seat.pick(at)"
     />
   </svg>
 </template>
@@ -125,6 +128,12 @@ const viewBox = `0 0 ${WIDTH * (SIZE + (SIZE - 1) / 2)} ${1.5 * SIZE + 0.5}`;
 .hex__cell--target {
   stroke: var(--bsg-accent);
   stroke-width: 0.12;
+}
+
+.hex__cell:focus-visible {
+  outline: none;
+  stroke: var(--bsg-text);
+  stroke-width: 0.16;
 }
 
 @media (hover: hover) {

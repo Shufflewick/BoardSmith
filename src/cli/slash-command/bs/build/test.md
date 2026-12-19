@@ -298,7 +298,7 @@ extends it when it adds a token pair, and never list it in the Spec Manifest. A 
 extends it names it in its Build Manifest, whichever step made the edit: an earlier chunk's sign-off
 names the guard, and `chunk-signoff` refuses a chunk whose commits changed it unnamed, since that
 edit would void the earlier sign-off. A chunk's fast checks run it when the chunk added or changed
-it; the full suite, at every `chunk-merge` and at publish, runs it always. A guard holds scans
+it; the full suite, in item 4 and at publish, runs it always. A guard holds scans
 only; a test that mounts a component or cites a claim belongs in the chunk's test file. A guard
 reads the game's source with `readFileSync`, an import ending `?raw`, or `import.meta.glob` with
 `query: '?raw'`; the one game module it may import is literal constants under `src/ui/`, such as

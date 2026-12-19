@@ -483,7 +483,7 @@ The page is the one a player gets on ShufflewickPub. With no board of your own
 it lists every field of the seat's view, the Action Panel beside it lists the
 seat's moves as buttons (a greyed move shows its reason), and the message log
 sits under the panel. Choosing "Play an eight" asks for the card and then the
-suit (until the game has a board, the panel names each card by its id); Back and Cancel step out of a move before it is sent.
+suit; Back and Cancel step out of a move before it is sent. The panel names a card by its id, and `standardDeck(newId)` gives each card a number, so the panel lists numbers, even once the game has a board. To have it list `QH`, make each card's name its id when you build the deck.
 
 The bar above the page:
 

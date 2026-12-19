@@ -66,3 +66,19 @@ describe('ui.md names the selectors the page theme uses for each scheme (#2059)'
     for (const selector of selectors) expect(guide).toContain(selector);
   });
 });
+
+describe('a board sample that makes a non-button element pressable also makes it reachable by keyboard (#2059)', () => {
+  const samples = {
+    ...docs,
+    ...import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', import: 'default', eager: true }),
+  };
+  const pressable = Object.entries(samples).flatMap(([file, text]) =>
+    [...text.matchAll(/<(?!button\b)\w+\b[^>]*role="button"[^>]*>/g)].map(([tag]) => [file, tag.replace(/\s+/g, ' ')] as const),
+  );
+
+  it.each(pressable)('%s: %s takes focus and Enter and Space', (_file, tag) => {
+    expect(tag).toMatch(/tabindex="0"/);
+    expect(tag).toMatch(/@keydown\.enter/);
+    expect(tag).toMatch(/@keydown\.space/);
+  });
+});

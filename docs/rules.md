@@ -396,7 +396,9 @@ Both read views, never the state, so a derived value cannot leak hidden informat
 
 Each seat has a step number, starting at 0. Every submission carries the step it was made at. When a move is made, the mover's step goes up, and so does the step of every seat whose offered moves changed. A move or undo made at an older step is refused with "This move was made against an earlier step of the game. Look at the board again and choose again."
 
-This is what makes simultaneous moves safe: a seat's pick is never applied to a position it did not see. The page sends steps for you; you write nothing for it.
+This is what makes simultaneous moves safe: a seat's pick is never applied after the moves it was offered have changed. The page sends steps for you; you write nothing for it.
+
+The guard watches offered moves only. Another seat's move that changes the state but not your offers leaves your step alone, so your move still goes through. When a move must only go through at the value the seat saw, such as buying at the price shown, make that value one of the move's picks and refuse it in a `check` when it no longer matches the state.
 
 ## Randomness
 
