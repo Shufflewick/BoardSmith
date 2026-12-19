@@ -49,9 +49,9 @@ describe('ledger commands take exactly their own options, so none grows a bypass
   it.each([
     ['verify-derive-check', ['--project <dir>', '--json']],
     ['verify-derive-record', ['--project <dir>', '--slice-path <path>', '--enumerator-a <file>', '--enumerator-b <file>', '--reconciler <file>', '--json']],
-    ['verify-example-replay', ['--project <dir>', '--json', '--chunk <slug>']],
-    ['verify-example-record', ['--project <dir>', '--slice-path <path>', '--extraction <file>', '--translations <file>', '--json']],
-    ['verify-example-translate', ['--project <dir>', '--slice-path <path>', '--extraction <file>', '--json']],
+    ['verify-example-replay', ['--project <dir>', '--json', '--chunk <slug>', '--recheck-unexecutable']],
+    ['verify-example-record', ['--project <dir>', '--slice-path <path>', '--extraction <file>', '--translations <file>', '--chunk <slug>', '--json']],
+    ['verify-example-translate', ['--project <dir>', '--slice-path <path>', '--extraction <file>', '--chunk <slug>', '--json']],
     ['verify-example-emit', ['--project <dir>', '--chunk <slug>', '--json']],
     ['verify-example-run', ['--project <dir>', '--chunk <slug>', '--json']],
     ['chunk-gate-transition', ['--project <dir>', '--by <designer>', '--json']],

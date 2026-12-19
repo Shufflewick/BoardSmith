@@ -841,6 +841,32 @@ function resolveSectionLineRanges(sliceText: string, sectionTitle: string): Cite
   });
 }
 
+function citationTail(text: string, afterStart: number): string {
+  const lineEndIdx = text.indexOf('\n', afterStart);
+  const tail = lineEndIdx === -1 ? text.slice(afterStart) : text.slice(afterStart, lineEndIdx);
+  return tail.startsWith('`') ? tail.slice(1) : tail;
+}
+
+function lineCitation(tail: string): { raw: string; range: CitedLineRange } | null {
+  const lineMatch = /^:(\d+)(?:[-–](\d+))?/.exec(tail);
+  if (!lineMatch) return null;
+  const startLine = Number(lineMatch[1]);
+  const endLine = lineMatch[2] !== undefined ? Number(lineMatch[2]) : startLine;
+  const raw = lineMatch[2] !== undefined ? `:${startLine}-${endLine}` : `:${startLine}`;
+  return { raw, range: { startLine: Math.min(startLine, endLine), endLine: Math.max(startLine, endLine) } };
+}
+
+function sectionCitations(tail: string): string[] {
+  const sectionTokenRe = /^\s*(?:,\s*)?§\s*["“']([^"”'\n]+)["”']/;
+  const titles: string[] = [];
+  let remaining = tail;
+  for (let secMatch = sectionTokenRe.exec(remaining); secMatch; secMatch = sectionTokenRe.exec(remaining)) {
+    titles.push(secMatch[1].trim());
+    remaining = remaining.slice(secMatch[0].length);
+  }
+  return titles;
+}
+
 function parseSliceCitationsFromText(
   text: string,
   slicePath: string,
@@ -850,50 +876,25 @@ function parseSliceCitationsFromText(
   const sections: string[] = [];
   const explicitRanges: CitedLineRange[] = [];
   const citations: string[] = [];
-  const seenCitations = new Set<string>();
   let found = false;
   let hasBareCitation = false;
+  const cite = (raw: string, onNew: () => void) => {
+    if (citations.includes(raw)) return;
+    citations.push(raw);
+    onNew();
+  };
 
   for (const match of text.matchAll(pathRe)) {
     found = true;
-    const afterStart = (match.index ?? 0) + match[0].length;
-    const lineEndIdx = text.indexOf('\n', afterStart);
-    let tail = lineEndIdx === -1 ? text.slice(afterStart) : text.slice(afterStart, lineEndIdx);
-    if (tail.startsWith('`')) tail = tail.slice(1);
-
-    const lineMatch = /^:(\d+)(?:[-–](\d+))?/.exec(tail);
-    if (lineMatch) {
-      const startLine = Number(lineMatch[1]);
-      const endLine = lineMatch[2] !== undefined ? Number(lineMatch[2]) : startLine;
-      const raw = lineMatch[2] !== undefined ? `:${startLine}-${endLine}` : `:${startLine}`;
-      if (!seenCitations.has(raw)) {
-        seenCitations.add(raw);
-        citations.push(raw);
-        explicitRanges.push({ startLine: Math.min(startLine, endLine), endLine: Math.max(startLine, endLine) });
-      }
+    const tail = citationTail(text, (match.index ?? 0) + match[0].length);
+    const line = lineCitation(tail);
+    if (line) {
+      cite(line.raw, () => explicitRanges.push(line.range));
       continue;
     }
-
-    const sectionTokenRe = /^\s*(?:,\s*)?§\s*["“']([^"”'\n]+)["”']/;
-    let remaining = tail;
-    let matchedSection = false;
-    for (;;) {
-      const secMatch = sectionTokenRe.exec(remaining);
-      if (!secMatch) break;
-      matchedSection = true;
-      const title = secMatch[1].trim();
-      const raw = `§"${title}"`;
-      if (!seenCitations.has(raw)) {
-        seenCitations.add(raw);
-        citations.push(raw);
-        sections.push(title);
-      }
-      remaining = remaining.slice(secMatch[0].length);
-    }
-
-    if (!matchedSection) {
-      hasBareCitation = true;
-    }
+    const titles = sectionCitations(tail);
+    if (titles.length === 0) hasBareCitation = true;
+    for (const title of titles) cite(`§"${title}"`, () => sections.push(title));
   }
 
   return { found, hasBareCitation, sections, explicitRanges, citations };
@@ -932,63 +933,52 @@ export function resolveCitedSliceScope(
   return { wholeSlice: true, citations: [], lineRanges: [], allCitationsResolved: false };
 }
 
-function formatChunkScopeLines(spec: WorkedExampleSpec, chunkScope: ExampleTranslationChunkScope): string[] {
-  const lines: string[] = [];
-  lines.push(`Chunk scope (--chunk ${chunkScope.chunkSlug}):`);
-  lines.push(`Current chunk: ${chunkScope.chunkSlug}`);
-  if (chunkScope.whatItBuilds) {
-    lines.push(`What this chunk builds: ${chunkScope.whatItBuilds}`);
-  }
-
+function citedScopeLines(spec: WorkedExampleSpec, chunkScope: ExampleTranslationChunkScope): string[] {
   const { citedScope } = chunkScope;
-  if (citedScope.wholeSlice) {
-    lines.push(`Cited scope in ${spec.slicePath}: whole slice.`);
-  } else {
-    const formattedRanges = citedScope.lineRanges.map((r) =>
-      r.section ? `§"${r.section}" (lines ${r.startLine}-${r.endLine})` : `lines ${r.startLine}-${r.endLine}`,
-    );
+  if (citedScope.wholeSlice) return [`Cited scope in ${spec.slicePath}: whole slice.`];
+  const formattedRanges = citedScope.lineRanges.map((r) =>
+    r.section ? `§"${r.section}" (lines ${r.startLine}-${r.endLine})` : `lines ${r.startLine}-${r.endLine}`,
+  );
+  const lines = [
+    `Cited sections of ${spec.slicePath} for ${chunkScope.chunkSlug}: ` +
+      `${formattedRanges.length > 0 ? formattedRanges.join(', ') : citedScope.citations.join(', ')}`,
+  ];
+  if (citedScope.allCitationsResolved && citedScope.lineRanges.length > 0) {
+    const inside = citedScope.lineRanges.some((r) => spec.lineNumber >= r.startLine && spec.lineNumber <= r.endLine);
     lines.push(
-      `Cited sections of ${spec.slicePath} for ${chunkScope.chunkSlug}: ` +
-        `${formattedRanges.length > 0 ? formattedRanges.join(', ') : citedScope.citations.join(', ')}`,
+      `Example location: line ${spec.lineNumber} is ${inside ? 'INSIDE' : 'OUTSIDE'} ${chunkScope.chunkSlug}'s cited section(s) of ${spec.slicePath}.`,
     );
-    if (citedScope.allCitationsResolved && citedScope.lineRanges.length > 0) {
-      const inside = citedScope.lineRanges.some(
-        (r) => spec.lineNumber >= r.startLine && spec.lineNumber <= r.endLine,
-      );
-      lines.push(
-        inside
-          ? `Example location: line ${spec.lineNumber} is INSIDE ${chunkScope.chunkSlug}'s cited section(s) of ${spec.slicePath}.`
-          : `Example location: line ${spec.lineNumber} is OUTSIDE ${chunkScope.chunkSlug}'s cited section(s) of ${spec.slicePath}.`,
-      );
-    }
   }
+  return lines;
+}
 
+function deferredScopeLines(chunkScope: ExampleTranslationChunkScope): string[] {
+  const lines: string[] = [];
   if (chunkScope.deferredChunks.length > 0) {
     lines.push(`Later unbuilt chunks (mechanics deferred out of ${chunkScope.chunkSlug}):`);
     for (const deferred of chunkScope.deferredChunks) {
-      lines.push(
-        deferred.whatItBuilds
-          ? `- ${deferred.slug} (${deferred.status}): ${deferred.whatItBuilds}`
-          : `- ${deferred.slug} (${deferred.status})`,
-      );
+      lines.push(deferred.whatItBuilds ? `- ${deferred.slug} (${deferred.status}): ${deferred.whatItBuilds}` : `- ${deferred.slug} (${deferred.status})`);
     }
   }
-
   if (chunkScope.deferredVariants.length > 0) {
-    lines.push('Deferred variants (out of scope):');
-    for (const variant of chunkScope.deferredVariants) {
-      lines.push(`- ${variant}`);
-    }
+    lines.push('Deferred variants (out of scope):', ...chunkScope.deferredVariants.map((variant) => `- ${variant}`));
   }
+  return lines;
+}
 
-  lines.push(
+function formatChunkScopeLines(spec: WorkedExampleSpec, chunkScope: ExampleTranslationChunkScope): string[] {
+  return [
+    `Chunk scope (--chunk ${chunkScope.chunkSlug}):`,
+    `Current chunk: ${chunkScope.chunkSlug}`,
+    ...(chunkScope.whatItBuilds ? [`What this chunk builds: ${chunkScope.whatItBuilds}`] : []),
+    ...citedScopeLines(spec, chunkScope),
+    ...deferredScopeLines(chunkScope),
     `Deferred-chunk rule: if this worked example tests a rule or mechanic explicitly deferred to a ` +
       `later unbuilt chunk above (or lies outside ${chunkScope.chunkSlug}'s cited sections and exercises ` +
       `unbuilt later-chunk behavior — even when underlying decks, discards, or stat trackers already ` +
       `exist in the exported API surface), return verdictHint "unexecutable" with unexecutableReason ` +
       `"deferred-to-later-chunk" and testCode "". Do NOT write a test asserting unbuilt later-chunk behavior.`,
-  );
-  return lines;
+  ];
 }
 
 // Never carries test text: a translator that sees an existing test writes agreement with it, not a test of the example.
