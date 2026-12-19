@@ -21,3 +21,7 @@ export type { GameOption, OptionValues } from './options.js';
 export type { RulesWire, Started, WireData } from './wire.js';
 export { parseNextManifest } from './manifest.js';
 export type { NextManifest } from './manifest.js';
+export { cardFields, standardCard, standardDeck, handOf, movePiece, nextSeat } from './kit.js';
+export type { Suit, StandardCard } from './kit.js';
+export { directions, squareGrid, hexGrid } from './grids.js';
+export type { Board, Cell, Offset } from './grids.js';

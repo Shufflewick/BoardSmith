@@ -1,4 +1,4 @@
-import { defineSchema, piece, rulesFor, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
+import { defineSchema, directions, nextSeat, piece, rulesFor, squareGrid, value, zone, type DeepReadonly, type Draft, type StateOf } from '../index.js';
 
 const checker = piece({ seat: value<number>(), king: value<boolean>(), square: value<string>() });
 
@@ -20,8 +20,9 @@ type Board = DeepReadonly<Checkers>;
 const DRAW_PLY_LIMIT = 80;
 const REPETITION_LIMIT = 3;
 
-const square = (row: number, col: number): string => `${String.fromCharCode(97 + col)}${8 - row}`;
-const coordinates = (name: string): [number, number] => [8 - Number(name[1]), name.charCodeAt(0) - 97];
+export const board = squareGrid(8, 8);
+// Play is on the dark squares only.
+export const isDark = (at: string): boolean => (board.cell(at).row + board.cell(at).col) % 2 === 1;
 
 interface Step {
   readonly to: string;
@@ -32,23 +33,21 @@ function occupant(state: Board): Map<string, string> {
   return new Map(Object.entries(state.pieces).map(([id, { square: at }]) => [at, id]));
 }
 
-const onBoard = (row: number, col: number): boolean => row >= 0 && row <= 7 && col >= 0 && col <= 7;
-
 function steps(state: Board, id: string, onlyCaptures: boolean, at = occupant(state)): Step[] {
   const { seat, king, square: from } = state.pieces[id]!;
-  const [row, col] = coordinates(from);
-  const open = (r: number, c: number) => onBoard(r, c) && !at.has(square(r, c));
-  const opponentOn = (name: string) => at.has(name) && state.pieces[at.get(name)!]!.seat !== seat;
-  return (king ? [-1, 1] : [seat === 1 ? 1 : -1]).flatMap((dRow) =>
-    [-1, 1].flatMap((dCol) => {
-      const over = square(row + dRow, col + dCol);
-      const jump = open(row + 2 * dRow, col + 2 * dCol) && opponentOn(over) ? [{ to: square(row + 2 * dRow, col + 2 * dCol), captured: over }] : [];
-      return !onlyCaptures && open(row + dRow, col + dCol) ? [...jump, { to: over, captured: null }] : jump;
-    }),
-  );
+  const open = (name: string | null): name is string => name !== null && !at.has(name);
+  const opponentOn = (name: string | null): name is string => name !== null && at.has(name) && state.pieces[at.get(name)!]!.seat !== seat;
+  return directions.diagonal
+    .filter(([dRow]) => king || dRow === (seat === 1 ? 1 : -1))
+    .flatMap((way) => {
+      const over = board.offset(from, way);
+      const landing = board.offset(from, way, 2);
+      const jump = open(landing) && opponentOn(over) ? [{ to: landing, captured: over }] : [];
+      return !onlyCaptures && open(over) ? [...jump, { to: over, captured: null }] : jump;
+    });
 }
 
-const crowned = (seat: number, at: string): boolean => coordinates(at)[0] === (seat === 1 ? 7 : 0);
+const crowned = (seat: number, at: string): boolean => board.cell(at).row === (seat === 1 ? 7 : 0);
 
 // Every way a piece's jumps can go on from here: a multi-jump must be finished, and ends when the man is crowned.
 function jumps(state: Board, id: string, at = occupant(state)): string[][] {
@@ -79,7 +78,7 @@ function positionKey(pieces: Board['pieces'], toMove: number): string {
 function startTurn(draft: Draft<Checkers>, seat: number): void {
   draft.turn = seat;
   if (legal(draft, seat).size === 0) {
-    draft.outcome = { kind: 'win', winner: 3 - seat };
+    draft.outcome = { kind: 'win', winner: nextSeat(seat, 2) };
     return;
   }
   if (draft.pliesSinceProgress >= DRAW_PLY_LIMIT) {
@@ -110,10 +109,9 @@ const move = rules
     let captured = false;
     const progress = !moving.king;
     for (const to of picks.path) {
-      const [fromRow, fromCol] = coordinates(moving.square);
-      const [toRow, toCol] = coordinates(to);
-      if (Math.abs(toRow - fromRow) === 2) {
-        delete draft.pieces[occupant(draft).get(square((fromRow + toRow) / 2, (fromCol + toCol) / 2))!];
+      const [over] = board.between(moving.square, to)!;
+      if (over !== undefined) {
+        delete draft.pieces[occupant(draft).get(over)!];
         captured = true;
       }
       moving.square = to;
@@ -127,7 +125,7 @@ const endTurn = rules
   .move({ label: 'End Turn', who: toMove, when: ({ state }) => (state.moved ? true : 'Move a piece first') })
   .apply(({ draft, seat }) => {
     draft.moved = false;
-    startTurn(draft, 3 - seat);
+    startTurn(draft, nextSeat(seat, 2));
   });
 
 export const checkers = rules.game({
@@ -135,10 +133,9 @@ export const checkers = rules.game({
   players: { min: 2, max: 2 },
   setup: ({ newId }) => {
     const pieces: Checkers['pieces'] = {};
-    for (let row = 0; row < 8; row += 1) {
-      for (let col = (row + 1) % 2; col < 8; col += 2) {
-        if (row < 3 || row > 4) pieces[newId()] = { seat: row < 3 ? 1 : 2, king: false, square: square(row, col) };
-      }
+    for (const at of board.cells) {
+      const { row } = board.cell(at);
+      if (isDark(at) && (row < 3 || row > 4)) pieces[newId()] = { seat: row < 3 ? 1 : 2, king: false, square: at };
     }
     return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
   },

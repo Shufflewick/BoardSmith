@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { checkers } from './checkers.js';
+import { board, isDark, type checkers } from './checkers.js';
 import { useSeat } from '../ui/seat.js';
 
 const seat = useSeat<typeof checkers>();
 
-const squares = Array.from({ length: 8 }, (_, row) => Array.from({ length: 8 }, (_, col) => ({ name: `${String.fromCharCode(97 + col)}${8 - row}`, dark: (row + col) % 2 === 1 })));
+const squares = board.cells.reduce<{ name: string; dark: boolean }[][]>((rows, name) => {
+  (rows[board.cell(name).row] ??= []).push({ name, dark: isDark(name) });
+  return rows;
+}, []);
 
 const pieceAt = computed(() => new Map(Object.entries(seat.view?.data.pieces ?? {}).map(([id, piece]) => [piece.square, { id, ...piece }])));
 
