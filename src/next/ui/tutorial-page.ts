@@ -7,7 +7,7 @@ import { createTutorialTable } from './tutorial-table.js';
 const HOST = 'shufflewick';
 const PAGE = 'shufflewick-game';
 
-/** What tutorial.html tells the host page that frames it. Its game_over_shown means the last step is made, not that the game is over. */
+// Its game_over_shown means the tutorial's last step is made, though the game itself is not over.
 export type TutorialPageMessage = { readonly source: typeof PAGE; readonly type: 'game_ready' | 'game_over_shown' };
 
 const STYLE = `
@@ -48,7 +48,6 @@ function mountLayout(title: string) {
 
 type Request = Extract<FramePageMessage, { type: 'server_request' }>;
 
-/** Play a boardsmith/next game's tutorial in this page: a bar with the step to make, above the game's table page in a frame, whose rules run here. */
 export function mountTutorial(game: GameRules<unknown>): void {
   applyTheme();
   const table = createTutorialTable(game);

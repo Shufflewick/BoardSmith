@@ -3,13 +3,11 @@ import type { Views } from '../schema.js';
 import { tutorialOf } from '../tutorial.js';
 import type { Answer, TableView } from './seat.js';
 
-/** What the learner is shown: the table page's view and log, and where the tutorial stands. */
 export interface TutorialShown {
   readonly view: TableView;
   readonly log: readonly string[];
-  /** The text of the step to make now; null once every step is made. */
+  // Null once every step is made.
   readonly text: string | null;
-  /** How many of the tutorial's steps are made. */
   readonly done: number;
   readonly steps: number;
   readonly canUndo: boolean;
@@ -23,7 +21,7 @@ interface Position<T> {
 
 type Picks = Submission['picks'];
 
-/** A game's tutorial, played in the learner's browser: the board and the steps made are kept together, the other seats' steps are played for them, and undo takes back the learner's last step. */
+// The board and the steps made are kept together, so a learner can never skip or repeat a step.
 export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unknown, E>) {
   const { learner, steps } = tutorialOf(game as GameRules<T>);
 
