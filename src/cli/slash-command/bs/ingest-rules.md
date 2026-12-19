@@ -193,8 +193,8 @@ it from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` (`intervi
    ```
 
    It relabels presentation-only `Derived (p.N):` lines as `Visual (p.N):` and fills
-   `## Open Rules Gaps` from the slices' `Named-but-undefined` lines. When it reports a line it
-   could not classify, the record agent fixes that line in the same dispatch.
+   `## Open Rules Gaps` from the slices' `Named-but-undefined` lines. It reports only the lines it
+   changed.
 
 2. **Fill the two tables** — these do need judgment, which is why the record is `judgement` work:
 

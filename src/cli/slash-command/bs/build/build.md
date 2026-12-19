@@ -240,4 +240,4 @@ designing for desktop and shrinking it down (`node_modules/boardsmith/docs/custo
   one tap, never by pinching or scrolling sideways.
 - Author a one-sentence `firstTurnTip` in `boardsmith.json` or on `gameDefinition` (landed in the
   core-loop chunk and updated if Turn 1 changes) so new players understand the goal and their first
-  move immediately on Turn 1.
+  move immediately on Turn 1 (a table game only: `realtime.md` "Running the Game").

@@ -71,7 +71,7 @@ In canonical enumeration order:
      during the 390×844 portrait pass and confirm an enlarged readable view appears with no
      pinching or sideways scrolling required to read text;
    - **one-sentence `firstTurnTip`** — confirm a clear one-sentence `firstTurnTip` is authored in
-     `boardsmith.json` or on `gameDefinition` and fits cleanly on Turn 1 at 390×844 portrait.
+     `boardsmith.json` or on `gameDefinition` and fits cleanly on Turn 1 at 390×844 portrait (a table game only: `realtime.md` "Running the Game").
 
 ## 5-Person Silent Phone Usability Gate
 

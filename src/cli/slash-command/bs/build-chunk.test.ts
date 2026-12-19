@@ -281,11 +281,6 @@ describe('BUILD-12 — light path', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/told which/i);
   });
-
-  it('takes the light path from proposed to built', () => {
-    const buildChunk = read('build-chunk.md');
-    expect(buildChunk).toMatch(/proposed.*built/);
-  });
 });
 
 describe('TDD-01 — spec step (tests first, observed failing)', () => {

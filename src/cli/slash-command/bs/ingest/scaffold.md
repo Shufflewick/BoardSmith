@@ -140,8 +140,7 @@ than guessing.
 
 **`init` also installs a `pre-commit` hook** in the new project that runs
 `boardsmith ingest-gaps` (`ingest-rules.md` Step 3). You do not need to invoke it; it runs on the
-first commit after transcription. If it reports a line it could not classify, the record agent
-whose commit ran it fixes that line. Mentioned here so its effects are not a surprise, not as a
+first commit after transcription. Mentioned here so its effects are not a surprise, not as a
 step to perform.
 
 **Display Name correction (immediately after `init` succeeds):** `init` sets

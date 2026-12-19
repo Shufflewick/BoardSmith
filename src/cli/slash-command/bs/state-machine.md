@@ -418,7 +418,7 @@ than `main` is the piece in progress.
 ## Redteam Escalation
 
 - **Refuted once:** re-investigate with the specific objections attached. Maximum **one** re-investigate round.
-- **Refuted twice:** that is by definition an ambiguity. Escalate to the user as a plain-language question; the ruling is recorded in `RULINGS.md`.
+- **Refuted twice:** that is by definition an ambiguity, and a rules question for `build/ask.md`, which puts it to the user as a plain-language question unless the rulebook, the sources archived with it or `RULINGS.md` answers it; the ruling is recorded in `RULINGS.md`.
 - Disputes go to the human, never to more agents.
 - The re-investigate round runs at `judgement` again, the same role that wrote the claims: the claims' one retry at that role (`routing.md`).
 

@@ -125,7 +125,7 @@ export function createPlayAction(): ActionDefinition {
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { findElements, getSuitSymbol, getSuitColor, type TableBoardProps } from 'boardsmith/ui';
+import { findElements, getSuitSymbol, type TableBoardProps } from 'boardsmith/ui';
 
 const props = defineProps<TableBoardProps>();
 
@@ -155,6 +155,10 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 // Action availability
 const canDraw = computed(() => props.availableActions.includes('draw'));
 const canPlay = computed(() => props.availableActions.includes('play'));
+
+function suitClass(suit: string) {
+  return suit === 'H' || suit === 'D' ? 'red-suit' : 'black-suit';
+}
 
 function handleDraw() {
   props.actionController.start('draw');
@@ -198,8 +202,8 @@ function handlePlayCard(cardId: number) {
         >
           <!-- A card whose face this player may not see arrives without its suit -->
           <template v-if="card.attributes?.suit">
-            <span class="rank" :style="{ color: getSuitColor(card.attributes.suit) }">{{ card.attributes.rank }}</span>
-            <span class="suit" :style="{ color: getSuitColor(card.attributes.suit) }">{{ getSuitSymbol(card.attributes.suit) }}</span>
+            <span class="rank" :class="suitClass(card.attributes.suit)">{{ card.attributes.rank }}</span>
+            <span class="suit" :class="suitClass(card.attributes.suit)">{{ getSuitSymbol(card.attributes.suit) }}</span>
           </template>
           <div v-else class="card-back" />
         </div>
@@ -298,6 +302,14 @@ function handlePlayCard(cardId: number) {
   font-size: 1.2rem;
 }
 
+.red-suit {
+  color: var(--bsg-danger);
+}
+
+.black-suit {
+  color: var(--bsg-ink);
+}
+
 .action-button {
   background: var(--bsg-accent);
   color: var(--bsg-accent-ink);
@@ -317,7 +329,7 @@ function handlePlayCard(cardId: number) {
 ## Key Rules
 
 1. **Use `findElements()`** - Searches entire tree recursively to find nested elements.
-2. **Use `getSuitSymbol()` and `getSuitColor()`** - From `boardsmith/ui` for card display.
+2. **Use `getSuitSymbol()`** - From `boardsmith/ui` for card display; colour suits with theme tokens, so they read in both themes.
 3. **Visibility** - Use `contentsHidden()` for deck, `contentsVisibleToOwner()` for hands.
 4. **Card movement** - Use `card.putInto(destination)` to move cards.
 5. **chooseElement actions** - Use `start()` then `fill()` for user selections.

@@ -57,7 +57,7 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    default, never below 24px), the layout has zero horizontal overflow at 390px, cards and
    components with text offer tap-to-zoom inspection (no pinching or sideways scrolling required
    to read text), and Turn 1 leaves room for the game's compact one-sentence `firstTurnTip`
-   banner (set as `firstTurnTip` in `boardsmith.json` or `gameDefinition`). Distinct means different in palette, type and composition, not five tints of one
+   banner (set as `firstTurnTip` in `boardsmith.json` or `gameDefinition`) (a table game only: `realtime.md` "Running the Game"). Distinct means different in palette, type and composition, not five tints of one
    layout. Span the range the visual survey allows: at least one that wears the physical game's
    palette and mood, and at least one original. A direction that copies the physical game's box
    art or trade dress needs the designer's standing to use it; say so beside it.
@@ -109,7 +109,7 @@ every game's devDependencies):
 - **Portrait one-thumb phone (390×844):** at 390×844 portrait in light and dark, zero horizontal
   overflow, interactive targets meet `--bsg-tap-min`, primary controls stay in one-thumb reach,
   card/component text reads via tap-to-zoom without pinching or sideways scrolling, and a
-  one-sentence `firstTurnTip` banner fits cleanly on Turn 1.
+  one-sentence `firstTurnTip` banner fits cleanly on Turn 1 (a table game only: `realtime.md` "Running the Game").
 - **Contrast:** axe's `color-contrast` rule over the gallery page set to the chosen combination,
   in light and dark, at 1440px and 390px: zero violations. Text on every ground, the Action
   Panel included.

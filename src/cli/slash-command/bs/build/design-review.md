@@ -54,7 +54,7 @@ one-thumb phone ergonomics at 390×844 (designed portrait-first rather than a sh
 layout, zero horizontal overflow, thumb-sized controls meeting `--bsg-tap-min`, interactive
 tap-to-zoom card/component inspection verified by tapping a card/component with text during the
 390×844 pass rather than judging from static screenshots alone, and a clean Turn 1 `firstTurnTip`
-banner); (2) cohesion diff against the most recently
+banner (a table game only: `realtime.md` "Running the Game")); (2) cohesion diff against the most recently
 verified UI chunk, re-rendered from its `## Verified Commit Hash` (or establish the baseline if
 this is the first UI chunk). Delete every screenshot before returning, and cite no screenshot path
 in a finding.
@@ -178,7 +178,7 @@ Two review passes, both performed fresh (never from `## Interpretation`):
    meets `--bsg-tap-min` (44px default, never below 24px), tapping a card or text-heavy component
    opens a readable tap-to-zoom inspection view without pinching or sideways scrolling (verify by
    tapping in the browser during the 390×844 pass, not from static captures alone), and the Turn 1
-   `firstTurnTip` banner fits without clipping or crowding primary controls.
+   `firstTurnTip` banner fits without clipping or crowding primary controls (a table game only: `realtime.md` "Running the Game").
 2. **Cohesion diff** — diff the 6 fresh screenshots against a baseline re-rendered from the most
    recently verified UI chunk (a different `<slug>` whose `ui:` is `touches` or `major`), for
    visual drift: does this chunk's UI still look like it belongs to the same game as

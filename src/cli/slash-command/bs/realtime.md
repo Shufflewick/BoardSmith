@@ -169,4 +169,4 @@ game's `scenarios`: to playtest one rule, declare a scenario that opens on it an
   a phone viewport, in both themes, that the Action Panel lists every control at both, that the
   touch controls show on the phone, that a held control shows held on the panel and the board
   alike, and that both pages show the same moment of play. The real-time shell shows no Turn 1
-  tip, so skip the `firstTurnTip` checks.
+  tip, so a real-time game authors no `firstTurnTip` and every step skips its checks of one.
