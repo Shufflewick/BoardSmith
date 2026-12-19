@@ -2183,3 +2183,27 @@ describe('#2023 — portrait one-thumb phone ergonomics, 5-person usability gate
 
 });
 
+
+describe('#2100 — the build skills agree with ingest, the spec exemptions and the gaps fence', () => {
+  it('build-chunk.md explains ingest-check without claiming ingest never commits', () => {
+    const router = flatRead('build-chunk.md');
+    expect(router).toContain('npx boardsmith ingest-check');
+    expect(router).not.toMatch(/bs-ingest-rules`? never commits/);
+  });
+
+  it('defines spec completion once in build/spec.md, as yes or an allowed n/a, and the router cites it', () => {
+    const spec = flatRead('build/spec.md');
+    expect(spec).toMatch(/`spec` item is checked off only when every row reads `yes`, or `n\/a` where this file allows it/);
+    expect(spec).toMatch(/a row with `RED Observed: pending` is unfinished/);
+    const router = flatRead('build-chunk.md');
+    expect(router).not.toMatch(/every row at `RED Observed: yes`/);
+    expect(router).toMatch(/build\/spec\.md` "Persistence/);
+  });
+
+  it('build/test.md puts an example-inconsistent finding to the designer as a rules question, outside the machine-owned gaps section', () => {
+    const test = flatRead('build/test.md');
+    expect(test).not.toMatch(/example-inconsistent`? finding to the designer via `## Open Rules Gaps`/);
+    expect(test).toMatch(/`example-inconsistent`[^]{0,400}`QUESTIONS\.md`[^]{0,200}`orchestrate\/questions\.md`/);
+    expect(test).toMatch(/`example-inconsistent`[^]{0,600}`build\/ask\.md` "Parking the Chunk on a Rules Question"/);
+  });
+});

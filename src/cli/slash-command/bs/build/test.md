@@ -128,9 +128,12 @@ below); it does not get silently worked around here.
        `boardsmith verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
        re-emit.
 
-   (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure. Route an
-       `example-inconsistent` finding to the designer via `## Open Rules Gaps`; record an
-       `unexecutable` finding with its own named reason. Never turn either into a passing test.
+   (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure; the ledger
+       keeps its verdict. Put an `example-inconsistent` finding to the designer as a rules
+       question: when the answer would change what this chunk builds, park the chunk per
+       `build/ask.md` "Parking the Chunk on a Rules Question"; otherwise queue it as a pending
+       `QUESTIONS.md` entry (`orchestrate/questions.md`) and carry on. Record an `unexecutable`
+       finding with its own named reason. Never turn either into a passing test.
        An entry `verify-example-translate` reports under `notTranslated[]` was never dispatched
        for translation at all — record it as returned, never re-judge it here.
 

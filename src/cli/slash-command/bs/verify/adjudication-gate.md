@@ -20,9 +20,10 @@ Run:
 boardsmith verify-impact-gate --project <dir> --run-id <runId> --json
 ```
 
-FORMAT its output: **formatted, never computed** by this file; every number and pair id below
-comes from that JSON. If `summary.pending` is `0`, there is nothing to adjudicate: skip to
-sub-step 5 (Write) and sub-step 6 (Report).
+FORMAT its output: **formatted, never computed** by this file; every number below comes from that
+JSON. Each contradiction's pair id is read from it too, only for the
+`verify-impact-adjudicate --pair-id` call in sub-step 4. If `summary.pending` is `0`, there is
+nothing to adjudicate: skip to sub-step 5 (Write) and sub-step 6 (Report).
 
 ## 3. Present
 
@@ -34,7 +35,7 @@ provenance below is said as where each reading came from ("what the game was bui
 
 For each pending contradiction the JSON names, present:
 
-- the pair id and its provenance,
+- what the two readings disagree about, and where each came from, in plain words,
 - both readings verbatim, under `Reading as built (pass 1):` and
   `Reading in the fresh transcription (pass 2):`,
 - every affected chunk slug, **uncapped** (group and summarise for readability, but never drop a

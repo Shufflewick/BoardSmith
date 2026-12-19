@@ -1136,3 +1136,11 @@ describe('the durable Close write — both Closes dispatch it (179-04)', () => {
   });
 
 });
+
+describe('#2100 — adjudication-gate.md keeps the pair id out of what the designer reads', () => {
+  it('describes each disagreement in plain words and reads the pair id only for the adjudicate call', () => {
+    const gate = flat(read('verify/adjudication-gate.md'));
+    expect(gate).not.toMatch(/- the pair id and its provenance/);
+    expect(gate).toMatch(/pair id[^]{0,200}only for the `verify-impact-adjudicate --pair-id` call/);
+  });
+});
