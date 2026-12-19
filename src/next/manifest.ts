@@ -58,21 +58,25 @@ function parseGameOptions(list: unknown): NextManifest['gameOptions'] {
   return Object.entries(options).map(([id, option]) => ({ id, ...option }));
 }
 
+function parsePlayerCount(playerCount: unknown): NextManifest['playerCount'] {
+  if (!isObject(playerCount) || !isWhole(playerCount.min, 1) || !isWhole(playerCount.max, playerCount.min)) {
+    refuse(`The manifest's "playerCount" must be whole numbers with 1 <= min <= max, got ${JSON.stringify(playerCount)}.`);
+  }
+  return { min: playerCount.min, max: playerCount.max };
+}
+
 // A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
 export function parseNextManifest(raw: unknown): NextManifest {
   if (!isObject(raw)) refuse('The manifest must be an object.');
   const { displayName, playerCount, gameOptions, firstTurnTip, engineRevision, rulesWire } = raw;
   if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
-  if (!isObject(playerCount) || !isWhole(playerCount.min, 1) || !isWhole(playerCount.max, playerCount.min)) {
-    refuse(`The manifest's "playerCount" must be whole numbers with 1 <= min <= max, got ${JSON.stringify(playerCount)}.`);
-  }
   if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
   const tipProblem = firstTurnTipProblem(firstTurnTip, 'The manifest\'s');
   if (tipProblem !== undefined) refuse(tipProblem);
   return {
     displayName,
-    playerCount: { min: playerCount.min, max: playerCount.max },
+    playerCount: parsePlayerCount(playerCount),
     ...(gameOptions === undefined ? {} : { gameOptions: parseGameOptions(gameOptions) }),
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}),
     engineRevision,
