@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import policy from '../.agent-policy.json';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
@@ -20,9 +20,11 @@ const untestedMarkdown = new Set(untestedPathspecs.length ? trackedFiles(unteste
 const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => join(ROOT, file)) }, { root: ROOT });
 await vitest.getRelevantTestSpecifications();
 const { moduleGraph } = vitest.projects[0].vite;
-const GUARD = fileURLToPath(import.meta.url);
+// Vite keys its module graph by paths written with /, on Windows too.
+const viteKey = (path) => path.split(sep).join('/');
+const GUARD = viteKey(fileURLToPath(import.meta.url));
 const importedByATest = (file) =>
-  [...(moduleGraph.getModulesByFile(join(ROOT, file)) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== GUARD));
+  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== GUARD));
 const imported = new Set(markdown.filter(importedByATest));
 await vitest.close();
 

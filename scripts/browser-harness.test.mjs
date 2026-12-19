@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, matchesGlob, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, matchesGlob, relative, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { browserScripts, knownFailure, recordWorldFrames, runBrowserRegression, runUntilHung } from './browser-harness.mjs';
 import { BROWSER_SUITE_CONFIG } from '../src/cli/commands/test.ts';
@@ -175,7 +175,8 @@ function runtimeImports(path) {
     // tsx loads a `.js` specifier from its `.ts` source.
     const file = [target, target.replace(/\.js$/, '.ts'), `${target}.ts`, join(target, 'index.ts')].find((f) => existsSync(f) && statSync(f).isFile());
     if (!file) throw new Error(`${path} imports ${specifier}, which is no file in this checkout`);
-    return relative(REPO, file);
+    // Written with /, as the policy's whenChanged and the entries above are.
+    return relative(REPO, file).split(sep).join('/');
   });
 }
 
@@ -335,13 +336,15 @@ describe('#1604: a known failure passes only while it fails for its reason', () 
 });
 
 describe('#1645: a browser regression that hangs is stopped, and says how far it got', () => {
+  // Windows ends a child at once on SIGTERM, running no handler, so a stopped script has no last words there.
+  const lastWords = it.skipIf(process.platform === 'win32');
   const hungOnceItPrints = (marker) => (child) =>
     new Promise((resolve) => child.stdout.on('data', (chunk) => String(chunk).includes(marker) && resolve()));
-  const harness = JSON.stringify(join(SCRIPTS, 'browser-harness.mjs'));
+  const harness = JSON.stringify(pathToFileURL(join(SCRIPTS, 'browser-harness.mjs')).href);
   const stuck = (then) =>
     `const { check, sayWhereOnStop, step } = await import(${harness}); sayWhereOnStop(); await check('the first check', () => {}); setInterval(() => {}, 1000); ${then}`;
 
-  it('stops a script still running at the guard and hands back what it printed, its last words included', async () => {
+  lastWords('stops a script still running at the guard and hands back what it printed, its last words included', async () => {
     const hanging = "process.on('SIGTERM', () => { console.log('stopped while waiting on the second'); process.exit(1); }); console.log('  ok    the first check'); setInterval(() => {}, 1000);";
     const run = await runUntilHung(['-e', hanging], { hung: hungOnceItPrints('the first check'), stopGraceMs: 30_000 });
     expect(run.hung).toBe(true);
@@ -350,7 +353,7 @@ describe('#1645: a browser regression that hangs is stopped, and says how far it
   });
 
   // A grace longer than these cases: a script SIGTERM did not end would time the case out.
-  it('says which step a stopped script was waiting on, and ends it when nothing else stops it', async () => {
+  lastWords('says which step a stopped script was waiting on, and ends it when nothing else stops it', async () => {
     const waiting = stuck("console.log('waiting'); await step('opening the controls menu', () => new Promise(() => {}));");
     const run = await runUntilHung(['--input-type=module', '-e', waiting], { hung: hungOnceItPrints('waiting'), stopGraceMs: 600_000 });
     expect(run.hung).toBe(true);
@@ -358,7 +361,7 @@ describe('#1645: a browser regression that hangs is stopped, and says how far it
     expect(run.output).toContain('Stopped while waiting on: opening the controls menu');
   }, 120_000);
 
-  it('says which step a script stopped outside any step had finished last', async () => {
+  lastWords('says which step a script stopped outside any step had finished last', async () => {
     const waiting = stuck("console.log('waiting'); await new Promise(() => {});");
     const run = await runUntilHung(['--input-type=module', '-e', waiting], { hung: hungOnceItPrints('waiting'), stopGraceMs: 600_000 });
     expect(run.output).toContain('Stopped outside any step, after: the first check');

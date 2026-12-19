@@ -44,10 +44,15 @@ function entryModule(program: ts.Program, checker: ts.TypeChecker, entry: string
   return moduleSymbol;
 }
 
+// The lists below name files with /, as they read on every platform.
+function rootRelative(root: string, file: string): string {
+  return path.relative(root, file).split(path.sep).join('/');
+}
+
 function typeDeclarationId(checker: ts.TypeChecker, exported: ts.Symbol, root: string): string | null {
   const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
   const declaration = target.flags & ts.SymbolFlags.Type ? target.declarations?.[0] : undefined;
-  return declaration ? `${path.relative(root, declaration.getSourceFile().fileName)}:${target.name}` : null;
+  return declaration ? `${rootRelative(root, declaration.getSourceFile().fileName)}:${target.name}` : null;
 }
 
 function declarationId(checker: ts.TypeChecker, exported: ts.Symbol, root: string): string {
@@ -55,14 +60,14 @@ function declarationId(checker: ts.TypeChecker, exported: ts.Symbol, root: strin
   const declaration = symbol.declarations?.[0];
   if (!declaration) throw new Error(`The export ${exported.name} has no declaration the compiler can find, so its entry points cannot be checked.`);
   if (ts.isExportSpecifier(declaration)) return unreadableModuleExportId(declaration, root);
-  return `${path.relative(root, declaration.getSourceFile().fileName)}:${symbol.name}`;
+  return `${rootRelative(root, declaration.getSourceFile().fileName)}:${symbol.name}`;
 }
 
 function unreadableModuleExportId(specifier: ts.ExportSpecifier, root: string): string {
   const from = specifier.parent.parent.moduleSpecifier;
   if (!from || !ts.isStringLiteral(from)) throw new Error(`The export ${specifier.name.text} names no module the compiler can find, so its entry points cannot be checked.`);
   const file = path.resolve(path.dirname(specifier.getSourceFile().fileName), from.text);
-  return `${path.relative(root, file)}:${(specifier.propertyName ?? specifier.name).text}`;
+  return `${rootRelative(root, file)}:${(specifier.propertyName ?? specifier.name).text}`;
 }
 
 function lastReadableAlias(checker: ts.TypeChecker, exported: ts.Symbol): ts.Symbol {

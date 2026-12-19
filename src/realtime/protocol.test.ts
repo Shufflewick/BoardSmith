@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -39,9 +39,11 @@ const workerOptions: ts.CompilerOptions = {
 };
 const workerHost = ts.createCompilerHost(workerOptions);
 const readFile = workerHost.readFile;
-workerHost.readFile = (file) => (file === WORKER_GLOBALS ? 'declare const crypto: { getRandomValues<T extends Uint8Array>(array: T): T };' : readFile(file));
+// TypeScript names a Windows file with /, so the name is resolved before it is compared.
+const isWorkerGlobals = (file: string) => resolve(file) === WORKER_GLOBALS;
+workerHost.readFile = (file) => (isWorkerGlobals(file) ? 'declare const crypto: { getRandomValues<T extends Uint8Array>(array: T): T };' : readFile(file));
 const fileExists = workerHost.fileExists;
-workerHost.fileExists = (file) => file === WORKER_GLOBALS || fileExists(file);
+workerHost.fileExists = (file) => isWorkerGlobals(file) || fileExists(file);
 const workerProblems = ts
   .getPreEmitDiagnostics(ts.createProgram([PROTOCOL, WORKER_GLOBALS], workerOptions, workerHost))
   .map((problem) => `${problem.file?.fileName ?? ''}: ${ts.flattenDiagnosticMessageText(problem.messageText, ' ')}`);

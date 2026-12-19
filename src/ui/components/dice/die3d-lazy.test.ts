@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
@@ -32,7 +32,7 @@ function modulesMatching(pattern: RegExp): string[] {
   return sourceFiles(SRC)
     .filter((f) => !f.endsWith('die3d-lazy.test.ts'))
     .filter((f) => pattern.test(readFileSync(f, 'utf8')))
-    .map((f) => relative(SRC, f))
+    .map((f) => relative(SRC, f).split(sep).join('/'))
     .sort();
 }
 

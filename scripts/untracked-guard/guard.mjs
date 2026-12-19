@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { relative } from 'node:path';
+import { relative, sep } from 'node:path';
 
 export function untrackedUnignored(root) {
   const out = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '-z'], {
@@ -19,7 +19,8 @@ export function strayMessage(strays, root) {
   const lines = strays.map(({ path, file }) =>
     file === undefined
       ? `  ${path} (found when the run ended)`
-      : `  ${path} (first seen when ${relative(root, file)} finished)`,
+      // Written with /, as git writes the stray's own path beside it.
+      : `  ${path} (first seen when ${relative(root, file).split(sep).join('/')} finished)`,
   );
   return [
     `The test run left ${strays.length === 1 ? 'a file' : `${strays.length} files`} in the checkout that git neither tracks nor ignores:`,

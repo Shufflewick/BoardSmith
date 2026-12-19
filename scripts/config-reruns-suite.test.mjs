@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Links the rerun-trigger rule vitest.config.ts loads, so `--changed` runs this guard when it alone changes.
@@ -11,7 +11,8 @@ const SELF = fileURLToPath(import.meta.url);
 
 // Asks vitest which tests `--changed` picks, here where no test timeout applies (#354).
 const vitest = await createVitest('test', { watch: false, related: [join(ROOT, 'vitest.config.ts')] }, { root: ROOT });
-const picked = (await vitest.getRelevantTestSpecifications([SELF])).map((spec) => spec.moduleId);
+// Resolved, since vitest names a Windows file with / and SELF has the platform's separator.
+const picked = (await vitest.getRelevantTestSpecifications([SELF])).map((spec) => resolve(spec.moduleId));
 await vitest.close();
 
 describe('vitest config changes (#1419)', () => {

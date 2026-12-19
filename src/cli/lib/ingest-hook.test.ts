@@ -2,7 +2,7 @@ import { DESIGN_DIR } from '../lib/project-paths.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { constants as fsConstants, promises as fs, realpathSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookState, installIngestHook } from './ingest-hook.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -87,8 +87,8 @@ describe('installIngestHook', () => {
     expect(await installOutcome(p)).toBe('installed');
     const hookPath = join(p, '.git', 'hooks', 'pre-commit');
     const stat = await fs.stat(hookPath);
-    // Git silently ignores a hook that is not executable.
-    expect(stat.mode & 0o111).toBeGreaterThan(0);
+    // Git silently ignores a hook that is not executable; Windows keeps no execute bit, and its git runs any hook.
+    if (process.platform !== 'win32') expect(stat.mode & 0o111).toBeGreaterThan(0);
     expect(await fs.readFile(hookPath, 'utf-8')).toContain('BoardSmith ingest synthesis');
   });
 
@@ -100,7 +100,8 @@ describe('installIngestHook', () => {
     expect(await fs.readFile(hookPath, 'utf-8')).toContain('echo mine');
   });
 
-  it('leaves alone a hook it cannot read, rather than taking it for no hook (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('leaves alone a hook it cannot read, rather than taking it for no hook (#1110)', async () => {
     const p = await gitProject();
     const hookPath = join(p, '.git', 'hooks', 'pre-commit');
     await fs.writeFile(hookPath, '#!/bin/sh\necho mine\n');
@@ -196,7 +197,8 @@ describe('installIngestHook', () => {
 
     const hook = await ingestHookState(p);
     expect(hook.state).toBe('git-failed');
-    expect(hook.state === 'git-failed' && hook.reason).toMatch(/^fatal: not a git repository.*[^.]$/);
+    // Git words a gitfile that points nowhere either way; git 2.56 for Windows uses the second.
+    expect(hook.state === 'git-failed' && hook.reason).toMatch(/^fatal: (?:not a git repository|gitfile does not point to a valid repository).*[^.]$/);
     expect(await installOutcome(p)).toBe('git-failed');
   });
 
@@ -236,7 +238,8 @@ describe('installIngestHook', () => {
     const shared = join(dir, 'shared-hooks');
     await fs.mkdir(shared);
     const globalConfig = join(dir, 'gitconfig');
-    await fs.writeFile(globalConfig, `[core]\n\thooksPath = ${shared}\n`);
+    // A git config value reads \ as an escape, so a Windows path is written with /.
+    await fs.writeFile(globalConfig, `[core]\n\thooksPath = ${shared.split(sep).join('/')}\n`);
     vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
 
     const path = join(realpathSync(shared), 'pre-commit');
