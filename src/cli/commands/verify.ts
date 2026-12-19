@@ -349,13 +349,13 @@ async function verbsCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   };
 }
 
-// A boardsmith/next game always has a page: build makes it around the game's board.
+// A boardsmith/next game always has a page: build makes it around the game's board, whatever else src/ui holds.
 async function noUiOutcome(projectDir: string): Promise<VerifyCheckOutcome | undefined> {
   const config = JSON.parse(readFileSync(join(projectDir, 'boardsmith.json'), 'utf-8')) as { backend?: unknown };
   const ui = projectUiProblem(projectDir, config);
   if (ui === undefined) return undefined;
-  if (ui.state === 'broken') return { passed: false, summary: ui.problem };
   if ((await projectNextGame(projectDir, 'verify')) !== undefined) return undefined;
+  if (ui.state === 'broken') return { passed: false, summary: ui.problem };
   return {
     passed: true,
     skipped: true,

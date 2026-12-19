@@ -6,6 +6,7 @@ import { nextGameChecks, projectNextGame } from '../lib/next-game.js';
 import { buildProject } from './build.js';
 import { nextProject } from './next-project.test-helper.js';
 import { validateProject } from './validate.js';
+import { VERIFY_CHECKS } from './verify.js';
 
 // The project bundles boardsmith/next by path; this links the tests to it, loading nothing (#1415).
 import.meta.glob(['../../next/*.ts', '../../next/ui/*.{ts,vue}', '../lib/next-scaffold.ts']);
@@ -47,6 +48,21 @@ describe('the game `boardsmith init --next` writes', () => {
   it('validates with no displayName in boardsmith.json, which its rules state', () => {
     expect(validated.thrown).toBeUndefined();
     expect(validated.printed).not.toMatch(/displayName/);
+  });
+
+  it('names rules that do not load, not checks of another engine', async () => {
+    const broken = nextProject({ 'src/rules/index.ts': "throw new Error('rules exploded while loading');\nexport const game = {};\n" });
+    const { thrown, printed } = await quietly(() => validateProject(broken, 'boardsmith validate'));
+    expect(thrown).toBeDefined();
+    expect(printed).toContain('rules exploded while loading');
+    expect(printed).not.toMatch(/displayName|game\.ts/);
+  });
+
+  it("passes verify's build check with a module of its own under src/ui, which an old-engine page would need index.html for", async () => {
+    const withHelper = nextProject({ 'src/ui/index.ts': 'export const squares = 9;\n' });
+    const outcome = await VERIFY_CHECKS.build({ projectDir: withHelper } as Parameters<typeof VERIFY_CHECKS.build>[0]);
+    expect(outcome).toMatchObject({ passed: true });
+    expect(outcome.skipped).toBeUndefined();
   });
 
   it("passes the engine's checks of every game", () => {

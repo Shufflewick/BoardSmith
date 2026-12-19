@@ -101,9 +101,11 @@ async function runValidation(
   const worldMode = resolveWorldMode(config);
   const realtime = resolveRealtimeMode(config);
   const backend = worldMode ? 'world' : realtime ? 'realtime' : 'table';
-  const next = backend === 'table' ? await nextGameIn(cwd) : undefined;
+  const loaded = backend === 'table' ? await nextGameIn(cwd, config) : { game: undefined };
+  const next = 'game' in loaded ? loaded.game : undefined;
 
-  results.push(validateMetadata(config, next !== undefined));
+  // displayName is the one field the engines disagree on, so it waits for rules that load to say which engine they use.
+  results.push(validateMetadata(config, next !== undefined || 'failed' in loaded));
 
   const typeCheck = options.typeCheck ?? (await typeCheckProject(cwd));
   results.push(typeCheck.result);
@@ -117,6 +119,11 @@ async function runValidation(
   results.push(await validateCoverArt(cwd, config));
 
   results.push(await validateBundleSize(cwd, backend));
+
+  if ('failed' in loaded) {
+    results.push(loaded.failed);
+    return { results, backend };
+  }
 
   results.push(await validateRequiredFiles(cwd, next === undefined ? backend : 'next', config));
 
@@ -147,13 +154,13 @@ async function runValidation(
   return { results, backend };
 }
 
-// Rules that fail to load are reported by the table checks that follow, which build them the same way.
-async function nextGameIn(cwd: string): Promise<GameRules<unknown> | undefined> {
-  const { projectNextGame } = await import('../lib/next-game.js');
+// Which engine the rules are written for is known only once they load, so rules that do not load are the one failure reported.
+async function nextGameIn(cwd: string, config: ProjectConfig): Promise<{ readonly game: GameRules<unknown> | undefined } | { readonly failed: ValidationResult }> {
+  const { configuredNextGame } = await import('../lib/next-game.js');
   try {
-    return await projectNextGame(cwd, 'validate');
-  } catch {
-    return undefined;
+    return { game: await configuredNextGame(cwd, config, 'validate') };
+  } catch (error) {
+    return { failed: { name: 'Rules', passed: false, message: 'The rules did not load, so they could not be checked', details: [(error as Error).message] } };
   }
 }
 
