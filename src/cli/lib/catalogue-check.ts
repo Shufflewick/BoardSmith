@@ -2,7 +2,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, promises as fs, realpathSync } from 'node:fs';
 import { cpus, homedir, tmpdir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { gitOutput as git, gitSucceeds } from './git-output.js';
 import { sha256Hex } from './hash.js';
 import { uncommittedContentHash } from './execution-context.js';
@@ -11,6 +11,7 @@ import { groupLeader, killGroup } from './started-processes.js';
 import { readIfExists, readIfExistsSync } from './read-if-exists.js';
 import { atomicWriteFile } from './atomic-write-file.js';
 import { collectOutput } from './child-output.js';
+import { toolCommand } from './run-tool.js';
 import { SIM_MODE } from '../../vite-config/test-files.js';
 
 export const DEFAULT_CATALOGUE_ROOT = join(homedir(), 'BoardSmithGames');
@@ -127,11 +128,9 @@ async function installMismatch(game: CatalogueRepo): Promise<string | undefined>
   if (locked === undefined) return `${at} pins no vitest in its package-lock.json, and the check runs the game's own vitest.`;
   const modules = join(game.dir, 'node_modules');
   const installed = await installedVersion(join(modules, 'vitest', 'package.json'));
-  if (installed === 'unreadable') return `${at}: ${modules}/vitest/package.json is not valid JSON.`;
+  if (installed === 'unreadable') return `${at}: ${join(modules, 'vitest', 'package.json')} is not valid JSON.`;
   if (installed !== locked) return `${at} pins vitest ${locked} in its package-lock.json, but ${modules} holds ${installed === undefined ? 'no vitest' : `vitest ${installed}`}.`;
-  const bin = readIfExistsSync(join(modules, '.bin', 'vitest'), (p) => realpathSync(p));
-  if (bin?.startsWith(`${realpathSync(join(modules, 'vitest'))}${sep}`)) return undefined;
-  return `${at}: ${modules}/.bin/vitest does not lead into ${modules}/vitest.`;
+  return undefined;
 }
 
 async function lockedVitest(game: CatalogueRepo): Promise<string | undefined> {
@@ -372,7 +371,9 @@ async function checkGame(slug: string, tree: string, dir: string, children: Chil
   const collect = async (mode: string[], listed: string): Promise<string | undefined> => {
     const name = ['vitest list', ...mode].join(' ');
     const args = ['list', ...mode, '--passWithNoTests', `--json=${listed}`];
-    const run = await children.run(join(dir, 'node_modules', '.bin', 'vitest'), args, dir, timeLimitMs);
+    // The package's own script, the vitest checked above: node_modules/.bin/vitest is a shell script on Windows.
+    const [vitest] = toolCommand('vitest', [], dir).commandArgs;
+    const run = await children.run(vitest, args, dir, timeLimitMs);
     // vitest can exit 0 after an error outside any test file, and then it writes no list.
     if (!run.timedOut && run.code === 0 && existsSync(listed)) return undefined;
     return `${slug}'s test files do not load against this tree (${name} loads each one and runs none):\n${run.output}${run.timedOut ? stopped(name) : ''}`;
