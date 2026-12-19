@@ -42,10 +42,12 @@ function grid(cols: number, rows: number, sides: readonly Offset[], lines: reado
     return found;
   };
   const offset = (name: string, [dRow, dCol]: Offset, times = 1): string | null => {
+    if (![dRow, dCol, times].every(Number.isInteger)) throw new Error(`A step across a grid is a whole number of rows and columns, a whole number of times; got [${dRow}, ${dCol}] ${times} times.`);
     const { row, col } = cell(name);
     return nameAt(row + dRow * times, col + dCol * times);
   };
   const ray = (name: string, direction: Offset): string[] => {
+    if (direction[0] === 0 && direction[1] === 0) throw new Error(`A ray needs a direction that moves: got [0, 0].`);
     const found: string[] = [];
     for (let next = offset(name, direction); next !== null; next = offset(next, direction)) found.push(next);
     return found;

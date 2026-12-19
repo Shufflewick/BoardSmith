@@ -27,6 +27,12 @@ describe('a square grid', () => {
     expect(board.neighbors('d4', directions.diagonal)).toEqual(['c5', 'e5', 'c3', 'e3']);
   });
 
+  it('refuses a step that is not a whole number of cells, or a ray that goes nowhere', () => {
+    expect(() => board.offset('a8', [1, 0], 0.5)).toThrow('A step across a grid is a whole number of rows and columns, a whole number of times; got [1, 0] 0.5 times.');
+    expect(() => board.offset('a8', [0.5, 0])).toThrow('got [0.5, 0] 1 times');
+    expect(() => board.ray('a1', [0, 0])).toThrow('A ray needs a direction that moves: got [0, 0].');
+  });
+
   it('casts a ray to the edge, nearest first', () => {
     expect(board.ray('f3', [1, 1])).toEqual(['g2', 'h1']);
     expect(board.ray('h1', [1, 1])).toEqual([]);
