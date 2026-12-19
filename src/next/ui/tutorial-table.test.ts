@@ -62,6 +62,7 @@ describe('the browser tutorial table of a boardsmith/next game', () => {
     const { step } = table.shown().view.offers!;
     expect(table.play({ move: 'add', picks: { amount: 3 }, step })).toEqual({ ok: true });
     expect(table.shown()).toMatchObject({ text: null, done: 3, canUndo: false });
+    expect(table.shown().view.offers).toBeUndefined();
     expect(table.undo()).toEqual({ ok: false, reason: 'The tutorial is complete, so its steps can no longer be undone.' });
   });
 

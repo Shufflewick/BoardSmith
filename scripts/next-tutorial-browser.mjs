@@ -91,12 +91,14 @@ await runBrowserRegression({ script: 'next-tutorial-browser.mjs', nextTutorials:
       await press(checkers, 'd4 → b2');
       await showsStep(checkers, 'The capture chain is complete. End your turn.');
     });
-    await check('checkers: ending the turn completes the tutorial and tells the host game_over_shown', async () => {
+    await check('checkers: ending the turn completes the tutorial, offers no more moves, and tells the host game_over_shown', async () => {
       await press(checkers, 'End Turn');
       await showsStep(checkers, 'Tutorial complete.');
       const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('game_over_shown'));
       assert(told.filter((type) => type === 'game_over_shown').length === 1, `the host heard ${JSON.stringify(told)}, not one game_over_shown`);
       assert(await undo(checkers).isHidden(), 'Undo still shows once the tutorial is complete');
+      const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
+      assert(moves === 0, `the action panel still offers ${moves} moves once the tutorial is complete`);
     });
 
     const counting = await open(browser, hostUrl, 'counting');
