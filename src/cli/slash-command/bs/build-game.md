@@ -121,7 +121,8 @@ npx boardsmith doctor
 npx boardsmith ingest-check
 ```
 
-then convert any state written before the design session
+On a non-zero `ingest-check` exit, re-read only `rulebook/INDEX.md` (never a slice, per the
+Context-Economics Hard Rule above), re-run it, and only then continue. Then convert any state written before the design session
 (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Upgrading State Written Before the Design
 Session"), run the consistency check in
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Consistency Check", using literal `ls <file>`

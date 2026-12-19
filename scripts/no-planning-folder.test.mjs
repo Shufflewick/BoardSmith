@@ -13,8 +13,8 @@ const FOLDER = '.planning';
 
 // A leading identifier character or `)` means a member access such as `host.planning(`, not the folder.
 const FOLDER_MENTION = '(^|[^[:alnum:]_$)])\\.planning([^[:alnum:]_]|$)';
-// The folder's own documents, such as 177-CONTEXT.md or 170-PROOF-RUN-2.md, went with it.
-const DOCUMENT_MENTION = '[0-9]-(CONTEXT|RESEARCH|PROOF|EXPERIMENTS|PLAN|REVIEW|SUMMARY|FIXTURES)([^[:alnum:]]|$)';
+// The folder's own documents, such as 177-CONTEXT.md, 170-PROOF-RUN-2.md or 177-FINAL-PROOF.md, went with it.
+const DOCUMENT_MENTION = '[0-9]-([A-Z]+-)*(CONTEXT|RESEARCH|PROOF|EXPERIMENTS|PLAN|REVIEW|SUMMARY|FIXTURES)([^[:alnum:]]|$)';
 
 function mentions(pattern) {
   try {

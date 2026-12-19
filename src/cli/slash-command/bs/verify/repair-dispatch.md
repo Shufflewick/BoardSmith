@@ -41,8 +41,9 @@ specifies and at the roles it gives (the fidelity lens at the `judgement` role, 
 that chunk's run log, not in the verify pass's own log. The round's `Reviewed:` names the chunk's
 latest finished dispatch, the work being checked again. Fill every template placeholder as
 `build/audit.md` does, with two changes: `{slicePaths}` is this chunk's FRESH STAGED paths from
-section 2, never the live paths a build-time audit would use, and `{quotedSourcesJson}` is `[]`,
-because `claim-quote-check` reports locations in the live slices this pass called into question.
+section 2, never the live paths a build-time audit would use, and `{quotedSourcesJson}` is
+`claim-quote-check`'s list without its locations in the live `rulebook/` slices, which this pass
+called into question; code and commit-pinned locations stay.
 Every other word of the templates is reused unchanged.
 
 For `ui: touches|major` chunks, dispatch the design review too, exactly as `build/audit.md`
