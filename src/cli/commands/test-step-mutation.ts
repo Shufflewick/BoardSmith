@@ -709,8 +709,7 @@ function vitestBinPath(bin: unknown): string | undefined {
   return typeof named === 'string' ? named : undefined;
 }
 
-// Read from node_modules/vitest, where npm, pnpm and yarn all link the bin; pnpm's bin is a script, not a link.
-// Running the package's JS entry via process.execPath avoids POSIX .bin shims on Windows and preserves Node IPC (#2074).
+// Runs node_modules/vitest's JS entry with this node, since a .bin shim is a POSIX script Windows cannot run and pnpm's is never a link (#2074).
 export async function resolveVitest(projectDir: string): Promise<VitestInstall> {
   const { command: vitestBin } = toolCommand('vitest', [], projectDir);
   const vitestDir = join(projectDir, 'node_modules', 'vitest');
