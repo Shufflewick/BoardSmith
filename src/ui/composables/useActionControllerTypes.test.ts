@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import type { UseActionControllerReturn } from './useActionControllerTypes.js';
 import type { BoardBaseProps } from '../board-props.js';
 import type { PlayContext } from './useGameContext.js';
 // Type imports are erased; this links the test to the file for verify's related-tests check.

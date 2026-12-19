@@ -19,7 +19,7 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 
 The run-log template before #454 requested `Pipeline`, dispatch and finish times,
 `Outcome`, and `Detail`. It did not request `Work`, `Role`, or `Agent`.
-Leave those original entries unchanged. `boardsmith ledger-check` recognizes an
+Leave those original entries unchanged. `boardsmith-pipeline ledger-check` recognizes an
 old-template dispatch when it has a nonempty `Pipeline`, none of `Work`, `Role`,
 `Agent`, `Retry of`, or `Designer answer`, and git blame dates its heading,
 `Pipeline`, and `Dispatched at` lines before #454 reached main:
