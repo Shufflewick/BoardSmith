@@ -16,6 +16,13 @@
   }
 
   :root {
+    --background: #f6f4ef;
+    --foreground: #181a1f;
+    --card: #ffffff;
+    --secondary: #e9e5dc;
+    --muted-foreground: #5c6270;
+    --border: #d4cfc4;
+
     --sw-cream: #f4e8d3;
     --sw-cream-2: #ead9bc;
     --sw-ink: #2c1e12;
@@ -34,9 +41,20 @@
     --bs-seat-1: #e45b46;
     --bs-seat-2: #4690dc;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: #111317;
+      --foreground: #eef1f5;
+      --card: #242830;
+      --secondary: #1b1e24;
+      --muted-foreground: #a0a8b5;
+      --border: #323742;
+    }
+  }
 
   html, body {
     font-family: var(--font-sans, 'Hanken Grotesk', system-ui, -apple-system, sans-serif);
+    background: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
   }
@@ -1446,6 +1464,8 @@
       (!isPhone && state.sidebarRail && state.railSwOpen)
     );
     const modalOpen = Boolean(state.modal);
+    const viewPicker = document.querySelector('.view-picker');
+    if (viewPicker) viewPicker.inert = modalOpen;
     const phoneBackgroundInert = (modalOpen || state.phoneDrawerOpen) ? ' inert' : '';
     const phoneDrawerInert = modalOpen ? ' inert' : '';
     const desktopStageInert = (modalOpen || (state.sidebarRail && state.railSwOpen)) ? ' inert' : '';
