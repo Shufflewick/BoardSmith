@@ -143,6 +143,18 @@ export const checkers = rules.game({
     return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
   },
   moves: { move, endTurn },
+  tutorial: {
+    learner: 1,
+    // The learner's man at b6 can take c5 and then c3; the spare at g3 leaves seat 2 a move once the turn ends.
+    setup: () => {
+      const pieces = { learner: { seat: 1, king: false, square: 'b6' }, first: { seat: 2, king: false, square: 'c5' }, second: { seat: 2, king: false, square: 'c3' }, spare: { seat: 2, king: false, square: 'g3' } };
+      return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
+    },
+    steps: [
+      { move: 'move', picks: { piece: 'learner' }, text: 'A capture is available, and in checkers you must take it. Move your piece: jump c5 to d4, then c3 to b2. A multi-jump is one move.' },
+      { move: 'endTurn', text: 'The capture chain is complete. End your turn.' },
+    ],
+  },
   bot: {
     // Nothing in checkers is hidden, so the view is the whole state.
     fill: (view) => view,

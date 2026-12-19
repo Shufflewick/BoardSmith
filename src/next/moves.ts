@@ -203,6 +203,37 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly work?: Readonly<Record<string, Work<T>>>;
   /** How a bot plays this game, when one can. */
   readonly bot?: Bot<T, W>;
+  /** A tutorial: the moves a learner makes, one step at a time, from a position of its own. */
+  readonly tutorial?: Tutorial<T, M>;
+}
+
+type PicksOfMove<X> = X extends Move<infer _T, infer P> ? P : never;
+
+type StepOf<M, K extends keyof M & string> = {
+  readonly move: K;
+  /** What the learner is told: what to do, or what another seat did, and why. */
+  readonly text: string;
+} & (
+  | {
+      readonly seat?: undefined;
+      /** The picks the learner must make; a pick left out is the learner's to choose. */
+      readonly picks?: Partial<PicksOfMove<M[K]>>;
+    }
+  | ({
+      /** Another seat's move, which the host makes for it with every pick named. */
+      readonly seat: number;
+    } & ({} extends PicksOfMove<M[K]> ? { readonly picks?: PicksOfMove<M[K]> } : { readonly picks: PicksOfMove<M[K]> }))
+);
+
+/** The move the learner, or another seat, makes next, typed from the game's moves, so renaming a move cannot leave a step behind. */
+export type TutorialStep<M> = { [K in keyof M & string]: StepOf<M, K> }[keyof M & string];
+
+export interface Tutorial<T, M> {
+  /** The seat the learner plays. The tutorial starts with the fewest seats the game takes. */
+  readonly learner: number;
+  /** The position the tutorial starts from, in place of the game's own setup. */
+  readonly setup?: GameRules<T>['setup'];
+  readonly steps: readonly [TutorialStep<M>, ...TutorialStep<M>[]];
 }
 
 /** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
@@ -222,7 +253,8 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
+  readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
   readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
@@ -272,11 +304,21 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
   };
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions }): void {
+type TutorialSeats = { readonly learner: number; readonly steps: readonly { readonly seat?: number }[] };
+
+function checkTutorialSeats(name: string, seats: number, tutorial: TutorialSeats): void {
+  const stray = [tutorial.learner, ...tutorial.steps.flatMap(({ seat }) => seat ?? [])].find((seat) => !(Number.isInteger(seat) && seat >= 1 && seat <= seats));
+  if (stray !== undefined) {
+    throw new Error(`${name}’s tutorial names seat ${stray}, but it starts with ${seats} seat${seats === 1 ? '' : 's'} (the fewest the game takes). Name seats from 1 to ${seats}.`);
+  }
+}
+
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly tutorial?: TutorialSeats }): void {
   const { name, players } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
   }
+  if (definition.tutorial) checkTutorialSeats(name, players.min, definition.tutorial);
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});
