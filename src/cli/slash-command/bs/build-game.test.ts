@@ -157,7 +157,7 @@ describe('WF-04 — questions are catalogued so they are asked exactly once', ()
     const template = read('templates/QUESTIONS.template.md');
     expect(template).toMatch(/^# Questions/m);
     expect(template).toContain('## Ledger');
-    expect(template).toMatch(/PARSE CONTRACT \(TMPL-02\)/);
+    expect(template).toMatch(/PARSE CONTRACT:/);
     for (const field of [
       'Question:',
       'Asked by:',
@@ -208,7 +208,7 @@ describe('WF-05 — BoardSmith bugs and gaps are filed and reported upstream', (
     const template = read('templates/FILINGS.template.md');
     expect(template).toMatch(/^# Filings/m);
     expect(template).toContain('## Ledger');
-    expect(template).toMatch(/PARSE CONTRACT \(TMPL-02\)/);
+    expect(template).toMatch(/PARSE CONTRACT:/);
     for (const field of [
       'Kind:',
       'Title:',
@@ -292,7 +292,7 @@ describe('WF-06 — a run resumes cleanly after a /clear or a crash', () => {
   it('RUN.template.md carries its parse contract and run-level lines, and no shared log (#294)', () => {
     const template = read('templates/RUN.template.md');
     expect(template).toMatch(/^# Run/m);
-    expect(template).toMatch(/PARSE CONTRACT \(TMPL-02\)/);
+    expect(template).toMatch(/PARSE CONTRACT:/);
     for (const line of ['Run Status:', 'Open Gate:', 'Stop Reason:']) {
       expect(template, `RUN.template.md must carry \`${line}\``).toContain(line);
     }
@@ -523,12 +523,11 @@ describe('#294 — parallel dispatch is allowed only where the checks say so', (
     for (const alone of ['core-loop', 'final-acceptance', 'bs-insert-chunk']) expect(dispatch()).toContain(alone);
   });
 
-  it('states the unit of overlap is a section of a slice, and how a citation names one (#415)', () => {
+  it('states the unit of overlap is a section of a slice, and how a citation names one', () => {
     expect(dispatch()).toMatch(/rulebook\/<file>\.md §"<section>"/);
     expect(dispatch()).toMatch(/rulebook\/<file>\.md:N-M/);
     expect(dispatch()).toMatch(/whole page/i);
     const sketch = flat(read('templates/SKETCH.template.md'));
-    expect(sketch).toMatch(/Citations grammar \(#415\)/);
     expect(sketch).toMatch(/rulebook\/<file>\.md §"<section>"/);
     expect(flat(read('build-game.md'))).toMatch(/shares no rulebook section/i);
     expect(flat(read('build/investigate.md'))).toMatch(/Cite it by section or by line/);

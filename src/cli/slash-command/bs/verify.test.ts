@@ -111,7 +111,7 @@ describe('verify-game.md — session lock reuse (decision 12)', () => {
   it('cites the shared Session Lock section rather than restating its full grammar', () => {
     const skill = read('verify-game.md');
     expect(skill).toMatch(/\("Session\s*Lock"\)/);
-    expect(skill).not.toContain('PARSE CONTRACT (TMPL-02)');
+    expect(skill).not.toContain('PARSE CONTRACT');
   });
 });
 

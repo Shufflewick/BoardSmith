@@ -157,9 +157,9 @@ function getCellPiece(cell: any) {
   return cell.children?.find((c: any) => c.className === 'Piece');
 }
 
-// Get player color
+// Each seat's color is a theme token
 function getPlayerColor(playerSeat: number) {
-  return playerSeat === 1 ? '#e74c3c' : '#3498db';
+  return `var(--bsg-seat-${playerSeat})`;
 }
 
 // Check available actions
@@ -265,7 +265,7 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 }
 
 .grid {
-  border: 2px solid #444;
+  border: 2px solid var(--bsg-line-2);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -279,11 +279,11 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 }
 
 .cell.light {
-  background-color: #f0d9b5;
+  background-color: var(--bsg-surface);
 }
 
 .cell.dark {
-  background-color: #b58863;
+  background-color: var(--bsg-surface-3);
 }
 
 .cell.clickable {
@@ -298,7 +298,7 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
   width: 80%;
   height: 80%;
   border-radius: 50%;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--bsg-shadow-sm);
 }
 
 .row-label {
@@ -306,7 +306,7 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
   left: 2px;
   top: 2px;
   font-size: 10px;
-  color: rgba(0, 0, 0, 0.5);
+  color: var(--bsg-ink-3);
 }
 
 .col-label {
@@ -314,11 +314,11 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
   right: 2px;
   bottom: 2px;
   font-size: 10px;
-  color: rgba(0, 0, 0, 0.5);
+  color: var(--bsg-ink-3);
 }
 
 .waiting {
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 </style>
 ```

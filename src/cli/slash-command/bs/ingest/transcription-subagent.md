@@ -4,13 +4,8 @@
 of a long rulebook, or the whole of a short (1-3 page) one. This file is your complete instruction
 set. Follow it exactly.
 
-This contract lives in its own file on purpose. It used to be an inline block that the
-orchestrator retyped into each subagent prompt, and the retyping silently dropped parts of it —
-most damagingly the VISUAL line rule, which produced slices where every art and layout note was
-misfiled under `Derived (p.N):`. Every contract test stayed green throughout, because the tests
-asserted the instruction existed, not that a subagent received it. Reading the contract yourself,
-from this file, is what makes that failure impossible. Do not accept a paraphrase of this file in
-place of the file.
+Read this contract yourself, from this file: a retyped copy loses parts in transit. Do not accept
+a paraphrase of this file in place of the file.
 
 ---
 
@@ -33,12 +28,8 @@ describes only TWO kinds of slice line and omits `Visual (p.N):` entirely. Every
 transcribed under it misfiles art, layout and typography as rule-bearing.
 ```
 
-This handshake exists because that failure was observed directly, repeatedly, and silently:
-the orchestrator reads `transcription.md`, sees the pointer, and then writes its own dispatch
-prompt that opens "Transcribe pages {N}-{M} ... Slice text is made of two visually distinct kinds
-of line" — the pre-2026-07-27 wording, which no longer exists in any file. Five successive
-rewrites of this contract had no effect, because the contract was never what reached the
-subagent. You are the only component positioned to detect that. Detecting it is part of your job.
+An orchestrator that composes its own dispatch prompt sends a stale contract, and you are the only
+component positioned to detect that. Detecting it is part of your job.
 
 Do not be helpful about a missing token. Do not infer the intent and transcribe anyway. A
 rejected dispatch costs one round trip; an accepted stale one silently corrupts every slice.
@@ -142,10 +133,9 @@ heading with `Derived (p.N):` lines under it is the exact failure this contract 
 prevent — the prefix is the marker, not the heading. Visual observations may sit anywhere in the
 slice; what identifies them is `Visual (p.N):` on the line itself.
 
-This inline `Visual (p.N):` prefix is complementary to, not a replacement for,
-`rulebook/00-visual-survey.md` — the survey remains the durable whole-rulebook handoff to the
-first `ui:` chunk, written by Step 3's synthesis record from `visualEvidence[]`.
-`Visual (p.N):` instead marks a diagram/art note sitting mid-rule inside a rule slice.
+`Visual (p.N):` marks a diagram/art note inside a rule slice. It does not replace
+`rulebook/00-visual-survey.md`, the whole-rulebook survey Step 3's synthesis record writes from
+`visualEvidence[]`.
 
 ### Named-but-undefined markers
 
@@ -156,7 +146,8 @@ Named-but-undefined (p.N): <rule name>
 ```
 
 and stop there — do **not** reconstruct the definition from the rule's name or from general
-knowledge. Downstream steps surface it to the designer instead.
+knowledge. `boardsmith ingest-gaps` copies these lines into `rulebook/INDEX.md`'s
+`## Open Rules Gaps`, and downstream steps surface them to the designer.
 
 ### Worked examples are transcription-critical
 
@@ -209,21 +200,16 @@ designer. Inventing a resolution here would silently encode a source error as fa
   advanced/expert rule (name + page citation). Also tag each one out-of-scope-by-default inline
   in the slice text you write (e.g. a `> Variant:` note) — the tag lives in the slice, the list
   entry lives in your return.
-- **(g) `openGaps[]`** — every `Named-but-undefined (p.N): <rule name>` line you wrote in this
-  section's slice, verbatim (rule name + page citation), so the orchestrator can build
-  `## Open Rules Gaps` without re-reading the slice.
-- **(h) `nextStep`** — this exact string, copied verbatim, in every return you make:
+- **(g) `nextStep`** — this exact string, copied verbatim, in every return you make:
 
-  > `BEFORE ANY STEP 3 ACTION: re-read Step 3 of ${CLAUDE_SKILL_DIR}/SKILL.md as an actual file read. Do not proceed from memory. Step 3 delegates the archive and rulebook/INDEX.md to a synthesis subagent; writing INDEX.md directly is the known failure.`
+  > `BEFORE ANY STEP 3 ACTION: re-read Step 3 of ${CLAUDE_SKILL_DIR}/SKILL.md as an actual file read. Do not proceed from memory. Step 3 delegates rulebook/INDEX.md to a record agent; writing INDEX.md directly is the known failure.`
 
-  You are not the consumer of this field and it will look redundant to you. Include it anyway.
-  It exists because the orchestrator dispatching you will, by the time your return lands, be many
-  turns from when it last read its own Step 3, and a reminder placed in text it read at the start
-  drifts exactly as much as the instruction it was meant to protect. Your return is one of the
-  few things that arrives in that session late and fresh. Carrying this string is the job.
+  It will look redundant to you. Include it anyway: by the time your return lands, the
+  orchestrator is many turns from when it last read its own Step 3, and your return is one of
+  the few things that arrives in that session late and fresh.
 
 Return exactly: one `{ slicePath, sectionSummary, citedTerms[], componentMentions[],
-visualEvidence[], variants[], openGaps[], nextStep }` per section.
+visualEvidence[], variants[], nextStep }` per section.
 
 ---
 

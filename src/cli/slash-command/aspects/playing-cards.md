@@ -233,8 +233,8 @@ function handlePlayCard(cardId: number) {
 .card-back {
   width: 60px;
   height: 84px;
-  background: linear-gradient(135deg, #2c3e50, #34495e);
-  border: 2px solid #1a252f;
+  background: var(--bsg-surface-3);
+  border: 2px solid var(--bsg-line-2);
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -242,10 +242,10 @@ function handlePlayCard(cardId: number) {
 }
 
 .deck-count {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--bsg-surface);
   padding: 4px 8px;
   border-radius: 4px;
-  color: white;
+  color: var(--bsg-ink);
   font-weight: bold;
 }
 
@@ -256,7 +256,7 @@ function handlePlayCard(cardId: number) {
 
 .hand-area h3 {
   margin-bottom: 12px;
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 
 .hand {
@@ -269,8 +269,8 @@ function handlePlayCard(cardId: number) {
 .card {
   width: 60px;
   height: 84px;
-  background: white;
-  border: 2px solid #ddd;
+  background: var(--bsg-surface);
+  border: 2px solid var(--bsg-line-2);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -309,7 +309,7 @@ function handlePlayCard(cardId: number) {
 }
 
 .waiting {
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 </style>
 ```

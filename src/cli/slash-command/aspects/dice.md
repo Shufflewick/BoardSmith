@@ -115,7 +115,7 @@ const isGameOver = computed(() => props.state?.flowState?.complete === true);
 // Check if roll action is available
 const canRoll = computed(() => props.availableActions.includes('roll'));
 
-// Handle roll - use execute() since roll takes no input
+// Roll takes no input, so start() runs it at once
 function handleRoll() {
   props.actionController.start('roll');
 }
@@ -190,7 +190,7 @@ function handleRoll() {
 }
 
 .waiting {
-  color: #888;
+  color: var(--bsg-ink-2);
 }
 </style>
 ```
@@ -201,6 +201,6 @@ function handleRoll() {
 2. **Use `findElements()`** - Searches entire tree recursively to find nested elements.
 3. **No `v-if` on Die3D** - Always render with `??` fallbacks.
 4. **Pass `:roll-count`** - Required for animation to work.
-5. **Use `execute()` for roll** - Roll takes no user input.
+5. **Use `actionController.start('roll')`** - Roll takes no input, so it runs at once.
 6. **HMR-safe element access** - Use getters (`get dice()`) not stored arrays (`dice: Die[] = []`).
 7. **Player attributes** - Use `getPlayerAttribute()` to access custom player properties from the element tree.
