@@ -88,12 +88,20 @@ const remembering = project(
   ].join('\n'),
 );
 const rememberingFailure = await built(remembering);
+const hall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world' });
+const hallFailure = await built(hall);
+const hallAsTable = project(`export { hall as game } from ${example('hall.ts')};\n`);
+const hallAsTableFailure = await built(hallAsTable);
+const optionedHall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world', gameOptions: [] });
+const optionedHallFailure = await built(optionedHall);
+const checkersAsWorld = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { backend: 'world' });
+const checkersAsWorldFailure = await built(checkersAsWorld);
 
 describe('boardsmith build for a game written with boardsmith/next (#2052)', () => {
   it('derives the manifest from the game definition, with no version, which the platform assigns', () => {
     expect(checkersFailure).toBeUndefined();
     expect(manifestOf(checkers)).toMatchObject({ name: 'example', backend: 'table' });
-    expect(parseNextManifest(manifestOf(checkers))).toEqual({ displayName: 'Checkers', playerCount: { min: 2, max: 2 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+    expect(parseNextManifest(manifestOf(checkers))).toEqual({ backend: 'table', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
     expect(manifestOf(checkers)).not.toHaveProperty('version');
     expect(cribbageFailure).toBeUndefined();
     expect(parseNextManifest(manifestOf(cribbage))).toMatchObject({
@@ -136,5 +144,33 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
 
   it('refuses rules that keep state in a module variable', () => {
     expect(rememberingFailure?.message).toContain('`cheers` is declared at module level and reassigned after the bundle loads');
+  });
+});
+
+describe('boardsmith build for a world written with boardsmith/next', () => {
+  it('seats the world by world.maxPlayers, with no seat range or options, as the platform reads a world', () => {
+    expect(hallFailure).toBeUndefined();
+    expect(manifestOf(hall)).not.toHaveProperty('playerCount');
+    expect(parseNextManifest(manifestOf(hall))).toEqual({ backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+  });
+
+  it('builds rules.js that plays a move in the world, and the page a seat plays it on as world.html, where the platform loads a world', () => {
+    const { wire, sent } = inBareSandbox(hall);
+    const { state } = wire.setup({ seed: 'bundle', seats: 40, options: {} });
+    const played = wire.worldPlay(sent({ state, absent: [] }) as Parameters<RulesWire['worldPlay']>[0], { seat: 1, move: 'say', picks: { line: 'Hello' }, step: 0 });
+    expect(played).toMatchObject({ ok: true });
+    const files = readDistDir(join(hall, 'dist'));
+    expect(new TextDecoder().decode(files.get('world.html'))).toContain('<title>The Hall</title>');
+    expect(files.has('index.html')).toBe(false);
+    expect(files.has('rules.js')).toBe(true);
+  });
+
+  it('refuses options in boardsmith.json, which a world does not have', () => {
+    expect(optionedHallFailure?.message).toContain('boardsmith.json declares "gameOptions", but a world has no options. Delete it from boardsmith.json.');
+  });
+
+  it('refuses a backend that disagrees with the rules, naming the one to declare', () => {
+    expect(hallAsTableFailure?.message).toContain('boardsmith.json declares "backend": "table", but the rules declare a world with `rulesFor(schema).world`. Declare "backend": "world" in boardsmith.json.');
+    expect(checkersAsWorldFailure?.message).toContain('boardsmith.json declares "backend": "world", but the rules declare a game with `rulesFor(schema).game`. Declare "backend": "table" in boardsmith.json, or declare the world with `rulesFor(schema).world`.');
   });
 });

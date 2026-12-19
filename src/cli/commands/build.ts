@@ -13,7 +13,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, tableUiState } from '../lib/game-project.js';
 import { ensureWorldEntry, WORLD_ENTRY_HTML } from '../lib/world-entry.js';
-import { NEXT_BOARD, nextPageConfig, strayPageProblem } from '../lib/next-page.js';
+import { NEXT_BOARD, nextPageConfig, nextPageFile, strayPageProblem } from '../lib/next-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
@@ -116,9 +116,21 @@ const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name',
 // Table-engine settings a boardsmith/next game has no use for yet, refused rather than published unread.
 const NOT_IN_NEXT: Readonly<Record<string, string>> = { playerOptions: 'per-player options', colorPalette: 'per-player colours' };
 
+// The backend boardsmith.json declares, which must be the one the rules declare.
+function nextBackend(config: Record<string, unknown>, game: GameRules<unknown>): 'table' | 'world' {
+  const backend = game.world === true ? 'world' : 'table';
+  if (config.backend !== backend) {
+    const declared = backend === 'world' ? 'world' : 'game';
+    const fix = backend === 'world' ? '' : ', or declare the world with `rulesFor(schema).world`';
+    throw new Error(`boardsmith.json declares "backend": ${JSON.stringify(config.backend)}, but the rules declare a ${declared} with \`rulesFor(schema).${declared}\`. Declare "backend": "${backend}" in boardsmith.json${fix}.`);
+  }
+  return backend;
+}
+
 // Everything the definition states comes from it, so the author writes each once (#2052); no version, which the platform assigns (#2071).
 export function deriveNextManifest(config: Record<string, unknown>, game: GameRules<unknown>): NextManifest & Record<string, unknown> {
   checkConfig(config);
+  if (game.world === true && Object.hasOwn(config, 'gameOptions')) throw new Error('boardsmith.json declares "gameOptions", but a world has no options. Delete it from boardsmith.json.');
   for (const [key, field] of Object.entries(STATED_IN_RULES)) {
     if (Object.hasOwn(config, key)) throw new Error(`boardsmith.json declares "${key}", which this game states in its rules as \`${field}\`. Delete it from boardsmith.json.`);
   }
@@ -129,10 +141,13 @@ export function deriveNextManifest(config: Record<string, unknown>, game: GameRu
   if (tipProblem !== undefined) throw new Error(tipProblem);
   const options = Object.entries(game.options).map(([id, option]) => ({ id, ...option }));
   const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, ...rest } = config;
+  // A world seats up to its seats and has no options; the platform seats a table by playerCount.
+  const seating = nextBackend(config, game) === 'world'
+    ? { backend: 'world' as const, world: { maxPlayers: game.players.max } }
+    : { backend: 'table' as const, playerCount: { min: game.players.min, max: game.players.max }, ...(options.length === 0 ? {} : { gameOptions: options }) };
   const owned: NextManifest = {
     displayName: game.name,
-    playerCount: { min: game.players.min, max: game.players.max },
-    ...(options.length === 0 ? {} : { gameOptions: options }),
+    ...seating,
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
     engineRevision: ENGINE_REVISION,
     rulesWire: RULES_WIRE_VERSION,
@@ -254,8 +269,9 @@ async function buildNextRules(
   mkdirSync(join(outDir, 'rules'), { recursive: true });
   writeFileSync(join(outDir, 'rules', 'rules.js'), bundle);
   spinner.succeed('Game rules built');
-  spinner.start('Building the table page...');
-  const page = await nextPageConfig(cwd, project.game.name);
+  spinner.start('Building the page...');
+  const file = nextPageFile(project.game);
+  const page = await nextPageConfig(cwd, project.game.name, file);
   await viteBuild({
     ...page,
     base: './',
@@ -264,14 +280,14 @@ async function buildNextRules(
       outDir: join(outDir, 'ui'),
       copyPublicDir: false,
       emptyOutDir: true,
-      rollupOptions: { input: join(cwd, 'index.html') },
+      rollupOptions: { input: join(cwd, file) },
     },
     esbuild: floorEsbuildOptions,
     plugins: [...page.plugins!, browserFloorCheck()],
     logLevel: 'warn',
   });
-  spinner.succeed('Table page built');
-  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The table page${existsSync(join(cwd, NEXT_BOARD)) ? `, with ${NEXT_BOARD}` : ''}`] };
+  spinner.succeed('Page built');
+  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, NEXT_BOARD)) ? `, with ${NEXT_BOARD}` : ''}`] };
 }
 
 async function buildTableSurfaces(
@@ -510,12 +526,12 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   const backend = readBackend(config);
   const rulesPath = resolveRulesDir(cwd, config);
   requireRulesIndex(rulesPath);
-  const game = backend === 'table' ? await findNextGame(cwd, rulesPath, context) : undefined;
+  const game = backend === 'realtime' ? undefined : await findNextGame(cwd, rulesPath, context);
   if (game === undefined) {
     resolveGameVersion(config, pkg);
     requireProjectUi(cwd, config);
   }
-  const strayPage = game === undefined ? undefined : strayPageProblem(cwd);
+  const strayPage = game === undefined ? undefined : strayPageProblem(cwd, nextPageFile(game));
   if (strayPage !== undefined) throw new Error(strayPage);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });

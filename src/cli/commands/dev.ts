@@ -472,7 +472,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   }
   if (nextGame !== undefined) {
     refuseNextFlags(options);
-    const strayPage = strayPageProblem(cwd);
+    const strayPage = strayPageProblem(cwd, 'index.html');
     if (strayPage !== undefined) throw new Error(strayPage);
     await startNextDevServer({
       cwd,

@@ -2,14 +2,24 @@ import { firstTurnTipProblem } from '../session/first-turn-tip.js';
 import { checkOptions, type GameOption, type GameOptions } from './options.js';
 
 /** What a boardsmith/next manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
-export interface NextManifest {
+export type NextManifest = {
   readonly displayName: string;
-  readonly playerCount: { readonly min: number; readonly max: number };
-  readonly gameOptions?: readonly ({ readonly id: string } & GameOption)[];
   readonly firstTurnTip?: string;
   readonly engineRevision: number;
   readonly rulesWire: number;
-}
+} & Seating;
+
+type Seating =
+  | {
+      readonly backend: 'table';
+      readonly playerCount: { readonly min: number; readonly max: number };
+      readonly gameOptions?: readonly ({ readonly id: string } & GameOption)[];
+    }
+  | {
+      /** A persistent world, declared with `rulesFor(schema).world`: it seats up to `world.maxPlayers` and has no options. */
+      readonly backend: 'world';
+      readonly world: { readonly maxPlayers: number };
+    };
 
 const REBUILD = 'Rebuild the game with `boardsmith build`, which writes the manifest.';
 
@@ -41,7 +51,7 @@ function parseOption(option: Record<string, unknown>, name: string): GameOption 
   return { type, label, default: fallback as string, choices };
 }
 
-function parseGameOptions(list: unknown): NextManifest['gameOptions'] {
+function parseGameOptions(list: unknown): ({ readonly id: string } & GameOption)[] {
   if (!Array.isArray(list)) refuse(`The manifest's "gameOptions" must be a list, got ${JSON.stringify(list)}.`);
   // No prototype, so an option named __proto__ is kept and checked like any other.
   const options: Record<string, GameOption> = Object.create(null);
@@ -59,17 +69,37 @@ function parseGameOptions(list: unknown): NextManifest['gameOptions'] {
   return Object.entries(options).map(([id, option]) => ({ id, ...option }));
 }
 
-function parsePlayerCount(playerCount: unknown): NextManifest['playerCount'] {
+function parsePlayerCount(playerCount: unknown): { min: number; max: number } {
   if (!isObject(playerCount) || !isWhole(playerCount.min, 1) || !isWhole(playerCount.max, playerCount.min)) {
     refuse(`The manifest's "playerCount" must be whole numbers with 1 <= min <= max, got ${JSON.stringify(playerCount)}.`);
   }
   return { min: playerCount.min, max: playerCount.max };
 }
 
+// What only a table or only a world carries, from the backend the manifest declares.
+function seating(raw: Record<string, unknown>): Seating {
+  const { backend, playerCount, gameOptions, world } = raw;
+  if (backend === 'world') {
+    for (const key of ['playerCount', 'gameOptions'] as const) {
+      if (raw[key] !== undefined) refuse(`A world carries no "${key}": it seats up to world.maxPlayers and has no options.`);
+    }
+    const maxPlayers = isObject(world) ? world.maxPlayers : undefined;
+    if (!isWhole(maxPlayers, 1)) refuse(`The manifest's "world.maxPlayers" must be a whole number of at least 1, got ${JSON.stringify(maxPlayers)}.`);
+    return { backend, world: { maxPlayers } };
+  }
+  if (backend !== 'table') refuse(`The manifest's "backend" must be "table" or "world", got ${JSON.stringify(backend)}.`);
+  if (world !== undefined) refuse('A table carries no "world": only a world declared with rulesFor(schema).world has one.');
+  return {
+    backend,
+    playerCount: parsePlayerCount(playerCount),
+    ...(gameOptions === undefined ? {} : { gameOptions: parseGameOptions(gameOptions) }),
+  };
+}
+
 // A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
 export function parseNextManifest(raw: unknown): NextManifest {
   if (!isObject(raw)) refuse('The manifest must be an object.');
-  const { displayName, playerCount, gameOptions, firstTurnTip, engineRevision, rulesWire } = raw;
+  const { displayName, firstTurnTip, engineRevision, rulesWire } = raw;
   if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
   if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
@@ -77,8 +107,7 @@ export function parseNextManifest(raw: unknown): NextManifest {
   if (tipProblem !== undefined) refuse(tipProblem);
   return {
     displayName,
-    playerCount: parsePlayerCount(playerCount),
-    ...(gameOptions === undefined ? {} : { gameOptions: parseGameOptions(gameOptions) }),
+    ...seating(raw),
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}),
     engineRevision,
     rulesWire,

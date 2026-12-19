@@ -199,6 +199,8 @@ export interface Players {
 
 export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown, E = unknown, M extends Moves<T> = Moves<T>> {
   readonly schema: Schema<T, W>;
+  /** Set on a persistent world, declared with `rules.world`, whose host keeps each top-level field as its own partitions. */
+  readonly world?: true;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
   /** The game's name, as players see it. */
@@ -267,7 +269,7 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
@@ -328,7 +330,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
       checkWorld(schema as Schema<unknown>);
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
-      return { ...rest, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
+      return { ...rest, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
     game: (definition) => {
       checkGame(definition);

@@ -65,7 +65,7 @@ export async function startNextDevServer(options: {
   });
 
   const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'next-host-main.ts');
-  const page = await nextPageConfig(cwd, options.game.name);
+  const page = await nextPageConfig(cwd, options.game.name, 'index.html');
   const served = await options.holdings.acquire(
     () =>
       serveVite({

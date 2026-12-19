@@ -101,7 +101,7 @@ async function runValidation(
   const worldMode = resolveWorldMode(config);
   const realtime = resolveRealtimeMode(config);
   const backend = worldMode ? 'world' : realtime ? 'realtime' : 'table';
-  const loaded = backend === 'table' ? await nextGameIn(cwd, config) : { game: undefined };
+  const loaded = backend === 'realtime' ? { game: undefined } : await nextGameIn(cwd, config);
 
   // displayName is the one field the engines disagree on, so it waits for rules that load to say which engine they use.
   results.push(validateMetadata(config, !('game' in loaded && loaded.game === undefined)));
