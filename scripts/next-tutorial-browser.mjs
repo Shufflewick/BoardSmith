@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+// A boardsmith/next game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078).
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+
+const REPO = fileURLToPath(new URL('..', import.meta.url));
+const NEXT = join(REPO, 'src', 'next');
+
+const COUNTING = `import { defineSchema, rulesFor, value } from ${JSON.stringify(join(NEXT, 'index.ts'))};
+const rules = rulesFor(defineSchema({ total: value<number>(), turn: value<number>() }));
+const add = rules
+  .move({ label: 'Add', who: (state) => state.turn })
+  .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
+  .apply(({ draft, picks }) => { draft.total += picks.amount; draft.turn = 3 - draft.turn; });
+export const game = rules.game({
+  name: 'Counting',
+  players: { min: 2, max: 2 },
+  setup: () => ({ total: 0, turn: 1 }),
+  moves: { add },
+  tutorial: {
+    learner: 1,
+    steps: [
+      { move: 'add', picks: { amount: 2 }, text: 'Add two.' },
+      { seat: 2, move: 'add', picks: { amount: 1 }, text: 'Your opponent adds one.' },
+      { move: 'add', picks: { amount: 3 }, text: 'Add three to reach six.' },
+    ],
+  },
+});
+`;
+
+const tutorialOf = (page) => page.frameLocator('#tutorial');
+const tableOf = (page) => tutorialOf(page).frameLocator('iframe');
+const barText = (page) => tutorialOf(page).locator('.bs-tutorial-bar__text').textContent();
+const showsStep = async (page, text) => {
+  const seen = await waitUntil(() => barText(page), (shown) => shown === text);
+  assert(seen === text, `the tutorial bar says "${seen}", not "${text}"`);
+};
+const field = async (page, name) => {
+  const values = await tableOf(page).locator('dt', { hasText: name }).locator('xpath=following-sibling::dd[1]').allTextContents();
+  return values[0];
+};
+const fieldIs = async (page, name, expected) => {
+  const seen = await waitUntil(() => field(page, name), (value) => value === expected);
+  assert(seen === expected, `the table shows ${name} as ${seen}, not ${expected}`);
+};
+const panel = (page) => tableOf(page).locator('[aria-label="Actions"]');
+const press = (page, label) => panel(page).getByRole('button', { name: label, exact: true }).click();
+const undo = (page) => tutorialOf(page).getByRole('button', { name: 'Undo' });
+
+async function open(browser, hostUrl, name) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(new URL(`${name}/host.html`, hostUrl).href);
+  await panel(page).getByRole('button').first().waitFor({ timeout: 30_000 });
+  return page;
+}
+
+const GAMES = { checkers: `export { checkers as game } from ${JSON.stringify(join(NEXT, 'examples', 'checkers.ts'))};\n`, counting: COUNTING };
+
+// Each game's host.html frames its built tutorial.html as the platform does.
+await runBrowserRegression({ script: 'next-tutorial-browser.mjs', nextTutorials: GAMES }, async ({ launch, hostUrl }) => {
+  const browser = await launch();
+  try {
+    const checkers = await open(browser, hostUrl, 'checkers');
+    await check('checkers: the page tells its host it is ready, and keeps the bar clear of the safe area it sends', async () => {
+      const told = await checkers.evaluate(() => window.told);
+      assert(told.includes('game_ready'), `the host heard ${JSON.stringify(told)}, with no game_ready`);
+      const top = await waitUntil(() => tutorialOf(checkers).locator('.bs-tutorial-bar').evaluate((bar) => parseFloat(getComputedStyle(bar).paddingTop)), (padding) => padding >= 30);
+      assert(top >= 30, `the bar's top padding is ${top}px, inside the host's 30px safe area`);
+    });
+    await check('checkers: the bar sits on top and the table page fills the rest of the screen', async () => {
+      const layout = await tutorialOf(checkers).locator('body').evaluate((body) => {
+        const bar = body.querySelector('.bs-tutorial-bar').getBoundingClientRect();
+        const frame = body.querySelector('iframe').getBoundingClientRect();
+        return { barTop: bar.top, barHeight: bar.height, frameTop: frame.top, frameBottom: frame.bottom, screen: window.innerHeight };
+      });
+      assert(layout.barTop === 0 && layout.barHeight < 120, `the bar is ${layout.barHeight}px tall at ${layout.barTop}px, not a strip at the top`);
+      assert(Math.abs(layout.frameTop - layout.barHeight) < 1 && Math.abs(layout.frameBottom - layout.screen) < 1, `the table page spans ${layout.frameTop}-${layout.frameBottom}px, not the ${layout.barHeight}-${layout.screen}px below the bar`);
+    });
+    await check('checkers: the learner makes the capture, undoes it, and makes it again', async () => {
+      await showsStep(checkers, 'A capture is available, and in checkers you must take it. Move your piece: jump c5 to d4, then c3 to b2. A multi-jump is one move.');
+      assert(await undo(checkers).isHidden(), 'Undo shows before the learner has made a step');
+      await press(checkers, 'Move');
+      await press(checkers, 'learner');
+      await press(checkers, 'd4 → b2');
+      await showsStep(checkers, 'The capture chain is complete. End your turn.');
+      await undo(checkers).click();
+      await showsStep(checkers, 'A capture is available, and in checkers you must take it. Move your piece: jump c5 to d4, then c3 to b2. A multi-jump is one move.');
+      await press(checkers, 'Move');
+      await press(checkers, 'learner');
+      await press(checkers, 'd4 → b2');
+      await showsStep(checkers, 'The capture chain is complete. End your turn.');
+    });
+    await check('checkers: ending the turn completes the tutorial, offers no more moves, and tells the host game_over_shown', async () => {
+      await press(checkers, 'End Turn');
+      await showsStep(checkers, 'Tutorial complete.');
+      const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('game_over_shown'));
+      assert(told.filter((type) => type === 'game_over_shown').length === 1, `the host heard ${JSON.stringify(told)}, not one game_over_shown`);
+      assert(await undo(checkers).isHidden(), 'Undo still shows once the tutorial is complete');
+      const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
+      assert(moves === 0, `the action panel still offers ${moves} moves once the tutorial is complete`);
+    });
+
+    const counting = await open(browser, hostUrl, 'counting');
+    await check('counting: a move the step does not ask for is refused with the step’s text, and nothing changes', async () => {
+      await showsStep(counting, 'Add two.');
+      await press(counting, 'Add');
+      await press(counting, '3');
+      const error = await waitUntil(() => panel(counting).getByRole('alert').textContent().catch(() => null), (text) => text === 'Add two.');
+      assert(error === 'Add two.', `the panel says "${error}" after the wrong move, not the step's text`);
+      await fieldIs(counting, 'total', '0');
+      await showsStep(counting, 'Add two.');
+    });
+    await check('counting: the right move is made, and the opponent’s scripted reply after it', async () => {
+      await press(counting, 'Add');
+      await press(counting, '2');
+      await showsStep(counting, 'Add three to reach six.');
+      await fieldIs(counting, 'total', '3');
+      await fieldIs(counting, 'turn', '1');
+    });
+    await check('counting: undo takes back the move and the reply, back to the earlier instruction', async () => {
+      await undo(counting).click();
+      await showsStep(counting, 'Add two.');
+      await fieldIs(counting, 'total', '0');
+      assert(await undo(counting).isHidden(), 'Undo still shows with no step of the learner left to take back');
+    });
+  } finally {
+    await browser.close();
+  }
+  return summarise('for a boardsmith/next tutorial.html');
+});

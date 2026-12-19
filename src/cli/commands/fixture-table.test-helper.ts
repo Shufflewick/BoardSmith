@@ -1,11 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
 
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { Started, startDev } from '../lib/started-processes.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
+import { buildProject } from './build.js';
 
 const INIT_WITHIN_MS = 120_000;
 
@@ -69,5 +72,67 @@ async function withFixtureProject<T>(
     return await Promise.race([body({ hostUrl: `${hostUrl}/`, fixture }), interrupted]);
   } finally {
     await started.finish(async () => rmSync(parent, { recursive: true, force: true }));
+  }
+}
+
+// The platform's tutorial page in miniature: it frames tutorial.html, sends the safe area once the page is ready, and keeps what the page tells it in `told`.
+const TUTORIAL_HOST_PAGE = `<!doctype html><html><body style="margin:0">
+<iframe id="tutorial" src="tutorial.html" style="width:100vw;height:100vh;border:0"></iframe>
+<script>
+window.told = [];
+const frame = document.getElementById('tutorial');
+addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow || event.data?.source !== 'shufflewick-game') return;
+  told.push(event.data.type);
+  if (event.data.type === 'game_ready') frame.contentWindow.postMessage({ source: 'shufflewick', type: 'safe_area', top: 30, right: 0, bottom: 0, left: 0 }, '*');
+});
+</script></body></html>`;
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+
+async function buildNextGame(parent: string, name: string, rules: string): Promise<string> {
+  const dir = join(parent, name);
+  mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
+  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name, backend: 'table', description: 'A tutorial.' }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }));
+  writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rules);
+  linkGameModules(dir);
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await buildProject(dir, {});
+  } finally {
+    console.log = log;
+  }
+  return join(dir, 'dist', 'ui');
+}
+
+// Each boardsmith/next game, by name, built from its rules and its built pages served at /<name>/, with /<name>/host.html framing its tutorial.html as the platform does.
+export async function withBuiltNextTutorials<T>(games: Readonly<Record<string, string>>, body: (served: ServedTable) => Promise<T>): Promise<T> {
+  // On macOS the temp root is a symlink, and Vite resolves the project by its real path.
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-next-tutorials-')));
+  try {
+    const pages = new Map<string, string>();
+    for (const [name, rules] of Object.entries(games)) pages.set(name, await buildNextGame(parent, name, rules));
+    const server = createServer((request, response) => {
+      const [, name = '', ...rest] = new URL(request.url ?? '/', 'http://localhost').pathname.split('/');
+      const file = normalize(rest.join('/'));
+      const folder = pages.get(name);
+      if (folder === undefined || file.startsWith('..')) return void response.writeHead(404).end();
+      try {
+        const served = file === 'host.html' ? TUTORIAL_HOST_PAGE : readFileSync(join(folder, file));
+        response.writeHead(200, { 'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' }).end(served);
+      } catch {
+        response.writeHead(404).end();
+      }
+    });
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    try {
+      return await body({ hostUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, fixture: parent });
+    } finally {
+      await new Promise((closed) => server.close(closed));
+    }
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
   }
 }
