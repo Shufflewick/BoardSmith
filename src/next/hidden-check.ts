@@ -198,14 +198,21 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * same, or, for a move undo could take back, sees a different result: the move showed it something
  * undo cannot see. Types protect the UI, not the rules: this is the check for rules code.
  */
-export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): { readonly positions: number; readonly comparisons: number } {
+export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): HiddenCheckCounts {
   const { seats, games = 10, plies = 100, seed = 'hidden-check' } = options;
-  const counts = { positions: 0, comparisons: 0 };
+  const counts = { positions: 0, comparisons: 0, largestState: 0 };
   for (let g = 0; g < games; g += 1) checkRandomGame(game, { seats, plies, seed: `${seed}:${g}`, name: `random game ${g}` }, counts);
   return counts;
 }
 
-function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; plies: number; seed: string; name: string }, counts: { positions: number; comparisons: number }): void {
+interface HiddenCheckCounts {
+  readonly positions: number;
+  readonly comparisons: number;
+  /** The most bytes the whole state, as JSON, held at any position played. */
+  readonly largestState: number;
+}
+
+function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; plies: number; seed: string; name: string }, counts: { -readonly [K in keyof HiddenCheckCounts]: number }): void {
   const { seats, plies, seed } = options;
   const random = new SeededRandom(`${seed}:moves`);
   const held = new Map<string, Set<string>>();
@@ -217,6 +224,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; plies:
   let state = begun.state;
   for (let ply = 0; ; ply += 1) {
     counts.positions += 1;
+    counts.largestState = Math.max(counts.largestState, new TextEncoder().encode(JSON.stringify(state)).length);
     const where = `In ${options.name} (seed "${seed}") after ${ply} moves`;
     const unseenBy = new Map(Array.from({ length: seats }, (_, i) => [i + 1, checkSeat(game, state, i + 1, run(where))] as const));
     for (const variants of unseenBy.values()) counts.comparisons += variants.length;

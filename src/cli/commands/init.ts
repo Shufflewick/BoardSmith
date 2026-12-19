@@ -28,6 +28,7 @@ import {
 } from '../lib/world-scaffold.js';
 import { worldEntryFiles } from '../lib/world-entry.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
+import { nextScaffoldFiles } from '../lib/next-scaffold.js';
 import { SMOKE_SPEC_PATH } from '../../testing/browser-smoke-verdict.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
 import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
@@ -46,6 +47,7 @@ export interface InitOptions {
   intoExisting?: boolean;
   sim?: boolean;
   realtime?: boolean;
+  next?: boolean;
 }
 
 interface ProjectScaffold {
@@ -68,12 +70,7 @@ const TABLE_SCAFFOLD: ProjectScaffold = {
   sources: (config) => [...tableRulesFiles(config), ...tableUiFiles(config, ['draw', 'play'])],
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${styleText('dim', 'This will start the development server and open player tabs in your browser.')}
 
 ${styleText('cyan', 'Everything else runs through the same CLI:')}
@@ -154,12 +151,7 @@ const WORLD_SCAFFOLD: ProjectScaffold = {
   },
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${worldScaffoldStatus()
   .map((line) => styleText('dim', line))
   .join('\n')}
@@ -168,6 +160,11 @@ ${worldScaffoldStatus()
 `);
   },
 };
+
+// What a scaffold says first: the steps into the project, then boardsmith dev.
+function devFirst(firstSteps: readonly string[]): string {
+  return `\n${styleText('cyan', 'Next steps:')}\n\n${firstSteps.map((step) => `  ${step}`).join('\n')}\n  boardsmith dev\n`;
+}
 
 const REALTIME_SCAFFOLD: ProjectScaffold = {
   config: (name) => ({
@@ -182,12 +179,7 @@ const REALTIME_SCAFFOLD: ProjectScaffold = {
   sources: (config) => realtimeScaffoldFiles(config.displayName),
 
   printNextSteps: (firstSteps) => {
-    console.log(`
-${styleText('cyan', 'Next steps:')}
-
-${firstSteps.map((step) => `  ${step}`).join('\n')}
-  boardsmith dev
-
+    console.log(`${devFirst(firstSteps)}
 ${styleText('dim', 'Open the address it prints in one browser tab per seat: each tab takes the lowest free seat.')}
 
 ${styleText('cyan', 'Everything else runs through the same CLI:')}
@@ -196,6 +188,24 @@ ${styleText('cyan', 'Everything else runs through the same CLI:')}
   ${styleText('dim', 'boardsmith smoke')}     ${styleText('dim', '- press the controls in two browser pages and check both hold the result')}
   ${styleText('dim', 'boardsmith validate')}  ${styleText('dim', '- run pre-publish checks')}
   ${styleText('dim', 'boardsmith --help')}    ${styleText('dim', '- see every command')}
+`);
+  },
+};
+
+const NEXT_SCAFFOLD: ProjectScaffold = {
+  config: (name) => ({ ...TABLE_SCAFFOLD.config(name), description: 'Take turns taking stones; whoever takes the last one wins.', playerCount: { min: 2, max: 2 }, tags: ['abstract'], next: true }),
+
+  sources: (config) => nextScaffoldFiles(config.displayName),
+
+  printNextSteps: (firstSteps) => {
+    console.log(`${devFirst(firstSteps)}
+${styleText('dim', 'Open the address it prints: each browser tab picks its seat, and saving the rules replays the moves so far.')}
+
+${styleText('cyan', 'The game is src/rules/index.ts. Three commands take it to players:')}
+
+  ${styleText('dim', 'boardsmith dev')}       ${styleText('dim', '- play it, a seat per tab')}
+  ${styleText('dim', 'boardsmith test')}      ${styleText('dim', "- run its tests and the engine's checks of every game")}
+  ${styleText('dim', 'boardsmith publish')}   ${styleText('dim', '- publish it (after `boardsmith verify`)')}
 `);
   },
 };
@@ -252,6 +262,7 @@ const KIND_FLAGS = [
   ['sim', '--sim', 'a table game as a simulator'],
   ['world', '--world', 'a persistent world'],
   ['realtime', '--realtime', 'a real-time game'],
+  ['next', '--next', 'a table game written with boardsmith/next'],
 ] as const;
 
 function chooseScaffold(options: InitOptions): ProjectScaffold {
@@ -262,7 +273,7 @@ function chooseScaffold(options: InitOptions): ProjectScaffold {
         `${chosen.map(([, flag, starts]) => `${flag} starts ${starts}`).join(', ')}. Pass one of them.`,
     );
   }
-  const scaffolds = { sim: SIM_SCAFFOLD, world: WORLD_SCAFFOLD, realtime: REALTIME_SCAFFOLD };
+  const scaffolds = { sim: SIM_SCAFFOLD, world: WORLD_SCAFFOLD, realtime: REALTIME_SCAFFOLD, next: NEXT_SCAFFOLD };
   return chosen.length === 0 ? TABLE_SCAFFOLD : scaffolds[chosen[0][0]];
 }
 

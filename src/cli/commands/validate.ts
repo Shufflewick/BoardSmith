@@ -52,7 +52,8 @@ import {
   type UnboundedChoiceStep,
 } from '../lib/choice-cardinality.js';
 import type { Game, GameElement, GameOptions } from '../../engine/index.js';
-import { ENGINE_CONTRACT } from '../../contract/index.js';
+import { ENGINE_CONTRACT, RULES_WIRE_MEMBERS } from '../../contract/index.js';
+import type { GameRules } from '../../next/index.js';
 import { engineChangeHint } from '../lib/engine-changes.js';
 import { isRecord } from '../../utils/is-record.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -100,8 +101,10 @@ async function runValidation(
   const worldMode = resolveWorldMode(config);
   const realtime = resolveRealtimeMode(config);
   const backend = worldMode ? 'world' : realtime ? 'realtime' : 'table';
+  const loaded = backend === 'table' ? await nextGameIn(cwd, config) : { game: undefined };
 
-  results.push(validateMetadata(config));
+  // displayName is the one field the engines disagree on, so it waits for rules that load to say which engine they use.
+  results.push(validateMetadata(config, !('game' in loaded && loaded.game === undefined)));
 
   const typeCheck = options.typeCheck ?? (await typeCheckProject(cwd));
   results.push(typeCheck.result);
@@ -116,28 +119,60 @@ async function runValidation(
 
   results.push(await validateBundleSize(cwd, backend));
 
-  results.push(await validateRequiredFiles(cwd, backend, config));
-
-  if (realtime) {
-    results.push(...await validateRealtimeRules(cwd, config));
-    return { results, backend };
-  }
-
-  const rules = projectRules(cwd, config);
-
-  results.push(...await validateServerBundle(rules, worldMode ? 'world' : 'table'));
-
-  results.push(...await validateChoiceCardinality(rules, worldMode));
-
-  results.push(await validateRulesAgreement(rules));
-
-  if (!worldMode) results.push(await validateSpriteImages(rules));
-
-  if (!worldMode) results.push(await validateBot(rules));
-
-  if (worldMode) results.push(await validateWorldFixtures(rules));
+  results.push(...await rulesChecks(cwd, config, backend, loaded));
 
   return { results, backend };
+}
+
+type LoadedRules = { readonly game: GameRules<unknown> | undefined } | { readonly failed: ValidationResult };
+
+async function rulesChecks(cwd: string, config: ProjectConfig, backend: ValidationRun['backend'], loaded: LoadedRules): Promise<ValidationResult[]> {
+  if ('failed' in loaded) return [loaded.failed];
+  const next = loaded.game;
+  const requiredFiles = await validateRequiredFiles(cwd, next === undefined ? backend : 'next', config);
+  if (backend === 'realtime') return [requiredFiles, ...await validateRealtimeRules(cwd, config)];
+  if (next !== undefined) return [requiredFiles, ...await validateNextRules(cwd, config, next)];
+  return [requiredFiles, ...await elementRulesChecks(projectRules(cwd, config), backend === 'world')];
+}
+
+async function elementRulesChecks(rules: ReturnType<typeof projectRules>, worldMode: boolean): Promise<ValidationResult[]> {
+  const results = [
+    ...await validateServerBundle(rules, worldMode ? 'world' : 'table'),
+    ...await validateChoiceCardinality(rules, worldMode),
+    await validateRulesAgreement(rules),
+  ];
+  if (worldMode) return [...results, await validateWorldFixtures(rules)];
+  return [...results, await validateSpriteImages(rules), await validateBot(rules)];
+}
+
+// Which engine the rules are written for is known only once they load, so rules that do not load are the one failure reported.
+async function nextGameIn(cwd: string, config: ProjectConfig): Promise<LoadedRules> {
+  const { configuredNextGame } = await import('../lib/next-game.js');
+  try {
+    return { game: await configuredNextGame(cwd, config, 'validate') };
+  } catch (error) {
+    return { failed: { name: 'Rules', passed: false, message: 'The rules did not load, so they could not be checked', details: [(error as Error).message] } };
+  }
+}
+
+// A boardsmith/next game's manifest comes from its rules, and its rules.js must fit the host; its other checks run in `boardsmith test`.
+async function validateNextRules(cwd: string, config: ProjectConfig, game: GameRules<unknown>): Promise<ValidationResult[]> {
+  const { deriveNextManifest } = await import('./build.js');
+  const { buildNextBundle } = await import('./game-runtime.js');
+  let manifest: ValidationResult = { name: 'Manifest', passed: true, message: '' };
+  try {
+    deriveNextManifest(config, JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf-8')), game);
+  } catch (error) {
+    manifest = { name: 'Manifest', passed: false, message: 'The manifest cannot be derived from the rules', details: [(error as Error).message] };
+  }
+  try {
+    const code = await withCommandBuildDir(cwd, 'validate', (tempDir) =>
+      buildNextBundle({ rulesPath: resolveRulesDir(cwd, config), tempDir, context: getProjectContext(cwd), members: RULES_WIRE_MEMBERS }),
+    );
+    return [manifest, checkServerBundleSize(code, 'table')];
+  } catch (error) {
+    return [manifest, { name: 'Server Bundle', passed: false, message: 'rules.js could not be built', details: [(error as Error).message] }];
+  }
 }
 
 // Choice cardinality, sprites, bots and world fixtures check a table or world's rules; a real-time game has none of them.
@@ -264,11 +299,11 @@ export function successGuidance(backend: ValidationRun['backend'], warnings: num
 }
 
 // Player count is not checked here: the compiled gameDefinition is its only source, and a leftover playerCount key is flagged as removed.
-export function checkMetadataIssues(config: Record<string, unknown>): string[] {
+export function checkMetadataIssues(config: Record<string, unknown>, next = false): string[] {
   const issues: string[] = [];
 
-  // audience, tags, playtime and cooperative seed the platform's game record on first publish, so a manifest without them cannot publish.
-  const required = ['name', 'backend', 'displayName', 'description', 'audience', 'tags', 'playtime', 'cooperative'];
+  // These seed the platform's game record on first publish; a boardsmith/next game's rules state its displayName, as `name`.
+  const required = ['name', 'backend', ...(next ? [] : ['displayName']), 'description', 'audience', 'tags', 'playtime', 'cooperative'];
   for (const field of required) {
     if (config[field] === undefined || config[field] === null || config[field] === '') {
       issues.push(`Missing required field: ${field}`);
@@ -466,8 +501,8 @@ function checkPlaytimeShape(playtime: unknown): string[] {
   return [];
 }
 
-function validateMetadata(config: ProjectConfig): ValidationResult {
-  const issues = checkMetadataIssues(config);
+function validateMetadata(config: ProjectConfig, next: boolean): ValidationResult {
+  const issues = checkMetadataIssues(config, next);
   return {
     name: 'Metadata',
     passed: issues.length === 0,
@@ -959,15 +994,16 @@ function uiFilesRequired(cwd: string, backend: ValidationRun['backend'], config:
   return tableUiState(cwd).state === 'none' ? [] : [TABLE_UI_ENTRY, 'src/ui/uis.ts', 'src/ui/App.vue'];
 }
 
-const RULES_FILES: Readonly<Record<ValidationRun['backend'], readonly string[]>> = {
+const RULES_FILES: Readonly<Record<ValidationRun['backend'] | 'next', readonly string[]>> = {
   table: ['index.ts', 'game.ts'],
+  next: ['index.ts'],
   world: ['index.ts', 'game.ts', 'world.ts'],
   realtime: ['index.ts'],
 };
 
 export async function validateRequiredFiles(
   cwd: string,
-  backend: ValidationRun['backend'],
+  backend: ValidationRun['backend'] | 'next',
   config: { paths?: { rules?: string; ui?: string } },
 ): Promise<ValidationResult> {
   const rulesDir = resolveRulesDir(cwd, config);
@@ -975,7 +1011,7 @@ export async function validateRequiredFiles(
     'boardsmith.json',
     'package.json',
     ...RULES_FILES[backend].map((file) => relative(cwd, join(rulesDir, file))),
-    ...uiFilesRequired(cwd, backend, config),
+    ...(backend === 'next' ? [] : uiFilesRequired(cwd, backend, config)),
   ];
 
   const missing: string[] = [];

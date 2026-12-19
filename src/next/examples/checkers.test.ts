@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canUndo, createState, nextPick, offers, play, start, undo, type State, type StateOf, type UndoRow } from '../index.js';
+import { canUndo, nextPick, offers, play, start, undo, type State, type StateOf, type UndoRow } from '../index.js';
 import { checkers, schema } from './checkers.js';
 import recorded from './checkers.recorded.json';
+import { table } from '../testing.js';
 
 type Checkers = StateOf<typeof schema>;
 
@@ -86,44 +87,33 @@ describe('checkers on plain-data state', () => {
   });
 
   it('offers a multi-jump as one move, with every hop of each way it can go', () => {
-    const state = createState({
-      schema,
-      seed: 'jumps',
+    const game = table(checkers, {
       seats: 2,
-      setup: () => ({
+      data: {
         pieces: { a: { seat: 1, king: false, square: 'c7' }, b: { seat: 2, king: false, square: 'd6' }, c: { seat: 2, king: false, square: 'd4' }, d: { seat: 2, king: false, square: 'f4' } },
         turn: 1,
         moved: false,
         outcome: null,
         pliesSinceProgress: 0,
         positions: {},
-      }),
+      },
     });
-    expect(nextPick(checkers, state, { seat: 1, move: 'move', picks: { piece: 'a' } })).toMatchObject({ ok: true, next: { name: 'path', options: [['e5', 'c3'], ['e5', 'g3']] } });
-    const after = submitted(state, 1, 'move', { piece: 'a', path: ['e5', 'g3'] });
-    expect(after.data.pieces).toEqual({ a: { seat: 1, king: false, square: 'g3' }, c: { seat: 2, king: false, square: 'd4' } });
+    expect(nextPick(checkers, game.state, { seat: 1, move: 'move', picks: { piece: 'a' } })).toMatchObject({ ok: true, next: { name: 'path', options: [['e5', 'c3'], ['e5', 'g3']] } });
+    game.play(1, 'move', { piece: 'a', path: ['e5', 'g3'] });
+    expect(game.data.pieces).toEqual({ a: { seat: 1, king: false, square: 'g3' }, c: { seat: 2, king: false, square: 'd4' } });
   });
 
   it('draws when the same position comes round a third time', () => {
-    let state = createState({
-      schema,
-      seed: 'kings',
+    const game = table(checkers, {
       seats: 2,
-      setup: () => ({
-        pieces: { a: { seat: 1, king: true, square: 'b8' }, b: { seat: 2, king: true, square: 'g1' } },
-        turn: 1,
-        moved: false,
-        outcome: null,
-        pliesSinceProgress: 0,
-        positions: {},
-      }),
+      data: { pieces: { a: { seat: 1, king: true, square: 'b8' }, b: { seat: 2, king: true, square: 'g1' } }, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: {} },
     });
     const circuits: Record<number, [string, string, string, string]> = { 1: ['a7', 'b6', 'c7', 'b8'], 2: ['h2', 'g3', 'f2', 'g1'] };
-    for (let ply = 0; state.data.outcome === null; ply += 1) {
-      const seat = state.data.turn;
-      const id = seat === 1 ? 'a' : 'b';
-      state = submitted(submitted(state, seat, 'move', { piece: id, path: [circuits[seat]![Math.floor(ply / 2) % 4]!] }), seat, 'endTurn');
+    for (let ply = 0; game.data.outcome === null; ply += 1) {
+      const seat = game.data.turn;
+      game.play(seat, 'move', { piece: seat === 1 ? 'a' : 'b', path: [circuits[seat]![Math.floor(ply / 2) % 4]!] });
+      game.play(seat, 'endTurn');
     }
-    expect(state.data.outcome).toEqual({ kind: 'draw', reason: 'threefold-repetition' });
+    expect(game.data.outcome).toEqual({ kind: 'draw', reason: 'threefold-repetition' });
   });
 });

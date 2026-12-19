@@ -1,0 +1,99 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { liveRulesWorkers } from '../dev-host/rules-worker.js';
+import { nextHostHtml } from './dev-next.js';
+import { startNextDevHost, type FromPage, type NextDevHost, type ToPage } from './next-dev-host.js';
+import { nextProject } from './next-project.test-helper.js';
+
+// The worker bundles boardsmith/next and the dev host's table by path; this links the tests to them, loading nothing (#1415).
+import.meta.glob(['../../next/*.ts', '../dev-host/next-*.ts']);
+
+// Each start and reload bundles the rules. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 120_000 });
+
+// Take one to three stones a turn; a take of `throwsAt` throws, as rules being edited may.
+const rulesSource = (throwsAt?: number) => `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema);
+export const game = rules.game({
+  name: 'Stones',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: 15, turn: 1 }),
+  moves: {
+    take: rules
+      .move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) })
+      .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }))
+      .apply(({ draft, picks, seat }) => {
+        if (picks.count === ${throwsAt ?? 0}) throw new Error('the take is broken');
+        draft.stones -= picks.count;
+        draft.turn = 3 - seat;
+      }),
+  },
+});
+`;
+
+const hosts: NextDevHost[] = [];
+afterEach(async () => {
+  await Promise.all(hosts.splice(0).map((host) => host.close()));
+});
+
+async function hosted(throwsAt?: number) {
+  const cwd = nextProject({ 'src/rules/index.ts': rulesSource(throwsAt) });
+  const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test' });
+  hosts.push(host);
+  const told: ToPage[] = [];
+  const page = await host.join((message) => told.push(message));
+  let requests = 0;
+  const take = async (seat: number, count: number) => {
+    const shown = told.filter((message) => message.type === 'table').at(-1)!;
+    const step = shown.frames[seat]!.view.offers!.step;
+    const requestId = `r${++requests}`;
+    await page.receive({ type: 'request', requestId, seat, op: 'play', payload: { move: 'take', picks: { count }, step } } satisfies FromPage);
+    return told.find((message) => message.type === 'answer' && message.requestId === requestId);
+  };
+  const edit = async (source: string) => {
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), source);
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    return told.at(-1)!;
+  };
+  return { host, told, page, take, edit };
+}
+
+describe("boardsmith dev's table for a boardsmith/next game", () => {
+  it('answers a move the rules throw at as refused, so the page never waits on it', async () => {
+    const { take, told } = await hosted(3);
+    expect(await take(1, 3)).toEqual({ type: 'answer', requestId: 'r1', result: { ok: false, reason: 'the take is broken' } });
+    expect(told.at(-1)).toMatchObject({ type: 'table', notice: 'the take is broken', moves: [] });
+  });
+
+  it('replays the moves into saved rules, and keeps showing the table when the rules throw or do not load', async () => {
+    const { take, edit } = await hosted();
+    await take(1, 1);
+    await take(2, 3);
+
+    expect(await edit(rulesSource(3))).toMatchObject({
+      type: 'table',
+      at: 1,
+      notice: expect.stringMatching(/^Move 2 no longer plays under the changed rules, so the table stands after move 1: the rules threw: the take is broken$/),
+      frames: { 1: { view: { data: { stones: 14, turn: 2 } } } },
+    });
+    expect(await edit('export const game = ;\n')).toMatchObject({ type: 'table', at: 1, notice: expect.stringMatching(/^The rules did not reload: /) });
+    expect(await edit(rulesSource())).toMatchObject({ type: 'table', at: 1, notice: 'Reloaded the rules after src/rules/index.ts changed, and replayed the moves.' });
+    expect(await take(2, 3)).toMatchObject({ result: { ok: true } });
+  });
+
+  it("runs each save's rules in a worker of its own, and stops the last one's", async () => {
+    const before = liveRulesWorkers();
+    const { edit, host } = await hosted();
+    await edit(rulesSource());
+    await edit(rulesSource());
+    expect(liveRulesWorkers()).toBe(before + 1);
+    await host.close();
+    expect(liveRulesWorkers()).toBe(before);
+  });
+
+  it("escapes the game's name in the host page's title", () => {
+    expect(nextHostHtml('A<B & "C"', '/main.ts')).toContain('<title>A&lt;B &amp; &quot;C&quot; (dev)</title>');
+  });
+});

@@ -11,6 +11,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { projectUiProblem, requireGameProject } from '../lib/game-project.js';
 import { chunkMdPath } from '../lib/project-paths.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
+import { projectEngineChecks, projectNextGame } from '../lib/next-game.js';
 import { discardRecord, runVitestRecorded, testRunVerdict } from '../lib/vitest-run.js';
 import {
   VERIFY_CHECK_NAMES,
@@ -283,8 +284,19 @@ async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   if (verdict !== undefined || !report) return unpassedSuite(ctx.projectDir, verdict, report, new Set(ctx.changed.files), suite);
   discardRecord(run);
   const counts = suiteCounts(report);
-  const where = ctx.chunk === undefined ? plural(counts.files, 'file') : `${plural(counts.files, 'file')} the chunk added or changed`;
-  return { passed: true, summary: `${plural(counts.passed, 'test')} passed in ${where}.`, counts };
+  if (ctx.chunk !== undefined) return { passed: true, summary: `${plural(counts.passed, 'test')} passed in ${plural(counts.files, 'file')} the chunk added or changed.`, counts };
+  const passed = `${plural(counts.passed, 'test')} passed in ${plural(counts.files, 'file')}.`;
+  return { ...(await withEngineChecks(ctx.projectDir, passed)), counts };
+}
+
+// The full suite of a boardsmith/next game also runs the checks every such game needs.
+async function withEngineChecks(projectDir: string, passed: string): Promise<VerifyCheckOutcome> {
+  try {
+    const engine = await projectEngineChecks(projectDir, 'verify');
+    return { passed: true, summary: engine === undefined ? passed : `${passed} The engine's checks of the game passed.` };
+  } catch (error) {
+    return { passed: false, summary: `The engine's checks of this game failed: ${(error as Error).message}`, next: 'Run `boardsmith test` to see them.' };
+  }
 }
 
 async function typecheckCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
@@ -296,7 +308,7 @@ async function typecheckCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
 
 // 3. boardsmith build, in a child process so Vite's changes to the environment stay there (#532).
 async function buildCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
-  const noUi = noUiOutcome(ctx.projectDir);
+  const noUi = await noUiOutcome(ctx.projectDir);
   if (noUi) return noUi;
   try {
     await promisify(execFile)(process.execPath, [join(boardsmithPackageRoot(), 'bin', 'boardsmith.js'), 'build'], {
@@ -337,10 +349,12 @@ async function verbsCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   };
 }
 
-function noUiOutcome(projectDir: string): VerifyCheckOutcome | undefined {
+// A boardsmith/next game always has a page: build makes it around the game's board, whatever else src/ui holds.
+async function noUiOutcome(projectDir: string): Promise<VerifyCheckOutcome | undefined> {
   const config = JSON.parse(readFileSync(join(projectDir, 'boardsmith.json'), 'utf-8')) as { backend?: unknown };
   const ui = projectUiProblem(projectDir, config);
   if (ui === undefined) return undefined;
+  if ((await projectNextGame(projectDir, 'verify')) !== undefined) return undefined;
   if (ui.state === 'broken') return { passed: false, summary: ui.problem };
   return {
     passed: true,

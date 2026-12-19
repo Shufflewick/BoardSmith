@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-type BuildingCommand =
+export type BuildingCommand =
   | 'add-ui'
   | 'dev'
   | 'simulate'
@@ -13,7 +13,9 @@ type BuildingCommand =
   | 'verify'
   | 'mutate'
   | 'test-step-check'
-  | 'typecheck';
+  | 'typecheck'
+  | 'test'
+  | 'publish';
 
 export function commandBuildDirPrefix(command: BuildingCommand): string {
   return `${command}-tmp-`;

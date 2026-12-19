@@ -112,6 +112,7 @@ export function createProgram(): Command {
     .option('--into-existing', 'Scaffold into the git repository you run this from instead of creating <name>/ (refuses to overwrite any file)')
     .option('--sim', 'Scaffold a table game with no UI yet, to balance with `boardsmith simulate` first; `boardsmith add-ui` adds the UI later')
     .option('--realtime', 'Scaffold a real-time game (a step function every browser runs, keyboard and touch controls) instead of a table game')
+    .option('--next', 'Scaffold a table game written with boardsmith/next: one rules file, played with dev, test and publish')
     .action(initCommand);
 
   program

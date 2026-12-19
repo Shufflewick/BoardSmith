@@ -1,26 +1,38 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
 import { RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
+import { readDistDir } from '../lib/zip.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import type { RulesWire } from '../../next/index.js';
 
 // The builds below bundle these by path; this links the tests to them, loading nothing (#1415).
-import.meta.glob(['../../next/*.ts', '../../next/examples/*.ts']);
+import.meta.glob(['../../next/*.ts', '../../next/examples/*.ts', '../../next/ui/*.{ts,vue}', '../../ui/theme.ts']);
 
 const example = (file: string) => JSON.stringify(fileURLToPath(new URL(`../../next/examples/${file}`, import.meta.url)));
 
-function project(rules: string, config: Record<string, unknown> = {}): string {
+const repo = fileURLToPath(new URL('../../..', import.meta.url));
+
+function project(rules: string, config: Record<string, unknown> = {}, files: Record<string, string> = {}): string {
   const dir = tempTree('boardsmith-build-next-');
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'example', backend: 'table', description: 'An example.', ...config }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'example', version: '1.2.3' }));
+  mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
   writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rules);
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
+  // A game installs vue, which its table page imports.
+  symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'));
   return dir;
 }
+
+const pageScripts = (dir: string): string => {
+  const assets = join(dir, 'dist', 'ui', 'assets');
+  return readdirSync(assets).filter((file) => file.endsWith('.js')).map((file) => readFileSync(join(assets, file), 'utf8')).join('\n');
+};
 
 const printed = new Map<string, string>();
 
@@ -53,7 +65,8 @@ function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) =
 }
 
 // Built once here, at collection, where no test timeout applies; building is the slow part (#363).
-const checkers = project(`export { checkers as game } from ${example('checkers.ts')};\n`);
+const board = `<script setup lang="ts">\nimport { useSeat } from ${JSON.stringify(join(repo, 'src/next/ui/index.ts'))};\nconst seat = useSeat();\n</script>\n<template><p class="tiny-board">{{ seat.moves.length }}</p></template>\n`;
+const checkers = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'src/ui/Board.vue': board });
 const checkersFailure = await built(checkers);
 const cribbage = project(`export { cribbage as game } from ${example('cribbage.ts')};\n`, { firstTurnTip: '  Discard two cards to the crib.  ' });
 const cribbageFailure = await built(cribbage);
@@ -61,6 +74,8 @@ const named = project(`export { checkers as game } from ${example('checkers.ts')
 const namedFailure = await built(named);
 const coloured = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { playerOptions: { color: { type: 'color', label: 'Colour' } } });
 const colouredFailure = await built(coloured);
+const paged = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'index.html': '<!doctype html><title>Mine</title>' });
+const pagedFailure = await built(paged);
 const remembering = project(
   [
     `import { defineSchema, rulesFor, value } from ${JSON.stringify(fileURLToPath(new URL('../../next/index.ts', import.meta.url)))};`,
@@ -93,6 +108,18 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     const piece = Object.keys(pieces).find((id) => pieces[id]!.square === 'b6')!;
     const moved = wire.play(sent(state) as typeof state, { seat: 1, move: 'move', picks: { piece, path: ['a5'] }, step: 0 });
     expect(moved.ok && (moved.state.data as { pieces: typeof pieces }).pieces[piece]!.square).toBe('a5');
+  });
+
+  it('builds the table page around the board, as the platform uploads it', () => {
+    const files = readDistDir(join(checkers, 'dist'));
+    expect(new TextDecoder().decode(files.get('index.html'))).toContain('<title>Checkers</title>');
+    expect(pageScripts(checkers)).toContain('tiny-board');
+    expect(pageScripts(cribbage)).not.toContain('tiny-board');
+    expect(pageScripts(cribbage)).toContain('bs-next-panel');
+  });
+
+  it('refuses an index.html of its own, which the built page would never show', () => {
+    expect(pagedFailure?.message).toContain('whose table page BoardSmith builds itself');
   });
 
   it('refuses a boardsmith.json that states what the game definition states', () => {

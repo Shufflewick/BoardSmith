@@ -30,6 +30,10 @@ import { resolveUserPath } from '../lib/user-path.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import { loadWorldRuntime, startWorldDevServer, type WorldRuntime } from './dev-world.js';
+import { startNextDevServer } from './dev-next.js';
+import { configuredNextGame } from '../lib/next-game.js';
+import type { GameRules } from '../../next/index.js';
+import { strayPageProblem } from '../lib/next-page.js';
 import { startRealtimeDevServer } from './dev-realtime.js';
 import {
   answerAlive,
@@ -98,6 +102,15 @@ function refuseTableFlags(options: DevOptions): void {
     `${refused.join(', ')} ${one ? 'does' : 'do'} not apply to a real-time game, which has no bot levels, presets, options or ` +
       `recorded states yet. Leave ${one ? 'it' : 'them'} out.`,
   );
+}
+
+const NEXT_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [...REALTIME_REFUSED_FLAGS, ['bot', '--bot'], ['lobby', '--lobby']];
+
+// A boardsmith/next game has no bots, lobby, presets or recorded states in dev yet.
+function refuseNextFlags(options: DevOptions): void {
+  const refused = NEXT_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
+  if (refused.length === 0) return;
+  throw new Error(`${refused.join(', ')} ${refused.length === 1 ? 'does' : 'do'} not apply to a game written with boardsmith/next yet. Leave ${refused.length === 1 ? 'it' : 'them'} out.`);
 }
 
 export function assertWorldProjectForReset(worldMode: boolean): void {
@@ -444,6 +457,37 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     return;
   }
 
+  // Thrown, not printed, so cli.ts renders one line with no stack or absolute paths (#240); only a stack the rules threw is kept (#885).
+  const rulesFailed = (error: unknown): Error =>
+    new Error(
+      `Failed to load this game's rules: ${error instanceof Error ? error.message : String(error)}` +
+        (error instanceof RulesError ? `\n${error.stack}` : ''),
+    );
+
+  let nextGame: GameRules<unknown> | undefined;
+  try {
+    nextGame = await configuredNextGame(cwd, config, 'dev');
+  } catch (error) {
+    throw rulesFailed(error);
+  }
+  if (nextGame !== undefined) {
+    refuseNextFlags(options);
+    const strayPage = strayPageProblem(cwd);
+    if (strayPage !== undefined) throw new Error(strayPage);
+    await startNextDevServer({
+      cwd,
+      rulesPath: resolveRulesDir(cwd, config),
+      game: nextGame,
+      seats: resolvePlayerCount(options.players, nextGame.players.min, nextGame.players.max),
+      port,
+      host,
+      holdings,
+      openBrowser,
+      watch: options.watch !== false,
+    });
+    return;
+  }
+
   requireProjectUi(cwd, config);
   const timePerTurn = timePerTurnProblem(config.defaultTimePerTurn);
   if (timePerTurn !== undefined) throw new Error(timePerTurn);
@@ -475,13 +519,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   holdings.hold([{ name: `the build directory (${tempDir})`, close: () => rmSync(tempDir, { recursive: true, force: true }) }]);
 
   console.log(styleText('dim', `  Loading game rules from ${rulesPath}...`));
-
-  // Thrown, not printed, so cli.ts renders one line with no stack or absolute paths (#240); only a stack the rules threw is kept (#885).
-  const rulesFailed = (error: unknown): Error =>
-    new Error(
-      `Failed to load this game's rules: ${error instanceof Error ? error.message : String(error)}` +
-        (error instanceof RulesError ? `\n${error.stack}` : ''),
-    );
 
   // Worlds part here, before any table setup: a world declares no seat range for --players to resolve against (#171).
   if (worldMode) {

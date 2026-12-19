@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { checkers } from './examples/checkers.js';
+import { cribbage } from './examples/cribbage.js';
+import { checkGame, replay, table } from './testing.js';
+
+const jumps = {
+  pieces: { a: { seat: 1, king: false, square: 'c7' }, b: { seat: 2, king: false, square: 'd6' }, c: { seat: 2, king: false, square: 'd4' }, d: { seat: 2, king: false, square: 'f4' } },
+  turn: 1,
+  moved: false,
+  outcome: null,
+  pliesSinceProgress: 0,
+  positions: {},
+} as const;
+
+describe('the boardsmith/next test kit', () => {
+  it('sets up a position from one literal and plays moves by name with typed picks', () => {
+    const game = table(checkers, { seats: 2, data: jumps });
+    game.play(1, 'move', { piece: 'a', path: ['e5', 'g3'] });
+    expect(game.data.pieces).toEqual({ a: { seat: 1, king: false, square: 'g3' }, c: { seat: 2, king: false, square: 'd4' } });
+    game.play(1, 'endTurn');
+    expect(game.data.turn).toBe(2);
+    // @ts-expect-error checkers' move has no pick named square
+    expect(() => game.play(2, 'move', { square: 'd4' })).toThrow();
+  });
+
+  it("throws the game's reason when a move is refused, and says it when one expected to be refused is not", () => {
+    const game = table(checkers, { seats: 2, data: jumps });
+    expect(() => game.play(2, 'endTurn')).toThrow('Seat 2 could not make "endTurn"');
+    expect(game.refusal(1, 'move', { piece: 'a', path: ['b6'] })).toMatch(/./);
+    expect(() => game.refusal(1, 'move', { piece: 'a', path: ['e5', 'c3'] })).toThrow('Seat 1 made "move", which was expected to be refused');
+  });
+
+  it('starts a game as a table does when given no position', () => {
+    const game = table(cribbage, { seats: 2, seed: 'kit' });
+    expect(game.offers(1).moves.map((offer) => offer.move)).toContain('discard');
+    expect(game.view(1).data).not.toEqual(game.view(2).data);
+  });
+
+  it('replays a recorded game to the position it recorded, and names the first move that no longer plays', () => {
+    const game = table(checkers, { seats: 2, seed: 'recorded' });
+    const piece = Object.keys(game.data.pieces).find((id) => game.data.pieces[id]!.square === 'b6')!;
+    game.play(1, 'move', { piece, path: ['a5'] });
+    game.play(1, 'endTurn');
+    const recording = game.recording();
+    expect(replay(checkers, recording).data).toEqual(game.data);
+    const changed = { ...recording, moves: [recording.moves[1]!, recording.moves[0]!] };
+    expect(() => replay(checkers, changed)).toThrow('Move 1 of the recording (seat 1 "endTurn") was refused');
+    expect(() => replay(checkers, { ...recording, data: { ...(recording.data as object), turn: 1 } })).toThrow('The recording ended in another position');
+  });
+
+  it('plays random games at the fewest and the most seats, and fails a game whose state outgrows the host', () => {
+    const report = checkGame(cribbage, { maxStateBytes: 1_000_000, games: 2 });
+    expect(report.positions).toBeGreaterThan(0);
+    expect(() => checkGame(cribbage, { maxStateBytes: report.largestState - 1, games: 2 })).toThrow(
+      `Cribbage's state grew to ${report.largestState} bytes in a random game, and a host keeps at most ${report.largestState - 1}.`,
+    );
+  });
+});

@@ -98,6 +98,10 @@
       "types": "./src/next/index.ts",
       "import": "./src/next/index.ts"
     },
+    "./next/testing": {
+      "types": "./src/next/testing.ts",
+      "import": "./src/next/testing.ts"
+    },
     "./next/ui": {
       "types": "./src/next/ui/index.ts",
       "import": "./src/next/ui/index.ts"

@@ -17,6 +17,7 @@ import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions
 import { soloStartOptions, tutorialStartOptions } from '../lib/player-options.js';
 import { moduleStateViolations } from '../lib/module-state.js';
 import { themeCSS } from '../../ui/theme.js';
+import { RulesError } from '../dev-host/rules-worker.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
 const __filename = fileURLToPath(import.meta.url);
@@ -374,14 +375,26 @@ export async function buildNextBundle(args: { rulesPath: string; tempDir: string
 // The rules' `game` export, when they have one and no gameDefinition: a game written with boardsmith/next.
 export async function loadNextGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown> | undefined> {
   const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'next-game', context, exports: ['export const game = rules.game;'] });
-  const { game, gameDefinition } = await importBundle(bundlePath);
+  const { game, gameDefinition } = await importRules(bundlePath);
   if (game === undefined || gameDefinition !== undefined) return undefined;
-  const index = join(rulesPath, 'index.ts');
-  const declared = game as Partial<GameRules<unknown>> | null;
-  if (typeof declared !== 'object' || declared === null || declared.schema?.kind !== 'schema' || typeof declared.setup !== 'function' || typeof declared.moves !== 'object') {
-    throw new Error(`${index} exports game, but it is not a game declared with boardsmith/next. Export the game \`rulesFor(schema).game({ ... })\` returns.`);
+  if (!declaredWithNext(game)) {
+    throw new Error(`${join(rulesPath, 'index.ts')} exports game, but it is not a game declared with boardsmith/next. Export the game \`rulesFor(schema).game({ ... })\` returns.`);
   }
-  return game as GameRules<unknown>;
+  return game;
+}
+
+// An error thrown while the bundle loads is one the rules threw, so it keeps the stack that names their line.
+async function importRules(bundlePath: string): Promise<Record<string, unknown>> {
+  try {
+    return await importBundle(bundlePath);
+  } catch (error) {
+    throw error instanceof Error ? new RulesError(error.message, error.stack ?? error.message) : error;
+  }
+}
+
+function declaredWithNext(game: unknown): game is GameRules<unknown> {
+  const declared = game as Partial<GameRules<unknown>> | null;
+  return typeof declared === 'object' && declared !== null && declared.schema?.kind === 'schema' && typeof declared.setup === 'function' && typeof declared.moves === 'object';
 }
 
 // The page frames the game shell, so it paints the shell's tokens and the game's own theme.css; it runs with no server, so it loads no font.
