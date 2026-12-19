@@ -717,7 +717,9 @@
   .ww-base--red { background: #c54e3c; }
   .ww-turret {
     position: absolute;
-    top: 24%;
+    left: calc(50% + 44px);
+    top: 50%;
+    transform: translateY(-50%);
     width: 32px;
     height: 32px;
     border-radius: 8px;
@@ -1097,33 +1099,35 @@
   function partitionPhoneBar(barWidth) {
     const inner = barWidth - 12; // 6px padding each side
     const closeSlot = 44;
+    const spacerMin = 2;
     const gap = 2;
 
-    const allWidth = BAR_ITEMS.reduce((sum, it) => sum + it.width, 0) + closeSlot + BAR_ITEMS.length * gap;
+    const allWidth = BAR_ITEMS.reduce((sum, it) => sum + it.width, 0) + spacerMin + closeSlot + (BAR_ITEMS.length + 1) * gap;
     if (allWidth <= inner) {
       return { visible: BAR_ITEMS.slice(), overflow: [] };
     }
 
     const menuSlot = 44;
-    let budget = inner - closeSlot - menuSlot - 2 * gap;
+    let budget = inner - spacerMin - closeSlot - menuSlot - 2 * gap;
     const visible = [];
     const overflow = [];
 
-    for (const item of BAR_ITEMS) {
-      const cost = item.width + (visible.length > 0 ? gap : 0);
+    for (let i = 0; i < BAR_ITEMS.length; i++) {
+      const item = BAR_ITEMS[i];
+      const cost = item.width + gap;
       if (cost <= budget) {
         visible.push(item);
         budget -= cost;
       } else {
-        overflow.push(item);
+        overflow.push(...BAR_ITEMS.slice(i));
+        break;
       }
     }
     return { visible, overflow };
   }
 
-  function phoneSwBarHtml() {
-    const barW = state.view === 'phone320' ? 320 : 390;
-    const { visible, overflow } = partitionPhoneBar(barW);
+  function phoneSwBarHtml(barWidth) {
+    const { visible, overflow } = partitionPhoneBar(barWidth);
 
     const homeItem = visible.find((i) => i.anchorLeft);
     const rightItems = visible.filter((i) => !i.anchorLeft);
@@ -1227,7 +1231,7 @@
     if (!state.modal) return '';
     if (state.modal === 'controls') {
       return (
-        `<div class="modal-card" role="dialog" aria-label="Game controls">` +
+        `<div class="modal-card" role="dialog" aria-modal="true" aria-label="Game controls">` +
         `<div class="modal-head"><span>Game controls</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
         `<label class="ctrl-row"><span>Auto end turn</span><input type="checkbox" data-pref="autoEndTurn" ${state.autoEndTurn ? 'checked' : ''}></label>` +
         `<div class="ctrl-slider"><span>Zoom</span><input type="range" min="75" max="150" value="${state.zoom}" data-pref="zoom"><span data-pref-value="zoom" style="font-variant-numeric:tabular-nums;width:36px;text-align:right">${state.zoom}%</span></div>` +
@@ -1242,7 +1246,7 @@
     }
     if (state.modal === 'help') {
       return (
-        `<div class="modal-card is-cream" role="dialog" aria-label="Windup Warfare help">` +
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Windup Warfare help">` +
         `<div class="modal-head"><span>Windup Warfare: Rules &amp; Tutorials</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
         `<p style="font-size:12.5px;line-height:1.45;color:var(--sw-muted)">Opens the game page on Shufflewick Pub so players can read the rules or watch a tutorial without losing their match.</p>` +
         `<div style="display:flex;gap:6px">` +
@@ -1253,7 +1257,7 @@
     }
     if (state.modal === 'chat') {
       return (
-        `<div class="modal-card is-cream" role="dialog" aria-label="Table chat">` +
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Table chat">` +
         `<div class="modal-head"><span>Table chat</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
         `<div style="padding:8px 10px;border-radius:8px;background:var(--sw-cream-2);font-size:12.5px"><strong>Player 2:</strong> Good luck, ready when you are!</div>` +
         `<button type="button" class="ap-btn" style="background:var(--sw-brand);color:#fff" data-act="closeModal">Close chat</button>` +
@@ -1262,7 +1266,7 @@
     }
     if (state.modal === 'bug') {
       return (
-        `<div class="modal-card is-cream" role="dialog" aria-label="Report a bug">` +
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Report a bug">` +
         `<div class="modal-head"><span>Report a bug</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
         `<p style="font-size:12px;color:var(--sw-muted)">Pre-tagged to <strong>Windup Warfare</strong> (table #4821).</p>` +
         `<textarea rows="3" placeholder="What went wrong?" style="width:100%;border-radius:8px;border:1px solid var(--sw-border);padding:8px;font:inherit;font-size:12.5px;background:#fff;color:var(--sw-ink)"></textarea>` +
@@ -1272,7 +1276,7 @@
     }
     if (state.modal === 'leave') {
       return (
-        `<div class="modal-card is-cream" role="dialog" aria-label="Leave table">` +
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Leave table">` +
         `<div class="modal-head"><span>Leave this table?</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
         `<p style="font-size:12.5px;line-height:1.4;color:var(--sw-muted)">Leaving forfeits your seat in this active Windup Warfare match.</p>` +
         `<div style="display:flex;gap:6px;justify-content:flex-end">` +
@@ -1359,6 +1363,35 @@
     );
   }
 
+  let lastObservedWidth = 0;
+  let modalReturnAct = null;
+
+  function focusSelector(sel) {
+    const target = document.querySelector(sel);
+    if (target && typeof target.focus === 'function') target.focus();
+  }
+
+  function focusDialog() {
+    const first = document.querySelector('.modal-card button, .modal-card input, .modal-card textarea, .modal-card [tabindex]:not([tabindex="-1"])');
+    if (first && typeof first.focus === 'function') first.focus();
+  }
+
+  function restoreModalFocus() {
+    const act = modalReturnAct;
+    modalReturnAct = null;
+    if (act) {
+      const btn = document.querySelector(`#device [data-act="${act}"]`);
+      if (btn) { btn.focus(); return; }
+    }
+    if (state.view !== 'desktop') {
+      focusSelector('#device .strip-toggle');
+    } else if (state.sidebarRail) {
+      focusSelector('#device [data-act="toggleRailSw"]');
+    } else {
+      focusSelector('#device .side-edge');
+    }
+  }
+
   function render() {
     document.querySelectorAll('.view-picker button').forEach((b) => {
       const active = b.dataset.view === state.view;
@@ -1374,16 +1407,25 @@
       'is-desktop'
     );
 
+    const measuredWidth = dev.clientWidth;
+    if (measuredWidth > 0) lastObservedWidth = measuredWidth;
+    const fallbackWidth = state.view === 'phone320' ? 320 : 390;
+    const phoneBarWidth = measuredWidth > 0 ? measuredWidth : fallbackWidth;
+
     const totalBadge = state.unreadLog + state.unreadChat;
     const hasScrim = Boolean(
       state.modal ||
       (isPhone && state.phoneDrawerOpen) ||
       (!isPhone && state.sidebarRail && state.railSwOpen)
     );
+    const modalOpen = Boolean(state.modal);
+    const phoneBackgroundInert = (modalOpen || state.phoneDrawerOpen) ? ' inert' : '';
+    const phoneDrawerInert = modalOpen ? ' inert' : '';
+    const desktopStageInert = (modalOpen || (state.sidebarRail && state.railSwOpen)) ? ' inert' : '';
 
     if (isPhone) {
       dev.innerHTML =
-        `<header class="mobile-strip">` +
+        `<header class="mobile-strip"${phoneBackgroundInert}>` +
         `<div class="strip-players">` +
         `<span class="seat-pair"><span class="tok-circle">1</span><span class="gauge" aria-hidden="true"></span></span>` +
         `<span class="seat-pair"><span class="tok-heart"><svg viewBox="0 0 32 32"><path d="M16 28.2S3.5 20.4 3.5 11.4C3.5 7 6.8 4 10.6 4c2.4 0 4.3 1.2 5.4 3.1C17.1 5.2 19 4 21.4 4 25.2 4 28.5 7 28.5 11.4c0 9-12.5 16.8-12.5 16.8z" fill="var(--bs-seat-2)" stroke="#14171c" stroke-width="2"/></svg><span>2</span></span><span class="gauge" aria-hidden="true"></span></span>` +
@@ -1392,7 +1434,7 @@
         `${ICONS.chevDown}` +
         `${totalBadge > 0 ? `<span class="badge-pill">${totalBadge}</span>` : ''}` +
         `</button></header>` +
-        `<div class="stage">` +
+        `<div class="stage"${phoneBackgroundInert}>` +
         `<div class="game-viewport">` +
         gameBoardHtml() +
         actionPanelHtml() +
@@ -1400,8 +1442,8 @@
         `</div>` +
         (hasScrim ? `<div class="scrim" data-act="closeAll"></div>` : '') +
         (state.phoneDrawerOpen
-          ? `<div class="phone-pulldown">` +
-            phoneSwBarHtml() +
+          ? `<div class="phone-pulldown"${phoneDrawerInert}>` +
+            phoneSwBarHtml(phoneBarWidth) +
             `<div class="phone-drawer-body">${playersAndLogHtml()}</div>` +
             `</div>`
           : '') +
@@ -1409,17 +1451,17 @@
         `<div class="toast" id="toastEl" hidden></div>`;
     } else {
       dev.innerHTML =
-        `<div class="stage">` +
+        `<div class="stage"${desktopStageInert}>` +
         desktopSidebarHtml() +
         `<div class="game-viewport">` +
         gameBoardHtml() +
         actionPanelHtml() +
         `</div>` +
+        `</div>` +
         (hasScrim ? `<div class="scrim" data-act="closeAll"></div>` : '') +
         railPopoverHtml() +
         modalHtml() +
-        `<div class="toast" id="toastEl" hidden></div>` +
-        `</div>`;
+        `<div class="toast" id="toastEl" hidden></div>`;
     }
   }
 
@@ -1430,6 +1472,7 @@
       state.overflowOpen = false;
       state.railSwOpen = false;
       state.modal = null;
+      modalReturnAct = null;
       if (state.view !== 'desktop') {
         state.phoneDrawerOpen = true;
         state.unreadLog = 0;
@@ -1445,11 +1488,13 @@
 
     if (el.dataset.gameAct) {
       const name = el.dataset.gameAct;
+      const hadModal = Boolean(state.modal);
       state.log.unshift('Player 1: ' + name + '.');
       const logVisible = (state.view !== 'desktop' && state.phoneDrawerOpen) || (state.view === 'desktop' && !state.sidebarRail);
       if (!logVisible) state.unreadLog += 1;
       state.modal = null;
       render();
+      if (hadModal) restoreModalFocus();
       showToast(name);
       return;
     }
@@ -1461,6 +1506,11 @@
     }
 
     const act = el.dataset.act;
+    const prevModal = state.modal;
+    const prevDrawer = state.phoneDrawerOpen;
+    const prevRailSw = state.railSwOpen;
+    let toastMsg = null;
+
     if (act === 'togglePhoneDrawer') {
       state.phoneDrawerOpen = !state.phoneDrawerOpen;
       state.overflowOpen = false;
@@ -1482,27 +1532,32 @@
     } else if (act === 'closeActions') {
       state.actionsOpen = false;
     } else if (act === 'openControls') {
+      modalReturnAct = act;
       state.phoneDrawerOpen = false;
       state.overflowOpen = false;
       state.railSwOpen = false;
       state.modal = 'controls';
     } else if (act === 'openHelp') {
+      modalReturnAct = act;
       state.phoneDrawerOpen = false;
       state.overflowOpen = false;
       state.railSwOpen = false;
       state.modal = 'help';
     } else if (act === 'openChat') {
+      modalReturnAct = act;
       state.phoneDrawerOpen = false;
       state.overflowOpen = false;
       state.railSwOpen = false;
       state.unreadChat = 0;
       state.modal = 'chat';
     } else if (act === 'openBug') {
+      modalReturnAct = act;
       state.phoneDrawerOpen = false;
       state.overflowOpen = false;
       state.railSwOpen = false;
       state.modal = 'bug';
     } else if (act === 'openLeave') {
+      modalReturnAct = act;
       state.phoneDrawerOpen = false;
       state.overflowOpen = false;
       state.railSwOpen = false;
@@ -1511,24 +1566,16 @@
       state.phoneDrawerOpen = false;
       state.overflowOpen = false;
       state.railSwOpen = false;
-      render();
-      showToast('Navigates back to Shufflewick Pub');
-      return;
+      toastMsg = 'Navigates back to Shufflewick Pub';
     } else if (act === 'submitBug') {
       state.modal = null;
-      render();
-      showToast('Bug report submitted to Windup Warfare');
-      return;
+      toastMsg = 'Bug report submitted to Windup Warfare';
     } else if (act === 'confirmLeave') {
       state.modal = null;
-      render();
-      showToast('Left table');
-      return;
+      toastMsg = 'Left table';
     } else if (act === 'watchDemo') {
       state.modal = null;
-      render();
-      showToast('Starting bot demo...');
-      return;
+      toastMsg = 'Starting bot demo...';
     } else if (act === 'closeHelp') {
       state.helpItem = null;
     } else if (act === 'toggleDis') {
@@ -1541,7 +1588,48 @@
       state.railSwOpen = false;
       state.modal = null;
     }
+
     render();
+    if (toastMsg) showToast(toastMsg);
+
+    if (state.modal && state.modal !== prevModal) {
+      focusDialog();
+    } else if (!state.modal && prevModal) {
+      restoreModalFocus();
+    } else if (state.view !== 'desktop' && state.phoneDrawerOpen && !prevDrawer) {
+      focusSelector('.phone-pulldown .sw-close-toggle');
+    } else if (state.view !== 'desktop' && !state.phoneDrawerOpen && prevDrawer && !state.modal) {
+      focusSelector('#device .strip-toggle');
+    } else if (state.view === 'desktop' && state.sidebarRail && state.railSwOpen && !prevRailSw) {
+      focusSelector('.rail-popover button');
+    } else if (state.view === 'desktop' && state.sidebarRail && !state.railSwOpen && prevRailSw && !state.modal) {
+      focusSelector('#device [data-act="toggleRailSw"]');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (state.modal) {
+      e.preventDefault();
+      state.modal = null;
+      render();
+      restoreModalFocus();
+    } else if (state.overflowOpen) {
+      e.preventDefault();
+      state.overflowOpen = false;
+      render();
+      focusSelector('#device [data-act="toggleOverflow"]');
+    } else if (state.view !== 'desktop' && state.phoneDrawerOpen) {
+      e.preventDefault();
+      state.phoneDrawerOpen = false;
+      render();
+      focusSelector('#device .strip-toggle');
+    } else if (state.view === 'desktop' && state.sidebarRail && state.railSwOpen) {
+      e.preventDefault();
+      state.railSwOpen = false;
+      render();
+      focusSelector('#device [data-act="toggleRailSw"]');
+    }
   });
 
   document.addEventListener('input', (e) => {
@@ -1556,9 +1644,21 @@
     if (e.target.type === 'checkbox') state[p] = e.target.checked;
     else state[p] = Number(e.target.value);
     render();
+    focusSelector(`.modal-card [data-pref="${p}"]`);
   });
 
   render();
+
+  const deviceEl = document.getElementById('device');
+  if (typeof ResizeObserver !== 'undefined' && deviceEl) {
+    new ResizeObserver(() => {
+      const w = deviceEl.clientWidth;
+      if (w > 0 && w !== lastObservedWidth) {
+        lastObservedWidth = w;
+        if (state.view !== 'desktop' && state.phoneDrawerOpen) render();
+      }
+    }).observe(deviceEl);
+  }
 })();
 </script>
 </body>
