@@ -14,7 +14,11 @@ export const RECORDINGS_DIR = join('tests', 'recordings');
 
 /** The project's game when it is written with boardsmith/next, read from its rules; undefined for any other game, or rules not there to read, which build and validate refuse. */
 export async function projectNextGame(cwd: string, command: BuildingCommand): Promise<GameRules<unknown> | undefined> {
-  const { config } = requireGameProjectManifests(cwd);
+  return configuredNextGame(cwd, requireGameProjectManifests(cwd).config, command);
+}
+
+/** projectNextGame for a command that has read boardsmith.json itself. */
+export async function configuredNextGame(cwd: string, config: { backend?: unknown; paths?: { rules?: string } }, command: BuildingCommand): Promise<GameRules<unknown> | undefined> {
   const rulesPath = resolveRulesDir(cwd, config);
   if (config.backend !== 'table' || !existsSync(join(rulesPath, 'index.ts'))) return undefined;
   return withCommandBuildDir(cwd, command, (tempDir) => loadNextGame(rulesPath, tempDir, getProjectContext(cwd)));

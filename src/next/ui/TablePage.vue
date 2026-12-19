@@ -8,6 +8,9 @@ const props = defineProps<{ frame: Frame; board?: Component }>();
 
 provideSeat(props.frame.seat);
 
+// With no board of its own, the game's state is shown as its fields, so a game is playable from its rules alone.
+const fields = computed(() => Object.entries((props.frame.seat.view?.data ?? {}) as Record<string, unknown>));
+
 const ending = computed(() => {
   const ended = props.frame.ending;
   if (ended === null) return null;
@@ -19,6 +22,12 @@ const ending = computed(() => {
 <template>
   <main class="bs-next-table">
     <component :is="board" v-if="board" />
+    <dl v-else class="bs-next-table__fields" aria-label="Game state">
+      <template v-for="[name, value] in fields" :key="name">
+        <dt>{{ name }}</dt>
+        <dd>{{ JSON.stringify(value) }}</dd>
+      </template>
+    </dl>
     <div class="bs-next-table__side">
       <p v-if="ending" class="bs-next-table__ending" role="status">{{ ending }}</p>
       <ActionPanel />
@@ -35,6 +44,8 @@ const ending = computed(() => {
 .bs-next-table {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
   gap: 1rem;
   padding: 1rem;
   color: var(--bsg-ink);
@@ -48,6 +59,19 @@ const ending = computed(() => {
   flex: 1 1 16rem;
   flex-direction: column;
   gap: 1rem;
+}
+
+.bs-next-table__fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  align-content: start;
+  margin: 0;
+}
+
+.bs-next-table__fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .bs-next-table__ending {

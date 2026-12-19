@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { defineSchema, rulesFor, value, type GameRules } from '../../next/index.js';
+import { replay } from '../../next/testing.js';
+import { createDevTable } from './next-dev-table.js';
+
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema);
+
+// Take one to `most` stones a turn; the game ends with the pile. Loaded from a bundle, as dev loads it, a game is untyped.
+const stones = (most: number): GameRules<unknown> =>
+  rules.game({
+    name: 'Stones',
+    players: { min: 2, max: 2 },
+    setup: () => ({ stones: 7, turn: 1 }),
+    moves: {
+      take: rules
+        .move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) })
+        .number('count', ({ state }) => ({ min: 1, max: Math.min(most, state.stones) }))
+        .apply(({ draft, picks, seat, log }) => {
+          draft.stones -= picks.count;
+          draft.turn = 3 - seat;
+          log(`Seat ${seat} took ${picks.count}.`);
+        }),
+    },
+  }) as unknown as GameRules<unknown>;
+
+const take = (table: ReturnType<typeof createDevTable>, seat: number, count: number) => {
+  const answer = table.play(seat, { move: 'take', picks: { count }, step: table.shown().frames[seat]!.view.offers!.step });
+  if (!answer.ok) throw new Error(answer.reason);
+};
+
+describe("the dev host's table for a boardsmith/next game", () => {
+  it('shows each seat its frame and the move list as moves are made', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    take(table, 1, 3);
+    take(table, 2, 2);
+    const shown = table.shown();
+    expect(shown.moves).toEqual([{ seat: 1, move: 'take', picks: { count: 3 } }, { seat: 2, move: 'take', picks: { count: 2 } }]);
+    expect(shown.frames[1]).toMatchObject({ view: { data: { stones: 2, turn: 1 } }, log: ['Seat 1 took 3.', 'Seat 2 took 2.'], isComplete: false });
+    take(table, 1, 2);
+    expect(table.shown().frames[2]!.isComplete).toBe(true);
+  });
+
+  it('travels back to a move, and a move made there replaces the ones after it', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    take(table, 1, 3);
+    take(table, 2, 2);
+    table.travel(1);
+    expect(table.shown().frames[1]!.view.data).toEqual({ stones: 4, turn: 2 });
+    expect(table.shown().moves).toHaveLength(2);
+    take(table, 2, 1);
+    expect(table.shown()).toMatchObject({ at: 2, moves: [{ picks: { count: 3 } }, { picks: { count: 1 } }] });
+    expect(() => table.travel(5)).toThrow('There is no move 5 to go back to');
+  });
+
+  it('replays the moves into the changed rules, and stops at the first one they refuse', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    take(table, 1, 1);
+    take(table, 2, 3);
+    expect(table.reload(stones(3))).toBeUndefined();
+    expect(table.shown().frames[1]!.view.data).toEqual({ stones: 3, turn: 1 });
+    expect(table.reload(stones(2))).toMatch(/^Move 2 no longer plays under the changed rules, so the table stands after move 1: .+/);
+    expect(table.shown()).toMatchObject({ at: 1, moves: [{ picks: { count: 1 } }] });
+  });
+
+  it('saves what it played as a recording the test kit replays', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    take(table, 1, 2);
+    expect(replay(table.game, table.recording()).data).toEqual({ stones: 5, turn: 2 });
+  });
+});

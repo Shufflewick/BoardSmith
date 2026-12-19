@@ -1,0 +1,101 @@
+// The dev host page for a boardsmith/next game: it frames the table page and speaks to it as the Pub's play page does.
+import { themeCSS } from '../../ui/theme.js';
+import type { DevTableShown } from './next-dev-table.js';
+
+const SOCKET = '/__boardsmith-next';
+const TABLE_PAGE = '/__table.html';
+
+type FromHost = { readonly type: 'answer'; readonly requestId: string; readonly result: unknown } | ({ readonly type: 'table'; readonly notice?: string } & DevTableShown);
+
+const style = document.createElement('style');
+style.textContent = `${themeCSS}
+body { margin: 0; font: 14px system-ui, sans-serif; background: var(--bsg-bg); color: var(--bsg-ink); display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem; background: var(--bsg-surface-2); }
+.notice { flex-basis: 100%; margin: 0; }
+.notice:empty { display: none; }
+.moves { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.moves button[aria-current='step'] { outline: 2px solid var(--bsg-accent); }
+iframe { width: 100%; height: 100%; border: 0; }`;
+document.head.append(style);
+
+const bar = document.createElement('header');
+bar.className = 'bar';
+const seatPicker = document.createElement('select');
+seatPicker.setAttribute('aria-label', 'Seat');
+const restart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'New game' });
+const save = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save as test' });
+const moves = Object.assign(document.createElement('ol'), { className: 'moves' });
+moves.setAttribute('aria-label', 'Moves');
+const notice = Object.assign(document.createElement('p'), { className: 'notice' });
+notice.setAttribute('role', 'status');
+bar.append(seatPicker, restart, save, moves, notice);
+const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
+document.body.append(bar, frame);
+
+let seat = Number(new URLSearchParams(location.search).get('seat') ?? '1');
+let shown: DevTableShown | null = null;
+let frameReady = false;
+
+const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
+const send = (message: object) => socket.send(JSON.stringify(message));
+const toFrame = (message: object) => frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
+
+function showFrame(): void {
+  if (!frameReady || shown === null) return;
+  const seatFrame = shown.frames[seat];
+  if (seatFrame !== undefined) toFrame({ type: 'game_state', ...seatFrame });
+}
+
+function moveButton(label: string, to: number, current: boolean): HTMLLIElement {
+  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+  if (current) button.setAttribute('aria-current', 'step');
+  button.addEventListener('click', () => send({ type: 'travel', to }));
+  const item = document.createElement('li');
+  item.append(button);
+  return item;
+}
+
+function showBar(table: DevTableShown): void {
+  seatPicker.replaceChildren(...Array.from({ length: table.seats }, (_, i) => new Option(`Seat ${i + 1}`, String(i + 1), false, i + 1 === seat)));
+  moves.replaceChildren(
+    moveButton('Start', 0, table.at === 0),
+    ...table.moves.map(({ seat: by, move, picks }, i) => moveButton(`${i + 1}. Seat ${by}: ${move} ${JSON.stringify(picks)}`, i + 1, table.at === i + 1)),
+  );
+}
+
+seatPicker.addEventListener('change', () => {
+  seat = Number(seatPicker.value);
+  history.replaceState(null, '', `?seat=${seat}`);
+  frameReady = false;
+  frame.src = TABLE_PAGE;
+});
+restart.addEventListener('click', () => send({ type: 'restart' }));
+save.addEventListener('click', () => send({ type: 'save' }));
+
+socket.addEventListener('message', (event) => {
+  const message = JSON.parse(String(event.data)) as FromHost;
+  if (message.type === 'answer') {
+    toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
+    return;
+  }
+  shown = message;
+  notice.textContent = message.notice ?? '';
+  showBar(message);
+  showFrame();
+});
+socket.addEventListener('close', () => {
+  notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
+});
+
+window.addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow) return;
+  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown };
+  if (data?.source !== 'shufflewick-game') return;
+  if (data.type === 'game_ready') {
+    frameReady = true;
+    toFrame({ type: 'init', seat });
+    showFrame();
+  } else if (data.type === 'server_request') {
+    send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });
+  }
+});

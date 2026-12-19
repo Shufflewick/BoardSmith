@@ -1,6 +1,7 @@
 import { createApp, shallowRef, type Component } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import TablePage from './TablePage.vue';
+import type { GameRules } from '../moves.js';
 import { createSeat, type Answer, type Seat, type TableLink, type TableView } from './seat.js';
 
 const HOST = 'shufflewick';
@@ -36,7 +37,7 @@ export interface Ending {
 
 /** One seat's page, talking to its table over the messages of the frame that holds it. */
 export interface Frame {
-  readonly seat: Seat<unknown>;
+  readonly seat: Seat<GameRules<unknown>>;
   readonly log: readonly string[];
   readonly ending: Ending | null;
   /** Take a message the host page posted; anything else is ignored. */
@@ -60,7 +61,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
     play: (submission) => ask({ op: 'play', payload: submission }),
   };
-  const seat = createSeat<unknown>(link);
+  const seat = createSeat<GameRules<unknown>>(link);
   const log = shallowRef<readonly string[]>([]);
   const ending = shallowRef<Ending | null>(null);
 

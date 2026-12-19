@@ -17,6 +17,7 @@ import { DECLARED_GAME_OPTIONS_KEY, parseGameOptionList, withDeclaredGameOptions
 import { soloStartOptions, tutorialStartOptions } from '../lib/player-options.js';
 import { moduleStateViolations } from '../lib/module-state.js';
 import { themeCSS } from '../../ui/theme.js';
+import { RulesError } from '../dev-host/rules-worker.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
 const __filename = fileURLToPath(import.meta.url);
@@ -374,7 +375,13 @@ export async function buildNextBundle(args: { rulesPath: string; tempDir: string
 // The rules' `game` export, when they have one and no gameDefinition: a game written with boardsmith/next.
 export async function loadNextGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown> | undefined> {
   const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'next-game', context, exports: ['export const game = rules.game;'] });
-  const { game, gameDefinition } = await importBundle(bundlePath);
+  let loaded: Record<string, unknown>;
+  try {
+    loaded = await importBundle(bundlePath);
+  } catch (error) {
+    throw error instanceof Error ? new RulesError(error.message, error.stack ?? error.message) : error;
+  }
+  const { game, gameDefinition } = loaded;
   if (game === undefined || gameDefinition !== undefined) return undefined;
   const index = join(rulesPath, 'index.ts');
   const declared = game as Partial<GameRules<unknown>> | null;

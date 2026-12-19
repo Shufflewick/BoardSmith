@@ -61,6 +61,14 @@ describe('a table page in the host frame', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('Move a piece first');
   });
 
+  it("shows the game's state as its fields when the game has no board", async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    host.showState();
+    await flushPromises();
+    expect(wrapper.get('[aria-label="Game state"]').text()).toContain('turn1');
+  });
+
   it('says the game is over and who won', async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
