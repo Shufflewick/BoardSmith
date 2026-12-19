@@ -13,13 +13,11 @@ import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostD
 import { toPosix } from './game-runtime.js';
 import { startNextDevHost, type FromPage } from './next-dev-host.js';
 
-/** Where the dev host's pages reach the table. */
 export const NEXT_DEV_SOCKET = '/__boardsmith-next';
 
-/** The page each seat's frame loads: the table page a build ships. */
+// The page each seat's frame loads: the table page a build ships.
 const TABLE_PAGE = '/__table.html';
 
-/** The dev host's own page, which frames the table page for the seat in its address. */
 export const nextHostHtml = (title: string, main: string) => `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>${escapeHtml(title)} (dev)</title></head>
@@ -67,7 +65,7 @@ export async function startNextDevServer(options: {
   });
 
   const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'next-host-main.ts');
-  const page = nextPageConfig(cwd, options.game.name);
+  const page = await nextPageConfig(cwd, options.game.name);
   const served = await options.holdings.acquire(
     () =>
       serveVite({

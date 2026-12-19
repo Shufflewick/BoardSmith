@@ -259,7 +259,7 @@ async function buildNextRules(
   writeFileSync(join(outDir, 'rules', 'rules.js'), bundle);
   spinner.succeed('Game rules built');
   spinner.start('Building the table page...');
-  const page = nextPageConfig(cwd, project.game.name);
+  const page = await nextPageConfig(cwd, project.game.name);
   await viteBuild({
     ...page,
     base: './',
