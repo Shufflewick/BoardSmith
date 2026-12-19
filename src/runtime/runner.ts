@@ -485,7 +485,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    *
    * Then the window is trimmed oldest first: back to the turn start unless
    * the host keeps full history, and to `checkpoints.max` when the game sets
-   * one. See `RunnerCheckpointPolicy` and `docs/state-size.md`.
+   * one. See `RunnerCheckpointPolicy`.
    */
   captureCheckpoint(): void {
     // Recorded before the disabled-checkpoints return: the barrier fences undo, it is not part of undo's payload.

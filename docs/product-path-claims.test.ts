@@ -54,22 +54,25 @@ const LANDING_PAGES: Array<{ path: string; docsPrefix: string }> = [
  */
 const pitch = (docsPrefix: string) => `## The path from an idea to players
 
-BoardSmith is one install and one command away from a game you can play.
-Install BoardSmith, then \`boardsmith init my-game\` scaffolds the project,
-\`npm install\` pulls in the whole engine, \`boardsmith dev\` hosts real
-multiplayer on your own machine with
-no server, database or service to provision, and \`boardsmith test\` drives the
-same rules headlessly. When the game is ready, \`boardsmith publish\` sends the
-bundle to ShufflewickPub, where a single account supplies the networking, the
-hosting and the social platform around it. A persistent world takes the same
-path: \`boardsmith init <name> --world\` scaffolds one, and \`boardsmith dev\` runs it on
-your laptop with no network at all -- genesis, commands, per-seat views,
-scheduled events and presence, over a durable local store. See
-[Persistent worlds](${docsPrefix}persistent-worlds.md) for what a world is and how one is
+BoardSmith is one install and three commands away from a game you can play.
+Install BoardSmith, then \`boardsmith init my-game --next --without-rulebook\`
+scaffolds the project with the whole game in one rules file, and \`npm install\`
+pulls in the engine.
+\`boardsmith dev\` hosts real multiplayer on your own machine with no server,
+database or service to provision, \`boardsmith test\` drives the same rules
+headlessly and checks them for leaked hidden information, and when the game is
+ready, \`boardsmith publish\` sends the bundle to ShufflewickPub, where a single
+account supplies the networking, the hosting and the social platform around it.
+A persistent world is written the same way, with \`rules.world\` in place of
+\`rules.game\`, and \`boardsmith dev\` runs it on your laptop with no network at all.
+See [Persistent worlds](${docsPrefix}persistent-worlds.md) for what a world is and how one is
 written.`;
 
 /** The one copy the step and caveat assertions below are written against. */
 const PITCH = pitch('./');
+
+/** The pitch as one line, so a phrase may wrap anywhere. */
+const FLAT_PITCH = PITCH.replace(/\s+/g, ' ');
 
 /**
  * The worlds sentence, as #167 rewrote it.
@@ -81,9 +84,8 @@ const PITCH = pitch('./');
  * first.
  */
 const WORLDS_CLAIM =
-  'A persistent world takes the same\npath: `boardsmith init <name> --world` scaffolds one, and `boardsmith dev` runs it on\n' +
-  'your laptop with no network at all -- genesis, commands, per-seat views,\n' +
-  'scheduled events and presence, over a durable local store.';
+  'A persistent world is written the same way, with `rules.world` in place of\n' +
+  '`rules.game`, and `boardsmith dev` runs it on your laptop with no network at all.';
 
 describe('#168: the product path is written down where an author lands', () => {
   it.each(LANDING_PAGES)('$path states it', ({ path, docsPrefix }) => {
@@ -96,7 +98,7 @@ describe('#168: the product path is written down where an author lands', () => {
 
   it('names every step of the path, so no step can quietly fall out', () => {
     for (const step of [
-      'Install BoardSmith, then `boardsmith init my-game`',
+      'Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`',
       'npm install',
       '`boardsmith dev`',
       '`boardsmith publish`',
@@ -106,7 +108,7 @@ describe('#168: the product path is written down where an author lands', () => {
       'hosting',
       'social platform',
     ]) {
-      expect(PITCH, `The pitch stopped saying "${step}".`).toContain(step);
+      expect(FLAT_PITCH, `The pitch stopped saying "${step}".`).toContain(step);
     }
   });
 
@@ -127,7 +129,7 @@ describe('#168: the product path is written down where an author lands', () => {
   });
 
   it('does not promise infrastructure the author has to stand up', () => {
-    expect(PITCH).toContain('no server, database or service to provision');
+    expect(FLAT_PITCH).toContain('no server, database or service to provision');
   });
 });
 

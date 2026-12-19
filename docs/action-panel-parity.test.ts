@@ -35,7 +35,7 @@ const REPO = dirname(DOCS);
 
 /** The Markdown read below, keyed by path from the repo root with a leading `/`. */
 const MARKDOWN = import.meta.glob<string>(
-  ['/docs/actions-and-flow.md', '/docs/custom-ui-guide.md', '/docs/ui-components.md', '/src/cli/slash-command/bs/build/build.md'],
+  ['/docs/ui.md', '/src/cli/slash-command/bs/build/build.md'],
   { eager: true, import: 'default' },
 );
 const read = (p: string): string => (p.endsWith('.md') ? MARKDOWN[`/${p}`] : readFileSync(join(REPO, p), 'utf8'));
@@ -53,12 +53,7 @@ const flowed = (p: string): string =>
     .replace(/\s+/g, ' ');
 
 /** Everywhere a designer or agent decides what to do about the panel. */
-const PARITY_SURFACES = [
-  'docs/actions-and-flow.md',
-  'docs/custom-ui-guide.md',
-  'src/cli/slash-command/bs/build/build.md',
-  'src/engine/action/action-builder.ts',
-] as const;
+const PARITY_SURFACES = ['docs/ui.md', 'src/cli/slash-command/bs/build/build.md'] as const;
 
 describe('Action Panel parity doctrine', () => {
   it.each(PARITY_SURFACES)('%s states that the panel is always on', (path) => {
@@ -80,14 +75,14 @@ describe('Action Panel parity doctrine', () => {
   it.each(PARITY_SURFACES)('%s states the one-way rule: the panel is complete, the board offers some of it or none', (path) => {
     const text = flowed(path);
     for (const sentence of [
-      /every action a player can take is in the Action Panel/i,
-      /the board may show only state, or offer some of those actions/i,
+      /every move a player can make is in the Action Panel/i,
+      /the board may show only state, or offer some of those moves/i,
       /whatever the board offers must also be in the panel/i,
       /the board and the panel never show different states/i,
     ]) {
       expect(
         text,
-        `${path} must state the parity rule one way: the panel holds every action, and the ` +
+        `${path} must state the parity rule one way: the panel holds every move, and the ` +
           `board may hold some or none, since a game gains its own board in stages.`,
       ).toMatch(sentence);
     }
@@ -96,7 +91,7 @@ describe('Action Panel parity doctrine', () => {
   it.each(PARITY_SURFACES)('%s no longer says the board must offer everything the panel offers', (path) => {
     expect(
       flowed(path),
-      `${path} still states the retired two-way rule. The board may offer only some actions; ` +
+      `${path} still states the retired two-way rule. The board may offer only some moves; ` +
         `only "whatever the board offers is in the panel" holds.`,
     ).not.toMatch(
       /offers exactly what the board offers|the board must offer|runs both ways|never offers less than the board|always agrees with the board/i,
@@ -110,7 +105,7 @@ describe('Action Panel parity doctrine', () => {
   });
 
   it('names the panel as the accessibility path, not just as a convention', () => {
-    for (const path of ['docs/actions-and-flow.md', 'docs/custom-ui-guide.md']) {
+    for (const path of ['docs/ui.md']) {
       expect(read(path), `${path} must give the REASON (keyboard / screen reader)`).toMatch(
         /keyboard/i,
       );
@@ -122,7 +117,7 @@ describe('Action Panel parity doctrine', () => {
     // Hiding an operable control while leaving it in the tab order and the
     // accessibility tree is strictly worse than showing it, so it has to be
     // named — a reader told only "do not suppress it" reaches for CSS next.
-    for (const path of ['docs/actions-and-flow.md', 'docs/custom-ui-guide.md', 'src/cli/slash-command/bs/build/build.md']) {
+    for (const path of ['docs/ui.md', 'src/cli/slash-command/bs/build/build.md']) {
       expect(read(path), `${path} must rule out CSS-hiding the panel`).toMatch(/CSS[- ]hid|hiding the panel in CSS/i);
     }
   });
@@ -158,9 +153,7 @@ describe('one name for the surface: "Action Panel"', () => {
    * `.actionbar`; the panel is the Action Panel.
    */
   const PROSE_SURFACES = [
-    'docs/actions-and-flow.md',
-    'docs/custom-ui-guide.md',
-    'docs/ui-components.md',
+    'docs/ui.md',
     'src/cli/slash-command/bs/build/build.md',
     'src/engine/action/action-builder.ts',
     'src/engine/action/types.ts',

@@ -75,7 +75,7 @@ export function formatReport(meta, games) {
   return [
     '# Bot speed baseline',
     '',
-    'Written by `node scripts/bench-bot/run.mjs` (#630). See docs/bot-system.md, "Measuring bot speed".',
+    'Written by `node scripts/bench-bot/run.mjs` (#630).',
     '',
     `- Date: ${meta.date}`,
     `- BoardSmith commit: ${checkout(meta)}`,

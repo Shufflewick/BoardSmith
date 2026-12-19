@@ -104,8 +104,7 @@ props below.
 
 ### Shell options
 
-These work as they do on `GameShell` (see
-[UI Components](./ui-components.md)), so a game moving between the shells keeps
+These work as they do on `GameShell`, so a game moving between the shells keeps
 its panel:
 
 - `seatColors`: each seat's colour, seat 1 first, on its row, its token and the
@@ -158,8 +157,7 @@ the panel redraws only when a step changes it.
   except on BoardSmith's touch controls; a control of the game's own sets
   `pointer-events: auto`. The board gets room to scroll
   clear of the row, and a board that should fit above it instead sizes itself
-  to `--bsg-board-visible-height` (see
-  [the custom UI guide](./custom-ui-guide.md#fit-a-board-to-the-height-it-can-see)). Put touch controls here, not in the board: the match keeps
+  to `--bsg-board-visible-height`. Put touch controls here, not in the board: the match keeps
   running while a phone's player list is open, so the list ends above the
   controls and the action bar, its backdrop leaves them usable, and a tap on
   the backdrop closes it. On a screen too short for a seat card above the

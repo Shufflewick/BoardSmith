@@ -1127,7 +1127,7 @@ export class MCTSBot<G extends Game = Game> {
       + (choseAtRandom ? 'No move at the root could be played through, so the bot chose its move at random.\n\n' : '')
       + 'When the game reads state this seat cannot see (an opponent\'s hand, a face-down deck), declare a '
       + '`determinize` sampler in the game\'s bot strategy so the search can play those moves in a supposed '
-      + 'world. See docs/bot-system.md, "Determinization".',
+      + 'world.',
     );
   }
 }

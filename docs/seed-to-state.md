@@ -152,7 +152,7 @@ directly on the board the constructor dealt, before the flow opens, so the
 flow and action layer start from it as from any opening rather than from an
 authored snapshot (`src/session/scenarios.ts`). `boardsmith dev`'s lobby
 starts from one, and `createTestGame`'s `scenario` option starts a test from
-the same one. docs/core-concepts.md § "Scenarios" is the authoring guide.
+the same one.
 
 ## Pipeline request API
 

@@ -1,0 +1,202 @@
+# Bots
+
+A bot lets a seat be played by the computer. You do not write the bot's play. You write two small
+functions, and BoardSmith searches the game's own moves with them:
+
+- `fill` turns what the bot's seat can see into a whole game state, guessing what it cannot see.
+- `score` says how good a position is for a seat, from 0 (lost) to 1 (won).
+
+The search tries the seat's moves, plays random moves for every seat after each one, and scores
+where it ends up. The move whose playouts score best for the bot's seat is the one it makes. Because
+the search only ever plays the moves your rules offer, a bot never makes an illegal move, and a rule
+change needs no bot change.
+
+This page assumes you have a game from [Getting started](./getting-started.md) and know how moves
+are written ([Rules](./rules.md)).
+
+## Give a game a bot
+
+Add `bot` to `rules.game`. Here is a whole game with one: each seat is dealt five cards, and seats
+take turns playing a card. A card higher than the last one played scores a point. Hands are hidden,
+so the bot has to guess what the other seat holds.
+
+<!-- typecheck: game src/rules/index.ts -->
+```ts
+import { defineSchema, handOf, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone } from 'boardsmith/next';
+
+const HAND = 5;
+
+const schema = defineSchema({
+  deck: zone(standardCard, { see: 'nobody' }),
+  hands: perSeat(zone(standardCard), { see: 'owner' }),
+  top: value<number | null>(),
+  points: perSeat(value<number>()),
+  turn: value<number>(),
+  played: value<number>(),
+});
+
+const rules = rulesFor(schema);
+
+const play = rules
+  .move({ label: 'Play a card', who: (state) => (state.played < HAND * 2 ? state.turn : []) })
+  .choose('card', ({ state, seat }) => Object.keys(handOf(state.hands, seat)), 'Select a card to play')
+  .apply(({ draft, seat, picks, log }) => {
+    const hand = handOf(draft.hands, seat);
+    const { rank } = hand[picks.card]!;
+    if (draft.top === null || rank > draft.top) draft.points[seat]! += 1;
+    log(`Seat ${seat} played a ${rank}.`);
+    delete hand[picks.card];
+    draft.top = rank;
+    draft.played += 1;
+    draft.turn = nextSeat(seat, 2);
+  });
+
+export const game = rules.game({
+  name: 'Climb',
+  players: { min: 2, max: 2 },
+  setup: ({ random, newId, perSeat }) => {
+    const deck = standardDeck(newId);
+    const ids = random.shuffle(Object.keys(deck));
+    const dealt = (from: number) => Object.fromEntries(ids.slice(from, from + HAND).map((id) => [id, deck[id]!]));
+    return {
+      deck: Object.fromEntries(ids.slice(HAND * 2).map((id) => [id, deck[id]!])),
+      hands: perSeat((seat) => dealt((seat - 1) * HAND)),
+      top: null,
+      points: perSeat(() => 0),
+      turn: 1,
+      played: 0,
+    };
+  },
+  moves: { play },
+  bot: {
+    // The seat sees its own hand and how many cards are elsewhere. Every other card is dealt at random into those places.
+    fill: (view, { seat, random, newId }) => {
+      const mine = Object.values(view.hands.mine);
+      const unseen = random.shuffle(Object.values(standardDeck(newId)).filter((card) => !mine.some((held) => held.rank === card.rank && held.suit === card.suit)));
+      const deal = (count: number) => Object.fromEntries(unseen.splice(0, count).map((card) => [newId(), card]));
+      const others = Object.entries(view.hands.others).map(([other, hidden]) => [other, deal(hidden.count)]);
+      return { ...view, deck: deal(view.deck.count), hands: { ...Object.fromEntries(others), [seat]: view.hands.mine } };
+    },
+    score: (state, seat) => {
+      const lead = state.points[seat]! - state.points[nextSeat(seat, 2)]!;
+      if (state.played === HAND * 2) return lead > 0 ? 1 : lead < 0 ? 0 : 0.5;
+      return 0.5 + lead / (HAND * 4);
+    },
+  },
+});
+```
+
+That is all a game needs. `boardsmith build` then writes `"bot": true` into the manifest, which tells
+the platform it may offer bot seats for this game.
+
+## fill
+
+`fill(view, tools)` is handed the bot seat's view, exactly what that seat's player is sent, and
+returns a whole state for the rules to search on. `tools` holds `seat`, `seats`, `random` and
+`newId`.
+
+- Keep everything in the view as it is, and guess only what the seat cannot see. BoardSmith checks
+  this: if the seat would see the filled state differently, the search throws
+  "...'s bot filled in seat N's view as a state the seat would see differently."
+- A hidden zone arrives as `{ hidden: true, count }`, and another seat's part of a
+  `perSeat(..., { see: 'owner' })` field arrives in `others`. Put that many plausible pieces there.
+  Ids of hidden pieces are never shown, so any id from `newId` will do.
+- Fill is called again for every pass of the search, with fresh random numbers, so the bot plays
+  against many guesses rather than one. Make guesses that could be true: cards already seen should
+  not be dealt again.
+- Use the `random` and `newId` you are handed, not `Math.random`, so the same request always gives
+  the same move.
+- When nothing is hidden, the view is already the state: `fill: (view) => view`.
+
+The bot never sees the real state. `fill` is handed the view, not the state, so it cannot cheat by
+accident.
+
+## score
+
+`score(state, seat)` returns a number from 0 to 1: 1 when the seat has won, 0 when it has lost,
+0.5 for a draw or an even position. A number outside that range throws.
+
+It is read at two kinds of position: where the game has ended, and where a playout stops before
+the end (see levels below). At an end, return the result. Before it, return your best estimate of
+how the seat stands; the closer the estimate, the stronger the bot. A plain material count or a
+points lead is usually enough to start with.
+
+Score every seat fairly: the search asks for each seat's score and lets the other seats play for
+themselves with it.
+
+## Levels
+
+The platform asks for a move at one of three levels:
+
+| Level | Search passes | Playout length (moves) |
+|---|---|---|
+| `easy` | 150 | 6 |
+| `medium` | 500 | 10 |
+| `hard` | 1500 | 16 |
+
+A playout that has not reached the end of the game by its length is scored where it stops, which is
+why `score` must handle positions before the end. When the seat has exactly one move, the bot makes
+it without searching.
+
+You do not choose the levels or their numbers; there is no other setting.
+
+## What the search considers
+
+The bot tries what each pick offers:
+
+- `choose`: every option.
+- `chooseMany`: up to 30 of the allowed combinations.
+- `number`: up to 30 values, counting up from `min`. A range wider than 30 is only searched at its
+  low end.
+- `text`: one string of `minLength` copies of `x`. A bot cannot write meaningful text.
+
+A move's `when` and `check` rules apply as usual, so the bot only makes moves a player could make.
+
+## How the platform runs it
+
+Each request is the bot seat's view, the number of seats, the seat, a seed and a level. The bot
+answers with a move and its picks, which the platform submits for that seat like any other move.
+The same view, seed and level always give the same move. The bot runs in the browser from the same
+`rules.js` a build ships, so it costs no server time.
+
+## Testing a bot
+
+`boardsmith test` does not run the bot by itself. Its checks play random moves, so a broken `fill`
+or `score` only shows when something asks the bot for a move. Write a test that does: ask the bot
+for each move of a whole game and play it.
+
+<!-- typecheck: game tests/bot.test.ts -->
+```ts
+import { describe, expect, it } from 'vitest';
+import { searchMove, viewOf } from 'boardsmith/next';
+import { table } from 'boardsmith/next/testing';
+import { game } from '../src/rules/index.js';
+
+describe('the bot', () => {
+  it('plays a whole game against itself', () => {
+    const played = table(game, { seats: 2, seed: 'bots' });
+    for (let ply = 0; played.data.played < 10; ply += 1) {
+      const seat = played.data.turn;
+      const answer = searchMove(game, { view: viewOf(game.schema, played.state, seat), seats: 2, seat, seed: `ply ${ply}`, level: 'easy' });
+      if (!answer.ok) throw new Error(answer.reason);
+      played.play(seat, 'play', { card: answer.picks.card as string });
+    }
+    expect(played.offers(1).moves).toEqual([]);
+  });
+});
+```
+
+`viewOf(game.schema, state, seat)` builds the view exactly as the platform does, so the test hands
+the bot what it gets in play. `searchMove` answers `{ ok: false, reason }` when the seat has no move,
+or when the game has no bot.
+
+To check that the bot plays well, set up a position with `table(game, { seats, data })` where one
+move is clearly best, and expect the bot to find it at `easy`.
+
+## Not supported yet
+
+- `boardsmith dev` cannot seat a bot in a game written with `boardsmith/next`: it refuses `--bot`
+  and `--bot-level`. Test the bot from your tests until then.
+- A persistent world cannot have a bot.
+- The levels are fixed. There is no setting for search time, playout length or a per-game level.
+- There is no tool to measure how strong a bot is or to compare two bots.

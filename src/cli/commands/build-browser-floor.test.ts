@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
 import { BROWSER_FLOOR_NAMES } from '../lib/browser-floor.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import guide from '../../../docs/custom-ui-guide.md';
+import guide from '../../../docs/ui.md';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
@@ -157,7 +157,7 @@ describe('boardsmith build holds the bundle to the browser floor (#1633)', () =>
     expect(built(nested, '.css')).toContain('.panel .title{color:#00f}');
   });
 
-  it('is the floor custom-ui-guide.md states', () => {
+  it('is the floor ui.md states', () => {
     expect(guide).toContain(`The oldest browsers a game supports are ${BROWSER_FLOOR_NAMES}.`);
   });
 });

@@ -1,66 +1,60 @@
 # BoardSmith
 
-A TypeScript framework for building turn-based board and card games. It gives you
-an element tree for game state, an action system players drive, a declarative
-flow for turns and phases, Vue components that render a playable game with no UI
-code of your own, and MCTS bots that play it.
+A TypeScript library for building turn-based board and card games. A game is
+plain typed data plus a few pure functions: a schema for its state, moves that
+say who may make them and what may be picked, and an `after` hook for anything
+automatic. From that one definition BoardSmith gives you an Action Panel to play
+it with, typed per-seat views for a board of your own, a test kit, bots and a
+host that plays it on your machine or on ShufflewickPub.
 
 ## The path from an idea to players
 
-BoardSmith is one install and one command away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game` scaffolds the project,
-`npm install` pulls in the whole engine, `boardsmith dev` hosts real
-multiplayer on your own machine with
-no server, database or service to provision, and `boardsmith test` drives the
-same rules headlessly. When the game is ready, `boardsmith publish` sends the
-bundle to ShufflewickPub, where a single account supplies the networking, the
-hosting and the social platform around it. A persistent world takes the same
-path: `boardsmith init <name> --world` scaffolds one, and `boardsmith dev` runs it on
-your laptop with no network at all -- genesis, commands, per-seat views,
-scheduled events and presence, over a durable local store. See
-[Persistent worlds](./docs/persistent-worlds.md) for what a world is and how one is
+BoardSmith is one install and three commands away from a game you can play.
+Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`
+scaffolds the project with the whole game in one rules file, and `npm install`
+pulls in the engine.
+`boardsmith dev` hosts real multiplayer on your own machine with no server,
+database or service to provision, `boardsmith test` drives the same rules
+headlessly and checks them for leaked hidden information, and when the game is
+ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
+account supplies the networking, the hosting and the social platform around it.
+A persistent world is written the same way, with `rules.world` in place of
+`rules.game`, and `boardsmith dev` runs it on your laptop with no network at all.
+See [Persistent worlds](./docs/persistent-worlds.md) for what a world is and how one is
 written.
+
 
 ## Install and run
 
-Requires Node.js 20 or newer.
+Requires Node.js 22.13 or newer.
 
-Install BoardSmith first, or clone it and run `npm link` in the clone. The
-new game links to the BoardSmith that ran `init`, so `init` refuses to run from
-a one-off download in npm's `_npx` cache, which npm clears.
+BoardSmith is not published on npm. Clone it, run `npm install` and then
+`npm run setup` in the clone, which links the `boardsmith` command. A new game
+links to the BoardSmith that ran `init`.
 
 ```bash
-boardsmith init my-game
+boardsmith init my-game --next --without-rulebook
 cd my-game
 npm install
 boardsmith dev
 ```
 
-`boardsmith init my-game --sim` starts the game as a simulator with no UI, to
-balance the rules with `boardsmith simulate` first; `boardsmith add-ui` adds the
-UI later.
-
-`boardsmith dev` serves the game on http://localhost:5173 and hosts its
-multiplayer on the same port. Every browser tab is a real player, so open a
-second tab to take the second seat.
-
-`boardsmith verify`, the check before calling a change done, opens the game in
-Chromium. Run `boardsmith install-browser` once per machine to download it;
-BoardSmith's own test suite needs it too.
+`boardsmith dev` serves the game on http://localhost:5173 and opens a tab per
+seat. Every tab is a real player.
 
 ## Documentation
 
-[docs/getting-started.md](./docs/getting-started.md) walks through the generated
-project and the rest of the CLI: `test`, `simulate`, `validate`, `build` and
-`publish`. The full index is [docs/README.md](./docs/README.md).
+[docs/getting-started.md](./docs/getting-started.md) builds a small card game
+from start to publish. The full index is [docs/README.md](./docs/README.md).
 
-The pages worth knowing by name:
+- [Rules](./docs/rules.md) for the schema, moves, hidden information and undo
+- [The standard kit](./docs/kit.md) for cards, decks, turn order and grids
+- [UI](./docs/ui.md) for the Action Panel and a board of your own
+- [Testing](./docs/testing.md) for the test kit and the checks `boardsmith test` runs
 
-- [Core concepts](./docs/core-concepts.md) for the element tree, visibility and state authority
-- [Actions and flow](./docs/actions-and-flow.md) for the action builder and turn structure
-- [UI components](./docs/ui-components.md) for the Vue layer and custom boards
-- [Common pitfalls](./docs/common-pitfalls.md) for the mistakes that cost the most time
-- [Bot system](./docs/bot-system.md) for MCTS opponents
+The game-building skills for Claude Code (`boardsmith claude` installs them) run
+their checks through a second command, `boardsmith-pipeline`, that an author does
+not need.
 
 ## License
 

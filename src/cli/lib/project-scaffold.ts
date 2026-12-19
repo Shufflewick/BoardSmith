@@ -288,7 +288,7 @@ import { computed } from 'vue';
 import type { TableBoardProps } from 'boardsmith/ui';
 
 // Everything GameShell gives a board: the view, the seat, the turn signals and
-// the action controller. See docs/ui-components.md#board-props.
+// the action controller.
 const props = defineProps<TableBoardProps>();
 
 const canTakeAction = computed(() => props.availableActions.length > 0);
