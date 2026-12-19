@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkers } from '../../next/examples/checkers.js';
 import { table } from '../../next/testing.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -9,6 +9,9 @@ import { nextGameChecks, projectNextGame, RECORDINGS_DIR } from './next-game.js'
 
 // The project bundles these by path; this links the tests to them, loading nothing (#1415).
 import.meta.glob(['../../next/*.ts', '../../next/examples/*.ts']);
+
+// Random moves through a hosted world take seconds alone and can pass Vitest's default under full-suite load. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 90_000 });
 
 function project(rules: string, recordings: Record<string, unknown> = {}, backend = 'table'): string {
   const dir = tempTree('boardsmith-next-game-');
