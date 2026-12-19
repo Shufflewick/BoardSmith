@@ -75,6 +75,8 @@ const named = project(`export { checkers as game } from ${example('checkers.ts')
 const namedFailure = await built(named);
 const coloured = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { playerOptions: { color: { type: 'color', label: 'Colour' } } });
 const colouredFailure = await built(coloured);
+const tutorialPaged = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'tutorial.html': '<!doctype html><title>Mine</title>' });
+const tutorialPagedFailure = await built(tutorialPaged);
 const paged = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'index.html': '<!doctype html><title>Mine</title>' });
 const pagedFailure = await built(paged);
 const remembering = project(
@@ -88,18 +90,29 @@ const remembering = project(
   ].join('\n'),
 );
 const rememberingFailure = await built(remembering);
+const hall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world' });
+const hallFailure = await built(hall);
+const hallAsTable = project(`export { hall as game } from ${example('hall.ts')};\n`);
+const hallAsTableFailure = await built(hallAsTable);
+const optionedHall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world', gameOptions: [] });
+const optionedHallFailure = await built(optionedHall);
+const pagedHall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world' }, { 'world.html': '<!doctype html><title>Mine</title>' });
+const pagedHallFailure = await built(pagedHall);
+const checkersAsWorld = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { backend: 'world' });
+const checkersAsWorldFailure = await built(checkersAsWorld);
 
 describe('boardsmith build for a game written with boardsmith/next (#2052)', () => {
-  it('derives the manifest from the game definition, with no version, which the platform assigns', () => {
+  it('derives the manifest from the game definition, with no version, which the platform assigns, and says whether the game has a bot', () => {
     expect(checkersFailure).toBeUndefined();
     expect(manifestOf(checkers)).toMatchObject({ name: 'example', backend: 'table' });
-    expect(parseNextManifest(manifestOf(checkers))).toEqual({ displayName: 'Checkers', playerCount: { min: 2, max: 2 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+    expect(parseNextManifest(manifestOf(checkers))).toEqual({ backend: 'table', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, bot: true, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
     expect(manifestOf(checkers)).not.toHaveProperty('version');
     expect(cribbageFailure).toBeUndefined();
     expect(parseNextManifest(manifestOf(cribbage))).toMatchObject({
       gameOptions: [{ id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 }],
       firstTurnTip: 'Discard two cards to the crib.',
     });
+    expect(manifestOf(cribbage)).not.toHaveProperty('bot');
     expect(printed.get(cribbage)).toContain('Building Cribbage...');
   });
 
@@ -122,8 +135,22 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     expect(pageScripts(cribbage)).toContain('bs-next-panel');
   });
 
+  it('builds tutorial.html for a game with a tutorial, loading its scripts from files as the platform’s script policy needs, and none for a game without one', () => {
+    const tutorial = new TextDecoder().decode(readDistDir(join(checkers, 'dist')).get('tutorial.html'));
+    expect(tutorial).toContain('<title>Checkers: tutorial</title>');
+    expect(tutorial).toMatch(/<script type="module" crossorigin src="\.\/assets\/[^"]+\.js"><\/script>/);
+    expect(tutorial).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/);
+    expect(pageScripts(checkers)).toContain('bs-tutorial-bar');
+    expect(readDistDir(join(cribbage, 'dist')).has('tutorial.html')).toBe(false);
+    expect(printed.get(checkers)).toContain('tutorial.html - the tutorial, played in the browser with no server');
+  });
+
   it('refuses an index.html of its own, which the built page would never show', () => {
     expect(pagedFailure?.message).toContain('whose table page BoardSmith builds itself');
+  });
+
+  it('refuses a tutorial.html of its own beside a tutorial, which the built tutorial page would replace', () => {
+    expect(tutorialPagedFailure?.message).toMatch(/whose tutorial page BoardSmith builds itself, so \S*\/tutorial\.html would never be shown\. Delete it\./);
   });
 
   it('refuses a boardsmith.json that states what the game definition states', () => {
@@ -136,5 +163,37 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
 
   it('refuses rules that keep state in a module variable', () => {
     expect(rememberingFailure?.message).toContain('`cheers` is declared at module level and reassigned after the bundle loads');
+  });
+});
+
+describe('boardsmith build for a world written with boardsmith/next', () => {
+  it('seats the world by world.maxPlayers, with no seat range or options, as the platform reads a world', () => {
+    expect(hallFailure).toBeUndefined();
+    expect(manifestOf(hall)).not.toHaveProperty('playerCount');
+    expect(parseNextManifest(manifestOf(hall))).toEqual({ backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+  });
+
+  it('builds rules.js that plays a move in the world, and the page a seat plays it on as world.html, where the platform loads a world', () => {
+    const { wire, sent } = inBareSandbox(hall);
+    const { state } = wire.setup({ seed: 'bundle', seats: 40, options: {} });
+    const played = wire.worldPlay(sent({ state, absent: [] }) as Parameters<RulesWire['worldPlay']>[0], { seat: 1, move: 'say', picks: { line: 'Hello' }, step: 0 });
+    expect(played).toMatchObject({ ok: true });
+    const files = readDistDir(join(hall, 'dist'));
+    expect(new TextDecoder().decode(files.get('world.html'))).toContain('<title>The Hall</title>');
+    expect(files.has('index.html')).toBe(false);
+    expect(files.has('rules.js')).toBe(true);
+  });
+
+  it('refuses a world.html of its own, which the built page would never show', () => {
+    expect(pagedHallFailure?.message).toMatch(/whose table page BoardSmith builds itself, so \S*\/world\.html would never be shown/);
+  });
+
+  it('refuses options in boardsmith.json, which a world does not have', () => {
+    expect(optionedHallFailure?.message).toContain('boardsmith.json declares "gameOptions", but a world has no options. Delete it from boardsmith.json.');
+  });
+
+  it('refuses a backend that disagrees with the rules, naming the one to declare', () => {
+    expect(hallAsTableFailure?.message).toContain('boardsmith.json declares "backend": "table", but the rules declare a world with `rulesFor(schema).world`. Declare "backend": "world" in boardsmith.json.');
+    expect(checkersAsWorldFailure?.message).toContain('boardsmith.json declares "backend": "world", but the rules declare a game with `rulesFor(schema).game`. Declare "backend": "table" in boardsmith.json, or declare the world with `rulesFor(schema).world`.');
   });
 });

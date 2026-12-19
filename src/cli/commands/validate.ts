@@ -82,9 +82,12 @@ export interface TypeCheckRun {
 
 type ProjectConfig = Record<string, unknown>;
 
+type ValidatedBackend = 'table' | 'world' | 'realtime';
+
 interface ValidationRun {
   results: ValidationResult[];
-  backend: 'table' | 'world' | 'realtime';
+  // What to tell the author next: a boardsmith/next game, table or world, is played and checked the same way.
+  guidance: ValidatedBackend | 'next';
 }
 
 async function runValidation(
@@ -101,7 +104,7 @@ async function runValidation(
   const worldMode = resolveWorldMode(config);
   const realtime = resolveRealtimeMode(config);
   const backend = worldMode ? 'world' : realtime ? 'realtime' : 'table';
-  const loaded = backend === 'table' ? await nextGameIn(cwd, config) : { game: undefined };
+  const loaded = backend === 'realtime' ? { game: undefined } : await nextGameIn(cwd, config);
 
   // displayName is the one field the engines disagree on, so it waits for rules that load to say which engine they use.
   results.push(validateMetadata(config, !('game' in loaded && loaded.game === undefined)));
@@ -121,12 +124,12 @@ async function runValidation(
 
   results.push(...await rulesChecks(cwd, config, backend, loaded));
 
-  return { results, backend };
+  return { results, guidance: 'game' in loaded && loaded.game !== undefined ? 'next' : backend };
 }
 
 type LoadedRules = { readonly game: GameRules<unknown> | undefined } | { readonly failed: ValidationResult };
 
-async function rulesChecks(cwd: string, config: ProjectConfig, backend: ValidationRun['backend'], loaded: LoadedRules): Promise<ValidationResult[]> {
+async function rulesChecks(cwd: string, config: ProjectConfig, backend: ValidatedBackend, loaded: LoadedRules): Promise<ValidationResult[]> {
   if ('failed' in loaded) return [loaded.failed];
   const next = loaded.game;
   const requiredFiles = await validateRequiredFiles(cwd, next === undefined ? backend : 'next', config);
@@ -169,6 +172,7 @@ async function validateNextRules(cwd: string, config: ProjectConfig, game: GameR
     const code = await withCommandBuildDir(cwd, 'validate', (tempDir) =>
       buildNextBundle({ rulesPath: resolveRulesDir(cwd, config), tempDir, context: getProjectContext(cwd), members: RULES_WIRE_MEMBERS }),
     );
+    // A host runs a world's rules.js in the same sandbox as a table's, under the same limit; only an old-engine world loads its own.
     return [manifest, checkServerBundleSize(code, 'table')];
   } catch (error) {
     return [manifest, { name: 'Server Bundle', passed: false, message: 'rules.js could not be built', details: [(error as Error).message] }];
@@ -209,13 +213,13 @@ async function validateRealtimeRules(cwd: string, config: ProjectConfig): Promis
 
 export async function validateProject(cwd: string, command: string, options: { typeCheck?: TypeCheckRun } = {}): Promise<void> {
   console.log(styleText('cyan', '\nValidating game...\n'));
-  const { results, backend } = await runValidation(cwd, command, options);
+  const { results, guidance } = await runValidation(cwd, command, options);
   printResults(results);
   if (hasBlockingFailure(results)) {
     throw new Error('Validation failed. Please fix the issues above.');
   }
   const warnings = results.filter((r) => !r.passed && r.severity === 'warning').length;
-  for (const line of successGuidance(backend, warnings)) console.log(line);
+  for (const line of successGuidance(guidance, warnings)) console.log(line);
 }
 
 export async function validateCommand(): Promise<void> {
@@ -247,7 +251,7 @@ function printResults(results: ValidationResult[]): void {
   console.log('');
 }
 
-export function successGuidance(backend: ValidationRun['backend'], warnings: number): string[] {
+export function successGuidance(backend: ValidationRun['guidance'], warnings: number): string[] {
   const lines = [
     warnings === 0
       ? styleText('green', 'All validation checks passed!\n')
@@ -257,6 +261,14 @@ export function successGuidance(backend: ValidationRun['backend'], warnings: num
         ),
     styleText('cyan', 'Next steps:'),
   ];
+  if (backend === 'next') {
+    lines.push(
+      styleText('dim', '  boardsmith dev      - Play it, a seat per tab'),
+      styleText('dim', "  boardsmith test     - Run its tests and the engine's checks"),
+      styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`\n'),
+    );
+    return lines;
+  }
   if (backend === 'realtime') {
     lines.push(
       styleText('dim', '  boardsmith dev      - Play it in two browsers on a local relay'),
@@ -707,7 +719,7 @@ async function validateSecurity(cwd: string, realtime: boolean): Promise<Validat
 
 const NOT_MEASURED = 'Bundle size not measured; publish builds and checks it before upload';
 
-export async function validateBundleSize(cwd: string, backend: ValidationRun['backend']): Promise<ValidationResult> {
+export async function validateBundleSize(cwd: string, backend: ValidatedBackend): Promise<ValidationResult> {
   const distDir = join(cwd, 'dist');
   const rulesJsPath = join(distDir, 'rules', 'rules.js');
 
@@ -988,13 +1000,13 @@ function assetPathMessage(
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
-function uiFilesRequired(cwd: string, backend: ValidationRun['backend'], config: { paths?: { ui?: string } }): string[] {
+function uiFilesRequired(cwd: string, backend: ValidatedBackend, config: { paths?: { ui?: string } }): string[] {
   if (backend === 'realtime') return [relative(cwd, realtimePagePath(cwd, config))];
   if (backend === 'world') return ['src/ui/uis.ts', 'world.html', 'src/world-main.ts'];
   return tableUiState(cwd).state === 'none' ? [] : [TABLE_UI_ENTRY, 'src/ui/uis.ts', 'src/ui/App.vue'];
 }
 
-const RULES_FILES: Readonly<Record<ValidationRun['backend'] | 'next', readonly string[]>> = {
+const RULES_FILES: Readonly<Record<ValidatedBackend | 'next', readonly string[]>> = {
   table: ['index.ts', 'game.ts'],
   next: ['index.ts'],
   world: ['index.ts', 'game.ts', 'world.ts'],
@@ -1003,7 +1015,7 @@ const RULES_FILES: Readonly<Record<ValidationRun['backend'] | 'next', readonly s
 
 export async function validateRequiredFiles(
   cwd: string,
-  backend: ValidationRun['backend'] | 'next',
+  backend: ValidatedBackend | 'next',
   config: { paths?: { rules?: string; ui?: string } },
 ): Promise<ValidationResult> {
   const rulesDir = resolveRulesDir(cwd, config);

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkers } from '../../next/examples/checkers.js';
 import { table } from '../../next/testing.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -10,9 +10,12 @@ import { nextGameChecks, projectNextGame, RECORDINGS_DIR } from './next-game.js'
 // The project bundles these by path; this links the tests to them, loading nothing (#1415).
 import.meta.glob(['../../next/*.ts', '../../next/examples/*.ts']);
 
-function project(rules: string, recordings: Record<string, unknown> = {}): string {
+// Random moves through a hosted world take seconds alone and can pass Vitest's default under full-suite load. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 90_000 });
+
+function project(rules: string, recordings: Record<string, unknown> = {}, backend = 'table'): string {
   const dir = tempTree('boardsmith-next-game-');
-  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'example', backend: 'table', description: 'An example.' }));
+  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'example', backend, description: 'An example.' }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'example', version: '1.0.0' }));
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
   writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rules);
@@ -30,6 +33,8 @@ const kept = project(exported, { 'opening.json': recording });
 const keptGame = await projectNextGame(kept, 'test');
 const changed = project(exported, { 'opening.json': { ...recording, data: {} } });
 const changedGame = await projectNextGame(changed, 'test');
+const hall = project(`export { hall as game } from ${JSON.stringify(fileURLToPath(new URL('../../next/examples/hall.ts', import.meta.url)))};\n`, {}, 'world');
+const hallGame = await projectNextGame(hall, 'test');
 
 describe("the engine's checks of a boardsmith/next game", () => {
   it('passes a game whose recorded games still replay, and says what it checked', () => {
@@ -48,5 +53,13 @@ describe("the engine's checks of a boardsmith/next game", () => {
   it('finds no boardsmith/next game in a project of the other engine', async () => {
     const old = project(`export const gameDefinition = { minPlayers: 2, maxPlayers: 2 };\nexport const game = 'not this';\n`);
     expect(await projectNextGame(old, 'test')).toBeUndefined();
+  });
+
+  it('plays a world declared "backend": "world" through a hosted world', () => {
+    expect(nextGameChecks(hall, hallGame!)).toEqual([
+      'The manifest derives from the rules.',
+      expect.stringMatching(/^Random moves in a hosted world reached \d+ positions, each loading only what it reached, with no hidden information leaked\.$/),
+      `No recorded games in ${RECORDINGS_DIR}/.`,
+    ]);
   });
 });

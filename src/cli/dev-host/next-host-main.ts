@@ -4,7 +4,7 @@ import type { ToPage } from '../commands/next-dev-host.js';
 import type { DevTableShown } from './next-dev-table.js';
 
 const SOCKET = '/__boardsmith-next';
-const TABLE_PAGE = '/__table.html';
+const TABLE_PAGE = '/index.html';
 
 const style = document.createElement('style');
 style.textContent = `${themeCSS}

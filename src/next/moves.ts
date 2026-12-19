@@ -4,6 +4,7 @@ import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
+import { checkWorld } from './partitions.js';
 
 declare const MOVE: unique symbol;
 declare const PICKS: unique symbol;
@@ -71,10 +72,21 @@ export interface MoveBuilder<T, P, E = never> {
   number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E>;
   /** Write text from `minLength` to `maxLength` characters long. */
   text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E>;
+  /** In a world: the partitions this move goes on to reach, loaded together instead of one run of the move at a time. A table holds every partition, so there it does nothing. */
+  hint(loads: (context: PickContext<T, P>) => Loads<T>): MoveBuilder<T, P, E>;
   /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
   check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E>;
   /** What the move does. Nothing changes until it is submitted. */
   apply(effect: (context: ApplyContext<T, P, E>) => void): Move<T, P>;
+}
+
+/** Partitions of a world to load together: a part of the state by name, or the keys of a part kept as one partition per key or per seat. */
+export type Loads<T> = { readonly [K in keyof T]?: true | readonly (string | number)[] };
+
+interface Hint {
+  // How many pick stages come before it.
+  readonly at: number;
+  readonly loads: (context: AnyContext) => Loads<unknown>;
 }
 
 type StageSpec =
@@ -99,14 +111,15 @@ interface MoveDefinition {
   readonly options: MoveOptions<unknown, unknown>;
   readonly stages: readonly StageDefinition[];
   readonly checks: readonly ((context: AnyContext) => true | string)[];
+  readonly hints: readonly Hint[];
   readonly effect: (context: ApplyContext<unknown, Record<string, unknown>, unknown>) => void;
   readonly reaction?: ReactionOptions<unknown>;
 }
 
-type Shape = Pick<MoveDefinition, 'options' | 'stages' | 'checks' | 'reaction'>;
+type Shape = Pick<MoveDefinition, 'options' | 'stages' | 'checks' | 'hints' | 'reaction'>;
 
 function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
-  const { options, stages, checks } = shape;
+  const { options, stages, checks, hints } = shape;
   const stage = (kind: StageSpec['kind']) => (name: string, spec: StageDefinition['spec'], prompt?: string) => {
     if (stages.some((known) => known.name === name)) throw new Error(`Move "${options.label}" has two picks named ${name}. Give each pick its own name.`);
     return builder({ ...shape, stages: [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }) }] });
@@ -116,6 +129,7 @@ function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
     chooseMany: stage('chooseMany'),
     number: stage('number'),
     text: stage('text'),
+    hint: (loads) => builder({ ...shape, hints: [...hints, { at: stages.length, loads: loads as Hint['loads'] }] }),
     check: (rule) => builder({ ...shape, checks: [...checks, rule as MoveDefinition['checks'][number]] }),
     apply: (effect) => ({ ...shape, effect }) as unknown as Move<unknown>,
   } as MoveBuilder<unknown, Record<string, unknown>>;
@@ -185,6 +199,8 @@ export interface Players {
 
 export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = unknown, E = unknown, M extends Moves<T> = Moves<T>> {
   readonly schema: Schema<T, W>;
+  /** Set on a persistent world, declared with `rules.world`, whose host keeps each top-level field as its own partitions. */
+  readonly world?: true;
   /** The state field that holds the phase, when the game has phases. */
   readonly phase?: string;
   /** The game's name, as players see it. */
@@ -253,11 +269,18 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
   readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
+};
+
+/** What an author writes for a persistent world: a game whose seats are its wanderers, played with no end. */
+type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'after' | 'moves' | 'derived'> & {
+  /** How many seats the world holds, numbered from 1. */
+  readonly seats: number;
+  readonly setup: (tools: SetupTools) => DeepReadonly<T>;
 };
 
 export interface Rules<T, Phase, W extends Views, E> {
@@ -265,6 +288,12 @@ export interface Rules<T, Phase, W extends Views, E> {
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E>;
   /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. */
   game<Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>>(definition: GameDefinition<T, W, Shared, Mine, E, O, M>): GameRules<T, W, Shared, Mine, E, M>;
+  /**
+   * A persistent world: the same schema and moves as a game, with each top-level field kept as its own
+   * partitions. A zone is one partition per piece, seen by the seats in each piece's `seenBy`; a
+   * per-seat field is one partition per seat; any other field is one partition, seen by everyone.
+   */
+  world<Shared = {}, Mine = {}, M extends Moves<T> = Moves<T>>(definition: WorldDefinition<T, W, Shared, Mine, E, M>): GameRules<T, W, Shared, Mine, E, M>;
   /** Declare a reaction: seats asked out of turn, whose answers are its moves. While it asks, every other move waits, and play returns to where it was once nobody is asked. */
   reaction(options: ReactionOptions<T>): Reaction<T, E>;
   /** Declare long work, such as a battle simulation, that the platform runs while every move waits and applies as a move no seat can make. */
@@ -289,14 +318,20 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
   options?: { readonly phase?: K; readonly events?: EventTypes<E> },
 ): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>, E> {
   return {
-    move: (move) => builder({ options: move as MoveDefinition['options'], stages: [], checks: [] }) as never,
+    move: (move) => builder({ options: move as MoveDefinition['options'], stages: [], checks: [], hints: [] }) as never,
     reaction: (reaction) => ({
       move: (move) => {
         const asks = reaction as ReactionOptions<unknown>;
-        return builder({ options: { ...move, who: (state) => asks.asks(state) ?? [] } as MoveDefinition['options'], stages: [], checks: [], reaction: asks }) as never;
+        return builder({ options: { ...move, who: (state) => asks.asks(state) ?? [] } as MoveDefinition['options'], stages: [], checks: [], hints: [], reaction: asks }) as never;
       },
     }),
     work: (work) => work as unknown as Work<never>,
+    world: (definition) => {
+      checkWorld(schema as Schema<unknown>);
+      const { seats, ...rest } = definition;
+      checkGame({ ...rest, players: { min: seats, max: seats } });
+      return { ...rest, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
+    },
     game: (definition) => {
       checkGame(definition);
       return { ...definition, options: definition.options ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
@@ -351,7 +386,7 @@ export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, firs
 }
 
 // The steps nobody chooses run only while nothing waits: a reaction or work holds the game where it is.
-function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft: Draft<T>, tools: Tools & Effects<E>): void {
+export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft: Draft<T>, tools: Tools & Effects<E>): void {
   if (game.after && waitingOn(game, draft as DeepReadonly<T>) === null) game.after(draft, tools);
 }
 
@@ -459,7 +494,7 @@ function allowedNow<T>(definition: MoveDefinition, state: State<T>, seat: number
   return definition.options.when?.({ state: state.data, seat }) ?? true;
 }
 
-function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number, waiting: Waiting | null): Offer[] {
+export function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number, waiting: Waiting | null): Offer[] {
   const listed: Offer[] = [];
   for (const [name, move] of Object.entries(game.moves)) {
     const definition = definitionOf(move as Move<unknown>);
@@ -551,7 +586,7 @@ type Walked =
   | { readonly ok: true; readonly picks: Record<string, unknown>; readonly next: PickOffer | null; readonly definition: MoveDefinition }
   | Refusal;
 
-function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
+export function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
   if (!Object.hasOwn(game.moves, name)) return refuse(`This game has no move named "${name}".`);
   const definition = definitionOf(game.moves[name] as Move<unknown>);
   const { label, when } = definition.options;
@@ -563,7 +598,7 @@ function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number, name:
   return allowed === true ? { ok: true, definition } : refuse(allowed);
 }
 
-function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submission, 'step'>): Walked {
+export function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submission, 'step'>, prefetch?: (loads: Loads<unknown>) => void): Walked {
   const { seat, move: name, picks: submitted } = submission;
   const allowed = allowedMove(game, state, seat, name);
   if (!allowed.ok) return allowed;
@@ -571,7 +606,11 @@ function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submissio
   const stray = Object.keys(submitted).find((pick) => !definition.stages.some((stage) => stage.name === pick));
   if (stray !== undefined) return refuse(`${definition.options.label} has no pick named ${stray}.`);
   const picks: Record<string, unknown> = {};
-  for (const stage of definition.stages) {
+  const hinted = (at: number) => {
+    if (prefetch !== undefined) for (const hint of definition.hints) if (hint.at === at) prefetch(hint.loads({ state: state.data, seat, picks }));
+  };
+  for (const [at, stage] of definition.stages.entries()) {
+    hinted(at);
     const spec = specOf(name, seat, stage, { state: state.data, seat, picks });
     if (!Object.hasOwn(submitted, stage.name)) {
       return { ok: true, picks, definition, next: { name: stage.name, ...(stage.prompt === undefined ? {} : { prompt: stage.prompt }), ...spec } };
@@ -580,6 +619,7 @@ function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submissio
     if (!picked.ok) return picked;
     picks[stage.name] = picked.value;
   }
+  hinted(definition.stages.length);
   const verdict = definition.checks.map((check) => check({ state: state.data, seat, picks })).find((result) => result !== true);
   return verdict === undefined ? { ok: true, picks, definition, next: null } : refuse(verdict);
 }

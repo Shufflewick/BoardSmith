@@ -47,4 +47,24 @@ describe('the action panel', () => {
     await wrapper.findAll('input[type="checkbox"]')[2]!.trigger('change');
     expect(ticked()).toEqual([false, false, true]);
   });
+
+  it("takes back the seat's last move with Undo, and shows the reason one is refused", async () => {
+    const { game, wrapper, press } = await panel();
+    await press('Undo');
+    expect(wrapper.get('[role="alert"]').text()).toBe('You have no moves to take back.');
+    await press('Bid');
+    await wrapper.get('input[type="number"]').setValue('4');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    await press('Undo');
+    expect(game.state.data.done).toEqual([]);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it('offers a spectator no Undo', async () => {
+    const { game, wrapper } = await panel();
+    await game.seat(1).show({ data: {}, derived: {} });
+    await nextTick();
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual([]);
+  });
 });

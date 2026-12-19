@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Final Unified Shell Mockup (Priority+ Overflow)</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  :root {
+    --background: #f6f4ef;
+    --foreground: #181a1f;
+    --card: #ffffff;
+    --secondary: #e9e5dc;
+    --muted-foreground: #5c6270;
+    --border: #d4cfc4;
+
+    --sw-cream: #f4e8d3;
+    --sw-cream-2: #ead9bc;
+    --sw-ink: #2c1e12;
+    --sw-muted: #6f5438;
+    --sw-brand: #9a5b1e;
+    --sw-border: #d5be98;
+
+    --bs-surface: #1e2126;
+    --bs-surface-2: #282c33;
+    --bs-surface-3: #333842;
+    --bs-line: rgba(255, 255, 255, 0.11);
+    --bs-ink: #eef1f5;
+    --bs-ink-2: #a9b2be;
+    --bs-accent: #1fb8a6;
+    --bs-accent-ink: #04211d;
+    --bs-seat-1: #e45b46;
+    --bs-seat-2: #4690dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: #111317;
+      --foreground: #eef1f5;
+      --card: #242830;
+      --secondary: #1b1e24;
+      --muted-foreground: #a0a8b5;
+      --border: #323742;
+    }
+  }
+
+  html, body {
+    font-family: var(--font-sans, 'Hanken Grotesk', system-ui, -apple-system, sans-serif);
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--bs-accent);
+    outline-offset: 1px;
+  }
+
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 2px 0 6px;
+  }
+
+  /* External view switcher */
+  .view-picker {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--secondary);
+    border: 1px solid var(--border);
+  }
+  .view-picker button {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .view-picker button.is-active {
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  }
+
+  /* Viewport device frame */
+  .device {
+    position: relative;
+    border-radius: 18px;
+    border: 1.5px solid var(--border);
+    background: #16181c;
+    color: var(--bs-ink);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+    isolation: isolate;
+  }
+  .device.is-phone-390 {
+    width: min(100%, 390px);
+    height: 700px;
+    border-radius: 26px;
+  }
+  .device.is-phone-320 {
+    width: min(100%, 320px);
+    height: 660px;
+    border-radius: 24px;
+  }
+  .device.is-desktop {
+    width: min(100%, 712px);
+    height: 540px;
+    border-radius: 14px;
+  }
+
+  /* Phone top bar when opened: sits at y=0 ABOVE everything with full 44x44 targets & Priority+ overflow */
+  .sw-bar {
+    flex: none;
+    height: 56px;
+    padding: 6px 6px;
+    background: var(--sw-cream);
+    border-bottom: 1px solid var(--sw-border);
+    color: var(--sw-ink);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    position: relative;
+    z-index: 65;
+  }
+  .sw-logo-btn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
+  }
+  .sw-logo-btn:hover {
+    background: var(--sw-cream-2);
+    border-color: var(--sw-border);
+  }
+  .sw-spacer {
+    flex: 1;
+    min-width: 2px;
+  }
+  .sw-icon-btn {
+    flex: none;
+    position: relative;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 7px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--sw-ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sw-icon-btn:hover {
+    background: var(--sw-cream-2);
+    border-color: var(--sw-border);
+  }
+  .sw-icon-btn.is-active {
+    background: var(--sw-brand);
+    color: #fff;
+  }
+  .sw-icon-btn svg {
+    width: 19px;
+    height: 19px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sw-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #c9472b;
+    border: 1.5px solid var(--sw-cream);
+  }
+
+  /* Close chevron in the EXACT same top-right 44x44 slot as the open chevron */
+  .sw-close-toggle {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid var(--sw-border);
+    background: var(--sw-cream-2);
+    color: var(--sw-ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .sw-close-toggle:hover {
+    background: #e1cca9;
+  }
+  .sw-close-toggle svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2.2;
+    transform: rotate(180deg);
+  }
+
+  /* Hamburger overflow menu (opens cleanly downward below the cream bar) */
+  .overflow-menu {
+    position: absolute;
+    top: 54px;
+    right: 10px;
+    width: 224px;
+    background: var(--sw-cream);
+    color: var(--sw-ink);
+    border: 1.5px solid var(--sw-border);
+    border-radius: 11px;
+    padding: 6px;
+    z-index: 74;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .overflow-menu button {
+    height: 44px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--sw-ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .overflow-menu button:hover {
+    background: var(--sw-cream-2);
+  }
+  .overflow-menu button.is-danger {
+    color: #a6321e;
+  }
+  .overflow-menu svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+  .overflow-badge {
+    margin-left: auto;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #c9472b;
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Phone top strip (56px closed: ONLY player tokens + gauges + ONE 44x44 ▾ button) */
+  .mobile-strip {
+    flex: none;
+    height: 56px;
+    padding: 6px 6px 6px 10px;
+    background: var(--bs-surface);
+    border-bottom: 1px solid var(--bs-line);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    z-index: 40;
+  }
+  .strip-players {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 3px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .strip-players::-webkit-scrollbar { display: none; }
+  .seat-pair {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* Authentic BoardSmith PlayerTokens & Windup Warfare gauges */
+  .tok-circle {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--bs-seat-1);
+    border: 1.5px solid #14171c;
+    box-shadow: 0 0 0 2px var(--bs-accent);
+    color: #14171c;
+    font-weight: 800;
+    font-size: 14px;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .tok-circle.is-sm {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+    box-shadow: none;
+  }
+  .tok-heart {
+    width: 30px;
+    height: 30px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .tok-heart svg { width: 100%; height: 100%; }
+  .tok-heart span {
+    position: absolute;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #14171c;
+    margin-top: -1px;
+  }
+  .gauge {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #e8dcc4;
+    border: 2px solid #596068;
+    position: relative;
+    flex: none;
+  }
+  .gauge::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 2px;
+    background: #8f3b24;
+    transform-origin: left center;
+    transform: translateY(-50%) rotate(-135deg);
+  }
+
+  .strip-toggle {
+    flex: none;
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--bs-surface-2);
+    color: var(--bs-ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .strip-toggle:hover { background: var(--bs-surface-3); }
+  .strip-toggle svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+  }
+  .badge-pill {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--bs-accent);
+    color: var(--bs-accent-ink);
+    font-size: 10px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Main stage */
+  .stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* Desktop Left Sidebar (All in sidebar; Action Panel scopes to board viewport so it never covers this footer) */
+  .sidebar {
+    flex: none;
+    width: 224px;
+    background: var(--bs-surface);
+    border-right: 1px solid var(--bs-line);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    z-index: 30;
+    transition: width 160ms ease;
+  }
+  .sidebar.is-rail {
+    width: 56px;
+  }
+  .side-edge {
+    position: absolute;
+    top: 14px;
+    right: -13px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--bs-surface-2);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: var(--bs-ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    z-index: 35;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+  .side-edge svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2.2;
+    transition: transform 160ms ease;
+  }
+  .sidebar.is-rail .side-edge svg {
+    transform: rotate(180deg);
+  }
+
+  .side-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sidebar.is-rail .side-scroll {
+    padding: 10px 6px;
+    align-items: center;
+  }
+
+  .player-card {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 10px;
+    background: var(--bs-surface-2);
+    border: 1px solid var(--bs-line);
+    font-size: 12px;
+  }
+  .player-card.is-mine {
+    background: rgba(31, 184, 166, 0.12);
+    border-color: rgba(31, 184, 166, 0.38);
+  }
+  .player-card__name {
+    font-weight: 700;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .player-card__meta {
+    font-size: 11px;
+    color: var(--bs-ink-2);
+    margin-top: 2px;
+  }
+  .log-section {
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--bs-line);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .log-title {
+    font-family: var(--font-mono, monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--bs-ink-2);
+    letter-spacing: 0.04em;
+  }
+  .log-item {
+    font-size: 11.5px;
+    color: var(--bs-ink-2);
+    background: var(--bs-surface-2);
+    padding: 5px 7px;
+    border-radius: 6px;
+    line-height: 1.3;
+  }
+
+  /* Desktop Sidebar Footer */
+  .side-footer {
+    flex: none;
+    border-top: 1px solid var(--bs-line);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--bs-surface);
+  }
+  .sidebar.is-rail .side-footer {
+    padding: 6px;
+    align-items: center;
+  }
+  .side-btn-row {
+    display: flex;
+    gap: 6px;
+  }
+  .side-btn {
+    flex: 1;
+    height: 36px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--bs-line);
+    background: var(--bs-surface-2);
+    color: var(--bs-ink);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    position: relative;
+  }
+  .side-btn:hover { background: var(--bs-surface-3); }
+  .side-btn.is-active {
+    background: var(--bs-accent);
+    color: var(--bs-accent-ink);
+    border-color: var(--bs-accent);
+  }
+  .side-btn svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .side-btn--sq {
+    flex: none;
+    width: 38px;
+    padding: 0;
+  }
+
+  .side-sw-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 4px 5px;
+    border-radius: 9px;
+    background: var(--sw-cream);
+    border: 1px solid var(--sw-border);
+  }
+  .side-sw-strip .sw-logo-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .side-sw-strip .sw-icon-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 5px;
+  }
+  .side-sw-strip .sw-icon-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .side-sw-strip .sw-dot {
+    top: 4px;
+    right: 4px;
+  }
+
+  .rail-sw-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: var(--sw-cream);
+    border: 1px solid var(--sw-border);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    position: relative;
+  }
+
+  /* Windup Warfare Canvas */
+  .game-viewport {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .ww-hud {
+    flex: none;
+    height: 46px;
+    padding: 0 10px;
+    background: #1b2026;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ww-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.15;
+  }
+  .ww-stat__k { font-size: 10px; color: #99a3af; }
+  .ww-stat__v { font-size: 12.5px; font-weight: 700; color: #f0f3f7; }
+  .ww-stat__v.is-brass { color: #e89b44; }
+  .ww-ready-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: none;
+    background: linear-gradient(180deg, #f39a3e, #d9761c);
+    color: #19120b;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(240, 138, 36, 0.35);
+  }
+  .ww-ready-btn:hover { filter: brightness(1.06); }
+
+  .ww-board {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .ww-half {
+    flex: 1;
+    position: relative;
+    background-size: 24px 24px;
+    display: grid;
+    place-items: center;
+  }
+  .ww-half--top {
+    background-color: #1f3340;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+  }
+  .ww-half--bottom {
+    background-color: #3d241c;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+  }
+  .ww-divider {
+    flex: none;
+    height: 12px;
+    background: repeating-linear-gradient(-45deg, #16181c, #16181c 6px, #7b6633 6px, #7b6633 10px);
+    border-top: 2px solid #121417;
+    border-bottom: 2px solid #121417;
+  }
+  .ww-base {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    border: 2px solid #14171c;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #f4d68c;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .ww-base--blue { background: #3b7eb8; }
+  .ww-base--red { background: #c54e3c; }
+  .ww-turret {
+    position: absolute;
+    left: calc(50% + 44px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: #c96d35;
+    border: 2px solid #65d68a;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .ww-tray {
+    flex: none;
+    margin: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(24, 27, 32, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ww-unit-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: #252a32;
+    color: #e89b44;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+  }
+  .ww-tray-right {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ww-mini-btn {
+    height: 25px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: #252a32;
+    color: #d6dde6;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Scrims & Phone Pull-Down */
+  .scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.56);
+    z-index: 55;
+  }
+
+  .phone-pulldown {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    max-height: 76%;
+    z-index: 62;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  }
+  .phone-drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--bs-surface);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-bottom: 1px solid var(--bs-line);
+  }
+
+  /* Binary Action Panel (docked ON until X, scoped to .game-viewport) */
+  .action-panel {
+    flex: none;
+    background: var(--bs-surface);
+    border-top: 1px solid var(--bs-line);
+    z-index: 42;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+  }
+  .ap-head {
+    padding: 8px 10px 7px 12px;
+    border-bottom: 1px solid var(--bs-line);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ap-title {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .ap-body {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ap-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ap-row {
+    display: flex;
+    gap: 4px;
+  }
+  .ap-btn {
+    flex: 1;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: none;
+    background: var(--bs-accent);
+    color: var(--bs-accent-ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ap-btn--sec {
+    background: var(--bs-surface-2);
+    color: var(--bs-ink);
+    border: 1px solid var(--bs-line);
+  }
+  .ap-help-q {
+    width: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--bs-line);
+    background: var(--bs-surface-2);
+    color: var(--bs-ink-2);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ap-help-box {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(31, 184, 166, 0.14);
+    border: 1px solid rgba(31, 184, 166, 0.45);
+    font-size: 12px;
+    line-height: 1.35;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Modals */
+  .modal-card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(300px, calc(100% - 20px));
+    background: var(--bs-surface);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 13px;
+    padding: 13px;
+    z-index: 78;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .modal-card.is-cream {
+    background: var(--sw-cream);
+    color: var(--sw-ink);
+    border-color: var(--sw-border);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .modal-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.7;
+    font-size: 17px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .modal-x:hover { opacity: 1; background: rgba(128, 128, 128, 0.15); }
+
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--bs-surface-2);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .ctrl-row input[type="checkbox"] {
+    accent-color: var(--bs-accent);
+    width: 15px;
+    height: 15px;
+  }
+  .ctrl-slider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--bs-surface-2);
+    font-size: 12.5px;
+  }
+  .ctrl-slider input { flex: 1; accent-color: var(--bs-accent); }
+
+  .rail-popover {
+    position: absolute;
+    left: 62px;
+    bottom: 10px;
+    width: 210px;
+    background: var(--sw-cream);
+    color: var(--sw-ink);
+    border: 1.5px solid var(--sw-border);
+    border-radius: 11px;
+    padding: 6px;
+    z-index: 72;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .rail-popover button {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--sw-ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .rail-popover button:hover { background: var(--sw-cream-2); }
+  .rail-popover svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .toast {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 80;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: #eef1f5;
+    color: #14171c;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="view-picker" role="tablist" aria-label="Choose viewport">
+    <button type="button" role="tab" data-view="phone390" class="is-active" aria-selected="true">Phone (390px)</button>
+    <button type="button" role="tab" data-view="phone320" aria-selected="false">Narrow / Zoom (320px)</button>
+    <button type="button" role="tab" data-view="desktop" aria-selected="false">Desktop (All in sidebar)</button>
+  </div>
+
+  <div class="device is-phone-390" id="device"></div>
+</div>
+
+<script>
+(function () {
+  const ICONS = {
+    hearth: `<svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M5 24V13a9 9 0 0 1 18 0v11" stroke="#9a5b1e" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M14 11c2.4 2.4 3.5 4.6 3.5 6.8a3.5 3.5 0 1 1-7 0c0-1.3.5-2.5 1.4-3.7.2 1.2.9 1.9 1.6 1.9.4-1.5.5-3.2.5-5z" fill="#c95522"/>
+      <path d="M9.5 23.5l9-2M9.5 21.5l9 2" stroke="#784214" stroke-width="2" stroke-linecap="round"/>
+    </svg>`,
+    actions: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h4"/></svg>`,
+    gear: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    help: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2.1-2.5 3.5"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none"/></svg>`,
+    chat: `<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+    bug: `<svg viewBox="0 0 24 24"><path d="M8 2l1.88 1.88M14.12 3.88L16 2"/><path d="M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>`,
+    leave: `<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+    menu: `<svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`,
+    chevDown: `<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`,
+    chevLeft: `<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>`,
+  };
+
+  /* Exact Priority+ ranking from user (1 = Close ▴ pinned far right, 2..8 overflow into ☰ lowest-priority first) */
+  const BAR_ITEMS = [
+    { id: 'help',     priority: 2, width: 44, label: 'Rules & tutorials', icon: 'help',    act: 'openHelp' },
+    { id: 'actions',  priority: 3, width: 84, label: 'Actions',           icon: 'actions', act: 'toggleActions', labeled: true },
+    { id: 'home',     priority: 4, width: 44, label: 'Shufflewick Pub',   icon: 'hearth',  act: 'goHome', anchorLeft: true },
+    { id: 'chat',     priority: 5, width: 44, label: 'Table chat',        icon: 'chat',    act: 'openChat' },
+    { id: 'leave',    priority: 6, width: 44, label: 'Leave table',       icon: 'leave',   act: 'openLeave', danger: true },
+    { id: 'bug',      priority: 7, width: 44, label: 'Report a bug',      icon: 'bug',     act: 'openBug' },
+    { id: 'controls', priority: 8, width: 44, label: 'Game controls',     icon: 'gear',    act: 'openControls' },
+  ];
+
+  const state = {
+    view: 'phone390',       // 'phone390' | 'phone320' | 'desktop'
+    phoneDrawerOpen: true,  // start open so user immediately sees Priority+ bar & ☰
+    overflowOpen: false,
+    sidebarRail: false,
+    railSwOpen: false,
+    actionsOpen: false,     // strictly binary ON or OFF until user hits X
+    modal: null,
+    helpItem: null,
+    showDisabled: false,
+    unreadLog: 0,
+    unreadChat: 1,
+    autoEndTurn: true,
+    reduceMotion: false,
+    showActionHelp: true,
+    soundOn: true,
+    zoom: 100,
+    log: [
+      'Player 1 placed Automaton Turret at (4, 6).',
+      'Round 1 placement phase started.',
+    ],
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById('toastEl');
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 1800);
+  }
+
+  const measuredWidths = new Map();
+  function measureBarWidths() {
+    const dev = document.getElementById('device');
+    if (!dev) return false;
+    const probe = document.createElement('div');
+    probe.className = 'sw-bar';
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:max-content;top:-9999px;left:0';
+    probe.innerHTML = BAR_ITEMS.map((it) => {
+      if (it.id === 'home') {
+        return `<button type="button" class="sw-logo-btn" data-measure-id="${it.id}">${ICONS.hearth}</button>`;
+      }
+      return `<button type="button" class="sw-icon-btn" data-measure-id="${it.id}">${ICONS[it.icon]}${it.labeled ? `<span>${it.label}</span>` : ''}</button>`;
+    }).join('');
+    dev.appendChild(probe);
+    let changed = false;
+    probe.querySelectorAll('[data-measure-id]').forEach((btn) => {
+      const w = Math.ceil(btn.getBoundingClientRect().width);
+      if (w > 0 && measuredWidths.get(btn.dataset.measureId) !== w) {
+        measuredWidths.set(btn.dataset.measureId, w);
+        changed = true;
+      }
+    });
+    probe.remove();
+    return changed;
+  }
+
+  /* Compute which items fit directly on the phone bar vs overflow into ☰ */
+  function partitionPhoneBar(barWidth) {
+    const inner = barWidth - 12; // 6px padding each side
+    const closeSlot = 44;
+    const spacerMin = 2;
+    const gap = 2;
+    const itemWidth = (it) => measuredWidths.get(it.id) || it.width;
+
+    const allWidth = BAR_ITEMS.reduce((sum, it) => sum + itemWidth(it), 0) + spacerMin + closeSlot + (BAR_ITEMS.length + 1) * gap;
+    if (allWidth <= inner) {
+      return { visible: BAR_ITEMS.slice(), overflow: [] };
+    }
+
+    const menuSlot = 44;
+    let budget = inner - spacerMin - closeSlot - menuSlot - 2 * gap;
+    const visible = [];
+    const overflow = [];
+
+    for (let i = 0; i < BAR_ITEMS.length; i++) {
+      const item = BAR_ITEMS[i];
+      const cost = itemWidth(item) + gap;
+      if (cost <= budget) {
+        visible.push(item);
+        budget -= cost;
+      } else {
+        overflow.push(...BAR_ITEMS.slice(i));
+        break;
+      }
+    }
+    return { visible, overflow };
+  }
+
+  function phoneSwBarHtml(barWidth) {
+    const { visible, overflow } = partitionPhoneBar(barWidth);
+
+    const homeItem = visible.find((i) => i.anchorLeft);
+    const rightItems = visible.filter((i) => !i.anchorLeft);
+    // Display visible non-home items cleanly: Actions, Help, Chat, ...
+    const displayOrder = ['actions', 'help', 'chat', 'leave', 'bug', 'controls'];
+    rightItems.sort((a, b) => displayOrder.indexOf(a.id) - displayOrder.indexOf(b.id));
+
+    const overflowHasUnread = overflow.some((i) => i.id === 'chat') && state.unreadChat > 0;
+
+    const renderVisibleItem = (it) => {
+      if (it.id === 'home') {
+        return `<button type="button" class="sw-logo-btn" data-act="${it.act}" title="${it.label}" aria-label="${it.label}">${ICONS.hearth}</button>`;
+      }
+      const isAct = it.id === 'actions' && state.actionsOpen;
+      const dot = it.id === 'chat' && state.unreadChat > 0 ? '<span class="sw-dot"></span>' : '';
+      return (
+        `<button type="button" class="sw-icon-btn ${isAct ? 'is-active' : ''}" data-act="${it.act}" title="${it.label}" aria-label="${it.label}">` +
+        `${ICONS[it.icon]}${it.labeled ? `<span>${it.label}</span>` : ''}${dot}` +
+        `</button>`
+      );
+    };
+
+    const overflowMenuHtml = state.overflowOpen && overflow.length > 0
+      ? `<div class="overflow-menu" role="menu" aria-label="More options">` +
+        overflow.map((it) => {
+          const badge = it.id === 'chat' && state.unreadChat > 0 ? `<span class="overflow-badge">${state.unreadChat}</span>` : '';
+          return `<button type="button" class="${it.danger ? 'is-danger' : ''}" data-act="${it.act}" role="menuitem">${ICONS[it.icon]}<span>${it.label}</span>${badge}</button>`;
+        }).join('') +
+        `</div>`
+      : '';
+
+    return (
+      `<div class="sw-bar" role="toolbar" aria-label="Shufflewick and game menu">` +
+      (homeItem ? renderVisibleItem(homeItem) : '') +
+      `<div class="sw-spacer"></div>` +
+      rightItems.map(renderVisibleItem).join('') +
+      (overflow.length > 0
+        ? `<button type="button" class="sw-icon-btn ${state.overflowOpen ? 'is-active' : ''}" data-act="toggleOverflow" aria-label="More options" aria-expanded="${state.overflowOpen}">` +
+          `${ICONS.menu}${overflowHasUnread ? '<span class="sw-dot"></span>' : ''}` +
+          `</button>`
+        : '') +
+      `<button type="button" class="sw-close-toggle" data-act="togglePhoneDrawer" aria-label="Close menu">${ICONS.chevDown}</button>` +
+      overflowMenuHtml +
+      `</div>`
+    );
+  }
+
+  function playersAndLogHtml() {
+    return (
+      `<div class="player-card is-mine">` +
+      `<div class="tok-circle">1</div>` +
+      `<div><div class="player-card__name">Player 1 <span style="font-weight:400;color:var(--bs-ink-2)">(You)</span></div>` +
+      `<div class="player-card__meta">Placing, 250 brass, 100% HP</div></div></div>` +
+      `<div class="player-card">` +
+      `<div class="tok-heart"><svg viewBox="0 0 32 32"><path d="M16 28.2S3.5 20.4 3.5 11.4C3.5 7 6.8 4 10.6 4c2.4 0 4.3 1.2 5.4 3.1C17.1 5.2 19 4 21.4 4 25.2 4 28.5 7 28.5 11.4c0 9-12.5 16.8-12.5 16.8z" fill="var(--bs-seat-2)" stroke="#14171c" stroke-width="2"/></svg><span>2</span></div>` +
+      `<div><div class="player-card__name">Player 2</div>` +
+      `<div class="player-card__meta">Placing, 100% HP</div></div></div>` +
+      `<div class="log-section">` +
+      `<div class="log-title">LOG ${state.log.length}</div>` +
+      state.log.map((l) => `<div class="log-item">${l}</div>`).join('') +
+      `</div>`
+    );
+  }
+
+  function actionPanelHtml() {
+    if (!state.actionsOpen) return '';
+    const actions = [
+      { id: 'place', label: 'Place Turret', help: 'Spend 200 brass to place a turret on any open square in your half.' },
+      { id: 'unlock', label: 'Unlock Unit', help: 'Unlock the next chassis tier for future rounds.' },
+      { id: 'ready', label: 'Ready', help: 'Lock in your placement and start the battle phase.' },
+    ];
+    return (
+      `<section class="action-panel" aria-label="Action Panel">` +
+      `<div class="ap-head">` +
+      `<span class="ap-title"><span class="tok-circle is-sm">1</span>Actions</span>` +
+      `<button type="button" class="modal-x" data-act="closeActions" aria-label="Close actions">&times;</button>` +
+      `</div>` +
+      `<div class="ap-body">` +
+      `<div class="ap-grid">` +
+      actions.map((a) =>
+        `<div class="ap-row">` +
+        `<button type="button" class="ap-btn" data-game-act="${a.label}">${a.label}</button>` +
+        (state.showActionHelp ? `<button type="button" class="ap-help-q" data-help="${a.id}" aria-label="Help for ${a.label}">?</button>` : '') +
+        `</div>`
+      ).join('') +
+      `<div class="ap-row"><button type="button" class="ap-btn ap-btn--sec" data-game-act="Undo">Undo</button></div>` +
+      `</div>` +
+      (state.helpItem && state.showActionHelp
+        ? (() => {
+            const h = actions.find((x) => x.id === state.helpItem);
+            return h ? `<div class="ap-help-box"><span><strong>${h.label}:</strong> ${h.help}</span><button type="button" class="modal-x" data-act="closeHelp">&times;</button></div>` : '';
+          })()
+        : '') +
+      `<button type="button" data-act="toggleDis" style="align-self:flex-start;background:none;border:none;color:var(--bs-ink-2);font:inherit;font-size:12px;cursor:pointer">${state.showDisabled ? 'Hide' : 'Show'} 1 not available yet</button>` +
+      (state.showDisabled ? `<div style="padding:6px 8px;border-radius:7px;background:var(--bs-surface-2);font-size:12px;color:var(--bs-ink-2);display:flex;justify-content:space-between"><span>Heavy Mortar</span><span>Needs 400 brass</span></div>` : '') +
+      `</div></section>`
+    );
+  }
+
+  function modalHtml() {
+    if (!state.modal) return '';
+    if (state.modal === 'controls') {
+      return (
+        `<div class="modal-card" role="dialog" aria-modal="true" aria-label="Game controls">` +
+        `<div class="modal-head"><span>Game controls</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
+        `<label class="ctrl-row"><span>Auto end turn</span><input type="checkbox" data-pref="autoEndTurn" ${state.autoEndTurn ? 'checked' : ''}></label>` +
+        `<div class="ctrl-slider"><label for="zoomSlider">Zoom</label><input id="zoomSlider" type="range" min="75" max="150" value="${state.zoom}" data-pref="zoom"><span data-pref-value="zoom" style="font-variant-numeric:tabular-nums;width:36px;text-align:right">${state.zoom}%</span></div>` +
+        `<label class="ctrl-row"><span>Show action help (?)</span><input type="checkbox" data-pref="showActionHelp" ${state.showActionHelp ? 'checked' : ''}></label>` +
+        `<label class="ctrl-row"><span>Sound</span><input type="checkbox" data-pref="soundOn" ${state.soundOn ? 'checked' : ''}></label>` +
+        `<label class="ctrl-row"><span>Reduce motion</span><input type="checkbox" data-pref="reduceMotion" ${state.reduceMotion ? 'checked' : ''}></label>` +
+        `<div style="display:flex;gap:6px;margin-top:2px">` +
+        `<button type="button" class="ap-btn ap-btn--sec" data-game-act="Undo">Undo</button>` +
+        `<button type="button" class="ap-btn ap-btn--sec" data-act="watchDemo">Bot demo</button>` +
+        `</div></div>`
+      );
+    }
+    if (state.modal === 'help') {
+      return (
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Windup Warfare help">` +
+        `<div class="modal-head"><span>Windup Warfare: Rules &amp; Tutorials</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
+        `<p style="font-size:12.5px;line-height:1.45;color:var(--sw-muted)">Opens the game page on Shufflewick Pub so players can read the rules or watch a tutorial without losing their match.</p>` +
+        `<div style="display:flex;gap:6px">` +
+        `<button type="button" class="ap-btn" style="background:var(--sw-brand);color:#fff" data-act="closeModal">Watch tutorial</button>` +
+        `<button type="button" class="ap-btn" style="background:var(--sw-cream-2);color:var(--sw-ink)" data-act="closeModal">Read rules</button>` +
+        `</div></div>`
+      );
+    }
+    if (state.modal === 'chat') {
+      return (
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Table chat">` +
+        `<div class="modal-head"><span>Table chat</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
+        `<div style="padding:8px 10px;border-radius:8px;background:var(--sw-cream-2);font-size:12.5px"><strong>Player 2:</strong> Good luck, ready when you are!</div>` +
+        `<button type="button" class="ap-btn" style="background:var(--sw-brand);color:#fff" data-act="closeModal">Close chat</button>` +
+        `</div>`
+      );
+    }
+    if (state.modal === 'bug') {
+      return (
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Report a bug">` +
+        `<div class="modal-head"><span>Report a bug</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
+        `<p style="font-size:12px;color:var(--sw-muted)">Pre-tagged to <strong>Windup Warfare</strong> (table #4821).</p>` +
+        `<textarea rows="3" placeholder="What went wrong?" style="width:100%;border-radius:8px;border:1px solid var(--sw-border);padding:8px;font:inherit;font-size:12.5px;background:#fff;color:var(--sw-ink)"></textarea>` +
+        `<button type="button" class="ap-btn" style="background:var(--sw-brand);color:#fff" data-act="submitBug">Send report</button>` +
+        `</div>`
+      );
+    }
+    if (state.modal === 'leave') {
+      return (
+        `<div class="modal-card is-cream" role="dialog" aria-modal="true" aria-label="Leave table">` +
+        `<div class="modal-head"><span>Leave this table?</span><button type="button" class="modal-x" data-act="closeModal">&times;</button></div>` +
+        `<p style="font-size:12.5px;line-height:1.4;color:var(--sw-muted)">Leaving forfeits your seat in this active Windup Warfare match.</p>` +
+        `<div style="display:flex;gap:6px;justify-content:flex-end">` +
+        `<button type="button" class="ap-btn" style="background:var(--sw-cream-2);color:var(--sw-ink)" data-act="closeModal">Stay</button>` +
+        `<button type="button" class="ap-btn" style="background:#b53c26;color:#fff" data-act="confirmLeave">Leave table</button>` +
+        `</div></div>`
+      );
+    }
+    return '';
+  }
+
+  function gameBoardHtml() {
+    return (
+      `<div class="ww-hud">` +
+      `<div class="ww-stat"><span class="ww-stat__k">Round</span><span class="ww-stat__v">1</span></div>` +
+      `<div class="ww-stat"><span class="ww-stat__k">Opponent</span><span class="ww-stat__v">Placing</span></div>` +
+      `<div class="ww-stat"><span class="ww-stat__k">Brass</span><span class="ww-stat__v is-brass">250</span></div>` +
+      `<button type="button" class="ww-ready-btn" data-game-act="Ready">&#10003; Ready</button>` +
+      `</div>` +
+      `<div class="ww-board">` +
+      `<div class="ww-half ww-half--top"><div class="ww-base ww-base--blue">P2</div></div>` +
+      `<div class="ww-divider"></div>` +
+      `<div class="ww-half ww-half--bottom">` +
+      `<button type="button" class="ww-turret" data-game-act="Selected Turret" title="Turret">T1</button>` +
+      `<div class="ww-base ww-base--red">P1</div>` +
+      `</div>` +
+      `<div class="ww-tray">` +
+      `<button type="button" class="ww-unit-btn" data-game-act="Place Turret"><span>Turret</span><span style="font-size:11px;color:#d6dde6">200</span></button>` +
+      `<div class="ww-tray-right">` +
+      `<button type="button" class="ww-mini-btn" data-game-act="Unlock Unit">Unlock</button>` +
+      `<button type="button" class="ww-mini-btn" data-game-act="Undo">&#8617; Undo</button>` +
+      `</div></div></div>`
+    );
+  }
+
+  function desktopSidebarHtml() {
+    const rail = state.sidebarRail;
+    if (rail) {
+      return (
+        `<aside class="sidebar is-rail" aria-label="Players sidebar (collapsed)">` +
+        `<button type="button" class="side-edge" data-act="toggleRail" aria-label="Expand sidebar" aria-expanded="false">${ICONS.chevLeft}</button>` +
+        `<div class="side-scroll">` +
+        `<div class="tok-circle" title="Player 1 (You)">1</div>` +
+        `<div class="tok-heart" title="Player 2"><svg viewBox="0 0 32 32"><path d="M16 28.2S3.5 20.4 3.5 11.4C3.5 7 6.8 4 10.6 4c2.4 0 4.3 1.2 5.4 3.1C17.1 5.2 19 4 21.4 4 25.2 4 28.5 7 28.5 11.4c0 9-12.5 16.8-12.5 16.8z" fill="var(--bs-seat-2)" stroke="#14171c" stroke-width="2"/></svg><span>2</span></div>` +
+        `</div>` +
+        `<div class="side-footer">` +
+        `<button type="button" class="side-btn side-btn--sq ${state.actionsOpen ? 'is-active' : ''}" data-act="toggleActions" title="Actions">${ICONS.actions}</button>` +
+        `<button type="button" class="side-btn side-btn--sq" data-act="openControls" title="Game controls">${ICONS.gear}</button>` +
+        `<button type="button" class="rail-sw-btn" data-act="toggleRailSw" title="Shufflewick menu" aria-expanded="${state.railSwOpen}">${ICONS.hearth}${state.unreadChat ? '<span class="sw-dot" style="top:-2px;right:-2px"></span>' : ''}</button>` +
+        `</div></aside>`
+      );
+    }
+
+    return (
+      `<aside class="sidebar" aria-label="Players sidebar">` +
+      `<button type="button" class="side-edge" data-act="toggleRail" aria-label="Collapse sidebar" aria-expanded="true">${ICONS.chevLeft}</button>` +
+      `<div class="side-scroll">${playersAndLogHtml()}</div>` +
+      `<div class="side-footer">` +
+      `<div class="side-btn-row">` +
+      `<button type="button" class="side-btn ${state.actionsOpen ? 'is-active' : ''}" data-act="toggleActions">${ICONS.actions}<span>Actions</span></button>` +
+      `<button type="button" class="side-btn side-btn--sq" data-act="openControls" title="Game controls" aria-label="Game controls">${ICONS.gear}</button>` +
+      `</div>` +
+      `<div class="side-sw-strip" role="toolbar" aria-label="Shufflewick utilities">` +
+      `<button type="button" class="sw-logo-btn" data-act="goHome" title="Back to Shufflewick Pub">${ICONS.hearth}</button>` +
+      `<button type="button" class="sw-icon-btn" data-act="openHelp" title="Rules and tutorials">${ICONS.help}</button>` +
+      `<button type="button" class="sw-icon-btn" data-act="openChat" title="Table chat">${ICONS.chat}${state.unreadChat ? '<span class="sw-dot"></span>' : ''}</button>` +
+      `<button type="button" class="sw-icon-btn" data-act="openBug" title="Report a bug">${ICONS.bug}</button>` +
+      `<button type="button" class="sw-icon-btn" data-act="openLeave" title="Leave table">${ICONS.leave}</button>` +
+      `</div>` +
+      `</div></aside>`
+    );
+  }
+
+  function railPopoverHtml() {
+    if (!(state.view === 'desktop' && state.sidebarRail && state.railSwOpen)) return '';
+    return (
+      `<div class="rail-popover" role="menu" aria-label="Shufflewick menu">` +
+      `<button type="button" data-act="goHome">${ICONS.hearth}<span>Shufflewick Pub</span></button>` +
+      `<button type="button" data-act="openHelp">${ICONS.help}<span>Rules &amp; tutorials</span></button>` +
+      `<button type="button" data-act="openChat">${ICONS.chat}<span>Table chat${state.unreadChat ? ' (' + state.unreadChat + ')' : ''}</span></button>` +
+      `<button type="button" data-act="openBug">${ICONS.bug}<span>Report a bug</span></button>` +
+      `<button type="button" data-act="openLeave">${ICONS.leave}<span>Leave table</span></button>` +
+      `</div>`
+    );
+  }
+
+  let lastObservedWidth = 0;
+  let modalReturnAct = null;
+
+  function focusSelector(sel) {
+    const target = document.querySelector(sel);
+    if (target && typeof target.focus === 'function') target.focus();
+  }
+
+  function focusDialog() {
+    const first = document.querySelector('.modal-card button, .modal-card input, .modal-card textarea, .modal-card [tabindex]:not([tabindex="-1"])');
+    if (first && typeof first.focus === 'function') first.focus();
+  }
+
+  function restoreModalFocus() {
+    const act = modalReturnAct;
+    modalReturnAct = null;
+    if (act) {
+      const btn = document.querySelector(`#device [data-act="${act}"]`);
+      if (btn) { btn.focus(); return; }
+    }
+    if (state.view !== 'desktop') {
+      focusSelector('#device .strip-toggle');
+    } else if (state.sidebarRail) {
+      focusSelector('#device [data-act="toggleRailSw"]');
+    } else {
+      focusSelector('#device .side-edge');
+    }
+  }
+
+  function render() {
+    document.querySelectorAll('.view-picker button').forEach((b) => {
+      const active = b.dataset.view === state.view;
+      b.className = active ? 'is-active' : '';
+      b.setAttribute('aria-selected', String(active));
+    });
+
+    const dev = document.getElementById('device');
+    const isPhone = state.view !== 'desktop';
+    dev.className = 'device ' + (
+      state.view === 'phone390' ? 'is-phone-390' :
+      state.view === 'phone320' ? 'is-phone-320' :
+      'is-desktop'
+    );
+
+    const measuredWidth = dev.clientWidth;
+    if (measuredWidth > 0) lastObservedWidth = measuredWidth;
+    const fallbackWidth = state.view === 'phone320' ? 320 : 390;
+    const phoneBarWidth = measuredWidth > 0 ? measuredWidth : fallbackWidth;
+
+    const totalBadge = state.unreadLog + state.unreadChat;
+    const hasScrim = Boolean(
+      state.modal ||
+      (isPhone && state.phoneDrawerOpen) ||
+      (!isPhone && state.sidebarRail && state.railSwOpen)
+    );
+    const modalOpen = Boolean(state.modal);
+    const viewPicker = document.querySelector('.view-picker');
+    if (viewPicker) viewPicker.inert = modalOpen;
+    const phoneBackgroundInert = (modalOpen || state.phoneDrawerOpen) ? ' inert' : '';
+    const phoneDrawerInert = modalOpen ? ' inert' : '';
+    const desktopStageInert = (modalOpen || (state.sidebarRail && state.railSwOpen)) ? ' inert' : '';
+
+    if (isPhone) {
+      dev.innerHTML =
+        `<header class="mobile-strip"${phoneBackgroundInert}>` +
+        `<div class="strip-players">` +
+        `<span class="seat-pair"><span class="tok-circle">1</span><span class="gauge" aria-hidden="true"></span></span>` +
+        `<span class="seat-pair"><span class="tok-heart"><svg viewBox="0 0 32 32"><path d="M16 28.2S3.5 20.4 3.5 11.4C3.5 7 6.8 4 10.6 4c2.4 0 4.3 1.2 5.4 3.1C17.1 5.2 19 4 21.4 4 25.2 4 28.5 7 28.5 11.4c0 9-12.5 16.8-12.5 16.8z" fill="var(--bs-seat-2)" stroke="#14171c" stroke-width="2"/></svg><span>2</span></span><span class="gauge" aria-hidden="true"></span></span>` +
+        `</div>` +
+        `<button type="button" class="strip-toggle" data-act="togglePhoneDrawer" aria-label="Menu, players, and actions" aria-expanded="${state.phoneDrawerOpen}">` +
+        `${ICONS.chevDown}` +
+        `${totalBadge > 0 ? `<span class="badge-pill">${totalBadge}</span>` : ''}` +
+        `</button></header>` +
+        `<div class="stage"${phoneBackgroundInert}>` +
+        `<div class="game-viewport">` +
+        gameBoardHtml() +
+        actionPanelHtml() +
+        `</div>` +
+        `</div>` +
+        (hasScrim ? `<div class="scrim" data-act="closeAll"></div>` : '') +
+        (state.phoneDrawerOpen
+          ? `<div class="phone-pulldown"${phoneDrawerInert}>` +
+            phoneSwBarHtml(phoneBarWidth) +
+            `<div class="phone-drawer-body">${playersAndLogHtml()}</div>` +
+            `</div>`
+          : '') +
+        modalHtml() +
+        `<div class="toast" id="toastEl" hidden></div>`;
+    } else {
+      dev.innerHTML =
+        `<div class="stage"${desktopStageInert}>` +
+        desktopSidebarHtml() +
+        `<div class="game-viewport">` +
+        gameBoardHtml() +
+        actionPanelHtml() +
+        `</div>` +
+        `</div>` +
+        (hasScrim ? `<div class="scrim" data-act="closeAll"></div>` : '') +
+        railPopoverHtml() +
+        modalHtml() +
+        `<div class="toast" id="toastEl" hidden></div>`;
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('.view-picker button');
+    if (viewBtn) {
+      state.view = viewBtn.dataset.view;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.modal = null;
+      modalReturnAct = null;
+      if (state.view !== 'desktop') {
+        state.phoneDrawerOpen = true;
+        state.unreadLog = 0;
+      } else if (!state.sidebarRail) {
+        state.unreadLog = 0;
+      }
+      render();
+      return;
+    }
+
+    const el = e.target.closest('[data-act], [data-game-act], [data-help]');
+    if (!el) return;
+
+    if (el.dataset.gameAct) {
+      const name = el.dataset.gameAct;
+      const hadModal = Boolean(state.modal);
+      state.log.unshift('Player 1: ' + name + '.');
+      const logVisible = (state.view !== 'desktop' && state.phoneDrawerOpen) || (state.view === 'desktop' && !state.sidebarRail);
+      if (!logVisible) state.unreadLog += 1;
+      state.modal = null;
+      render();
+      if (hadModal) restoreModalFocus();
+      showToast(name);
+      return;
+    }
+
+    if (el.dataset.help) {
+      state.helpItem = state.helpItem === el.dataset.help ? null : el.dataset.help;
+      render();
+      return;
+    }
+
+    const act = el.dataset.act;
+    const prevModal = state.modal;
+    const prevDrawer = state.phoneDrawerOpen;
+    const prevOverflow = state.overflowOpen;
+    const prevRailSw = state.railSwOpen;
+    let toastMsg = null;
+
+    if (act === 'togglePhoneDrawer') {
+      state.phoneDrawerOpen = !state.phoneDrawerOpen;
+      state.overflowOpen = false;
+      state.modal = null;
+      if (state.phoneDrawerOpen) state.unreadLog = 0;
+    } else if (act === 'toggleOverflow') {
+      state.overflowOpen = !state.overflowOpen;
+    } else if (act === 'toggleRail') {
+      state.sidebarRail = !state.sidebarRail;
+      state.railSwOpen = false;
+      if (!state.sidebarRail) state.unreadLog = 0;
+    } else if (act === 'toggleRailSw') {
+      state.railSwOpen = !state.railSwOpen;
+    } else if (act === 'toggleActions') {
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.actionsOpen = !state.actionsOpen;
+    } else if (act === 'closeActions') {
+      state.actionsOpen = false;
+    } else if (act === 'openControls') {
+      modalReturnAct = act;
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.modal = 'controls';
+    } else if (act === 'openHelp') {
+      modalReturnAct = act;
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.modal = 'help';
+    } else if (act === 'openChat') {
+      modalReturnAct = act;
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.unreadChat = 0;
+      state.modal = 'chat';
+    } else if (act === 'openBug') {
+      modalReturnAct = act;
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.modal = 'bug';
+    } else if (act === 'openLeave') {
+      modalReturnAct = act;
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.modal = 'leave';
+    } else if (act === 'goHome') {
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      toastMsg = 'Navigates back to Shufflewick Pub';
+    } else if (act === 'submitBug') {
+      state.modal = null;
+      toastMsg = 'Bug report submitted to Windup Warfare';
+    } else if (act === 'confirmLeave') {
+      state.modal = null;
+      toastMsg = 'Left table';
+    } else if (act === 'watchDemo') {
+      state.modal = null;
+      toastMsg = 'Starting bot demo...';
+    } else if (act === 'closeHelp') {
+      state.helpItem = null;
+    } else if (act === 'toggleDis') {
+      state.showDisabled = !state.showDisabled;
+    } else if (act === 'closeModal') {
+      state.modal = null;
+    } else if (act === 'closeAll') {
+      state.phoneDrawerOpen = false;
+      state.overflowOpen = false;
+      state.railSwOpen = false;
+      state.modal = null;
+    }
+
+    render();
+    if (toastMsg) showToast(toastMsg);
+
+    if (state.modal && state.modal !== prevModal) {
+      focusDialog();
+    } else if (!state.modal && prevModal) {
+      restoreModalFocus();
+    } else if (state.overflowOpen && !prevOverflow) {
+      focusSelector('.overflow-menu button');
+    } else if (!state.overflowOpen && prevOverflow && state.phoneDrawerOpen && !state.modal) {
+      focusSelector('#device [data-act="toggleOverflow"]');
+    } else if (state.view !== 'desktop' && state.phoneDrawerOpen && !prevDrawer) {
+      focusSelector('.phone-pulldown .sw-close-toggle');
+    } else if (state.view !== 'desktop' && !state.phoneDrawerOpen && prevDrawer && !state.modal) {
+      focusSelector('#device .strip-toggle');
+    } else if (state.view === 'desktop' && state.sidebarRail && state.railSwOpen && !prevRailSw) {
+      focusSelector('.rail-popover button');
+    } else if (state.view === 'desktop' && state.sidebarRail && !state.railSwOpen && prevRailSw && !state.modal) {
+      focusSelector('#device [data-act="toggleRailSw"]');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (state.modal) {
+      e.preventDefault();
+      state.modal = null;
+      render();
+      restoreModalFocus();
+    } else if (state.overflowOpen) {
+      e.preventDefault();
+      state.overflowOpen = false;
+      render();
+      focusSelector('#device [data-act="toggleOverflow"]');
+    } else if (state.view !== 'desktop' && state.phoneDrawerOpen) {
+      e.preventDefault();
+      state.phoneDrawerOpen = false;
+      render();
+      focusSelector('#device .strip-toggle');
+    } else if (state.view === 'desktop' && state.sidebarRail && state.railSwOpen) {
+      e.preventDefault();
+      state.railSwOpen = false;
+      render();
+      focusSelector('#device [data-act="toggleRailSw"]');
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    const p = e.target.dataset && e.target.dataset.pref;
+    if (!p) return;
+    if (e.target.type === 'range') {
+      state[p] = Number(e.target.value);
+      const valEl = document.querySelector(`[data-pref-value="${p}"]`);
+      if (valEl) valEl.textContent = `${state[p]}%`;
+      return;
+    }
+    if (e.target.type === 'checkbox') state[p] = e.target.checked;
+    else state[p] = Number(e.target.value);
+    render();
+    focusSelector(`.modal-card [data-pref="${p}"]`);
+  });
+
+  measureBarWidths();
+  render();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (measureBarWidths() && state.view !== 'desktop' && state.phoneDrawerOpen) render();
+    });
+  }
+
+  const deviceEl = document.getElementById('device');
+  if (typeof ResizeObserver !== 'undefined' && deviceEl) {
+    new ResizeObserver(() => {
+      const w = deviceEl.clientWidth;
+      if (w > 0 && w !== lastObservedWidth) {
+        lastObservedWidth = w;
+        if (state.view !== 'desktop' && state.phoneDrawerOpen) render();
+      }
+    }).observe(deviceEl);
+  }
+})();
+</script>
+</body>
+</html>

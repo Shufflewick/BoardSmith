@@ -1,0 +1,224 @@
+import { isDevMode } from '../utils/dev.js';
+import { allowedMove, goOn, seatMoves, waitingOn, walk, type GameRules, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
+import { telling, type Told } from './events.js';
+import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
+import { pure } from './pure.js';
+import type { Schema, Views } from './schema.js';
+import { applyChanges, edit, freezeJson, type Change, type Draft, type Json, type State, type Unloaded } from './state.js';
+
+/** A world's state as a host hands it to the rules: the partitions it loaded, and those it found do not exist. */
+export interface Resident {
+  readonly state: State<Readonly<Record<string, unknown>>>;
+  /** Partitions the host looked for and found do not exist, so reading one gives nothing rather than asking for it. */
+  readonly absent: readonly string[];
+}
+
+/** The rules reached partitions that are not loaded: the host loads them and runs the same call again. */
+export interface Missing {
+  readonly ok: false;
+  readonly missing: readonly string[];
+}
+
+/** A move made in a world, with its changes and what it told the seats; the reason it was refused; or the partitions it needs first. */
+export type WorldPlayed<E = Json> =
+  | ({ readonly ok: true; readonly state: State<Readonly<Record<string, unknown>>>; readonly changes: readonly Change[] } & Told<E>)
+  | { readonly ok: false; readonly reason: string }
+  | Missing;
+
+class Unreached extends Error {
+  constructor(readonly partitions: readonly string[]) {
+    super(`The rules reached ${partitions.join(', ')}, which ${partitions.length === 1 ? 'is' : 'are'} not loaded.`);
+  }
+}
+
+const LISTED = 'Rules cannot list every partition of a world: that would load all of them. Keep the keys you need in a partition of their own, such as an index, and read those.';
+
+interface Residency {
+  readonly schema: Schema<unknown>;
+  readonly state: State<Readonly<Record<string, unknown>>>;
+  readonly layout: Readonly<Record<string, Part>>;
+  readonly records: ReadonlyMap<object, string>;
+  readonly absent: ReadonlySet<string>;
+  loaded(name: string): boolean;
+  // The partition reached through `record` at `key`, or undefined when that is no partition.
+  nameAt(record: object, key: string): string | undefined;
+}
+
+function residency(game: GameRules<unknown>, resident: Resident): Residency {
+  const layout = layoutOf(game.schema);
+  const state = freezeJson(resident.state, 'state') as unknown as State<Readonly<Record<string, unknown>>>;
+  const data = state.data as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  const records = new Map<object, string>();
+  for (const [field, part] of Object.entries(layout)) {
+    if (part.kind === 'single') continue;
+    const record = data[field];
+    if (typeof record !== 'object' || record === null) throw new Error(`The world's state has no ${field}. A host passes one object for each field kept per key or per seat, empty when none of its partitions is loaded.`);
+    records.set(record, field);
+  }
+  return {
+    schema: game.schema,
+    state,
+    layout,
+    records,
+    absent: new Set(resident.absent),
+    loaded: (name) => {
+      const { field, key } = parsePartition(layout, name);
+      return key === undefined ? Object.hasOwn(data, field) : Object.hasOwn(data[field]!, key);
+    },
+    nameAt: (record, key) => {
+      if (record === data) return Object.hasOwn(layout, key) && layout[key]!.kind === 'single' ? key : undefined;
+      const field = records.get(record);
+      return field === undefined ? undefined : `${field}/${key}`;
+    },
+  };
+}
+
+// What rules read through outside a draft: each partition they reach is checked first.
+function readable(world: Residency, check: (name: string) => void): Readonly<Record<string, unknown>> {
+  const data = world.state.data;
+  const guarded = (target: Readonly<Record<string, unknown>>, read: (key: string) => unknown) =>
+    new Proxy(Object.create(null) as Record<string, unknown>, {
+      get: (_, key) => (typeof key === 'string' ? read(key) : (target as Record<PropertyKey, unknown>)[key]),
+      has: (_, key) => {
+        if (typeof key === 'string') read(key);
+        return key in target;
+      },
+      getOwnPropertyDescriptor: (_, key) => {
+        const value = typeof key === 'string' ? read(key) : undefined;
+        return Object.hasOwn(target, key) ? { value, writable: false, enumerable: true, configurable: true } : undefined;
+      },
+      ownKeys: () => {
+        throw new Error(LISTED);
+      },
+    });
+  const reach = (record: object, key: string) => {
+    const name = world.nameAt(record, key);
+    if (name !== undefined) check(name);
+  };
+  const proxies = new Map<string, Readonly<Record<string, unknown>>>();
+  for (const [record, field] of world.records) {
+    const target = record as Readonly<Record<string, unknown>>;
+    proxies.set(field, guarded(target, (key) => (reach(record, key), target[key])));
+  }
+  return guarded(data, (key) => (reach(data, key), proxies.get(key) ?? data[key]));
+}
+
+function moving(world: Residency): (name: string) => void {
+  return (name) => {
+    if (!world.loaded(name) && !world.absent.has(name)) throw new Unreached([name]);
+  };
+}
+
+// Dev and test work availability out from what the seat sees alone, so a check that would load a partition fails there however much is loaded.
+function seeing(world: Residency, seat: number): (name: string) => void {
+  return (name) => {
+    const seen = isDevMode() ? world.loaded(name) && sees(world, name, seat) : world.loaded(name) || world.absent.has(name);
+    if (!seen) {
+      throw new Error(
+        `A move's who or when read ${name}, which seat ${seat} does not see. Whether a move is available is worked out from what the seat sees, so it never loads a partition: read ${name} in a pick or in apply, or keep what the check needs where the seat sees it.`,
+      );
+    }
+  };
+}
+
+function sees(world: Residency, name: string, seat: number): boolean {
+  const { field, key } = parsePartition(world.layout, name);
+  const data = world.state.data as Readonly<Record<string, Readonly<Record<string, Json>>>>;
+  const audience = audienceOf(world.schema, name, key === undefined ? (data[field] as Json) : data[field]![key]!);
+  return audience === 'everyone' || audience.includes(seat);
+}
+
+function unloaded(world: Residency): Unloaded {
+  return {
+    reach: (record, key) => {
+      const name = world.nameAt(record, key);
+      if (name !== undefined) moving(world)(name);
+    },
+    list: (record) => {
+      if (record === world.state.data || world.records.has(record)) throw new Error(LISTED);
+    },
+  };
+}
+
+function prefetch(world: Residency): (loads: Loads<unknown>) => void {
+  return (loads) => {
+    const names = Object.entries(loads as Readonly<Record<string, true | readonly (string | number)[]>>).flatMap(([field, wanted]) => {
+      const part = Object.hasOwn(world.layout, field) ? world.layout[field]! : undefined;
+      if (part === undefined) throw new Error(`A hint names ${field}, which is not part of this world's state.`);
+      if ((part.kind === 'single') !== (wanted === true)) throw new Error(`A hint names ${field} with ${JSON.stringify(wanted)}: name a field kept whole with true, and one kept per key or per seat with a list of its keys.`);
+      return wanted === true ? [field] : wanted.map((key) => `${field}/${key}`);
+    });
+    const missing = [...new Set(names)].filter((name) => !world.loaded(name) && !world.absent.has(name));
+    if (missing.length > 0) throw new Unreached(missing);
+  };
+}
+
+function asWorld<T>(game: GameRules<T>): GameRules<unknown> {
+  return game as unknown as GameRules<unknown>;
+}
+
+// The seat's right to the move is checked from what it sees before the move runs on what is loaded.
+function inWorld<R>(game: GameRules<unknown>, resident: Resident, submission: Omit<Submission, 'step'>, run: (world: Residency, state: State<unknown>) => R): R | { readonly ok: false; readonly reason: string } | Missing {
+  try {
+    const world = residency(game, resident);
+    if (!Object.hasOwn(world.state.steps, submission.seat)) return { ok: false, reason: `There is no seat ${submission.seat} in this world.` };
+    const allowed = allowedMove(game, { ...world.state, data: readable(world, seeing(world, submission.seat)) }, submission.seat, submission.move);
+    if (!allowed.ok) return allowed;
+    return run(world, { ...world.state, data: readable(world, moving(world)) });
+  } catch (error) {
+    if (error instanceof Unreached) return { ok: false, missing: error.partitions };
+    throw error;
+  }
+}
+
+/** A seat's moves in a world, worked out from the partitions it sees: whether a move is available never loads one. */
+export function worldOffers<T>(rules: GameRules<T>, resident: Resident, seat: number): SeatOffers {
+  const game = asWorld(rules);
+  return pure("Listing a seat's moves", () => {
+    const world = residency(game, resident);
+    if (!Object.hasOwn(world.state.steps, seat)) throw new Error(`There is no seat ${seat} in this world.`);
+    const state = { ...world.state, data: readable(world, seeing(world, seat)) };
+    return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data)) };
+  });
+}
+
+/** The next pick a move needs in a world, or the partitions its options read that are not loaded. */
+export function worldNextPick<T>(rules: GameRules<T>, resident: Resident, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } | Missing {
+  const game = asWorld(rules);
+  return pure(`Move "${partial.move}"`, () =>
+    inWorld(game, resident, partial, (world, state) => {
+      const walked = walk(game, state, partial, prefetch(world));
+      return walked.ok ? { ok: true as const, next: walked.next } : walked;
+    }),
+  );
+}
+
+/**
+ * Make a move in a world. When it reaches a partition that is not loaded, nothing changes and the answer names what to load before running it again.
+ * Only the mover's step goes up: a world cannot work out every seat's moves, so another seat's late submission is checked against the world as it is now.
+ */
+export function worldPlay<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, submission: Submission): WorldPlayed<E> {
+  const game = asWorld(rules);
+  const { seat } = submission;
+  return pure(`Move "${submission.move}"`, () =>
+    inWorld(game, resident, submission, (world, state) => {
+      if (submission.step !== state.steps[seat]) return { ok: false as const, reason: 'This move was made against an earlier step of the world. Look again and choose again.' };
+      const walked = walk(game, state, submission, prefetch(world));
+      if (!walked.ok) return walked;
+      if (walked.next) return { ok: false as const, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
+      const { effects, told } = telling<E>(world.state);
+      const moved = edit(
+        world.state,
+        (draft, tools) => {
+          walked.definition.effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools, ...effects });
+          goOn(game, draft, { ...tools, ...effects } as never);
+        },
+        unloaded(world),
+      );
+      const whole = moved.changes.find(({ path }) => path[0] === 'data' && path.length === 2 && world.layout[path[1]!]!.kind !== 'single');
+      if (whole !== undefined) throw new Error(`A move replaced every partition of ${whole.path[1]} at once. Set or delete them one at a time, so the ones not loaded are kept.`);
+      const raise: Change = { op: 'set', path: ['steps', String(seat)], value: world.state.steps[seat]! + 1 };
+      return { ok: true as const, state: applyChanges(moved.state, [raise]), changes: [...moved.changes, raise], ...told };
+    }),
+  );
+}

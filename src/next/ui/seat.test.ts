@@ -139,6 +139,7 @@ describe('a seat shared by a board and an action panel', () => {
         playedWith.push(submission.picks);
         return { ok: true };
       },
+      undo: async () => ({ ok: true }),
     };
     const seat = createSeat<typeof shapes>(link);
     await seat.show(sent({ ...view(shapes, state, 1), offers: offers(shapes, state)[1] }) as TableView);
@@ -150,13 +151,14 @@ describe('a seat shared by a board and an action panel', () => {
     expect(playedWith).toEqual([{ at: [5, 6] }]);
   });
 
-  it('keeps the move and says so when the table cannot be reached', async () => {
+  it('keeps the move, or the undo, and says so when the table cannot be reached', async () => {
     const game = table(checkers, opening());
     await game.open();
     const real = game.seat(1);
     const seat = createSeat<typeof checkers>({
       nextPick: async (partial) => sent(nextPick(checkers, game.state, { seat: 1, ...partial })),
       play: () => Promise.reject(new Error('socket closed')),
+      undo: () => Promise.reject(new Error('socket closed')),
     });
     await seat.show(shown(game.state, 1));
     await seat.pick(pieceOn(game.state, 'b6'));
@@ -164,5 +166,8 @@ describe('a seat shared by a board and an action panel', () => {
     expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
     expect(seat.making).toMatchObject({ next: { name: 'path' } });
     expect(real.making).toBeNull();
+    seat.cancel();
+    await seat.undo();
+    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
   });
 });

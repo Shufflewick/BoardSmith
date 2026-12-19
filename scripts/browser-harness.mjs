@@ -302,8 +302,8 @@ async function loadFixtures(script) {
   try {
     await import('tsx');
     const { withFixtureWorld } = await import('../src/cli/commands/fixture-world.test-helper.ts');
-    const { withFixtureRealtime, withFixtureTable } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureWorld, withFixtureTable, withFixtureRealtime };
+    const { withBuiltNextTutorials, withFixtureRealtime, withFixtureTable } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureWorld, withFixtureTable, withFixtureRealtime, withBuiltNextTutorials };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture world cannot be served.\n' +
@@ -316,8 +316,11 @@ async function loadFixtures(script) {
   }
 }
 
-// How a run's fixture is served, given the fixture helpers once they load: a real-time scaffold, a table or a world.
-const fixtureServer = (run) => (run.realtime === undefined ? tableOrWorldServer(run) : realtimeServer(run));
+// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/next tutorials, a real-time scaffold, a table or a world.
+function fixtureServer(run) {
+  if (run.nextTutorials !== undefined) return (fixtures, drive) => fixtures.withBuiltNextTutorials(run.nextTutorials, drive);
+  return run.realtime === undefined ? tableOrWorldServer(run) : realtimeServer(run);
+}
 
 function validFixtureOverrides(files, devFlags) {
   return files !== null && typeof files === 'object' && Array.isArray(devFlags);

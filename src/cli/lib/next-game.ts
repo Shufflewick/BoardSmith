@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkGame, playTutorial, replay, type Recording } from '../../next/testing.js';
+import { checkGame, checkHostedWorld, playTutorial, replay, type Recording } from '../../next/testing.js';
 import type { GameRules } from '../../next/index.js';
 import { deriveNextManifest } from '../commands/build.js';
 import { loadNextGame } from '../commands/game-runtime.js';
@@ -18,7 +18,7 @@ export async function projectNextGame(cwd: string, command: BuildingCommand): Pr
 
 export async function configuredNextGame(cwd: string, config: { backend?: unknown; paths?: { rules?: string } }, command: BuildingCommand): Promise<GameRules<unknown> | undefined> {
   const rulesPath = resolveRulesDir(cwd, config);
-  if (config.backend !== 'table' || !existsSync(join(rulesPath, 'index.ts'))) return undefined;
+  if ((config.backend !== 'table' && config.backend !== 'world') || !existsSync(join(rulesPath, 'index.ts'))) return undefined;
   return withCommandBuildDir(cwd, command, (tempDir) => loadNextGame(rulesPath, tempDir, getProjectContext(cwd)));
 }
 
@@ -39,7 +39,7 @@ function recordings(cwd: string): string[] {
 // The checks every boardsmith/next game needs ship here and run from `boardsmith test`, so no game copies them.
 export function nextGameChecks(cwd: string, game: GameRules<unknown>): string[] {
   deriveNextManifest(requireGameProjectManifests(cwd).config, game);
-  const { positions, largestState } = checkGame(game, { maxStateBytes: MAX_STATE_BYTES });
+  const played = game.world === true ? worldPlayed(game) : gamesPlayed(game);
   const replayed = recordings(cwd).map((file) => {
     const path = join(RECORDINGS_DIR, file);
     try {
@@ -51,10 +51,20 @@ export function nextGameChecks(cwd: string, game: GameRules<unknown>): string[] 
   });
   return [
     'The manifest derives from the rules.',
-    `Random games reached ${positions} positions with no hidden information leaked; the largest state was ${largestState} of ${MAX_STATE_BYTES} bytes.`,
+    played,
     replayed.length === 0 ? `No recorded games in ${RECORDINGS_DIR}/.` : `Replayed ${replayed.join(', ')}.`,
     ...(game.tutorial === undefined ? [] : [tutorialPlayed(game, game.tutorial.steps.length)]),
   ];
+}
+
+function gamesPlayed(game: GameRules<unknown>): string {
+  const { positions, largestState } = checkGame(game, { maxStateBytes: MAX_STATE_BYTES });
+  return `Random games reached ${positions} positions with no hidden information leaked; the largest state was ${largestState} of ${MAX_STATE_BYTES} bytes.`;
+}
+
+function worldPlayed(game: GameRules<unknown>): string {
+  const { positions } = checkHostedWorld(game);
+  return `Random moves in a hosted world reached ${positions} positions, each loading only what it reached, with no hidden information leaked.`;
 }
 
 function tutorialPlayed(game: GameRules<unknown>, steps: number): string {

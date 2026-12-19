@@ -89,6 +89,65 @@ describe("the dev host's table for a boardsmith/next game", () => {
     expect(resumed.shown()).toMatchObject({ at: 1, frames: { 1: { view: { data: { stones: 6, turn: 2 } } } } });
   });
 
+  it("takes back a seat's own move, keeping the other seat's move and dropping the undone one from the move list", () => {
+    const bids = rulesFor(defineSchema({ bids: value<Record<string, number>>() }));
+    const game = bids.game({
+      name: 'Bids',
+      players: { min: 3, max: 3 },
+      setup: () => ({ bids: {} }),
+      moves: {
+        bid: bids
+          .move({ label: 'Bid', who: (state) => [1, 2, 3].filter((seat) => state.bids[seat] === undefined) })
+          .number('amount', () => ({ min: 0, max: 9 }))
+          .apply(({ draft, picks, seat }) => {
+            draft.bids[seat] = picks.amount;
+          }),
+      },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 3, seed: 'dev' });
+    const bid = (seat: number, amount: number) => table.play(seat, { move: 'bid', picks: { amount }, step: table.shown().frames[seat]!.view.offers!.step });
+    bid(1, 3);
+    bid(2, 5);
+    expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ at: 1, moves: [{ seat: 2, move: 'bid', picks: { amount: 5 } }], frames: { 1: { view: { data: { bids: { 2: 5 } } } } } });
+    expect(replay(game, table.recording()).data).toEqual({ bids: { 2: 5 } });
+    expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({ ok: false, reason: 'You have no moves to take back.' });
+  });
+
+  it("keeps the pieces later moves made with the ids they had, and each seat's step, when a move before them is taken back", () => {
+    const tokens = rulesFor(defineSchema({ tokens: value<Record<string, { seat: number; spent: boolean }>>() }));
+    const has = (state: { tokens: Record<string, { seat: number }> }, seat: number) => Object.values(state.tokens).some((token) => token.seat === seat);
+    const game = tokens.game({
+      name: 'Tokens',
+      players: { min: 3, max: 3 },
+      setup: () => ({ tokens: {} }),
+      moves: {
+        make: tokens
+          .move({ label: 'Make', who: (state) => [1, 2, 3].filter((seat) => !has(state, seat)) })
+          .apply(({ draft, seat, newId }) => {
+            draft.tokens[newId()] = { seat, spent: false };
+          }),
+        spend: tokens
+          .move({ label: 'Spend', who: (state) => [1, 2, 3].filter((seat) => Object.values(state.tokens).some((token) => token.seat === seat && !token.spent)) })
+          .choose('token', ({ state, seat }) => Object.keys(state.tokens).filter((id) => state.tokens[id]!.seat === seat))
+          .apply(({ draft, picks }) => {
+            draft.tokens[picks.token]!.spent = true;
+          }),
+      },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 3, seed: 'dev' });
+    const step = (seat: number) => table.shown().frames[seat]!.view.offers!.step;
+    table.play(1, { move: 'make', picks: {}, step: step(1) });
+    table.play(2, { move: 'make', picks: {}, step: step(2) });
+    table.play(2, { move: 'spend', picks: { token: '2' }, step: step(2) });
+    const before = step(1);
+    expect(table.undo(1, { step: before })).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ at: 2, moves: [{ seat: 2, move: 'make' }, { seat: 2, move: 'spend' }], frames: { 1: { view: { data: { tokens: { 2: { seat: 2, spent: true } } } } } } });
+    expect(step(1)).toBeGreaterThan(before);
+    table.travel(1);
+    expect(table.shown().frames[1]!.view.data).toEqual({ tokens: { 2: { seat: 2, spent: false } } });
+  });
+
   it('saves what it played as a recording the test kit replays', () => {
     const game = stones(3);
     const table = createDevTable(game, { seats: 2, seed: 'dev' });

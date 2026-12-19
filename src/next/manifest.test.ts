@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseNextManifest, type NextManifest } from './index.js';
 
-const owned: NextManifest = {
+const owned: Extract<NextManifest, { backend: 'table' }> = {
+  backend: 'table',
   displayName: 'Cribbage',
   playerCount: { min: 2, max: 3 },
   gameOptions: [
@@ -14,6 +15,8 @@ const owned: NextManifest = {
   rulesWire: 2,
 };
 
+const world: NextManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 2 };
+
 const refusal = (changes: Record<string, unknown>): string => {
   try {
     parseNextManifest({ ...owned, ...changes });
@@ -25,7 +28,7 @@ const refusal = (changes: Record<string, unknown>): string => {
 
 describe('parseNextManifest reads the fields of a boardsmith/next manifest that BoardSmith writes (#2071)', () => {
   it('returns those fields and leaves out the rest of the manifest', () => {
-    expect(parseNextManifest({ ...owned, audience: 'casual', backend: 'table', buildTime: 'now' })).toEqual(owned);
+    expect(parseNextManifest({ ...owned, audience: 'casual', buildTime: 'now' })).toEqual(owned);
   });
 
   it('reads a manifest with no options and no first-turn tip', () => {
@@ -33,9 +36,14 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     expect(parseNextManifest(bare)).toEqual(bare);
   });
 
+  it('reads that the game has a bot, which a host needs before seating one (#2077)', () => {
+    expect(parseNextManifest({ ...owned, bot: true })).toEqual({ ...owned, bot: true });
+    expect(parseNextManifest({ ...world, bot: true })).toEqual({ ...world, bot: true });
+  });
+
   it('drops keys an option does not have', () => {
     const [target] = owned.gameOptions!;
-    expect(parseNextManifest({ ...owned, gameOptions: [{ ...target, color: 'red' }] }).gameOptions).toEqual([target]);
+    expect(parseNextManifest({ ...owned, gameOptions: [{ ...target, color: 'red' }] })).toEqual({ ...owned, gameOptions: [target] });
   });
 
   it('refuses a manifest that is not an object', () => {
@@ -51,6 +59,7 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     expect(refusal({ rulesWire: undefined })).toContain('"rulesWire"');
     expect(refusal({ firstTurnTip: 3 })).toContain('"firstTurnTip"');
     expect(refusal({ gameOptions: {} })).toContain('"gameOptions" must be a list');
+    expect(refusal({ bot: false })).toContain('The manifest\'s "bot" must be true or left out, got false.');
   });
 
   it('refuses an option a lobby could not show, naming it', () => {
@@ -63,5 +72,30 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     expect(refusal({ gameOptions: [{ ...target, default: 7 }] })).toContain('The option target has default 7, which it does not take');
     expect(refusal({ gameOptions: [{ ...mode, choices: [{ value: 'calm' }] }] })).toContain('The option mode has a choice with no value and label');
     expect(refusal({ gameOptions: [{ ...mode, label: ' ' }] })).toContain('The option mode has no label');
+  });
+});
+
+describe('parseNextManifest reads a world, which seats by world.maxPlayers', () => {
+  const worldRefusal = (changes: Record<string, unknown>): string => {
+    try {
+      parseNextManifest({ ...world, ...changes });
+    } catch (error) {
+      return (error as Error).message;
+    }
+    throw new Error('parseNextManifest accepted the manifest');
+  };
+
+  it('returns its seats and leaves out the rest of the manifest', () => {
+    expect(parseNextManifest({ ...world, audience: 'casual', world: { maxPlayers: 40, formatHash: 'x' } })).toEqual(world);
+  });
+
+  it('refuses a backend it does not build, a world with a seat range or options, and a table with a world block', () => {
+    expect(refusal({ backend: 'realtime' })).toContain('The manifest\'s "backend" must be "table" or "world", got "realtime"');
+    expect(refusal({ backend: undefined })).toContain('"backend"');
+    expect(worldRefusal({ world: { maxPlayers: 0 } })).toContain('"world.maxPlayers" must be a whole number of at least 1, got 0');
+    expect(worldRefusal({ world: undefined })).toContain('"world.maxPlayers"');
+    expect(worldRefusal({ playerCount: { min: 1, max: 40 } })).toContain('A world carries no "playerCount"');
+    expect(worldRefusal({ gameOptions: [] })).toContain('A world carries no "gameOptions"');
+    expect(refusal({ world: { maxPlayers: 4 } })).toContain('A table carries no "world"');
   });
 });
