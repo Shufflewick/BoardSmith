@@ -103,6 +103,14 @@ function sha256File(filePath) {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
+function ingestCheckRepaired(stdout) {
+  try {
+    return JSON.parse(stdout ?? '').repaired === true;
+  } catch {
+    return false;
+  }
+}
+
 function fail(message) {
   console.error(`FATAL: ${message}`);
   process.exit(1);
@@ -379,25 +387,33 @@ function assertCmd(opts) {
     console.log(`[assert] as-left (pre-synthesis): ${c.id} ${c.pass ? 'PASS' : 'FAIL'} — ${c.detail}`);
   }
 
-  // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
-  let checkRepaired = false;
-  try {
-    execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check'], {
-      cwd: projectDir,
-      stdio: 'ignore',
-    });
-    console.log('[assert] `boardsmith-pipeline ingest-check` exited 0 — synthesis was already current');
-  } catch {
-    checkRepaired = true;
-    console.log('[assert] `boardsmith-pipeline ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
-  }
-
   if (!existsSync(path.join(projectDir, '.git'))) {
     fail(
       `the project ${projectDir} has no .git of its own, so a commit there would land in whatever repository ` +
         `encloses it. The driven session should have run git init in the project; refusing to commit.`,
     );
   }
+
+  // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
+  let checkRepaired = false;
+  try {
+    execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
+      cwd: projectDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    console.log('[assert] `boardsmith-pipeline ingest-check` exited 0 — synthesis was already current');
+  } catch (error) {
+    if (!ingestCheckRepaired(error.stdout)) {
+      fail(
+        `\`npx --no-install boardsmith-pipeline ingest-check\` failed in ${projectDir} without repairing anything:\n` +
+          `${error.stderr || error.message}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
+      );
+    }
+    checkRepaired = true;
+    console.log('[assert] `boardsmith-pipeline ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
+  }
+
   try {
     execFileSync('git', ['-C', projectDir, 'add', '-A'], { stdio: 'ignore' });
     execFileSync(

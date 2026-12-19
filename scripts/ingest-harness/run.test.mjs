@@ -7,9 +7,11 @@ import { fixtureSandbox } from '../../src/testing/fixture-sandbox.test-helper.ts
 import { CONFORMING_DIR, CONFORMING_SOURCE_HASH } from './conforming-fixture.test-helper.mjs';
 
 const RUN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'run.mjs');
+// Stands in for ingest-check reporting a repair, the outcome a freshly ingested project gives.
+const REPAIRING_INGEST_CHECK = '#!/bin/sh\necho \'{ "repaired": true }\'\nexit 1\n';
 
 function runHarness(sandbox, args) {
-  // The driver shells out to git and node; any node it starts inherits the same write limit.
+  // The driver shells out to git, node and npx; any node it starts inherits the same write limit.
   const env = { ...sandbox.env, NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` };
   return spawnSync(process.execPath, [RUN, ...args], { cwd: sandbox.root, env, encoding: 'utf8' });
 }
@@ -238,12 +240,16 @@ describe('ingest harness work dir', () => {
   });
 });
 
-function assertAfterDrive(drive, extraArgs = []) {
-  const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git'] });
+function assertAfterDrive(drive, extraArgs = [], { pipelineBin = true } = {}) {
+  const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git', 'npx'] });
   const workDir = path.join(sandbox.root, 'run');
   const project = path.join(workDir, 'seven');
   const reference = path.join(sandbox.root, 'reference');
   cpSync(CONFORMING_DIR, project, { recursive: true });
+  if (pipelineBin) {
+    mkdirSync(path.join(project, 'node_modules', '.bin'), { recursive: true });
+    writeFileSync(path.join(project, 'node_modules', '.bin', 'boardsmith-pipeline'), REPAIRING_INGEST_CHECK, { mode: 0o755 });
+  }
   git(sandbox, ['init', '-q', project]);
   git(sandbox, ['init', '-q', reference]);
   git(sandbox, ['-C', reference, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'ref']);
@@ -260,6 +266,13 @@ describe('ingest harness overall verdict (#918)', () => {
     const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false });
     expect(res.stdout, res.stderr).toContain('OVERALL: PASS');
     expect(res.status).toBe(0);
+  });
+
+  it('fails when ingest-check could not run, rather than counting that as a repair (#2059)', () => {
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: false });
+    expect(res.stdout).not.toContain('repaired stale synthesis');
+    expect(res.stderr).toContain('ingest-check');
+    expect(res.status).toBe(1);
   });
 
   it('fails when the session hit the turn cap, even with every check passing', () => {
