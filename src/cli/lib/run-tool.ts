@@ -47,9 +47,7 @@ function boardsmithToolScript(bin: string, pkg: string): string {
   return script;
 }
 
-// Unpinned tools must match the workspace's vue, TypeScript and config, so they run only from its node_modules, never npx (#595).
-// Their package's own script runs under this node rather than a .bin shim: a Windows .cmd shim needs cmd.exe, whose
-// 8,191-character command line a chunk's test files outgrew (#2098), and which passes arguments on unquoted.
+// Unpinned tools match the workspace's own install (#595); its package script runs under node, since a Windows .cmd shim's cmd.exe caps the command line at 8,191 characters (#2098).
 function workspaceToolScript(bin: string, cwd: string): string {
   const manifestPath = join(cwd, 'node_modules', bin, 'package.json');
   if (!existsSync(manifestPath)) {
