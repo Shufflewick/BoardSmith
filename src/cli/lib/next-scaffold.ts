@@ -9,7 +9,7 @@ export function nextScaffoldFiles(displayName: string): GeneratedFile[] {
   ];
 }
 
-const rulesIndex = (displayName: string) => `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const rulesIndex = (displayName: string) => `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/next';
 
 // Everything the game remembers is plain data declared here; every field is saved, and each seat sees all of it.
 const schema = defineSchema({
@@ -28,7 +28,7 @@ const take = rules
     draft.stones -= picks.count;
     log(\`Seat \${seat} took \${picks.count}.\`);
     if (draft.stones === 0) draft.winner = seat;
-    else draft.turn = 3 - seat;
+    else draft.turn = nextSeat(seat, 2);
   });
 
 export const game = rules.game({
