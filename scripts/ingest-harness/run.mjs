@@ -75,7 +75,7 @@ Subcommands:
            pins a session id and invokes /bs-ingest-rules, then each subsequent turn resumes that
            same session with a scripted designer answer, reproducing accumulated interactive
            context instead of one single-shot auto-answer instruction.
-  assert   Report the ten produced-artifact checks plus gate item (g), print a summary and the
+  assert   Report the ten produced-artifact checks plus gate items (g) and (h), print a summary and the
            turn-count diagnostic, exit 0 only if all twelve pass.
 
 Options:
@@ -362,6 +362,47 @@ function sessionCompleted(state) {
   return state.stoppedReason === 'completed';
 }
 
+// A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
+function runIngestCheck(projectDir) {
+  let ingestOutput;
+  try {
+    ingestOutput = { stdout: execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
+      cwd: projectDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }) };
+  } catch (error) {
+    ingestOutput = { stdout: error.stdout, failure: error.stderr || error.message };
+  }
+  const ingestCheck = readIngestCheck(ingestOutput.stdout);
+  if (!ingestCheck) {
+    fail(
+      `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
+        `${ingestOutput.failure ?? ingestOutput.stdout}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
+    );
+  }
+  return {
+    repaired: ingestCheck.repaired,
+    leftUnrepaired: [
+      ...ingestCheck.unattributedSlices.map((slice) => `${slice} (no source)`),
+      ...ingestCheck.unrecordedSliceSources.map(({ slice, source }) => `${slice} (source ${source} not recorded)`),
+      ...ingestCheck.unanchoredExamples.map((example) => `worked example ${JSON.stringify(example)}`),
+    ],
+  };
+}
+
+function referenceRepoCheck(referenceRepo, recordedHead) {
+  const refStatusNow = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
+  const refHeadNow = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const gClean = refStatusNow.trim() === '';
+  const gHeadMatches = refHeadNow === recordedHead;
+  const gPass = gClean && gHeadMatches;
+  const gDetail = gPass
+    ? `reference repo unchanged: clean, HEAD ${refHeadNow} matches recorded ${recordedHead}`
+    : `reference repo CHANGED: clean=${gClean} (status: ${refStatusNow.trim() || '(none)'}), head-matches=${gHeadMatches} (now ${refHeadNow} vs recorded ${recordedHead})`;
+  return { id: 'reference-repo-unmodified', letter: 'g', label: '~/BoardSmithGames/seven unmodified', pass: gPass, detail: gDetail };
+}
+
 function assertCmd(opts) {
   const { workDir, referenceRepo } = opts;
   const state = readStageState('assert', workDir);
@@ -398,30 +439,7 @@ function assertCmd(opts) {
     );
   }
 
-  // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
-  let ingestOutput;
-  try {
-    ingestOutput = { stdout: execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
-      cwd: projectDir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }) };
-  } catch (error) {
-    ingestOutput = { stdout: error.stdout, failure: error.stderr || error.message };
-  }
-  const ingestCheck = readIngestCheck(ingestOutput.stdout);
-  if (!ingestCheck) {
-    fail(
-      `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
-        `${ingestOutput.failure ?? ingestOutput.stdout}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
-    );
-  }
-  const checkRepaired = ingestCheck.repaired;
-  const leftUnrepaired = [
-    ...ingestCheck.unattributedSlices.map((slice) => `${slice} (no source)`),
-    ...ingestCheck.unrecordedSliceSources.map(({ slice, source }) => `${slice} (source ${source} not recorded)`),
-    ...ingestCheck.unanchoredExamples.map((example) => `worked example ${JSON.stringify(example)}`),
-  ];
+  const { repaired: checkRepaired, leftUnrepaired } = runIngestCheck(projectDir);
   console.log(
     checkRepaired
       ? '[assert] `boardsmith-pipeline ingest-check` repaired stale synthesis (expected after ingest)'
@@ -451,15 +469,8 @@ function assertCmd(opts) {
     expectedSourceHash: state.expectHash,
   });
 
-  const refStatusNow = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
-  const refHeadNow = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const gClean = refStatusNow.trim() === '';
-  const gHeadMatches = refHeadNow === state.refHead;
-  const gPass = gClean && gHeadMatches;
-  const gDetail = gPass
-    ? `reference repo unchanged: clean, HEAD ${refHeadNow} matches recorded ${state.refHead}`
-    : `reference repo CHANGED: clean=${gClean} (status: ${refStatusNow.trim() || '(none)'}), head-matches=${gHeadMatches} (now ${refHeadNow} vs recorded ${state.refHead})`;
-  const gCheck = { id: 'reference-repo-unmodified', letter: 'g', label: '~/BoardSmithGames/seven unmodified', pass: gPass, detail: gDetail };
+  const gCheck = referenceRepoCheck(referenceRepo, state.refHead);
+  const gPass = gCheck.pass;
 
   const checksGating = checks.map((c) => {
     const asLeftCheck = asLeftChecks.find((a) => a.id === c.id);
