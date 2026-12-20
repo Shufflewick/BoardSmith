@@ -1,6 +1,6 @@
 import type { GameRules, Json, PickOffer } from '../../next/index.js';
 import type { Answer } from '../../next/ui/index.js';
-import type { RecordedMove, Recording } from '../../next/testing.js';
+import type { RecordedStep, Recording } from '../../next/testing.js';
 import { createDevTable, type DevTableShown } from './next-dev-table.js';
 import { serveRules } from './rules-worker.js';
 
@@ -8,7 +8,7 @@ import { serveRules } from './rules-worker.js';
 export interface NextTableStart {
   readonly seats: number;
   readonly seed: string;
-  readonly moves: readonly RecordedMove[];
+  readonly moves: readonly RecordedStep[];
 }
 
 type MoveSoFar = { readonly move: string; readonly picks: Readonly<Record<string, Json>> };
@@ -16,7 +16,9 @@ type MoveSoFar = { readonly move: string; readonly picks: Readonly<Record<string
 export interface NextTableCalls {
   shown: [[], DevTableShown];
   nextPick: [[seat: number, partial: MoveSoFar], Answer<{ readonly next: PickOffer | null }>];
-  play: [[seat: number, submission: MoveSoFar & { readonly step: number }], Answer];
+  play: [[seat: number, submission: MoveSoFar & { readonly step: number }, now: number], Answer];
+  due: [[], number | null];
+  runDue: [[now: number], void];
   undo: [[seat: number, request: { readonly step: number }], Answer];
   travel: [[to: number], void];
   restart: [[], void];
@@ -34,7 +36,9 @@ export function serveNextTable(game: GameRules<unknown> | undefined, index: stri
     const handlers: { [K in keyof NextTableCalls]: (args: NextTableCalls[K][0]) => NextTableCalls[K][1] } = {
       shown: () => table.shown(),
       nextPick: ([seat, partial]) => table.nextPick(seat, partial),
-      play: ([seat, submission]) => table.play(seat, submission),
+      play: ([seat, submission, now]) => table.play(seat, submission, now),
+      due: () => table.due(),
+      runDue: ([now]) => table.runDue(now),
       undo: ([seat, request]) => table.undo(seat, request),
       travel: ([to]) => table.travel(to),
       restart: () => table.restart(),
