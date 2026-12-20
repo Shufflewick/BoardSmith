@@ -75,15 +75,19 @@ export function result<T>(game: GameRules<T>, state: State<T>): GameResult {
   if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it has no result yet.`);
   if (game.result === undefined) return { winners: [] };
   const declared: unknown = pure('The result', () => game.result!(state.data));
+  return checkedResult(`${game.name}'s result`, declared, Object.keys(state.steps).map(Number));
+}
+
+function checkedResult(name: string, declared: unknown, seats: readonly number[]): GameResult {
   const { winners, draw }: { winners?: unknown; draw?: unknown } = typeof declared === 'object' && declared !== null ? declared : {};
-  const name = `${game.name}'s result`;
   if (winners !== undefined && draw !== undefined) throw new Error(`${name} gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.`);
   if (draw === true) return { draw: true };
   if (!Array.isArray(winners)) throw new Error(`${name} gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.`);
-  const seats = Object.keys(state.steps).map(Number);
-  for (const [index, seat] of winners.entries()) {
-    if (!seats.includes(seat)) throw new Error(`${name} names seat ${JSON.stringify(seat)} as a winner, but this game's seats are the numbers ${seats.join(', ')}. Name only seats at the table.`);
-    if (winners.indexOf(seat) !== index) throw new Error(`${name} names seat ${seat} as a winner twice. Name each winning seat once.`);
-  }
+  winners.forEach((seat: unknown, index) => checkWinner(name, seat, winners.indexOf(seat) !== index, seats));
   return { winners: [...(winners as number[])] };
+}
+
+function checkWinner(name: string, seat: unknown, repeated: boolean, seats: readonly number[]): void {
+  if (!seats.includes(seat as number)) throw new Error(`${name} names seat ${JSON.stringify(seat)} as a winner, but this game's seats are the numbers ${seats.join(', ')}. Name only seats at the table.`);
+  if (repeated) throw new Error(`${name} names seat ${seat as number} as a winner twice. Name each winning seat once.`);
 }
