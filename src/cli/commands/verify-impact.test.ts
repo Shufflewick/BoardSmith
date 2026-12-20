@@ -1536,7 +1536,8 @@ describe('verify-repair-round, keyed to its verify run (#1302)', () => {
   });
 });
 
-describe('verify-repair-close applies the post-repair gate (#2099)', () => {
+// Each test builds and commits a real project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('verify-repair-close applies the post-repair gate (#2099)', { timeout: 30_000 }, () => {
   let root: string;
   let logSpy: ReturnType<typeof vi.spyOn>;
 
