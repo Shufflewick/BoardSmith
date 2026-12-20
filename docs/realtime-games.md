@@ -389,7 +389,7 @@ Every bridge message has `source: "boardsmith-realtime"`
 `REALTIME_PROTOCOL_VERSION` names their format with the relay messages.
 
 - `relay-request`: from the page, `{ version, requestId }`. A host reads it,
-  and `game-over`, with `parsePageBridgeMessage`, which returns null for a
+  and every other message from the page, with `parsePageBridgeMessage`, which returns null for a
   message that is not part of the bridge and refuses one from another protocol
   version.
 - `game-over`: from the page, `{ version, winners }` or `{ version, draw: true }`,
@@ -405,7 +405,7 @@ Every bridge message has `source: "boardsmith-realtime"`
 - `relay-address`: from the host, `{ requestId, url, names }`. The `url` is a
   `ws:` or `wss:` address with no `#fragment`, freshly authorised for this one
   try (on a platform, a new one-time code, say). The page reads it with
-  `parseRelayAddressAnswer`. `names` is each seat's player name, seat 1 first,
+  `parseHostBridgeMessage`, as it reads every message from the host. `names` is each seat's player name, seat 1 first,
   one for every seat of the match, by the seat numbers the relay plays them
   under; null names no one, and a name may not be blank. Leave it out to name
   no seat. The page shows `Seat N` for a seat with no name, takes the names
@@ -413,6 +413,28 @@ Every bridge message has `source: "boardsmith-realtime"`
   match's seats exactly.
 - `relay-refused`: from the host, `{ requestId, reason }`. The page shows the
   reason and does not ask again.
+- `realtime_ready`: from the page, `{ version, hostBar }`, once it is mounted.
+  `hostBar: true` says the page draws the host's utility bar itself, so the
+  host can drop its own; a page that leaves it out draws none.
+- `host_action`: from the page, `{ version, action }`, when the player picks
+  one of the host's bar items. `action` is one of `home`, `help`, `chat`,
+  `messages`, `report_bug`, `leave`, `copy_lesson_link` and `reload_update`
+  (`HOST_ACTIONS`). A page names an action and never a URL; the host decides
+  what it does, and confirms anything that cannot be undone, such as leaving.
+- `safe_area`: from the host, `{ top, right, bottom, left }`, the frame's safe
+  areas in CSS pixels, each 0 or more.
+- `realtime_theme`: from the host, `{ theme, scheme }`: `--bsg-*` token
+  overrides and a pinned colour scheme (`light`, `dark` or `auto`), each left
+  out to keep what the page has.
+- `host_chrome`: from the host, the bar it offers: `items`, the actions above
+  it offers now, each once (`[]` for none); `unread`, `{ chat, messages }`
+  counts; `connection`, `good`, `slow` or `lost`; `helpUrl`, where Help opens
+  (an `http:` or `https:` address, only with `help` among the items; without
+  it, Help sends `host_action`); `notice`, a line about pacing or bots at work;
+  and `theme`, `--bsg-*` tokens for the bar alone. All but `items` may be left
+  out. The host offers `reload_update` only while an update is waiting, and
+  sends a new `host_chrome` whenever any of it changes. A page that hears none
+  offers no host items. Table and world frames take the same message.
 
 A host answers every request, posting the answer to that frame's window with
 the frame's origin as the target, since the address is a credential. An answer

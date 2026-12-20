@@ -3,7 +3,7 @@ import { outcomeOf, runStep, startState, type InputValue, type RealtimeGame, typ
 import {
   baseStep,
   INPUT_DELAY_STEPS,
-  parseRelayAddressAnswer,
+  parseHostBridgeMessage,
   parseRelayMessage,
   REALTIME_BRIDGE_SOURCE,
   REALTIME_HOST_PARAM,
@@ -113,8 +113,8 @@ function hostRelay(running: () => boolean, named: (names: SeatNames | null) => v
     const heard = (event: MessageEvent) => {
       if (event.source !== host) return;
       try {
-        const answer = parseRelayAddressAnswer(event.data);
-        if (answer?.requestId !== requestId) return;
+        const answer = parseHostBridgeMessage(event.data);
+        if ((answer?.type !== 'relay-address' && answer?.type !== 'relay-refused') || answer.requestId !== requestId) return;
         if (!running()) settle(() => resolve(null));
         else if (answer.type === 'relay-refused') settle(() => reject(new Error(answer.reason)));
         else {

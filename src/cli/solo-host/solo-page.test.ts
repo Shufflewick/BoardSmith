@@ -217,3 +217,32 @@ describe('the browser solo page (#2022)', () => {
     expect(current().sent).toEqual([{ type: 'solo-start' }]);
   });
 });
+
+describe('the browser solo page passes the host\'s bar down and its game\'s bar actions up (#2083)', () => {
+  const CHROME = { items: ['home', 'help', 'report_bug'], notice: 'Bots are taking their turns' };
+
+  it('holds a bar sent before the run starts and gives it to the game once it is ready', () => {
+    mount();
+    fromHost({ type: 'host_chrome', ...CHROME });
+    fromHost({ type: 'solo_start', seed: 'pint-1' });
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromGame('game_ready');
+
+    expect(toGame).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...CHROME }, window.location.origin);
+  });
+
+  it('passes a game\'s bar action up to the host, built from the action alone', () => {
+    mount();
+    fromHost({ type: 'solo_start', seed: 'pint-1' });
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'report_bug', note: 'extra' },
+      origin: window.location.origin,
+      source: frame().contentWindow,
+    }));
+
+    expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'report_bug' }]);
+    expect(current().sent).not.toContainEqual(expect.objectContaining({ type: 'host_action' }));
+  });
+});
