@@ -199,8 +199,14 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     },
     // A new sitting, from what the last one carried.
     restart(next: Carried | null): void {
+      const was = carried;
       carried = next;
-      replay([]);
+      try {
+        replay([]);
+      } catch (error) {
+        carried = was;
+        throw error;
+      }
     },
     resume(list: readonly RecordedStep[]): string | undefined {
       const { dropped } = replay(list);

@@ -68,7 +68,7 @@ async function startNextTable(cwd: string, rulesPath: string, start: NextTableSt
 // The table `boardsmith dev` hosts for a boardsmith/next game, with the file a campaign keeps what it carried in (null for none). Pages, reloads and saves take turns, so each runs on the rules the one before it left.
 export async function startNextDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null }): Promise<NextDevHost> {
   const { cwd, rulesPath, seats, seed, carryStore } = args;
-  let carried: Carried | null = carryStore === null ? null : readCarried(carryStore);
+  let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, seats);
   let current = (await startNextTable(cwd, rulesPath, { seats, seed, moves: [], carried })).worker;
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
@@ -164,9 +164,10 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
   const newSitting = async (): Promise<string | undefined> => {
     const next = carryStore === null ? null : await call('carry');
     if (carryStore !== null && next !== null) {
+      // Kept only once the next sitting has started from it, so a setup that throws on it leaves the store as it was.
+      await call('restart', next);
       await writeCarried(carryStore, next);
       carried = next;
-      await call('restart', carried);
       return `Started the next sitting with what the last one carried, kept in ${relative(cwd, carryStore)}.`;
     }
     await call('restart', carried);
