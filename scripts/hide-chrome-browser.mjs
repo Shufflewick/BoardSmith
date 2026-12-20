@@ -36,7 +36,8 @@ await runBrowserRegression(
         const region = doc.querySelector('.board-viewport').getBoundingClientRect();
         const view = doc.documentElement.getBoundingClientRect();
         return {
-          seats: shows('[data-testid="bs-seats"]'),
+          seats: [...doc.querySelectorAll('[data-testid="bs-seats"] :is(.player-card, .mobile-strip__players)')].some((el) => el.checkVisibility()),
+          menu: shows('[data-testid="bs-menu-toggle"]'),
           actionBar: shows('[data-testid="bs-actionbar"]'),
           toggle: shows('[data-testid="bs-actionbar-toggle"]'),
           fillsFrame: region.left === view.left && region.top === view.top && region.width === view.width && region.height === doc.documentElement.clientHeight,
@@ -53,6 +54,8 @@ await runBrowserRegression(
           await frame.getByRole('button', { name: 'Show controls' }).waitFor({ timeout: 5_000 });
           const hidden = await layout();
           assert(!hidden.seats && !hidden.actionBar && !hidden.toggle, `chrome still shows: ${JSON.stringify(hidden)}`);
+          // A phone keeps its menu button over the board, so the menu, players and log stay one tap away (#2084).
+          assert(hidden.menu === width < 640, `the phone menu button ${hidden.menu ? 'shows' : 'is gone'} at ${width}px: ${JSON.stringify(hidden)}`);
           assert(hidden.fillsFrame, `the board region does not fill the frame: ${JSON.stringify(hidden)}`);
           assert(hidden.reserved === '0px', `the region still reserves ${hidden.reserved} for a hidden bar`);
           assert(hidden.overlap === '0px', `--bsg-panel-overlap keeps a game overlay ${hidden.overlap} clear of a hidden bar`);

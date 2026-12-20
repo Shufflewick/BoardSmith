@@ -29,7 +29,7 @@ describe('game log cannot be suppressed by a game', () => {
       gate![1],
       'the only gates on the log are a backend that keeps none (messages: null) and the viewport / the player\'s own sidebar collapse',
     ).toBe('props.messages !== null && !railDrawn.value');
-    expect(shellSource).toMatch(/const railDrawn = computed\(\(\) => !props\.isCompact && railed\.value\);/);
+    expect(shellSource).toMatch(/const railDrawn = computed\(\(\) => !props\.isCompact && \(railed\.value \|\| shortLandscape\.value\)\);/);
   });
 
   it('still mounts the history ref the copy/clear controls depend on', () => {

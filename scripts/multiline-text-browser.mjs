@@ -467,7 +467,8 @@ function screens() {
   return [
     { width: 375, height: 812, fieldRows: 1 },
     { width: 390, height: 844, fieldRows: 1 },
-    { width: 844, height: 390 },
+    // A phone on its side, which keeps the sidebar to its rail.
+    { width: 844, height: 390, phone: true },
     { width: 1280, height: 900 },
     { width: 1440, height: 900 },
   ];
@@ -496,7 +497,8 @@ async function withEditorOpen(page, action, editor, body) {
 
 async function onASmallerScreen(browser, hostUrl, viewport) {
   const size = `${viewport.width}x${viewport.height}`;
-  await onFreshPage(browser, hostUrl, { viewport }, (page) => waitForAction(page, 'setDescription'), async (page, surface) => {
+  const contextOptions = { viewport: { width: viewport.width, height: viewport.height }, ...(viewport.phone && { hasTouch: true, isMobile: true }) };
+  await onFreshPage(browser, hostUrl, contextOptions, (page) => waitForAction(page, 'setDescription'), async (page, surface) => {
     await check(`${size}: at rest the bar sits inside a menu level's cap, without scrolling`, async () => {
       const bar = await barGeometry(surface);
       assert(bar.top >= bar.menuStrip - 1, `the bar's top is at ${bar.top}, above a menu level's cap at ${bar.menuStrip}`);

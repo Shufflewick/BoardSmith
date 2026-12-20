@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assert, check, runBrowserRegression, settle, step, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, check, runBrowserRegression, setPhoneMenu, settle, step, summarise, waitUntil } from './browser-harness.mjs';
 
 const ACTIONS = `import { Action, type ActionDefinition } from 'boardsmith';
 import type { TableFixtureGame } from './game.js';
@@ -185,7 +185,8 @@ await runBrowserRegression({ script: 'safe-area-browser.mjs', engines: ['chromiu
           open: async () => {
             // A host page without the dev host's `* { box-sizing: border-box }`, so the menu's own CSS must size it (#1710).
             await frame.locator('head').evaluate((head) => head.append(Object.assign(head.ownerDocument.createElement('style'), { textContent: '.menu { box-sizing: content-box; }' })));
-            await frame.locator('[data-testid="bs-actionbar"] .menubtn').click();
+            await setPhoneMenu(frame, true);
+            await frame.locator('.menubtn').click();
             await frame.locator('.menu').waitFor();
           },
           also: () => check(`the controls menu fits inside the safe areas at ${size}`, async () => {
@@ -200,6 +201,7 @@ await runBrowserRegression({ script: 'safe-area-browser.mjs', engines: ['chromiu
           close: async () => {
             await page.keyboard.press('Escape');
             await frame.locator('.menu').waitFor({ state: 'detached' });
+            await setPhoneMenu(frame, false);
           },
         });
         await inState(frame, insets, size, 'a pick made in an open action', {

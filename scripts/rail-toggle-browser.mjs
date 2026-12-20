@@ -58,10 +58,10 @@ await runBrowserRegression({ script: 'rail-toggle-browser.mjs', engines: ['chrom
     for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
       const phone = await browser.newContext({ viewport, hasTouch: true, isMobile: true, storageState: player });
       const touch = await openTableSample(await phone.newPage(), hostUrl);
-      await check(`on a touch screen at ${viewport.width}x${viewport.height}`, async () => {
+      await check(`on a touch screen at ${viewport.width}x${viewport.height} there is no toggle`, async () => {
         const read = await measure(touch);
-        if (viewport.width >= 640) assertOverhang(read, 22);
-        else assertNoToggle(read);
+        // A short landscape phone always gets the rail, so it has no toggle (#2084).
+        assertNoToggle(read);
       });
       await phone.close();
     }

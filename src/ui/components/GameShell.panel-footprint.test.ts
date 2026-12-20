@@ -235,24 +235,11 @@ describe('#230, #1439: the bar put down is a thin line', () => {
     expect(line).toBeGreaterThanOrEqual(px(declaration('.game-shell__game.action-bar-collapsed', '--bsg-bar-edge-drop'), tokens, env));
   });
 
-  it('draws the controls menu as bare dots along the line, with no outline or padding (#1439, #1444)', () => {
-    expect(declaration('.actionbar.collapsed :deep(.menubtn)', 'height')).toBe('var(--bsg-action-bar-line)');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn)', 'border')).toBe('none');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn)', 'padding')).toBe('0');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn svg)', 'width')).toBe('var(--bsg-action-bar-line)');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn svg)', 'height')).toBe('var(--bsg-action-bar-line)');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn svg)', 'transform')).toBe('rotate(90deg)');
-  });
-
-  it('draws the dots\' and the toggle\'s focus rings inside them, where the screen edge cannot cut them off (#1444)', () => {
-    expect(declaration('.actionbar.collapsed :deep(.menubtn):focus-visible', 'box-shadow')).toBe('inset 0 0 0 2px var(--bsg-accent)');
+  it('draws the toggle\'s focus ring inside it, where the screen edge cannot cut it off (#1444)', () => {
     expect(declaration('.action-bar-collapsed .bar-edge:focus-visible', 'box-shadow')).toBe('inset 0 0 0 2px var(--bsg-accent)');
   });
 
-  it('keeps 24px hit areas on the line by extending the dots invisibly upward (#1444, WCAG 2.5.8)', () => {
-    expect(declaration('.actionbar.collapsed :deep(.menubtn)', 'position')).toBe('relative');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn)::before', 'height')).toBe('24px');
-    expect(declaration('.actionbar.collapsed :deep(.menubtn)::before', 'bottom')).toBe('0');
+  it('keeps a 24px hit area on the line in its toggle (#1444, WCAG 2.5.8)', () => {
     expect(declaration('.actionbar.collapsed', 'overflow')).toBe('visible');
     const tokens = tokensFor('base');
     expect(px(declaration('.side-edge,\n.bar-edge', 'width'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(24);

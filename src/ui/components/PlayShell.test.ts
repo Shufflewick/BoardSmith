@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineComponent, h, nextTick, Teleport } from 'vue';
 import PlayShell from './PlayShell.vue';
+import ControlsMenu from './ControlsMenu.vue';
 import Toast from './Toast.vue';
 import DisabledReasonTooltip from './helpers/DisabledReasonTooltip.vue';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -256,9 +257,9 @@ describe('seat identity and presence', () => {
       expect(inert(wrapper)).toEqual({ board: true, notice: true, overlays: true, modals: false, touchControls: false, actionBar: false, strip: false });
     });
 
-    it('takes nothing out of reach while the board hides the chrome, since the overlay and its scrim are hidden too', () => {
+    it('covers the board as usual when the player opens the menu over chrome the board hides, since the menu button stays (#2084)', () => {
       const wrapper = mountShell({ isCompact: true, mobileExpanded: true, chromeHidden: true }, touchControls);
-      expect(Object.values(inert(wrapper))).not.toContain(true);
+      expect(inert(wrapper)).toEqual({ board: true, notice: true, overlays: true, modals: true, touchControls: true, actionBar: true, strip: false });
     });
 
     it('keeps the board inert behind an open game dialog when the overlay closes, and frees it when the dialog closes too', async () => {
@@ -417,13 +418,149 @@ describe('the log, which only a backend without one leaves out (#1933)', () => {
     const wrapper = mountShell({ messages: [] });
     expect(wrapper.find('.sidebar-history').exists()).toBe(true);
     expect(wrapper.get('[data-testid="bs-seats"]').attributes('aria-label')).toBe('Players and log');
-    expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Show players and log');
+    expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Open menu, players and log');
   });
 
   it('draws no log for a backend that has none, and names only the players', () => {
     const wrapper = mountShell({ messages: null });
     expect(wrapper.find('.sidebar-history').exists()).toBe(false);
     expect(wrapper.get('[data-testid="bs-seats"]').attributes('aria-label')).toBe('Players');
-    expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Show players');
+    expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Open menu, players');
+  });
+});
+
+describe('the menu bar and the sidebar footer (#2084)', () => {
+  const controls = { controls: () => h('button', { class: 'menubtn', 'aria-label': 'Game controls' }) };
+  const host = { items: ['home', 'help', 'chat', 'leave', 'report_bug'] } as const;
+  const names = (wrapper: ReturnType<typeof mountShell>, within: string) =>
+    wrapper.findAll(`${within} :is(button, a)`).filter((el) => !el.element.closest('[inert]')).map((el) => el.attributes('aria-label'));
+  const press = (wrapper: ReturnType<typeof mountShell>, within: string, name: string) =>
+    wrapper.findAll(`${within} [aria-label="${name}"]`).find((el) => !el.element.closest('[inert]'))!.trigger('click');
+
+  describe('on a phone', () => {
+    it('holds only Actions, Game controls and the close button outside a host', () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true }, controls);
+      expect(names(wrapper, '.mobile-strip')).toEqual(['Actions', 'Game controls', 'Close menu']);
+    });
+
+    it('adds the host\'s items, and sends the one chosen to the host and closes the menu', async () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, hostChrome: host }, controls);
+      expect(names(wrapper, '.mobile-strip')).toEqual(['Back to Shufflewick', 'Actions', 'Rules and tutorials', 'Table chat', 'Report a bug', 'Leave table', 'Game controls', 'Close menu']);
+      await press(wrapper, '.mobile-strip', 'Leave table');
+      expect(wrapper.emitted('host-action')).toEqual([['leave']]);
+      expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+    });
+
+    it('opens Help at the host\'s helpUrl in a new tab instead of asking the host', async () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, hostChrome: { items: ['help'], helpUrl: 'https://example.com/rules' } });
+      const help = wrapper.findAll('.mobile-strip a[aria-label="Rules and tutorials"]').find((el) => !el.element.closest('[inert]'))!;
+      expect([help.attributes('href'), help.attributes('target')]).toEqual(['https://example.com/rules', '_blank']);
+      await help.trigger('click');
+      expect(wrapper.emitted('host-action')).toBeUndefined();
+    });
+
+    it('counts unread chat with the log on the closed menu button, and names it', () => {
+      const wrapper = mountShell({ isCompact: true, unreadLogCount: 2, hostChrome: { items: ['chat'], unread: { chat: 3 } } });
+      const toggle = wrapper.get('.mobile-strip__toggle');
+      expect(toggle.attributes('aria-label')).toBe('Open menu, players and log, 5 new');
+      expect(toggle.get('[data-bs-unread]').text()).toBe('5');
+    });
+
+    it('says it is the player\'s move on the menu button and on Actions while the action bar is down', async () => {
+      const wrapper = mountShell({ isCompact: true, actionBarMinimized: true });
+      expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Open menu, players and log, your move');
+      await wrapper.setProps({ mobileExpanded: true });
+      expect(names(wrapper, '.mobile-strip')).toContain('Actions, your move');
+    });
+
+    it('raises the put-down action bar from Actions and closes the menu', async () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, actionBarMinimized: true });
+      await press(wrapper, '.mobile-strip', 'Actions, your move');
+      expect(wrapper.emitted('update:actionBarMinimized')).toEqual([[false]]);
+      expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+    });
+
+    it('closes on Escape and gives focus back to the menu button', async () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true }, controls, { attachTo: document.body });
+      const actions = wrapper.findAll('.mobile-strip [aria-label="Actions"]').find((el) => !el.element.closest('[inert]'))!;
+      (actions.element as HTMLElement).focus();
+      await actions.trigger('keydown', { key: 'Escape' });
+      expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+      await wrapper.setProps({ mobileExpanded: false });
+      await nextTick();
+      expect(document.activeElement).toBe(wrapper.get('.mobile-strip__toggle').element);
+      wrapper.unmount();
+    });
+  });
+
+  describe('from 640px up', () => {
+    it('puts Actions, Game controls and the host\'s items in the sidebar footer, and the controls no longer in the action bar', () => {
+      const wrapper = mountShell({ hostChrome: host }, controls);
+      expect(names(wrapper, '.side-footer')).toEqual(['Actions', 'Game controls', 'Back to Shufflewick', 'Rules and tutorials', 'Table chat', 'Report a bug', 'Leave table']);
+      expect(wrapper.find('[data-testid="bs-actionbar"] .menubtn').exists()).toBe(false);
+    });
+
+    it('holds no host items outside a host', () => {
+      const wrapper = mountShell({}, controls);
+      expect(names(wrapper, '.side-footer')).toEqual(['Actions', 'Game controls']);
+    });
+
+    it('on the rail, keeps the host\'s items behind one button that opens them, with their unread count', async () => {
+      const wrapper = mountShell({ sidebarRail: true, hostChrome: { items: ['home', 'chat', 'leave'], unread: { chat: 2 } } }, controls, { attachTo: document.body });
+      expect(names(wrapper, '.side-footer')).toEqual(['Actions', 'Game controls', 'Shufflewick menu, 2 unread']);
+      await wrapper.get('[aria-label="Shufflewick menu, 2 unread"]').trigger('click');
+      await nextTick();
+      expect(names(wrapper, '[role="dialog"]')).toEqual(['Back to Shufflewick', 'Table chat, 2 unread', 'Leave table']);
+      await wrapper.get('[role="dialog"] [aria-label="Table chat, 2 unread"]').trigger('click');
+      expect(wrapper.emitted('host-action')).toEqual([['chat']]);
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
+  it('takes the host\'s notice out of reach under the open phone menu\'s scrim (#2036)', async () => {
+    const wrapper = mountShell({ isCompact: true, hostChrome: { items: ['reload_update'] } });
+    const notice = () => wrapper.get('[data-testid="bs-host-notice"]').attributes('inert');
+    expect(notice()).toBeUndefined();
+    await wrapper.setProps({ mobileExpanded: true });
+    expect(notice()).toBe('');
+  });
+
+  it('closes the phone menu once the game\'s controls menu, opened from it, closes', async () => {
+    const wrapper = mount(PlayShell, {
+      props: { boardFailed: false, players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, messages: [], mayAct: true, isCompact: true, mobileExpanded: true },
+      slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', 'panel'), controls: () => h(ControlsMenu) },
+      attachTo: document.body,
+    });
+    const gear = wrapper.findAll('.menubtn').find((el) => !el.element.closest('[inert]'))!;
+    await gear.trigger('click');
+    expect(wrapper.emitted('update:mobileExpanded')).toBeUndefined();
+    await gear.trigger('click');
+    expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+    wrapper.unmount();
+  });
+
+  it('keeps the phone menu open when Escape closes only the game\'s controls menu', async () => {
+    const wrapper = mount(PlayShell, {
+      props: { boardFailed: false, players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, messages: [], mayAct: true, isCompact: true, mobileExpanded: true },
+      slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', 'panel'), controls: () => h(ControlsMenu) },
+      attachTo: document.body,
+    });
+    const gear = wrapper.findAll('.menubtn').find((el) => !el.element.closest('[inert]'))!;
+    await gear.trigger('click');
+    await nextTick();
+    document.querySelector<HTMLElement>('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(wrapper.emitted('update:mobileExpanded')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('shows the host\'s notice over the board, and an update waiting with a Reload that asks the host', async () => {
+    const wrapper = mountShell({ hostChrome: { items: ['reload_update'], notice: 'Bots are taking their turns' } });
+    const notice = wrapper.get('[role="status"][data-testid="bs-host-notice"]');
+    expect(notice.text()).toContain('Bots are taking their turns');
+    await notice.get('button').trigger('click');
+    expect(wrapper.emitted('host-action')).toEqual([['reload_update']]);
   });
 });

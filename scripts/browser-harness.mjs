@@ -95,6 +95,22 @@ export async function openTableSample(page, hostUrl) {
   return frame;
 }
 
+// A phone keeps Game controls in its menu bar, which the strip's menu button opens (#2084); wider screens show it in the sidebar.
+export async function setPhoneMenu(frame, open) {
+  const toggle = frame.locator('[data-testid="bs-menu-toggle"]');
+  if (!(await toggle.isVisible())) return;
+  if ((await toggle.getAttribute('aria-expanded') === 'true') !== open) await toggle.click();
+}
+
+// Zooms the board from Game controls, and leaves the phone menu shut again.
+export async function zoomBoard(frame, level) {
+  await setPhoneMenu(frame, true);
+  await frame.getByRole('button', { name: 'Game controls' }).click();
+  await frame.getByRole('slider', { name: 'Zoom' }).fill(String(level));
+  await frame.getByRole('slider', { name: 'Zoom' }).press('Escape');
+  await setPhoneMenu(frame, false);
+}
+
 // One page for every size, because a page in a fresh context is a second, unseated player.
 export async function onTablePage(browser, hostUrl, viewport, body) {
   const page = await browser.newPage({ viewport });

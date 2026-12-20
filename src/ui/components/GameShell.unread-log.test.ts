@@ -9,11 +9,6 @@ function unreadCount(messageCount: number, watermark: number): number {
   return Math.max(0, messageCount - watermark);
 }
 
-function toggleLabel(expanded: boolean, unread: number): string {
-  if (expanded) return 'Hide players and log';
-  return unread > 0 ? `Show players and log, ${unread} new` : 'Show players and log';
-}
-
 describe('unread count', () => {
   it('is every entry when the player has never opened the log', () => {
     expect(unreadCount(210, 0)).toBe(210);
@@ -29,20 +24,6 @@ describe('unread count', () => {
 
   it('never goes negative when history is rewound below the watermark', () => {
     expect(unreadCount(4, 210)).toBe(0);
-  });
-});
-
-describe('toggle label', () => {
-  it('names the unread count, so the control is self-describing to a screen reader', () => {
-    expect(toggleLabel(false, 6)).toBe('Show players and log, 6 new');
-  });
-
-  it('says nothing about a count there is none of', () => {
-    expect(toggleLabel(false, 0)).toBe('Show players and log');
-  });
-
-  it('drops the count once the panel is open — it is no longer unread', () => {
-    expect(toggleLabel(true, 6)).toBe('Hide players and log');
   });
 });
 

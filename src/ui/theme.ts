@@ -203,6 +203,12 @@ export const themeCSS = `
   ${STATIC_TOKENS.split('\n').join('\n  ')}
 }
 
+/* A shell that draws the host's bar itself leaves the host no corner to draw in (#2084). */
+[data-bs-host-bar] {
+  --bsg-host-corner-width: 0px;
+  --bsg-host-corner-height: 0px;
+}
+
 /* OS light mode — applies when host has not pinned a scheme */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {

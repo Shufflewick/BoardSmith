@@ -180,13 +180,13 @@ interface GameShellProps {
    */
   firstTurnTip?: string;
   /**
-   * Optional URL to the game's tutorial or rules, shown as an inline "Tutorial & rules"
+   * Optional URL to the game's tutorial or rules, shown as an inline "Rules and tutorials"
    * link inside the Turn 1 tip banner. Also accepted from the host's `init` message.
    */
   helpUrl?: string;
   /**
    * Optional handler invoked when the player activates the Turn 1 banner's inline
-   * "Tutorial & rules" link. Over the iframe wire, a host sends `helpAction: true` in `init`
+   * "Rules and tutorials" link. Over the iframe wire, a host sends `helpAction: true` in `init`
    * and listens for `{ type: 'help_requested' }`.
    */
   onHelp?: () => void;
@@ -1111,7 +1111,6 @@ defineExpose({
 
       <template #controls>
         <ControlsMenu
-          class="actionbar-controls"
           :play="{ autoEndTurn, zoom: zoomLevel, canUndo: gatedCanUndo }"
           @update:auto-end-turn="autoEndTurn = $event"
           @update:zoom="setZoom"
