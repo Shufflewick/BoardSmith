@@ -147,8 +147,6 @@ const STATIC_TOKENS = `
   /* Interaction — derived via color-mix on accent so they auto-adapt per scheme */
   --bsg-selectable: color-mix(in srgb, var(--bsg-accent) 14%, transparent);
   --bsg-selected: var(--bsg-accent);
-  --bsg-droptarget: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
-  --bsg-droptarget-hover: color-mix(in srgb, var(--bsg-accent) 24%, transparent);
   --bsg-ring: 0 0 0 2px var(--bsg-accent);
 
   /* Disabled controls — a defined ground/ink PAIR, never an opacity multiplier.

@@ -6,7 +6,7 @@ import { deriveNextManifest } from '../commands/build.js';
 import { loadNextGame } from '../commands/game-runtime.js';
 import { MAX_STATE_BYTES } from './bundle-limits.js';
 import { withCommandBuildDir, type BuildingCommand } from './command-build-dir.js';
-import { requireGameProjectManifests, requireProjectUi, requireRulesIndex, resolveRulesDir } from './game-project.js';
+import { requireGameProjectManifests, requireRulesIndex, resolveRulesDir } from './game-project.js';
 import { resolveRealtimeMode } from './realtime-mode.js';
 import { getProjectContext } from './project-context.js';
 
@@ -27,11 +27,6 @@ export async function nextGameIn(cwd: string, config: { paths?: { rules?: string
   const rulesPath = resolveRulesDir(cwd, config);
   requireRulesIndex(rulesPath);
   return loadNextGame(rulesPath, tempDir, getProjectContext(cwd));
-}
-
-// A real-time game's page is the project's own; a table or world game's page is built around its board.
-export function requireProjectPage(cwd: string, config: { backend?: unknown; paths?: { rules?: string; ui?: string } }): void {
-  if (resolveRealtimeMode(config)) requireProjectUi(cwd, config);
 }
 
 function recordings(cwd: string): string[] {

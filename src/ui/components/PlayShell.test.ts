@@ -365,7 +365,7 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
 
   it('closes the phone menu once the game\'s controls menu, opened from it, closes', async () => {
     const wrapper = mount(PlayShell, {
-      props: { boardFailed: false, players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, messages: [], mayAct: true, isCompact: true, mobileExpanded: true },
+      props: { players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, mayAct: true, isCompact: true, mobileExpanded: true },
       slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', 'panel'), controls: () => h(ControlsMenu) },
       attachTo: document.body,
     });
@@ -379,7 +379,7 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
 
   it('keeps the phone menu open when Escape closes only the game\'s controls menu', async () => {
     const wrapper = mount(PlayShell, {
-      props: { boardFailed: false, players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, messages: [], mayAct: true, isCompact: true, mobileExpanded: true },
+      props: { players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, mayAct: true, isCompact: true, mobileExpanded: true },
       slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', 'panel'), controls: () => h(ControlsMenu) },
       attachTo: document.body,
     });

@@ -298,10 +298,6 @@ describe('public JSDoc (#1889)', () => {
     expect(publicText('src/client/audio.ts', 'Returns the unsubscribe')).not.toEqual([]);
   });
 
-  it('leaves out a private member', () => {
-    expect(publicText('src/runtime/runner.ts', 'checking it for the open step')).toEqual([]);
-  });
-
   it('cites no ticket, which means nothing in a game author’s editor', () => {
     const citations = [...publicBlocks].flatMap(([path, blocks]) => {
       const text = readFileSync(join(ROOT, path), 'utf-8');

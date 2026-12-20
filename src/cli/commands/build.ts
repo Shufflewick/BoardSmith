@@ -15,7 +15,7 @@ import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requi
 import { NEXT_BOARD, NEXT_TUTORIAL, nextPageConfig, nextPageFile, nextPages, strayPageProblem } from '../lib/next-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
-import { unknownKeyMessages } from '../lib/config-schema.js';
+import { GAME_BACKENDS, unknownKeyMessages } from '../lib/config-schema.js';
 import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { GameRules, NextManifest } from '../../next/index.js';
@@ -51,7 +51,6 @@ function resolveGameVersion(
   return version;
 }
 
-const GAME_BACKENDS = ['table', 'world', 'realtime'] as const;
 type GameBackend = (typeof GAME_BACKENDS)[number];
 
 // No default: a default backend is one nobody chose, and each holds state in its own way.

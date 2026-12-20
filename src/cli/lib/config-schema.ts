@@ -121,6 +121,8 @@ export function topLevelIdMessage(key: 'gameId' | 'publisherId'): string {
   );
 }
 
+export const GAME_BACKENDS = ['table', 'world', 'realtime'] as const;
+
 const ELEMENT_TREE_KEYS = ['gameOptions', 'playerOptions', 'colorPalette', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'];
 
 const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {

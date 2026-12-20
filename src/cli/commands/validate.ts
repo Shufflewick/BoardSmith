@@ -11,6 +11,7 @@ import {
   ALLOWED_PLATFORM_KEYS,
   ALLOWED_PLATFORM_ID_KEYS,
   ASSET_PATH_KEYS,
+  GAME_BACKENDS,
 } from '../lib/config-schema.js';
 import { agentsBlockProblems, readProjectConfig } from '../lib/agent-roles.js';
 import { coverArtProblems } from '../lib/cover-art.js';
@@ -318,15 +319,13 @@ function checkPlatformIdsShape(raw: unknown): string[] {
   return issues;
 }
 
-const BACKENDS: readonly string[] = ['table', 'world', 'realtime'];
-
 // Shape only: the platform's own policy lives in games/src/manifest-schema.ts, and restating it here would drift.
 function checkPlatformBlockShapes(config: Record<string, unknown>): string[] {
   const issues: string[] = [];
 
-  if (config.backend !== undefined && !BACKENDS.includes(config.backend as string)) {
+  if (config.backend !== undefined && !(GAME_BACKENDS as readonly unknown[]).includes(config.backend)) {
     issues.push(
-      `"backend" must be ${BACKENDS.map((b) => `"${b}"`).join(', ')}: "table" is a game declared with \`rulesFor(schema).game\`, `
+      `"backend" must be ${GAME_BACKENDS.map((b) => `"${b}"`).join(', ')}: "table" is a game declared with \`rulesFor(schema).game\`, `
       + '"world" one declared with `rulesFor(schema).world`, and "realtime" runs '
       + 'in every player\'s browser in step with a relay, with no server rules. '
       + `Got ${JSON.stringify(config.backend)}.`,
