@@ -265,11 +265,8 @@ interface Position<T> {
 }
 
 interface Clock<T> {
-  /** The time a world's move is stamped with; a table game's moves have none. */
   readonly now: number | undefined;
-  /** After a move: keep the wakes it set and took back, move on by a random step, and run what falls due. */
   moved(wakes: Wakes, position: Position<T>): Position<T>;
-  /** With no move to make: move on to the next wake and run it, or null when none is pending. `checked` is the position's own check. */
   idle(position: Position<T>, checked: Variants<T>): Position<T> | null;
 }
 
