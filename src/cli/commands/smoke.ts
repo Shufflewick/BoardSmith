@@ -100,8 +100,11 @@ async function copyProject(projectDir: string, copy: string): Promise<void> {
   }
 }
 
+// Every process the run started has exited by now, yet on Windows a system process outside the run, such as a file scanner, can hold the fresh copy for seconds (#2103).
+const REMOVE_RETRIES = { maxRetries: 15, retryDelay: 200 };
+
 async function removeCopy(projectDir: string, copy: string): Promise<void> {
-  await fs.rm(copy, { recursive: true, force: true });
+  await fs.rm(copy, { recursive: true, force: true, ...REMOVE_RETRIES });
   await fs.rmdir(join(projectDir, SMOKE_DIR)).catch(() => undefined);
 }
 
