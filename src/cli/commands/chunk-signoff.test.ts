@@ -88,11 +88,13 @@ describe('recordSignoff — a designer sign-off is the only way a playtested chu
     expect(await readChunk(project, 'deal')).toMatch(/^Status: built$/m);
   });
 
-  it.each(['orchestrator', 'Claude', 'the run', 'subagent', 'automated'])('refuses a sign-off by the run itself (%s)', async (by) => {
+  it('refuses a sign-off by the run itself', async () => {
     const project = await makeProject([{ slug: 'deal' }]);
-    await expect(
-      signOff('deal', { project, by, observed: '1,2', now: NOW }),
-    ).rejects.toThrow(/designer/i);
+    for (const by of ['orchestrator', 'Claude', 'the run', 'subagent', 'automated']) {
+      await expect(
+        signOff('deal', { project, by, observed: '1,2', now: NOW }),
+      ).rejects.toThrow(/designer/i);
+    }
   });
 
   it('refuses an automated sign-off for a chunk that needs a designer playtest', async () => {

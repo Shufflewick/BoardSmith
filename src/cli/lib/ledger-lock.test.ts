@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -42,5 +42,24 @@ describe('withLedgerLock (#831)', () => {
     await expect(attempt).rejects.toThrow(/delete it/);
     expect(ran).toBe(false);
     await expect(fs.access(`${ledger}.lock`)).resolves.toBeUndefined();
+  });
+});
+
+describe('withLedgerLock on a lock whose delete is still pending (#2103)', () => {
+  it('waits on Windows, which refuses the name with EPERM until the delete lands, and fails at once elsewhere', async () => {
+    const ledger = ledgerInTempTree();
+    const open = fs.open.bind(fs);
+    let refused = 0;
+    const spy = vi.spyOn(fs, 'open').mockImplementation(((path: string, flags: string) => {
+      if (refused++ > 0) return open(path, flags);
+      return Promise.reject(Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }));
+    }) as typeof fs.open);
+    try {
+      const attempt = withLedgerLock(ledger, async () => 'ran');
+      if (process.platform === 'win32') expect(await attempt).toBe('ran');
+      else await expect(attempt).rejects.toThrow('EPERM');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
