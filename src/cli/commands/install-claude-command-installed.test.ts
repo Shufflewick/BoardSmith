@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
@@ -29,6 +29,11 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
   writeFileSync(join(game, 'package.json'), JSON.stringify({ name: 'my-boardsmith-game' }));
   const npmCalls = join(sandbox.root, 'npm-calls');
   writeFileSync(join(sandbox.root, 'bin', 'npm'), `#!/bin/sh\necho "$*" >> '${npmCalls}'\n`, { mode: 0o755 });
+  // The installer's shell is cmd.exe on Windows, which runs the .cmd stub, not the sh one.
+  writeFileSync(
+    join(sandbox.root, 'bin', 'npm.cmd'),
+    `@node -e "require('fs').appendFileSync(process.argv[1], process.argv.slice(2).join(' ') + '\\n')" "${npmCalls}" %*\r\n`,
+  );
   writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'boardsmith', version: '0.0.0' }));
   writeFileSync(join(pkg, 'dist', 'cli.js'), bundleText);
   if (options.shipsSource) symlinkSync(join(REPO_ROOT, 'src'), join(pkg, 'src'));
@@ -44,7 +49,7 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
         '--input-type=module',
         '-e',
         'const m = await import(process.argv[1]); await m.installClaudeCommand({ force: true, skipLink: process.argv[2] !== "link" });',
-        join(pkg, 'dist', 'cli.js'),
+        pathToFileURL(join(pkg, 'dist', 'cli.js')).href,
         options.link ? 'link' : 'no-link',
       ],
       {

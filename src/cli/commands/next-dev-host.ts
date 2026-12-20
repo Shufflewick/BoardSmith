@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
 import type { Carried, PresenceChange } from '../../next/index.js';
 import type { RecordedStep } from '../../next/testing.js';
@@ -11,7 +11,8 @@ import { readCarried, writeCarried } from '../dev-host/next-carry-store.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { getProjectContext } from '../lib/project-context.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 
 // A request the seat's table page sent, for the table to answer by the call of the same name.
 type Asked<K extends 'nextPick' | 'play' | 'undo'> = { readonly type: 'request'; readonly requestId: string; readonly seat: number; readonly op: K; readonly payload: NextTableCalls[K][0][1] };
@@ -235,7 +236,8 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
         const replaced = current;
         current = next.worker;
         await replaced.close();
-        await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file)} changed, and replayed the moves.`);
+        // Written with /, so the notice reads the same on every platform.
+        await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
       });
     },
     close: () => {

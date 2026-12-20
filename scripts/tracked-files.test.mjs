@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempTree } from '../src/testing/temp-tree.test-helper.ts';
+import { holdableNames } from '../src/testing/holdable-names.test-helper.ts';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
@@ -15,7 +16,7 @@ describe('trackedFiles', () => {
   it('lists a tracked name holding a quote and a tab as written, and leaves out an untracked one', () => {
     const root = tempTree('bs-tracked-files-');
     mkdirSync(join(root, 'src'));
-    const names = ['src/plain.ts', 'src/say "hi".ts', 'src/tab\there.ts'];
+    const names = holdableNames(['src/plain.ts', 'src/say "hi".ts', 'src/tab\there.ts', 'src/caf\u00e9.ts']);
     for (const name of [...names, 'src/scratch.ts']) writeFileSync(join(root, name), '');
     execFileSync('git', ['init', '-q'], { cwd: root });
     execFileSync('git', ['add', ...names], { cwd: root });

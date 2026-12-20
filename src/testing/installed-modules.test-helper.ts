@@ -21,6 +21,9 @@ function installedModules(): string {
 
 export const INSTALLED_MODULES = installedModules();
 
+// Run as `node <script>`: node_modules/.bin/vitest is a shell script, which Windows cannot run.
+export const VITEST_SCRIPT = join(INSTALLED_MODULES, 'vitest', 'vitest.mjs');
+
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export function linkGameModules(projectDir: string): void {

@@ -754,7 +754,8 @@ async function write(project: string, files: Record<string, string>): Promise<vo
 const AUCTION_CHUNK = (rows: string) =>
   chunkMd(rows, '1. **Bid.** a bid must beat the high bid\n2. **Pass.** a player may pass\n');
 
-describe('checkTestStep (static checks)', () => {
+// Each test commits in a git project and reads it, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('checkTestStep (static checks)', { timeout: 30_000 }, () => {
   let project: string;
 
   beforeEach(() => startProject());
@@ -1701,6 +1702,7 @@ it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
     }, 60_000);
   });
 
+  // Runs a 30-mutant sample twice: about a minute alone, past three minutes under full-suite load on Windows. A hang guard, not a budget.
   it('tries the same sample after a commit that changes only Markdown (#1938)', async () => {
     await write(project, {
       'src/rules/values.ts': Array.from({ length: 40 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n',
@@ -1721,7 +1723,7 @@ it('claim 2 — every value is there', () => { expect(Object.keys(values)).toHav
     git(project, 'commit', '-q', '-m', 'notes');
     expect(before).toHaveLength(30);
     expect(await sampleTried()).toEqual(before);
-  }, 180_000);
+  }, 480_000);
 
   it('fails the step on a static finding without running any mutant', async () => {
     await commitTests(`it('claim 1 and claim 2', () => { expect(resolveBid(3, 4)).toBe(true); });

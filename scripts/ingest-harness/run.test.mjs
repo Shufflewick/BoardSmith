@@ -8,7 +8,15 @@ import { CONFORMING_DIR, CONFORMING_SOURCE_HASH } from './conforming-fixture.tes
 
 const RUN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'run.mjs');
 // Stands in for ingest-check reporting a repair, the outcome a freshly ingested project gives.
-const REPAIRING_INGEST_CHECK = '#!/bin/sh\necho \'{ "repaired": true }\'\nexit 1\n';
+const REPAIRING_INGEST_CHECK = '{ "repaired": true }';
+
+// Stubs the bin npm installs, which prints the report and fails as ingest-check does; on Windows npx finds the script and runs the .cmd shim beside it.
+function writePipelineBin(project, report) {
+  const bin = path.join(project, 'node_modules', '.bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, 'boardsmith-pipeline'), `#!/bin/sh\necho '${report}'\nexit 1\n`, { mode: 0o755 });
+  if (process.platform === 'win32') writeFileSync(path.join(bin, 'boardsmith-pipeline.cmd'), `@echo ${report}\r\n@exit /b 1\r\n`);
+}
 
 function runHarness(sandbox, args) {
   // The driver shells out to git, node and npx; any node it starts inherits the same write limit.
@@ -111,8 +119,10 @@ describe('ingest harness work dir', () => {
   it('refuses a folder that holds the BoardSmith checkout', () => {
     const sandbox = fixtureSandbox('bs-harness-repoparent-');
     const repoParent = path.resolve(path.dirname(RUN), '..', '..', '..');
+    // On Windows the temp folder, and so the sandbox home, sits inside the user folder that holds the checkout.
+    const home = path.parse(repoParent).root;
 
-    const res = runHarness(sandbox, ['stage', '--work-dir', repoParent]);
+    const res = runHarness({ ...sandbox, env: { ...sandbox.env, HOME: home, USERPROFILE: home } }, ['stage', '--work-dir', repoParent]);
 
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('holds the BoardSmith checkout');
@@ -240,16 +250,13 @@ describe('ingest harness work dir', () => {
   });
 });
 
-function assertAfterDrive(drive, extraArgs = [], { pipelineBin = REPAIRING_INGEST_CHECK } = {}) {
+function assertAfterDrive(drive, extraArgs = [], { ingestCheckReport = REPAIRING_INGEST_CHECK } = {}) {
   const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git', 'npx'] });
   const workDir = path.join(sandbox.root, 'run');
   const project = path.join(workDir, 'seven');
   const reference = path.join(sandbox.root, 'reference');
   cpSync(CONFORMING_DIR, project, { recursive: true });
-  if (pipelineBin) {
-    mkdirSync(path.join(project, 'node_modules', '.bin'), { recursive: true });
-    writeFileSync(path.join(project, 'node_modules', '.bin', 'boardsmith-pipeline'), pipelineBin, { mode: 0o755 });
-  }
+  if (ingestCheckReport) writePipelineBin(project, ingestCheckReport);
   git(sandbox, ['init', '-q', project]);
   git(sandbox, ['init', '-q', reference]);
   git(sandbox, ['-C', reference, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'ref']);
@@ -261,7 +268,8 @@ function assertAfterDrive(drive, extraArgs = [], { pipelineBin = REPAIRING_INGES
   return runHarness(sandbox, ['assert', '--work-dir', workDir, '--reference-repo', reference, ...extraArgs]);
 }
 
-describe('ingest harness overall verdict (#918)', () => {
+// Each test runs the harness, git and ingest-check through npx and cmd.exe, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('ingest harness overall verdict (#918)', { timeout: 30_000 }, () => {
   it('passes when every check passes and the session completed', () => {
     const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false });
     expect(res.stdout, res.stderr).toContain('OVERALL: PASS');
@@ -269,15 +277,15 @@ describe('ingest harness overall verdict (#918)', () => {
   });
 
   it('fails when ingest-check could not run, rather than counting that as a repair (#2059)', () => {
-    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: null });
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { ingestCheckReport: null });
     expect(res.stdout).not.toContain('repaired stale synthesis');
     expect(res.stderr).toContain('ingest-check');
     expect(res.status).toBe(1);
   });
 
   it('reports what ingest-check left unrepaired in its check table, and fails (#2059)', () => {
-    const leftUnrepaired = '#!/bin/sh\necho \'{ "repaired": true, "unattributedSlices": ["rulebook/01-setup.md"], "unrecordedSliceSources": [{ "slice": "02-play.md", "source": "rules.pdf" }], "unanchoredExamples": [] }\'\nexit 1\n';
-    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: leftUnrepaired });
+    const leftUnrepaired = '{ "repaired": true, "unattributedSlices": ["rulebook/01-setup.md"], "unrecordedSliceSources": [{ "slice": "02-play.md", "source": "rules.pdf" }], "unanchoredExamples": [] }';
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { ingestCheckReport: leftUnrepaired });
     expect(res.stdout).toMatch(/ingest-check-left-nothing[^\n]*FAIL[^\n]*rulebook\/01-setup\.md \(no source\), 02-play\.md \(source rules\.pdf not recorded\)/);
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);

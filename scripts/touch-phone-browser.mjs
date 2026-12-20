@@ -128,6 +128,9 @@ const pawnNamed = (frame, pawn) => frame.locator(`.piece[data-bs-el-name="${pawn
 const squareOf = (frame, pawn) =>
   frame.locator('.board-grid').evaluate((grid, pawn) => [...grid.querySelectorAll('.grid-cell')].findIndex((cell) => cell.querySelector(`[data-bs-el-name="${pawn}"]`)), pawn);
 
+// A finger lifted while moving flings, and Chromium takes a tap soon after as stopping the fling, with no click; a finger at rest past its velocity window lifts still.
+const restBeforeLifting = (page) => page.waitForTimeout(100);
+
 async function touchDrag(page, engine, frame, { pawn: name, to }, whileOver) {
   const pawn = pawnNamed(frame, name);
   const start = await pawn.boundingBox();
@@ -143,6 +146,7 @@ async function touchDrag(page, engine, frame, { pawn: name, to }, whileOver) {
     for (const point of path) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
     try {
       await whileOver();
+      await restBeforeLifting(page);
     } finally {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await cdp.detach();
@@ -215,6 +219,7 @@ async function touchGesture(page, from, to, whileHeld = async () => {}) {
   try {
     for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(step) });
     await whileHeld();
+    await restBeforeLifting(page);
   } finally {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();

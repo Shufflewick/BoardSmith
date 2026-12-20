@@ -28,6 +28,9 @@ import {
 } from './chunk-project.test-helper.js';
 
 
+// Each test commits and verifies in a git project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 30_000 });
+
 async function signOff(slug: string, options: Parameters<typeof recordSignoff>[1]): ReturnType<typeof recordSignoff> {
   await recordPassingVerify(options.project!, { chunk: slug });
   return recordSignoff(slug, options);
@@ -796,7 +799,8 @@ describe('chunk-waiver: an unreadable SKETCH.md (#1110)', () => {
 });
 
 describe('chunk-waiver: an unreadable WAIVERS.md (#1110)', () => {
-  it('refuses, naming the file, and keeps every earlier waiver', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('refuses, naming the file, and keeps every earlier waiver', async () => {
     const project = await makeProject([{ slug: 'world-shell' }]);
     const waive = () =>
       recordWaiver({ project, chunks: 'world-shell', by: 'Jane Designer', expires: '2026-09-30', reason: 'shell', now: NOW });

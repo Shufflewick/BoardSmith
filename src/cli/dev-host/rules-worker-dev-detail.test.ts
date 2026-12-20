@@ -4,7 +4,8 @@ import { Worker } from 'node:worker_threads';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { NOTHING_CHANGED, rulesErrorSentence } from '../../engine/action/rules-error.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from '../commands/game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from '../commands/game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { rulesProject } from './rules-project.test-helper.js';
 import { openTable, tableProject } from './table-host.test-helper.js';
 import { createDevHostClientMemory } from './test-client-memory.js';

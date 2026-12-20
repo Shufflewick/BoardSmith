@@ -1,7 +1,8 @@
 // The in-browser smoke playthrough is left out: it can run for most of an hour, so it runs only on request (#1790).
 import { execFile } from 'node:child_process';
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
-import { join, relative, resolve as pathResolve } from 'node:path';
+import { join, resolve as pathResolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { promisify, styleText } from 'node:util';
 import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { chunkBeforeSpec, chunkVerifyBase, commitName, preSpecCodeChanges } from '../lib/chunk-commits.js';
@@ -213,7 +214,7 @@ async function unpassedSuite(
   suite: string,
 ): Promise<VerifyCheckOutcome> {
   const root = await fs.realpath(dir);
-  const failing = (report?.testResults ?? []).filter((f) => f.status === 'failed').map((f) => relative(root, f.name));
+  const failing = (report?.testResults ?? []).filter((f) => f.status === 'failed').map((f) => posixRelative(root, f.name));
   if (report && failing.length > 0) return failedSuite(report, failing, changed, suite);
   return {
     passed: false,
@@ -526,7 +527,7 @@ function printResult(result: VerifyResult, path: string | undefined, projectDir:
   console.log(
     path === undefined
       ? `Result: not recorded, because the tree changed while this run checked it; the clean, passing result already on file for ${short(result.commit)} stands.`
-      : `Result: ${relative(projectDir, path)}`,
+      : `Result: ${posixRelative(projectDir, path)}`,
   );
   printVerdict(result);
 }

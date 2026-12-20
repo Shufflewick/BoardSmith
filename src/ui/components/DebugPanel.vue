@@ -557,7 +557,9 @@ function handleRestartClick() {
   background: var(--bsg-surface);
   border-left: 1px solid var(--bsg-line);
   transform: translateX(100%);
-  transition: transform 0.3s ease-in-out;
+  /* Hidden once shut, so a closed drawer crossing the phone breakpoint does not sweep across the game. */
+  visibility: hidden;
+  transition: transform 0.3s ease-in-out, visibility 0s 0.3s;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -565,6 +567,8 @@ function handleRestartClick() {
 
 .debug-drawer.open {
   transform: translateX(0);
+  visibility: visible;
+  transition: transform 0.3s ease-in-out;
 }
 
 @media (width < 640px) {

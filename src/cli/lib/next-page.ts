@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InlineConfig, Plugin } from 'vite';
-import { packageSourceFile, toPosix } from '../commands/game-runtime.js';
+import { packageSourceFile } from '../commands/game-runtime.js';
+import { toPosix } from './posix-path.js';
 import { escapeHtml } from './project-scaffold.js';
 import { WORLD_ENTRY_HTML } from './world-entry.js';
 import type { GameRules } from '../../next/index.js';

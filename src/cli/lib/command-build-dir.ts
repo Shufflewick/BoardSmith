@@ -1,6 +1,7 @@
 // Each run gets its own directory inside the project, so the bundle resolves the project's node_modules and parallel runs never delete each other's (#543).
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { onStopSignal } from './process-tree.js';
 
 export type BuildingCommand =
   | 'add-ui'
@@ -27,13 +28,9 @@ export function makeCommandBuildDir(projectDir: string, command: BuildingCommand
   return mkdtempSync(join(parent, commandBuildDirPrefix(command)));
 }
 
-const STOP_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 const active = new Set<{ remove: () => void; onStop?: () => void | Promise<void> }>();
 let stopping: Promise<void> | undefined;
-
-function releaseSignals(): void {
-  for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
-}
+let releaseSignals: () => void = () => {};
 
 function onSignal(signal: NodeJS.Signals): void {
   if (stopping) return;
@@ -74,7 +71,7 @@ export async function withCleanupAfter<T>(cleanup: () => void, use: () => Promis
   }
   const scope = { remove: cleanup, onStop };
   active.add(scope);
-  if (active.size === 1) for (const signal of STOP_SIGNALS) process.on(signal, onSignal);
+  if (active.size === 1) releaseSignals = onStopSignal(onSignal);
   try {
     return await use();
   } finally {

@@ -51,7 +51,8 @@ function offendersIn(relative) {
 }
 
 describe('no literal control bytes in tracked text files (#243)', () => {
-  it('finds none, so every tracked text file still diffs as text', () => {
+  // Reads every tracked file, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+  it('finds none, so every tracked text file still diffs as text', { timeout: 30_000 }, () => {
     const offenders = trackedTextFiles().flatMap(offendersIn);
 
     expect(

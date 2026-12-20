@@ -18,6 +18,7 @@ import { COVERAGE_SETUP, coverageEnv, readCoverage, testKeyOf, type FileCoverage
 import { GLOBAL_SETUP_MARK, REACH_SETUP, reachEnv, readReach } from './test-step-reach.js';
 import type { MutationBudget } from '../lib/mutation-budget.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
+import { killTreeWindows } from '../lib/process-tree.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { VITEST_CONFIG_NAMES } from '../lib/test-run-scope.js';
 import { toolCommand } from '../lib/run-tool.js';
@@ -500,17 +501,6 @@ interface Runner {
 type MutantSource = { absPath: string; source: string };
 type RunOptions = { bail?: boolean; coverage?: string; reach?: string; workers?: number };
 
-function killProcessTreeWindows(pid: number): Promise<void> {
-  const systemRoot = process.env.SystemRoot;
-  const candidate = systemRoot ? join(systemRoot, 'System32', 'taskkill.exe') : undefined;
-  const command = candidate && existsSync(candidate) ? candidate : 'taskkill';
-  return new Promise((done) => {
-    const killer = spawn(command, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    killer.once('error', () => done());
-    killer.once('close', () => done());
-  });
-}
-
 // Not runVitestRecorded: a mutant can loop forever, so this needs a timeout and a kill of the whole process group.
 function runVitest(
   bin: string,
@@ -531,7 +521,7 @@ function runVitest(
     if (isWin) {
       if (child.exitCode !== null || child.signalCode !== null) return;
       if (child.pid !== undefined) {
-        winKill = killProcessTreeWindows(child.pid).then(() => {
+        winKill = killTreeWindows(child.pid).then(() => {
           if (child.exitCode === null && child.signalCode === null) child.kill();
         });
       } else {
@@ -675,7 +665,7 @@ export interface VitestInstall {
   major: number;
 }
 
-type VitestManifest = { version?: unknown; bin?: unknown };
+type VitestManifest = { version?: unknown };
 
 async function readVitestManifest(vitestDir: string): Promise<VitestManifest | undefined> {
   try {
@@ -703,22 +693,11 @@ function installedMajor(version: unknown): number {
   return Number(major);
 }
 
-function vitestBinPath(bin: unknown): string | undefined {
-  if (typeof bin === 'string') return bin;
-  const named = typeof bin === 'object' && bin !== null ? (bin as Record<string, unknown>).vitest : undefined;
-  return typeof named === 'string' ? named : undefined;
-}
-
-// Runs node_modules/vitest's JS entry with this node, since a .bin shim is a POSIX script Windows cannot run and pnpm's is never a link (#2074).
+// Runs node_modules/vitest's JS entry with this node, as toolCommand does, since IPC needs a node child (#2074).
 export async function resolveVitest(projectDir: string): Promise<VitestInstall> {
-  const { command: vitestBin } = toolCommand('vitest', [], projectDir);
-  const vitestDir = join(projectDir, 'node_modules', 'vitest');
-  const manifest = await readVitestManifest(vitestDir);
-  const major = installedMajor(manifest?.version);
-  const relBin = vitestBinPath(manifest?.bin);
-  const entry = relBin === undefined ? undefined : join(vitestDir, relBin);
-  if (entry !== undefined && existsSync(entry)) return { command: process.execPath, prefixArgs: [entry], major };
-  return { command: vitestBin, prefixArgs: [], major };
+  const { command, commandArgs } = toolCommand('vitest', [], projectDir);
+  const major = installedMajor((await readVitestManifest(join(projectDir, 'node_modules', 'vitest')))?.version);
+  return { command, prefixArgs: commandArgs, major };
 }
 
 // Vitest 4 removed --minWorkers and rejects it.

@@ -57,6 +57,7 @@ import {
 } from './verify-classify.js';
 import { verifyRepairCloseCommand, verifyRepairRoundCommand, verifyRepairStatusCommand } from './verify-repair.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { shellArg } from '../lib/replay-command.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CONTRADICTORY_FIXTURE_ROOT = join(__dirname, '__fixtures__/verify-contradictory-staged');
@@ -445,7 +446,7 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     const rejection = writeRulesStalenessMarker(dir, fixtureRecord());
     await expect(rejection).rejects.toThrow(/boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/);
     await expect(rejection).rejects.toThrow(
-      `re-run \`npx --no-install boardsmith-pipeline verify-impact-apply --project ${dir} --run-id ${fixtureRecord().runId}\``,
+      `re-run \`npx --no-install boardsmith-pipeline verify-impact-apply --project ${shellArg(dir)} --run-id ${fixtureRecord().runId}\``,
     );
 
     const after = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
@@ -1337,7 +1338,8 @@ async function sha256OfProject(root: string): Promise<Record<string, string>> {
   return map;
 }
 
-describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a real project', () => {
+// Each test builds and commits a real project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a real project', { timeout: 30_000 }, () => {
   let root: string;
 
   beforeEach(async () => {
@@ -1534,7 +1536,8 @@ describe('verify-repair-round, keyed to its verify run (#1302)', () => {
   });
 });
 
-describe('verify-repair-close applies the post-repair gate (#2099)', () => {
+// Each test builds and commits a real project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('verify-repair-close applies the post-repair gate (#2099)', { timeout: 30_000 }, () => {
   let root: string;
   let logSpy: ReturnType<typeof vi.spyOn>;
 
@@ -1755,7 +1758,7 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
     const printed = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     logSpy.mockRestore();
     expect(printed).toContain(
-      `npx --no-install boardsmith-pipeline verify-classify-record --project ${project} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
+      `npx --no-install boardsmith-pipeline verify-classify-record --project ${shellArg(project)} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
     );
     expect(printed).toContain('A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.');
   });

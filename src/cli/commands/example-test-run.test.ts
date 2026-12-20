@@ -10,8 +10,9 @@ import {
   recordExampleReplayVerdicts,
 } from './verify-example-replay.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
-import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { fixtureSandbox, stubSandboxEnv } from '../../testing/fixture-sandbox.test-helper.js';
 
 const SLICE_PATH = 'rulebook/02-punch.md';
 const SLICE_TEXT =
@@ -121,7 +122,7 @@ describe('verifyExampleRunCommand', () => {
   it('refuses to run when it cannot read the emitted file, rather than calling it missing', async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
     await fs.mkdir(join(project, 'tests', 'examples', 'punch.examples.test.ts'), { recursive: true });
-    await expectRunRefused(project, /Could not read .*tests\/examples\/punch\.examples\.test\.ts \(EISDIR\)/);
+    await expectRunRefused(project, /Could not read .*tests[\\/]examples[\\/]punch\.examples\.test\.ts \(EISDIR\)/);
   });
 
   it("names vitest's report when it cannot read it, rather than saying vitest wrote none (#1174)", async () => {
@@ -129,13 +130,13 @@ describe('verifyExampleRunCommand', () => {
     await verifyExampleEmitCommand({ project, chunk: 'punch' });
     const sandbox = fixtureSandbox('bs-example-run-report-');
     await fs.rm(join(project, 'node_modules'));
-    await fs.mkdir(join(project, 'node_modules', '.bin'), { recursive: true });
-    await fs.writeFile(
-      join(project, 'node_modules', '.bin', 'vitest'),
-      "#!/usr/bin/env node\nconst flag = '--outputFile=';\nrequire('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
-      { mode: 0o755 },
+    writeFakeTool(
+      project,
+      'vitest',
+      "const flag = '--outputFile=';\nrequire('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
     );
-    for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
+    stubSandboxEnv(sandbox);
+    vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS);
     try {
       await expectRunRefused(project, /Could not read .*report\.json \(EISDIR\)/);
     } finally {

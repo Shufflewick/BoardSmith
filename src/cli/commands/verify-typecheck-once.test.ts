@@ -7,20 +7,18 @@ import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.j
 import { commitAll, initRepo, writeFiles as write } from '../lib/verify-result.test-helper.js';
 import { VERIFY_CHECKS, runVerify } from './verify.js';
 
+// vue-tsc runs as node <its package's bin script> (#2098), so the count sits in a stand-in package whose script runs the real one.
 async function countingModules(dir: string, callLog: string): Promise<void> {
   const modules = join(dir, 'node_modules');
-  const bin = join(modules, '.bin');
-  await fs.mkdir(bin, { recursive: true });
+  await fs.mkdir(join(modules, 'vue-tsc'), { recursive: true });
   for (const entry of await fs.readdir(INSTALLED_MODULES)) {
-    if (entry !== '.bin') await fs.symlink(join(INSTALLED_MODULES, entry), join(modules, entry));
+    if (entry !== 'vue-tsc') await fs.symlink(join(INSTALLED_MODULES, entry), join(modules, entry));
   }
-  for (const entry of await fs.readdir(join(INSTALLED_MODULES, '.bin'))) {
-    const real = realpathSync(join(INSTALLED_MODULES, '.bin', entry));
-    if (entry !== 'vue-tsc') await fs.symlink(real, join(bin, entry));
-    else {
-      await fs.writeFile(join(bin, entry), `#!/bin/sh\necho run >> '${callLog}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
-    }
-  }
+  const real = realpathSync(join(INSTALLED_MODULES, 'vue-tsc', 'bin', 'vue-tsc.js'));
+  await write(join(modules, 'vue-tsc'), {
+    'package.json': JSON.stringify({ name: 'vue-tsc', bin: { 'vue-tsc': './count.cjs' } }),
+    'count.cjs': `require('node:fs').appendFileSync(${JSON.stringify(callLog)}, 'run\\n');\nrequire(${JSON.stringify(real)});\n`,
+  });
 }
 
 const tree = tempTree('bs-verify-typecheck-once-');

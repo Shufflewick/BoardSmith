@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { generateScaffoldFiles, type ProjectConfig } from './project-scaffold.js';
 import { GAME_VITE_CONFIG, testRunScopeProblem } from './test-run-scope.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { INSTALLED_MODULES, linkGameModules } from '../../testing/installed-modules.test-helper.js';
+import { VITEST_SCRIPT, linkGameModules } from '../../testing/installed-modules.test-helper.js';
 
 const OK_TEST = "import { it } from 'vitest';\nit('holds', () => {});\n";
 const WIP_TEST = "import { it, expect } from 'vitest';\nit('is still being built', () => { expect(1).toBe(2); });\n";
@@ -57,7 +57,7 @@ describe('a scaffolded project leaves chunk worktrees and the browser smoke test
       linkGameModules(project);
 
       expect(await testRunScopeProblem(project)).toBeUndefined();
-      const run = spawnSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], { cwd: project, encoding: 'utf-8' });
+      const run = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: project, encoding: 'utf-8' });
       const output = `${run.stdout}${run.stderr}`;
       expect(output).toContain('ok.test.ts');
       expect(output).not.toContain('wip.test.ts');

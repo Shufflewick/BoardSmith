@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, it, expect } from 'vitest';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { holdableNames } from '../../testing/holdable-names.test-helper.js';
 import {
   appendCrossChunkEntry,
   changedSide,
@@ -76,31 +77,32 @@ describe('changedSideBetween reads every file name git writes in a diff header (
   // Slow one-time setup lives here, where no test timeout applies.
   const repo = tempTree('bs-cross-chunk-quoted-');
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: repo });
-  const QUOTED = ['src/a"b.ts', 'src/c\\d.ts', 'src/e\tf.ts', 'src/g\nh.ts', 'src/i\u0001j.ts', 'src/\u00e9t\u00e9.ts'];
+  const QUOTED = holdableNames(['src/a"b.ts', 'src/c\\d.ts', 'src/e\tf.ts', 'src/g\nh.ts', 'src/i\u0001j.ts', 'src/\u00e9t\u00e9.ts']);
+  const [GONE] = holdableNames(['src/gone"x.ts', 'src/gone\u00e9x.ts']);
   git('init', '-q');
   // Config that changes how git writes a diff, which changedSideBetween must override.
   for (const [key, value] of [['diff.noprefix', 'true'], ['diff.mnemonicPrefix', 'true'], ['color.diff', 'always']]) git('config', key, value);
   mkdirSync(join(repo, 'src/x b'), { recursive: true });
-  writeFileSync(join(repo, 'src/gone"x.ts'), 'export const goneVenue = 1;\n');
+  writeFileSync(join(repo, GONE), 'export const goneVenue = 1;\n');
   writeFileSync(join(repo, 'src/venue.ts'), 'export const movedVenue = 1;\n');
   git('add', '.');
   git('commit', '-q', '-m', 'base');
   writeFileSync(join(repo, 'src/plain.ts'), 'export const plainVenue = 1;\n');
   writeFileSync(join(repo, 'src/x b/y.ts'), 'export const spacedVenue = 1;\n');
   QUOTED.forEach((name, i) => writeFileSync(join(repo, name), `export const quotedVenue${i} = 1;\n`));
-  rmSync(join(repo, 'src/gone"x.ts'));
+  rmSync(join(repo, GONE));
   git('mv', 'src/venue.ts', 'src/venues.ts');
   git('add', '-A');
   git('commit', '-q', '-m', 'quoted');
 
   it('records each file under its own name, a deleted one and both sides of a rename included', async () => {
     const side = await changedSideBetween(repo, 'HEAD~1', 'HEAD');
-    const expected = [...QUOTED, 'src/gone"x.ts', 'src/plain.ts', 'src/venue.ts', 'src/venues.ts', 'src/x b/y.ts'];
+    const expected = [...QUOTED, GONE, 'src/plain.ts', 'src/venue.ts', 'src/venues.ts', 'src/x b/y.ts'];
     expect([...side.files].sort()).toEqual(expected.sort());
     expect([...side.names.get('plainVenue')!]).toEqual(['src/plain.ts']);
     expect([...side.names.get('spacedVenue')!]).toEqual(['src/x b/y.ts']);
     QUOTED.forEach((name, i) => expect([...side.names.get(`quotedVenue${i}`)!]).toEqual([name]));
-    expect([...side.names.get('goneVenue')!]).toEqual(['src/gone"x.ts']);
+    expect([...side.names.get('goneVenue')!]).toEqual([GONE]);
     expect([...side.names.get('movedVenue')!].sort()).toEqual(['src/venue.ts', 'src/venues.ts']);
   });
 });

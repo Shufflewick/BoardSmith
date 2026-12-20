@@ -119,7 +119,8 @@ describe('ingest-slice-source', () => {
     expect(sources.has('00-visual-survey.md')).toBe(false);
   });
 
-  it('names a rulebook/ it cannot list rather than finding no slices (#1174)', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('names a rulebook/ it cannot list rather than finding no slices (#1174)', async () => {
     await fs.chmod(rulebook(), 0o300);
     try {
       await expect(readSliceSources(project)).rejects.toThrow(`Could not read ${rulebook()} (EACCES)`);

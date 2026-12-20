@@ -10,7 +10,8 @@ import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import { EVOLUTION_DEFAULTS, WeightEvolver, type WeightEvolutionResult } from '../../bot-trainer/weight-evolver.js';
 import { readObjectiveWeights, updateBotWeights } from '../../bot-trainer/objective-weights.js';
 import { defaultWorkerCount } from '../../bot-trainer/parallel-benchmark.js';
-import { packageSourceFile, importRuntimeBundle, toPosix } from './game-runtime.js';
+import { packageSourceFile, importRuntimeBundle } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { getProjectContext } from '../lib/project-context.js';
 
 interface EvolveBotWeightsOptions {

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, parse, relative } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import { Linter, type Rule, type Scope } from 'eslint';
 // Namespace import: @typescript-eslint/parser has no default export under native ESM.
 import * as tsParser from '@typescript-eslint/parser';
@@ -198,6 +199,6 @@ export function moduleStateViolations(files: readonly string[], root: string, en
     if (unchecked) throw new Error(`${file} could not be checked for module-level state: ${unchecked.message}`);
     return messages
       .filter((m) => m.ruleId === 'bundle/module-state')
-      .map((m) => ({ file: relative(root, file), line: m.line, column: m.column, message: m.message }));
+      .map((m) => ({ file: posixRelative(root, file), line: m.line, column: m.column, message: m.message }));
   });
 }

@@ -125,7 +125,8 @@ describe('verifyRunInitCommand — staging + run allocation', () => {
     expect(stagedStillThere).toBe('staged content\n');
   });
 
-  it('refuses, naming the file, when the run ledger cannot be read, and leaves it as it was (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('refuses, naming the file, when the run ledger cannot be read, and leaves it as it was (#1110)', async () => {
     const project = await liveProject();
     const first = await verifyRunInitCommand({ project, json: true });
     const ledgerAbs = join(project, first.ledgerPath);
@@ -157,7 +158,8 @@ describe('verifyRunInitCommand — staging + run allocation', () => {
     }
   });
 
-  it('says a run folder it cannot search could not be read, never that it is not a run (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('says a run folder it cannot search could not be read, never that it is not a run (#1110)', async () => {
     const project = await liveProject();
     const init = await verifyRunInitCommand({ project, json: true });
     const runDir = join(project, init.ledgerPath, '..');

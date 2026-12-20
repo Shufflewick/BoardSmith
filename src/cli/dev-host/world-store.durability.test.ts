@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { worldBudgets } from '../../world/budgets.js';
 import { openWorldStore, worldStorePath } from './world-store.js';
+import { endedBy } from '../../testing/processes.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const CHILD = join(dirname(fileURLToPath(import.meta.url)), 'world-store-child.test-helper.mjs');
@@ -70,7 +71,7 @@ describe('a world that outlives the process that wrote it', () => {
   it('finds its partitions, its pending events and its seats after a SIGKILL and a reopen', async () => {
     const { root, markers, store: path } = workspace();
     const run = await runChild('live', path, markers);
-    expect(run.signal, run.stderr).toBe('SIGKILL');
+    expect({ code: run.code, signal: run.signal }, run.stderr).toEqual(endedBy('SIGKILL'));
     expect(existsSync(join(markers, 'committed'))).toBe(true);
 
     const store = openWorldStore(path, BUDGETS);

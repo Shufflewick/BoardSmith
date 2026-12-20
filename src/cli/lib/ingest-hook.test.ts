@@ -2,7 +2,7 @@ import { DESIGN_DIR } from '../lib/project-paths.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { constants as fsConstants, existsSync, promises as fs, realpathSync } from 'node:fs';
 import { execSync, spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { delimiter, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookState, installIngestHook } from './ingest-hook.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -87,8 +87,8 @@ describe('installIngestHook', () => {
     expect(await installOutcome(p)).toBe('installed');
     const hookPath = join(p, '.git', 'hooks', 'pre-commit');
     const stat = await fs.stat(hookPath);
-    // Git silently ignores a hook that is not executable.
-    expect(stat.mode & 0o111).toBeGreaterThan(0);
+    // Git silently ignores a hook that is not executable; Windows keeps no execute bit, and its git runs any hook.
+    if (process.platform !== 'win32') expect(stat.mode & 0o111).toBeGreaterThan(0);
     expect(await fs.readFile(hookPath, 'utf-8')).toContain('BoardSmith ingest synthesis');
   });
 
@@ -100,7 +100,8 @@ describe('installIngestHook', () => {
     expect(await fs.readFile(hookPath, 'utf-8')).toContain('echo mine');
   });
 
-  it('leaves alone a hook it cannot read, rather than taking it for no hook (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('leaves alone a hook it cannot read, rather than taking it for no hook (#1110)', async () => {
     const p = await gitProject();
     const hookPath = join(p, '.git', 'hooks', 'pre-commit');
     await fs.writeFile(hookPath, '#!/bin/sh\necho mine\n');
@@ -136,15 +137,15 @@ describe('installIngestHook', () => {
     await fs.writeFile(join(p, '.gitignore'), 'githooks/\n');
     expect(await installOutcome(p)).toBe('installed');
     expect(await fs.readFile(join(p, 'githooks', 'pre-commit'), 'utf-8')).toBe(INGEST_PRE_COMMIT_HOOK);
-    expect(await ingestHookState(p)).toMatchObject({ state: 'current', path: join('githooks', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'current', path: 'githooks/pre-commit' });
   });
 
   it('writes nothing into a hooks folder the project tracks, where the generated hook would be committed (#1301)', async () => {
     const p = await gitProject();
     execSync('git config core.hooksPath .husky', { cwd: p });
     await fs.mkdir(join(p, '.husky'));
-    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: join('.husky', 'pre-commit') });
-    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'in-project', path: join('.husky', 'pre-commit') } });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: '.husky/pre-commit' });
+    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'in-project', path: '.husky/pre-commit' } });
     expect(await fs.readdir(join(p, '.husky'))).toEqual([]);
   });
 
@@ -165,7 +166,7 @@ describe('installIngestHook', () => {
     const p = await gitProject();
     vi.stubEnv('GIT_CONFIG_PARAMETERS', "'core.hookspath'='elsewhere'");
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: join('.git', 'hooks', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: '.git/hooks/pre-commit' });
   });
 
   it('says git failed when it cannot tell whether the hooks folder is ignored, rather than calling it tracked (#1301)', async () => {
@@ -186,7 +187,7 @@ describe('installIngestHook', () => {
     const link = join(dir, 'link');
     await fs.symlink(wt, link);
 
-    expect(await ingestHookState(link)).toMatchObject({ state: 'missing', path: join('..', 'proj', '.git', 'hooks', 'pre-commit') });
+    expect(await ingestHookState(link)).toMatchObject({ state: 'missing', path: '../proj/.git/hooks/pre-commit' });
   });
 
   it('says git failed, with git\'s own words, rather than that there is no repository (#1301)', async () => {
@@ -196,7 +197,8 @@ describe('installIngestHook', () => {
 
     const hook = await ingestHookState(p);
     expect(hook.state).toBe('git-failed');
-    expect(hook.state === 'git-failed' && hook.reason).toMatch(/^fatal: not a git repository.*[^.]$/);
+    // Git words a gitfile that points nowhere either way; git 2.56 for Windows uses the second.
+    expect(hook.state === 'git-failed' && hook.reason).toMatch(/^fatal: (?:not a git repository|gitfile does not point to a valid repository).*[^.]$/);
     expect(await installOutcome(p)).toBe('git-failed');
   });
 
@@ -216,7 +218,7 @@ describe('installIngestHook', () => {
     // A filesystem that keeps no mode bits takes the chmod and changes nothing.
     vi.spyOn(fs, 'chmod').mockResolvedValue(undefined);
 
-    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'not-executable', path: join('.git', 'hooks', 'pre-commit') } });
+    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'not-executable', path: '.git/hooks/pre-commit' } });
     vi.restoreAllMocks();
   });
 
@@ -236,7 +238,8 @@ describe('installIngestHook', () => {
     const shared = join(dir, 'shared-hooks');
     await fs.mkdir(shared);
     const globalConfig = join(dir, 'gitconfig');
-    await fs.writeFile(globalConfig, `[core]\n\thooksPath = ${shared}\n`);
+    // A git config value reads \ as an escape, so a Windows path is written with /.
+    await fs.writeFile(globalConfig, `[core]\n\thooksPath = ${shared.split(sep).join('/')}\n`);
     vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
 
     const path = join(realpathSync(shared), 'pre-commit');
@@ -263,7 +266,7 @@ describe('installIngestHook', () => {
     await fs.writeFile(join(p, 'scripts', 'pre-commit'), INGEST_PRE_COMMIT_HOOK, { mode: 0o644 });
     await fs.symlink(join('..', '..', 'scripts', 'pre-commit'), join(p, '.git', 'hooks', 'pre-commit'));
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: join('scripts', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: 'scripts/pre-commit' });
     expect(await installOutcome(p)).toBe('in-project');
     expect((await fs.stat(join(p, 'scripts', 'pre-commit'))).mode & 0o111).toBe(0);
   });
@@ -298,7 +301,7 @@ describe('installIngestHook', () => {
     execSync('git add hooksc/pre-commit', { cwd: p });
     await fs.writeFile(join(p, '.gitignore'), '/hooks?ci?/\n');
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: join('hooks[ci]', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: 'hooks[ci]/pre-commit' });
   });
 
   it('says a committed hook is tracked, even once its folder is ignored, since ignoring cannot untrack it (#1321)', async () => {
@@ -309,7 +312,7 @@ describe('installIngestHook', () => {
     execSync('git add .githooks/pre-commit', { cwd: p });
     await fs.writeFile(join(p, '.gitignore'), '.githooks/\n');
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'tracked', path: join('.githooks', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'tracked', path: '.githooks/pre-commit' });
     expect(await installOutcome(p)).toBe('tracked');
     expect(await fs.readFile(join(p, '.githooks', 'pre-commit'), 'utf-8')).toBe('#!/bin/sh\n');
   });
@@ -380,7 +383,7 @@ describe('the hook script itself', () => {
     const commit = spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'slices'], {
       cwd: p,
       encoding: 'utf-8',
-      env: { ...process.env, PATH: `${stubs}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${stubs}${delimiter}${process.env.PATH}` },
     });
     expect(commit.status).toBe(0);
     expect(commit.stderr).toContain("ingest synthesis skipped (could not run 'boardsmith-pipeline ingest-gaps')");

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { applyViewPatch, diffView, patchView, stampRev } from './view-patch.js';
 import pkg from '../../package.json';
+import { posixRelative } from '../cli/lib/posix-path.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const entry = (pkg.exports as Record<string, { types?: string }>)['./view-patch']?.types;
@@ -175,7 +176,7 @@ describe('boardsmith/view-patch', () => {
   it('reaches only view-patch.ts, so a consumer compiles nothing else of the engine (#1624)', () => {
     expect(pkg.exports['./view-patch']).toEqual({ types: './src/session/view-patch.ts', import: './src/session/view-patch.ts' });
     const files = consumer!.getSourceFiles().filter((f) => !consumer!.isSourceFileDefaultLibrary(f));
-    expect(files.map((f) => path.relative(ROOT, f.fileName))).toEqual(['src/session/view-patch.ts']);
+    expect(files.map((f) => posixRelative(ROOT, f.fileName))).toEqual(['src/session/view-patch.ts']);
   });
 
   it('typechecks under a consumer\'s strict and noUncheckedIndexedAccess (#1624)', () => {

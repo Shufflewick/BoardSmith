@@ -4,10 +4,7 @@ import { assert, check, runBrowserRegression, settle, summarise, waitUntil } fro
 
 // A seat card's height, the least the open list shows however short the screen.
 const LIST_FLOOR = 96;
-// On the short phone the list is taller than the room above the controls; on the tiny one that room is under a card.
-const SHORT = { width: 390, height: 480 };
-const TINY = { width: 390, height: 400 };
-const PHONES = [{ width: 390, height: 844 }, SHORT];
+const TALL = { width: 390, height: 844 };
 
 // Each control, where a press lands on it, and whether the page shows it held.
 const CONTROLS = [
@@ -28,7 +25,7 @@ const drawerOpen = (page) => page.locator('.mobile-strip__toggle').evaluate((el)
 const listLayout = (page) => page.locator('.side-scroll').evaluate((list) => {
   const box = list.getBoundingClientRect();
   const controlsTop = Math.min(...['.bs-touch-dpad', '.bs-touch-action-button'].map((s) => document.querySelector(s).getBoundingClientRect().top));
-  return { top: box.top, bottom: box.bottom, height: box.height, controlsTop, clipped: list.scrollHeight > list.clientHeight };
+  return { top: box.top, bottom: box.bottom, height: box.height, controlsTop, full: list.scrollHeight, clipped: list.scrollHeight > list.clientHeight };
 });
 
 // The list re-measures a frame after the screen changes size, so wait for it to fit rather than reading once.
@@ -64,6 +61,16 @@ async function touch(page, point, whileDown) {
   }
 }
 
+// The Action Panel's row wraps or not with the font's widths, so the short phones are sized from the room measured, not fixed heights.
+async function shortPhones(page) {
+  const tall = await openOn(page, TALL);
+  const chrome = TALL.height - (tall.controlsTop - tall.top);
+  return {
+    short: { width: TALL.width, height: Math.round(chrome + (LIST_FLOOR + tall.full) / 2) },
+    tiny: { width: TALL.width, height: Math.round(chrome + LIST_FLOOR / 2) },
+  };
+}
+
 const playing = (page) => page.locator('.bs-touch-dpad').waitFor({ timeout: 60_000 })
   .then(() => page.locator('[data-bs-control="up"]').waitFor({ timeout: 60_000 }));
 
@@ -71,7 +78,7 @@ const playing = (page) => page.locator('.bs-touch-dpad').waitFor({ timeout: 60_0
 await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['chromium'], realtime: true }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
-    const phone = await browser.newContext({ viewport: PHONES[0], hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    const phone = await browser.newContext({ viewport: TALL, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     const page = await phone.newPage();
     await page.goto(new URL('index.html', hostUrl).href);
     // The scaffold seats two, and the match plays once both have joined.
@@ -79,7 +86,9 @@ await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['c
     await other.goto(new URL('index.html', hostUrl).href);
     await playing(page);
 
-    for (const viewport of PHONES) {
+    // On the short phone the list is taller than the room above the controls; on the tiny one that room is under a card.
+    const { short, tiny } = await shortPhones(page);
+    for (const viewport of [TALL, short]) {
       const size = `${viewport.width}x${viewport.height}`;
       const list = await openOn(page, viewport);
 
@@ -97,18 +106,18 @@ await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['c
       }
 
       await check(`${size}: the player list never reaches down over the touch controls`, async () => {
-        if (viewport === SHORT) assert(list.clipped, `at ${size} the whole list fits above the controls, so this check cannot tell whether it would cover them`);
+        if (viewport === short) assert(list.clipped, `at ${size} the whole list fits above the controls, so this check cannot tell whether it would cover them`);
         assert(list.bottom <= list.controlsTop + 0.5, `the list ends at ${list.bottom}px, below the controls' top at ${list.controlsTop}px`);
       });
     }
 
-    const tiny = await openOn(page, TINY);
-    await check(`${TINY.width}x${TINY.height}: on a phone too short for a seat card above the controls, the list still shows one`, async () => {
-      assert(tiny.controlsTop - tiny.top < LIST_FLOOR, `there is ${tiny.controlsTop - tiny.top}px above the controls, room for a seat card, so this check cannot tell`);
-      assert(tiny.height >= LIST_FLOOR - 0.5, `the list is ${tiny.height}px tall`);
+    const tinyList = await openOn(page, tiny);
+    await check(`${tiny.width}x${tiny.height}: on a phone too short for a seat card above the controls, the list still shows one`, async () => {
+      assert(tinyList.controlsTop - tinyList.top < LIST_FLOOR, `there is ${tinyList.controlsTop - tinyList.top}px above the controls, room for a seat card, so this check cannot tell`);
+      assert(tinyList.height >= LIST_FLOOR - 0.5, `the list is ${tinyList.height}px tall`);
     });
 
-    await openOn(page, PHONES[0]);
+    await openOn(page, TALL);
     await check('390x844: scrolling the board into view keeps it clear of the touch controls as well as the bar', async () => {
       const room = await page.locator('.boardregion').evaluate((region) => ({
         scroll: parseFloat(getComputedStyle(region).scrollPaddingBottom),
@@ -126,7 +135,7 @@ await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['c
     });
     await check('a tap on the backdrop beside the open player list closes it', async () => {
       const below = await page.locator('.side-scroll').evaluate((el) => el.getBoundingClientRect().bottom + 20);
-      const point = { x: PHONES[0].width / 2, y: below };
+      const point = { x: TALL.width / 2, y: below };
       const top = await landsOn(page, point);
       assert(top.startsWith('DIV.scrim'), `a tap below the list lands on ${top}, not the backdrop`);
       await page.touchscreen.tap(point.x, point.y);

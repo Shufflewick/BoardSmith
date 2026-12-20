@@ -18,7 +18,8 @@ import { resetWorldStore, worldResetNotice, worldStoreDir } from '../dev-host/wo
 import { announceHost, hostHoldings, onShutdown, type HostHoldings } from '../dev-host/shutdown.js';
 import { requireFreePort } from '../dev-host/port.js';
 import type { PersistenceStore } from '../../persistence/index.js';
-import { loadRealtimeGame, toPosix } from './game-runtime.js';
+import { loadRealtimeGame } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { loadTableRuntime, tableRulesReloadQueue, type TableRuntime } from './dev-table-runtime.js';
 import { gateOf } from '../dev-host/rules-reload-queue.js';
 import { RulesError } from '../dev-host/rules-worker.js';
@@ -373,10 +374,12 @@ async function openDevStore(
 
 export async function devCommand(options: DevOptions): Promise<void> {
   const holdings = hostHoldings();
-  onShutdown(holdings, { say: (line) => console.log(styleText('dim', line)) });
+  const shutdown = onShutdown(holdings, { say: (line) => console.log(styleText('dim', line)) });
   try {
     await startDev(options, holdings);
   } catch (error) {
+    // A stop handler left listening on an IPC channel would keep the failed process from exiting.
+    shutdown.cancel();
     await holdings.run().catch((stopError: Error) => console.error(styleText('red', stopError.message)));
     throw error;
   }

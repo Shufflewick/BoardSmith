@@ -45,7 +45,8 @@ function spawnPrinted(cwd: string, commandLine: string): string {
   expect(commandLine.startsWith('boardsmith ')).toBe(true);
   const run = spawnSync(`node ${JSON.stringify(cli)}${commandLine.slice('boardsmith'.length)}`, {
     cwd,
-    shell: true,
+    // The printed command quotes for a POSIX shell, as shellWords reads it, and Windows' default shell is cmd.exe.
+    shell: 'sh',
     encoding: 'utf-8',
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
   });
@@ -136,6 +137,7 @@ describe('a printed replay command plays the game that failed (#322)', () => {
     }
   }, 60_000);
 
+  // Five bundled simulate runs, which under full-suite load on Windows passed a minute. A hang guard, not a budget.
   it('boardsmith simulate --compare: a failing variant replays with its data file swapped (#556)', async () => {
     const cwd = scoreProject();
 
@@ -152,7 +154,7 @@ describe('a printed replay command plays the game that failed (#322)', () => {
       const replayed = failuresIn(await runPrinted(cwd, failure.replay));
       expect(replayed, failure.replay).toEqual([failure]);
     }
-  }, 60_000);
+  }, 180_000);
 
   it('boardsmith simulate refuses --replay alongside a batch flag, which it would ignore', async () => {
     const cwd = deadEndProject();

@@ -1,7 +1,8 @@
 // Reads files off disk, never over HTTP: Vite's SPA fallback answers 200 for a missing image, so a probe would always pass.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { extname, join } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import ts from 'typescript';
 import { parse as parseSfc } from 'vue/compiler-sfc';
 import { collectSourceFiles } from './source-files.js';
@@ -121,7 +122,7 @@ export function scanAssetReachability(cwd: string): AssetViolation[] {
   const violations: AssetViolation[] = [];
 
   for (const filePath of collectSourceFiles(uiDir)) {
-    const relPath = relative(cwd, filePath);
+    const relPath = posixRelative(cwd, filePath);
 
     const content = readFileSync(filePath, 'utf-8');
     const lines = content.split('\n');

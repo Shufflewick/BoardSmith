@@ -1,14 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
 import { execFileSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Links this guard to the code and tests it checks, so `--changed` runs it when one changes; nothing loads.
 import.meta.glob(['/src/**', '!/src/**/*.md', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const GUARD = fileURLToPath(import.meta.url);
+// Vite keys its module graph by paths written with /, on Windows too.
+const viteKey = (path) => path.split(sep).join('/');
+const GUARD = viteKey(fileURLToPath(import.meta.url));
 
 // Untracked files too, so a new file is checked before its first commit.
 const source = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', ':!*.md', ':!*.test.ts', ':!*.d.ts'], { cwd: ROOT, encoding: 'utf-8' })
@@ -20,7 +22,7 @@ const vitest = await createVitest('test', { watch: false, related: source.map((f
 const tests = new Set((await vitest.getRelevantTestSpecifications()).map((spec) => spec.moduleId));
 const { moduleGraph } = vitest.projects[0].vite;
 const linkedToATest = (file) => {
-  const queue = [...(moduleGraph.getModulesByFile(join(ROOT, file)) ?? [])];
+  const queue = [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])];
   const seen = new Set(queue);
   for (const mod of queue) {
     if (tests.has(mod.file)) return true;

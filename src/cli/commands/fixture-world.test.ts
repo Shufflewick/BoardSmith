@@ -10,6 +10,7 @@ import { withFixtureWorld } from './fixture-world.test-helper.js';
 import { WORLD_IFRAME_PATH } from './dev-world.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
 
 // Links to the rules worker run by path (#1415); not in the helper, which the harness loads under tsx.
 import.meta.glob('../dev-host/world-rules-worker.ts');
@@ -102,14 +103,15 @@ await withFixtureWorld(${JSON.stringify({ slug: 'fixture-yard', displayName: 'Fi
   await new Promise(() => {});
 });
 `;
-    const run = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', serveUntilStopped], { cwd: REPO_ROOT });
+    // The IPC channel carries the stop on Windows, where a signal from another process ends the fixture before its handler.
+    const run = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', serveUntilStopped], { cwd: REPO_ROOT, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
     onTestFinished(() => {
       if (run.exitCode === null && run.signalCode === null) process.kill(run.pid!, 'SIGTERM');
     });
     let output = '';
-    run.stderr.on('data', (chunk) => (output += chunk));
+    run.stderr!.on('data', (chunk) => (output += chunk));
     const [hostUrl, fixture] = await new Promise<string[]>((resolve, reject) => {
-      run.stdout.on('data', (chunk) => {
+      run.stdout!.on('data', (chunk) => {
         output += chunk;
         const serving = /SERVING (\S+) (\S+)/.exec(output);
         if (serving) resolve([serving[1], serving[2]]);
@@ -118,7 +120,7 @@ await withFixtureWorld(${JSON.stringify({ slug: 'fixture-yard', displayName: 'Fi
     });
 
     const exited = once(run, 'exit');
-    run.kill('SIGTERM');
+    requestStop(run, 'SIGTERM');
     await exited;
 
     await expect(fetch(hostUrl), 'the host outlived its process').rejects.toThrow();

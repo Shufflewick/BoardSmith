@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { endedBy } from '../../testing/processes.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { fixture, makeGame, makeTree, runningIn, workFolders } from '../lib/catalogue-fixture.test-helper.js';
 import { catalogueReport, parseSkips } from './catalogue.js';
@@ -86,15 +88,16 @@ describe('stopping a run (#591)', () => {
     const cli = spawn(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'catalogue', '--catalogue', fx.catalogue], {
       cwd: fx.tree,
       env: { ...process.env, TMPDIR: tmp },
-      stdio: 'ignore',
+      // The IPC channel carries the stop on Windows, where a signal from another process ends the CLI before its handler runs.
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
-    const exited = new Promise<NodeJS.Signals | null>((resolve) => cli.on('exit', (_, signal) => resolve(signal)));
+    const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => cli.on('exit', (code, signal) => resolve({ code, signal })));
     // The stub's group leader, the stub and the child it starts are all running before the stop is sent.
     await vi.waitFor(() => expect(runningIn(fx)).toHaveLength(3), { timeout: 90_000, interval: 200 });
 
-    cli.kill('SIGTERM');
+    requestStop(cli, 'SIGTERM');
 
-    expect(await exited).toBe('SIGTERM');
+    expect(await exited).toEqual(endedBy('SIGTERM'));
     await vi.waitFor(() => expect(runningIn(fx)).toEqual([]), { timeout: 30_000 });
     expect(workFolders(tmp)).toEqual([]);
   });

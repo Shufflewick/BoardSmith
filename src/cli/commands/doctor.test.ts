@@ -8,6 +8,16 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from '../lib/test-run-scope.js';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 
+// Git's own words differ between versions (not a git repository, or gitfile does not point to a valid repository).
+function gitSays(cwd: string): string {
+  try {
+    execSync('git rev-parse --git-common-dir', { cwd, stdio: 'pipe' });
+  } catch (error) {
+    return String((error as { stderr: Buffer }).stderr).trim().replace(/\.$/, '');
+  }
+  throw new Error(`git found a repository in ${cwd}`);
+}
+
 let dir: string;
 let logSpy: ReturnType<typeof vi.spyOn>;
 
@@ -311,7 +321,8 @@ describe('boardsmith-pipeline doctor', () => {
     expect(await read(join(projectDir, '.gitignore'))).toMatch(/^\.boardsmith\/$/m);
   });
 
-  it('refuses, naming the file, when .gitignore cannot be read, and leaves it as it was (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('refuses, naming the file, when .gitignore cannot be read, and leaves it as it was (#1110)', async () => {
     const projectDir = await project({ '.gitignore': 'node_modules/\n' });
     const gitignore = join(projectDir, '.gitignore');
     await fs.chmod(gitignore, 0o200);
@@ -323,7 +334,8 @@ describe('boardsmith-pipeline doctor', () => {
     expect(await read(gitignore)).toBe('node_modules/\n');
   });
 
-  it('the ignore-rule writer itself refuses an unreadable .gitignore and leaves it as it was (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('the ignore-rule writer itself refuses an unreadable .gitignore and leaves it as it was (#1110)', async () => {
     const projectDir = await project({ '.gitignore': 'node_modules/\n' });
     const gitignore = join(projectDir, '.gitignore');
     await fs.chmod(gitignore, 0o200);
@@ -524,7 +536,8 @@ describe('boardsmith-pipeline doctor', () => {
       expect(fixed.counts).toEqual({ moved: 1, pending: 0, conflicts: 0 });
       expect(process.exitCode).toBeUndefined();
       expect(await read(hookPath(projectDir))).toBe(INGEST_PRE_COMMIT_HOOK);
-      expect((await fs.stat(hookPath(projectDir))).mode & 0o111).toBeGreaterThan(0);
+      // Windows files carry no POSIX mode bits, and git there runs a hook whatever its mode.
+      if (process.platform !== 'win32') expect((await fs.stat(hookPath(projectDir))).mode & 0o111).toBeGreaterThan(0);
     });
 
     it('reports a stale BoardSmith hook, and --fix rewrites it with the current text', async () => {
@@ -583,7 +596,8 @@ describe('boardsmith-pipeline doctor', () => {
       expect(result.notes[0]).toMatch(/boardsmith-pipeline ingest-gaps/);
     });
 
-    it('leaves a hook it cannot read alone, with a note that does not change the exit code (#1110)', async () => {
+    // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+    it.skipIf(process.platform === 'win32')('leaves a hook it cannot read alone, with a note that does not change the exit code (#1110)', async () => {
       const projectDir = await gitProject();
       await fs.writeFile(hookPath(projectDir), OWN_HOOK);
       await fs.chmod(hookPath(projectDir), 0o200);
@@ -628,7 +642,7 @@ describe('boardsmith-pipeline doctor', () => {
       logSpy.mockClear();
       await doctorCommand({ project: projectDir, fix: true });
       expect((await fs.stat(hookPath(projectDir))).mode & 0o111).toBeGreaterThan(0);
-      expect(printed()).toContain(`fixed    ${join('.git', 'hooks', 'pre-commit')} -> the current ingest hook, now executable`);
+      expect(printed()).toContain(`fixed    .git/hooks/pre-commit -> the current ingest hook, now executable`);
       expect(printed()).not.toContain('installed');
     });
 
@@ -639,7 +653,7 @@ describe('boardsmith-pipeline doctor', () => {
       await fs.writeFile(hookPath(projectDir), INGEST_PRE_COMMIT_HOOK, { mode: 0o755 });
 
       const report = await doctorCommand({ project: projectDir });
-      expect(report.findings.map((f) => [f.kind, f.from])).toEqual([['ingest-hook-not-current', join('githooks', 'pre-commit')]]);
+      expect(report.findings.map((f) => [f.kind, f.from])).toEqual([['ingest-hook-not-current', 'githooks/pre-commit']]);
 
       process.exitCode = undefined;
       await doctorCommand({ project: projectDir, fix: true });
@@ -664,7 +678,7 @@ describe('boardsmith-pipeline doctor', () => {
       const result = await doctorCommand({ project: projectDir });
       expect(result.findings.filter((f) => f.kind === 'ingest-hook-not-current')).toEqual([]);
       expect(result.notes).toHaveLength(1);
-      expect(result.notes[0]).toMatch(/^Could not check the ingest pre-commit hook: .*not a git repository/);
+      expect(result.notes[0]).toBe(`Could not check the ingest pre-commit hook: ${gitSays(projectDir)}. Fix what git reports, then run npx --no-install boardsmith-pipeline doctor --fix, or run npx --no-install boardsmith-pipeline ingest-gaps yourself after transcription.`);
     });
 
     it.skipIf(process.platform === 'win32')('--fix says the execute bit did not stick, rather than that it was restored, on a filesystem that drops it (#1301)', async () => {
@@ -675,7 +689,7 @@ describe('boardsmith-pipeline doctor', () => {
       vi.spyOn(fs, 'chmod').mockResolvedValue(undefined);
 
       await expect(doctorCommand({ project: projectDir, fix: true })).rejects.toThrow(
-        `Wrote ${join('.git', 'hooks', 'pre-commit')}, but git skips it: its execute bit did not take`,
+        `Wrote .git/hooks/pre-commit, but git skips it: its execute bit did not take`,
       );
       vi.restoreAllMocks();
     });
@@ -687,7 +701,7 @@ describe('boardsmith-pipeline doctor', () => {
       vi.spyOn(fs, 'chmod').mockRejectedValue(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
 
       await expect(doctorCommand({ project: projectDir, fix: true })).rejects.toThrow(
-        `Could not make ${join('.git', 'hooks', 'pre-commit')} executable: it belongs to another user`,
+        `Could not make .git/hooks/pre-commit executable: it belongs to another user`,
       );
       vi.restoreAllMocks();
     });
@@ -701,8 +715,8 @@ describe('boardsmith-pipeline doctor', () => {
       await fs.appendFile(join(projectDir, '.gitignore'), '.githooks/\n');
 
       const result = await doctorCommand({ project: projectDir });
-      const path = join('.githooks', 'pre-commit');
-      expect(result.notes).toEqual([ingestHookAdvice({ state: 'tracked', path, absolute: join(projectDir, path) })]);
+      const path = '.githooks/pre-commit';
+      expect(result.notes).toEqual([ingestHookAdvice({ state: 'tracked', path, absolute: join(projectDir, '.githooks', 'pre-commit') })]);
       expect(result.notes[0]).toContain(`it is committed to this project`);
       expect(result.notes[0]).toContain(`git rm --cached ${path}`);
     });

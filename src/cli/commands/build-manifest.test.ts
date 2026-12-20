@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   FINDING_KINDS,
   fencedSectionBody,
@@ -743,14 +743,15 @@ describe('parseRulings', () => {
 });
 
 describe('resolveManifestPath', () => {
+  // On Windows an absolute POSIX path resolves onto the current drive, as C:\tmp\proj.
   const project = '/tmp/proj';
 
   it('resolves an ordinary manifest path inside the project', () => {
-    expect(resolveManifestPath(project, 'src/rules/game.ts')).toBe('/tmp/proj/src/rules/game.ts');
+    expect(resolveManifestPath(project, 'src/rules/game.ts')).toBe(resolve('/tmp/proj/src/rules/game.ts'));
   });
 
   it('resolves a path that only LOOKS like an escape but stays inside', () => {
-    expect(resolveManifestPath(project, 'src/../tests/a.test.ts')).toBe('/tmp/proj/tests/a.test.ts');
+    expect(resolveManifestPath(project, 'src/../tests/a.test.ts')).toBe(resolve('/tmp/proj/tests/a.test.ts'));
   });
 
   it('rejects a traversal that escapes the project root', () => {
@@ -760,19 +761,15 @@ describe('resolveManifestPath', () => {
   });
 
   it('reads a path that climbs out of design/ from design/, as every reader of a design record does (#409)', () => {
-    expect(resolveManifestPath(project, '../src/rules/game.ts')).toBe('/tmp/proj/src/rules/game.ts');
+    expect(resolveManifestPath(project, '../src/rules/game.ts')).toBe(resolve('/tmp/proj/src/rules/game.ts'));
   });
 
   it('resolves a manifest row naming a design ledger into design/, not the project root', () => {
-    expect(resolveManifestPath(project, 'DECISIONS.md')).toBe('/tmp/proj/design/DECISIONS.md');
-    expect(resolveManifestPath(project, 'RULINGS.md')).toBe('/tmp/proj/design/RULINGS.md');
-    expect(resolveManifestPath(project, 'chunks/jab/CHUNK.md')).toBe(
-      '/tmp/proj/design/chunks/jab/CHUNK.md',
-    );
-    expect(resolveManifestPath(project, 'rulebook/01-x.md')).toBe(
-      '/tmp/proj/design/rulebook/01-x.md',
-    );
-    expect(resolveManifestPath(project, 'src/rules/game.ts')).toBe('/tmp/proj/src/rules/game.ts');
+    expect(resolveManifestPath(project, 'DECISIONS.md')).toBe(resolve('/tmp/proj/design/DECISIONS.md'));
+    expect(resolveManifestPath(project, 'RULINGS.md')).toBe(resolve('/tmp/proj/design/RULINGS.md'));
+    expect(resolveManifestPath(project, 'chunks/jab/CHUNK.md')).toBe(resolve('/tmp/proj/design/chunks/jab/CHUNK.md'));
+    expect(resolveManifestPath(project, 'rulebook/01-x.md')).toBe(resolve('/tmp/proj/design/rulebook/01-x.md'));
+    expect(resolveManifestPath(project, 'src/rules/game.ts')).toBe(resolve('/tmp/proj/src/rules/game.ts'));
   });
 
   it('rejects a traversal out of design/ just as it does one out of the project root', () => {

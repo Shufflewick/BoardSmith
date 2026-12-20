@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { takeOsLock, type OsLock } from './os-lock.js';
 
@@ -25,8 +26,9 @@ async function holdInChild(dir: string): Promise<ChildProcess> {
   const program = join(dir, 'hold.mjs');
   writeFileSync(
     program,
-    `import { takeOsLock } from ${JSON.stringify(MODULE)};\n` +
-      `const lock = await takeOsLock(new URL('./merge.lock', import.meta.url).pathname, 'chunk-merge', 'chunk-merge of trading');\n` +
+    `import { fileURLToPath } from 'node:url';\n` +
+      `import { takeOsLock } from ${JSON.stringify(pathToFileURL(MODULE).href)};\n` +
+      `const lock = await takeOsLock(fileURLToPath(new URL('./merge.lock', import.meta.url)), 'chunk-merge', 'chunk-merge of trading');\n` +
       `console.log(typeof lock === 'string' ? lock : 'locked');\n` +
       `setInterval(() => {}, 60_000);\n`,
   );

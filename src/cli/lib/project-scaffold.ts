@@ -4,6 +4,7 @@ import { TABLE_UI_ENTRY, TABLE_UI_PATHS } from './game-project.js';
 import { SMOKE_SPEC_PATH } from '../../testing/browser-smoke-verdict.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
 import { relative, resolve } from 'node:path';
+import { toPosix } from './posix-path.js';
 
 import type { GameBackend } from '../../session/index.js';
 
@@ -40,11 +41,7 @@ export interface GeneratedFile {
 // A relative file: link, never a registry spec (npm's boardsmith is not ours, #849); an absolute path breaks npm install on other machines.
 export function boardsmithDependencySpec(projectPath: string): string {
   const link = relative(resolve(projectPath), boardsmithPackageRoot());
-  return `file:${toPosixPath(link)}`;
-}
-
-function toPosixPath(path: string): string {
-  return path.split('\\').join('/');
+  return `file:${toPosix(link)}`;
 }
 
 export function toPascalCase(str: string): string {

@@ -148,6 +148,24 @@ function assertUnderModal(seen) {
   assert(seen.board === 'DIV.test-modal', `the middle of the right edge's bubble shows ${seen.board}, not the modal, though it is inside the modal's box: ${boxes}`);
 }
 
+// Watches the shut Debug drawer every frame until it rests off the right of a widened page, noting each frame it shows on screen.
+function watchShutDrawer(frame) {
+  return frame.locator('.debug-drawer').evaluate((drawer) => {
+    const win = drawer.ownerDocument.defaultView;
+    win.__shutDrawer = new Promise((done) => {
+      const shown = [];
+      const look = () => {
+        const box = drawer.getBoundingClientRect();
+        const resting = drawer.getAnimations().length === 0 && box.left >= win.innerWidth;
+        if (win.getComputedStyle(drawer).visibility !== 'hidden' && box.left < win.innerWidth && box.top < win.innerHeight) shown.push(`${Math.round(box.left)},${Math.round(box.top)}`);
+        if (resting) done(shown);
+        else win.requestAnimationFrame(look);
+      };
+      win.requestAnimationFrame(look);
+    });
+  });
+}
+
 function remeasure(frame) {
   return frame.locator('[data-testid="bs-board"]').evaluate((region) => region.dispatchEvent(new Event('scroll')));
 }
@@ -191,7 +209,12 @@ await runBrowserRegression(
         }
       }
 
+      await watchShutDrawer(frame);
       await page.setViewportSize(VIEWPORTS[0]);
+      const shutDrawerShown = await frame.locator('body').evaluate((body) => body.ownerDocument.defaultView.__shutDrawer);
+      await check('the shut Debug panel stays out of sight as the page widens past the phone breakpoint', async () => {
+        assert(shutDrawerShown.length === 0, `the shut drawer crossed the game at ${shutDrawerShown.join(' ')}`);
+      });
       await frame.locator('#bs-game-modal').evaluate((host) => {
         const modal = host.ownerDocument.createElement('div');
         modal.className = 'test-modal';

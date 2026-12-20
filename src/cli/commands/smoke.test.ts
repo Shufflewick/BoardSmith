@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { endedBy, processesMentioning } from '../../testing/processes.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { writeFiles } from '../lib/verify-result.test-helper.js';
 import { browserProblem, playwrightChromium, playwrightConfig, readPlaywrightReport, runSmoke } from './smoke.js';
@@ -14,11 +16,6 @@ import { quiet, smokeIn, smokeOf } from './smoke-walk.test-helper.js';
 import { boardWithAPointerlessControl, PLAYERS_GET_THE_TABLE, smokeSpec } from './smoke-fixtures.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
-
-function processesMentioning(text: string): string[] {
-  const listed = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf-8' });
-  return listed.split('\n').filter((line) => line.includes(text) && !line.includes('ps -axo'));
-}
 
 const COMPLAINING_BOARD = `<script setup lang="ts">
 import { onMounted } from 'vue';
@@ -45,7 +42,8 @@ describe('boardsmith smoke', () => {
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf-8' })).toBe('');
   });
 
-  it('refuses a tracked file it cannot look at when it copies the game, rather than leaving it out of the copy', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('refuses a tracked file it cannot look at when it copies the game, rather than leaving it out of the copy', async () => {
     const dir = await smokeProject(false, { 'notes/rules.md': 'house rules\n' });
     chmodSync(join(dir, 'notes'), 0o000);
     try {
@@ -166,7 +164,8 @@ describe('boardsmith smoke', () => {
 
   it('stops boardsmith dev and the browser run, and removes its copy, when it is interrupted', async () => {
     const dir = await smokeProject(false);
-    const cli = spawn(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'smoke'], { cwd: dir });
+    // The IPC channel carries the stop on Windows, where a signal from another process ends smoke before its handler.
+    const cli = spawn(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'smoke'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
     let output = '';
     const serving = new Promise<string>((resolve) => {
       const read = (chunk: Buffer) => {
@@ -174,16 +173,16 @@ describe('boardsmith smoke', () => {
         const port = /serving a fresh copy of the game at http:\/\/127\.0\.0\.1:(\d+)/.exec(output)?.[1];
         if (port) resolve(port);
       };
-      cli.stdout.on('data', read);
-      cli.stderr.on('data', read);
+      cli.stdout!.on('data', read);
+      cli.stderr!.on('data', read);
     });
     const port = await serving;
 
     const exited = once(cli, 'exit');
-    cli.kill('SIGTERM');
-    const [, signal] = (await exited) as [number | null, NodeJS.Signals | null];
+    requestStop(cli, 'SIGTERM');
+    const [code, signal] = (await exited) as [number | null, NodeJS.Signals | null];
 
-    expect(signal).toBe('SIGTERM');
+    expect({ code, signal }).toEqual(endedBy('SIGTERM'));
     expect(processesMentioning(`dev --port ${port}`)).toEqual([]);
     expect(processesMentioning(join(dir, '.boardsmith', 'smoke'))).toEqual([]);
     expect(existsSync(join(dir, '.boardsmith', 'smoke'))).toBe(false);

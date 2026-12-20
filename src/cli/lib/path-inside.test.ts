@@ -34,8 +34,14 @@ describe.each([
 });
 
 describe('isSameOrInside compares names exactly, since "inside" there skips or trusts a path (#1053)', () => {
-  it.skipIf(process.platform === 'win32')('does not hold a folder whose name differs only in letter case', () => {
+  it('does not hold a folder whose name differs only in letter case', () => {
     expect(isSameOrInside(join('/', 'a', 'Game'), join('/', 'a', 'game', 'x.ts'))).toBe(false);
+  });
+
+  // Only Windows names a drive, whose letter means the same root in either case.
+  it.skipIf(process.platform !== 'win32')('holds a path whose drive letter is in other case', () => {
+    expect(isSameOrInside('c:\\game\\src', 'C:\\game\\src\\a.ts')).toBe(true);
+    expect(isSameOrInside('C:\\game\\src', 'c:\\game\\SRC\\a.ts')).toBe(false);
   });
 
   it('does not hold a non-ASCII name it cannot be sure of', () => {

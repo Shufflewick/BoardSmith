@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { limitWorkers, runDiffMutationCheck, writeRunConfig } from './test-step-mutation.js';
 import { designProjectFixtures } from './design-project.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
-import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { fixtureSandbox, stubSandboxEnv, VITEST_PERMISSIONS } from '../../testing/fixture-sandbox.test-helper.js';
 import type { MutationBudget } from '../lib/mutation-budget.js';
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -20,11 +20,13 @@ export function fee(price: number): number {
 const SURVIVORS = [{ file: 'src/rules.ts', line: 5, description: 'return value replaced with undefined' }];
 
 const TRIAL = `import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-const root = new URL('../trials/', import.meta.url).pathname;
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../trials/', import.meta.url));
 const { trials } = JSON.parse(readFileSync(root + 'barrier.json', 'utf8'));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const readLive = (name) => { try { return JSON.parse(readFileSync(root + 'active/' + name, 'utf8')); } catch { return undefined; } };
-const trialOf = ({ mutantPath }) => mutantPath.slice(0, mutantPath.lastIndexOf('/'));
+const trialOf = ({ mutantPath }) => dirname(mutantPath);
 const put = (path, value) => { writeFileSync(path + '.partial', JSON.stringify(value)); renameSync(path + '.partial', path); };
 export async function enterTrial() {
   const mutantPath = process.env.BOARDSMITH_MUTANT;
@@ -72,8 +74,8 @@ async function project(trials: number, poolSettings = '', tests: Record<string, 
     ...tests,
   });
   await fs.symlink(INSTALLED_MODULES, join(dir, 'node_modules'), 'dir');
-  for (const key of ['HOME', 'TMPDIR', 'PATH'] as const) vi.stubEnv(key, sandbox.env[key]!);
-  vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + ' --allow-child-process --allow-worker --allow-addons');
+  stubSandboxEnv(sandbox);
+  vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS);
   return dir;
 }
 
@@ -89,12 +91,13 @@ function check(dir: string, budget: MutationBudget | undefined, log: (line: stri
   });
 }
 
+// Windows has no process groups, so there a stopping trial ends its vitest alone.
 const STOPS = `import { it } from 'vitest';
 import { enterTrial } from './trial';
 import '../src/rules';
 await enterTrial();
 const mutantPath = process.env.BOARDSMITH_MUTANT;
-if (mutantPath && !mutantPath.includes('/trial-')) process.kill(-process.ppid, 'SIGKILL');
+if (mutantPath && !/[\\\\/]trial-/.test(mutantPath)) process.kill(process.platform === 'win32' ? process.ppid : -process.ppid, 'SIGKILL');
 if (mutantPath) await new Promise(() => {});
 it('holds', () => {});
 `;
@@ -153,7 +156,8 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
     }
   });
 
-  it('keeps the first failure when stopping the other trials fails too, and waits for every trial before removing them', async () => {
+  // Windows has no process groups to observe: there the trials are stopped with taskkill, which this does not reach.
+  it.skipIf(process.platform === 'win32')('keeps the first failure when stopping the other trials fails too, and waits for every trial before removing them', async () => {
     try {
       const dir = await project(2, '', { 'tests/bid.test.ts': STOPS, 'tests/fee.test.ts': STOPS });
       const kill = process.kill.bind(process);

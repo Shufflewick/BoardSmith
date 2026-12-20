@@ -2,7 +2,8 @@
 
 import { promises as fs } from 'node:fs';
 import { blameHeader, gitNames, gitOutput as git, gitSucceeds, isGitRepo, requireGitRepo } from '../lib/git-output.js';
-import { join as pathJoin, relative as pathRelative, resolve as pathResolve } from 'node:path';
+import { join as pathJoin, resolve as pathResolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import {
   CROSS_CHUNK_MD,
   DECISIONS_MD,
@@ -508,7 +509,7 @@ export async function verifyResultsOnFile(projectDir: string, commits: string[])
     if (matches.length === 0) continue;
     const result = await readVerifyResult(projectDir, matches[0]);
     if (result !== undefined) {
-      found.set(commit, { file: pathRelative(projectDir, verifyResultPath(projectDir, matches[0])), result });
+      found.set(commit, { file: posixRelative(projectDir, verifyResultPath(projectDir, matches[0])), result });
     }
   }
   return (commit) => found.get(commit);

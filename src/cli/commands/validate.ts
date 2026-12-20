@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, sep, resolve as resolvePath } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
 import { scanSandboxViolations } from '../lib/sandbox-scan.js';
@@ -57,6 +57,7 @@ import type { GameRules } from '../../next/index.js';
 import { engineChangeHint } from '../lib/engine-changes.js';
 import { isRecord } from '../../utils/is-record.js';
 import { getProjectContext } from '../lib/project-context.js';
+import { posixRelative, toPosix } from '../lib/posix-path.js';
 import { unstartedFixtures } from './test-step-check.js';
 import { FIXTURE_FORMS } from './test-step-ast.js';
 import { SIM_MODE } from '../../vite-config/test-files.js';
@@ -622,7 +623,7 @@ export function findUntypedTestFiles(
   return testFiles
     .map((file) => resolvePath(cwd, file))
     .filter((file) => !compiled.has(file))
-    .map((file) => relative(cwd, file).split(sep).join('/'));
+    .map((file) => posixRelative(cwd, file));
 }
 
 async function validateTestTypeCoverage(
@@ -854,7 +855,7 @@ function findAbsolutePathIssues(cwd: string, files: string[], publicDirs: string
     const content = readFileSync(filePath, 'utf-8');
     const offending = publicDirs.find((dir) => ['"', "'", '`'].some((quote) => content.includes(`${quote}/${dir}/`)));
     if (offending) {
-      issues.push(`${filePath.replace(cwd + '/', '')}: absolute path "/${offending}/..." found`);
+      issues.push(`${posixRelative(cwd, filePath)}: absolute path "/${offending}/..." found`);
     }
   }
   return issues;
@@ -1001,7 +1002,7 @@ function assetPathMessage(
 }
 
 function uiFilesRequired(cwd: string, backend: ValidatedBackend, config: { paths?: { ui?: string } }): string[] {
-  if (backend === 'realtime') return [relative(cwd, realtimePagePath(cwd, config))];
+  if (backend === 'realtime') return [posixRelative(cwd, realtimePagePath(cwd, config))];
   if (backend === 'world') return ['src/ui/uis.ts', 'world.html', 'src/world-main.ts'];
   return tableUiState(cwd).state === 'none' ? [] : [TABLE_UI_ENTRY, 'src/ui/uis.ts', 'src/ui/App.vue'];
 }
@@ -1022,7 +1023,7 @@ export async function validateRequiredFiles(
   const required = [
     'boardsmith.json',
     'package.json',
-    ...RULES_FILES[backend].map((file) => relative(cwd, join(rulesDir, file))),
+    ...RULES_FILES[backend].map((file) => posixRelative(cwd, join(rulesDir, file))),
     ...(backend === 'next' ? [] : uiFilesRequired(cwd, backend, config)),
   ];
 
@@ -1158,7 +1159,7 @@ async function withProjectBundle<T>(
 ): Promise<T> {
   const rulesPath = resolveRulesDir(cwd, config);
   return withCommandBuildDir(cwd, 'validate', async (tempDir) => {
-    const { importRuntimeBundle, cliSourceFile, toPosix } = await import('./game-runtime.js');
+    const { importRuntimeBundle, cliSourceFile } = await import('./game-runtime.js');
     const bundle = await importRuntimeBundle({
       rulesPath,
       tempDir,

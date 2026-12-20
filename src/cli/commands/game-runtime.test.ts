@@ -2,7 +2,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync,
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { cliSourceFile, importRuntimeBundle, toPosix } from './game-runtime.js';
+import { cliSourceFile, importRuntimeBundle } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import type { executeOp } from '../../session/index.js';
 import type { GameRunner } from '../../runtime/index.js';

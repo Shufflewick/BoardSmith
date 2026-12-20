@@ -78,7 +78,7 @@ describe('moduleStateViolations', () => {
 
     const found = moduleStateViolations([join(dir, 'node_modules', 'pkg', 'index.js')], dir, join(dir, 'engine'));
 
-    expect(found.map(({ file, line }) => `${file}:${line}`)).toEqual([join('node_modules', 'pkg', 'index.js') + ':2']);
+    expect(found.map(({ file, line }) => `${file}:${line}`)).toEqual(['node_modules/pkg/index.js:2']);
   });
 
   it("lets only the engine's own record of warnings shown stay at module level, since it changes only what dev mode logs", () => {

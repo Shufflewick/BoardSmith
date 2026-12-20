@@ -7,6 +7,8 @@ import { Started } from './started-processes.js';
 
 const GROUP_RUN = fileURLToPath(new URL('./started-group.test-helper.mjs', import.meta.url));
 
+const windows = process.platform === 'win32';
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -20,8 +22,8 @@ async function groupRun(
   runner: string,
   afterReady: (driver: ReturnType<typeof spawn>, workerPid: number) => unknown,
 ): Promise<string> {
-  // Detached, so SIGTERM to its group reaches what a tool's time limit reaches, and not this test.
-  const driver = spawn(process.execPath, [GROUP_RUN, 'driver', runner], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+  // Detached, so SIGTERM to its group reaches what a tool's time limit reaches, and not this test; Windows has no groups.
+  const driver = spawn(process.execPath, [GROUP_RUN, 'driver', runner], { detached: !windows, stdio: ['ignore', 'pipe', 'inherit'] });
   const exited = once(driver, 'exit');
   let output = '';
   const workerPid = await new Promise<number>((resolve) =>
@@ -45,7 +47,8 @@ async function groupRun(
 }
 
 describe('Started.spawn with ownGroup (#1648)', () => {
-  it("keeps a signal to the run's process group from killing the runner before its worker, so the worker is gone by the clean-up", async () => {
+  // Windows has no process groups, so nothing can signal the run's group there.
+  it.skipIf(windows)("keeps a signal to the run's process group from killing the runner before its worker, so the worker is gone by the clean-up", async () => {
     const output = await groupRun('runner', (driver) => process.kill(-driver.pid!, 'SIGTERM'));
     expect(output).toContain('worker gone at clean-up');
   });
@@ -57,7 +60,7 @@ describe('Started.spawn with ownGroup (#1648)', () => {
 
   it('takes the runner and its worker down when the run is killed outright, which no handler sees (#1646 review F2)', async () => {
     await groupRun('runner', async (driver, workerPid) => {
-      process.kill(-driver.pid!, 'SIGKILL');
+      process.kill(windows ? driver.pid! : -driver.pid!, 'SIGKILL');
       // The test's time limit is the hang guard: a worker that outlives the run keeps this waiting.
       while (alive(workerPid)) await sleep(50);
     });

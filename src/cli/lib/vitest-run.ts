@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync, renameSync, rmSync, existsSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { posixRelative, toPosix } from './posix-path.js';
 import { runToolLogged } from './run-tool.js';
 import { TEST_PROGRESS_FILE_ENV, type TestProgressEvent } from './test-progress-reporter.js';
 
@@ -141,7 +142,7 @@ export function testRunVerdict(
   where: { cwd: string; logPath: string },
 ): string | undefined {
   const root = existsSync(where.cwd) ? realpathSync(where.cwd) : where.cwd;
-  const show: Show = (file) => `  ${relative(root, file) || file}`;
+  const show: Show = (file) => `  ${posixRelative(root, file) || toPosix(file)}`;
   const how = end.signal !== null ? `was stopped by ${end.signal}` : `exited with code ${end.code}`;
 
   let lines: string[] | undefined;

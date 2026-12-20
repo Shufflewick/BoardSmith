@@ -16,7 +16,8 @@ import { takeWorldLock, worldStorePath, type WorldCommitted, type WorldLock } fr
 import { announceHost, teardownInOrder, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import type { WorldDevConfig } from '../dev-host/world-config-types.js';
 import { ensureWorldEntry, WORLD_ENTRY_HTML } from '../lib/world-entry.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import {
   claimWebSocketPath,
   answerAlive,
@@ -219,8 +220,9 @@ async function openWorld(
   const queue = createRulesReloadQueue<WorldRuntime>({
     what: 'world',
     load: options.reloadRules,
-    adopt: reloadWorld,
+    adopt: adoptRules,
     tell: (notice) => {
+      if (closed !== null) return;
       if (notice.state === 'reloaded') {
         connections.forgetAll({ type: 'world_reload' });
         console.log(styleText('green', '  Reloaded. The world is durable and running the new rules.\n'));
@@ -270,6 +272,15 @@ async function openWorld(
 
   const first = await openIn(running);
   let closed: Promise<void> | null = null;
+  let adopting: Promise<void> = Promise.resolve();
+
+  // A reload that lands once the world is closing must not open it again: that world would run unlocked and hold its files open.
+  function adoptRules(rules: WorldRuntime): Promise<void> {
+    if (closed !== null) return rules.worker.close();
+    const swap = reloadWorld(rules);
+    adopting = swap.catch(() => {});
+    return swap;
+  }
 
   async function reloadWorld(rules: WorldRuntime): Promise<void> {
     let seated: Array<[string, number]> = [];
@@ -324,6 +335,7 @@ async function openWorld(
     },
     close: () =>
       (closed ??= (async () => {
+        await adopting;
         try {
           if (running.worker.alive) await call(running, 'close', undefined);
         } finally {
