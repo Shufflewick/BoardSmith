@@ -658,10 +658,8 @@ export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state
   return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission, undefined));
 }
 
-/** A move made with the time given, and the wakes it set and took back; or the reason it was refused. */
 export type Timed<T, E> = (Extract<Played<T, E>, { readonly ok: true }> & { readonly wakes: Wakes }) | { readonly ok: false; readonly reason: string };
 
-/** Make a move in a world held whole at the time given, as play does, with the wakes it set and took back. */
 export function playAt<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, now: number): Timed<T, E> {
   return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission, now) as Timed<T, E>);
 }

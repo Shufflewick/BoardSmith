@@ -49,7 +49,7 @@ export interface WakeOptions<T, Args, E, A> {
   readonly apply: (context: WakeContext<T, Args, E, A>) => void;
 }
 
-/** The wakes pending after a move: those it took back or set again are gone, and those it set join in due order, after any due at the same time. */
+// Wakes set again or taken back leave; new ones join in due order, after any due at the same time.
 export function pendingAfter(pending: readonly SetWake[], moved: Wakes): SetWake[] {
   const changed = new Set([...moved.unset, ...moved.set.map(({ key }) => key)]);
   return [...pending.filter(({ key }) => !changed.has(key)), ...moved.set].sort((a, b) => a.at - b.at);
@@ -81,7 +81,6 @@ export const WAKE_KEY_BYTES = 512;
 export const WAKE_ARGS_BYTES = 4096;
 export const WAKES_PER_MOVE = 32;
 
-/** A wake over a limit: the move is refused with this reason. */
 export class WakeRefused extends Error {}
 
 // Joined by property, not spread: a spread would read `now`, which throws where the host gave no time, before the rules ever ask for it.
@@ -137,7 +136,7 @@ export function clocked(game: { readonly name: string; readonly wakes?: Readonly
   };
 }
 
-/** The wake move a stored row names, with its args read by the move's parser; or the reason the row no longer fits the rules. */
+// A stored row outlives the rules that wrote it, so its move and args are checked again.
 export function wakeToRun(game: { readonly name: string; readonly wakes?: Readonly<Record<string, unknown>> }, run: WakeRun): { readonly ok: true; readonly wake: AnyWake; readonly args: unknown } | { readonly ok: false; readonly reason: string } {
   const wake = wakeNamed(game, run.move);
   if (wake === undefined) return { ok: false, reason: `The wake ${run.key} names ${run.move}, which is not one of ${game.name}'s wakes now.` };

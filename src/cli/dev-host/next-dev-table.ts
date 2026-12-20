@@ -94,8 +94,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   // Wakes dropped since the table was last shown, for the next showing to tell.
   let droppedWakes: string[] = [];
 
-  // Each wake due by `now` where the table stands runs at its own due time, as a step that replaces any after it.
-  // One the rules refuse or throw at is dropped and told, so the wakes behind it still run.
+  // A wake the rules refuse or throw at is dropped and told, so the wakes behind it still run.
   const wakeUntil = (now: number): void => {
     for (let next = positions[at]!.wakes[0]; next !== undefined && next.at <= now; next = positions[at]!.wakes[0]) {
       let reason: string;
@@ -135,8 +134,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
       return nextPick(game, positions[at]!.state, { seat, ...partial });
     },
-    // A move made while the table stands back in time replaces the moves after it. A world with wake moves records the time it was made.
-    // The wakes already due where the table stands run first, so the move list's times never go back.
+    // Wakes already due run first, so the move list's times never go back.
     play(seat: number, submission: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number }, now: number): Answer {
       const stale: Answer = { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
       if (!Object.hasOwn(positions[at]!.state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };

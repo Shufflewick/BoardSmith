@@ -275,7 +275,7 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
   );
 }
 
-/** Run a wake on a world held whole, as worldWake does with nothing to load. No move before it can be taken back. */
+// A wake is fenced: undo replays later moves without their times, so none before it can be taken back.
 export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, run: WakeRun): Timed<T, E> {
   return pure(`The wake ${run.key}`, () =>
     caught(() => {
