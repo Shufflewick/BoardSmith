@@ -1,7 +1,8 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { begin, nextPick, offers, play, setUp, type GameRules } from './moves.js';
+import { begin, ended, nextPick, offers, play, setUp, type GameRules } from './moves.js';
+import { gameResult } from './platform.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
@@ -163,7 +164,8 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * difference in what the seat is offered is a leak. It also replays each move on those changed
  * positions, and fails when the seat is told different events or log lines while its view stays the
  * same, or, for a move undo could take back, sees a different result: the move showed it something
- * undo cannot see. Types protect the UI, not the rules: this is the check for rules code.
+ * undo cannot see. Types protect the UI, not the rules: this is the check for rules code. A random
+ * game that ends also asks the game's result, and fails on one the engine refuses.
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): HiddenCheckCounts {
   const { seats, games = 10, plies = 100, seed = 'hidden-check', watched = seats } = options;
@@ -198,7 +200,10 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
     const unseenBy = new Map(watched().map((seat) => [seat, checkSeat(game, state, seat, run(where))] as const));
     for (const variants of unseenBy.values()) counts.comparisons += variants.length;
     const next = ply < plies ? randomMove(game, state, random) : null;
-    if (!next) return;
+    if (!next) {
+      if (ended(game, state)) checkResult(game, state, where);
+      return;
+    }
     const result = play(game, state, { ...next, step: state.steps[next.seat]! });
     if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
     // A world keeps no undo, so a move may show what it reads.
@@ -209,6 +214,14 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
     };
     counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });
     state = result.state;
+  }
+}
+
+function checkResult<T>(game: GameRules<T>, state: State<T>, where: string): void {
+  try {
+    gameResult(game, state);
+  } catch (error) {
+    throw new Error(`${where}: ${(error as Error).message}`);
   }
 }
 

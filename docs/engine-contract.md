@@ -77,8 +77,9 @@ A game written with `boardsmith/next` builds to a `rules.js` that exports
 functions over JSON state (set up, the legal moves, the next pick, play, undo,
 derived values, and from version 2 the time limit and work the game waits on,
 one unit of that work, its result and a timed-out seat's idle move, from
-version 3 a bot's move, and from version 4 a persistent world's moves, next
-pick and play over only the partitions the host loaded). The host
+version 3 a bot's move, from version 4 a persistent world's moves, next
+pick and play over only the partitions the host loaded, and from version 5
+who won a game that has ended). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the
 work, so the wire stays small.
 

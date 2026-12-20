@@ -1,5 +1,6 @@
-import { nextPick, offers, play, start, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
+import { nextPick, offers, play, start, type GameResult, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
+import { gameResult } from './platform.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
@@ -51,6 +52,8 @@ export interface TestTable<G> {
   refusal<K extends MoveName<G>>(seat: number, move: K, ...picks: PicksArg<G, K>): string;
   offers(seat: number): SeatOffers;
   view(seat: number): SeatView<G>;
+  /** Who won, as the host records it; throws while the game has not ended. */
+  result(): GameResult;
   /** What this table played, to keep in a file and replay. */
   recording(): Recording;
 }
@@ -103,6 +106,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
       return seatOffers;
     },
     view: (seat) => view(rules, state, seat) as SeatView<G>,
+    result: () => gameResult(rules, state),
     recording: () => ({ ...began, moves: [...moves], data: state.data as Json }),
   };
 }
@@ -164,8 +168,8 @@ export function playTutorial<G>(game: G): State<DataOf<G>> {
 
 /**
  * The checks every game needs, which `boardsmith test` runs on each game: random games at the fewest
- * and the most seats, failing on a hidden-information leak (see checkHiddenInformation) or a state
- * larger than a host keeps.
+ * and the most seats, failing on a hidden-information leak (see checkHiddenInformation), a result the
+ * engine refuses at a game's end, or a state larger than a host keeps.
  */
 export function checkGame<T>(game: GameRules<T>, options: { readonly maxStateBytes: number; readonly games?: number }): { readonly positions: number; readonly largestState: number } {
   let positions = 0;

@@ -103,6 +103,7 @@ export const game = rules.game({
 | `offers(seat)` | The seat's moves now: `{ step, moves }`, each move with `move`, `label` and `available`, and `reason` only when `available` is `false` (check `available` before reading `reason`, or the type will not let you). Throws for a seat not at the table. |
 | `moves` | Every move played so far, in order: `{ seat, move, picks }`. |
 | `state` | The whole engine state (`data` plus each seat's step, the random state and the next id), for the lower-level calls below. |
+| `result()` | Who won, as the host records it: `{ winners: [seats] }` or `{ draw: true }` (see [How a game ends](./rules.md#how-a-game-ends)). Throws while the game has not ended. |
 | `recording()` | What this table played, as a [recording](#recordings) to keep or replay. |
 
 Move names and picks are typed from the rules: a misspelled move, a pick the move does not have, or a value of the wrong type is a type error, caught by `boardsmith typecheck` before any test runs.
@@ -439,7 +440,7 @@ This checks markup and behaviour, not looks: whether the board fits a phone, or 
 `boardsmith test` runs the project's Vitest suite. When it is run with no file patterns (and without `--changed`), and every test passed, it then runs the engine's checks of the game and prints one line for each:
 
 1. **The manifest derives from the rules**: `boardsmith.json` and the rules agree (the `backend` matches, nothing is stated twice).
-2. **Random games**: `checkGame` plays 5 random games, of up to 100 moves each, at the fewest and at the most seats the game takes. It fails on a hidden-information leak (as `checkHiddenInformation` above) or on a state larger than a host keeps (8,323,072 bytes of JSON). A world is checked instead with `checkHostedWorld` (see [Persistent worlds](./persistent-worlds.md)).
+2. **Random games**: `checkGame` plays 5 random games, of up to 100 moves each, at the fewest and at the most seats the game takes. It fails on a hidden-information leak (as `checkHiddenInformation` above), on a `result` the engine refuses at a game's end, or on a state larger than a host keeps (8,323,072 bytes of JSON). A world is checked instead with `checkHostedWorld` (see [Persistent worlds](./persistent-worlds.md)).
 3. **Recordings**: every `tests/recordings/*.json` is replayed. With none it says so.
 4. **The tutorial**, when the game has one: `playTutorial`.
 

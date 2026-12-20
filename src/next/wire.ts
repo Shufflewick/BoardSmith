@@ -1,6 +1,6 @@
-import { nextPick, offers, play, start, type Advanced, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
+import { nextPick, offers, play, start, type Advanced, type GameResult, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
 import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
-import { advance, due, expire, finish, type Due } from './platform.js';
+import { advance, due, expire, finish, gameResult, type Due } from './platform.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
 import type { Json, State } from './state.js';
 import type { Told } from './events.js';
@@ -40,6 +40,8 @@ export interface RulesWire {
   expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Played<WireData, Json>;
   /** The move a bot makes for a seat, searched from the seat's view alone, so a player's browser can run it. */
   bot(request: BotRequest): BotAnswer;
+  /** Who won, for the host to call once the game has ended, whatever ended it: a move, the platform's work or a time-out. */
+  result(state: State<WireData>): GameResult;
   /** A seat's moves in a world, worked out from the partitions the seat sees. */
   worldOffers(resident: Resident, seat: number): SeatOffers;
   /** The next pick of a move in a world, or the partitions to load before asking again. */
@@ -67,6 +69,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     finish: (state, report) => finish(game, state, report),
     expire: (state, request) => expire(game, state, request),
     bot: (request) => searchMove(game, request),
+    result: (state) => gameResult(game, state),
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),
     worldNextPick: (resident, partial) => worldNextPick(game, resident, partial),
     worldPlay: (resident, submission) => worldPlay(game, resident, submission),

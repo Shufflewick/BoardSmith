@@ -221,7 +221,12 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly bot?: Bot<T, W>;
   /** A tutorial: the moves a learner makes, one step at a time, from a position of its own. */
   readonly tutorial?: Tutorial<T, M>;
+  /** Who won a game that has ended, for the host to record. A game with no result, or no winners, is a loss for every seat. */
+  readonly result?: (state: DeepReadonly<T>) => GameResult;
 }
+
+/** Who won an ended game: the winning seats, or a draw. */
+export type GameResult = { readonly winners: readonly number[]; readonly draw?: never } | { readonly draw: true; readonly winners?: never };
 
 type PicksOfMove<X> = X extends Move<infer _T, infer P> ? P : never;
 
@@ -391,6 +396,10 @@ export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft
 }
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
+
+export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readonly<Record<number, SeatOffers>> = offers(game, state)): boolean {
+  return waitingOn(game, state.data) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
+}
 
 export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting | null {
   const waiting = [...reactionsAsking(game, data), ...workWaiting(game, data)];
@@ -686,7 +695,7 @@ function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, rai
   if (after.changes.some((change) => change.path[0] === 'random')) return { fence: 'Your last move led to a random draw, so it cannot be taken back.' };
   if (revealed(game.schema, before, after.state, after.changes)) return { fence: 'Your last move showed hidden information, so it cannot be taken back.' };
   if (raised.some((other) => other !== seat)) return { fence: 'Your last move changed what another player may do, so it cannot be taken back.' };
-  if (waitingOn(game, after.state.data) === null && Object.values(after.offers).every(({ moves }) => moves.length === 0)) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
+  if (ended(game, after.state, after.offers)) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
   return {};
 }
 
