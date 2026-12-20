@@ -55,7 +55,7 @@ const LANDING_PAGES: Array<{ path: string; docsPrefix: string }> = [
 const pitch = (docsPrefix: string) => `## The path from an idea to players
 
 BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then \`boardsmith init my-game --next --without-rulebook\`
+Install BoardSmith, then \`boardsmith init my-game --without-rulebook\`
 scaffolds the project with the whole game in one rules file, and \`npm install\`
 pulls in the engine.
 \`boardsmith dev\` hosts real multiplayer on your own machine with no server,
@@ -98,7 +98,7 @@ describe('#168: the product path is written down where an author lands', () => {
 
   it('names every step of the path, so no step can quietly fall out', () => {
     for (const step of [
-      'Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`',
+      'Install BoardSmith, then `boardsmith init my-game --without-rulebook`',
       'npm install',
       '`boardsmith dev`',
       '`boardsmith publish`',

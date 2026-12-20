@@ -7,7 +7,7 @@ the browser, give them a board, and publish.
 ## The path from an idea to players
 
 BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`
+Install BoardSmith, then `boardsmith init my-game --without-rulebook`
 scaffolds the project with the whole game in one rules file, and `npm install`
 pulls in the engine.
 `boardsmith dev` hosts real multiplayer on your own machine with no server,
@@ -67,13 +67,13 @@ and shrinking it:
 ## Make the project
 
 ```bash
-boardsmith init crazy-eights --next --without-rulebook
+boardsmith init crazy-eights --without-rulebook
 cd crazy-eights
 npm install
 ```
 
-`--next` makes a game written with `boardsmith/next`. Every `init` also needs a
-rulebook decision: `--without-rulebook` says there is none, and
+`init` makes a table game written with `boardsmith/next`; `--realtime` makes a
+real-time game instead. Every `init` also needs a rulebook decision: `--without-rulebook` says there is none, and
 `--rulebook <path>` archives one into the project for the `bs-` skills.
 
 `init` writes these files, commits them as the first commit, and makes the empty
@@ -656,10 +656,8 @@ scaffold's with Crazy Eights':
 - `name` is the game's slug. The name players see is the rules' `name`.
 - `"backend"` is `"table"` for `rules.game` and `"world"` for `rules.world`. A
   mismatch is refused with the fix.
-- Do not write `displayName`, `gameOptions` or `playerCount`: the rules state
-  them (`name`, `options`, `players`), and build refuses the first two.
-  `playerOptions` and `colorPalette` are refused too: a `boardsmith/next` game
-  does not have them.
+- Do not write `displayName` or `playerCount`: the rules state them (`name`,
+  `players`). Build refuses `displayName`, and validate refuses `playerCount`.
 - `firstTurnTip` is an optional one-sentence tip for a player's first turn.
 - `thumbnail` is an optional path to a thumbnail image. Add it only once the
   file exists: `boardsmith validate` fails on a declared asset path that names

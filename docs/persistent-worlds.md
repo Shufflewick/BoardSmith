@@ -25,7 +25,7 @@ This page assumes you have built a game from [Getting started](./getting-started
 There is no scaffold for a world. Start from a game project and change three files:
 
 ```bash
-boardsmith init lanterns --next --without-rulebook
+boardsmith init lanterns --without-rulebook
 cd lanterns
 npm install
 ```
@@ -44,7 +44,6 @@ npm install
    }
    ```
 
-   Do not add `gameOptions`: a world has none, and the build refuses it.
 2. Replace `src/rules/index.ts` with a world: `rules.world(...)` exported as `game` (below).
 3. Replace `tests/game.test.ts`, which tests the scaffold's take-away game, with tests of the world
    (see [Testing](#testing)).

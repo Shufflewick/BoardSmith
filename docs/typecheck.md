@@ -75,31 +75,23 @@ option is added in `src/cli/lib/vue-tsc.ts`, not read from
 
 - **The `.mjs` scripts** under `scripts/` and `bin/`. They are JavaScript and
   are not type-checked. So a script that calls into the library should do it
-  through a `.ts` module under `src/`, as the browser regressions reach the
-  world dev host through `src/cli/commands/fixture-world.test-helper.ts` (#357).
+  through a `.ts` module under `src/`, as the browser regressions reach
+  `boardsmith dev` through `src/cli/commands/fixture-table.test-helper.ts` (#357).
 - **What a consumer's install lacks.** This check runs inside this checkout,
   where every devDependency is installed. `src/contract/dev-host-typecheck.test.ts`
-  and `src/contract/dice-typecheck.test.ts` compile the modules consumers import
-  in a sandbox holding only what we ship, and
+  compiles the dev host in a sandbox holding only what we ship and a game's
+  peers, and
   `src/contract/shipped-imports.test.ts` fails if any file `npm pack` would
   publish, or the CLI bundle, imports a package that is not in `dependencies`
   or `peerDependencies` (#380). The same test fails if the CLI starts a
   worker thread whose entry the CLI build does not emit, or if npm would not
   publish a file that build emits (#401).
-- **What a game's own tsconfig lacks.** This check lists `node` in `types`; a
-  game's (the one `boardsmith init` writes) does not.
-  `src/contract/testing-typecheck.test.ts` compiles a game test importing
-  `boardsmith/testing` under that tsconfig (#411). Node-only code the testing
-  entry runs (`src/testing/project-test-utils.node.ts`) is imported through
-  package.json `imports`, whose `types` condition hands every compiler the
-  Node-free `project-test-utils.d.ts` instead.
 - **How a Workers host declares its globals.** This check uses the DOM and
   Node libs, where `crypto` is a `var` and so `globalThis.crypto` compiles.
   Cloudflare's types declare `crypto` and `console` as `const`, which
   `typeof globalThis` does not carry. `src/contract/workers-typecheck.test.ts`
-  compiles every entry point the platform imports (`boardsmith`,
-  `boardsmith/session`, `boardsmith/world`, `boardsmith/persistence` and
-  `boardsmith/runtime`) with only ES2022 and
+  compiles every entry point the platform imports (`boardsmith/next` and
+  `boardsmith/persistence`) with only ES2022 and
   Workers-shaped declarations (#488). Read a runtime
   global by its bare name, never as a property of `globalThis`.
 - **The code blocks in `docs/*.md` and `docs/api/*.md`.** A Markdown file is not compiled. A

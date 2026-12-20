@@ -9,7 +9,7 @@ This page assumes you have a game from [Getting started](./getting-started.md).
 
 ## Write a tutorial
 
-Add `tutorial` to `rules.game`. Here is the game `boardsmith init --next` starts you with, a take-away
+Add `tutorial` to `rules.game`. Here is the game `boardsmith init` starts you with, a take-away
 game where the seat that takes the last stone wins, with a three-step tutorial:
 
 <!-- typecheck: game src/rules/index.ts -->

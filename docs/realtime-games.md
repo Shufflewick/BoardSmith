@@ -41,8 +41,8 @@ with `playRealtime`, and the smoke spec below.
   each seat. A game with `botInput` publishes `capabilities.bots: true`; one
   without has no bots, and a host may give it none. Only the host gives a seat
   to a bot, at a step boundary; a page cannot, and a player who sends nothing
-  keeps their seat. `boardsmith dev --bot 2` gives seat 2 to a bot (there is no
-  `--bot-level`: the game's own `botInput` is the bot), and `--lobby` fills the
+  keeps their seat. `boardsmith dev --bot 2` gives seat 2 to the game's own
+  `botInput`, and `--lobby` fills the
   seats no browser checked in for with bots, after seating every browser, so
   one person can play alone.
 - **Scenarios.** `scenarios`, optional, maps a name to a function that builds
@@ -76,7 +76,7 @@ and fractions.
 
 `RealtimeShell` from `boardsmith/ui` is the page a real-time game mounts. It
 calls `startRealtime` once, so it plays the same served directly and inside a
-host's frame (see "Running under a host" below). It shares GameShell's chrome
+host's frame (see "Running under a host" below). It draws its chrome
 through `PlayShell`: a row for each seat, named as the host names its player
 (`Seat 1` and so on for a seat it does not name, see "Running under a host"),
 with the viewer's marked, the connection dot, the controls menu, toasts, the
@@ -103,9 +103,6 @@ props below.
   sent never disagree.
 
 ### Shell options
-
-These work as they do on `GameShell`, so a game moving between the shells keeps
-its panel:
 
 - `seatColors`: each seat's colour, seat 1 first, on its row, its token and the
   action bar's token. Default: BoardSmith's seat palette. A game that draws
