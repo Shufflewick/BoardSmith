@@ -540,6 +540,22 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
     wrapper.unmount();
   });
 
+  it('keeps the phone menu open when Escape closes only the game\'s controls menu', async () => {
+    const wrapper = mount(PlayShell, {
+      props: { boardFailed: false, players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, messages: [], mayAct: true, isCompact: true, mobileExpanded: true },
+      slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', 'panel'), controls: () => h(ControlsMenu) },
+      attachTo: document.body,
+    });
+    const gear = wrapper.findAll('.menubtn').find((el) => !el.element.closest('[inert]'))!;
+    await gear.trigger('click');
+    await nextTick();
+    document.querySelector<HTMLElement>('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(wrapper.emitted('update:mobileExpanded')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('shows the host\'s notice over the board, and an update waiting with a Reload that asks the host', async () => {
     const wrapper = mountShell({ hostChrome: { items: ['reload_update'], notice: 'Bots are taking their turns' } });
     const notice = wrapper.get('[role="status"][data-testid="bs-host-notice"]');

@@ -57,7 +57,7 @@ const opensDown = ref(false);
 
 const { open: openTrap, close: closeTrap, handleKeydown: trapKeydown } = useFocusTrap(menuRef, {
   escapeToClose: true,
-  onClose: close,
+  onClose: () => close(false),
 });
 
 const ITEM_STEPS: Record<string, (at: number) => number> = {
@@ -120,11 +120,12 @@ function toggle() {
 
 const closed = inject(CONTROLS_CLOSED_KEY, null);
 
-function close() {
+// Escape backs out to the trigger only; a command or a tap elsewhere also tells the phone menu to close.
+function close(done = true) {
   if (!isOpen.value) return;
   closeTrap();
   isOpen.value = false;
-  closed?.();
+  if (done) closed?.();
 }
 
 function handleOutsideClick(event: PointerEvent) {
