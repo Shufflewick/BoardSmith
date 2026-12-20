@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, type GameResult, type Json, type State } from './index.js';
 import { hall } from './examples/hall.js';
 import { campfire, MS_PER_LOG } from './examples/campfire.js';
+import { notes } from './examples/notes.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
@@ -123,6 +124,36 @@ describe("a world's clock on the wire", () => {
 
   it('throws when a host built for an earlier wire plays a move that reads the time', () => {
     expect(() => wire.worldPlay(everything, kindle)).toThrow('The host gave this world move no time. A host built for rules wire 6 runs a world move with worldMove, which gives it the time; worldPlay and play give none.');
+  });
+});
+
+describe("a world's presence handlers on the wire", () => {
+  const wire = rulesWire(notes);
+  const schema = schemaFromJson(sent(wire.schema));
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 3, options: {} })).state;
+  const reminded = sent(wire.worldMove({ state: residentState(schema, engine, partitionsOf(schema, data as Record<string, Json>)), absent: [] }, { seat: 2, move: 'remind', picks: {}, step: 0, now: 0 }));
+  if (!reminded.ok) throw new Error('missing' in reminded ? reminded.missing.join() : reminded.reason);
+
+  it("runs a seat's handler at the time the host gives it, naming what to load, and hands back the wakes it took back", () => {
+    const run = { seat: 2, change: 'leave', now: 10 } as const;
+    expect(sent(wire.worldPresence({ state: reminded.state, absent: [] }, run))).toEqual({ ok: false, missing: ['boxes/2'] });
+    const left = sent(wire.worldPresence({ state: reminded.state, absent: ['boxes/2'] }, run));
+    expect(left.ok && left.wakes).toEqual({ set: [], unset: ['remind:2'] });
+  });
+
+  it('refuses a change that is not arrive, depart or leave, and a seat the world does not have', () => {
+    const everything = { state: reminded.state, absent: ['boxes/1', 'boxes/2', 'boxes/3'] };
+    expect(sent(wire.worldPresence(everything, { seat: 1, change: 'wander' as never, now: 1 }))).toEqual({ ok: false, reason: '"wander" is not a presence change. A host tells a world that a seat arrives, departs or leaves.' });
+    expect(sent(wire.worldPresence(everything, { seat: 9, change: 'arrive', now: 1 }))).toEqual({ ok: false, reason: 'There is no seat 9 in this world.' });
+  });
+
+  it('changes nothing for a change the world has no handler for', () => {
+    const campWire = rulesWire(campfire);
+    const camp = sent(campWire.setup({ seed: 'wire', seats: 4, options: {} })).state;
+    const { data: campData, ...campEngine } = camp;
+    const campSchema = schemaFromJson(sent(campWire.schema));
+    const arrived = sent(campWire.worldPresence({ state: residentState(campSchema, campEngine, partitionsOf(campSchema, campData as Record<string, Json>)), absent: [] }, { seat: 1, change: 'arrive', now: 1 }));
+    expect(arrived).toMatchObject({ ok: true, changes: [], log: [], wakes: { set: [], unset: [] } });
   });
 });
 

@@ -3,6 +3,7 @@ import { defineSchema, rulesFor, value, type GameRules } from '../../next/index.
 import { replay } from '../../next/testing.js';
 import { createDevTable } from './next-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../next/examples/campfire.js';
+import { notes, REMIND_MS, WANDERERS } from '../../next/examples/notes.js';
 
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
@@ -157,8 +158,9 @@ describe("the dev host's table for a boardsmith/next game", () => {
   });
 });
 
+const camp = campfire as unknown as GameRules<unknown>;
+
 describe("the dev host's table for a world with a clock", () => {
-  const camp = campfire as unknown as GameRules<unknown>;
   const kindle = (table: ReturnType<typeof createDevTable>, seat: number, logs: number, now: number) => {
     const answer = table.play(seat, { move: 'kindle', picks: { logs }, step: table.shown().frames[seat]!.view.offers!.step }, now);
     if (!answer.ok) throw new Error(answer.reason);
@@ -237,5 +239,51 @@ describe("the dev host's table for a world with a clock", () => {
       ok: false,
       reason: "Campfire's moves ran at the times its clock gave them, which an undo cannot give again, so dev has no undo for a world with wake moves. A world on the platform has no undo.",
     });
+  });
+});
+
+describe("the dev host's table for a world with presence handlers", () => {
+  const hall = notes as unknown as GameRules<unknown>;
+  const log = (table: ReturnType<typeof createDevTable>, seat: number) => table.shown().frames[seat]!.log;
+
+  it("runs a seat's arrive, depart and leave into the move list, with the wakes due before them first, and saves a recording the test kit replays", () => {
+    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev' });
+    expect(table.play(1, { move: 'note', picks: { to: 2, text: 'hello' }, step: 0 }, 0)).toEqual({ ok: true });
+    expect(table.play(2, { move: 'remind', picks: {}, step: 0 }, 0)).toEqual({ ok: true });
+    expect(table.presence(2, 'arrive', REMIND_MS)).toEqual({ ok: true });
+    expect(log(table, 2)).toEqual(['Seat 1 left you a note: hello', 'A minute has passed. Look at your notes.', 'You wake and find 1 note waiting.', 'You read a note from Seat 1: hello']);
+    table.presence(2, 'depart', REMIND_MS + 1);
+    table.presence(2, 'leave', REMIND_MS + 2);
+    expect(table.shown().moves.slice(2)).toEqual([
+      { wake: 'remind:2', move: 'remind', args: { seat: 2 }, now: REMIND_MS },
+      { presence: 'arrive', seat: 2, now: REMIND_MS },
+      { presence: 'depart', seat: 2, now: REMIND_MS + 1 },
+      { presence: 'leave', seat: 2, now: REMIND_MS + 2 },
+    ]);
+    expect(replay(hall, table.recording()).data).toEqual({ boxes: {} });
+  });
+
+  it("records a world's presence change even with no handler for it, as `after` runs either way, but none at a table game or while the table stands back in time", () => {
+    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    expect(table.presence(1, 'arrive', 0)).toEqual({ ok: true });
+    expect(table.shown().moves).toEqual([{ presence: 'arrive', seat: 1, now: 0 }]);
+    const game = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    game.presence(1, 'arrive', 0);
+    expect(game.shown()).toMatchObject({ moves: [], isWorld: false });
+    table.travel(0);
+    table.presence(2, 'arrive', 1);
+    expect(table.shown()).toMatchObject({ at: 0, moves: [{ presence: 'arrive', seat: 1 }] });
+  });
+
+  it('counts a seat present from its last presence step in the moves the table stands after', () => {
+    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev' });
+    table.presence(1, 'arrive', 0);
+    table.presence(2, 'arrive', 0);
+    table.presence(2, 'depart', 1);
+    table.presence(3, 'arrive', 2);
+    table.presence(3, 'leave', 3);
+    expect(table.present()).toEqual([1]);
+    table.travel(2);
+    expect(table.present()).toEqual([1, 2]);
   });
 });

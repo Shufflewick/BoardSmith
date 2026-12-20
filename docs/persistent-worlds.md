@@ -281,6 +281,80 @@ export const campfire = rules.world({
 - `setup`, and the `after` that follows it, run before the clock starts: there `after`'s `now` is
   `undefined` and it has no `wake`, so check `now !== undefined` before using either.
 
+## Notes and presence
+
+A note for one seat waits until that seat comes back. Keep it as plain state: a per-seat field only
+its seat sees, which the game bounds itself. The platform runs a world's **presence handlers** for a
+seat: `arrive` when its first page opens, `depart` once its last page has stayed closed for the
+platform's grace, and `leave` when the seat is given up, before its chair goes to anyone else.
+
+<!-- typecheck: game src/rules/notes.ts -->
+```ts
+import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/next';
+
+const WANDERERS = 3;
+const schema = defineSchema({
+  boxes: perSeat(value<{ from: number; text: string }[]>(), { see: 'owner' }),
+});
+
+const rules = rulesFor(schema, { wakes: wakes<{ remind: number }>() });
+const wanderers = () => Array.from({ length: WANDERERS }, (_, i) => i + 1);
+
+const note = rules
+  .move({ label: 'Leave a note', who: wanderers })
+  .number('to', () => ({ min: 1, max: WANDERERS }))
+  .text('text', () => ({ minLength: 1, maxLength: 200 }))
+  .check(({ seat, picks }) => (picks.to === seat ? 'A note is for somebody else.' : true))
+  .apply(({ draft, seat, picks, log }) => {
+    draft.boxes[picks.to] = [...(draft.boxes[picks.to] ?? []), { from: seat, text: picks.text }].slice(-5);
+    log(`Seat ${seat} left you a note: ${picks.text}`, { to: [picks.to] });
+  });
+
+const remind = rules.move({ label: 'Remind me', who: wanderers }).apply(({ seat, now, wake }) => {
+  wake(`remind:${seat}`, { at: now + 60_000, move: 'remind', args: seat });
+});
+
+export const notes = rules.world({
+  name: 'Notes',
+  seats: WANDERERS,
+  setup: () => ({ boxes: {} }),
+  moves: { note, remind },
+  wakes: {
+    remind: rules.wake({
+      args: (stored: Json) => {
+        if (typeof stored === 'number' && Number.isInteger(stored) && stored >= 1 && stored <= WANDERERS) return stored;
+        throw new Error(`A reminder names a seat from 1 to ${WANDERERS}; this one gives ${JSON.stringify(stored)}.`);
+      },
+      apply: ({ args, log }) => log('Look at your notes.', { to: [args] }),
+    }),
+  },
+  presence: {
+    arrive: ({ draft, seat, log }) => {
+      for (const { from, text } of draft.boxes[seat] ?? []) log(`A note from Seat ${from}: ${text}`, { to: [seat] });
+      delete draft.boxes[seat];
+    },
+    depart: ({ seat, log }) => log(`Seat ${seat} dozes off.`, { to: wanderers().filter((other) => other !== seat) }),
+    leave: ({ draft, seat, unwake }) => {
+      delete draft.boxes[seat];
+      unwake(`remind:${seat}`);
+    },
+  },
+});
+```
+
+- **A seat's box does not exist until a move first writes to it.** `draft.boxes[2]` in seat 1's
+  move reaches a partition seat 1 does not see; the platform loads it, or finds it does not exist,
+  and runs the move again, where it reads `undefined` and the move creates it.
+- **A seat with no copy of a per-seat field has no `mine` in its view**, and a world's view types say
+  so: `view.boxes.mine` may be `undefined`.
+- **Tell a seat with a page open at once with an addressed line**, as `note` does, and `emit` for
+  anything its UI animates. The note stays in the box either way: only the game empties a box, here
+  on `arrive`.
+- **A presence handler is not a move.** It gets the draft, the seat it is about, the tools and,
+  where the rules declared wake moves, the clock; it takes no picks, no seat is ever offered one,
+  and none can be submitted. The platform runs `after` after each, and with no handler for a change
+  only `after` runs. How long the platform waits before `depart` is the platform's, not the game's.
+
 ## What each seat sees
 
 A seat's view holds only the partitions it sees: the rooms whose `seenBy` lists it, every seat's
@@ -310,6 +384,11 @@ move list, saving the rules to replay, and "Save as test" work as for a game ([T
 Dev runs a world's wakes on real time: each runs when it falls due, as a step in the move list
 ("The clock: settleBurn {...}"), and saving the rules replays them at the times they ran. While the
 table stands back at an earlier move, no wake runs. Dev has no Undo in a world with wake moves.
+
+Dev runs a world's presence changes as steps in the move list: `arrive` when the first tab on a
+seat opens, `depart` two seconds after the last tab on it closes or switches seat, and `leave` from
+the bar's "Leave seat" button. A tab still on a seat that was left arrives again, as the next person
+in the chair. While the table stands back at an earlier move, none runs.
 
 Dev holds the whole world in memory as one state. It does not load partitions as the platform does,
 so a move that reads too much still works there. `boardsmith test` and the tests below are what
@@ -368,7 +447,8 @@ describe('the lanterns world', () => {
 
 `world()` also has `offers(seat)` and `view(seat)`, built from that seat's partitions alone. A
 `runs` count is a good thing to pin: a move that starts reaching more than it should shows up as a
-changed count.
+changed count. `arrive(seat)`, `depart(seat)` and `leave(seat)` run the world's presence handlers
+as the platform does, at the test clock's `now`, and return what `play` returns.
 
 A test world has a clock that stands still until the test moves it. It starts at 0 (or
 `world(game, { now })`), and each move is stamped with `now`. `advance(ms)` moves it forward and

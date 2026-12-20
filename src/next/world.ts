@@ -5,7 +5,7 @@ import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
 import { applyChanges, edit, freezeJson, type Change, type Draft, type Json, type State, type Tools, type Unloaded } from './state.js';
-import { clocked, joined, WakeRefused, wakeToRun, type AnyClock, type WakeRun, type Wakes } from './clock.js';
+import { clocked, joined, presenceToRun, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
 /** A world's state as a host hands it to the rules: the partitions it loaded, and those it found do not exist. */
 export interface Resident {
@@ -272,6 +272,39 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.wake.apply(joined({ draft, args: found.args }, tools)));
       return { ok: true as const, ...moved, wakes: clock.wakes() };
     }),
+  );
+}
+
+/**
+ * Run a world's handler for a seat's presence change, at the time the host stamped on it: arrive, depart or leave. It takes no picks
+ * and raises no step. When it reaches a partition that is not loaded, nothing changes and the answer names what to load.
+ */
+export function worldPresence<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, run: PresenceRun): WorldMoved<E> {
+  const game = asWorld(rules);
+  return pure(`Seat ${run.seat}'s ${run.change}`, () =>
+    caught(() => {
+      const world = residency(game, resident);
+      if (!Object.hasOwn(world.state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
+      const found = presenceToRun(game, run.change);
+      if (!found.ok) return found;
+      const clock = clocked(game, run.now);
+      const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools)));
+      return { ok: true as const, ...moved, wakes: clock.wakes() };
+    }),
+  );
+}
+
+// Like a wake: no seat's step goes up for it, and it is fenced, as undo replays later moves without their times.
+export function presenceAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, run: PresenceRun): Timed<T, E> {
+  return pure(`Seat ${run.seat}'s ${run.change}`, () =>
+    caught(() => {
+      if (!Object.hasOwn(state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
+      const found = presenceToRun(rules, run.change);
+      if (!found.ok) return found;
+      const clock = clocked(rules, run.now);
+      const done = made(rules, state, { seat: 0, move: run.change, picks: {} }, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools as Tools & Effects<E> & AnyClock)), clock.tools);
+      return { ...done, undo: { ...done.undo, fence: `Seat ${run.seat}'s ${run.change} ran since, so no move before it can be taken back.` }, wakes: clock.wakes() };
+    }) as Timed<T, E>,
   );
 }
 
