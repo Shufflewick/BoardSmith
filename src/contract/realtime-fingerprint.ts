@@ -11,11 +11,11 @@ interface RealtimeProtocol {
   pageMessage: protocol.PageMessage<protocol.InputValue>;
   relayMessage: protocol.RelayMessage<protocol.InputValue>;
   pageBridgeMessage: protocol.PageBridgeMessage;
-  relayAddressAnswer: protocol.RelayAddressAnswer;
+  hostBridgeMessage: protocol.HostBridgeMessage;
   parsePageMessage: typeof protocol.parsePageMessage;
   parseRelayMessage: typeof protocol.parseRelayMessage;
   parsePageBridgeMessage: typeof protocol.parsePageBridgeMessage;
-  parseRelayAddressAnswer: typeof protocol.parseRelayAddressAnswer;
+  parseHostBridgeMessage: typeof protocol.parseHostBridgeMessage;
   stateChecksum: typeof protocol.stateChecksum;
 }
 
@@ -34,6 +34,11 @@ const SNAPSHOT = { type: 'snapshot', version: VERSION, match: MATCH, seat: 1, ba
 const REQUEST = { source: SOURCE_FIELD, type: 'relay-request', version: VERSION, requestId: 'r' };
 const GAME_OVER = { source: SOURCE_FIELD, type: 'game-over', version: VERSION, winners: [2] };
 const ADDRESS = { source: SOURCE_FIELD, type: 'relay-address', requestId: 'r', url: 'wss://relay.example/play?match=m' };
+const READY = { source: SOURCE_FIELD, type: 'realtime_ready', version: VERSION };
+const ACTION = { source: SOURCE_FIELD, type: 'host_action', version: VERSION, action: 'leave' };
+const SAFE_AREA = { source: SOURCE_FIELD, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 };
+const THEME = { source: SOURCE_FIELD, type: 'realtime_theme', theme: { '--bsg-accent': '#00d9ff' }, scheme: 'dark' };
+const CHROME = { source: SOURCE_FIELD, type: 'host_chrome', items: ['home', 'help', 'leave'] };
 
 // A type fingerprint cannot see what a parser accepts, so these pin each parser at the edges of what it takes.
 const PAGE_CASES: readonly unknown[] = [
@@ -176,6 +181,16 @@ const REQUEST_CASES: readonly unknown[] = [
   { ...GAME_OVER, winners: undefined, draw: false },
   { ...GAME_OVER, version: VERSION - 1 },
   { ...ADDRESS },
+  READY,
+  { ...READY, hostBar: true },
+  { ...READY, hostBar: false },
+  { ...READY, version: VERSION - 1 },
+  ACTION,
+  ...['home', 'help', 'chat', 'messages', 'report_bug', 'copy_lesson_link', 'reload_update'].map((action) => ({ ...ACTION, action })),
+  { ...ACTION, action: 'https://evil.example' },
+  { ...ACTION, action: undefined },
+  { ...ACTION, version: VERSION - 1 },
+  CHROME,
   { type: 'relay-request', version: VERSION, requestId: 'r' },
   'relay-request',
   null,
@@ -201,6 +216,34 @@ const ANSWER_CASES: readonly unknown[] = [
   { source: SOURCE_FIELD, type: 'relay-refused', requestId: 'r', reason: 'signed out' },
   { source: SOURCE_FIELD, type: 'relay-refused', requestId: 'r' },
   { ...ADDRESS, source: 'another-sender' },
+  SAFE_AREA,
+  { ...SAFE_AREA, top: 12.5 },
+  { ...SAFE_AREA, top: -1 },
+  { ...SAFE_AREA, left: undefined },
+  { ...SAFE_AREA, top: '47' },
+  THEME,
+  { source: SOURCE_FIELD, type: 'realtime_theme' },
+  { ...THEME, scheme: 'auto' },
+  { ...THEME, scheme: 'sepia' },
+  { ...THEME, theme: { accent: 'red' } },
+  { ...THEME, theme: { '--bsg-accent': 1 } },
+  CHROME,
+  { ...CHROME, items: [] },
+  { ...CHROME, items: ['home', 'home'] },
+  { ...CHROME, items: ['navigate'] },
+  { ...CHROME, items: undefined },
+  { ...CHROME, unread: { chat: 2, messages: 0 } },
+  { ...CHROME, unread: { chat: -1 } },
+  { ...CHROME, unread: { squawks: 1 } },
+  ...['good', 'slow', 'lost', 'offline'].map((connection) => ({ ...CHROME, connection })),
+  { ...CHROME, helpUrl: 'https://example.com/help' },
+  { ...CHROME, helpUrl: 'javascript:alert(1)' },
+  { ...CHROME, items: ['home'], helpUrl: 'https://example.com/help' },
+  { ...CHROME, notice: 'Bots are taking their turns' },
+  { ...CHROME, notice: ' ' },
+  { ...CHROME, theme: { '--bsg-accent': '#00d9ff' } },
+  { ...CHROME, theme: { accent: 'red' } },
+  ACTION,
   REQUEST,
   null,
 ];
@@ -233,7 +276,7 @@ export function realtimeFingerprint(wire: RealtimeWire, types: string): string {
     page: cases(PAGE_CASES, (message) => wire.parsePageMessage(asText(message))),
     relay: cases(RELAY_CASES, (message) => wire.parseRelayMessage(asText(message))),
     request: cases(REQUEST_CASES, wire.parsePageBridgeMessage),
-    answer: cases(ANSWER_CASES, wire.parseRelayAddressAnswer),
+    answer: cases(ANSWER_CASES, wire.parseHostBridgeMessage),
     checksums: STATES.map((state) => wire.stateChecksum(state)),
   };
   return createHash('sha256').update(JSON.stringify(described)).digest('hex');

@@ -2,6 +2,7 @@
 
 import type { WorldActionOffer } from '../../world/contract.js';
 import type { WorldOrder } from '../../world/orders.js';
+import type { HostAction, HostChrome } from '../hostChrome.js';
 
 /** What the HOST page stamps on everything it sends into the world frame. */
 export const WORLD_HOST_SOURCE = 'shufflewick-world';
@@ -244,6 +245,9 @@ interface WorldSafeAreaMessage {
   readonly left: number;
 }
 
+/** What the host offers in the bar the world UI draws; a UI that never hears one offers no host items. */
+type WorldHostChromeMessage = { readonly source: typeof WORLD_HOST_SOURCE; readonly type: 'host_chrome' } & HostChrome;
+
 /**
  * Everything the host sends. A reader handles this union with one listener
  * and one switch; the individual message shapes are not exported.
@@ -256,7 +260,8 @@ export type WorldHostMessage =
   | WorldPickResultMessage
   | WorldQuoteResultMessage
   | WorldSafeAreaMessage
-  | WorldInitMessage;
+  | WorldInitMessage
+  | WorldHostChromeMessage;
 
 /** What one command becomes on the wire. */
 interface WorldCommandMessage {
@@ -314,13 +319,23 @@ interface WorldQuoteMessage {
 interface WorldReadyMessage {
   readonly source: typeof WORLD_UI_SOURCE;
   readonly type: 'world_ready';
+  /** Set when the UI draws the host's bar itself, so the host can drop its own. */
+  readonly hostBar?: true;
+}
+
+/** One of the host's bar items, chosen. The UI names the action and the host decides what it does. */
+interface WorldHostActionMessage {
+  readonly source: typeof WORLD_UI_SOURCE;
+  readonly type: 'host_action';
+  readonly action: HostAction;
 }
 
 export type WorldUiMessage =
   | WorldCommandMessage
   | WorldReadyMessage
   | WorldPickMessage
-  | WorldQuoteMessage;
+  | WorldQuoteMessage
+  | WorldHostActionMessage;
 
 /**
  * What re-asking one pick answers. A refusal resolves rather than rejects:

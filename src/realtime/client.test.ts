@@ -608,6 +608,19 @@ describe('a real-time page its host frames', () => {
     expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://relay.example/t-1']);
   });
 
+  it('waits on through the host\'s safe area, look and bar, which answer no request, even a bar it cannot read (#2083, review F1)', async () => {
+    vi.useFakeTimers();
+    const { message, lastId, stops } = hosted();
+    message({ source: REALTIME_BRIDGE_SOURCE, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
+    message({ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_theme', scheme: 'dark' });
+    message({ source: REALTIME_BRIDGE_SOURCE, type: 'host_chrome', items: ['home', 'leave'] });
+    message({ source: REALTIME_BRIDGE_SOURCE, type: 'host_chrome', items: ['settings'] });
+    message(address(lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://relay.example/t-1']);
+    expect(stops).toEqual([]);
+  });
+
   it('stops with the host\'s reason when the host refuses, and asks no more', async () => {
     vi.useFakeTimers();
     const { posted, message, lastId, stops } = hosted();

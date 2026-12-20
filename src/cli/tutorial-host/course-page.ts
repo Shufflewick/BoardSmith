@@ -270,8 +270,8 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     current.worker.postMessage(message);
     if (message.type === 'game_ready') {
       bridge.greetGame();
-      // The host hears the tutorial is ready once; each attempt's game is this page's business.
-      if (!readyTold) toHost(message);
+      // The host hears the tutorial is ready once; each attempt's game is this page's business, and so is hostBar, since the lesson list draws no host bar.
+      if (!readyTold) toHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
       readyTold = true;
     } else if (message.type === 'game_over_shown') {
       current.playedBack = true;
