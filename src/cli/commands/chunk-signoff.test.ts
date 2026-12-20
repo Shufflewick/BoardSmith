@@ -28,6 +28,9 @@ import {
 } from './chunk-project.test-helper.js';
 
 
+// Each test commits and verifies in a git project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 30_000 });
+
 async function signOff(slug: string, options: Parameters<typeof recordSignoff>[1]): ReturnType<typeof recordSignoff> {
   await recordPassingVerify(options.project!, { chunk: slug });
   return recordSignoff(slug, options);

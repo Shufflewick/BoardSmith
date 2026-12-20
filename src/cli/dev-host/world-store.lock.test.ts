@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, rmdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,6 +12,9 @@ const CHILD = join(dirname(fileURLToPath(import.meta.url)), 'world-store-child.t
 // These tests run the child by its path; this links them to it, loading nothing (#1416).
 import.meta.glob('./world-store-child.test-helper.mjs');
 const BUDGETS = worldBudgets();
+
+// A child that loads the store through tsx can take longer than Vitest's default to start under full-suite load on Windows. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 30_000 });
 
 function holdInChild(path: string, env: NodeJS.ProcessEnv): Promise<ChildProcess> {
   const child = spawn(process.execPath, ['--expose-gc', CHILD, 'hold', path, dirname(path)], {
