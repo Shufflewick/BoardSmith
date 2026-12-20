@@ -52,12 +52,6 @@ export interface TableBoardProps extends BoardBaseProps {
   canUndo: boolean;
   /** Undo back to the start of this seat's turn. Refused while a table shows history. */
   undo: () => Promise<void>;
-  /**
-   * Replace the action bar's prompt with the board's own text, or pass null to
-   * give it back. WorldShell does not let a board replace its prompt, so a
-   * world board is not given a setter.
-   */
-  setBoardPrompt: (prompt: string | null) => void;
 }
 
 /** What `WorldShell` gives a world's board. */
@@ -80,7 +74,6 @@ interface TableShellBoardInput {
   playerSeat: number;
   isViewingHistory: boolean;
   undo: () => Promise<void>;
-  setBoardPrompt: (prompt: string | null) => void;
 }
 
 export function tableBoardProps(seat: TableSeat, layout: LayoutSize, shell: TableShellBoardInput): TableBoardProps {
@@ -99,7 +92,6 @@ export function tableBoardProps(seat: TableSeat, layout: LayoutSize, shell: Tabl
     isViewingHistory: shell.isViewingHistory,
     canUndo: seat.gatedCanUndo.value,
     undo: shell.undo,
-    setBoardPrompt: shell.setBoardPrompt,
   };
 }
 

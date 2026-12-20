@@ -228,9 +228,8 @@ interface WorldInitMessage {
   readonly source: typeof WORLD_HOST_SOURCE;
   readonly type: 'init';
   /**
-   * How the action panel starts for a player who has not chosen in this game,
-   * from the host's account setting. Applies only where the game lets the panel
-   * start closed (`actionBarStartsCollapsed`).
+   * Whether the Action Panel is ON for a player who has never chosen ON or OFF,
+   * from the host's account setting.
    */
   readonly actionPanel?: 'open' | 'closed';
 }

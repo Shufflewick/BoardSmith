@@ -20,8 +20,10 @@ const boardLayout = (page) => page.evaluate(() => {
   const box = (selector) => document.querySelector(selector)?.getBoundingClientRect();
   const region = document.querySelector('.boardregion');
   const probe = box('[data-testid="visible-height-probe"]');
-  const covers = { 'the touch row': '.touch-controls', 'the Action Panel': '[data-testid="bs-actionbar"]', 'its toggle': '[data-testid="bs-actionbar-toggle"]' };
+  const covers = { 'the touch row': '.touch-controls', 'the Action Panel': '[data-testid="bs-actionbar"]', 'its close tab': '[data-testid="bs-actionbar-close"]' };
   const tops = Object.fromEntries(Object.entries(covers).map(([name, selector]) => [name, box(selector)]).filter(([, cover]) => cover && cover.height > 0).map(([name, cover]) => [name, cover.top]));
+  const area = region.getBoundingClientRect();
+  tops['the foot of the board area'] = area.top + region.clientTop + region.clientHeight;
   return {
     touchRow: 'the touch row' in tops,
     tops,
@@ -48,9 +50,9 @@ async function checkFits(page, label, touchRow) {
   });
 }
 
-async function collapseBar(page) {
-  await page.locator('[data-testid="bs-actionbar-toggle"]').click();
-  assert(await waitUntil(() => page.locator('[data-testid="bs-actionbar"]').evaluate((bar) => bar.classList.contains('collapsed')), Boolean, 5_000), 'the Action Panel did not go down');
+async function closeThePanel(page) {
+  await page.locator('[data-testid="bs-actionbar-close"]').click();
+  await page.locator('[data-testid="bs-actionbar"]').waitFor({ state: 'detached', timeout: 5_000 });
 }
 
 const playing = (page) => page.locator('[data-bs-control="up"]').waitFor({ timeout: 60_000 });
@@ -68,16 +70,12 @@ await runBrowserRegression({ script: 'board-visible-height-browser.mjs', engines
 
     for (const [page, size, touchRow] of [[phone, '375x667 touch', true], [desktop, '800x900 mouse', false]]) {
       await fitBoardToVisibleHeight(page);
-      await checkFits(page, `${size}, bar open`, touchRow);
-      await collapseBar(page);
-      await checkFits(page, `${size}, bar put down`, touchRow);
+      await checkFits(page, `${size}, Action Panel ON`, touchRow);
+      await closeThePanel(page);
+      await checkFits(page, `${size}, Action Panel OFF`, touchRow);
       await page.locator('.board-notice').evaluate((notice) => { notice.style.paddingBottom = '120px'; });
       await checkFits(page, `${size}, notice row grown`, touchRow);
     }
-
-    // A touch screen grows the toggle, and nothing else changes size with it.
-    await desktop.locator('.game-shell__game').evaluate((game) => game.style.setProperty('--bsg-bar-edge', '44px'));
-    await checkFits(desktop, '800x900 mouse, toggle grown', false);
 
     // Held at its least height, the board region moves down under a taller notice without changing size.
     await desktop.setViewportSize(SHORT_DESKTOP);

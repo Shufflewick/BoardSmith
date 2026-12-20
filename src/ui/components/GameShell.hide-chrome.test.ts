@@ -62,7 +62,7 @@ describe('GameShell useHideChrome (#1538)', () => {
 
   it('hands focus that was in the hidden chrome to the board region', async () => {
     const wrapper = await mountAtTable();
-    (wrapper.get('[data-testid="bs-actionbar-toggle"]').element as HTMLElement).focus();
+    (wrapper.get('[data-testid="bs-actionbar-close"]').element as HTMLElement).focus();
     fieldOnly.value = true;
     await nextTick();
     await nextTick();

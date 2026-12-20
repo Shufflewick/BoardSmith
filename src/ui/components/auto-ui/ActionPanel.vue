@@ -18,8 +18,7 @@ import DoneButton from './DoneButton.vue';
 import SkipButton from './SkipButton.vue';
 import {
   splitAnchoredChoices,
-  shouldDeferElementPickToBoard,
-  shouldDeferChoicePickToBoard,
+  boardTakesPick,
   textLengthHint,
   numberRangeHint,
 } from './action-panel-helpers.js';
@@ -597,9 +596,7 @@ const deferPickToBoard = computed(() => {
   if (pickCategories.value) return false;
   const pick = currentPick.value;
   if (!pick) return false;
-  const offered = boardInteraction.isPickSurface(pick.name) ? () => true : boardInteraction.isOffered;
-  if (pick.type === 'choice') return shouldDeferChoicePickToBoard(offeredChoices.value, offered);
-  return shouldDeferElementPickToBoard(pick.type, offeredElements.value, offered);
+  return boardTakesPick(pick, actionController, boardInteraction);
 });
 
 const choicePath = ref<readonly string[]>([]);

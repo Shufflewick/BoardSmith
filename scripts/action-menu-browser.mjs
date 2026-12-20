@@ -6,6 +6,7 @@ import {
   runBrowserRegression,
   summarise,
   surfaceOf,
+  turnTheActionPanelOn,
   waitForAction,
   waitUntil,
 } from './browser-harness.mjs';
@@ -239,7 +240,7 @@ async function drive({ launch, hostUrl }) {
   const browser = await launch();
   try {
     // Order matters: the world is durable, and each session inherits what the previous one did to it.
-    await theMenuInsideTheCollapsibleBar({ browser, hostUrl });
+    await theMenuInsideTheClosablePanel({ browser, hostUrl });
     await oneSeatWalksTheMenu({ browser, hostUrl });
     await anotherSeatMovesTheLevel({ browser, hostUrl });
     await theMenuOnANarrowScreen({ browser, hostUrl });
@@ -459,7 +460,7 @@ async function theMenuOnANarrowScreen({ browser, hostUrl }) {
   await context.close();
 }
 
-async function theMenuInsideTheCollapsibleBar({ browser, hostUrl }) {
+async function theMenuInsideTheClosablePanel({ browser, hostUrl }) {
   const context = await browser.newContext({ viewport: { width: 420, height: 720 } });
   const page = await context.newPage();
   await page.goto(hostUrl);
@@ -480,7 +481,7 @@ async function theMenuInsideTheCollapsibleBar({ browser, hostUrl }) {
       return {
         bar: bar === null ? null : box(bar),
         ceiling: bar === null ? Number.NaN : parseFloat(getComputedStyle(bar).maxHeight),
-        toggle: boxOf('[data-testid="bs-actionbar-toggle"]'),
+        menu: boxOf('[data-testid="bs-menu-toggle"]'),
         label: label === null ? null : label.textContent.trim(),
         controls: [
           ...document.querySelectorAll(
@@ -498,10 +499,9 @@ async function theMenuInsideTheCollapsibleBar({ browser, hostUrl }) {
     return { ...shot, controls: shot.controls.map((c) => ({ ...c, what: nameOf(c) })) };
   };
 
-  const collapse = async () => {
-    await surfaceOf(page).locator('[data-testid="bs-actionbar-toggle"]').click();
-    // One frame for the class, one for the transition-free relayout.
-    await page.waitForTimeout(200);
+  const close = async () => {
+    await surfaceOf(page).locator('[data-testid="bs-actionbar-close"]').click();
+    await surfaceOf(page).locator('#bs-actionbar').waitFor({ state: 'detached' });
   };
 
   await surfaceOf(page).locator('[data-bs-action-group="More"]').click();
@@ -510,7 +510,7 @@ async function theMenuInsideTheCollapsibleBar({ browser, hostUrl }) {
   await page.waitForTimeout(200);
   const open = await measure();
 
-  await check('an open level lays out inside the restored bar\'s ceiling', () => {
+  await check('an open level lays out inside the open bar\'s ceiling', () => {
     assert(open.bar !== null, 'there is no action bar in the document');
     assert(
       open.bar.height <= open.ceiling + 0.5,
@@ -541,32 +541,29 @@ async function theMenuInsideTheCollapsibleBar({ browser, hostUrl }) {
     );
   });
 
-  await collapse();
+  await close();
   const down = await measure();
 
-  await check('collapsing with a menu open leaves no orphan menu chrome', () => {
+  await check('turning the panel OFF with a menu open leaves no orphan menu chrome', () => {
     const drawn = down.controls.map((control) => control.what);
-    assert(drawn.length === 0, `the collapsed bar still draws ${drawn.join(', ')}`);
-    assert(down.label === null, `the collapsed bar still says the level is "${down.label}"`);
-    assert(down.toggle !== null && down.toggle.height >= 24, 'the restore control is not hittable');
-    assert(
-      down.bar.height < open.bar.height,
-      `the bar measured ${down.bar.height}px down and ${open.bar.height}px up`,
-    );
+    assert(down.bar === null, 'the Action Panel is still in the page');
+    assert(drawn.length === 0, `the page still draws ${drawn.join(', ')}`);
+    assert(down.label === null, `the page still says the level is "${down.label}"`);
+    assert(down.menu !== null && down.menu.height >= 24, 'the menu holding Actions is not hittable');
   });
 
-  await collapse();
+  await turnTheActionPanelOn(surfaceOf(page));
   await until(
     () => shownActions(page),
     ['renamePlanet', 'describeEmpire'],
     'the level after the bar came back',
   );
 
-  await check('restoring the bar puts the player back in the level they left', async () => {
+  await check('turning the panel back ON puts the player back in the level they left', async () => {
     const restored = await measure();
     assert(
       restored.label === 'More / Empire settings',
-      `the restored bar reopened inside "${restored.label}"`,
+      `the panel reopened inside "${restored.label}"`,
     );
     await until(
       () => shownActions(page),

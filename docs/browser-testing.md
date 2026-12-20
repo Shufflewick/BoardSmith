@@ -103,7 +103,7 @@ names it says so and exits non-zero.
   turns the phone to 390x844 and to 844x390, by touch, in both browsers: the dev
   host sends the frame the part of each that reaches over it, the shell takes
   them, the action bar's measured height includes the bottom one, no control can be
-  tapped inside one with the action bar up or put down, the controls menu open,
+  tapped inside one with the Action Panel on, the controls menu open,
   a pick made in an open action or the phone strip expanded, and every shell
   control takes a 44px tap (#1611), the actions' help "?" and a made pick's
   clear button among them (#1636).

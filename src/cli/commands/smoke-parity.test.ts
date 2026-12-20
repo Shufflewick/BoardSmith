@@ -11,7 +11,7 @@ describe('boardsmith smoke holds the board to the Action Panel (#1642)', () => {
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toContain(
       'The board showed "Cards / 7" selected while the Action Panel had nothing selected, after the walk pressed the board\'s "Card 7" ' +
-        'at step 4 of the game dealt from seed "blank".',
+        'at step 2 of the game dealt from seed "blank".',
     );
   });
 

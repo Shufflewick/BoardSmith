@@ -5,6 +5,7 @@ import DebugPanel from './DebugPanel.vue';
 import { defineGameUIs, defaultUI, type GameUIRegistry } from '../game-uis.js';
 import type { PlayerPreferences } from '../player-preferences.js';
 import type { PlayerColorMark } from './PlayersPanel.vue';
+import { turnActionPanelOn } from '../composables/actionPanel.test-helper.js';
 
 // The shell detects a host at setup by `window.parent !== window`, so set it before mounting.
 import { vi } from 'vitest';
@@ -53,8 +54,6 @@ interface PlatformShellOptions {
     providesOwnGameOverUi?: boolean;
     'provides-own-game-over-ui'?: boolean;
     formatTurnDeadline?: (remainingMs: number) => string;
-    actionBarStartsCollapsed?: boolean;
-    actionBarOpensForActions?: boolean;
     sidebarStartsCollapsed?: boolean;
     preferences?: PlayerPreferences;
     playerColorMarks?: readonly PlayerColorMark[];
@@ -64,9 +63,12 @@ interface PlatformShellOptions {
   };
   slots?: Record<string, (slotProps: Record<string, unknown>) => unknown>;
   attachTo?: HTMLElement;
+  // Most tests read the Action Panel, so the player has turned it ON unless a test says they never chose.
+  actionPanel?: 'on' | 'never chosen';
 }
 
 export function mountPlatformShell(options: PlatformShellOptions = {}) {
+  if (options.actionPanel !== 'never chosen') turnActionPanelOn();
   return mount(GameShell, {
     props: {
       uis: options.uis ?? defineGameUIs({ Stub: defaultUI(options.board ?? StubBoard) }),

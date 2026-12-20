@@ -715,7 +715,7 @@ function panelOnlyNote(panelOnly: SmokeRecord['panelOnly']): string {
     const names = panelOnly.filter((entry) => entry.layouts.join() === layouts).map((entry) => entry.action);
     return names.length === 0 ? [] : [`${opening} used the panel to start ${quoted(names)} and saw no board start for ${them(names.length)}.`];
   });
-  return ` ${sentences.join(' ')} Check the board offers ${them(panelOnly.length)}, or drop actionBarStartsCollapsed.`;
+  return ` ${sentences.join(' ')} The Action Panel starts OFF on a custom board, so a player finds ${them(panelOnly.length)} only by opening Actions: check the board offers ${them(panelOnly.length)}.`;
 }
 
 export function smokeSummary(record: SmokeRecord): string {

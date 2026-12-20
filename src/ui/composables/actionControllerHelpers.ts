@@ -62,6 +62,13 @@ export function resolvePickCounts(
   };
 }
 
+// Skip and Done are the panel's own controls, so a board that offers every candidate still cannot finish such a pick.
+export function panelFinishesPick(selection: EnrichedPickMetadata, pickSnapshots?: Map<string, PickSnapshot>): boolean {
+  if (selection.optional) return true;
+  const { multiSelect, orderedList } = resolvePickCounts(selection, pickSnapshots);
+  return orderedList !== undefined || (multiSelect !== undefined && !sendsOnLastTick(multiSelect));
+}
+
 export function multiSelectFullReason(max: number | undefined, count: number, held: boolean): string | undefined {
   if (max === undefined || held || count < max) return undefined;
   if (max === 0) return 'This choice allows no picks.';

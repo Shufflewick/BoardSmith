@@ -13,7 +13,6 @@ import RealtimeControlPanel from './RealtimeControlPanel.vue';
 import { createRealtimeControls, type RealtimeBoardProps, type RealtimeControl } from './controls.js';
 import { useToast } from '../composables/useToast.js';
 import { useLayoutSize } from '../composables/useLayoutSize.js';
-import { useActionBarStart } from '../composables/actionBarStart.js';
 import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';
 import { MENU_COMMANDS_KEY, createMenuCommands } from '../composables/menuCommands.js';
 import type { PlayerPreferences } from '../player-preferences.js';
@@ -58,8 +57,6 @@ const props = withDefaults(defineProps<{
   seatOut?(seat: number, current: State): string | null;
   /** Start with the player sidebar collapsed to its rail; the player can still open it. */
   sidebarStartsCollapsed?: boolean;
-  /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
-  actionBarStartsCollapsed?: boolean;
   /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
   preferences?: PlayerPreferences;
 }>(), {
@@ -179,7 +176,6 @@ const connection = computed<PlayConnection>(() => {
 
 const layout = useLayoutSize();
 const sidebarRail = ref(props.sidebarStartsCollapsed);
-const { actionBarMinimized, panelPreference } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
 const menuCommands = createMenuCommands();
 provide(MENU_COMMANDS_KEY, menuCommands);
 const hideChrome = createHideChrome();
@@ -301,7 +297,6 @@ onUnmounted(() => {
       :panel-token="panelToken"
       :connection="connection"
       v-model:sidebar-rail="sidebarRail"
-      v-model:action-bar-minimized="actionBarMinimized"
       :chrome-hidden="hideChrome.hidden.value"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="layout.isCompact.value"
@@ -321,7 +316,7 @@ onUnmounted(() => {
         </div>
       </template>
       <template #controls>
-        <ControlsMenu :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">

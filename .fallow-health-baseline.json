@@ -388,11 +388,6 @@
         "count": 1
       }
     },
-    "src/ui/components/ControlsMenu.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "src/ui/components/DebugPanel.vue": {
       "complexity_moderate": {
         "count": 2

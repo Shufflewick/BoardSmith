@@ -23,7 +23,7 @@ class PanelResizeObserver {
   constructor(callback: (entries: Array<Partial<ResizeObserverEntry>>) => void) { this.callback = callback; PanelResizeObserver.instances.push(this); }
   observe(el: Element) { this.observed.add(el); }
 }
-beforeEach(() => { PanelResizeObserver.instances = []; vi.stubGlobal('ResizeObserver', PanelResizeObserver); });
+beforeEach(() => { PanelResizeObserver.instances = []; vi.stubGlobal('ResizeObserver', PanelResizeObserver); localStorage.clear(); });
 afterEach(() => vi.unstubAllGlobals());
 
 function controller() {
@@ -46,6 +46,7 @@ function mountShell(props: Record<string, unknown> = {}, slots: Record<string, u
       mayAct: true,
       availableActions: ['look'],
       actionMetadata: { look: { name: 'look', prompt: 'Look around', selections: [] } },
+      actionPanelSeed: 'open',
       ...props,
     },
     slots: { board: () => h('div', { class: 'my-board' }, 'board'), ...slots },
@@ -65,7 +66,7 @@ describe('the action-panel slot (#1160)', () => {
 });
 
 describe('a shell that fills the action panel itself (#1928)', () => {
-  const bare = { boardFailed: false, players: [{ seat: 1, name: 'Seat 1' }], playerSeat: 1, messages: [], mayAct: true };
+  const bare = { boardFailed: false, players: [{ seat: 1, name: 'Seat 1' }], playerSeat: 1, messages: [], mayAct: true, actionPanelSeed: 'open' as const };
 
   it('mounts with no action controller and no enumerated actions, and shows its own panel', () => {
     const wrapper = mount(PlayShell, {
@@ -145,8 +146,6 @@ describe('the layout', () => {
   it('sizes the board\'s scroll room to what the bar covers, shrinking it only as the player scrolls out of it (#1755)', async () => {
     const wrapper = mountShell();
     await nextTick();
-    const bar = wrapper.get('[data-testid="bs-actionbar"]').element;
-    const observer = PanelResizeObserver.instances.find(o => o.observed.has(bar))!;
     const viewport = wrapper.get('.board-viewport');
     const region = wrapper.get('[data-testid="bs-board"]').element as HTMLElement;
     const computed = window.getComputedStyle;
@@ -158,8 +157,9 @@ describe('the layout', () => {
     const roomShown = () => String(Math.max(0, Number(viewport.attributes('style')!.match(/--bsg-board-tail: ([\d.]+)px/)![1]) - 50));
     room = () => Number(roomShown());
     const barAt = async (height: number) => {
+      const bar = wrapper.get('[data-testid="bs-actionbar"]').element;
       vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ height } as DOMRect);
-      observer.callback([]); await nextTick();
+      [...PanelResizeObserver.instances].reverse().find(o => o.observed.has(bar))!.callback([]); await nextTick();
     };
     const scrollTo = async (top: number) => {
       region.scrollTop = top;
@@ -178,12 +178,13 @@ describe('the layout', () => {
     expect(roomShown(), 'the room the player scrolled out of stayed').toBe('60');
     await scrollTo(0);
     expect(roomShown()).toBe('30');
-    await wrapper.setProps({ actionBarMinimized: true }); await nextTick();
+    const closeBar = async () => { await wrapper.get('[data-testid="bs-actionbar-close"]').trigger('click'); await nextTick(); };
+    await closeBar();
     expect(roomShown(), 'the bar put down kept room under the board').toBe('0');
-    await wrapper.setProps({ actionBarMinimized: false });
+    await wrapper.get('.sidebar [aria-controls="bs-actionbar"]').trigger('click'); await nextTick();
     await barAt(260);
     await scrollTo(400);
-    await wrapper.setProps({ actionBarMinimized: true }); await nextTick();
+    await closeBar();
     expect(roomShown(), 'the bar going down dropped the room under a scrolled board, which moves the board').toBe('210');
     await scrollTo(0);
     expect(roomShown()).toBe('0');
@@ -481,17 +482,17 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
       expect(toggle.get('[data-bs-unread]').text()).toBe('5');
     });
 
-    it('says it is the player\'s move on the menu button and on Actions while the action bar is down', async () => {
-      const wrapper = mountShell({ isCompact: true, actionBarMinimized: true });
+    it('says it is the player\'s move on the menu button and on Actions while the Action Panel is OFF', async () => {
+      const wrapper = mountShell({ isCompact: true, actionPanelSeed: 'closed' });
       expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Open menu, players and log, your move');
       await wrapper.setProps({ mobileExpanded: true });
       expect(names(wrapper, '.mobile-strip')).toContain('Actions, your move');
     });
 
-    it('raises the put-down action bar from Actions and closes the menu', async () => {
-      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, actionBarMinimized: true });
+    it('turns the Action Panel ON from Actions and closes the menu', async () => {
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, actionPanelSeed: 'closed' });
       await press(wrapper, '.mobile-strip', 'Actions, your move');
-      expect(wrapper.emitted('update:actionBarMinimized')).toEqual([[false]]);
+      expect(wrapper.find('#bs-actionbar').exists()).toBe(true);
       expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
     });
 
