@@ -71,7 +71,7 @@ export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
 }
 
 /** Who won a game that has ended, whatever ended it. A game that declares no result ends with no winners. */
-export function result<T>(game: GameRules<T>, state: State<T>): GameResult {
+export function gameResult<T>(game: GameRules<T>, state: State<T>): GameResult {
   if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it has no result yet.`);
   if (game.result === undefined) return { winners: [] };
   const declared: unknown = pure('The result', () => game.result!(state.data));

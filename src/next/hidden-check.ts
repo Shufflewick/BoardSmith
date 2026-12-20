@@ -2,7 +2,7 @@ import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import { begin, ended, nextPick, offers, play, setUp, type GameRules } from './moves.js';
-import { result } from './platform.js';
+import { gameResult } from './platform.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
@@ -219,7 +219,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
 
 function checkResult<T>(game: GameRules<T>, state: State<T>, where: string): void {
   try {
-    result(game, state);
+    gameResult(game, state);
   } catch (error) {
     throw new Error(`${where}: ${(error as Error).message}`);
   }

@@ -1,6 +1,6 @@
 import { nextPick, offers, play, start, type GameResult, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
-import { result } from './platform.js';
+import { gameResult } from './platform.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
@@ -106,7 +106,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
       return seatOffers;
     },
     view: (seat) => view(rules, state, seat) as SeatView<G>,
-    result: () => result(rules, state),
+    result: () => gameResult(rules, state),
     recording: () => ({ ...began, moves: [...moves], data: state.data as Json }),
   };
 }

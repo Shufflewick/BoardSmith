@@ -1,6 +1,6 @@
 import { nextPick, offers, play, start, type Advanced, type GameResult, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
 import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
-import { advance, due, expire, finish, result, type Due } from './platform.js';
+import { advance, due, expire, finish, gameResult, type Due } from './platform.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
 import type { Json, State } from './state.js';
 import type { Told } from './events.js';
@@ -69,7 +69,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     finish: (state, report) => finish(game, state, report),
     expire: (state, request) => expire(game, state, request),
     bot: (request) => searchMove(game, request),
-    result: (state) => result(game, state),
+    result: (state) => gameResult(game, state),
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),
     worldNextPick: (resident, partial) => worldNextPick(game, resident, partial),
     worldPlay: (resident, submission) => worldPlay(game, resident, submission),
