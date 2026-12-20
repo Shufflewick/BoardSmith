@@ -6,8 +6,15 @@ import { build } from 'esbuild';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
+import { endedBy } from '../../testing/processes.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
 
 vi.setConfig({ testTimeout: 120_000 });
+
+// npm runs a script with cmd.exe on Windows, which has no while loop, so there the script is node's.
+const HOLD = process.platform === 'win32'
+  ? 'node hold.cjs'
+  : 'touch started && while [ ! -f release ]; do sleep 0.05; done';
 
 const driver = await build({
   stdin: {
@@ -26,20 +33,22 @@ function heldPackage() {
   mkdirSync(pkgDir);
   const original = JSON.stringify({
     name: 'bs-fixture-held', version: '1.0.0',
-    scripts: { prepack: 'touch started && while [ ! -f release ]; do sleep 0.05; done' },
+    scripts: { prepack: HOLD },
   }, null, 2) + '\n';
   writeFileSync(join(pkgDir, 'package.json'), original);
   writeFileSync(join(pkgDir, 'index.js'), 'module.exports = {};\n');
+  writeFileSync(join(pkgDir, 'hold.cjs'), "const fs = require('fs');\nfs.writeFileSync('started', '');\nconst wait = () => { if (!fs.existsSync('release')) setTimeout(wait, 50); };\nwait();\n");
   execFileSync('git', ['init', '-q'], { cwd: pkgDir });
   symlinkSync(INSTALLED_MODULES, join(sandbox.root, 'node_modules'), 'dir');
   writeFileSync(join(sandbox.root, 'driver.mjs'), driver.outputFiles[0].text);
   // npm's cache and logs default outside the sandbox, and under npx the environment names them.
   const env = { ...sandbox.env, npm_config_cache: join(sandbox.root, 'npm-cache'), NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` };
   const run = (out: string) => {
-    const child = spawn(process.execPath, ['driver.mjs', pkgDir, join(sandbox.root, out)], { cwd: sandbox.root, env });
+    // The IPC channel carries the stop on Windows, where a signal from another process ends the pack before its handler.
+    const child = spawn(process.execPath, ['driver.mjs', pkgDir, join(sandbox.root, out)], { cwd: sandbox.root, env, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
     let output = '';
-    child.stdout.on('data', (chunk) => { output += chunk; });
-    child.stderr.on('data', (chunk) => { output += chunk; });
+    child.stdout!.on('data', (chunk) => { output += chunk; });
+    child.stderr!.on('data', (chunk) => { output += chunk; });
     const ended = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
       child.on('close', (code, signal) => resolve({ code, signal }));
     });
@@ -62,8 +71,8 @@ describe('pack keeps the original package.json (#744)', () => {
       try {
         await untilStartedOrEnded(pkgDir, pack.child);
         expect(readFileSync(join(pkgDir, 'package.json'), 'utf8'), pack.output()).not.toBe(original);
-        pack.child.kill(signal);
-        expect(await pack.ended, pack.output()).toEqual({ code: null, signal });
+        requestStop(pack.child, signal);
+        expect(await pack.ended, pack.output()).toEqual(endedBy(signal));
         expect(readFileSync(join(pkgDir, 'package.json'), 'utf8')).toBe(original);
       } finally {
         writeFileSync(join(pkgDir, 'release'), '');

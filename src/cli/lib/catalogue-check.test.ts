@@ -4,13 +4,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { commitAll, git, initRepo, writeFiles } from './verify-result.test-helper.js';
 import { CATALOGUE_CLONE_COMMAND, catalogueCachePath, checkCatalogue } from './catalogue-check.js';
 import { FIXTURE_VITEST, checkoutState, fixture, lockfilePinning, makeGame, makeTree, runningIn, statusOf, workFolders, type Fixture } from './catalogue-fixture.test-helper.js';
 
-const CATALOGUE_CHECK = fileURLToPath(new URL('./catalogue-check.ts', import.meta.url));
+const CATALOGUE_CHECK = new URL('./catalogue-check.ts', import.meta.url).href;
 
 describe('which games are checked (#591)', () => {
   it('checks the games whose main links boardsmith to a checkout, and names the ones it does not', async () => {
@@ -514,15 +513,17 @@ describe('the processes a game\'s steps leave behind (#1657)', () => {
     await makeGame(fx, 'sotf', { files: { HANG: 'never finishes' } });
     const options = { tree: fx.tree, catalogueRoot: fx.catalogue, workRoot };
     const program = `const { checkCatalogue } = await import(${JSON.stringify(CATALOGUE_CHECK)}); await checkCatalogue(${JSON.stringify(options)});`;
-    // Detached, so SIGKILL to its group reaches what a tool's time limit reaches, and not this test.
-    const check = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', program], { detached: true, stdio: 'ignore' });
+    // Detached, so SIGKILL to its group reaches what a tool's time limit reaches, and not this test; Windows has no groups, so there the check alone is killed.
+    const windows = process.platform === 'win32';
+    const check = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', program], { detached: !windows, stdio: 'ignore' });
+    const killOutright = () => process.kill(windows ? check.pid! : -check.pid!, 'SIGKILL');
     try {
       await vi.waitFor(() => expect(runningIn(fx).length).toBeGreaterThan(1), { timeout: 30_000 });
-      process.kill(-check.pid!, 'SIGKILL');
+      killOutright();
       await vi.waitFor(() => expect(runningIn(fx)).toEqual([]), { timeout: 15_000 });
     } finally {
       try {
-        process.kill(-check.pid!, 'SIGKILL');
+        killOutright();
       } catch {
         // Already killed, as the test does.
       }

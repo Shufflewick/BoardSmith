@@ -86,7 +86,7 @@ describe('boardsmith dev on a real-time project', () => {
     expect(snapshot.steps.length).toBeGreaterThan(0);
     first.socket.close();
     second.socket.close();
-    run.child.kill('SIGINT');
+    run.stop('SIGINT');
     expect((await run.ended).code).toBe(0);
   });
 
@@ -121,7 +121,7 @@ describe('boardsmith dev on a real-time project', () => {
       guest.close();
     } finally {
       host.close();
-      run.child.kill('SIGINT');
+      run.stop('SIGINT');
       await run.ended;
     }
   });
@@ -148,7 +148,7 @@ describe('boardsmith dev on a real-time project', () => {
     const saved = JSON.parse(readFileSync(join(cwd, '.boardsmith', 'desyncs', `${snapshot.match.seed}-step-0.json`), 'utf-8'));
     expect(saved).toMatchObject({ seats: 2, step: 0, steps: [{ inputs: {} }], pages: [{ page: 1, state: states[0] }, { page: 2, state: states[1] }] });
     for (const each of pages) each.socket.close();
-    run.child.kill('SIGINT');
+    run.stop('SIGINT');
     expect((await run.ended).code).toBe(0);
   });
 
@@ -156,7 +156,7 @@ describe('boardsmith dev on a real-time project', () => {
     const cwd = realtimeProject();
     const { run } = await startedDev(cwd, []);
     expect(run.output()).toContain('1 seat(s)');
-    run.child.kill('SIGINT');
+    run.stop('SIGINT');
     expect((await run.ended).code).toBe(0);
     const refused = spawnDev(cwd, await freePort(), ['--players', '4']);
     endsWithTest(refused.child);
@@ -188,7 +188,7 @@ describe('boardsmith dev on a real-time project', () => {
       first.socket.close();
       second.socket.close();
     } finally {
-      run.child.kill('SIGINT');
+      run.stop('SIGINT');
       await run.ended;
     }
   });
@@ -218,7 +218,7 @@ describe('boardsmith dev on a real-time project', () => {
       player.socket.close();
     } finally {
       host.close();
-      run.child.kill('SIGINT');
+      run.stop('SIGINT');
       await run.ended;
     }
   });
@@ -243,7 +243,7 @@ describe('boardsmith dev on a real-time project', () => {
       guest.close();
     } finally {
       host.close();
-      run.child.kill('SIGINT');
+      run.stop('SIGINT');
       await run.ended;
     }
   });

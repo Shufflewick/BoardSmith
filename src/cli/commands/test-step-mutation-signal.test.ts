@@ -6,6 +6,8 @@ import { build } from 'esbuild';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSandbox, stubSandboxEnv, VITEST_PERMISSIONS } from '../../testing/fixture-sandbox.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
+import { descendants, endedBy, listProcesses } from '../../testing/processes.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
 import { runDiffMutationCheck } from './test-step-mutation.js';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -61,7 +63,15 @@ if (process.env.CHECK_KIND === 'scopes') {
 
 interface OwnedProcess { pid: number; ppid: number; pgid: number; state: string; command: string }
 
+const windows = process.platform === 'win32';
+
 function processGroup(pgid: number): OwnedProcess[] {
+  // Windows has no process groups: there the leader's group is its tree, which a stale parent pid still links to an orphaned worker.
+  if (windows) {
+    const rows = listProcesses();
+    const tree = new Set([pgid, ...descendants(pgid, rows)]);
+    return rows.filter((row) => tree.has(row.pid)).map((row) => ({ ...row, pgid, state: '' }));
+  }
   return execFileSync('ps', ['-axo', 'pid=,ppid=,pgid=,stat=,comm='], { encoding: 'utf8' })
     .trim().split('\n').map((line) => {
       const [, pid, ppid, group, state, command] = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/)!;
@@ -109,7 +119,8 @@ interface WorkerRecord { worker: number; leader: number; workDir: string }
 
 async function stopOwnedGroup(owned: WorkerRecord | undefined): Promise<void> {
   if (!owned) return;
-  if (processGroup(owned.leader).length > 0) process.kill(-owned.leader, 'SIGKILL');
+  if (windows) for (const { pid } of processGroup(owned.leader)) process.kill(pid, 'SIGKILL');
+  else if (processGroup(owned.leader).length > 0) process.kill(-owned.leader, 'SIGKILL');
   await vi.waitFor(() => expect(processGroup(owned.leader)).toEqual([]), { timeout: 10_000 });
 }
 
@@ -182,7 +193,8 @@ describe('mutation verification cancellation (#712)', () => {
     { kind: 'diff', phase: 'mutant', signal: 'SIGINT', target: 'parent', nested: true, holdGroup: 'unreadable' },
     { kind: 'diff', phase: 'mutant', signal: 'SIGINT', target: 'parent', holdGroup: 'EPERM' },
   ] as const) {
-    it(`stops the ${kind} ${phase} group on ${signal} to the ${target}${nested ? ' with an outer scope' : ''}${holdGroup === 'unreadable' ? ' retaining files when group observation fails' : holdGroup ? ' after group disappearance' : ''}${holdGroup === 'EPERM' ? ' with EPERM' : ''}`, async () => {
+    // Windows has no process groups, so nothing can signal a group or watch one disappear there.
+    it.skipIf(windows && (target === 'group' || holdGroup !== false))(`stops the ${kind} ${phase} group on ${signal} to the ${target}${nested ? ' with an outer scope' : ''}${holdGroup === 'unreadable' ? ' retaining files when group observation fails' : holdGroup ? ' after group disappearance' : ''}${holdGroup === 'EPERM' ? ' with EPERM' : ''}`, async () => {
       const { sandbox, project } = await mutationProject();
       const child = spawn(process.execPath, ['driver.mjs'], {
         cwd: project, env: {
@@ -190,7 +202,7 @@ describe('mutation verification cancellation (#712)', () => {
           CHECK_KIND: kind, CANCEL_PHASE: phase, NESTED: nested ? 'yes' : '',
           HOLD_GROUP: holdGroup ? String(holdGroup) : '',
           NODE_OPTIONS: sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS,
-        }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], detached: true,
+        }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], detached: !windows,
       });
       let output = '';
       child.stdout!.on('data', (chunk) => { output += chunk; });
@@ -208,7 +220,7 @@ describe('mutation verification cancellation (#712)', () => {
         const before = processGroup(owned.leader);
         expect(before.map((entry) => entry.pid)).toEqual(expect.arrayContaining([owned.leader, owned.worker]));
         if (target === 'group') process.kill(-child.pid!, signal);
-        else child.kill(signal);
+        else requestStop(child, signal);
         if (holdGroup && holdGroup !== 'unreadable') {
           expect(await Promise.race([groupObserved, ended]), 'parent exited before its process group disappeared: ' + output).toBe('waiting-for-group');
           expect(child.signalCode).toBeNull();
@@ -219,7 +231,7 @@ describe('mutation verification cancellation (#712)', () => {
         const end = await ended;
         const after = await groupAfterParent(owned.leader, holdGroup === 'unreadable', output);
         const evidence = JSON.stringify({ parent: child.pid, signal, target, before, end, after, groupProbe: groupProbe(owned.leader) });
-        expect(end, output + evidence).toEqual({ code: null, signal });
+        expect(end, output + evidence).toEqual(endedBy(signal));
         expect(after, 'owned Vitest processes survived the interrupted parent: ' + evidence).toEqual([]);
         if (holdGroup === 'unreadable') {
           await fs.access(owned.workDir);
@@ -253,12 +265,12 @@ it('holds each trial worker open', async () => {
       cwd: project, env: {
         ...sandbox.env, BUDGET: 'yes',
         NODE_OPTIONS: sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS,
-      }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], detached: true,
+      }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], detached: !windows,
     });
     let output = '';
     child.stdout!.on('data', (chunk) => { output += chunk; });
     child.stderr!.on('data', (chunk) => { output += chunk; });
-    const ended = new Promise<NodeJS.Signals | null>((resolve) => child.on('close', (_code, signal) => resolve(signal)));
+    const ended = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on('close', (code, signal) => resolve({ code, signal })));
     const guard = setTimeout(() => child.kill('SIGKILL'), 90_000);
     const records = async (): Promise<WorkerRecord[]> => Promise.all((await fs.readdir(join(project, 'tests')))
       .filter((name) => /^trial-\d+\.json$/.test(name)).map(async (name) => JSON.parse(await fs.readFile(join(project, 'tests', name), 'utf8'))));
@@ -270,8 +282,8 @@ it('holds each trial worker open', async () => {
       }
       expect(new Set(owned.map((o) => o.leader)).size).toBe(2);
       expect(new Set(owned.map((o) => o.workDir)).size).toBe(2);
-      child.kill('SIGINT');
-      expect(await ended, output).toBe('SIGINT');
+      requestStop(child, 'SIGINT');
+      expect(await ended, output).toEqual(endedBy('SIGINT'));
       for (const { leader } of owned) expect(processGroup(leader), 'a trial group survived the interrupted parent').toEqual([]);
       expect(await fs.readdir(join(project, '.boardsmith'))).toEqual([]);
     } finally {
@@ -296,15 +308,15 @@ it('holds each trial worker open', async () => {
       const stopping = new Promise<string>((resolve) => child.on('message', (message) => { if (message === 'stopping') resolve(message); }));
       let output = '';
       child.stderr?.on('data', (chunk) => { output += chunk; });
-      const ended = new Promise<NodeJS.Signals | null>((resolve) => child.on('close', (_code, signal) => resolve(signal)));
+      const ended = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on('close', (code, signal) => resolve({ code, signal })));
       const guard = setTimeout(() => child.kill('SIGKILL'), 90_000);
       try {
         expect(await Promise.race([ready, ended]), output).toBe('ready');
-        child.kill('SIGINT');
+        requestStop(child, 'SIGINT');
         expect(await Promise.race([stopping, ended]), 'parent exited before its asynchronous cleanup: ' + output).toBe('stopping');
-        if (repeat) child.kill('SIGTERM');
+        if (repeat) requestStop(child, 'SIGTERM');
         await fs.writeFile(join(sandbox.root, 'release'), 'released');
-        expect(await ended, output).toBe('SIGINT');
+        expect(await ended, output).toEqual(endedBy('SIGINT'));
         expect(JSON.parse(await fs.readFile(join(sandbox.root, 'proof.json'), 'utf8'))).toEqual([true, true]);
         expect(await fs.readFile(join(sandbox.root, 'sync-stopped'), 'utf8')).toBe('stopped');
         await expect(fs.access(join(sandbox.root, 'outer'))).rejects.toMatchObject({ code: 'ENOENT' });

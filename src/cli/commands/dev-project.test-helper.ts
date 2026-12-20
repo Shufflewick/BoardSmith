@@ -6,6 +6,7 @@ import { onTestFinished, vi } from 'vitest';
 
 import { initCommand, type InitOptions } from './init.js';
 import { collectOutput } from '../lib/child-output.js';
+import { requestStop } from '../lib/process-tree.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
@@ -43,14 +44,16 @@ interface DevRun {
   readonly child: ChildProcessWithoutNullStreams;
   output(): string;
   readonly ended: Promise<DevRunEnding>;
+  // Through IPC on Windows, where a signal from another process ends dev before its teardown runs.
+  stop(signal: 'SIGINT' | 'SIGTERM'): void;
 }
 
 export function spawnDev(cwd: string, port: number, flags: readonly string[] = [], nodeFlags: readonly string[] = []): DevRun {
   const child = spawn(
     process.execPath,
     [...nodeFlags, join(REPO_ROOT, 'bin', 'boardsmith.js'), 'dev', '--port', String(port), '--no-open', ...flags],
-    { cwd },
-  );
+    { cwd, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] },
+  ) as ChildProcessWithoutNullStreams;
   const output = collectOutput(child);
   const ended = new Promise<DevRunEnding>((resolve) => {
     const timer = setTimeout(() => {
@@ -62,7 +65,7 @@ export function spawnDev(cwd: string, port: number, flags: readonly string[] = [
       resolve({ code, output: output(), stuck: false });
     });
   });
-  return { child, output, ended };
+  return { child, output, ended, stop: (signal) => void requestStop(child, signal) };
 }
 
 export function endsWithTest(child: ChildProcess): void {

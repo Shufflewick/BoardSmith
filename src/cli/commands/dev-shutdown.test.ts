@@ -36,7 +36,7 @@ function plantAuthorFiles(cwd: string): () => void {
 vi.setConfig({ testTimeout: 120_000 });
 
 // The page imports Vue, which Vite pre-bundles, so the optimiser is mid-run when the signal arrives.
-async function stopWhileOptimising(cwd: string, signal: NodeJS.Signals): Promise<DevRunEnding> {
+async function stopWhileOptimising(cwd: string, signal: 'SIGINT' | 'SIGTERM'): Promise<DevRunEnding> {
   const port = await freePort();
   const run = spawnDev(cwd, port);
   endsWithTest(run.child);
@@ -55,11 +55,11 @@ async function stopWhileOptimising(cwd: string, signal: NodeJS.Signals): Promise
   expect(entry, `the dev chrome has no module script:\n${page}`).toBeDefined();
   const module = await (await fetch(`${base}${entry}`)).text();
   expect(module).toContain('/node_modules/.vite/deps/');
-  run.child.kill(signal);
+  run.stop(signal);
   return run.ended;
 }
 
-async function expectStoppedWhole(cwd: string, signal: NodeJS.Signals = 'SIGINT'): Promise<void> {
+async function expectStoppedWhole(cwd: string, signal: 'SIGINT' | 'SIGTERM' = 'SIGINT'): Promise<void> {
   const expectAuthorFilesKept = plantAuthorFiles(cwd);
   const run = await stopWhileOptimising(cwd, signal);
   expect(run.stuck, `boardsmith dev was still running ${EXIT_WITHIN_MS}ms after it started:\n${run.output}`).toBe(false);
@@ -103,7 +103,7 @@ describe('boardsmith dev stopped with SIGTERM (#382)', () => {
       page.once('error', reject);
     });
     const pageClosed = new Promise<void>((resolve) => page.once('close', () => resolve()));
-    run.child.kill('SIGTERM');
+    run.stop('SIGTERM');
     const ended = await run.ended;
     expect(ended.stuck, ended.output).toBe(false);
     expect(ended.output, 'the teardown reported something it could not close').not.toContain('Still open');
@@ -144,7 +144,7 @@ async function stopDuringStartup(cwd: string, stage: string): Promise<void> {
   });
   expect(reached, `boardsmith dev ended before it printed "${stage}":\n${run.output()}`).toBe(true);
   expect(commandBuildDirs(cwd, 'dev'), `dev printed "${stage}" before making its build directory`).toHaveLength(1);
-  run.child.kill('SIGINT');
+  run.stop('SIGINT');
   const ended = await run.ended;
   expect(ended.stuck, `boardsmith dev was still running ${EXIT_WITHIN_MS}ms after it started:\n${ended.output}`).toBe(false);
   expect(ended.output, 'the stop came after startup, so it tested nothing').not.toContain('Ready!');

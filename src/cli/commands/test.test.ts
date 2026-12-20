@@ -206,7 +206,8 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     const run = await spawnCli(['test'], project);
 
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain('vitest was stopped by SIGKILL before it finished, so this run has no result.');
+    // On Windows a process killed by another ends with code 1, and its parent cannot tell it was killed.
+    expect(run.stderr).toContain(`vitest ${process.platform === 'win32' ? 'exited with code 1' : 'was stopped by SIGKILL'} before it finished, so this run has no result.`);
     expect(run.stderr).toMatch(/Still running when it stopped \(\d\):/);
     expect(run.stderr).toContain('  tests/slow.test.ts');
     expect(run.stderr).toContain('  tests/kills-vitest.test.ts');

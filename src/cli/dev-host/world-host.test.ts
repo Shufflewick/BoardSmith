@@ -243,17 +243,24 @@ function openHost(options: {
   const store = openWorldStore(worldStorePath(options.dir), budgets);
   const sent: Sent[] = [];
   const shut = new Set<string>();
-  const host = new LocalWorldHost({
-    definition: options.definition ?? bundle(),
-    worldName: 'Village',
-    seed: 'seed',
-    budgets,
-    store,
-    clock: options.clock ?? testClock(),
-    ...(options.hostWork === undefined ? {} : { hostWork: options.hostWork }),
-    send: (clientId, message) => sent.push({ clientId, message: message as Record<string, unknown> }),
-    isOpen: (clientId) => !shut.has(clientId),
-  });
+  let host: LocalWorldHost;
+  try {
+    host = new LocalWorldHost({
+      definition: options.definition ?? bundle(),
+      worldName: 'Village',
+      seed: 'seed',
+      budgets,
+      store,
+      clock: options.clock ?? testClock(),
+      ...(options.hostWork === undefined ? {} : { hostWork: options.hostWork }),
+      send: (clientId, message) => sent.push({ clientId, message: message as Record<string, unknown> }),
+      isOpen: (clientId) => !shut.has(clientId),
+    });
+  } catch (error) {
+    // An open store keeps its files, which Windows then cannot remove with the test's folder.
+    store.close();
+    throw error;
+  }
   const drop = (clientId: string): Promise<void> => {
     shut.add(clientId);
     return host.disconnect(clientId);
@@ -1287,6 +1294,7 @@ describe('#167: the refusals a bundle hits on the platform are hit locally, in t
         'that was scheduled for it comes due, whether or not anybody is here to watch it, and no ' +
         'player may issue it.',
     );
+    await host.close();
   });
 
   it('partition-too-large: a partition that outgrew what one storage value holds', async () => {
