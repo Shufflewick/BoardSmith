@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
-import { buildProject } from './build.js';
+import { buildProject, deriveNextManifest } from './build.js';
+import { caravan } from '../../next/examples/caravan.js';
 import { ENGINE_REVISION, RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
 import { readDistDir } from '../lib/zip.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -114,6 +115,11 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     });
     expect(manifestOf(cribbage)).not.toHaveProperty('bot');
     expect(printed.get(cribbage)).toContain('Building Cribbage...');
+  });
+
+  it('says a game that declares carry is a campaign, so the host asks what each sitting leaves the next (#2091)', () => {
+    expect(deriveNextManifest({ name: 'example', backend: 'table' }, caravan as never)).toMatchObject({ carry: true });
+    expect(manifestOf(checkers)).not.toHaveProperty('carry');
   });
 
   it('builds rules.js that exports the wire and plays with no clock, chance or module to load', () => {

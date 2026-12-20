@@ -71,7 +71,7 @@ export function createProgram(): Command {
     .option('--seed <file>', 'Seed the initial game state from a recorded GameStateSnapshot JSON file instead of a fresh start (FEAT-01)')
     .option('--no-open', 'Do not auto-launch a browser tab (use when driving the dev host from a script/CI, so an uncontrolled tab does not claim seat 1)')
     .option('--no-watch', 'Do not watch the project\'s files: an edit reaches neither the page nor the rules until a restart (boardsmith smoke serves its copy this way)')
-    .option('--reset', 'Delete this persistent world\'s local store (partitions, schedule and roster) and start it again from genesis. Never happens on shutdown -- a world is only erased by asking.')
+    .option('--reset', 'Delete this persistent world\'s local store (partitions, schedule and roster) and start it again from genesis, or, for a boardsmith/next campaign, forget what its sittings carried. Never happens on shutdown -- a world is only erased by asking.')
     .action(devCommand);
 
   program

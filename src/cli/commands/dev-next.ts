@@ -1,10 +1,12 @@
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 import type { GameRules } from '../../next/index.js';
 import { announceHost, type HostHoldings } from '../dev-host/shutdown.js';
+import { devStorePath } from '../dev-host/persistence-file-store.js';
+import { clearCarried } from '../dev-host/next-carry-store.js';
 import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { NEXT_TUTORIAL, nextPageConfig, nextPageHtml, nextTutorialHtml } from '../lib/next-page.js';
 import { isSameOrInside } from '../lib/path-inside.js';
@@ -27,6 +29,14 @@ export function nextDevTutorial(options: { readonly tutorial?: boolean | string;
   if (game.world === true) throw new Error(`--tutorial plays a game’s tutorial, but ${game.name} is a world, which has none. Leave --tutorial out.`);
   if (game.tutorial === undefined) throw new Error(`--tutorial plays the game’s tutorial, but ${game.name} has none. Give its rules.game a tutorial, or leave --tutorial out.`);
   return true;
+}
+
+// `--reset` forgets what a campaign carried; returns what it did, for dev to say, or nothing without the flag.
+export function nextDevReset(options: { readonly reset?: boolean }, game: { readonly name: string; readonly carry?: object }, cwd: string): string | undefined {
+  if (options.reset !== true) return undefined;
+  if (game.carry === undefined) throw new Error(`--reset forgets what a campaign carried from one sitting to the next, but ${game.name} declares no carry. Leave --reset out.`);
+  const store = devStorePath(cwd);
+  return clearCarried(store) ? `Forgot what the campaign carried (${relative(cwd, store)}): the next sitting is its first.` : 'The campaign had carried nothing yet: the next sitting is its first.';
 }
 
 export const nextHostHtml = (title: string, main: string) => `<!doctype html>
@@ -66,7 +76,7 @@ export async function startNextDevServer(options: {
 }): Promise<void> {
   const { cwd, rulesPath } = options;
   const host = await options.holdings.acquire(
-    () => startNextDevHost({ cwd, rulesPath, seats: options.seats, seed: `dev-${Date.now()}` }),
+    () => startNextDevHost({ cwd, rulesPath, seats: options.seats, seed: `dev-${Date.now()}`, carryStore: options.game.carry === undefined ? null : devStorePath(cwd) }),
     (started) => [{ name: 'the rules worker', close: () => started.close() }],
   );
 

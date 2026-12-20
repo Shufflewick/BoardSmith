@@ -2,7 +2,7 @@ import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import { begin, ended, nextPick, offers, play, playAt, setUp, type GameRules } from './moves.js';
-import { gameResult } from './platform.js';
+import { carryOf, gameResult } from './platform.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
@@ -165,7 +165,7 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * positions, and fails when the seat is told different events or log lines while its view stays the
  * same, or, for a move undo could take back, sees a different result: the move showed it something
  * undo cannot see. Types protect the UI, not the rules: this is the check for rules code. A random
- * game that ends also asks the game's result, and fails on one the engine refuses.
+ * game that ends also asks the game's result and what it carries, and fails on either the engine refuses.
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): HiddenCheckCounts {
   const { seats, games = 10, plies = 100, seed = 'hidden-check', watched = seats } = options;
@@ -225,6 +225,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
 function checkResult<T>(game: GameRules<T>, state: State<T>, where: string): void {
   try {
     gameResult(game, state);
+    if (game.carry !== undefined) carryOf(game, state);
   } catch (error) {
     throw new Error(`${where}: ${(error as Error).message}`);
   }

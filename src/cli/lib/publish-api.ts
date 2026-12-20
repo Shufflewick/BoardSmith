@@ -68,18 +68,14 @@ function buildInitiateManifest(
   manifest: Record<string, unknown>,
   gameSlug: string,
 ): Record<string, unknown> {
-  // !== undefined, not truthiness: a declared false must reach the platform instead of the platform's own default.
+  // !== undefined, not truthiness: a declared false must reach the platform, and an absent key stays absent rather than an explicit undefined.
   const forwarded: Record<string, unknown> = {};
-  for (const key of CONVEX_SINK_KEYS) {
+  for (const key of [...CONVEX_SINK_KEYS, 'playerCount', 'world', 'bot', 'carry']) {
     if (manifest[key] !== undefined) forwarded[key] = manifest[key];
   }
 
   return {
     ...forwarded,
-    // Absent stays absent: an explicit undefined would make a game with no table look like one nobody derived.
-    ...(manifest.playerCount === undefined ? {} : { playerCount: manifest.playerCount }),
-    ...(manifest.world === undefined ? {} : { world: manifest.world }),
-    ...(manifest.bot === undefined ? {} : { bot: manifest.bot }),
     // A boardsmith/next game carries its rules wire and no capability set; the platform reads the one to know it is new.
     ...(manifest.rulesWire === undefined ? { capabilities: manifest.capabilities } : { rulesWire: manifest.rulesWire }),
     displayName: manifest.displayName ?? manifest.name ?? gameSlug,
