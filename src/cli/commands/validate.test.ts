@@ -52,6 +52,17 @@ describe('config-schema', () => {
     expect([...ALLOWED_TOP_LEVEL_KEYS].sort()).toEqual(Object.keys(schema.properties).sort());
   });
 
+  it('the editor schema requires exactly the fields validate requires, per backend', () => {
+    const requiredBy = (next: boolean) =>
+      checkMetadataIssues({}, next).flatMap((issue) => issue.match(/^Missing required field: (\w+)$/)?.slice(1) ?? []).sort();
+    const realtimeRule = (boardsmithSchema as { allOf?: { if: unknown; then: { required: string[] } }[] }).allOf?.find(
+      (rule) => JSON.stringify(rule.if) === JSON.stringify({ properties: { backend: { const: 'realtime' } } }),
+    );
+
+    expect([...boardsmithSchema.required].sort()).toEqual(requiredBy(true));
+    expect([...boardsmithSchema.required, ...(realtimeRule?.then.required ?? [])].sort()).toEqual(requiredBy(false));
+  });
+
   it('ASSET_PATH_KEYS is exactly the set of properties marked x-asset-path', () => {
     const marked = Object.entries(schema.properties)
       .filter(([, property]) => property['x-asset-path'] === true)

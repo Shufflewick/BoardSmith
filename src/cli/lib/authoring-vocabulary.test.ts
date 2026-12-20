@@ -163,9 +163,12 @@ describe('#184 check 1: no engine string tells an author to write a manifest key
   );
 });
 
-const REQUIRED_KEYS: readonly string[] = (
-  JSON.parse(readSrc('src', 'cli', 'lib', 'boardsmith.schema.json')) as { required: string[] }
-).required;
+const MANIFEST_SCHEMA = JSON.parse(readSrc('src', 'cli', 'lib', 'boardsmith.schema.json')) as {
+  required: string[];
+  allOf: { then: { required: string[] } }[];
+};
+const REQUIRED_KEYS: readonly string[] = MANIFEST_SCHEMA.required;
+const REALTIME_REQUIRED_KEYS: readonly string[] = [...REQUIRED_KEYS, ...MANIFEST_SCHEMA.allOf.flatMap((rule) => rule.then.required)];
 
 describe('#184 check 2: every boardsmith.json a doc prints is one `boardsmith validate` accepts', () => {
   const samples = docSurfaces().flatMap((doc) =>
@@ -187,9 +190,8 @@ describe('#184 check 2: every boardsmith.json a doc prints is one `boardsmith va
     expect(REQUIRED_KEYS).toContain('backend');
   });
 
-  // A boardsmith/next game takes its display name from its rules, so its sample names no displayName.
   it.each(samples)('%s declares every required key and no unknown one', (_where, sample) => {
-    const required = 'displayName' in sample ? REQUIRED_KEYS : REQUIRED_KEYS.filter((key) => key !== 'displayName');
+    const required = sample.backend === 'realtime' ? REALTIME_REQUIRED_KEYS : REQUIRED_KEYS;
     const missing = required.filter((key) => !(key in sample));
     const unknown = Object.keys(sample).filter((key) => !AUTHORABLE_KEYS.has(key));
     expect(

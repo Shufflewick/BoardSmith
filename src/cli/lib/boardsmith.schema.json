@@ -8,12 +8,17 @@
   "required": [
     "name",
     "backend",
-    "displayName",
     "description",
     "audience",
     "tags",
     "playtime",
     "cooperative"
+  ],
+  "allOf": [
+    {
+      "if": { "properties": { "backend": { "const": "realtime" } } },
+      "then": { "required": ["displayName"] }
+    }
   ],
   "properties": {
     "$schema": {
@@ -39,7 +44,7 @@
     "displayName": {
       "x-convex-sink": true,
       "type": "string",
-      "description": "Human-readable game title. Scaffold-emitted."
+      "description": "Human-readable game title. Required for a real-time game; a table game or world states its title in its rules, as `name`."
     },
     "description": {
       "x-convex-sink": true,
