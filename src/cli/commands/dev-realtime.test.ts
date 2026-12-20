@@ -44,7 +44,8 @@ async function startedDev(cwd: string, flags: string[]) {
 
 type HeldMatch = Pick<Extract<PageMessage<null>, { type: 'hello' }>, 'match' | 'seat' | 'held'>;
 
-function page(port: number, player?: string, holding?: HeldMatch) {
+// Resolves once the relay answers the page's hello, so pages opened one after another are seated in that order.
+async function page(port: number, player?: string, holding?: HeldMatch) {
   const url = new URL(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}`);
   if (player !== undefined) url.searchParams.set('play', player);
   const socket = new WsClient(url);
@@ -58,6 +59,7 @@ function page(port: number, player?: string, holding?: HeldMatch) {
   const until = async (done: () => boolean) => {
     while (!done()) await new Promise<void>((wake) => waiters.push(wake));
   };
+  await until(() => heard.length > 0);
   return { socket, heard, until };
 }
 
@@ -69,16 +71,14 @@ describe('boardsmith dev on a real-time project', () => {
     expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toContain('realtime-host-main.ts');
     expect(await (await fetch(`http://127.0.0.1:${port}/index.html`)).text()).toContain('<canvas id="board">');
 
-    const first = page(port);
-    await first.until(() => first.heard.length >= 1);
+    const first = await page(port);
     expect(first.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: 1, base: { from: 'setup' }, steps: [] });
     first.socket.send(JSON.stringify({ type: 'input', step: 0, input: { dx: 1 } }));
     await first.until(() => first.heard.some((message) => message.type === 'step' && Object.keys(message.step.inputs).length > 0));
     const carried = first.heard.find((message) => message.type === 'step' && Object.keys(message.step.inputs).length > 0);
     expect(carried).toMatchObject({ type: 'step', step: { inputs: { 1: { dx: 1 } } } });
 
-    const second = page(port);
-    await second.until(() => second.heard.length >= 1);
+    const second = await page(port);
     const [snapshot] = second.heard;
     if (snapshot.type !== 'snapshot') throw new Error(`The relay's first message was ${JSON.stringify(snapshot)}.`);
     expect(snapshot.seat).toBe(2);
@@ -102,18 +102,15 @@ describe('boardsmith dev on a real-time project', () => {
       host.send(JSON.stringify({ type: 'start' }));
       expect(JSON.parse(String((await started)[0]))).toEqual({ type: 'lobby_started' });
 
-      const stale = page(port, 'watcher', { match: { id: 'previous', seed: 'old', seats: 1 }, seat: 1, held: { step: 0, checksum: 0 } });
-      await stale.until(() => stale.heard.length > 0);
+      const stale = await page(port, 'watcher', { match: { id: 'previous', seed: 'old', seats: 1 }, seat: 1, held: { step: 0, checksum: 0 } });
       expect(stale.heard[0]).toMatchObject({ type: 'refused' });
 
-      const extra = page(port, 'browser.extra');
-      await extra.until(() => extra.heard.length > 0);
+      const extra = await page(port, 'browser.extra');
       expect(extra.heard[0]).toMatchObject({ type: 'snapshot', seat: null });
       extra.socket.close();
 
-      const players = [page(port, 'browser.host'), page(port, 'guest')];
+      const players = [await page(port, 'browser.host'), await page(port, 'guest')];
       for (const [index, each] of players.entries()) {
-        await each.until(() => each.heard.length > 0);
         expect(each.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: index + 1 });
         each.socket.close();
       }
@@ -129,7 +126,7 @@ describe('boardsmith dev on a real-time project', () => {
   it('saves where two pages disagree, with the input log to play it again offline, and says where they first differ', async () => {
     const cwd = realtimeProject();
     const { run, port } = await startedDev(cwd, ['--players', '2']);
-    const pages = [page(port), page(port)];
+    const pages = [await page(port), await page(port)];
     for (const each of pages) await each.until(() => each.heard.some((message) => message.type === 'step'));
     const states = [{ pawns: [{ x: 1 }] }, { pawns: [{ x: 2 }] }];
     pages.forEach((each, index) => each.socket.send(JSON.stringify({ type: 'checksums', snapshot: 1, from: 0, checksums: [stateChecksum(states[index])] })));
@@ -178,10 +175,9 @@ describe('boardsmith dev on a real-time project', () => {
     const { run, port } = await startedDev(realtimeProject(BOT_RULES), ['--players', '2', '--bot', '2']);
     try {
       expect(run.output()).toContain('Bots play seat 2.');
-      const first = page(port);
-      const second = page(port);
+      const first = await page(port);
+      const second = await page(port);
       await first.until(() => first.heard.some((message) => message.type === 'step'));
-      await second.until(() => second.heard.length > 0);
       expect(first.heard[0]).toMatchObject({ type: 'snapshot', seat: 1 });
       expect(second.heard[0]).toMatchObject({ type: 'snapshot', seat: null });
       expect(first.heard.find((message) => message.type === 'step')).toMatchObject({ step: { inputs: {}, bots: [2] } });
@@ -211,7 +207,7 @@ describe('boardsmith dev on a real-time project', () => {
       const started = once(host, 'message');
       host.send(JSON.stringify({ type: 'start' }));
       await started;
-      const player = page(port, 'browser.host');
+      const player = await page(port, 'browser.host');
       await player.until(() => player.heard.some((message) => message.type === 'step'));
       expect(player.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: 1 });
       expect(player.heard.find((message) => message.type === 'step')).toMatchObject({ step: { bots: [2] } });
@@ -234,9 +230,8 @@ describe('boardsmith dev on a real-time project', () => {
       const started = once(host, 'message');
       host.send(JSON.stringify({ type: 'start' }));
       await started;
-      const players = [page(port, 'browser.host'), page(port, 'guest')];
+      const players = [await page(port, 'browser.host'), await page(port, 'guest')];
       for (const [index, each] of players.entries()) {
-        await each.until(() => each.heard.length > 0);
         expect(each.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 3 }, seat: index + 2 });
         each.socket.close();
       }
