@@ -47,7 +47,7 @@ describe('boardsmith smoke', () => {
     const { outcome, steps } = await smokeOf(false, panelWithRestingPointerHelp(false, true));
 
     expect(outcome.passed, outcome.summary).toBe(true);
-    expect(steps).toContain('smoke step 5: pressing the board\'s "South bell"');
+    expect(steps).toContain('smoke step 2: pressing the board\'s "South bell"');
   });
 
   it('#1592 F1: leaves hover help before pressing a board candidate', async () => {
@@ -156,7 +156,7 @@ describe('boardsmith smoke', () => {
     });
 
     expect(outcome.passed, outcome.summary).toBe(true);
-    expect(steps.filter((line) => line.includes('the panel\'s "draw" went away by itself'))).toHaveLength(3);
+    expect(steps.filter((line) => line.includes('the panel\'s "draw" went away by itself'))).toHaveLength(2);
     expect(outcome.summary).not.toContain('went away');
   });
 
@@ -187,11 +187,7 @@ describe('boardsmith smoke', () => {
       'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { seed: ACE_SEEDS.WITHOUT, steps: 12 }),
     });
 
-    expect(steps.slice(5, 8)).toEqual([
-      'smoke step 4: pressing the board\'s "Look away"',
-      'smoke step 5: taking "draw"',
-      'smoke step 6: taking "play"',
-    ]);
+    expect(steps.slice(3, 5)).toEqual(['smoke step 3: pressing the board\'s "Look away"', 'smoke step 4: taking "play"']);
     expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start and dealt from seed "blank", a seated player took "draw", "play"/);
     expect(outcome.passed).toBe(true);
   });
@@ -203,9 +199,9 @@ describe('boardsmith smoke', () => {
       'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { seed: ACE_SEEDS.WITHOUT, steps: 5 }),
     });
 
-    expect(steps.slice(5, 7)).toEqual(['smoke step 4: pressing the board\'s "Look away"', 'smoke step 5: taking "draw"']);
+    expect(steps.slice(3, 5)).toEqual(['smoke step 3: pressing the board\'s "Look away"', 'smoke step 4: taking "play"']);
     expect(outcome.passed).toBe(false);
-    expect(outcome.summary).toContain('- The panel showed its "draw", and it was still gone 5s later, when the walk went to press it.');
+    expect(outcome.summary).toContain('- The panel showed its "play", and it was still gone 5s later, when the walk went to press it.');
   });
 
   it('#1461: an open action the board holds is cancelled with a notice, not reported as an error', async () => {

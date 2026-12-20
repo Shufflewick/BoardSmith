@@ -227,16 +227,6 @@ await runBrowserRegression({ script: 'safe-area-browser.mjs', engines: ['chromiu
             },
           });
         }
-        await inState(frame, insets, size, 'the action bar put down', {
-          open: async () => {
-            await frame.locator('.bar-edge').click();
-            await frame.locator('.actionbar.collapsed').waitFor();
-          },
-          close: async () => {
-            await frame.locator('.bar-edge').click();
-            await frame.locator('.actionbar.collapsed').waitFor({ state: 'detached' });
-          },
-        });
       } finally {
         await step(`closing the phone at ${size}`, () => context.close());
       }

@@ -571,7 +571,7 @@ describe('smokeRecord and smokeSummary: what a passing walk reports', () => {
     );
   });
 
-  it('#1827: advises each action a game starting its action bar closed had started from the panel, where the walk saw no board start of it', () => {
+  it('#1827: advises each action a game on a custom board had started from the panel, where the walk saw no board start of it', () => {
     const record = smokeRecord(
       walk({
         listed: ['draw', 'play', 'pass'],
@@ -585,21 +585,21 @@ describe('smokeRecord and smokeSummary: what a passing walk reports', () => {
       { action: 'play', layouts: ['desktop', 'phone'] },
     ]);
     expect(smokeSummary(record)).toMatch(
-      /with no error\. Smoke used the panel to start "play" and saw no board start for it\. On a phone, smoke used the panel to start "draw" and saw no board start for it\. Check the board offers them, or drop actionBarStartsCollapsed\.$/,
+      /with no error\. Smoke used the panel to start "play" and saw no board start for it\. On a phone, smoke used the panel to start "draw" and saw no board start for it\. The Action Panel starts OFF on a custom board, so a player finds them only by opening Actions: check the board offers them\.$/,
     );
   });
 
-  it('#1827: gives no advice when the board started every action the panel did, or no game started its bar closed', () => {
+  it('#1827: gives no advice when the board started every action the panel did, or the game had no custom board', () => {
     const covered = smokeRecord(walk({ closedBar: closedBar({ desktop: { panel: ['draw'], board: ['draw'] }, phone: { board: ['draw'] } }) }), { controls: 1, games: 1 });
     expect(covered.panelOnly).toEqual([]);
-    expect(smokeSummary(covered)).not.toMatch(/actionBarStartsCollapsed/);
+    expect(smokeSummary(covered)).not.toMatch(/opening Actions/);
     expect(smokeRecord(walk({ taken: new Set(['draw']) }), { controls: 0, games: 1 }).panelOnly).toEqual([]);
   });
 
   it('#1827: says "at desktop size" for an action the board started only on a phone', () => {
     const record = smokeRecord(walk({ closedBar: closedBar({ desktop: { panel: ['play'] }, phone: { panel: ['play'], board: ['play'] } }) }), { controls: 1, games: 1 });
     expect(smokeSummary(record)).toMatch(
-      / At desktop size, smoke used the panel to start "play" and saw no board start for it\. Check the board offers it, or drop actionBarStartsCollapsed\.$/,
+      / At desktop size, smoke used the panel to start "play" and saw no board start for it\. The Action Panel starts OFF on a custom board, so a player finds it only by opening Actions: check the board offers it\.$/,
     );
   });
 });

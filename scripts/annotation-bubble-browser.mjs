@@ -134,7 +134,6 @@ function topmost(frame) {
       bubble: onTop(bubbles[3]),
       board: onTop(bubbles[1]),
       bar: onTop(doc.querySelector('[data-testid="bs-actionbar"]')),
-      toggle: onTop(doc.querySelector('.bar-edge'), 0.25),
       rings: doc.querySelectorAll('.bsg-tutorial-ring').length,
       ...placement(bubbles[1], doc.querySelector('.test-modal')),
     };
@@ -201,15 +200,14 @@ await runBrowserRegression(
       });
       const underModal = await waitUntil(
         () => topmost(frame),
-        (now) => now.bubble === 'DIV.test-modal' && now.bar === 'itself' && now.toggle === 'itself' && now.boardInModal,
+        (now) => now.bubble === 'DIV.test-modal' && now.bar === 'itself' && now.boardInModal,
       );
       await check('a bubble about the board is drawn under an open game modal (#1346)', async () => {
         assert(underModal.bubble === 'DIV.test-modal', `the middle of the bubble shows ${underModal.bubble}, not the modal`);
         assertUnderModal(underModal);
       });
-      await check('the action bar and its edge toggle are drawn above an open game modal (#1346)', async () => {
+      await check('the action bar is drawn above an open game modal (#1346)', async () => {
         assert(underModal.bar === 'itself', `the middle of the action bar shows ${underModal.bar}`);
-        assert(underModal.toggle === 'itself', `the upper half of the bar's edge toggle shows ${underModal.toggle}`);
       });
 
       await frame.locator('.test-modal').evaluate((modal) => {
@@ -233,7 +231,6 @@ await runBrowserRegression(
         assert(ended, 'the game-over card never appeared');
         assert(underScrim.bubble.startsWith('DIV.game-over'), `the middle of the bubble shows ${underScrim.bubble}, not the game-over scrim`);
         assert(underScrim.bar === 'itself', `the middle of the action bar shows ${underScrim.bar}`);
-        assert(underScrim.toggle === 'itself', `the upper half of the bar's edge toggle shows ${underScrim.toggle}`);
       });
     } finally {
       await browser.close();

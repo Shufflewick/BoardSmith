@@ -52,17 +52,6 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     expect(outcome.passed).toBe(true);
   });
 
-  it('opens an action bar that starts closed to press its Action Panel controls (#1981)', async () => {
-    const dir = await scaffoldWith(
-      'src/ui/main.ts',
-      ['import { RealtimeShell,', 'import { RealtimeShell, definePlayerPreferences,'],
-      ['board: PaintBoard }', "board: PaintBoard, actionBarStartsCollapsed: true, preferences: definePlayerPreferences('dev-game', {}) }"],
-    );
-    const { outcome } = await smokeIn(dir);
-    expect(outcome.summary).not.toContain('is not shown');
-    expect(outcome.passed).toBe(true);
-  });
-
   it('refuses the table deal flags', async () => {
     const dir = await smokeProject(false, {}, { realtime: true });
     const refused = await spawnCli(['smoke', '--players', '3'], dir);

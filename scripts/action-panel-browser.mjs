@@ -7,6 +7,7 @@ import {
   runBrowserRegression,
   summarise,
   surfaceOf,
+  turnTheActionPanelOn,
   waitForAction,
   waitUntil,
 } from './browser-harness.mjs';
@@ -51,7 +52,7 @@ const tend = worldAction<Garden>('tend')
  * depends on the length of what it says, so the measured case uses the real
  * one. \`muster\` has an action prompt far longer than one line, which must wrap
  * rather than be cut short, since a prompt can carry rules text. It is offered
- * to seat 2 only, so seat 1's resting bar -- which the collapse checks measure
+ * to seat 2 only, so seat 1's resting bar -- which the one-row checks measure
  * -- is not a different bar because of it.
  */
 const packPick = (name: string, prompt: string, seat: number) =>
@@ -153,10 +154,8 @@ async function measure(page) {
       zoomedOverlap,
       viewport: { width: window.innerWidth, height: window.innerHeight },
       bar: box('[data-testid="bs-actionbar"]'),
-      toggle: box('[data-testid="bs-actionbar-toggle"]'),
-      token: box('[data-testid="bs-actionbar"] .turn-token'),
-      attention: box('[data-testid="bs-actionbar-attention"]'),
-      start: box('[data-bs-action="tend"]'),
+      close: box('[data-testid="bs-actionbar-close"]'),
+      footer: box('.side-footer'),
       choice: box('.action-config .choice-btn'),
       region: region ? (() => {
         const cs = getComputedStyle(region);
@@ -169,32 +168,22 @@ async function measure(page) {
   });
 }
 
-function assertToggleReachable(shot, where) {
-  const { toggle, viewport } = shot;
-  assert(toggle !== null, `${where}: there is no restore control in the document at all`);
-  assert(toggle.width >= 24 && toggle.height >= 24,
-    `${where}: the toggle renders ${toggle.width}x${toggle.height}, too small to hit`);
-  assert(toggle.left >= 0 && toggle.right <= viewport.width,
-    `${where}: the toggle spans x ${toggle.left}..${toggle.right} in a ${viewport.width}px viewport`);
-  assert(toggle.top >= 0 && toggle.bottom <= viewport.height,
-    `${where}: the toggle spans y ${toggle.top}..${toggle.bottom} in a ${viewport.height}px viewport`);
-}
-
 function assertOverlap(shot, where) {
-  const reach = shot.region.bottom - Math.min(shot.bar.top, shot.toggle.top);
+  const reach = shot.region.bottom - Math.min(shot.bar.top, shot.close?.top ?? Infinity);
   assert(Math.abs(shot.overlap - reach) <= 0.5,
     `${where}: --bsg-panel-overlap is ${shot.overlap}px, but the bar reaches ${reach}px above the board region`);
   assert(Math.abs(shot.zoomedOverlap - shot.overlap) <= 0.5,
     `${where}: inside a board at zoom 0.5, --bsg-panel-overlap divided by the zoom renders ${shot.zoomedOverlap}px, not ${shot.overlap}px`);
 }
 
-const ONE_ROW = 44 + 2 * 9;
+function assertNoBottomChrome(shot, where) {
+  assert(shot.bar === null, `${where}: the Action Panel is in the page while OFF`);
+  assert(shot.overlap === 0, `${where}: --bsg-panel-overlap is ${shot.overlap}px with no bar`);
+  assert(Math.abs(shot.region.bottom - shot.viewport.height) <= 0.5,
+    `${where}: the board region's content box ends at ${shot.region.bottom} in a ${shot.viewport.height}px frame, so something still takes room at the bottom`);
+}
 
-const collapse = async (page) => {
-  await surfaceOf(page).locator('[data-testid="bs-actionbar-toggle"]').click();
-  // One frame for the class, one for the transition-free relayout.
-  await page.waitForTimeout(150);
-};
+const ONE_ROW = 44 + 2 * 9;
 
 async function drive({ launch, hostUrl }) {
   const browser = await launch();
@@ -206,99 +195,47 @@ async function drive({ launch, hostUrl }) {
 
   try {
     for (const { name, viewport } of VIEWPORTS) {
-      const context = await browser.newContext({ viewport });
-      const page = await context.newPage();
-      await page.goto(hostUrl);
-      await waitForAction(page, 'tend');
-      await page.waitForTimeout(300);
+      await onFreshPage(browser, hostUrl, { viewport }, (page) => surfaceOf(page).locator('[data-fixture="start-tend"]').waitFor(), async (page, surface) => {
+        const off = await measure(page);
+        await check(`${name}: a custom board starts with the Action Panel OFF and no bottom chrome`, () => {
+          assertNoBottomChrome(off, name);
+        });
 
-      const open = await measure(page);
-      await check(`${name}: the toggle is on screen with the bar up`, () => {
-        assertToggleReachable(open, name);
-      });
+        await turnTheActionPanelOn(surface);
+        const on = await measure(page);
+        await check(`${name}: Actions turns the panel ON, docked at the foot of the board`, () => {
+          assert(on.bar !== null, 'the bar is not in the page');
+          assert(Math.abs(on.bar.bottom - on.viewport.height) <= 0.5, `the bar ends at ${on.bar.bottom} in a ${on.viewport.height}px frame`);
+          assert(on.region.bottom >= on.bar.top - 0.5, `the board region ends at ${on.region.bottom}, short of the bar's top at ${on.bar.top}`);
+          assert(on.close !== null && on.close.width >= 24 && on.close.height >= 24, `the close button is ${JSON.stringify(on.close)}, under a 24px target`);
+          assert(on.close.bottom <= on.bar.top + 0.5, `the close button reaches ${on.close.bottom}, into the bar that starts at ${on.bar.top}`);
+          assertOverlap(on, `${name} ON`);
+        });
+        if (on.footer !== null) {
+          await check(`${name}: the open panel leaves the sidebar's footer, with Actions in it, uncovered`, () => {
+            assert(on.bar.left >= on.footer.right - 0.5, `the bar starts at x ${on.bar.left}, over the footer that ends at ${on.footer.right}`);
+          });
+        }
 
-      await collapse(page);
-      const down = await measure(page);
-
-      await check(`${name}: the toggle is on screen with the bar down`, () => {
-        assertToggleReachable(down, name);
-      });
-
-      await check(`${name}: --bsg-panel-overlap follows the bar up and put down (#1520)`, () => {
-        assertOverlap(open, `${name} up`);
-        assertOverlap(down, `${name} down`);
-      });
-
-      await check(`${name}: the bar's own box shrinks`, () => {
-        assert(down.bar !== null, 'the bar left the document entirely');
-        assert(down.bar.height < open.bar.height,
-          `the bar measured ${down.bar.height}px down and ${open.bar.height}px up`);
-      });
-
-      await check(`${name}: put down, the board reaches the line, with no band above it (#1518)`, () => {
-        assert(down.region.width === open.region.width,
-          `the board region is ${down.region.width}px wide with the bar down and ${open.region.width}px with it up`);
-        assert(Math.abs(down.region.bottom - down.bar.top) <= 0.5,
-          `the board region's content box ends at ${down.region.bottom} and the line's top is at ${down.bar.top}`);
-      });
-
-      await check(`${name}: down, the bar is a thin line (#1439, #1444)`, () => {
-        assert(down.bar.height <= 14.5, `the collapsed bar is ${down.bar.height}px tall, not a thin line`);
-        assert(down.token === null, 'the seat token is still drawn on the line');
-        assert(down.start === null, 'the panel is still offering its start buttons');
-      });
-
-      await collapse(page);
-      await surfaceOf(page).locator('[data-bs-action="tend"]').click();
-      await page.waitForTimeout(200);
-      await collapse(page);
-      await page.waitForTimeout(200);
-      const midQuestionDown = await measure(page);
-
-      await check(`${name}: a bar put down mid-question still says the game is waiting`, () => {
-        assert(midQuestionDown.attention !== null && midQuestionDown.attention.height > 0,
-          'the toggle carries no attention mark, so nothing says the game is waiting');
-        assert(midQuestionDown.choice === null, 'the choice controls are still on screen');
-        assertToggleReachable(midQuestionDown, name);
-      });
-
-      await check(`${name}: the next question brings the bar back up by itself`, async () => {
-        const surface = surfaceOf(page);
-        await surface.locator('.action-config .cancel-btn').waitFor({ state: 'detached', timeout: 5_000 })
-          .catch(() => undefined);
-        await surface.locator('[data-testid="bs-actionbar-toggle"]').click();
-        await page.waitForTimeout(150);
-        const cancel = surface.locator('.action-config .cancel-btn');
-        if (await cancel.count()) await cancel.click();
-        await page.waitForTimeout(150);
-        await surface.locator('[data-testid="bs-actionbar-toggle"]').click();
-        await page.waitForTimeout(200);
-
-        const idle = await measure(page);
-        assert(idle.start === null, 'the bar did not go back down between questions');
-
-        await surface.locator('[data-fixture="garden"]').click({ position: { x: 5, y: 5 } });
-        await page.waitForTimeout(200);
-        const afterClick = await measure(page);
-        assert(afterClick.start === null,
-          'the bar came up for a board click that asked nothing');
+        await surface.locator('[data-testid="bs-actionbar-close"]').click();
+        await surface.locator('#bs-actionbar').waitFor({ state: 'detached' });
+        await check(`${name}: X turns it OFF again, giving the board back its room`, async () => {
+          assertNoBottomChrome(await measure(page), `${name} closed`);
+        });
 
         await surface.locator('[data-fixture="start-tend"]').click();
-        const nextQuestion = await waitUntil(
-          () => measure(page),
-          (shot) => shot.choice !== null && shot.choice.height > 0,
-          5_000,
-        );
-        assert(nextQuestion.choice !== null && nextQuestion.choice.height > 0,
-          'a new question started with the bar down, and its choice controls stayed hidden');
-        assert(nextQuestion.bar.top < nextQuestion.region.bottom, 'the bar opened over the put-down line without reaching over the board, so this proves nothing');
-        assertOverlap(nextQuestion, `${name} opened over the put-down preference`);
-        assert(nextQuestion.region.height === afterClick.region.height,
-          `the board region is ${nextQuestion.region.height}px tall with the bar up for the question and ` +
-          `${afterClick.region.height}px with it put down`);
+        const asked = await waitUntil(() => measure(page), (shot) => shot.choice !== null && shot.choice.height > 0, 5_000);
+        await check(`${name}: a question the board does not answer brings the panel up by itself, with no X to close it`, () => {
+          assert(asked.choice !== null && asked.choice.height > 0, 'the plot choices are not on screen');
+          assert(asked.close === null, 'the panel offers X while only it can answer');
+          assertOverlap(asked, `${name} held open`);
+        });
+        await surface.locator('.action-config .cancel-btn').click();
+        await surface.locator('#bs-actionbar').waitFor({ state: 'detached' });
+        await check(`${name}: the panel goes away once the question ends, as the player left it`, async () => {
+          assertNoBottomChrome(await measure(page), `${name} after the question`);
+        });
       });
-
-      await context.close();
     }
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 844, height: 390 }]) {
@@ -317,6 +254,12 @@ async function drive({ launch, hostUrl }) {
   return summarise('measured on screen in a real browser at both widths.');
 }
 
+async function panelOn(page) {
+  await surfaceOf(page).locator('[data-fixture="start-tend"]').waitFor();
+  await turnTheActionPanelOn(surfaceOf(page));
+  await waitForAction(page, 'tend');
+}
+
 async function musterAsSeat2(page, surface) {
   await page.locator('[data-testid="world-seat-switcher"]').click();
   await page.locator('[data-testid="world-take-seat"][data-seat="2"]').click();
@@ -327,25 +270,13 @@ async function musterAsSeat2(page, surface) {
 
 async function oneRowReserve(browser, hostUrl, viewport) {
   const size = `${viewport.width}x${viewport.height}`;
-  await onFreshPage(browser, hostUrl, { viewport }, (page) => waitForAction(page, 'tend'), async (page, surface) => {
+  await onFreshPage(browser, hostUrl, { viewport }, panelOn, async (page, surface) => {
     const rest = await measure(page);
     await check(`${size}: the board is fitted exactly above a one-row bar, not under it and not short of it (#1517)`, () => {
       assert(rest.bar.height <= ONE_ROW + 1, `the bar at rest is ${rest.bar.height}px tall, more than one row, so this proves nothing`);
       assert(Math.abs(rest.region.bottom - rest.bar.top) <= 0.5,
         `the board region's content box ends at ${rest.region.bottom} and the one-row bar's top is at ${rest.bar.top}`);
       assertOverlap(rest, `${size} at rest`);
-    });
-
-    await check(`${size}: put down, the board region ends at the line's top (#1518)`, async () => {
-      await collapse(page);
-      const down = await measure(page);
-      assert(down.bar.height <= 14.5, `the collapsed bar is ${down.bar.height}px tall, not the line`);
-      assert(Math.abs(down.region.bottom - down.bar.top) <= 0.5,
-        `the board region's content box ends at ${down.region.bottom} and the line's top is at ${down.bar.top}`);
-      await collapse(page);
-      const up = await measure(page);
-      assert(up.region.height === rest.region.height,
-        `the board region is ${up.region.height}px tall after the bar comes back up and ${rest.region.height}px before`);
     });
 
     if (viewport.height > 600) await check(`${size}: the board keeps its size with a one-row bar and a taller bar (#1517)`, async () => {
@@ -369,7 +300,7 @@ const PICK_PARTS = [
 
 async function pickAfterAChoice(browser, hostUrl, viewport, colorScheme) {
   const size = `${viewport.width}x${viewport.height} ${colorScheme}`;
-  await onFreshPage(browser, hostUrl, { viewport, colorScheme }, (page) => waitForAction(page, 'tend'), async (page, surface) => {
+  await onFreshPage(browser, hostUrl, { viewport, colorScheme }, panelOn, async (page, surface) => {
     await check(`${size}: an element pick after an earlier choice sits inside the cap, without scrolling or resizing the board`, async () => {
       const atRest = await barGeometry(surface);
       await surface.locator('[data-bs-action="plant"]').click();
@@ -401,8 +332,9 @@ async function pickAfterAChoice(browser, hostUrl, viewport, colorScheme) {
 
 await runBrowserRegression(
   {
-    script: 'action-bar-collapse-browser.mjs',
+    script: 'action-panel-browser.mjs',
     engines: ['chromium', 'webkit'],
+    actionPanel: 'never chosen',
     fixture: {
       slug: 'collapse-garden',
       displayName: 'Collapse Garden',

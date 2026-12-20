@@ -206,9 +206,9 @@ async function moreShownUntilTheEnd(surface) {
     });
     await surface.locator(MORE).waitFor({ timeout: 15_000 });
   });
-  await check('568x320: the cue is gone while the bar is put down', async () => {
-    await surface.locator('[data-testid="bs-actionbar-toggle"]').click();
-    await surface.locator(MORE).waitFor({ state: 'hidden', timeout: 15_000 });
+  await check('568x320: the cue is gone while the Action Panel is OFF', async () => {
+    await surface.locator('[data-testid="bs-actionbar-close"]').click();
+    await surface.locator(MORE).waitFor({ state: 'detached', timeout: 15_000 });
   });
 }
 

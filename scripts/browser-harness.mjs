@@ -359,7 +359,45 @@ function tableOrWorldServer(run) {
   return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table, devFlags) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
 }
 
+// Most scripts read the Action Panel, so their player has turned it ON (#2086). A script about turning it on and off
+// passes \`actionPanel: 'never chosen'\`, and its player starts where a new player does.
+function withTheActionPanelOn(launch) {
+  return async (...args) => {
+    const browser = await launch(...args);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      await context.addInitScript(() => {
+        try {
+          localStorage.setItem('boardsmith-preference:boardsmith:actionPanel', JSON.stringify('open'));
+        } catch {
+          // A frame with no storage of its own, such as about:blank, has no panel to turn on.
+        }
+      });
+      return context;
+    };
+    browser.newPage = async (options) => {
+      const context = await browser.newContext(options);
+      const page = await context.newPage();
+      page.once('close', () => void context.close());
+      return page;
+    };
+    return browser;
+  };
+}
+
+// Turns the Action Panel ON from Actions, as a player does: in the sidebar's footer, or in the menu on a phone.
+export async function turnTheActionPanelOn(surface) {
+  const actions = surface.locator('[aria-controls="bs-actionbar"][aria-expanded="false"]:not([inert] *)');
+  if (!(await actions.isVisible())) await surface.locator('[data-testid="bs-menu-toggle"]').click();
+  await actions.click();
+  await surface.locator('#bs-actionbar').waitFor();
+}
+
 export async function runBrowserRegression(run, body) {
+  if (run.actionPanel !== undefined && run.actionPanel !== 'never chosen') {
+    throw new Error(`${run.script}: \`actionPanel\` is left out, for a player who turned the Action Panel ON, or 'never chosen', not ${JSON.stringify(run.actionPanel)}.`);
+  }
   const serve = fixtureServer(run);
   sayWhereOnStop();
   const fixtures = await loadFixtures(run.script);
@@ -368,7 +406,8 @@ export async function runBrowserRegression(run, body) {
     results.length = 0;
     engineName = engine;
     console.log(`\n${engine}:`);
-    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture })));
+    const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
+    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
   }
   process.exit(code);
 }

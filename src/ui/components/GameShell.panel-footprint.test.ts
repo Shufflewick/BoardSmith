@@ -65,6 +65,7 @@ function tokensFor(tier: 'base' | 'landscape-short'): Record<string, string> {
     '--bsg-panel-max': declaration('.game-shell__game', '--bsg-panel-max'),
     '--bsg-panel-reserved': declaration('.game-shell__game', '--bsg-panel-reserved'),
     '--bsg-panel-menu-max': declaration('.game-shell__game', '--bsg-panel-menu-max'),
+    '--bsg-close-tab': declaration('.game-shell__game', '--bsg-close-tab'),
   };
   if (tier === 'base') return base;
   const overrides = Array.from(landscapeTokens().matchAll(/(--bsg-panel-[\w-]+)\s*:\s*([\s\S]*?);/g));
@@ -129,13 +130,17 @@ describe('#1514, #1517: the board region reserves one constant row and the rest 
 });
 
 describe('#1520: --bsg-panel-overlap, how far the panel reaches above the reserved row', () => {
-  const overlap = (bar: number) =>
-    px(declaration('.board-viewport', '--bsg-panel-overlap'), { ...tokensFor('base'), '--bsg-bar-clearance': `${bar}px` }, { safeArea: 0 });
+  const overlap = (bar: number, rise: string) =>
+    px(declaration('.board-viewport', '--bsg-panel-overlap'), { ...tokensFor('base'), '--bsg-bar-clearance': `${bar}px`, '--bsg-close-rise': rise }, { safeArea: 0 });
 
-  it('is the bar\'s height above the reserve (#1520 review F1)', () => {
-    expect(overlap(62), 'a one-row bar sits in the reserved row').toBe(0);
-    expect(overlap(114), 'a two-row bar covers one row and its gap').toBe(52);
-    expect(overlap(0), 'before the bar is first measured').toBe(0);
+  it('is the bar\'s height above the reserve, plus the close tab while the player can close it (#1520 review F1, #2086)', () => {
+    const held = declaration('.game-shell__game', '--bsg-close-rise');
+    const closable = declaration('.game-shell__game.action-panel-closable', '--bsg-close-rise');
+    const tab = px(declaration('.game-shell__game', '--bsg-close-tab'), {}, { safeArea: 0 });
+    expect(overlap(62, held), 'a one-row bar sits in the reserved row').toBe(0);
+    expect(overlap(114, held), 'a two-row bar covers one row and its gap').toBe(52);
+    expect(overlap(0, held), 'before the bar is first measured').toBe(0);
+    expect(overlap(62, closable), 'the close tab rises above a one-row bar').toBe(tab);
   });
 });
 
@@ -219,12 +224,12 @@ describe('the Action Panel\'s own height cap', () => {
 });
 
 describe('the open bar\'s close button (#2086)', () => {
-  it('keeps a full control row\'s hit area, in room the bar keeps clear of its own controls (#1969, WCAG 2.5.8)', () => {
+  it('keeps a hit area of at least 24px, above the bar so it covers none of its controls (#1969, WCAG 2.5.8)', () => {
     const tokens = tokensFor('base');
-    expect(px(declaration('.bar-close', 'width'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(44);
-    expect(px(declaration('.bar-close', 'height'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(44);
-    expect(px(declaration('.actionbar.closable', 'padding-right'), { ...tokens, '--bsg-s2': '8px' }, { safeArea: 0 }))
-      .toBeGreaterThanOrEqual(px(declaration('.bar-close', 'width'), tokens, { safeArea: 0 }));
+    expect(px(declaration('.bar-close', 'width'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(24);
+    expect(px(declaration('.bar-close', 'height'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(24);
+    expect(declaration('.bar-close', 'top')).toBe('0');
+    expect(declaration('.bar-close', 'transform')).toBe('translateY(-100%)');
   });
 });
 

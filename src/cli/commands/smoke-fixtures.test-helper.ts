@@ -1305,12 +1305,13 @@ useActionHolds(() => (replaying.value ? { play: ${JSON.stringify(PLAY_HOLD)} } :
 }
 
 export function boardThatHidesThePanelForAMoment(options: { forGood?: boolean } = {}): Record<string, string> {
-  const comeBack = options.forGood ? '' : `\n  setTimeout(() => buttons.forEach((button) => (button.style.display = '')), 2000);`;
+  const comeBack = options.forGood ? '' : `\n  setTimeout(() => hide.remove(), 2000);`;
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
+// A style rather than the buttons' own, so a panel turned OFF and ON again stays hidden.
 function lookAway() {
-  const buttons = [...document.querySelectorAll<HTMLElement>('[data-bs-action]')];
-  for (const button of buttons) button.style.display = 'none';${comeBack}
+  const hide = document.head.appendChild(document.createElement('style'));
+  hide.textContent = '[data-bs-action] { display: none !important; }';${comeBack}
 }
 </script>
 
@@ -2427,17 +2428,6 @@ export function closedBarGame(options: { boardStarts: readonly string[]; hiddenO
     ...ace,
     'src/rules/flow.ts': ace['src/rules/flow.ts'].replace("['draw', 'play', 'showAce']", "['draw', 'play']"),
     'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { steps: 20 }),
-    'src/ui/App.vue': `<script setup lang="ts">
-import { GameShell, definePlayerPreferences } from 'boardsmith/ui';
-import uis from './uis.js';
-
-const preferences = definePlayerPreferences('dev-game', {});
-</script>
-
-<template>
-  <GameShell :uis="uis" :preferences="preferences" action-bar-starts-collapsed />
-</template>
-`,
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
 import { computed } from 'vue';
 import type { TableBoardProps } from 'boardsmith/ui';
@@ -2462,12 +2452,10 @@ const starts = computed(() => (props.isMyTurn ? props.availableActions.filter((n
 }
 
 // Like MERC's deal (#2067): the card is placed in pixels measured as the deal starts, so the page resized under it leaves it where it was.
-export function boardThatDealsInPixels({ barStartsClosed }: { barStartsClosed: boolean }): Record<string, string> {
+export function boardThatDealsInPixels(): Record<string, string> {
   const ace = aceGame();
-  const app: Record<string, string> = barStartsClosed ? { 'src/ui/App.vue': closedBarGame({ boardStarts: [] })['src/ui/App.vue'] } : {};
   return {
     ...ace,
-    ...app,
     'src/rules/actions.ts': ace['src/rules/actions.ts'].replace(
       'game.deck.first(Card)?.putInto((ctx.player as DevGamePlayer).hand);',
       "game.deck.first(Card)?.putInto((ctx.player as DevGamePlayer).hand);\n        game.animate('deal', {});",

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, check, runBrowserRegression, summarise, turnTheActionPanelOn, waitUntil } from './browser-harness.mjs';
 
 const TALL_BOARD = `<template>
   <div class="tall-board"></div>
@@ -23,9 +23,9 @@ function room(frame) {
     const bar = doc.querySelector('[data-testid="bs-actionbar"]');
     return {
       room: parseFloat(getComputedStyle(region, '::after').height),
-      past: bar.getBoundingClientRect().height - parseFloat(getComputedStyle(region).paddingBottom),
-      barDown: bar.classList.contains('collapsed'),
-      menuLevel: bar.querySelector('[data-bs-menu-level]') !== null,
+      past: bar === null ? 0 : bar.getBoundingClientRect().height - parseFloat(getComputedStyle(region).paddingBottom),
+      panelOff: bar === null,
+      menuLevel: bar?.querySelector('[data-bs-menu-level]') != null,
       top: region.scrollTop,
       bottom: region.scrollHeight - region.clientHeight,
     };
@@ -48,11 +48,10 @@ await runBrowserRegression(
         region.scrollTop = top === 'bottom' ? region.scrollHeight : top;
         region.dispatchEvent(new Event('scroll'));
       }, to);
-      const toggle = () => frame.locator('[data-testid="bs-actionbar-toggle"]').click();
 
       const pick = await room(frame);
       await check('the bar up on a pick leaves room for what it covers past the reserved row', () => {
-        assert(!pick.barDown && !pick.menuLevel, 'the Action Panel is not up on a pick');
+        assert(!pick.panelOff && !pick.menuLevel, 'the Action Panel is not up on a pick');
         assert(Math.abs(pick.room - pick.past) <= 1, `the board ends in ${pick.room}px of room for a bar ${pick.past}px past its row`);
       });
 
@@ -73,21 +72,21 @@ await runBrowserRegression(
 
       await scroll('bottom');
       const beforeDown = await room(frame);
-      await toggle();
-      const down = await waitUntil(() => room(frame), (now) => now.barDown, 10_000);
-      await check('the bar put down leaves a board scrolled to the bottom where it was', () => {
+      await frame.locator('[data-testid="bs-actionbar-close"]').click();
+      const down = await waitUntil(() => room(frame), (now) => now.panelOff, 10_000);
+      await check('turning the Action Panel OFF leaves a board scrolled to the bottom where it was', () => {
         assert(Math.abs(down.top - beforeDown.top) <= 1, `the board moved from ${beforeDown.top}px to ${down.top}px`);
       });
 
       await scroll(0);
       const gone = await waitUntil(() => room(frame), (now) => now.room <= 0, 10_000);
-      await check('the bar put down leaves no room under the board once scrolled away from it', () => {
-        assert(gone.room <= 0, `the board ends in ${gone.room}px of room with only the line over it`);
+      await check('the Action Panel OFF leaves no room under the board once scrolled away from it', () => {
+        assert(gone.room <= 0, `the board ends in ${gone.room}px of room with no bar over it`);
       });
 
-      await toggle();
-      const again = await waitUntil(() => room(frame), (now) => !now.barDown, 10_000);
-      await check('the bar brought up again leaves room for what it covers', () => {
+      await turnTheActionPanelOn(frame);
+      const again = await waitUntil(() => room(frame), (now) => !now.panelOff, 10_000);
+      await check('the Action Panel turned ON again leaves room for what it covers', () => {
         assert(Math.abs(again.room - Math.max(0, again.past)) <= 1, `the board ends in ${again.room}px of room for a bar ${again.past}px past its row`);
       });
     } finally {

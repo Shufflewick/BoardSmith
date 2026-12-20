@@ -362,7 +362,7 @@ function measureBoardVisibleHeight(): void {
   if (!region) return;
   const box = region.getBoundingClientRect();
   const contentTop = box.top + region.clientTop + parseFloat(getComputedStyle(region).paddingTop);
-  const covers = [touchControlsEl, actionBarEl].flatMap((el) => {
+  const covers = [touchControlsEl, actionBarEl, closeEl].flatMap((el) => {
     const cover = el.value?.getBoundingClientRect();
     return cover && cover.height > 0 ? [cover.top] : [];
   });
@@ -370,7 +370,8 @@ function measureBoardVisibleHeight(): void {
 }
 // The notice row can move a board region held at its least height without resizing it.
 const boardNoticeEl = ref<HTMLElement | null>(null);
-watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl], (elements, _previous, onCleanup) => {
+const closeEl = ref<HTMLElement | null>(null);
+watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, closeEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
   for (const el of elements) if (el) observer.observe(el, { box: 'border-box' });
   onCleanup(() => observer.disconnect());
@@ -440,7 +441,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 <template>
   <div
     class="game-shell__game"
-    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'drawer-leaves-controls': drawerLeavesControls }"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-closable': panelShown && !panelForced, 'drawer-leaves-controls': drawerLeavesControls }"
     :data-bs-custom-board="actionPanel.customBoard.value || undefined"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
@@ -571,7 +572,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 
         <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084). -->
         <div v-if="panelShown" ref="actionBarFrameEl" class="actionbar-frame">
-          <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ closable: !panelForced }" role="region" aria-label="Actions" data-testid="bs-actionbar">
+          <div ref="actionBarEl" id="bs-actionbar" class="actionbar" role="region" aria-label="Actions" data-testid="bs-actionbar">
             <template v-if="mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0">
               <PlayerToken
                 v-if="panelToken"
@@ -615,8 +616,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
             </span>
           </div>
 
-          <!-- The bar's sibling, because the bar's scroller would clip it. -->
-          <button v-if="!panelForced" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
+          <!-- The bar's sibling, because the bar's scroller would clip it; it sits above the bar so it takes none of the bar's width. -->
+          <button v-if="!panelForced" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
           </button>
         </div>
@@ -662,6 +663,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   --bsg-panel-editor-max: min(calc(var(--bsg-editor-chrome) + var(--bsg-editor-text-rest)), 60dvh);
 
   --bsg-side-edge: 26px;
+  --bsg-close-tab: 32px;
+  --bsg-close-rise: 0px;
 
   --bsg-rail-toggle-reach: calc(var(--bsg-side-edge) / 2);
 }
@@ -669,6 +672,11 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   .game-shell__game {
     --bsg-side-edge: 44px;
   }
+}
+
+/* The close tab rises above the bar, so what the bar covers of the board includes it. */
+.game-shell__game.action-panel-closable {
+  --bsg-close-rise: var(--bsg-close-tab);
 }
 
 /* No bar, so no bottom chrome: the board keeps only the device's own safe area. */
@@ -773,7 +781,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   position: relative;
   display: flex;
   flex-direction: column;
-  --bsg-panel-overlap: max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved));
+  --bsg-panel-overlap: calc(max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved)) + var(--bsg-close-rise));
 }
 
 .boardregion {
@@ -845,11 +853,6 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   max-height: max(var(--bsg-panel-max), 60dvh);
 }
 
-/* Room for the close button, so it never covers the first row's last control (#1969). */
-.actionbar.closable {
-  padding-right: calc(var(--bsg-s2) + var(--bsg-panel-row));
-}
-
 .bar-more {
   position: absolute;
   left: 0;
@@ -884,18 +887,21 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   stroke-width: 2;
 }
 
+/* Above the bar's top edge, never over the first row's last control (#1969). */
 .bar-close {
   position: absolute;
-  top: var(--bsg-panel-pad);
+  top: 0;
   right: var(--bsg-s2);
+  transform: translateY(-100%);
   z-index: 31;
-  width: var(--bsg-panel-row);
-  height: var(--bsg-panel-row);
+  width: 44px;
+  height: var(--bsg-close-tab);
   display: grid;
   place-items: center;
-  border: none;
-  border-radius: var(--bsg-r-sm);
-  background: transparent;
+  border: 1px solid var(--bsg-line);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: var(--bsg-surface);
   color: var(--bsg-ink-2);
   cursor: pointer;
 }
@@ -1069,12 +1075,12 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   pointer-events: auto;
 }
 
-/* The bar's own height includes the bottom safe area; with no bar, the safe area alone. */
+/* Clear of the bar and its close tab; with no bar, of the bottom safe area alone. */
 .touch-controls {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(var(--bsg-bar-clearance), var(--bsg-safe-bottom));
+  bottom: max(calc(var(--bsg-bar-clearance) + var(--bsg-close-rise)), var(--bsg-safe-bottom));
   z-index: 29;
   pointer-events: none;
 }

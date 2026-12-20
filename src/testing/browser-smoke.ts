@@ -417,9 +417,9 @@ async function takeASeat(page: Page): Promise<void> {
   );
   if (await inPageTime(page, 'looking for "Take seat"', () => lobbySeat.isVisible())) await actWithinPageTime(page, PRESS_MS, 'pressing "Take seat"', (timeout) => lobbySeat.click({ timeout }));
   const frame = await gameFrame(page);
-  await withinPageTime(page, SHELL_WAIT_MS, "waiting for the game's action bar", (timeout) => frame.locator('[data-testid="bs-actionbar"]').waitFor({ state: 'attached', timeout })).catch(
+  await withinPageTime(page, SHELL_WAIT_MS, "waiting for the game's board", (timeout) => frame.locator('[data-testid="bs-board"]').waitFor({ state: 'attached', timeout })).catch(
     saying(
-      `The game frame never showed its action bar after ${SHELL_WAIT_MS / 1000}s, so the game did not render. ` +
+      `The game frame never showed its board after ${SHELL_WAIT_MS / 1000}s, so the game did not render. ` +
         'The errors above say why; run `boardsmith dev` to see it.',
     ),
   );
@@ -1816,7 +1816,7 @@ async function stepInFrame(play: SeatPlay, plays: readonly SeatPlay[], frame: Fr
   if (await inPageTime(play.page, 'looking for the end of the game', () => frame.locator(GAME_OVER).isVisible())) return afterTheGame(play.page, walk, memory, step);
   const inDialog = await answerAnOpenDialog(play, frame, walk, memory, step);
   if (inDialog !== undefined) return inDialog;
-  play.layout = (await barStartedClosed(frame)) ? closedBarLayout(walk, await openOffers(frame, walk), play.layout) : undefined;
+  play.layout = (await onACustomBoard(frame)) ? closedBarLayout(walk, await openOffers(frame, walk), play.layout) : undefined;
   if (play.layout !== 'phone') return playTheStep(play, plays, frame, walk, memory, step);
   return asAPhone(frame, async () => {
     await resize(frame, PHONE_VIEWPORTS[0]);
@@ -1919,28 +1919,40 @@ async function skipAWait(page: Page, offers: Offers, walk: SmokeWalk, memory: Wa
   return true;
 }
 
-// A collapsed bar holds the panel's buttons out of the page, so it is opened before the panel is read (#1482).
+// An OFF Action Panel holds its buttons out of the page, so it is turned ON before the panel is read (#1482, #2086).
+// On a phone, Actions is in the menu, so the menu opens first; choosing Actions closes it again.
 async function setTheBar(frame: Frame, to: 'open' | 'collapse'): Promise<void> {
-  const pressed = await inPageTime(frame.page(), to === 'open' ? 'opening a collapsed action bar' : 'collapsing the action bar', () =>
-    frame.evaluate((expanded) => {
-      const toggle = document.querySelector<HTMLElement>(`[data-testid="bs-actionbar-toggle"][aria-expanded="${expanded}"]`);
-      toggle?.click();
-      return toggle !== null;
-    }, to === 'open' ? 'false' : 'true'),
-  );
-  if (pressed) await framesPass(frame);
+  const press = () =>
+    inPageTime(frame.page(), to === 'open' ? 'turning the Action Panel on' : 'turning the Action Panel off', () =>
+      frame.evaluate((opening) => {
+        if (!opening) {
+          const close = document.querySelector<HTMLElement>('[data-testid="bs-actionbar-close"]');
+          close?.click();
+          return close === null ? 'none' : 'pressed';
+        }
+        const actions = Array.from(document.querySelectorAll<HTMLElement>('[aria-controls="bs-actionbar"][aria-expanded="false"]')).find((el) => el.closest('[inert]') === null);
+        if (actions !== undefined) {
+          actions.click();
+          return 'pressed';
+        }
+        const menu = document.querySelector<HTMLElement>('[data-testid="bs-menu-toggle"][aria-expanded="false"]');
+        if (document.getElementById('bs-actionbar') !== null || menu === null) return 'none';
+        menu.click();
+        return 'menu';
+      }, to === 'open'),
+    );
+  let pressed = await press();
+  if (pressed === 'menu') {
+    await framesPass(frame);
+    pressed = await press();
+  }
+  if (pressed !== 'none') await framesPass(frame);
 }
 
-// Reads the shell's starting pick, not aria-expanded, since an action opens the bar over a closed pick (#1827).
-function barStartedClosed(frame: Frame): Promise<boolean> {
-  return inPageTime(frame.page(), 'reading how the action bar started', () =>
-    frame.evaluate(() => {
-      const kept = window as unknown as { __boardsmithSmokeBarStartedClosed?: boolean };
-      const shell = document.querySelector('.game-shell__game');
-      if (shell === null) return false;
-      kept.__boardsmithSmokeBarStartedClosed ??= shell.classList.contains('action-bar-minimized');
-      return kept.__boardsmithSmokeBarStartedClosed;
-    }),
+// The Action Panel starts OFF on a custom board, so the walk tries the board before the panel there (#2086).
+function onACustomBoard(frame: Frame): Promise<boolean> {
+  return inPageTime(frame.page(), 'reading whether the board is the automatic UI', () =>
+    frame.evaluate(() => document.querySelector('.game-shell__game')?.hasAttribute('data-bs-custom-board') === true),
   );
 }
 

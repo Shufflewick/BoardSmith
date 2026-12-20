@@ -32,7 +32,17 @@ const HUNG_MS = 60_000;
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
 const DESKTOP = { viewport: { width: 1280, height: 800 } } as const;
-const CLOSED_BAR = '[data-testid="bs-actionbar-toggle"][aria-expanded="false"]';
+const PANEL_OFF = '.game-shell__game.action-panel-off';
+
+// The Action Panel starts OFF and holds its controls out of the page (#1981, #2086); on a phone, Actions is in the menu.
+// A DOM click leaves focus off the control, so a later Space reaches the game.
+async function turnTheActionPanelOn(page: Page): Promise<void> {
+  const actions = page.locator('[aria-controls="bs-actionbar"][aria-expanded="false"]:not([inert] *)');
+  if ((await actions.count()) === 0) {
+    await page.locator('[data-testid="bs-menu-toggle"]').evaluate((menu: HTMLElement) => menu.click(), undefined, { timeout: HUNG_MS });
+  }
+  await actions.first().evaluate((toggle: HTMLElement) => toggle.click(), undefined, { timeout: HUNG_MS });
+}
 
 class Watch {
   private readonly waiters = new Set<() => void>();
@@ -132,11 +142,9 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
       if (ranOut(error)) throw new Error(notShown);
       throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
     });
-  const closedBar = page.locator(CLOSED_BAR).filter({ visible: true }).first();
-  await appears(shown.or(closedBar));
+  await appears(shown.or(page.locator(PANEL_OFF)));
   if ((await shown.count()) === 0) {
-    // A closed bar holds the Action Panel out of the page (#1981). A DOM click leaves focus off the toggle, so a later Space reaches the game.
-    await closedBar.evaluate((toggle: HTMLElement) => toggle.click(), undefined, { timeout: HUNG_MS });
+    await turnTheActionPanelOn(page);
     await appears(shown);
   }
   const target = shown.first();

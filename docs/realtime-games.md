@@ -118,11 +118,10 @@ its panel:
   has no turns.
 - `sidebarStartsCollapsed`: start the sidebar on its rail; the player can still
   open it.
-- `actionBarStartsCollapsed` and `preferences`: start the action bar down, with
-  each player's Open or Closed pick saved under the game's preferences, which
-  the controls menu also lists. A host cannot seed that pick, since the page
-  takes no init message from it. There is no `actionBarOpensForActions`, since
-  a real-time game has no actions to open the bar for.
+- `preferences`: the game's own player preferences, listed in the controls menu.
+
+The Action Panel starts OFF, as on a table's custom board, and the player turns
+it ON from Actions.
 
 `seatOut(seat, current)` marks a seat the game has put out, such as a pawn
 that fell: return a short label, such as `'Fell'`, or null while the seat is

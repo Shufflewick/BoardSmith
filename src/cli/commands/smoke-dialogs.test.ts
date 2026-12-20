@@ -101,7 +101,7 @@ describe('boardsmith smoke', () => {
       '- Pressing the board\'s "Start over" replaced the game\'s page, so the walk could not see what the press did.',
     );
     expect(outcome.summary).not.toContain('could not go on');
-    expect(steps).toContain('smoke step 3: nothing is offered; waiting for a turn');
+    expect(steps).toContain('smoke step 4: nothing is offered; waiting for a turn');
   });
 
   it('#1656: a frame replaced between two presses of one action is said, and the walk goes on in the new frame', async () => {
