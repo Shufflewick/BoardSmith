@@ -1,13 +1,22 @@
 <script setup lang="ts">
 // ShufflewickPub's world e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, inject, nextTick, ref, useSlots, watch, watchEffect } from 'vue';
+import { computed, inject, nextTick, onScopeDispose, ref, useSlots, watch, watchEffect } from 'vue';
 import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
 import PlayerToken from './PlayerToken.vue';
+import PhoneStrip from './PhoneStrip.vue';
+import SidebarFooter from './SidebarFooter.vue';
+import HostNotice from './HostNotice.vue';
+import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, type ActionsState, type HostBarItem } from './shellBar.js';
+import type { HostAction, HostChrome } from '../hostChrome.js';
+import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { tryUseBoardInteraction } from '../composables/useBoardInteraction.js';
 import { useDrawnBoardElements } from '../composables/useDrawnBoardElements.js';
+import { useActionPanel } from '../composables/actionPanel.js';
+import { boardTakesPick } from './auto-ui/action-panel-helpers.js';
+import { panelFinishesPick } from '../composables/actionControllerHelpers.js';
 import { holdInert } from '../composables/inertHold.js';
 import type { EnrichedActionMetadata } from '../composables/useActionControllerTypes.js';
 
@@ -97,22 +106,14 @@ const props = withDefaults(defineProps<{
    */
   platformActionPanelEscapeHatch?: boolean;
 
-  /** What the adapter has to say about its connection, or null for nothing. */
+  /** What the adapter has to say about its connection, or null for nothing. A slow or lost connection in `hostChrome` shows over it. */
   connection?: PlayConnection | null;
   /** The board's zoom factor. */
   zoomLevel?: number;
   /** Whether the sidebar is collapsed to its rail. `v-model`. */
   sidebarRail?: boolean;
-  /**
-   * Whether the player has put the action bar down. `v-model`.
-   *
-   * The preference, not the rendered state: the bar opens itself over this
-   * whenever an action is in progress, and comes back down after. So the flag
-   * says what the player asked for and survives every interruption.
-   */
-  actionBarMinimized?: boolean;
-  /** Whether an action starting opens a put-down bar over the preference. */
-  actionBarOpensForActions?: boolean;
+  /** The host's pick for the Action Panel, used while the player has never chosen ON or OFF themselves. */
+  actionPanelSeed?: 'open' | 'closed';
   /** Whether the mobile seat strip is expanded into the full overlay. `v-model`. */
   mobileExpanded?: boolean;
   /** Whether the viewport is at the compact tier. */
@@ -126,22 +127,27 @@ const props = withDefaults(defineProps<{
   drawerLeavesControls?: boolean;
   /** Where the phone strip puts `#player-strip-extra`. Default `'beside'`. */
   phoneStripExtra?: PhoneStripExtra;
+  /**
+   * What the host offers in the bar this shell draws for it, or null outside a host, where the bar holds
+   * only Actions and Game controls. Choosing an item emits `host-action`, except Help with a `helpUrl`, which opens it.
+   */
+  hostChrome?: HostChrome | null;
 }>(), {
   showTurnStatus: true,
   phoneStripExtra: 'beside',
+  connection: null,
+  hostChrome: null,
   unreadLogCount: 0,
   zoomLevel: 1,
   sidebarRail: false,
   mobileExpanded: false,
-  actionBarMinimized: false,
-  actionBarOpensForActions: true,
 });
 
 const emit = defineEmits<{
   'update:sidebarRail': [value: boolean];
   'update:mobileExpanded': [value: boolean];
-  'update:actionBarMinimized': [value: boolean];
   undo: [];
+  'host-action': [action: HostAction];
 }>();
 
 defineSlots<{
@@ -170,7 +176,7 @@ defineSlots<{
   'player-token-extra'(props: { player: Player }): unknown;
   /** The game's per-seat content, under each token in the rail and beside it in the phone strip. */
   'player-strip-extra'(props: { player: Player }): unknown;
-  /** The controls menu, at the far left of the action bar. Its contents are the
+  /** The controls menu, in the phone's menu bar and the sidebar's footer. Its contents are the
    *  adapter's: a table's carries undo, hints and the tutorial. */
   controls(): unknown;
   /** Replace the action panel wholesale. `boardFailed` is true while the board shows
@@ -191,7 +197,16 @@ const railed = computed({
   get: () => props.sidebarRail,
   set: (value: boolean) => emit('update:sidebarRail', value),
 });
-const railDrawn = computed(() => !props.isCompact && railed.value);
+// A short landscape phone has no height for the full sidebar, so it always gets the rail; a short desktop window keeps the choice.
+const shortLandscape = ref(false);
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const query = window.matchMedia(SHORT_LANDSCAPE_PHONE);
+  const read = () => { shortLandscape.value = query.matches; };
+  read();
+  query.addEventListener('change', read);
+  onScopeDispose(() => query.removeEventListener('change', read));
+}
+const railDrawn = computed(() => !props.isCompact && (railed.value || shortLandscape.value));
 const expanded = computed({
   get: () => props.mobileExpanded,
   set: (value: boolean) => emit('update:mobileExpanded', value),
@@ -210,50 +225,45 @@ if (!slots['action-panel'] && (!actionController || !props.availableActions || !
   );
 }
 
-// Keyed on the start too: the action that just finished can start again inside one flush, and that is a new question (#384).
-const barOpenedForAction = ref(false);
-if (actionController) {
-  watch([actionController.currentAction, actionController.actionStartTick], ([action]) => {
-    barOpenedForAction.value = action !== null;
-  });
-}
-
-const actionBarCollapsed = computed(() =>
-  props.actionBarMinimized && !(props.actionBarOpensForActions && barOpenedForAction.value));
+const boardInteraction = tryUseBoardInteraction();
+// Confirm, Skip, Done and any candidate the board does not offer are reachable only from the panel, so it shows for them.
+const onlyThePanelAnswers = computed(() => {
+  if (!actionController) return false;
+  if (actionController.awaitingConfirmation.value) return true;
+  const pick = actionController.currentPick.value;
+  if (!pick) return false;
+  if (!boardInteraction) return true;
+  if (boardInteraction.isPickSurface(pick.name)) return false;
+  return panelFinishesPick(pick, actionController.actionSnapshot.value?.pickSnapshots) || !boardTakesPick(pick, actionController, boardInteraction, 0);
+});
+const actionPanel = useActionPanel(() => props.boardFailed || onlyThePanelAnswers.value);
+const panelShown = actionPanel.shown;
+const panelClosable = computed(() => panelShown.value && !actionPanel.forced.value);
+const customBoardMark = computed(() => actionPanel.customBoard.value || undefined);
+const barHasContent = computed(() => props.mayAct || props.canUndo || (props.awaitingPlayers?.length ?? 0) > 0);
+watch(() => props.actionPanelSeed, (seed) => actionPanel.seed(seed), { immediate: true });
 
 const barWaitsOnMe = computed(() => props.mayAct && !props.completed);
 
 const containerZoom = computed(() => (props.boardFailed ? 1 : props.zoomLevel));
 
-const barToggleLabel = computed(() => {
-  if (!actionBarCollapsed.value) return 'Collapse action bar';
-  return barWaitsOnMe.value ? 'Show actions, your move' : 'Show actions';
-});
-
-function toggleActionBar(): void {
-  // Read what the player sees before releasing the override, or a bar held open over the preference reports itself as down.
-  const goingDown = !actionBarCollapsed.value;
-  barOpenedForAction.value = false;
-  emit('update:actionBarMinimized', goingDown);
-}
-
-// Collapsing removes focused controls and drops focus to body, so it goes to the toggle; expanding never pulls focus off the board.
-const barToggleEl = ref<HTMLElement | null>(null);
-watch(actionBarCollapsed, async (down) => {
-  if (!down) return;
-  const focused = document.activeElement;
-  const wasInDock = focused instanceof HTMLElement && actionBarEl.value?.contains(focused) === true;
-  if (!wasInDock) return;
-  await nextTick();
-  barToggleEl.value?.focus();
-});
+const actionsAttention = computed(() => !panelShown.value && barWaitsOnMe.value);
+const actionsState = computed<ActionsState>(() => ({
+  name: actionsAttention.value ? 'Actions, your move' : 'Actions',
+  attention: actionsAttention.value,
+  expanded: panelShown.value,
+}));
 
 const actionBarEl = ref<HTMLElement | null>(null);
 const barClearance = ref(0);
 const barHasMoreBelow = ref(false);
-const showBarMore = computed(() => barHasMoreBelow.value && !actionBarCollapsed.value);
 watch(actionBarEl, (bar, _previous, onCleanup) => {
-  if (!bar) return;
+  if (!bar) {
+    barClearance.value = 0;
+    barHasMoreBelow.value = false;
+    fitBoardRoom();
+    return;
+  }
   const measure = () => {
     barClearance.value = bar.getBoundingClientRect().height;
     fitBoardRoom();
@@ -285,7 +295,7 @@ const boardTail = ref(0);
 function fitBoardRoom(): void {
   const region = boardRegionEl.value;
   if (!region) return;
-  const covered = actionBarCollapsed.value ? 0 : barClearance.value;
+  const covered = barClearance.value;
   const tail = Math.max(boardTail.value, parseFloat(getComputedStyle(region).paddingBottom));
   const held = region.scrollTop > 0 ? region.scrollTop + region.clientHeight - (region.scrollHeight - tail) : 0;
   boardTail.value = Math.max(covered, Math.min(boardTail.value, held));
@@ -295,13 +305,28 @@ watch(boardRegionEl, (region, _previous, onCleanup) => {
   region.addEventListener('scroll', fitBoardRoom, { passive: true });
   onCleanup(() => region.removeEventListener('scroll', fitBoardRoom));
 });
-watch(actionBarCollapsed, () => nextTick(fitBoardRoom));
 const sidebarEl = ref<HTMLElement | null>(null);
 const actionBarFrameEl = ref<HTMLElement | null>(null);
+// Closing removes focused controls and drops focus to body, so it goes to the Actions control; opening never pulls focus off the board.
+watch(panelShown, async (shown) => {
+  const focused = document.activeElement;
+  if (shown || !(focused instanceof HTMLElement) || actionBarFrameEl.value?.contains(focused) !== true) return;
+  await nextTick();
+  focusActionsControl();
+});
+function focusActionsControl(): void {
+  const controls = sidebarEl.value?.querySelectorAll<HTMLElement>('[aria-controls="bs-actionbar"]') ?? [];
+  const control = [...controls].find((el) => el.closest('[inert]') === null);
+  if (control) control.focus();
+  else phoneStrip.value?.focusToggle();
+}
 watch(() => props.chromeHidden, async (hidden) => {
   const focused = document.activeElement;
   if (!hidden || !(focused instanceof HTMLElement)) return;
-  if (!sidebarEl.value?.contains(focused) && !actionBarFrameEl.value?.contains(focused)) return;
+  // A phone keeps its menu button, and an open menu, over hidden chrome, so focus there stays.
+  const staysShown = props.isCompact && (expanded.value || focused.matches('[data-testid="bs-menu-toggle"]'));
+  const hidesFocus = actionBarFrameEl.value?.contains(focused) || (sidebarEl.value?.contains(focused) && !staysShown);
+  if (!hidesFocus) return;
   await nextTick();
   boardRegionEl.value?.focus();
 });
@@ -320,7 +345,7 @@ const zoomFrameStyle = computed(() => containerZoom.value === 1 ? {} : {
   height: `${boardSize.value.height * containerZoom.value}px`,
 });
 const boardViewportEl = ref<HTMLElement | null>(null);
-useDrawnBoardElements(tryUseBoardInteraction(), boardViewportEl);
+useDrawnBoardElements(boardInteraction, boardViewportEl);
 
 // The space between the drawer's top and the controls, the controls' height above the bar, and the board's height above them.
 const touchControlsEl = ref<HTMLElement | null>(null);
@@ -342,7 +367,7 @@ function measureBoardVisibleHeight(): void {
   if (!region) return;
   const box = region.getBoundingClientRect();
   const contentTop = box.top + region.clientTop + parseFloat(getComputedStyle(region).paddingTop);
-  const covers = [touchControlsEl, actionBarEl, barToggleEl].flatMap((el) => {
+  const covers = [touchControlsEl, actionBarEl, closeEl].flatMap((el) => {
     const cover = el.value?.getBoundingClientRect();
     return cover && cover.height > 0 ? [cover.top] : [];
   });
@@ -350,7 +375,8 @@ function measureBoardVisibleHeight(): void {
 }
 // The notice row can move a board region held at its least height without resizing it.
 const boardNoticeEl = ref<HTMLElement | null>(null);
-watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, barToggleEl], (elements, _previous, onCleanup) => {
+const closeEl = ref<HTMLElement | null>(null);
+watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, closeEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
   for (const el of elements) if (el) observer.observe(el, { box: 'border-box' });
   onCleanup(() => observer.disconnect());
@@ -359,17 +385,18 @@ watch(barClearance, measureControls, { flush: 'post' });
 
 // What the open phone drawer's scrim covers is inert, so a keyboard or switch cannot reach what it cannot see (#2036).
 const boardOverlaysEl = ref<HTMLElement | null>(null);
+const hostNotice = ref<InstanceType<typeof HostNotice> | null>(null);
 const modalHostEl = ref<HTMLElement | null>(null);
-const drawerToggleEl = ref<HTMLElement | null>(null);
+const phoneStrip = ref<InstanceType<typeof PhoneStrip> | null>(null);
 watchEffect((onCleanup) => {
-  const covers = expanded.value && !props.chromeHidden;
+  const covers = expanded.value;
   const coversControls = covers && !props.drawerLeavesControls;
   const covered = [
-    ...(covers ? [boardNoticeEl.value, boardRegionEl.value, boardOverlaysEl.value] : []),
+    ...(covers ? [hostNotice.value?.$el as HTMLElement | undefined ?? null, boardNoticeEl.value, boardRegionEl.value, boardOverlaysEl.value] : []),
     ...(coversControls ? [touchControlsEl.value, modalHostEl.value, actionBarFrameEl.value] : []),
   ].filter((el): el is HTMLElement => el !== null);
   // iOS does not focus a tapped button, so focus can still be on the board, where inert would drop it to body.
-  if (covered.some((el) => el.contains(document.activeElement))) drawerToggleEl.value?.focus();
+  if (covered.some((el) => el.contains(document.activeElement))) phoneStrip.value?.focusToggle();
   const releases = covered.map(holdInert);
   onCleanup(() => releases.forEach((release) => release()));
 }, { flush: 'post' });
@@ -389,18 +416,40 @@ watch(() => props.mobileExpanded, (open) => {
 const drawerName = computed(() => (props.messages === null ? 'Players' : 'Players and log'));
 const logLines = computed(() => props.messages ?? []);
 const logShown = computed(() => props.messages !== null && !railDrawn.value);
-const mobileToggleLabel = computed(() => {
-  const name = drawerName.value.toLowerCase();
-  if (props.mobileExpanded) return `Hide ${name}`;
-  return props.unreadLogCount > 0 ? `Show ${name}, ${props.unreadLogCount} new` : `Show ${name}`;
-});
+function closeDrawer(): void {
+  expanded.value = false;
+  nextTick(() => phoneStrip.value?.focusToggle());
+}
+
+function onSidebarKeydown(event: KeyboardEvent): void {
+  if (expanded.value && !event.defaultPrevented) handleEscape(event, closeDrawer);
+}
+
+function chooseHostItem(item: HostBarItem): void {
+  if (!(item === 'help' && props.hostChrome?.helpUrl)) emit('host-action', item);
+  if (expanded.value) closeDrawer();
+}
+
+function toggleActionsFromMenu(): void {
+  actionPanel.toggle();
+  if (expanded.value) closeDrawer();
+}
+
+// The theme reads this to give the host no corner while the shell draws the host's bar.
+const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
+
+// The host carries this frame's traffic, so its trouble outranks whatever the adapter can see from inside.
+const shownConnection = computed<PlayConnection | null>(() => hostConnectionNote(props.hostChrome) ?? props.connection);
+const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || props.hostChrome?.items.includes('reload_update') === true);
 </script>
 
 <template>
   <div
     class="game-shell__game"
-    :class="{ 'chrome-hidden': chromeHidden, 'action-bar-collapsed': actionBarCollapsed, 'action-bar-minimized': actionBarMinimized, 'drawer-leaves-controls': drawerLeavesControls }"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-closable': panelClosable, 'drawer-leaves-controls': drawerLeavesControls }"
+    :data-bs-custom-board="customBoardMark"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
+    :data-bs-host-bar="hostBarMark"
   >
     <div class="stage">
       <aside
@@ -409,8 +458,10 @@ const mobileToggleLabel = computed(() => {
         :class="{ rail: railDrawn, 'mobile-expanded': expanded }"
         :aria-label="drawerName"
         data-testid="bs-seats"
+        @keydown="onSidebarKeydown"
       >
         <button
+          :hidden="shortLandscape"
           class="side-edge"
           type="button"
           :aria-label="railed ? 'Expand panel' : 'Collapse panel'"
@@ -422,38 +473,29 @@ const mobileToggleLabel = computed(() => {
           </svg>
         </button>
 
-        <div class="mobile-strip" :class="{ 'mobile-strip--extra-beside': phoneStripExtra === 'beside' }">
-          <PlayersPanel
-            class="mobile-strip__players"
-            :players="players"
-            :player-seat="playerSeat"
-            :due-seats="dueSeats"
-            :present-seats="presentSeats"
-            seat-strip
-          >
-            <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
-              <slot name="player-strip-extra" :player="player"></slot>
-            </template>
-          </PlayersPanel>
-          <button
-            ref="drawerToggleEl"
-            class="mobile-strip__toggle"
-            type="button"
-            :aria-expanded="expanded"
-            :aria-label="mobileToggleLabel"
-            @click="expanded = !expanded"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span
-              v-if="unreadLogCount > 0"
-              class="mobile-strip__unread"
-              data-bs-unread
-              aria-hidden="true"
-            >{{ unreadLogCount > 99 ? '99+' : unreadLogCount }}</span>
-          </button>
-        </div>
+        <PhoneStrip
+          ref="phoneStrip"
+          v-model:expanded="expanded"
+          :players="players"
+          :player-seat="playerSeat"
+          :due-seats="dueSeats"
+          :present-seats="presentSeats"
+          :extra-beside="phoneStripExtra === 'beside'"
+          :drawer-name="drawerName"
+          :unread-log-count="unreadLogCount"
+          :connection="shownConnection"
+          :host-chrome="hostChrome"
+          :has-controls="!!$slots.controls"
+          :actions="actionsState"
+          @choose="chooseHostItem"
+          @toggle-actions="toggleActionsFromMenu"
+          @controls-closed="closeDrawer"
+        >
+          <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
+            <slot name="player-strip-extra" :player="player"></slot>
+          </template>
+          <template #controls><slot name="controls"></slot></template>
+        </PhoneStrip>
 
         <div ref="sideScrollEl" class="side-scroll">
           <PlayersPanel
@@ -487,17 +529,29 @@ const mobileToggleLabel = computed(() => {
             class="sidebar-history"
           />
         </div>
+
+        <SidebarFooter
+          v-if="!isCompact"
+          :chrome="hostChrome"
+          :rail="railDrawn"
+          :actions="actionsState"
+          @choose="chooseHostItem"
+          @toggle-actions="actionPanel.toggle"
+        >
+          <template #controls><slot name="controls"></slot></template>
+        </SidebarFooter>
       </aside>
 
       <div ref="boardViewportEl" class="board-viewport" :style="{ '--bsg-bar-clearance': `${barClearance}px`, '--bsg-board-tail': `${boardTail}px`, '--bsg-board-visible-height': `${boardVisibleHeight}px` }">
         <span
-          v-if="connection"
+          v-if="shownConnection"
           class="conn-dot"
-          :class="connection.tone"
-          :title="connection.title"
+          :class="shownConnection.tone"
+          :title="shownConnection.title"
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
+        <HostNotice v-if="hostNoticed" ref="hostNotice" :chrome="hostChrome!" @reload="emit('host-action', 'reload_update')" />
         <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
@@ -521,6 +575,57 @@ const mobileToggleLabel = computed(() => {
         <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls"><slot name="touch-controls"></slot></div>
         <div ref="modalHostEl" class="game-shell__game-modal-host" id="bs-game-modal"></div>
 
+        <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084). -->
+        <div v-if="panelShown" ref="actionBarFrameEl" class="actionbar-frame">
+          <div ref="actionBarEl" id="bs-actionbar" class="actionbar" role="region" aria-label="Actions" data-testid="bs-actionbar">
+            <template v-if="barHasContent">
+              <PlayerToken
+                v-if="panelToken"
+                class="turn-token"
+                :name="panelToken.name"
+                :seat="panelToken.seat"
+                :color="panelToken.color"
+                :out="panelToken.out !== undefined"
+                :size="30"
+              />
+              <span v-if="platformActionPanelEscapeHatch" class="turn">
+                <span class="pr">{{ prompt }}</span>
+              </span>
+              <template v-else>
+                <slot name="action-panel" :board-failed="boardFailed">
+                  <ActionPanel
+                    :available-actions="availableActions!"
+                    :action-metadata="actionMetadata!"
+                    :is-action-help-visible="isActionHelpVisible"
+                    :disabled-actions="disabledActions"
+                    :actions-pending="actionsPending"
+                    :is-my-turn="mayAct"
+                    :completed="completed"
+                    :can-undo="canUndo"
+                    :messages="logLines"
+                    :current-player-name="currentPlayerName"
+                    :current-player-color="currentPlayerColor"
+                    :awaiting-players="awaitingPlayers"
+                    :board-failed="boardFailed"
+                    @undo="emit('undo')"
+                  />
+                </slot>
+                <slot name="actionbar-extra"></slot>
+              </template>
+            </template>
+          </div>
+
+          <div v-if="barHasMoreBelow" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
+            <span class="bar-more__label">More
+              <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+
+          <!-- The bar's sibling, because the bar's scroller would clip it; it sits above the bar so it takes none of the bar's width. -->
+          <button v-if="panelClosable" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
+          </button>
+        </div>
       </div>
 
       <div
@@ -529,77 +634,6 @@ const mobileToggleLabel = computed(() => {
         aria-hidden="true"
         @click="expanded = false"
       ></div>
-    </div>
-
-    <!-- Out of flow so the bar never reflows the board (#1514); the toggle is the bar's sibling because the bar's scroller would clip it. -->
-    <div ref="actionBarFrameEl" class="actionbar-frame">
-      <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ collapsed: actionBarCollapsed }" role="region" aria-label="Actions" data-testid="bs-actionbar">
-        <slot name="controls"></slot>
-
-        <template v-if="!actionBarCollapsed && (mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0)">
-          <PlayerToken
-            v-if="panelToken"
-            class="turn-token"
-            :name="panelToken.name"
-            :seat="panelToken.seat"
-            :color="panelToken.color"
-            :out="panelToken.out !== undefined"
-            :size="30"
-          />
-          <span v-if="platformActionPanelEscapeHatch" class="turn">
-            <span class="pr">{{ prompt }}</span>
-          </span>
-          <template v-else>
-            <slot name="action-panel" :board-failed="boardFailed">
-              <ActionPanel
-                :available-actions="availableActions!"
-                :action-metadata="actionMetadata!"
-                :is-action-help-visible="isActionHelpVisible"
-                :disabled-actions="disabledActions"
-                :actions-pending="actionsPending"
-                :is-my-turn="mayAct"
-                :completed="completed"
-                :can-undo="canUndo"
-                :messages="logLines"
-                :current-player-name="currentPlayerName"
-                :current-player-color="currentPlayerColor"
-                :awaiting-players="awaitingPlayers"
-                :board-failed="boardFailed"
-                @undo="emit('undo')"
-              />
-            </slot>
-            <slot name="actionbar-extra"></slot>
-          </template>
-        </template>
-      </div>
-
-      <div v-if="showBarMore" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
-        <span class="bar-more__label">More
-          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </div>
-
-      <button
-        ref="barToggleEl"
-        class="bar-edge"
-        type="button"
-        :aria-label="barToggleLabel"
-        :aria-expanded="!actionBarCollapsed"
-        aria-controls="bs-actionbar"
-        data-testid="bs-actionbar-toggle"
-        @click="toggleActionBar"
-      >
-        <span v-if="actionBarCollapsed" class="bar-edge__label">Actions</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span
-          v-if="actionBarCollapsed && barWaitsOnMe"
-          class="bar-edge__attention"
-          data-testid="bs-actionbar-attention"
-          aria-hidden="true"
-        ></span>
-      </button>
     </div>
 
     <div v-if="$slots.debug" data-testid="bs-debug" data-bs-outside-modal>
@@ -633,26 +667,33 @@ const mobileToggleLabel = computed(() => {
   --bsg-editor-text-rest: calc(6 * 1.4 * 0.9rem + 18px);
   --bsg-panel-editor-max: min(calc(var(--bsg-editor-chrome) + var(--bsg-editor-text-rest)), 60dvh);
 
-  --bsg-action-bar-line: 14px;
-  --bsg-action-bar-collapsed: calc(var(--bsg-action-bar-line) + var(--bsg-safe-bottom));
-  --bsg-bar-edge: 26px;
-  /* No deeper into the bar than its top padding, so the toggle never covers the first row's last control (#1969). */
-  --bsg-bar-edge-drop: var(--bsg-panel-pad);
+  --bsg-side-edge: 26px;
+  --bsg-close-tab: 32px;
+  --bsg-close-rise: 0px;
 
-  --bsg-rail-toggle-reach: calc(var(--bsg-bar-edge) / 2);
+  --bsg-rail-toggle-reach: calc(var(--bsg-side-edge) / 2);
 }
 @media (pointer: coarse) {
   .game-shell__game {
-    --bsg-bar-edge: 44px;
+    --bsg-side-edge: 44px;
   }
 }
 
-.game-shell__game.action-bar-minimized {
-  --bsg-panel-reserved: var(--bsg-action-bar-collapsed);
+/* The close tab rises above the bar, so what the bar covers of the board includes it. */
+.game-shell__game.action-panel-closable {
+  --bsg-close-rise: var(--bsg-close-tab);
 }
 
-.game-shell__game.action-bar-collapsed {
-  --bsg-bar-edge-drop: 13px;
+/* No bar, so no bottom chrome: the board keeps only the device's own safe area. */
+.game-shell__game.action-panel-off {
+  --bsg-panel-reserved: 0px;
+}
+.action-panel-off .board-viewport {
+  --bsg-panel-overlap: 0px;
+}
+.action-panel-off .boardregion {
+  padding-bottom: var(--bsg-safe-bottom);
+  scroll-padding-bottom: calc(var(--bsg-safe-bottom) + var(--bsg-touch-clearance));
 }
 
 .stage {
@@ -691,6 +732,10 @@ const mobileToggleLabel = computed(() => {
 .sidebar.rail .side-edge svg {
   transform: rotate(180deg);
 }
+/* A short landscape phone always gets the rail, so it has no button to widen it. */
+.side-edge[hidden] {
+  display: none;
+}
 
 .scrim {
   position: absolute;
@@ -708,10 +753,6 @@ const mobileToggleLabel = computed(() => {
 /* Under the touch controls and the action bar, which itself stays under game modals (#1346). */
 .drawer-leaves-controls .scrim {
   z-index: 28;
-}
-
-.mobile-strip {
-  display: none;
 }
 
 .side-scroll {
@@ -735,6 +776,8 @@ const mobileToggleLabel = computed(() => {
 .conn-dot.connected { background: var(--bsg-ok); }
 .conn-dot.stale     { background: var(--bsg-warn); }
 .conn-dot.connecting { background: var(--bsg-away); }
+.conn-dot.slow      { background: var(--bsg-warn); }
+.conn-dot.lost      { background: var(--bsg-danger); }
 
 .board-viewport {
   flex: 1;
@@ -743,7 +786,7 @@ const mobileToggleLabel = computed(() => {
   position: relative;
   display: flex;
   flex-direction: column;
-  --bsg-panel-overlap: calc(max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved)) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
+  --bsg-panel-overlap: calc(max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved)) + var(--bsg-close-rise));
 }
 
 .boardregion {
@@ -775,7 +818,7 @@ const mobileToggleLabel = computed(() => {
   height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + var(--bsg-touch-clearance));
 }
 
-/* No z-index here: the toggle must out-rank a game modal and the game-over scrim (z-32) that the bar itself sits under (#1346). */
+/* No z-index here: the bar sits under a game modal and the game-over scrim (z-32) (#1346). */
 .actionbar-frame {
   position: absolute;
   bottom: 0;
@@ -793,7 +836,8 @@ const mobileToggleLabel = computed(() => {
   align-items: center;
   align-content: flex-start;
   gap: 8px;
-  padding: var(--bsg-panel-pad) calc(var(--bsg-s4) + var(--bsg-safe-right)) var(--bsg-panel-pad) calc(var(--bsg-s4) + var(--bsg-safe-left));
+  /* The stage already keeps the board viewport, and so the bar, clear of the side safe areas. */
+  padding: var(--bsg-panel-pad) var(--bsg-s4);
   /* The bottom safe area is a border, not padding: a scroller shows its content through its padding (#1611). */
   border-bottom: var(--bsg-safe-bottom) solid var(--bsg-surface);
   box-sizing: border-box;
@@ -812,44 +856,6 @@ const mobileToggleLabel = computed(() => {
 
 .actionbar:has([data-bs-grows-panel="field"], [data-bs-grows-panel="choices"]) {
   max-height: max(var(--bsg-panel-max), 60dvh);
-}
-
-/* Must not wrap: a wrapped collapsed bar would cover the board again while every DOM assertion still passed. */
-.actionbar.collapsed {
-  flex-wrap: nowrap;
-  height: var(--bsg-action-bar-collapsed);
-  padding-top: 0;
-  padding-bottom: 0;
-  overflow: visible;
-}
-
-.actionbar.collapsed :deep(.menubtn) {
-  position: relative;
-  height: var(--bsg-action-bar-line);
-  border: none;
-  padding: 0;
-}
-.actionbar.collapsed :deep(.menubtn)::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 24px;
-}
-@media (pointer: coarse) {
-  .actionbar.collapsed :deep(.menubtn)::before {
-    height: 44px;
-  }
-}
-.actionbar.collapsed :deep(.menubtn):focus-visible {
-  box-shadow: inset 0 0 0 2px var(--bsg-accent);
-}
-.actionbar.collapsed :deep(.menubtn svg) {
-  /* No taller than the line, or its box hangs off the bottom of the screen and scrolls the page (#1525). */
-  width: var(--bsg-action-bar-line);
-  height: var(--bsg-action-bar-line);
-  transform: rotate(90deg);
 }
 
 .bar-more {
@@ -886,17 +892,35 @@ const mobileToggleLabel = computed(() => {
   stroke-width: 2;
 }
 
-.bar-edge {
+/* Above the bar's top edge, never over the first row's last control (#1969). */
+.bar-close {
   position: absolute;
   top: 0;
-  right: calc(12px + var(--bsg-safe-right));
-  transform: translateY(calc(var(--bsg-bar-edge-drop) - 100%));
-  z-index: 32;
+  right: var(--bsg-s2);
+  transform: translateY(-100%);
+  z-index: 31;
+  width: 44px;
+  height: var(--bsg-close-tab);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--bsg-line);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: var(--bsg-surface);
+  color: var(--bsg-ink-2);
+  cursor: pointer;
 }
-.side-edge,
-.bar-edge {
-  width: var(--bsg-bar-edge);
-  height: var(--bsg-bar-edge);
+.bar-close svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+}
+
+.side-edge {
+  width: var(--bsg-side-edge);
+  height: var(--bsg-side-edge);
   border-radius: 50%;
   background: var(--bsg-surface);
   border: 1px solid var(--bsg-line);
@@ -906,49 +930,16 @@ const mobileToggleLabel = computed(() => {
   cursor: pointer;
 }
 /* Resting only: a scoped shadow outranks GameShell's global focus ring and would hide it (#1969). */
-.side-edge:not(:focus-visible),
-.bar-edge:not(:focus-visible) {
+.side-edge:not(:focus-visible) {
   box-shadow: var(--bsg-shadow-sm);
 }
-.side-edge svg,
-.bar-edge svg {
+.side-edge svg {
   width: 15px;
   height: 15px;
   stroke: currentColor;
   fill: none;
   stroke-width: 2;
   transition: transform var(--bsg-dur-fast);
-}
-.action-bar-collapsed .bar-edge {
-  width: auto;
-  grid-auto-flow: column;
-  gap: 4px;
-  padding: 0 10px 0 12px;
-  border-radius: 999px;
-  font-size: var(--bsg-text-sm);
-  font-weight: 600;
-}
-.action-bar-collapsed .bar-edge svg {
-  transform: rotate(180deg);
-}
-.action-bar-collapsed .bar-edge:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--bsg-accent);
-}
-
-.bar-edge__attention {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--bsg-accent);
-  border: 1px solid var(--bsg-surface);
-  pointer-events: none;
-}
-
-.actionbar-controls {
-  margin-right: 4px;
 }
 
 .turn-token {
@@ -991,79 +982,8 @@ const mobileToggleLabel = computed(() => {
   .game-shell__game {
     --bsg-rail-toggle-reach: 0px;
   }
-  .mobile-strip {
-    display: flex;
-    align-items: center;
-    gap: var(--bsg-s2);
-    padding: 6px calc(var(--bsg-host-corner-width) + var(--bsg-s2)) 6px var(--bsg-s3);
-  }
-  .mobile-strip__players {
-    flex: 1;
-    min-width: 0;
-  }
-  .mobile-strip :deep(.seat-strip) {
-    justify-content: flex-start;
-  }
-  .mobile-strip :deep(.strip-tokens) {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 3px;
-    margin: -3px;
-  }
-  .mobile-strip--extra-beside :deep(.strip-tokens .pt) {
-    grid-auto-flow: column;
-  }
-  .mobile-strip__unread {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    box-sizing: border-box;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    background: var(--bsg-accent);
-    color: var(--bsg-bg);
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-
-  .mobile-strip__toggle {
-    flex: none;
-    display: grid;
-    place-items: center;
-    position: relative;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--bsg-r-sm);
-    background: transparent;
-    border: 1px solid var(--bsg-line);
-    color: var(--bsg-ink-2);
-    cursor: pointer;
-  }
-  @media (pointer: coarse) {
-    .mobile-strip__toggle {
-      width: 44px;
-      height: 44px;
-    }
-  }
-  .mobile-strip__toggle svg {
-    width: 16px;
-    height: 16px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: 2;
-    transition: transform var(--bsg-dur-fast);
-  }
-  .sidebar.mobile-expanded .mobile-strip__toggle svg {
-    transform: rotate(180deg);
+  .conn-dot {
+    display: none;
   }
   .side-scroll {
     display: none;
@@ -1103,6 +1023,13 @@ const mobileToggleLabel = computed(() => {
 @media (width >= 1024px) {
   .boardregion {
     min-height: 480px;
+  }
+}
+
+/* The rail is forced on a short landscape phone, with no toggle to reach over the board. Keep in step with SHORT_LANDSCAPE_PHONE. */
+@media (orientation: landscape) and (height <= 600px) and (pointer: coarse) {
+  .game-shell__game {
+    --bsg-rail-toggle-reach: 0px;
   }
 }
 
@@ -1153,12 +1080,12 @@ const mobileToggleLabel = computed(() => {
   pointer-events: auto;
 }
 
-/* Clear of the bar's toggle, which reaches up out of the bar. */
+/* Clear of the bar and its close tab; with no bar, of the bottom safe area alone. */
 .touch-controls {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--bsg-bar-clearance) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
+  bottom: max(calc(var(--bsg-bar-clearance) + var(--bsg-close-rise)), var(--bsg-safe-bottom));
   z-index: 29;
   pointer-events: none;
 }
@@ -1192,10 +1119,40 @@ const mobileToggleLabel = computed(() => {
 }
 
 
-.chrome-hidden .sidebar,
-.chrome-hidden .scrim,
+.chrome-hidden .sidebar:not(.mobile-expanded),
 .chrome-hidden .actionbar-frame {
   display: none;
+}
+/* A phone keeps its menu button over the hidden chrome, so the player can still reach the menu, players and log. */
+@media (width < 640px) {
+  /* Out of flow open or shut, so opening the menu never moves the board. */
+  .chrome-hidden .sidebar {
+    position: absolute;
+    top: var(--bsg-safe-top);
+    right: var(--bsg-safe-right);
+    z-index: 50;
+  }
+  .chrome-hidden .sidebar.mobile-expanded {
+    left: var(--bsg-safe-left);
+    width: auto;
+  }
+  .chrome-hidden .sidebar:not(.mobile-expanded) {
+    display: flex;
+    width: auto;
+    border: none;
+    background: transparent;
+  }
+  /* Clear of the floating menu button. */
+  .chrome-hidden :deep(.host-notice) {
+    padding-right: calc(44px + 2 * var(--bsg-s3));
+  }
+  .chrome-hidden .sidebar:not(.mobile-expanded) :deep(.mobile-strip) {
+    background: transparent;
+    padding-left: 0;
+  }
+  .chrome-hidden .sidebar:not(.mobile-expanded) :deep(.mobile-strip__players) {
+    display: none;
+  }
 }
 .game-shell__game.chrome-hidden {
   --bsg-panel-reserved: 0px;

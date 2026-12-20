@@ -37,11 +37,12 @@
       :prompt="actionController.currentPick.value?.prompt"
       :connection="connectionIndicator"
       v-model:sidebar-rail="sidebarRail"
-      v-model:action-bar-minimized="actionBarMinimized"
+      :action-panel-seed="host.actionPanelSeed.value"
       :chrome-hidden="hideChrome.hidden.value"
-      :action-bar-opens-for-actions="props.actionBarOpensForActions"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
+      :host-chrome="host.hostChrome.value"
+      @host-action="host.hostAction"
     >
       <template v-if="host.phase.value === 'lost' || host.recovering.value" #board-notice>
         <p v-if="host.phase.value === 'lost'" class="world-shell__lost" role="alert">
@@ -53,7 +54,7 @@
       </template>
 
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="hasHelpToShow" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu :has-action-help="hasHelpToShow" :preferences="preferences" :commands="menuCommands.commands.value" />
       </template>
 
       <template #board>
@@ -81,7 +82,6 @@ import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
 import Toast from '../components/Toast.vue';
 import LiveRegions from '../components/LiveRegions.vue';
 import ControlsMenu from '../components/ControlsMenu.vue';
-import { useActionBarStart } from '../composables/actionBarStart.js';
 import BoardErrorBoundary from '../components/BoardErrorBoundary.vue';
 import DisabledReasonTooltip from '../components/helpers/DisabledReasonTooltip.vue';
 import { resolveUiComponent, type GameUIRegistry } from '../game-uis.js';
@@ -94,7 +94,7 @@ import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { actionHelpPreference, hasActionHelp } from '../composables/actionHelp.js';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   /**
    * The game's UI registry, from `src/ui/uis.ts`, the same one a table declares.
    *
@@ -106,20 +106,11 @@ const props = withDefaults(defineProps<{
   displayName: string;
   /** Origins allowed to talk to this frame. See `GameShellInit.isOriginAllowed`. */
   trustedOrigins?: string[];
-  /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
-  actionBarStartsCollapsed?: boolean;
-  /**
-   * Whether a question opens the bar the player put down. Default true; see GameShell's prop of the
-   * same name.
-   */
-  actionBarOpensForActions?: boolean;
   /** Start with the player sidebar collapsed to its rail; the player can still open it. */
   sidebarStartsCollapsed?: boolean;
   /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
   preferences?: PlayerPreferences;
-}>(), {
-  actionBarOpensForActions: true,
-});
+}>();
 
 const LOG_EMPTY_TEXT = 'Nothing has been said since you arrived';
 
@@ -173,8 +164,6 @@ const connectionIndicator = computed<PlayConnection | null>(() => {
 });
 
 const sidebarRail = ref(props.sidebarStartsCollapsed);
-const { actionBarMinimized, panelPreference, seed: seedActionPanel } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
-watch(host.actionPanelSeed, seedActionPanel);
 const mobileExpanded = ref(false);
 
 // Vue resolves a Teleport target at mount, so the board waits a tick after PlayShell renders #bs-game-modal (#204).

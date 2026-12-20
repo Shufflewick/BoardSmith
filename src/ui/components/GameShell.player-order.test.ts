@@ -143,12 +143,10 @@ describe('GameShell.vue source: panel ordering wiring', () => {
   it('feeds the shared chrome ONE ordered list, which both its panels read', () => {
     expect(source).toMatch(/:players="panelPlayers"/);
 
-    const shellSource = fs.readFileSync(
-      path.join(path.dirname(fileURLToPath(import.meta.url)), 'PlayShell.vue'),
-      'utf-8',
-    );
+    const read = (file: string) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), file), 'utf-8');
+    const shellSource = read('PlayShell.vue') + read('PhoneStrip.vue');
     expect(shellSource.match(/<PlayersPanel/g)).toHaveLength(2);
-    expect(shellSource).not.toMatch(/<PlayersPanel[\s\S]{0,300}:players="(?!players")/);
+    expect(shellSource).not.toMatch(/<(PlayersPanel|PhoneStrip)[\s\S]{0,300}:players="(?!players")/);
   });
 
   it('leaves the seat-ordered `players` array alone for every other consumer', () => {

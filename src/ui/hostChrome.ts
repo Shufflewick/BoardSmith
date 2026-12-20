@@ -52,7 +52,9 @@ const CHECKS: readonly { readonly valid: (fields: Fields) => boolean; readonly p
 ];
 
 // The bar a host's host_chrome message offers, with only its own fields, or why the page ignores the message.
-export function readHostChrome(message: Fields): HostChrome | string {
+export function readHostChrome(received: object): HostChrome | string {
+  // Typed or not, a message off the wire is unchecked until read here.
+  const message = received as Fields;
   const problem = CHECKS.find(({ valid }) => !valid(message))?.problem;
   if (problem !== undefined) return `[boardsmith] The host's host_chrome message was ignored, so the page keeps the bar it had: ${problem}`;
   return Object.fromEntries(CHROME_KEYS.filter((key) => message[key] !== undefined).map((key) => [key, message[key]])) as unknown as HostChrome;

@@ -15,11 +15,11 @@ describe('the board prop contract (#516)', () => {
 
   it('adds the table-only fields to a table board, and nothing else', () => {
     expectTypeOf<Exclude<keyof TableBoardProps, keyof BoardBaseProps>>().toEqualTypeOf<
-      'state' | 'isViewingHistory' | 'canUndo' | 'undo' | 'setBoardPrompt'
+      'state' | 'isViewingHistory' | 'canUndo' | 'undo'
     >();
   });
 
-  it('adds the world-only fields to a world board, and no prompt setter, since WorldShell does not let a board replace its prompt', () => {
+  it('adds the world-only fields to a world board', () => {
     expectTypeOf<Exclude<keyof WorldBoardProps, keyof BoardBaseProps>>().toEqualTypeOf<
       'presence' | 'events' | 'worldName' | 'phase'
     >();

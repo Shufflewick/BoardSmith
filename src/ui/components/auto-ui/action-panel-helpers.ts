@@ -1,6 +1,7 @@
+import type { Ref } from 'vue';
 import type { ChoiceWithRefs, EnrichedValidElement } from '../../composables/useActionControllerTypes.js';
 import { choiceBoardTarget } from '../../composables/actionControllerHelpers.js';
-import { boardRefKey, type ElementRef } from '../../composables/useBoardInteraction.js';
+import { boardRefKey, type BoardInteraction, type ElementRef } from '../../composables/useBoardInteraction.js';
 import { MAX_FLAT_CHOICE_CANDIDATES } from '../../../engine/element/action-metadata.js';
 
 // Partition, never filter: a notation-anchored choice dropped from the panel is a dead end for keyboard users.
@@ -52,6 +53,18 @@ export function shouldDeferChoicePickToBoard(
     targets.add(key.key);
   }
   return true;
+}
+
+// A surface taking the pick whole offers every candidate; the panel hands a pick over only past `threshold` candidates.
+export function boardTakesPick(
+  pick: { readonly name: string; readonly type: string },
+  candidates: { readonly currentChoices: Readonly<Ref<ChoiceWithRefs[]>>; readonly validElements: Readonly<Ref<EnrichedValidElement[]>> },
+  board: Pick<BoardInteraction, 'isPickSurface' | 'isOffered'>,
+  threshold: number = MAX_FLAT_CHOICE_CANDIDATES,
+): boolean {
+  const offered = board.isPickSurface(pick.name) ? () => true : board.isOffered;
+  if (pick.type === 'choice') return shouldDeferChoicePickToBoard(candidates.currentChoices.value, offered, threshold);
+  return shouldDeferElementPickToBoard(pick.type, candidates.validElements.value, offered, threshold);
 }
 
 export function textLengthHint(rules: {

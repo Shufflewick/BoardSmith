@@ -1,6 +1,9 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
+import { joinRealtimeHost, type RealtimeHost, type RealtimeHostNews } from '../../realtime/client.js';
+import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
+import { applySafeAreaInsets } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
 import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
@@ -10,7 +13,6 @@ import RealtimeControlPanel from './RealtimeControlPanel.vue';
 import { createRealtimeControls, type RealtimeBoardProps, type RealtimeControl } from './controls.js';
 import { useToast } from '../composables/useToast.js';
 import { useLayoutSize } from '../composables/useLayoutSize.js';
-import { useActionBarStart } from '../composables/actionBarStart.js';
 import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';
 import { MENU_COMMANDS_KEY, createMenuCommands } from '../composables/menuCommands.js';
 import type { PlayerPreferences } from '../player-preferences.js';
@@ -55,8 +57,6 @@ const props = withDefaults(defineProps<{
   seatOut?(seat: number, current: State): string | null;
   /** Start with the player sidebar collapsed to its rail; the player can still open it. */
   sidebarStartsCollapsed?: boolean;
-  /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
-  actionBarStartsCollapsed?: boolean;
   /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
   preferences?: PlayerPreferences;
 }>(), {
@@ -176,7 +176,6 @@ const connection = computed<PlayConnection>(() => {
 
 const layout = useLayoutSize();
 const sidebarRail = ref(props.sidebarStartsCollapsed);
-const { actionBarMinimized, panelPreference } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
 const menuCommands = createMenuCommands();
 provide(MENU_COMMANDS_KEY, menuCommands);
 const hideChrome = createHideChrome();
@@ -220,9 +219,23 @@ const blurred = () => state.value.releaseAll();
 
 syncReducedMotionClass();
 
+const hostChrome = shallowRef<HostChrome | null>(null);
+function hearHost(news: RealtimeHostNews): void {
+  if (news.type === 'safe_area') applySafeAreaInsets(news);
+  else if (news.type === 'realtime_theme') applyTheme(news.theme, news.scheme === undefined ? undefined : { scheme: news.scheme });
+  else {
+    // The protocol checked it; reading it again keeps only the bar's own fields.
+    const chrome = readHostChrome(news);
+    if (typeof chrome !== 'string') hostChrome.value = chrome;
+  }
+}
+let host: RealtimeHost | null = null;
+const sendHostAction = (action: HostAction) => host?.action(action);
+
 let client: RealtimeClient | null = null;
 onMounted(() => {
   applyTheme();
+  host = joinRealtimeHost(hearHost);
   window.addEventListener('keydown', keyDown);
   window.addEventListener('keyup', keyUp);
   window.addEventListener('blur', blurred);
@@ -255,6 +268,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   client?.stop();
+  host?.stop();
   window.removeEventListener('keydown', keyDown);
   window.removeEventListener('keyup', keyUp);
   window.removeEventListener('blur', blurred);
@@ -283,12 +297,13 @@ onUnmounted(() => {
       :panel-token="panelToken"
       :connection="connection"
       v-model:sidebar-rail="sidebarRail"
-      v-model:action-bar-minimized="actionBarMinimized"
       :chrome-hidden="hideChrome.hidden.value"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="layout.isCompact.value"
       drawer-leaves-controls
       :phone-strip-extra="phoneStripExtra"
+      :host-chrome="hostChrome"
+      @host-action="sendHostAction"
     >
       <template #board-notice>
         <p v-if="stopped !== null" class="realtime-shell__notice realtime-shell__notice--stopped" role="alert">The game stopped: {{ stopped }}</p>
@@ -301,7 +316,7 @@ onUnmounted(() => {
         </div>
       </template>
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">

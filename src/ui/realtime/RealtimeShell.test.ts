@@ -14,6 +14,7 @@ import { useHideChrome } from '../composables/hideChrome.js';
 import { useMenuCommands } from '../composables/menuCommands.js';
 import { useHandedness } from '../composables/handedness.js';
 import { definePlayerPreferences } from '../player-preferences.js';
+import { turnActionPanelOn } from '../composables/actionPanel.test-helper.js';
 import { createTouchDpad, type DpadDirections } from '../../client/touch-dpad.js';
 import { handedness } from '../../client/handedness.js';
 
@@ -82,6 +83,8 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => frames.push(callback));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  localStorage.clear();
+  turnActionPanelOn();
 });
 afterEach(() => {
   shells.splice(0).forEach((shell) => shell.unmount());
@@ -447,9 +450,9 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(shell.find('.sidebar-history').exists()).toBe(false);
     expect(shell.get('[data-testid="bs-seats"]').attributes('aria-label')).toBe('Players');
     const toggle = shell.get('.mobile-strip__toggle');
-    expect(toggle.attributes('aria-label')).toBe('Show players');
+    expect(toggle.attributes('aria-label')).toBe('Open menu, players');
     await toggle.trigger('click');
-    expect(toggle.attributes('aria-label')).toBe('Hide players');
+    expect(toggle.attributes('aria-label')).toBe('Close menu');
   });
 
   it('hides the chrome while the board asks with useHideChrome', async () => {
@@ -487,12 +490,12 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(ran).toHaveBeenCalledOnce();
   });
 
-  it('starts the action bar collapsed when asked, and lets the player choose to start it open', async () => {
-    const preferences = definePlayerPreferences('shove-1933-bar', {});
-    const shell = await joined(1, { props: { actionBarStartsCollapsed: true, preferences } });
-    expect(shell.get('[data-testid="bs-actionbar"]').classes()).toContain('collapsed');
-    await shell.get('.menubtn').trigger('click');
-    expect(document.body.querySelector('[role="menu"]')!.textContent).toContain('Action panel');
+  it('starts the Action Panel OFF for a player who never turned it ON, and Actions turns it ON (#2086)', async () => {
+    localStorage.clear();
+    const shell = await joined(1);
+    expect(shell.find('#bs-actionbar').exists()).toBe(false);
+    await shell.get('.side-footer [aria-controls="bs-actionbar"]').trigger('click');
+    expect(shell.find('#bs-actionbar').exists()).toBe(true);
   });
 
   it('offers the hand a player steers with when the touch controls follow it, and swaps them at once (#1951)', async () => {
@@ -623,11 +626,18 @@ describe('RealtimeShell names the seats bots play (#1995)', () => {
   });
 });
 
-describe('RealtimeShell names each seat as its host does (#2012)', () => {
-  const host = { postMessage: (request: { requestId: string }) => requests.push(request.requestId) };
+describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', () => {
+  const host = {
+    postMessage: (message: { type: string; requestId: string }) => {
+      posted.push(message);
+      if (message.type === 'relay-request') requests.push(message.requestId);
+    },
+  };
   let requests: string[] = [];
+  let posted: unknown[] = [];
   beforeEach(() => {
     requests = [];
+    posted = [];
     vi.stubGlobal('location', { href: `https://games.example/g/index.html?${REALTIME_HOST_PARAM}` });
     Object.defineProperty(window, 'parent', { value: host, configurable: true });
   });
@@ -662,6 +672,24 @@ describe('RealtimeShell names each seat as its host does (#2012)', () => {
   ])('names the winners %j once the game ends', async (winners, said) => {
     const shell = await hosted(['Ada', 'Grace'], { game: { ...shove, outcome: () => ({ winners }) } });
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
+  });
+
+  it('draws the host\'s bar, sends the item picked back, and keeps the top strip clear of the host\'s notch (#2085)', async () => {
+    const shell = await hosted(['Ada', 'Grace']);
+    expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true });
+    const fromHost = (data: Record<string, unknown>) => window.dispatchEvent(Object.assign(new Event('message'), { data: { source: REALTIME_BRIDGE_SOURCE, ...data }, source: host }));
+
+    fromHost({ type: 'host_chrome', items: ['home', 'leave'] });
+    fromHost({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
+    fromHost({ type: 'realtime_theme', scheme: 'dark' });
+    await nextTick();
+    await shell.get('.side-footer [aria-label="Leave table"]').trigger('click');
+
+    expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' });
+    expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.removeProperty(`--bsg-safe-${side}`);
+    document.documentElement.removeAttribute('data-theme');
   });
 });
 

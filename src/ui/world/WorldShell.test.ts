@@ -18,6 +18,7 @@ import { useMenuCommands } from '../composables/menuCommands.js';
 import { useHideChrome } from '../composables/hideChrome.js';
 import { useActionHolds } from '../composables/actionHolds.js';
 import { usePlayContext } from '../composables/useGameContext.js';
+import { turnActionPanelOn } from '../composables/actionPanel.test-helper.js';
 import AutoUI from '../components/auto-ui/AutoUI.vue';
 import { anchorAttrs, candidateAttrs, useBoardInteraction } from '../composables/useBoardInteraction.js';
 
@@ -133,6 +134,8 @@ async function watching(): Promise<{
   };
 }
 
+beforeEach(turnActionPanelOn);
+
 describe('WorldShell', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -144,13 +147,24 @@ describe('WorldShell', () => {
     wrapper.unmount();
   });
 
-  it('says hello to the host on mount so a quiet world still draws', () => {
+  it('says hello to the host on mount so a quiet world still draws, and that it draws the host\'s bar (#2085)', () => {
     const posted: unknown[] = [];
     const spy = vi.spyOn(window.parent, 'postMessage').mockImplementation((m) => posted.push(m));
     const wrapper = mountShell();
-    expect(posted).toContainEqual({ source: WORLD_UI_SOURCE, type: 'world_ready' });
+    expect(posted).toContainEqual({ source: WORLD_UI_SOURCE, type: 'world_ready', hostBar: true });
     spy.mockRestore();
     wrapper.unmount();
+  });
+
+  it('puts the host\'s items in its bar, with the unread messages, and sends the one picked to the host (#2085)', async () => {
+    const { wrapper, posted, done } = await watching();
+    tell(wrapper, { source: WORLD_HOST_SOURCE, type: 'host_chrome', items: ['home', 'messages'], unread: { messages: 3 } });
+    await nextTick();
+    const footer = wrapper.findAll('.side-footer :is(button, a)').map((el) => el.attributes('aria-label'));
+    expect(footer).toEqual(expect.arrayContaining(['Back to Shufflewick', 'Messages, 3 unread']));
+    await wrapper.get('.side-footer [aria-label="Messages, 3 unread"]').trigger('click');
+    expect(posted).toContainEqual({ source: WORLD_UI_SOURCE, type: 'host_action', action: 'messages' });
+    done();
   });
 
   it('renders the game\'s own UI with the world in its props', async () => {
@@ -293,7 +307,7 @@ describe('WorldShell — narration (#331)', () => {
 
 describe('WorldShell — the shared chrome (#170)', () => {
   // The order book outlives a mount, so an unanswered command would replay into the next case (#195).
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); turnActionPanelOn(); });
 
   it('draws the seat list, the log and the action bar the table draws', async () => {
     const wrapper = mountShell();
@@ -301,18 +315,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
     expect(wrapper.find('[data-testid="bs-seats"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="bs-log"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="bs-action-panel"]').exists()).toBe(true);
-    wrapper.unmount();
-  });
-
-  it('starts the action bar down when the game asks, and the player can still open it (#1439)', async () => {
-    const wrapper = mount(WorldShell, {
-      props: { uis: ROOMS_REGISTRY, displayName: 'Gloamhall', actionBarStartsCollapsed: true, preferences: definePlayerPreferences('gloamhall', {}) },
-    });
-    await drawn(wrapper, stateFrame());
-    const bar = () => wrapper.get('[data-testid="bs-actionbar"]');
-    expect(bar().classes()).toContain('collapsed');
-    await wrapper.get('[data-testid="bs-actionbar-toggle"]').trigger('click');
-    expect(bar().classes()).not.toContain('collapsed');
     wrapper.unmount();
   });
 
@@ -659,7 +661,7 @@ describe('WorldShell — the chrome has tokens to be drawn in', () => {
 });
 
 describe('WorldShell — recovering an order left over from the last page (#195)', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); turnActionPanelOn(); });
   afterEach(() => localStorage.clear());
 
   function leaveUnanswered(action: string, args: Record<string, unknown>): void {
@@ -776,7 +778,7 @@ describe('WorldShell — the shell owns the modal host a board teleports into (#
 });
 
 describe('WorldShell — the panel does not choose for the player (#212)', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); turnActionPanelOn(); });
 
   const soleAction = {
     name: 'construct',
@@ -814,7 +816,7 @@ describe('WorldShell — the panel does not choose for the player (#212)', () =>
 
 describe('WorldShell — a custom UI that prefills every selection (#226)', () => {
   // The order book outlives a mount, so an unanswered command would replay into the next case (#195).
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); turnActionPanelOn(); });
 
   const buildAction = {
     name: 'build',
@@ -1024,6 +1026,7 @@ describe('WorldShell — the controls menu (#1443)', () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = '';
+    turnActionPanelOn();
   });
 
   const menuItems = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'));
@@ -1187,95 +1190,57 @@ describe('WorldShell — the controls menu (#1443)', () => {
     expect(wrapper.get('[data-bs-live-region="polite"]').text()).toBe('Moving waits until the replay ends.');
     wrapper.unmount();
   });
-
-  it('keeps the menu on the collapsed action bar', async () => {
-    const wrapper = await mountWithPreferences({ actionBarStartsCollapsed: true });
-    expect(wrapper.get('[data-testid="bs-actionbar"]').classes()).toContain('collapsed');
-    expect(menuItem('Torchlight')).toBeDefined();
-    wrapper.unmount();
-  });
 });
 
-describe('WorldShell — a game may keep a put-down bar down when an action starts (#1519)', () => {
-  async function askFromTheBoard(over: Record<string, unknown>) {
-    const Hall = defineComponent({
-      setup() {
-        const { actionController } = usePlayContext();
-        return () => h('button', { 'data-testid': 'ask', onClick: () => actionController.start('move') }, 'Move');
-      },
-    });
-    const move = { name: 'move', prompt: 'Move', selections: [{ name: 'room', type: 'choice', prompt: 'Which room?', choices: [{ value: 'hall', display: 'Hall' }, { value: 'cellar', display: 'Cellar' }] }] };
-    const wrapper = mount(WorldShell, {
-      props: { uis: defineGameUIs({ Hall: defaultUI(Hall) }), displayName: 'Gloamhall', actionBarStartsCollapsed: true, preferences: definePlayerPreferences('gloamhall', {}), ...over },
-    });
-    await drawn(wrapper, stateFrame({ actions: [{ name: 'look', selections: [] }, move] }));
-    await wrapper.get('[data-testid="ask"]').trigger('click');
-    await flushPromises();
-    return wrapper;
-  }
-  const barIsDown = (wrapper: ReturnType<typeof mount>) =>
-    wrapper.get('[data-testid="bs-actionbar"]').classes().includes('collapsed');
-
-  it('opens the put-down bar for a question when the game says nothing', async () => {
-    const wrapper = await askFromTheBoard({});
-    expect(barIsDown(wrapper)).toBe(false);
-    wrapper.unmount();
-  });
-
-  it('keeps the put-down bar down for a question when the game opts out', async () => {
-    const wrapper = await askFromTheBoard({ actionBarOpensForActions: false });
-    expect(barIsDown(wrapper)).toBe(true);
-    expect(wrapper.find('[data-testid="bs-actionbar-attention"]').exists()).toBe(true);
-    wrapper.unmount();
-  });
-});
-
-describe('WorldShell — how the action panel starts (#1826)', () => {
+describe('WorldShell — the Action Panel is ON or OFF (#2086)', () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = '';
   });
-  const barIsDown = (wrapper: ReturnType<typeof mount>) =>
-    wrapper.get('[data-testid="bs-actionbar"]').classes().includes('collapsed');
-  const panelChoice = (label: string) =>
-    Array.from(document.body.querySelectorAll<HTMLElement>('[role="group"][aria-label="Action panel"] [role="menuitemradio"]'))
-      .find((el) => el.textContent?.trim() === label);
+  const panelShown = (wrapper: ReturnType<typeof mount>) => wrapper.find('#bs-actionbar').exists();
+  const Hall = defineComponent({
+    setup() {
+      const { actionController } = usePlayContext();
+      return () => h('button', { 'data-testid': 'ask', onClick: () => actionController.start('move') }, 'Move');
+    },
+  });
+  const move = { name: 'move', prompt: 'Move', selections: [{ name: 'room', type: 'choice', prompt: 'Which room?', choices: [{ value: 'hall', display: 'Hall' }, { value: 'cellar', display: 'Cellar' }] }] };
 
   function mountWorld(board: Parameters<typeof defaultUI>[0]) {
-    return mount(WorldShell, {
-      props: {
-        uis: defineGameUIs({ Board: defaultUI(board) }),
-        displayName: 'Gloamhall',
-        actionBarStartsCollapsed: true,
-        preferences: definePlayerPreferences('gloamhall', {}),
-      },
-      attachTo: document.body,
-    });
+    return mount(WorldShell, { props: { uis: defineGameUIs({ Board: defaultUI(board) }), displayName: 'Gloamhall' }, attachTo: document.body });
   }
 
-  it('offers Open and Closed in the menu, and the pick moves the bar', async () => {
-    const wrapper = mountWorld(defineComponent({ setup: () => () => h('div', 'hall') }));
+  it('starts OFF on a custom board, and Actions turns it ON', async () => {
+    const wrapper = mountWorld(Hall);
     await drawn(wrapper, stateFrame());
-    expect(barIsDown(wrapper)).toBe(true);
-    await wrapper.get('button[aria-label="Game controls"]').trigger('click');
-    panelChoice('Open')!.click();
-    await nextTick();
-    expect(barIsDown(wrapper)).toBe(false);
+    expect(panelShown(wrapper)).toBe(false);
+    await wrapper.get('.side-footer [aria-controls="bs-actionbar"]').trigger('click');
+    expect(panelShown(wrapper)).toBe(true);
     wrapper.unmount();
   });
 
   it('starts as the host says for a player who has not chosen', async () => {
-    const wrapper = mountWorld(defineComponent({ setup: () => () => h('div', 'hall') }));
+    const wrapper = mountWorld(Hall);
     tell(wrapper, { source: WORLD_HOST_SOURCE, type: 'init', actionPanel: 'open' });
     await drawn(wrapper, stateFrame());
-    expect(barIsDown(wrapper)).toBe(false);
+    expect(panelShown(wrapper)).toBe(true);
     wrapper.unmount();
   });
 
-  it('always starts open on the automatic UI', async () => {
+  it('shows the panel for a question the board started but does not answer', async () => {
+    const wrapper = mountWorld(Hall);
+    await drawn(wrapper, stateFrame({ actions: [{ name: 'look', selections: [] }, move] }));
+    await wrapper.get('[data-testid="ask"]').trigger('click');
+    await flushPromises();
+    expect(panelShown(wrapper)).toBe(true);
+    expect(wrapper.get('#bs-actionbar').text()).toContain('Cellar');
+    wrapper.unmount();
+  });
+
+  it('always shows the panel on the automatic UI', async () => {
     const wrapper = mountWorld(AutoUI);
     await drawn(wrapper, stateFrame());
-    expect(barIsDown(wrapper)).toBe(false);
+    expect(panelShown(wrapper)).toBe(true);
     wrapper.unmount();
   });
 });

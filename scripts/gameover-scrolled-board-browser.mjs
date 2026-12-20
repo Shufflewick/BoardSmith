@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {
-  assert, check, openTableSample, playTableSampleToTheEnd, runBrowserRegression, summarise,
+  assert, check, openTableSample, playTableSampleToTheEnd, runBrowserRegression, zoomBoard, summarise,
 } from './browser-harness.mjs';
 
 await runBrowserRegression({ script: 'gameover-scrolled-board-browser.mjs', engines: ['chromium', 'webkit'], table: true }, async ({ launch, hostUrl }) => {
@@ -9,9 +9,7 @@ await runBrowserRegression({ script: 'gameover-scrolled-board-browser.mjs', engi
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const frame = await openTableSample(page, hostUrl);
 
-    await frame.getByRole('button', { name: 'Game controls' }).click();
-    await frame.getByRole('slider', { name: 'Zoom' }).fill('2');
-    await frame.getByRole('slider', { name: 'Zoom' }).press('Escape');
+    await zoomBoard(frame, 2);
 
     const region = frame.locator('[data-testid="bs-board"]');
     const scrolled = await region.evaluate(async (el) => {

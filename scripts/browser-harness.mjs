@@ -95,6 +95,22 @@ export async function openTableSample(page, hostUrl) {
   return frame;
 }
 
+// A phone keeps Game controls in its menu bar, which the strip's menu button opens (#2084); wider screens show it in the sidebar.
+export async function setPhoneMenu(frame, open) {
+  const toggle = frame.locator('[data-testid="bs-menu-toggle"]');
+  if (!(await toggle.isVisible())) return;
+  if ((await toggle.getAttribute('aria-expanded') === 'true') !== open) await toggle.click();
+}
+
+// Zooms the board from Game controls, and leaves the phone menu shut again.
+export async function zoomBoard(frame, level) {
+  await setPhoneMenu(frame, true);
+  await frame.getByRole('button', { name: 'Game controls' }).click();
+  await frame.getByRole('slider', { name: 'Zoom' }).fill(String(level));
+  await frame.getByRole('slider', { name: 'Zoom' }).press('Escape');
+  await setPhoneMenu(frame, false);
+}
+
 // One page for every size, because a page in a fresh context is a second, unseated player.
 export async function onTablePage(browser, hostUrl, viewport, body) {
   const page = await browser.newPage({ viewport });
@@ -343,7 +359,38 @@ function tableOrWorldServer(run) {
   return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table, devFlags) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
 }
 
+// Most scripts read the Action Panel, so their player has it ON; Playwright's newPage goes through newContext (#2086).
+function withTheActionPanelOn(launch) {
+  return async (...args) => {
+    const browser = await launch(...args);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      await context.addInitScript(() => {
+        try {
+          localStorage.setItem('boardsmith-preference:boardsmith:actionPanel', JSON.stringify('open'));
+        } catch {
+          // A frame with no storage of its own, such as about:blank, has no panel to turn on.
+        }
+      });
+      return context;
+    };
+    return browser;
+  };
+}
+
+// Turns the Action Panel ON from Actions, as a player does: in the sidebar's footer, or in the menu on a phone.
+export async function turnTheActionPanelOn(surface) {
+  const actions = surface.locator('[aria-controls="bs-actionbar"][aria-expanded="false"]:not([inert] *)');
+  if (!(await actions.isVisible())) await surface.locator('[data-testid="bs-menu-toggle"]').click();
+  await actions.click();
+  await surface.locator('#bs-actionbar').waitFor();
+}
+
 export async function runBrowserRegression(run, body) {
+  if (run.actionPanel !== undefined && run.actionPanel !== 'never chosen') {
+    throw new Error(`${run.script}: \`actionPanel\` is left out, for a player who turned the Action Panel ON, or 'never chosen', not ${JSON.stringify(run.actionPanel)}.`);
+  }
   const serve = fixtureServer(run);
   sayWhereOnStop();
   const fixtures = await loadFixtures(run.script);
@@ -352,7 +399,8 @@ export async function runBrowserRegression(run, body) {
     results.length = 0;
     engineName = engine;
     console.log(`\n${engine}:`);
-    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture })));
+    const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
+    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
   }
   process.exit(code);
 }

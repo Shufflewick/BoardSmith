@@ -600,8 +600,8 @@ export class Action<
    *
    * ## Grouping is the way to calm a crowded panel, not hiding
    *
-   * The Action Panel is on at all times, and every action a player can take is
-   * in the Action Panel; no action can be hidden from it. The board may show
+   * The Action Panel is always reachable from Actions, with full keyboard and
+   * screen-reader parity, and every action a player can take is in the Action Panel; no action can be hidden from it. The board may show
    * only state, or offer some of those actions; whatever the board offers must
    * also be in the panel, and the board and the panel never show different
    * states. A custom board control is *in addition to* the panel, never instead

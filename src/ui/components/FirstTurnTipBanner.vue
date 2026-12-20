@@ -33,14 +33,14 @@ function onHelpLinkClick(event: MouseEvent): void {
         target="_blank"
         rel="noopener noreferrer"
         @click="onHelpLinkClick"
-      >Tutorial &amp; rules</a>
+      >Rules and tutorials</a>
       <button
         v-else-if="hasHelpAction"
         type="button"
         class="bsg-first-turn-tip__help"
         data-testid="bs-first-turn-tip-help"
         @click="emit('help')"
-      >Tutorial &amp; rules</button>
+      >Rules and tutorials</button>
     </p>
     <button
       type="button"

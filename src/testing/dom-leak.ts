@@ -172,8 +172,8 @@ export function shellProvidedKeys(): Promise<Record<ShellKind, ReadonlySet<symbo
     import('../ui/composables/actionHolds.js'),
     import('../ui/world/useWorld.js'),
     import('../ui/composables/requestHostState.js'),
-    import('../ui/composables/actionBarStart.js'),
-  ]).then(([interaction, context, animation, announcer, gameOver, menu, hideChrome, holds, world, hostState, barStart]) => {
+    import('../ui/composables/actionPanel.js'),
+  ]).then(([interaction, context, animation, announcer, gameOver, menu, hideChrome, holds, world, hostState, actionPanel]) => {
     const key = (k: unknown) => k as symbol;
     const allContext = Object.values(context.GAME_CONTEXT_KEYS).map(key);
     const playContext = context.PLAY_CONTEXT_KEY_NAMES.map((name) => key(context.GAME_CONTEXT_KEYS[name]));
@@ -187,7 +187,7 @@ export function shellProvidedKeys(): Promise<Record<ShellKind, ReadonlySet<symbo
         key(hideChrome.HIDE_CHROME_KEY),
         key(holds.ACTION_HOLDS_KEY),
         key(hostState.REQUEST_HOST_STATE_KEY),
-        key(barStart.AUTO_UI_ON_SCREEN),
+        key(actionPanel.AUTO_UI_ON_SCREEN),
         ...allContext,
       ]),
       world: new Set([
@@ -196,7 +196,7 @@ export function shellProvidedKeys(): Promise<Record<ShellKind, ReadonlySet<symbo
         key(menu.MENU_COMMANDS_KEY),
         key(hideChrome.HIDE_CHROME_KEY),
         key(holds.ACTION_HOLDS_KEY),
-        key(barStart.AUTO_UI_ON_SCREEN),
+        key(actionPanel.AUTO_UI_ON_SCREEN),
         ...playContext,
         key(world.WORLD_CONTEXT_KEY),
       ]),
@@ -466,7 +466,6 @@ export function worldShellContext(world: TestWorld, seat: number, options: Shell
 interface MountedForSeat<C extends Component> {
   readonly wrapper: VueWrapper<RenderedInstance<C>>;
   readonly raised: unknown[];
-  readonly boardPrompt: () => string | null;
   readonly spoken: readonly Spoken[];
   readonly modalHost: HTMLElement;
 }
@@ -574,7 +573,7 @@ async function mountForSeat<C extends Component = typeof AutoUIComponent>(
     wrapper.unmount();
     throw failure;
   }
-  return { wrapper, raised, boardPrompt: seatContext.boardPrompt, spoken, modalHost };
+  return { wrapper, raised, spoken, modalHost };
 }
 
 const modalHosts: HTMLElement[] = [];
@@ -635,7 +634,6 @@ interface SeatContext {
   readonly controller: UseActionControllerReturn;
   readonly provide: Record<string | symbol, unknown>;
   readonly openAction: (request: NonNullable<RenderAsSeatOptions['startAction']>) => Promise<void>;
-  readonly boardPrompt: () => string | null;
   readonly liveRegion: LiveRegion;
   readonly stop: () => void;
 }
@@ -655,7 +653,7 @@ async function stubbedSeat(
   const boardInteraction =
     (options.provide?.[BOARD_INTERACTION_KEY as symbol] as BoardInteraction | undefined) ?? createBoardInteraction();
   const seatContext = await seatContextFor(shell, seat, options, boardInteraction);
-  const [{ AUTO_UI_ON_SCREEN }, { ref }] = await Promise.all([import('../ui/composables/actionBarStart.js'), import('vue')]);
+  const [{ AUTO_UI_ON_SCREEN }, { ref }] = await Promise.all([import('../ui/composables/actionPanel.js'), import('vue')]);
   return {
     ...seatContext,
     provide: {
@@ -721,7 +719,6 @@ async function wireTableSeat(
     playerSeat: seat,
     isSpectator: false,
   } as GameState;
-  let boardPrompt: string | null = null;
   const scope = effectScope(true);
   let tableSeat!: TableSeat;
   let layout!: LayoutSize;
@@ -777,14 +774,10 @@ async function wireTableSeat(
             'to undo against. Test undo through a session (createHeadlessSession), not a rendered board.',
         );
       },
-      setBoardPrompt: (prompt) => {
-        boardPrompt = prompt;
-      },
     }),
     controller: tableSeat.controller,
     provide: Object.fromEntries(tableSeat.provisions),
     openAction: (request) => openSeatAction(tableSeat.controller, request, seat, seatState.availableActions ?? []),
-    boardPrompt: () => boardPrompt,
     liveRegion: tableSeat.liveRegion,
     stop: () => scope.stop(),
   };
@@ -851,7 +844,6 @@ async function wireWorldSeat(
     provide: Object.fromEntries(worldSeat.provisions),
     openAction: (request) =>
       openSeatAction(worldSeat.controller, request, seat, worldSeat.play.availableActions.value),
-    boardPrompt: () => null,
     liveRegion: worldSeat.liveRegion,
     stop: () => scope.stop(),
   };
@@ -1323,8 +1315,7 @@ function refuseSpokenLeak(
  * @throws If a forbidden marker appears in a scoped DOM surface (data-*
  *   attribute value, img[src], inline background-image style, or a
  *   text-bearing accessibility/metadata attribute: aria-label, alt, title,
- *   aria-description, aria-roledescription) or in the last prompt the board
- *   set with `setBoardPrompt`, naming the leaked marker, the
+ *   aria-description, aria-roledescription), naming the leaked marker, the
  *   owning element, the seat, and the DOM surface.
  * @throws If the board announces a marker to the seat's live regions:
  *   as a whole word in any case or as its s/es plural, three or more
@@ -1378,7 +1369,7 @@ export async function assertNoHiddenInfoLeak(
   if (activeMarkers.length === 0) return;
 
   // Every render option is passed through; picking them one by one silently dropped provide (#405).
-  const { wrapper, raised, boardPrompt, spoken, modalHost } = await mountForSeat(subject, seat, options);
+  const { wrapper, raised, spoken, modalHost } = await mountForSeat(subject, seat, options);
   try {
     // Teleported modal content has none of the board's element ids as ancestors (#1717).
     const surfaces = [
@@ -1387,9 +1378,6 @@ export async function assertNoHiddenInfoLeak(
         surface.ownerId === undefined ? { ...surface, source: MODAL_WITHOUT_OWNER } : surface,
       ),
     ];
-    // The action bar shows the board's prompt, so it is checked against every marker (#564).
-    const prompt = boardPrompt();
-    if (prompt !== null) surfaces.push({ value: prompt, source: 'the board prompt (setBoardPrompt)' });
 
     for (const marker of activeMarkers) {
       for (const surface of surfaces) {

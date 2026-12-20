@@ -82,10 +82,10 @@ describe('useWorldHost', () => {
     expect(host.heardFromHost.value).toBe(false);
   });
 
-  it('announces itself so the host sends what it is already holding', () => {
+  it('announces itself so the host sends what it is already holding, and says it draws the host\'s bar (#2085)', () => {
     const host = make();
     host.start();
-    expect(posted).toEqual([{ source: WORLD_UI_SOURCE, type: 'world_ready' }]);
+    expect(posted).toEqual([{ source: WORLD_UI_SOURCE, type: 'world_ready', hostBar: true }]);
     host.stop();
   });
 
@@ -105,6 +105,19 @@ describe('useWorldHost', () => {
     expect(host.phase.value).toBe('watching');
     expect(host.seat.value).toBe(3);
     expect(host.worldName.value).toBe('Gloamhall Rooms');
+  });
+
+  it('holds the host\'s bar, keeps it through one it cannot read, and sends a chosen item back (#2085)', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = make();
+    expect(host.hostChrome.value).toBeNull();
+    deliver(host, { source: WORLD_HOST_SOURCE, type: 'host_chrome', items: ['messages', 'leave'], unread: { messages: 2 }, connection: 'slow' });
+    deliver(host, { source: WORLD_HOST_SOURCE, type: 'host_chrome', items: ['navigate'] });
+    expect(host.hostChrome.value).toEqual({ items: ['messages', 'leave'], unread: { messages: 2 }, connection: 'slow' });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
+    host.hostAction('messages');
+    expect(posted).toEqual([{ source: WORLD_UI_SOURCE, type: 'host_action', action: 'messages' }]);
+    error.mockRestore();
   });
 
   it('takes a state frame whole', () => {

@@ -334,7 +334,7 @@ describe('GameShell firstTurnTip banner and Turn 1 legal-move pulse (#2024)', ()
     largeBoard.unmount();
   });
 
-  it('renders an inline "Tutorial & rules" link for safe helpUrl and invokes onHelp or posts help_requested', async () => {
+  it('renders an inline "Rules and tutorials" link for safe helpUrl and invokes onHelp or posts help_requested', async () => {
     const onHelp = vi.fn();
     enterIframe();
     const withProp = mountPlatformShell({
@@ -351,7 +351,7 @@ describe('GameShell firstTurnTip banner and Turn 1 legal-move pulse (#2024)', ()
     await flushUi();
 
     const link = withProp.get('[data-testid="bs-first-turn-tip-help"]');
-    expect(link.text()).toContain('Tutorial & rules');
+    expect(link.text()).toContain('Rules and tutorials');
     expect(link.attributes('href')).toBe('https://shufflewick.pub/games/go-fish/rules');
     await link.trigger('click');
     expect(onHelp).toHaveBeenCalledTimes(1);

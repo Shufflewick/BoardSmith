@@ -12,6 +12,7 @@ import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIM
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame, RealtimeOutcome } from './index.js';
 import { fakeBrowser, FakeSocket } from './fake-browser.test-helper.js';
+import { joinRealtimeHost } from './client.js';
 
 type Step = StepRecord<ShoveInput>;
 const right: Step = { inputs: { 1: { move: 'right' } }, reveal: 7 };
@@ -731,5 +732,52 @@ describe('a real-time page its host frames', () => {
     const { posted } = hosted('https://games.example/g/index.html?seat=2');
     expect(posted).toEqual([]);
     expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://games.example/__boardsmith/realtime']);
+  });
+});
+
+describe('a real-time page draws the bar of the host that frames it (#2085)', () => {
+  const HOSTED = `https://games.example/g/index.html?${REALTIME_HOST_PARAM}`;
+  const fromHost = (data: Record<string, unknown>) => ({ source: REALTIME_BRIDGE_SOURCE, ...data });
+
+  it('tells its host it draws the bar, hands on what the host sends, and sends the item the player picks', () => {
+    const { posted, message } = fakeBrowser(HOSTED, true);
+    const heard: unknown[] = [];
+    const host = joinRealtimeHost((news) => heard.push(news))!;
+    expect(posted).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true }]);
+
+    const news = [
+      fromHost({ type: 'host_chrome', items: ['home', 'leave'], connection: 'lost' }),
+      fromHost({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 }),
+      fromHost({ type: 'realtime_theme', scheme: 'dark' }),
+    ];
+    for (const sent of news) message(sent);
+    message(fromHost({ type: 'relay-refused', requestId: 'relay-0', reason: 'no' }));
+    message(fromHost({ type: 'host_chrome', items: [] }), {});
+    expect(heard).toEqual(news);
+
+    host.action('leave');
+    expect(posted.at(-1)).toEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' });
+    host.stop();
+    message(fromHost({ type: 'host_chrome', items: [] }));
+    expect(heard).toHaveLength(3);
+  });
+
+  it('keeps what it had when the host sends something it cannot read, and says why', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { message } = fakeBrowser(HOSTED, true);
+    const heard: unknown[] = [];
+    joinRealtimeHost((news) => heard.push(news));
+    message(fromHost({ type: 'host_chrome', items: ['navigate'] }));
+    message(fromHost({ type: 'safe_area', top: -1, right: 0, bottom: 0, left: 0 }));
+    expect(heard).toEqual([]);
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('host_chrome'));
+    error.mockRestore();
+  });
+
+  it('draws no host bar and says nothing on a page no host frames', () => {
+    const { posted } = fakeBrowser('https://games.example/g/index.html', false);
+    expect(joinRealtimeHost(() => {})).toBeNull();
+    expect(posted).toEqual([]);
   });
 });

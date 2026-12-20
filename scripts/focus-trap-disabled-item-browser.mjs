@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assert, check, openTableSample, runBrowserRegression, summarise } from './browser-harness.mjs';
+import { assert, check, openTableSample, runBrowserRegression, setPhoneMenu, summarise } from './browser-harness.mjs';
 
 await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', table: true, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
@@ -16,6 +16,7 @@ await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', tab
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
+      await setPhoneMenu(frame, true);
       await trigger.focus();
       await page.keyboard.press('Enter');
       await focusedItem.waitFor({ timeout: 5_000 });

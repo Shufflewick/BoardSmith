@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue';
+import { computed, inject, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import type { PlayerPreferences } from '../player-preferences.js';
 import PlayerPreferenceItems from './PlayerPreferenceItems.vue';
@@ -10,6 +10,8 @@ import { reduceMotionPreference } from '../composables/reducedMotion.js';
 import { actionHelpPreference } from '../composables/actionHelp.js';
 import { handednessPreference } from '../composables/handedness.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
+import ShellIcon from './ShellIcon.vue';
+import { CONTROLS_CLOSED_KEY } from './shellBar.js';
 
 const props = withDefaults(defineProps<{
   play?: {
@@ -23,7 +25,6 @@ const props = withDefaults(defineProps<{
   handedness?: boolean;
   teachingDisabled?: boolean;
   preferences?: PlayerPreferences;
-  panelPreference?: PlayerPreferences | null;
   commands?: readonly MenuCommand[];
 }>(), {
   hasActionHelp: true,
@@ -51,10 +52,11 @@ const menuRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLElement | null>(null);
 // Teleported to body with fixed position so no ancestor overflow, such as the action bar's overflow-y:auto, can clip it.
 const menuStyle = ref<Record<string, string>>({});
+const opensDown = ref(false);
 
 const { open: openTrap, close: closeTrap, handleKeydown: trapKeydown } = useFocusTrap(menuRef, {
   escapeToClose: true,
-  onClose: close,
+  onClose: () => close(false),
 });
 
 const ITEM_STEPS: Record<string, (at: number) => number> = {
@@ -82,16 +84,26 @@ function ignoreDisabledItem(e: MouseEvent) {
   if ((e.target as Element).closest('[aria-disabled="true"]')) e.stopPropagation();
 }
 
+const MENU_WIDTH = 300;
+const EDGE = 8;
+
+// Opens toward the side with more room: down from the phone's top bar, up from the sidebar's footer.
 function computePosition() {
   const el = triggerRef.value;
   if (!el) return;
   const r = el.getBoundingClientRect();
+  const width = Math.min(MENU_WIDTH, window.innerWidth - 2 * EDGE);
+  const left = Math.max(EDGE, Math.min(r.left, window.innerWidth - width - EDGE));
+  const below = window.innerHeight - r.bottom;
+  opensDown.value = below >= r.top;
   menuStyle.value = {
     position: 'fixed',
     zIndex: '70',
-    left: `${Math.round(r.left)}px`,
-    bottom: `${Math.round(window.innerHeight - r.top + 6)}px`,
-    maxHeight: `calc(${Math.round(r.top - 12)}px - var(--bsg-safe-top))`,
+    left: `${Math.round(left)}px`,
+    width: `${Math.round(width)}px`,
+    ...(opensDown.value
+      ? { top: `${Math.round(r.bottom + 6)}px`, maxHeight: `calc(${Math.round(below - 12)}px - var(--bsg-safe-bottom))` }
+      : { bottom: `${Math.round(window.innerHeight - r.top + 6)}px`, maxHeight: `calc(${Math.round(r.top - 12)}px - var(--bsg-safe-top))` }),
   };
 }
 
@@ -105,9 +117,14 @@ function toggle() {
   }
 }
 
-function close() {
+const closed = inject(CONTROLS_CLOSED_KEY, null);
+
+// Escape backs out to the trigger only; a command or a tap elsewhere also tells the phone menu to close.
+function close(done = true) {
+  if (!isOpen.value) return;
   closeTrap();
   isOpen.value = false;
+  if (done) closed?.();
 }
 
 function handleOutsideClick(event: PointerEvent) {
@@ -154,15 +171,12 @@ function runCommand(command: MenuCommand) {
       :aria-expanded="isOpen"
       @click="toggle"
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
-        <circle cx="12" cy="5" r="1.6"/>
-        <circle cx="12" cy="12" r="1.6"/>
-        <circle cx="12" cy="19" r="1.6"/>
-      </svg>
+      <ShellIcon name="controls" />
+      <span class="menubtn__label">Game controls</span>
     </button>
 
     <Teleport to="body">
-    <div v-if="isOpen" ref="menuRef" role="menu" aria-label="Game controls" class="menu" tabindex="-1" :style="menuStyle" @keydown="handleKeydown" @click.capture="ignoreDisabledItem">
+    <div v-if="isOpen" ref="menuRef" role="menu" aria-label="Game controls" class="menu" :class="{ 'menu--down': opensDown }" tabindex="-1" :style="menuStyle" @keydown="handleKeydown" @click.capture="ignoreDisabledItem">
       <template v-if="play">
         <div class="grouplabel">Play</div>
 
@@ -229,7 +243,6 @@ function runCommand(command: MenuCommand) {
       <div class="grouplabel">Preferences</div>
       <PlayerPreferenceItems v-for="(builtIn, index) in builtInPreferences" :key="index" :preferences="builtIn" />
       <SoundMenuItems />
-      <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
 
       <template v-if="showDemo && !teachingDisabled">
@@ -258,22 +271,27 @@ function runCommand(command: MenuCommand) {
 }
 
 .menubtn {
-  height: 38px;
-  width: 38px;
-  display: grid;
-  place-items: center;
+  height: 44px;
+  min-width: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--bsg-r-sm);
   background: transparent;
   border: 1px solid var(--bsg-line);
-  color: var(--bsg-ink-2);
-  font-family: inherit;
+  color: var(--bsg-ink);
+  font-family: var(--bsg-font);
+  font-size: var(--bsg-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
+/* Shown only where the button is a labelled row, such as the phone bar's overflow menu. */
+.menubtn__label {
+  display: none;
+}
 @media (pointer: coarse) {
-  .menubtn {
-    height: 44px;
-    width: 44px;
-  }
   .menu :deep(.mi) {
     min-height: 44px;
   }
@@ -293,7 +311,6 @@ function runCommand(command: MenuCommand) {
 .menu {
   /* Teleported out of the shell root, so it does not inherit the shell's font (#451). */
   font-family: var(--bsg-font);
-  width: 300px;
   background: var(--bsg-surface);
   border: 1px solid var(--bsg-line);
   border-radius: var(--bsg-r-lg);
@@ -306,6 +323,13 @@ function runCommand(command: MenuCommand) {
 
 @keyframes pop {
   from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.menu--down {
+  animation-name: pop-down;
+}
+@keyframes pop-down {
+  from { opacity: 0; transform: translateY(-6px); }
   to   { opacity: 1; transform: none; }
 }
 

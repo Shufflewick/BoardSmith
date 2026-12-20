@@ -394,41 +394,11 @@ async function driveThrough({ launch, hostUrl }) {
       assert(read === '5', `the world stored ${JSON.stringify(read)} as the recycled waste`);
     });
 
-    await check('collapsing the bar mid-draft, then re-opening it', async () => {
+    await check('a draft keeps the panel up, with no X to close it over the text', async () => {
       await startAction(page, 'setDescription');
-      const box = surface.locator('.text-input textarea');
-      await box.click();
-      const typed = 'A draft nobody meant to throw away.';
-      await page.keyboard.type(typed);
-
-      const toggle = surface.locator('[data-testid="bs-actionbar-toggle"]');
-      await toggle.click();
-      await waitUntil(
-        () => surface.locator('.text-input textarea').count(),
-        (count) => count === 0,
-        5_000,
-      );
-
-      await toggle.click();
-      const restored = surface.locator('.text-input textarea');
-      await restored.waitFor({ timeout: 10_000 });
-      const laid = await restored.boundingBox();
-      assert(laid !== null, 'the restored box has no layout box');
-      assert(
-        laid.width >= USABLE_BOX.minWidth && laid.height >= USABLE_BOX.minHeight,
-        `the restored box laid out ${Math.round(laid.width)}x${Math.round(laid.height)}`,
-      );
-      const bar = await surface.locator('[data-testid="bs-actionbar"]').boundingBox();
-      const done = await surface.locator('.text-input .done-button').boundingBox();
-      assert(
-        done.y + done.height <= bar.y + bar.height + 1,
-        'after restoring, the submit button laid out below the bottom of the bar',
-      );
-      assert(
-        (await restored.inputValue()) === typed,
-        `the draft came back as ${JSON.stringify(await restored.inputValue())} `
-          + `rather than ${JSON.stringify(typed)}`,
-      );
+      await surface.locator('.text-input textarea').click();
+      await page.keyboard.type('A draft nobody meant to throw away.');
+      assert((await surface.locator('[data-testid="bs-actionbar-close"]').count()) === 0, 'the panel offers X while the draft is open');
       await surface.locator('.action-config .cancel-btn').click();
     });
 
@@ -467,7 +437,8 @@ function screens() {
   return [
     { width: 375, height: 812, fieldRows: 1 },
     { width: 390, height: 844, fieldRows: 1 },
-    { width: 844, height: 390 },
+    // A phone on its side, which keeps the sidebar to its rail.
+    { width: 844, height: 390, phone: true },
     { width: 1280, height: 900 },
     { width: 1440, height: 900 },
   ];
@@ -496,7 +467,8 @@ async function withEditorOpen(page, action, editor, body) {
 
 async function onASmallerScreen(browser, hostUrl, viewport) {
   const size = `${viewport.width}x${viewport.height}`;
-  await onFreshPage(browser, hostUrl, { viewport }, (page) => waitForAction(page, 'setDescription'), async (page, surface) => {
+  const contextOptions = { viewport: { width: viewport.width, height: viewport.height }, ...(viewport.phone && { hasTouch: true, isMobile: true }) };
+  await onFreshPage(browser, hostUrl, contextOptions, (page) => waitForAction(page, 'setDescription'), async (page, surface) => {
     await check(`${size}: at rest the bar sits inside a menu level's cap, without scrolling`, async () => {
       const bar = await barGeometry(surface);
       assert(bar.top >= bar.menuStrip - 1, `the bar's top is at ${bar.top}, above a menu level's cap at ${bar.menuStrip}`);

@@ -24,11 +24,8 @@ describe('boardsmith smoke', () => {
     expect(outcome.passed, outcome.summary).toBe(true);
   });
 
-  it.each([
-    { barStartsClosed: false, bar: 'an open action bar' },
-    { barStartsClosed: true, bar: 'an action bar that starts closed, which holds no panel' },
-  ])('#2067: passes a board with $bar whose deal places its card in pixels measured at play width, since the walk lays a phone out only once the animations have played', async ({ barStartsClosed }) => {
-    const { outcome } = await smokeOf(false, boardThatDealsInPixels({ barStartsClosed }));
+  it('#2067: passes a board whose deal places its card in pixels measured at play width, since the walk lays a phone out only once the animations have played', async () => {
+    const { outcome } = await smokeOf(false, boardThatDealsInPixels());
 
     expect(outcome.passed, outcome.summary).toBe(true);
   });

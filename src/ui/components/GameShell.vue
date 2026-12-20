@@ -22,6 +22,7 @@ import type { SeatView } from '../../session/utils.js';
 import ActionPanel from './auto-ui/ActionPanel.vue';
 import BoardErrorBoundary from './BoardErrorBoundary.vue';
 import ControlsMenu from './ControlsMenu.vue';
+import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from './PlayShell.vue';
 import type { PlayerColorMark } from './PlayersPanel.vue';
 import { readTurnDeadlineFrame, useTurnDeadline, type TurnDeadlineFrame } from '../composables/useTurnDeadline.js';
@@ -55,7 +56,6 @@ import { hostRefusal, readHostReply, usePlatformTransport } from '../composables
 import { ErrorCode } from '../../types/protocol.js';
 import { seatDisplay } from '../seat-display.js';
 import { actionHelpPreference, hasActionHelp } from '../composables/actionHelp.js';
-import { useActionBarStart } from '../composables/actionBarStart.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 import FirstTurnTipBanner from './FirstTurnTipBanner.vue';
 import { safeHelpUrl, useFirstTurnTip } from '../composables/useFirstTurnTip.js';
@@ -147,23 +147,6 @@ interface GameShellProps {
    */
   formatTurnDeadline?: (remainingMs: number) => string;
   /**
-   * Start with the action bar collapsed to its thin line. Set it only
-   * when the board offers every action, on the phone layout too: a closed bar
-   * hides the actions the board leaves out. Each player may prefer Open in the
-   * controls menu, saved under the game's `preferences`, which this needs; a host
-   * may seed that pick. The automatic UI always starts open. Default:
-   * false (open).
-   */
-  actionBarStartsCollapsed?: boolean;
-  /**
-   * Whether the action bar opens itself when an action starts while the player
-   * has it down. Default: true. Set `false` only for a board that answers
-   * every question, confirmation and Cancel itself, by keyboard and screen reader
-   * too; the bar then stays where the player put it, and the toggle's mark still
-   * says when it is their move.
-   */
-  actionBarOpensForActions?: boolean;
-  /**
    * Start with the player sidebar collapsed to its rail. Only the
    * starting state: the player can still open it. Phones show their one-line
    * strip either way. Default: false (open).
@@ -180,13 +163,13 @@ interface GameShellProps {
    */
   firstTurnTip?: string;
   /**
-   * Optional URL to the game's tutorial or rules, shown as an inline "Tutorial & rules"
+   * Optional URL to the game's tutorial or rules, shown as an inline "Rules and tutorials"
    * link inside the Turn 1 tip banner. Also accepted from the host's `init` message.
    */
   helpUrl?: string;
   /**
    * Optional handler invoked when the player activates the Turn 1 banner's inline
-   * "Tutorial & rules" link. Over the iframe wire, a host sends `helpAction: true` in `init`
+   * "Rules and tutorials" link. Over the iframe wire, a host sends `helpAction: true` in `init`
    * and listens for `{ type: 'help_requested' }`.
    */
   onHelp?: () => void;
@@ -197,7 +180,6 @@ const props = withDefaults(defineProps<GameShellProps>(), {
   providesOwnGameOverUi: false,
   playerOrder: 'turn',
   showTurnStatus: true,
-  actionBarOpensForActions: true,
 });
 
 // A game runs only inside a host's iframe; opened top-level there is no host, so the shell only says how to run it (#515).
@@ -266,7 +248,7 @@ const historyPanel = computed(() => playShell.value?.historyPanel ?? null);
 const autoEndTurn = ref(true);
 
 const sidebarRail = ref(props.sidebarStartsCollapsed);
-const { actionBarMinimized, panelPreference, seed: seedActionPanel } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
+const actionPanelSeed = ref<'open' | 'closed'>();
 const mobileExpanded = ref<boolean>(false);
 
 const boardregionEl = computed(() => playShell.value?.boardRegionEl ?? null);
@@ -535,13 +517,6 @@ const currentPlayerColor = computed((): string | undefined => {
   return seatDisplay(players.value, currentPos).color;
 });
 
-const boardPrompt = ref<string | null>(null);
-
-function setBoardPrompt(prompt: string | null): void {
-  boardPrompt.value = prompt;
-}
-watch(selectedUiComponent, () => setBoardPrompt(null));
-
 async function handleUndo(): Promise<void> {
   // can-undo is only advisory to custom UIs, so undo refuses here or a custom UI could undo the live game during history (F-15).
   if (isViewingHistory.value) {
@@ -560,7 +535,6 @@ const boardProps = computed(() =>
     playerSeat: playerSeat.value,
     isViewingHistory: isViewingHistory.value,
     undo: handleUndo,
-    setBoardPrompt,
   }),
 );
 
@@ -672,7 +646,7 @@ onMounted(async () => {
 
   if (inHost) {
     // Sent first and unconditionally: a cross-origin host cannot see this frame, so only this tells a dead bundle from an idle board.
-    postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, hostBar: true });
   }
 });
 
@@ -685,6 +659,15 @@ onUnmounted(() => {
 });
 
 let platformMessageHandler: ((event: MessageEvent) => void) | null = null;
+
+// What the host offers in the bar this shell draws for it; null until it says, and always outside a host.
+const hostChrome = shallowRef<HostChrome | null>(null);
+function takeHostChrome(message: object): void {
+  const read = readHostChrome(message);
+  if (typeof read === 'string') console.error(read);
+  else hostChrome.value = read;
+}
+const sendHostAction = (action: HostAction) => postToHost({ source: TABLE_PAGE_SOURCE, type: 'host_action', action });
 
 if (inHost) {
   platformMessageHandler = (event: MessageEvent) => {
@@ -703,12 +686,17 @@ if (inHost) {
       hostFirstTurnTip.value = typeof data.firstTurnTip === 'string' ? data.firstTurnTip : null;
       hostHelpUrl.value = typeof data.helpUrl === 'string' ? data.helpUrl : null;
       hostHelpAction.value = data.helpAction === true;
-      seedActionPanel(data.actionPanel);
+      actionPanelSeed.value = data.actionPanel;
       consumeInitMessage(data, { applyTheme });
     }
 
     if (data.type === 'safe_area') {
       applySafeAreaInsets(data);
+      return;
+    }
+
+    if (data.type === 'host_chrome') {
+      takeHostChrome(data);
       return;
     }
 
@@ -925,7 +913,7 @@ defineExpose({
 
     <LiveRegions :polite="politeMessage" :assertive="assertiveMessage" />
     <!-- Always mounted: assistive tech registers a live region only if it exists before its text arrives. -->
-    <span class="vh" aria-live="polite">{{ (isMyTurn || awaitingPlayerNames.length) ? (boardPrompt ?? actionController.currentPick.value?.prompt) : '' }}</span>
+    <span class="vh" aria-live="polite">{{ (isMyTurn || awaitingPlayerNames.length) ? actionController.currentPick.value?.prompt : '' }}</span>
 
     <PlayShell
       ref="playShell"
@@ -944,7 +932,7 @@ defineExpose({
       :disabled-actions="gatedDisabledActions"
       :is-action-help-visible="isActionHelpVisible"
       :panel-token="panelToken"
-      :prompt="boardPrompt ?? actionController.currentPick.value?.prompt"
+      :prompt="actionController.currentPick.value?.prompt"
       :awaiting-players="awaitingPlayerNames"
       :current-player-name="currentPlayerName"
       :current-player-color="currentPlayerColor"
@@ -954,13 +942,14 @@ defineExpose({
       :connection="connectionIndicator"
       :zoom-level="zoomLevel"
       v-model:sidebar-rail="sidebarRail"
-      v-model:action-bar-minimized="actionBarMinimized"
+      :action-panel-seed="actionPanelSeed"
       :chrome-hidden="hideChrome.hidden.value && !isViewingHistory"
-      :action-bar-opens-for-actions="props.actionBarOpensForActions"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
       :phone-strip-extra="props.phoneStripExtra"
+      :host-chrome="hostChrome"
       @undo="handleUndo"
+      @host-action="sendHostAction"
     >
       <template v-if="firstTurnTipState.visible.value && firstTurnTipState.tip.value" #board-notice>
         <FirstTurnTipBanner
@@ -1111,7 +1100,6 @@ defineExpose({
 
       <template #controls>
         <ControlsMenu
-          class="actionbar-controls"
           :play="{ autoEndTurn, zoom: zoomLevel, canUndo: gatedCanUndo }"
           @update:auto-end-turn="autoEndTurn = $event"
           @update:zoom="setZoom"
@@ -1121,7 +1109,6 @@ defineExpose({
           :has-action-help="hasHelpToShow"
           :teaching-disabled="teachingDisabledProp"
           :preferences="preferences"
-          :panel-preference="panelPreference"
           :commands="menuCommands.commands.value"
           @undo="handleUndo"
           @demo-toggle="toggleDemo"

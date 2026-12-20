@@ -383,7 +383,6 @@ function boardProps(props: Partial<TableBoardProps>): TableBoardProps {
     isViewingHistory: false,
     canUndo: false,
     undo: async () => {},
-    setBoardPrompt: () => {},
     ...props,
   };
 }

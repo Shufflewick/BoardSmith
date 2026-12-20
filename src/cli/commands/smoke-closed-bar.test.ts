@@ -5,16 +5,16 @@ import { closedBarGame } from './smoke-fixtures.test-helper.js';
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
 describe('boardsmith smoke', () => {
-  it('#1827: advises, and passes, a game starting its bar closed whose board never starts an action, or starts one only off a phone', async () => {
+  it('#1827: advises, and passes, a custom board that never starts an action, or starts one only off a phone', async () => {
     const { outcome } = await smokeOf(false, closedBarGame({ boardStarts: ['draw'], hiddenOnPhones: true }));
 
     expect(outcome.passed, outcome.summary).toBe(true);
     expect(outcome.summary).toMatch(
-      / with no error\. Smoke used the panel to start "play" and saw no board start for it\. On a phone, smoke used the panel to start "draw" and saw no board start for it\. Check the board offers them, or drop actionBarStartsCollapsed\.$/,
+      / with no error\. Smoke used the panel to start "play" and saw no board start for it\. On a phone, smoke used the panel to start "draw" and saw no board start for it\. The Action Panel starts OFF on a custom board, so a player finds them only by opening Actions: check the board offers them\.$/,
     );
   });
 
-  it('#1827: gives no advice for a game starting its bar closed whose board starts every action, on a phone too, behind controls that start nothing', async () => {
+  it('#1827: gives no advice for a custom board that starts every action, on a phone too, behind controls that start nothing', async () => {
     const { outcome } = await smokeOf(false, closedBarGame({ boardStarts: ['draw', 'play'], decoys: 3 }));
 
     expect(outcome.passed, outcome.summary).toBe(true);
