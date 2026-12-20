@@ -189,49 +189,54 @@ type Variants<T> = ReadonlyMap<number, readonly { readonly state: State<T> }[]>;
 function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watched: number; plies: number; seed: string; name: string }, counts: Counts): void {
   const { seats, plies, seed } = options;
   const random = new SeededRandom(`${seed}:moves`);
+  const { checkPosition, sameViews } = seatChecks(game, options, random, counts);
+  const first = setUp(game, { seed, seats });
+  const begun = begin(game, first);
+  counts.comparisons += checkReplays(game, begun, (variant) => begin(game, variant), sameViews(first), { where: `In ${options.name} (seed "${seed}"), the start of the game`, undoable: false });
+  const clock = game.world === true ? worldClock(game, seed, checkPosition, counts) : TABLE_CLOCK;
+  const after = (moves: number) => `In ${options.name} (seed "${seed}") after ${moves} moves`;
+  let position: Position<T> = { state: begun.state, where: after(0) };
+  let moves = 0;
+  for (let ply = 0; ; ply += 1) {
+    const { state, where } = position;
+    const unseenBy = checkPosition(state, where);
+    const more = ply < plies;
+    const next = more ? randomMove(game, state, random) : null;
+    if (next) {
+      const result = playChecked(game, state, next, clock.now, unseenBy, where, counts);
+      moves += 1;
+      position = { state: result.state, where: after(moves) };
+      if (result.wakes) position = clock.moved(result.wakes, position);
+      continue;
+    }
+    // With no move to make, time still passes until the next wake, so a world waiting on its clock goes on.
+    const woken = more && clock.idle({ state, where: after(moves) }, unseenBy);
+    if (woken) {
+      position = woken;
+      continue;
+    }
+    if (ended(game, state)) checkResult(game, state, where);
+    return;
+  }
+}
+
+// Checks of the watched seats, a few chosen at random each time where a world has many: what each is offered at a position, and the positions that differ only in what it cannot see.
+function seatChecks<T>(game: GameRules<T>, options: { seats: number; watched: number }, random: SeededRandom, counts: Counts) {
+  const { seats } = options;
   const held = new Map<string, Set<string>>();
   const run = (where: string): Run => ({ held, random, where });
   const everySeat = Array.from({ length: seats }, (_, i) => i + 1);
   const watched = () => (options.watched >= seats ? everySeat : random.shuffle(everySeat).slice(0, options.watched));
-  const checkPosition = (state: State<T>, where: string): Variants<T> => {
-    counts.positions += 1;
-    counts.largestState = Math.max(counts.largestState, new TextEncoder().encode(JSON.stringify(state)).length);
-    const unseenBy = new Map(watched().map((seat) => [seat, checkSeat(game, state, seat, run(where))] as const));
-    for (const variants of unseenBy.values()) counts.comparisons += variants.length;
-    return unseenBy;
+  return {
+    checkPosition: (state: State<T>, where: string): Variants<T> => {
+      counts.positions += 1;
+      counts.largestState = Math.max(counts.largestState, new TextEncoder().encode(JSON.stringify(state)).length);
+      const unseenBy = new Map(watched().map((seat) => [seat, checkSeat(game, state, seat, run(where))] as const));
+      for (const variants of unseenBy.values()) counts.comparisons += variants.length;
+      return unseenBy;
+    },
+    sameViews: (state: State<T>): Variants<T> => new Map(watched().map((seat) => [seat, sameView(game, state, seat, run(''))] as const)),
   };
-  const first = setUp(game, { seed, seats });
-  const begun = begin(game, first);
-  const opening = new Map(watched().map((seat) => [seat, sameView(game, first, seat, run(''))] as const));
-  counts.comparisons += checkReplays(game, begun, (variant) => begin(game, variant), opening, { where: `In ${options.name} (seed "${seed}"), the start of the game`, undoable: false });
-  // Its own draws, so the moves a world without wakes is checked with stay as they were.
-  const clock: Clock | null = game.world === true ? { now: 0, pending: [], random: new SeededRandom(`${seed}:clock`) } : null;
-  const after = (moves: number) => `In ${options.name} (seed "${seed}") after ${moves} moves`;
-  let state = begun.state;
-  let moves = 0;
-  let where = after(moves);
-  for (let ply = 0; ; ply += 1) {
-    const unseenBy = checkPosition(state, where);
-    const next = ply < plies ? randomMove(game, state, random) : null;
-    // With no move to make, time still passes until the next wake, so a world waiting on its clock goes on.
-    const waiting = ply < plies ? clock?.pending[0] : undefined;
-    if (!next && clock && waiting) {
-      ({ state, where } = runDueWakes(game, clock, waiting.at, { state, where: after(moves), checked: unseenBy }, checkPosition, counts));
-      continue;
-    }
-    if (!next) {
-      if (ended(game, state)) checkResult(game, state, where);
-      return;
-    }
-    const result = playChecked(game, state, next, clock?.now, unseenBy, where, counts);
-    state = result.state;
-    moves += 1;
-    where = after(moves);
-    if (clock && result.wakes) {
-      clock.pending = pendingAfter(clock.pending, result.wakes);
-      ({ state, where } = runDueWakes(game, clock, clock.now + clock.random.nextInt(CLOCK_STEP_MS), { state, where }, checkPosition, counts));
-    }
-  }
 }
 
 type Moved<T> = Extract<Played<T>, { readonly ok: true }> & { readonly wakes?: Wakes };
@@ -254,38 +259,72 @@ function playChecked<T>(game: GameRules<T>, state: State<T>, next: RandomMove, n
   return result;
 }
 
-interface Clock {
-  now: number;
-  pending: SetWake[];
-  readonly random: SeededRandom;
+interface Position<T> {
+  readonly state: State<T>;
+  readonly where: string;
 }
+
+interface Clock<T> {
+  /** The time a world's move is stamped with; a table game's moves have none. */
+  readonly now: number | undefined;
+  /** After a move: keep the wakes it set and took back, move on by a random step, and run what falls due. */
+  moved(wakes: Wakes, position: Position<T>): Position<T>;
+  /** With no move to make: move on to the next wake and run it, or null when none is pending. `checked` is the position's own check. */
+  idle(position: Position<T>, checked: Variants<T>): Position<T> | null;
+}
+
+// A table game has no clock and its moves set no wakes.
+const TABLE_CLOCK: Clock<never> = {
+  now: undefined,
+  moved: (_, position) => position,
+  idle: () => null,
+};
 
 // Up to a minute between moves, so wakes set for seconds or minutes ahead fall due during the check.
 export const CLOCK_STEP_MS = 60_000;
 
-// Move the clock on to `until` and run each wake that falls due, in due order, checking the position before it (unless already `checked`) and what it tells, as a move is checked.
-function runDueWakes<T>(game: GameRules<T>, clock: Clock, until: number, position: { state: State<T>; where: string; checked?: Variants<T> }, checkPosition: (state: State<T>, where: string) => Variants<T>, counts: Counts): { state: State<T>; where: string } {
-  const base = position.where;
-  let { state, where, checked } = position;
-  clock.now = until;
-  for (let due = clock.pending[0]; due !== undefined && due.at <= clock.now; due = clock.pending[0]) {
-    const run: WakeRun = { key: due.key, move: due.move, args: due.args, now: due.at };
-    const named = `the wake "${due.key}" (${due.move}) at ${due.at}`;
-    const unseenBy = checked ?? checkPosition(state, where);
-    checked = undefined;
-    const woke = wakeAt(game, state, run);
-    if (!woke.ok) throw new Error(`${base}, ${named} was refused: ${woke.reason}`);
-    // A wake is used up when it runs: one its move sets again under the same key is a new wake.
-    clock.pending = pendingAfter(clock.pending.slice(1), woke.wakes);
-    const again = (variant: State<T>) => {
-      const replayed = wakeAt(game, variant, run);
-      return replayed.ok ? replayed : null;
-    };
-    counts.comparisons += checkReplays(game, woke, again, unseenBy, { where: `${base}, ${named}`, undoable: false });
-    state = woke.state;
-    where = `${base} and ${named}`;
-  }
-  return { state, where };
+// A world's clock for the check: each wake that falls due runs in due order, its position checked before it and what it tells replayed, as a move is checked.
+function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: (state: State<T>, where: string) => Variants<T>, counts: Counts): Clock<T> {
+  // Its own draws, so the moves a world without wakes is checked with stay as they were.
+  const random = new SeededRandom(`${seed}:clock`);
+  let now = 0;
+  let pending: SetWake[] = [];
+  const runUntil = (until: number, position: Position<T>, checked?: Variants<T>): Position<T> => {
+    const base = position.where;
+    let { state, where } = position;
+    now = until;
+    for (let due = pending[0]; due !== undefined && due.at <= now; due = pending[0]) {
+      const run: WakeRun = { key: due.key, move: due.move, args: due.args, now: due.at };
+      const named = `the wake "${due.key}" (${due.move}) at ${due.at}`;
+      const unseenBy = checked ?? checkPosition(state, where);
+      checked = undefined;
+      const woke = wakeAt(game, state, run);
+      if (!woke.ok) throw new Error(`${base}, ${named} was refused: ${woke.reason}`);
+      // A wake is used up when it runs: one its move sets again under the same key is a new wake.
+      pending = pendingAfter(pending.slice(1), woke.wakes);
+      const again = (variant: State<T>) => {
+        const replayed = wakeAt(game, variant, run);
+        return replayed.ok ? replayed : null;
+      };
+      counts.comparisons += checkReplays(game, woke, again, unseenBy, { where: `${base}, ${named}`, undoable: false });
+      state = woke.state;
+      where = `${base} and ${named}`;
+    }
+    return { state, where };
+  };
+  return {
+    get now() {
+      return now;
+    },
+    moved(wakes, position) {
+      pending = pendingAfter(pending, wakes);
+      return runUntil(now + random.nextInt(CLOCK_STEP_MS), position);
+    },
+    idle(position, checked) {
+      const waiting = pending[0];
+      return waiting === undefined ? null : runUntil(waiting.at, position, checked);
+    },
+  };
 }
 
 function checkResult<T>(game: GameRules<T>, state: State<T>, where: string): void {
