@@ -41,6 +41,12 @@ describe('parseNextManifest reads the fields of a boardsmith/next manifest that 
     expect(parseNextManifest({ ...world, bot: true })).toEqual({ ...world, bot: true });
   });
 
+  it('reads that a table carries state from one sitting of a campaign to the next, which no world does (#2091)', () => {
+    expect(parseNextManifest({ ...owned, carry: true })).toEqual({ ...owned, carry: true });
+    expect(refusal({ carry: 'yes' })).toContain('The manifest\'s "carry" must be true or left out, got "yes".');
+    expect(() => parseNextManifest({ ...world, carry: true })).toThrow('A world carries no "carry"');
+  });
+
   it('drops keys an option does not have', () => {
     const [target] = owned.gameOptions!;
     expect(parseNextManifest({ ...owned, gameOptions: [{ ...target, color: 'red' }] })).toEqual({ ...owned, gameOptions: [target] });

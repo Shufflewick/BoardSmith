@@ -7,6 +7,8 @@ export type NextManifest = {
   readonly firstTurnTip?: string;
   /** Set when the rules define a bot, so a host offers bot seats without running game code. */
   readonly bot?: true;
+  /** Set on a table whose rules declare carry, so a host knows it is a campaign and asks what each sitting leaves the next. A world never has it. */
+  readonly carry?: true;
   readonly engineRevision: number;
   readonly rulesWire: number;
 } & Seating;
@@ -83,8 +85,8 @@ function parsePlayerCount(playerCount: unknown): { min: number; max: number } {
 function seating(raw: Record<string, unknown>): Seating {
   const { backend, playerCount, gameOptions, world } = raw;
   if (backend === 'world') {
-    for (const key of ['playerCount', 'gameOptions'] as const) {
-      if (raw[key] !== undefined) refuse(`A world carries no "${key}": it seats up to world.maxPlayers and has no options.`);
+    for (const key of ['playerCount', 'gameOptions', 'carry'] as const) {
+      if (raw[key] !== undefined) refuse(`A world carries no "${key}": it seats up to world.maxPlayers, has no options, and its state already lasts.`);
     }
     const maxPlayers = isObject(world) ? world.maxPlayers : undefined;
     if (!isWhole(maxPlayers, 1)) refuse(`The manifest's "world.maxPlayers" must be a whole number of at least 1, got ${JSON.stringify(maxPlayers)}.`);
@@ -99,13 +101,18 @@ function seating(raw: Record<string, unknown>): Seating {
   };
 }
 
-// What a manifest may leave out: a first-turn tip, and `bot`, written only when the rules define one.
-function optionalFields(raw: Record<string, unknown>): Pick<NextManifest, 'firstTurnTip' | 'bot'> {
-  const { firstTurnTip, bot } = raw;
+const flag = (raw: Record<string, unknown>, key: 'bot' | 'carry'): { [K in typeof key]?: true } => {
+  const found = raw[key];
+  if (found !== undefined && found !== true) refuse(`The manifest's "${key}" must be true or left out, got ${JSON.stringify(found)}.`);
+  return found === true ? { [key]: true } : {};
+};
+
+// What a manifest may leave out: a first-turn tip, and `bot` and `carry`, written only when the rules define them.
+function optionalFields(raw: Record<string, unknown>): Pick<NextManifest, 'firstTurnTip' | 'bot' | 'carry'> {
+  const { firstTurnTip } = raw;
   const tipProblem = firstTurnTipProblem(firstTurnTip, 'The manifest\'s');
   if (tipProblem !== undefined) refuse(tipProblem);
-  if (bot !== undefined && bot !== true) refuse(`The manifest's "bot" must be true or left out, got ${JSON.stringify(bot)}.`);
-  return { ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}), ...(bot === true ? { bot } : {}) };
+  return { ...(typeof firstTurnTip === 'string' ? { firstTurnTip } : {}), ...flag(raw, 'bot'), ...flag(raw, 'carry') };
 }
 
 // A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
