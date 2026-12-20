@@ -105,3 +105,31 @@ describe("boardsmith dev's table for a boardsmith/next game", () => {
     expect(nextHostHtml('A<B & "C"', '/main.ts')).toContain('<title>A&lt;B &amp; &quot;C&quot; (dev)</title>');
   });
 });
+
+// A bell that rings a moment after it is struck, run by the world's clock.
+const bellSource = `import { defineSchema, rulesFor, value, wakes } from 'boardsmith/next';
+const schema = defineSchema({ rung: value<number>() });
+const rules = rulesFor(schema, { wakes: wakes<{ ring: null }>() });
+export const game = rules.world({
+  name: 'Bell',
+  seats: 1,
+  setup: () => ({ rung: 0 }),
+  moves: { strike: rules.move({ label: 'Strike', who: () => [1] }).apply(({ now, wake }) => wake('bell', { at: now + 20, move: 'ring', args: null })) },
+  wakes: { ring: rules.wake({ args: () => null, apply: ({ draft }) => { draft.rung += 1; } }) },
+});
+`;
+
+describe("boardsmith dev's table for a boardsmith/next world with a clock", () => {
+  it('runs a wake on real time once it falls due, and shows it in the move list', async () => {
+    const cwd = nextProject({ 'src/rules/index.ts': bellSource });
+    const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test' });
+    hosts.push(host);
+    let rang: (shown: ToPage) => void = () => {};
+    const rung = new Promise<ToPage>((resolve) => (rang = resolve));
+    const page = await host.join((message) => {
+      if (message.type === 'table' && message.moves.some((step) => 'wake' in step)) rang(message);
+    });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'strike', picks: {}, step: 0 } });
+    expect(await rung).toMatchObject({ moves: [{ seat: 1, move: 'strike' }, { wake: 'bell', move: 'ring', args: null }], frames: { 1: { view: { data: { rung: 1 } } } } });
+  });
+});

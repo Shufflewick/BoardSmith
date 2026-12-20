@@ -59,7 +59,7 @@ function showBar(table: DevTableShown): void {
   seatPicker.replaceChildren(...Array.from({ length: table.seats }, (_, i) => new Option(`Seat ${i + 1}`, String(i + 1), false, i + 1 === seat)));
   moves.replaceChildren(
     moveButton('Start', 0, table.at === 0),
-    ...table.moves.map(({ seat: by, move, picks }, i) => moveButton(`${i + 1}. Seat ${by}: ${move} ${JSON.stringify(picks)}`, i + 1, table.at === i + 1)),
+    ...table.moves.map((step, i) => moveButton(`${i + 1}. ${'wake' in step ? `The clock: ${step.move} ${JSON.stringify(step.args)}` : `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`}`, i + 1, table.at === i + 1)),
   );
 }
 

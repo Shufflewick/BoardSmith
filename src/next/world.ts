@@ -1,11 +1,13 @@
 import { isDevMode } from '../utils/dev.js';
-import { allowedMove, goOn, seatMoves, waitingOn, walk, type GameRules, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
+import { allowedMove, goOn, made, play, seatMoves, waitingOn, walk, type GameRules, type Played, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
 import { telling, type Told } from './events.js';
 import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
 import { applyChanges, edit, freezeJson, type Change, type Draft, type Json, type State, type Tools, type Unloaded } from './state.js';
 import { clocked, joined, WakeRefused, wakeToRun, type AnyClock, type WakeRun, type Wakes } from './clock.js';
+
+type Clocked<T, E> = (Extract<Played<T, E>, { readonly ok: true }> & { readonly wakes: Wakes }) | { readonly ok: false; readonly reason: string };
 import type { Effects } from './events.js';
 
 /** A world's state as a host hands it to the rules: the partitions it loaded, and those it found do not exist. */
@@ -273,5 +275,25 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.wake.apply(joined({ draft, args: found.args }, tools)));
       return { ok: true as const, ...moved, wakes: clock.wakes() };
     }),
+  );
+}
+
+/** Make a move in a world held whole, as boardsmith dev holds one, at the time given, with the wakes it set and took back. */
+export function playAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, now: number): Clocked<T, E> {
+  const clock = clocked(rules, now);
+  const played = play(rules, state, submission, clock.tools);
+  return played.ok ? { ...played, wakes: clock.wakes() } : played;
+}
+
+/** Run a wake on a world held whole, as worldWake does with nothing to load. No move before it can be taken back. */
+export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, run: WakeRun): Clocked<T, E> {
+  return pure(`The wake ${run.key}`, () =>
+    caught(() => {
+      const found = wakeToRun(rules, run);
+      if (!found.ok) return found;
+      const clock = clocked(rules, run.now);
+      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args }, tools as Tools & Effects<E> & AnyClock)), clock.tools);
+      return { ...done, undo: { ...done.undo, fence: `The world's clock ran ${run.move} since, so no move before it can be taken back.` }, wakes: clock.wakes() };
+    }) as Clocked<T, E>,
   );
 }

@@ -5,7 +5,7 @@ import { applyChanges, createState, edit, type Change, type DeepReadonly, type D
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
-import { clocked, joined, type AnyClock, type ClockOf, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
+import { clocked, joined, WakeRefused, type AnyClock, type ClockOf, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
 declare const PICKS: unique symbol;
@@ -664,13 +664,18 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
   if (!walked.ok) return walked;
   if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
   const { effect } = walked.definition;
-  return made(
-    game,
-    state,
-    { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) },
-    (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
-    clock ?? (game.world === true ? clocked(game, undefined).tools : undefined),
-  );
+  try {
+    return made(
+      game,
+      state,
+      { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) },
+      (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
+      clock ?? (game.world === true ? clocked(game, undefined).tools : undefined),
+    );
+  } catch (error) {
+    if (error instanceof WakeRefused) return { ok: false, reason: error.message };
+    throw error;
+  }
 }
 
 const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };

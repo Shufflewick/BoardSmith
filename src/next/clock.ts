@@ -46,6 +46,12 @@ export interface WakeOptions<T, Args, E, A> {
   readonly apply: (context: WakeContext<T, Args, E, A>) => void;
 }
 
+/** The wakes pending after a move: those it took back or set again are gone, and those it set join in due order, after any due at the same time. */
+export function pendingAfter(pending: readonly SetWake[], moved: Wakes): SetWake[] {
+  const changed = new Set([...moved.unset, ...moved.set.map(({ key }) => key)]);
+  return [...pending.filter(({ key }) => !changed.has(key)), ...moved.set].sort((a, b) => a.at - b.at);
+}
+
 /** A wake a move asked for: run `move` with `args` at `at`. */
 export interface SetWake {
   readonly key: string;

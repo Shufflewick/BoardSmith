@@ -1,10 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { styleText } from 'node:util';
-import type { RecordedMove } from '../../next/testing.js';
+import type { RecordedStep } from '../../next/testing.js';
 import type { DevTableShown } from '../dev-host/next-dev-table.js';
 import type { NextTableCalls, NextTableStart } from '../dev-host/next-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
+import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -60,7 +61,8 @@ async function startNextTable(cwd: string, rulesPath: string, start: NextTableSt
 export async function startNextDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string }): Promise<NextDevHost> {
   const { cwd, rulesPath, seats, seed } = args;
   let current = (await startNextTable(cwd, rulesPath, { seats, seed, moves: [] })).worker;
-  let standing: readonly RecordedMove[] = [];
+  let standing: readonly RecordedStep[] = [];
+  const clock = createNodeWorldClock();
   const pages = new Set<(message: ToPage) => void>();
   const call = <K extends keyof NextTableCalls>(type: K, ...callArgs: NextTableCalls[K][0]) => current.call<NextTableCalls[K][1]>(type, callArgs);
 
@@ -71,12 +73,21 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     return turn;
   };
 
+  // A world's clock runs on real time: the next wake runs when it falls due, then the table is shown again.
+  const runWakes = (): Promise<void> =>
+    inTurn(async () => {
+      await call('runDue', Date.now());
+      await show();
+    });
+
   const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages): Promise<void> => {
     let message: ToPage;
     try {
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
       message = { type: 'table', ...shown, ...(notice === undefined ? {} : { notice }) };
+      const due = await call('due');
+      clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
     } catch (error) {
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
@@ -94,7 +105,7 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
   const answer = async ({ requestId, seat, op, payload }: Extract<FromPage, { type: 'request' }>, page: (message: ToPage) => void): Promise<void> => {
     if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
     if (op !== 'play' && op !== 'undo') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick, play and undo, not ${String(op)}.` } });
-    const result = op === 'play' ? await call('play', seat, payload) : await call('undo', seat, payload);
+    const result = op === 'play' ? await call('play', seat, payload, Date.now()) : await call('undo', seat, payload);
     // The table pushes the new views before it answers, as the Pub's does.
     if (result.ok) await show();
     return page({ type: 'answer', requestId, result });
@@ -139,6 +150,9 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file)} changed, and replayed the moves.`);
       });
     },
-    close: () => current.close(),
+    close: () => {
+      clock.arm(null, () => {});
+      return current.close();
+    },
   };
 }

@@ -1,4 +1,4 @@
-import { nextPick, offers, play, start, type GameResult, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
+import { nextPick, offers, play, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
 import { gameResult } from './platform.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
@@ -7,8 +7,8 @@ import { createState, type DeepReadonly, type Json, type State } from './state.j
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { worldMove, worldNextPick, worldOffers, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
-import type { SetWake, WakeRun } from './clock.js';
+import { playAt, wakeAt, worldMove, worldNextPick, worldOffers, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
+import { pendingAfter, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { SeededRandom } from '../utils/random.js';
 
 type DataOf<G> = G extends GameRules<infer T> ? T : never;
@@ -23,7 +23,29 @@ export interface RecordedMove {
   readonly seat: number;
   readonly move: string;
   readonly picks: Readonly<Record<string, Json>>;
+  /** In a world with wake moves, the time the host stamped on the move. */
+  readonly now?: number;
 }
+
+/** A wake a world's clock ran, at its due time. */
+export interface RecordedWake {
+  readonly wake: string;
+  readonly move: string;
+  readonly args: Json;
+  readonly now: number;
+}
+
+/** A move, or in a world a wake its clock ran. */
+export type RecordedStep = RecordedMove | RecordedWake;
+
+/** Play one recorded step on the whole state: a move, at its time when it has one, or a wake. */
+export function playStep(rules: GameRules<unknown>, state: State<unknown>, step: RecordedStep): Played<unknown> & { readonly wakes?: Wakes } {
+  if ('wake' in step) return wakeAt(rules, state, { key: step.wake, move: step.move, args: step.args, now: step.now });
+  const submission = { seat: step.seat, move: step.move, picks: step.picks, step: state.steps[step.seat] ?? 0 };
+  return step.now === undefined ? play(rules, state, submission) : playAt(rules, state, submission, step.now);
+}
+
+const stepName = (step: RecordedStep): string => ('wake' in step ? `the wake ${step.wake} "${step.move}"` : `seat ${step.seat} "${step.move}"`);
 
 /** A game played at a table: how it started, every move in order, and the position it reached. Plain JSON, so a test can keep it in a file. */
 export interface Recording {
@@ -32,7 +54,7 @@ export interface Recording {
   readonly options?: Readonly<Record<string, Json>>;
   /** The position it started from, when it did not start as a table starts. */
   readonly position?: Json;
-  readonly moves: readonly RecordedMove[];
+  readonly moves: readonly RecordedStep[];
   readonly data: Json;
 }
 
@@ -119,9 +141,9 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   let state = position === undefined
     ? start(rules, { seed, seats, options: recording.options ?? {} }).state
     : createState({ schema: rules.schema, seed, seats, setup: () => position as never });
-  for (const [index, { seat, move, picks }] of recording.moves.entries()) {
-    const played = play(rules, state, { seat, move, picks, step: state.steps[seat] ?? 0 });
-    if (!played.ok) throw new Error(`Move ${index + 1} of the recording (seat ${seat} "${move}") was refused: ${played.reason}`);
+  for (const [index, step] of recording.moves.entries()) {
+    const played = playStep(rules, state, step);
+    if (!played.ok) throw new Error(`Move ${index + 1} of the recording (${stepName(step)}) was refused: ${played.reason}`);
     state = played.state;
   }
   if (JSON.stringify(state.data) !== JSON.stringify(recording.data)) {
@@ -256,8 +278,7 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       for (const name of deleted) stored.delete(name);
       const { data: _, ...after } = played.state;
       engine = after;
-      const changed = new Set([...played.wakes.unset, ...played.wakes.set.map(({ key }) => key)]);
-      pending = [...pending.filter(({ key }) => !changed.has(key)), ...played.wakes.set].sort((a, b) => a.at - b.at);
+      pending = pendingAfter(pending, played.wakes);
     },
     advance(ms: number): WokenMove[] {
       if (!Number.isFinite(ms) || ms < 0) throw new Error(`advance(${ms}) would move the clock by no finite time forward. Give it the milliseconds to move on, 0 or more.`);

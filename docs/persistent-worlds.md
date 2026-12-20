@@ -193,6 +193,93 @@ state as usual, and the platform loads what the move reaches.
   field (`draft.rooms = {}`) throws.
 - Reading a piece that does not exist gives `undefined`, as on a table.
 
+## The clock
+
+A world keeps running when nobody is moving. To have something happen later, a move asks the
+platform to wake the world: it sets a **wake**, and when the wake falls due the platform runs a
+**wake move**, which no seat makes. A fire fed with logs burns down 30 seconds a log later:
+
+<!-- typecheck: game src/rules/campfire.ts -->
+```ts
+import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/next';
+
+const SETTLERS = 4;
+const schema = defineSchema({
+  holdings: perSeat(value<{ woodpile: number; banked: number }>()),
+  hearth: value<number>(),
+});
+
+type Burn = { readonly seat: number };
+
+// Wake args come back from the platform's store, which outlives the code that wrote them.
+function burnArgs(stored: Json): Burn {
+  const seat = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as { readonly [key: string]: Json })['seat'] : undefined;
+  if (typeof seat === 'number' && Number.isInteger(seat) && seat >= 1 && seat <= SETTLERS) return { seat };
+  throw new Error(`A burn names a seat from 1 to ${SETTLERS}; this one gives ${JSON.stringify(stored)}.`);
+}
+
+const rules = rulesFor(schema, { wakes: wakes<{ settleBurn: Burn }>() });
+const settlers = () => Array.from({ length: SETTLERS }, (_, i) => i + 1);
+
+const kindle = rules
+  .move({ label: 'Kindle', who: settlers, when: ({ state, seat }) => (state.holdings[seat]!.banked > 0 ? 'Your logs are already burning.' : state.holdings[seat]!.woodpile > 0 ? true : 'Your woodpile is empty.') })
+  .number('logs', ({ state, seat }) => ({ min: 1, max: state.holdings[seat]!.woodpile }))
+  .apply(({ draft, seat, picks, now, wake }) => {
+    draft.holdings[seat]!.woodpile -= picks.logs;
+    draft.holdings[seat]!.banked = picks.logs;
+    wake(`burn:${seat}`, { at: now + 30_000 * picks.logs, move: 'settleBurn', args: { seat } });
+  });
+
+const douse = rules
+  .move({ label: 'Douse', who: settlers, when: ({ state, seat }) => (state.holdings[seat]!.banked > 0 ? true : 'Nothing of yours is burning.') })
+  .apply(({ draft, seat, unwake }) => {
+    draft.holdings[seat]!.woodpile += draft.holdings[seat]!.banked;
+    draft.holdings[seat]!.banked = 0;
+    unwake(`burn:${seat}`);
+  });
+
+const settleBurn = rules.wake({
+  args: burnArgs,
+  apply: ({ draft, args, log }) => {
+    const holding = draft.holdings[args.seat]!;
+    draft.hearth += holding.banked * 3;
+    log(`Seat ${args.seat}'s logs reach the fire.`);
+    holding.banked = 0;
+  },
+});
+
+export const campfire = rules.world({
+  name: 'Campfire',
+  seats: SETTLERS,
+  setup: ({ perSeat: eachSeat }) => ({ holdings: eachSeat(() => ({ woodpile: 5, banked: 0 })), hearth: 0 }),
+  moves: { kindle, douse },
+  wakes: { settleBurn },
+});
+```
+
+- **Declare the wake moves twice: their names and args in `rulesFor`, their moves in `rules.world`.**
+  `wakes<{ settleBurn: Burn }>()` names each wake move and the args it takes, so a move's `wake`
+  names only a declared wake move, with args of its type. `rules.world({ ..., wakes })` must give a
+  `rules.wake` for each one. Rules declared with wakes are a world's: they have no `rules.game`.
+- **`now` is the only time rules read.** A move's `apply`, a wake move and `after` get `now`: the
+  time the platform stamped on the move when it arrived, or the time a wake was due when it runs.
+  A world woken late works out the same result as one woken on time. `who`, `when` and picks do not
+  get it, so what a seat is offered never depends on the clock. `Date.now()` still throws in rules.
+- **`wake(key, { at, move, args })`** asks for `move` to run at `at`, which must be later than
+  `now`: `now + 30_000` is 30 seconds from now. Setting a key that is pending replaces it.
+  **`unwake(key)`** takes a pending wake back. There is no repeating wake: a wake move that wants to
+  run again sets its own key again from its `now`. A wake is used up when it runs. Wakes due at the
+  same time run in the order they were set.
+- **A wake move takes no seat and no picks**, only its args. Its `args` parser reads them back from
+  the platform's store into their type and throws a readable error when they do not fit, because the
+  stored row outlives the code that wrote it: a wake whose args no longer parse is refused with that
+  error. A wake move reaches partitions as any world move does: the platform loads what it reaches
+  and runs it again.
+- **Limits**, checked on each move: a key of at most 512 bytes, args of at most 4096 bytes of JSON,
+  at most 32 wakes set by one move, and `at` a finite time later than `now`. A move over a limit is
+  refused, naming the limit. How many wakes a world may hold pending is the platform's limit.
+- `setup`, and the `after` that follows it, run before the clock starts: reading `now` there throws.
+
 ## What each seat sees
 
 A seat's view holds only the partitions it sees: the rooms whose `seenBy` lists it, every seat's
@@ -218,6 +305,10 @@ boardsmith dev
 Dev opens one tab for a world, since it may have hundreds of seats; the bar switches between them.
 It opens with every seat the world declares (`--players` must equal `seats` if given). Moves, the
 move list, saving the rules to replay, and "Save as test" work as for a game ([Testing](./testing.md)).
+
+Dev runs a world's wakes on real time: each runs when it falls due, as a step in the move list
+("The clock: settleBurn {...}"), and saving the rules replays them at the times they ran. While the
+table stands back at an earlier move, no wake runs. Dev has no Undo in a world with wake moves.
 
 Dev holds the whole world in memory as one state. It does not load partitions as the platform does,
 so a move that reads too much still works there. `boardsmith test` and the tests below are what
@@ -278,8 +369,32 @@ describe('the lanterns world', () => {
 `runs` count is a good thing to pin: a move that starts reaching more than it should shows up as a
 changed count.
 
-`boardsmith test` then checks every world by itself: 200 random moves through a hosted world, which
-fail where a `who` or `when` reads a partition the seat does not see or a move lists or replaces a
+A test world has a clock that stands still until the test moves it. It starts at 0 (or
+`world(game, { now })`), and each move is stamped with `now`. `advance(ms)` moves it forward and
+runs every wake that falls due on the way, in due order, each at its own due time, and returns what
+each one did: its `key`, `move`, `args`, `now`, `log`, `events` and `runs`. `wakes` lists the wakes
+pending. No real time passes:
+
+<!-- typecheck: game tests/campfire.test.ts -->
+```ts
+import { expect, it } from 'vitest';
+import { world } from 'boardsmith/next/testing';
+import { campfire } from '../src/rules/campfire.js';
+
+it('settles a burn once the clock reaches it, and never runs one that was doused', () => {
+  const camp = world(campfire);
+  camp.play(1, 'kindle', { logs: 2 });
+  expect(camp.advance(59_999)).toEqual([]);
+  expect(camp.advance(1).map(({ key, now }) => [key, now])).toEqual([['burn:1', 60_000]]);
+  expect(camp.partitions['hearth']).toBe(6);
+  camp.play(2, 'kindle', { logs: 1 });
+  camp.play(2, 'douse');
+  expect(camp.wakes).toEqual([]);
+});
+```
+
+`boardsmith test` then checks every world by itself: 200 random moves through a hosted world, with its
+clock moved up to a minute before each so wakes fall due, which fail where a `who` or `when` reads a partition the seat does not see or a move lists or replaces a
 field, then the hidden-information check on four seats at each position. It also replays any
 recordings in `tests/recordings/`.
 
@@ -302,6 +417,7 @@ running. The platform keeps the latest 500 lines of a world's log.
   as one state.
 - The number of seats is fixed by `seats`. There is no move or hook for a player arriving or
   leaving.
-- Nothing happens in a world unless a seat makes a move: there are no scheduled events.
+- The hidden-information check does not run wake moves: it checks the moves seats make. Address a
+  wake move's log lines to the seats that see what they name, as for any move.
 - `rules.world` has no migration step: nothing converts partitions written by an older version of
   the rules.
