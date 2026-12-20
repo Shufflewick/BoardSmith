@@ -6,20 +6,13 @@ import type { BarItem } from './shellBar.js';
 const props = withDefaults(defineProps<{
   icon: BarItem | 'menu';
   label: string;
-  /** Draw the label beside the icon, as Actions does in the bar. A row always does. */
   showLabel?: boolean;
-  /** A full-width overflow or popover row: icon, label and the unread count. */
   row?: boolean;
   unread?: number;
-  /** A dot that asks for the player's attention without a count, such as "your move". */
   attention?: boolean;
-  /** Help opens the host's rules page in a new tab instead of asking the host. */
   href?: string;
-  /** The accessible name, when it says more than the label, as "Actions, your move" does. */
   name?: string;
-  /** Whether what the button opens is open; left out for a button that opens nothing. */
   expanded?: boolean;
-  /** The id of the region the button opens. */
   controls?: string;
 }>(), { expanded: undefined, unread: 0 });
 

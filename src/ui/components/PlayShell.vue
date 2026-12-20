@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // ShufflewickPub's world e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, inject, nextTick, onScopeDispose, provide, ref, useSlots, watch, watchEffect } from 'vue';
+import { computed, inject, nextTick, onScopeDispose, ref, useSlots, watch, watchEffect } from 'vue';
 import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
@@ -8,7 +8,7 @@ import PlayerToken from './PlayerToken.vue';
 import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
 import HostNotice from './HostNotice.vue';
-import { CONTROLS_CLOSED_KEY, SHORT_LANDSCAPE_PHONE, type ActionsState, type HostBarItem } from './shellBar.js';
+import { SHORT_LANDSCAPE_PHONE, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -133,7 +133,7 @@ const props = withDefaults(defineProps<{
   /** Where the phone strip puts `#player-strip-extra`. Default `'beside'`. */
   phoneStripExtra?: PhoneStripExtra;
   /**
-   * What the host offers in the bar this shell draws for it (#2083), or null outside a host, where the bar holds
+   * What the host offers in the bar this shell draws for it, or null outside a host, where the bar holds
    * only Actions and Game controls. Choosing an item emits `host-action`, except Help with a `helpUrl`, which opens it.
    */
   hostChrome?: HostChrome | null;
@@ -436,11 +436,6 @@ function chooseHostItem(item: HostBarItem): void {
   if (expanded.value) closeDrawer();
 }
 
-// Game controls run from the phone menu, so the menu gets out of the way of what they did.
-provide(CONTROLS_CLOSED_KEY, () => {
-  if (expanded.value) closeDrawer();
-});
-
 function toggleActionsFromMenu(): void {
   toggleActionBar();
   if (expanded.value) closeDrawer();
@@ -496,6 +491,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
           :actions="actionsState"
           @choose="chooseHostItem"
           @toggle-actions="toggleActionsFromMenu"
+          @controls-closed="closeDrawer"
         >
           <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
             <slot name="player-strip-extra" :player="player"></slot>

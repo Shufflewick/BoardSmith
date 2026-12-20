@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // The phone's open menu bar: the items by priority that fit at 44px, the rest in an overflow menu (#2084).
-import { computed, ref, watch } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import ShellButton from './ShellButton.vue';
 import ShellPopover from './ShellPopover.vue';
 import type { HostChrome } from '../hostChrome.js';
-import { barButton, barByPriority, fitBar, inDisplayOrder, unreadFor, type ActionsState, type BarItem, type HostBarItem } from './shellBar.js';
+import { barButton, barByPriority, CONTROLS_CLOSED_KEY, fitBar, inDisplayOrder, unreadFor, type ActionsState, type BarItem, type HostBarItem } from './shellBar.js';
 
 const props = defineProps<{
   chrome: HostChrome | null;
@@ -15,7 +15,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   choose: [item: HostBarItem];
   'toggle-actions': [];
+  'controls-closed': [];
 }>();
+
+// Game controls run from this menu, so the menu gets out of the way of what they did.
+provide(CONTROLS_CLOSED_KEY, () => emit('controls-closed'));
 
 const byPriority = computed(() => barByPriority(props.chrome, props.hasControls));
 const shownCount = ref(Number.POSITIVE_INFINITY);

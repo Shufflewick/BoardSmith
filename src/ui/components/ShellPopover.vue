@@ -5,9 +5,8 @@ import { useFocusTrap } from '../composables/useFocusTrap.js';
 const props = defineProps<{
   open: boolean;
   label: string;
-  /** Below its button in the phone bar, or beside the sidebar's rail. */
   placement: 'below' | 'beside';
-  /** The button that opened it, which takes focus back as it closes: WebKit never focuses a tapped button, so the trap may have nothing to return to. */
+  // Takes focus back on close: WebKit never focuses a tapped button, so the trap may have nothing to return to.
   opener: HTMLElement | null;
 }>();
 

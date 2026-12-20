@@ -11,12 +11,9 @@ const props = defineProps<{
   playerSeat: number;
   dueSeats?: readonly number[];
   presentSeats?: readonly number[] | null;
-  /** Put `#player-strip-extra` beside each token rather than below it. */
   extraBeside: boolean;
-  /** What the drawer under the strip holds, such as "Players and log". */
   drawerName: string;
   unreadLogCount: number;
-  /** The adapter's connection, drawn as a dot on the menu button. */
   connection: { readonly tone: string } | null;
   hostChrome: HostChrome | null;
   hasControls: boolean;
@@ -28,6 +25,7 @@ const expanded = defineModel<boolean>('expanded', { required: true });
 const emit = defineEmits<{
   choose: [item: HostBarItem];
   'toggle-actions': [];
+  'controls-closed': [];
 }>();
 
 defineSlots<{
@@ -51,7 +49,7 @@ defineExpose({ focusToggle: () => toggleEl.value?.focus() });
 
 <template>
   <div class="mobile-strip" :class="{ 'mobile-strip--extra-beside': extraBeside, 'mobile-strip--open': expanded }" :style="expanded ? hostChrome?.theme : undefined">
-    <PhoneMenuBar v-if="expanded" :chrome="hostChrome" :has-controls="hasControls" :actions="actions" @choose="emit('choose', $event)" @toggle-actions="emit('toggle-actions')">
+    <PhoneMenuBar v-if="expanded" :chrome="hostChrome" :has-controls="hasControls" :actions="actions" @choose="emit('choose', $event)" @toggle-actions="emit('toggle-actions')" @controls-closed="emit('controls-closed')">
       <template #controls><slot name="controls"></slot></template>
     </PhoneMenuBar>
     <PlayersPanel v-else class="mobile-strip__players" :players="players" :player-seat="playerSeat" :due-seats="dueSeats" :present-seats="presentSeats" seat-strip>
