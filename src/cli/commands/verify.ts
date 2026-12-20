@@ -12,7 +12,7 @@ import { projectUiProblem, requireGameProject } from '../lib/game-project.js';
 import { chunkMdPath } from '../lib/project-paths.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
 import { projectEngineChecks, projectNextGame } from '../lib/next-game.js';
-import { lastTestRunDir, runVitestRecorded } from '../lib/vitest-run.js';
+import { keepTestRecord, runVitestRecorded } from '../lib/vitest-run.js';
 import {
   VERIFY_CHECK_NAMES,
   CHUNK_VERIFY_CHECK_NAMES,
@@ -195,8 +195,13 @@ function failedSuite(report: VitestJsonReport, failing: string[], changed: Reado
 function runSuite(dir: string, files: string[]) {
   return withCommandBuildDir(dir, 'verify', async (workDir) => {
     const reportPath = join(workDir, 'test-report.json');
-    const { verdict } = await runVitestRecorded(['--reporter=json', `--outputFile.json=${reportPath}`, ...files], dir);
-    return { verdict, report: await readJsonReport(reportPath) };
+    const recordDir = join(workDir, 'record');
+    await fs.mkdir(recordDir);
+    const { verdict } = await runVitestRecorded(['--reporter=json', `--outputFile.json=${reportPath}`, ...files], dir, recordDir);
+    const report = await readJsonReport(reportPath);
+    // When a test file failed, unpassedSuite sends the reader to `boardsmith test` rather than to the log.
+    if (verdict !== undefined && !report?.testResults.some((f) => f.status === 'failed')) keepTestRecord(recordDir, dir);
+    return { verdict, report };
   });
 }
 
@@ -209,11 +214,7 @@ async function unpassedSuite(
 ): Promise<VerifyCheckOutcome> {
   const root = await fs.realpath(dir);
   const failing = (report?.testResults ?? []).filter((f) => f.status === 'failed').map((f) => relative(root, f.name));
-  if (report && failing.length > 0) {
-    // This message sends the reader to `boardsmith test`, not to the log, so the kept record would never be read.
-    if (verdict !== undefined) await fs.rm(lastTestRunDir(dir), { recursive: true, force: true });
-    return failedSuite(report, failing, changed, suite);
-  }
+  if (report && failing.length > 0) return failedSuite(report, failing, changed, suite);
   return {
     passed: false,
     summary: (verdict ?? 'vitest passed but wrote no report, so the run cannot be counted.').split('\n').join(' '),

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { styleText } from 'node:util';
 import { getProjectContext } from '../lib/project-context.js';
 import { runTool } from '../lib/run-tool.js';
-import { runVitestRecorded } from '../lib/vitest-run.js';
+import { keepTestRecord, runVitestRecorded } from '../lib/vitest-run.js';
+import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { requireGameProject } from '../lib/game-project.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
 import { projectEngineChecks } from '../lib/next-game.js';
@@ -43,7 +44,11 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
     process.exit(await runTool('vitest', ['watch', ...args], { cwd }));
   }
 
-  const run = await runVitestRecorded(args, cwd);
+  const run = await withCommandBuildDir(cwd, 'test', async (recordDir) => {
+    const recorded = await runVitestRecorded(args, cwd, recordDir);
+    if (recorded.verdict !== undefined) keepTestRecord(recordDir, cwd);
+    return recorded;
+  });
   if (run.verdict !== undefined) {
     fail(run.verdict, run.code !== null && run.code !== 0 ? run.code : 1);
   }

@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, existsSync } from 'node:fs';
-import { dirname, extname, join, relative } from 'node:path';
+import { readFileSync, realpathSync, renameSync, rmSync, existsSync } from 'node:fs';
+import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runToolLogged } from './run-tool.js';
 import { TEST_PROGRESS_FILE_ENV, type TestProgressEvent } from './test-progress-reporter.js';
@@ -20,11 +20,11 @@ export interface TestProgress {
 
 interface RecordedVitestRun extends VitestEnd {
   progress: TestProgress;
-  // Undefined when the run passed. Otherwise it names the run's log, kept in lastTestRunDir.
+  // Undefined when the run passed. Otherwise it names the log as keepTestRecord leaves it.
   verdict: string | undefined;
 }
 
-export function lastTestRunDir(cwd: string): string {
+function lastTestRunDir(cwd: string): string {
   return join(cwd, '.boardsmith', 'last-test-run');
 }
 
@@ -61,37 +61,37 @@ export function readTestProgress(text: string): TestProgress {
   return progress;
 }
 
-export async function runVitestRecorded(args: string[], cwd: string): Promise<RecordedVitestRun> {
-  const lastRun = lastTestRunDir(cwd);
-  mkdirSync(dirname(lastRun), { recursive: true });
-  // A folder of its own while it runs, so two runs in one checkout never write the same log.
-  const recordDir = mkdtempSync(join(dirname(lastRun), 'test-run-'));
-  const logPath = join(recordDir, 'output.log');
+// recordDir is the caller's own run folder, which removes it unless keepTestRecord moved it, also when the run is stopped.
+export async function runVitestRecorded(args: string[], cwd: string, recordDir: string): Promise<RecordedVitestRun> {
   const progressPath = join(recordDir, 'progress.jsonl');
   const env: NodeJS.ProcessEnv = { ...process.env, [TEST_PROGRESS_FILE_ENV]: progressPath };
   // The output reaches the terminal through a pipe now; keep vitest's colours when a person is watching.
   if (process.stdout.isTTY && env.FORCE_COLOR === undefined) env.FORCE_COLOR = '1';
 
-  let end: Awaited<ReturnType<typeof runToolLogged>>;
-  try {
-    end = await runToolLogged(
-      'vitest',
-      ['run', '--reporter=default', `--reporter=${progressReporterPath()}`, ...args],
-      { cwd, env, logPath },
-    );
-  } catch (error) {
-    rmSync(recordDir, { recursive: true, force: true });
-    throw error;
-  }
+  const end = await runToolLogged(
+    'vitest',
+    ['run', '--reporter=default', `--reporter=${progressReporterPath()}`, ...args],
+    { cwd, env, logPath: join(recordDir, 'output.log') },
+  );
   const progress = readTestProgress(existsSync(progressPath) ? readFileSync(progressPath, 'utf-8') : '');
-  const verdict = testRunVerdict(end, progress, { cwd, logPath: join(lastRun, 'output.log') });
-  if (verdict === undefined) {
-    rmSync(recordDir, { recursive: true, force: true });
-  } else {
-    rmSync(lastRun, { recursive: true, force: true });
-    renameSync(recordDir, lastRun);
-  }
+  const verdict = testRunVerdict(end, progress, { cwd, logPath: join(lastTestRunDir(cwd), 'output.log') });
   return { ...end, progress, verdict };
+}
+
+// Only the last failed run is kept, so failed runs never pile up (#2095).
+export function keepTestRecord(recordDir: string, cwd: string): void {
+  const lastRun = lastTestRunDir(cwd);
+  for (;;) {
+    rmSync(lastRun, { recursive: true, force: true });
+    try {
+      renameSync(recordDir, lastRun);
+      return;
+    } catch (error) {
+      // Another run kept its record between the two calls; replace that one.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error;
+    }
+  }
 }
 
 function plural(count: number, one: string, many: string): string {
