@@ -183,7 +183,7 @@ a particular revision. It is read in three places:
 - `boardsmith build` stamps it into every manifest as `engineRevision`. It
   moves on releases that leave every wire alone, so a host gates a bundle on
   `platformProtocol` or `realtimeProtocol`, never on this.
-- A chunk's `Verified Against` block records it (`boardsmith-pipeline chunk-check`).
+- A chunk's `Verified Against` block records it (`npx --no-install boardsmith-pipeline chunk-check`).
 - `boardsmith validate`, when a game's code stops compiling after a BoardSmith
   change, shows the summaries of the revisions recorded since the game was last
   built that name what the failing code uses.

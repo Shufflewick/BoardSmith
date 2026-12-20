@@ -151,7 +151,7 @@ Every chunk entry, detailed or tail, also records a `- Depends on:` line: the ch
 builds on, comma-separated, or `none`. A chunk depends on another when it uses that chunk's state,
 moves, or rules; the core-loop chunk is `none`, and nearly everything else depends on it. Name
 direct dependencies only; the chain is followed by code. This line is the sketch's dependency
-graph: `boardsmith-pipeline parallel-check` reads it to decide which chunks may be built at the same time
+graph: `npx --no-install boardsmith-pipeline parallel-check` reads it to decide which chunks may be built at the same time
 (`orchestrate/chunk-dispatch.md` "Parallel Dispatch"), and an entry without it is only ever built in
 order. When unsure whether two chunks touch the same state, list the dependency: a missing one lets
 two chunks be built blind to each other, while an extra one only costs a little time.

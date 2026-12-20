@@ -224,7 +224,7 @@ describe('a failed step: one retry at the same role, then one role up, then the 
     }
     expect(flat(read('state-machine.md'))).toMatch(/Any step that has failed twice at the `judgement` role/);
     routingSays(
-      /A step fails when its verify fails, when a check run on its return refuses its work \(`boardsmith-pipeline claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote, `boardsmith-pipeline verify-run-record` refusing a page range it transcribed\), or when its reviewer asks for changes/,
+      /A step fails when its verify fails, when a check run on its return refuses its work \(`npx --no-install boardsmith-pipeline claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote, `npx --no-install boardsmith-pipeline verify-run-record` refusing a page range it transcribed\), or when its reviewer asks for changes/,
       /That is the claims' one retry at `judgement`: if the check refuses again, or the red team then refutes them, the designer decides/,
       /gets one `re-investigate` at `judgement`, the claims' one retry/,
       /a page range `verify-run-record` refuses is transcribed once more at `judgement`, then goes to the designer/,

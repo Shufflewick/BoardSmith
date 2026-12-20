@@ -36,7 +36,7 @@
      the two fields. `Reported: posted` or `posted-by-designer` always has the issue URL in
      `Issue`; `recorded` or `declined` always has "n/a — not posted".
 
-     CHECKED AS CODE: `boardsmith-pipeline ledger-check` fails on a filing number used twice, on a
+     CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails on a filing number used twice, on a
      supersession without its in-place pointer, on a missing or unknown `Reported` value, on two
      `Reported` fields that disagree, on `Reported` and `Issue` disagreeing, and on a status banner
      that contradicts `Reported`.

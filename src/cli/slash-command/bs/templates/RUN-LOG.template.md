@@ -27,7 +27,7 @@
      node_modules/boardsmith/docs/migration-guide.md. Those older entries supply no routing or
      retry count to current work and cannot be a new retry or review's source.
 
-     CHECKED AS CODE: `boardsmith-pipeline ledger-check` fails when a Dispatched at or Finished at is not a
+     CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails when a Dispatched at or Finished at is not a
      clock read in that exact shape, when a finish is earlier than its dispatch, when a dispatch is
      earlier than the one logged before it, when Outcome and Finished at disagree about whether
      the dispatch has returned, and when a time is later than the commit in the game's history

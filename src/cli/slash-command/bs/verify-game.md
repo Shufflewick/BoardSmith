@@ -31,7 +31,7 @@ a `verify/` file has it make (the session lock, a run log entry, a Findings Ledg
 during repair, the provenance record, a fix `ledger-check` asks for) is a `record` dispatch. Its
 dispatches use this skill's own name as the work package, and each is recorded before it is
 launched, by the record before it, as a `### Dispatch N` entry in `design/run-log/verify-game.md`,
-created from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, which `boardsmith-pipeline
+created from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, which `npx --no-install boardsmith-pipeline
 ledger-check` checks exactly as it checks a chunk's. Repair of stale chunks runs through the build
 pipeline's audit and repair, so the same review gate and escalation apply there. Step 7's second
 enumerator is the `second-opinion` role, which `boardsmith validate` keeps on a different agent
@@ -184,10 +184,10 @@ transcription paths only, never the live `rulebook/` slices. Each returns exactl
 each verdict, one call per ruling:
 
 ```
-boardsmith-pipeline verify-ruling-record --run-id <id> --number <n> --verdict <v> --reasoning "<text>"
+npx --no-install boardsmith-pipeline verify-ruling-record --run-id <id> --number <n> --verdict <v> --reasoning "<text>"
 ```
 
-This is the only write for this check; `boardsmith-pipeline verify-ruling-recheck` only reports what has
+This is the only write for this check; `npx --no-install boardsmith-pipeline verify-ruling-recheck` only reports what has
 been recorded, so a verdict never recorded stays `pending`. The orchestrator never reads a ruling
 body or a slice itself.
 
@@ -201,11 +201,11 @@ records-written count, or a ledger path.
 ## Step 6: Repair Dispatch (CHECK-02)
 
 Follow `${CLAUDE_SKILL_DIR}/../bs-shared/verify/repair-dispatch.md`. In short: only chunks Step 4's
-impact map marks `stale === true` are dispatched. For each, `boardsmith-pipeline verify-repair` resolves the
+impact map marks `stale === true` are dispatched. For each, `npx --no-install boardsmith-pipeline verify-repair` resolves the
 chunk's fresh STAGED slice paths, and the chunk goes through `build/audit.md`'s four lenses (plus
 the design review for `ui: touches|major` chunks) and `build/repair.md`'s bounded loop, reused by
 reference. Each verify run opens a fresh 3-round budget per chunk, appended after that chunk's
-existing rounds. Once every finding has a disposition, `boardsmith-pipeline verify-repair-close` re-derives
+existing rounds. Once every finding has a disposition, `npx --no-install boardsmith-pipeline verify-repair-close` re-derives
 the repair gate from the post-repair code, never Step 4's pre-repair snapshot, and applies it: a
 chunk whose code changed during repair re-opens the human playtest gate, a chunk that passes the
 lenses unchanged closes without re-playtesting, and either way its rules-staleness marker clears.
@@ -213,7 +213,7 @@ lenses unchanged closes without re-playtesting, and either way its rules-stalene
 ## Step 7: Derived-Line Re-Check (CHECK-04)
 
 This check is independent of staleness and repair: it does not use Step 4's staleness verdicts
-and is not scoped to the chunks Step 6 touched. Run `boardsmith-pipeline verify-derive-check --json`. Every
+and is not scoped to the chunks Step 6 touched. Run `npx --no-install boardsmith-pipeline verify-derive-check --json`. Every
 `Derived` line surviving `isPresentationLine` exclusion is enumerated PROJECT-WIDE, all of them,
 never scoped to stale chunks.
 
@@ -232,11 +232,11 @@ Dispatch a THIRD subagent, as the agent `npx --no-install boardsmith-pipeline ag
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/reconcile-facts.md`'s `BS-RECONCILE-V1` handshake, the two
 enumerator returns, and `slices[].derivedLines`.
 
-Record all three returns through exactly ONE `boardsmith-pipeline verify-derive-record` call per slice; it
+Record all three returns through exactly ONE `npx --no-install boardsmith-pipeline verify-derive-record` call per slice; it
 leaves every other slice's verdicts alone. Grounding, arithmetic and classification happen in that
 command, never in this skill.
 
-Report by formatting `boardsmith-pipeline verify-derive-check --json`'s output: **formatted, never
+Report by formatting `npx --no-install boardsmith-pipeline verify-derive-check --json`'s output: **formatted, never
 computed** by this skill. Findings are reported and exit 0: a non-corroboration is worth a human
 glance, NEVER a verdict, and this check must not be used as a build gate. Per `reporting.md`, say
 what a non-corroborated line means for their game (a statement in the rulebook notes that the
@@ -246,7 +246,7 @@ corroborated, that is one sentence, not a table.
 ## Step 8: Worked-Example Replay (CHECK-06)
 
 This check is independent of staleness and repair: it does not use Step 4's staleness verdicts
-and is not scoped to the chunks Step 6 touched. Run `boardsmith-pipeline verify-example-replay --json`
+and is not scoped to the chunks Step 6 touched. Run `npx --no-install boardsmith-pipeline verify-example-replay --json`
 project-wide.
 
 For each slice the command reports pending, dispatch that slice's `slices[].extractionPayload`
@@ -255,7 +255,7 @@ UNCHANGED to a subagent of the `judgement` role (`npx --no-install boardsmith-pi
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/extract-example.md`'s `BS-EXAMPLE-EXTRACT-V1` handshake,
 and save its return, the one `{ "examples": [...] }` object, to a file UNCHANGED.
 
-Get the second dispatch's bytes from `boardsmith-pipeline verify-example-translate --slice-path <p>
+Get the second dispatch's bytes from `npx --no-install boardsmith-pipeline verify-example-translate --slice-path <p>
 --extraction <that return file> --json`, and dispatch each returned
 `payloads[].translationPayload` UNCHANGED and SEPARATELY to a subagent of the `judgement` role
 (`Work: translate-example <example id>`) carrying
@@ -270,7 +270,7 @@ view; `translate-example.md` says how. Save the slice's translator returns to ON
 `notTranslated[]` (an `example-inconsistent` extraction) need no translation; the record command
 reads them from the extraction file.
 
-Record through exactly ONE `boardsmith-pipeline verify-example-record --slice-path <p> --extraction <f>
+Record through exactly ONE `npx --no-install boardsmith-pipeline verify-example-record --slice-path <p> --extraction <f>
 --translations <f>` call per slice. It replaces everything the ledger held for that slice and
 leaves every other slice's records alone. A slice whose extraction returned `{ "examples": [] }`
 is recorded the same way, with `{}` as its translations file. A slice is pending again when the
@@ -280,12 +280,12 @@ whose text merely moved to another line (reason `moved`) is not re-recorded: `np
 ingest-check` moves it, and `verify-example-emit`/`verify-example-run` refuse to run until it has.
 A slice reported `notDispatchable` has nothing to extract and is not pending.
 
-Then, for each chunk that cites a slice you recorded, run `boardsmith-pipeline verify-example-emit --chunk
-<slug>` and `boardsmith-pipeline verify-example-run --chunk <slug>`. The run executes the emitted tests and
+Then, for each chunk that cites a slice you recorded, run `npx --no-install boardsmith-pipeline verify-example-emit --chunk
+<slug>` and `npx --no-install boardsmith-pipeline verify-example-run --chunk <slug>`. The run executes the emitted tests and
 records `agrees` or `disagrees` from what happened, never from the translator's `verdictHint`. An
 example in a slice no chunk cites stays `not-run`, and the report says so.
 
-Report by formatting `boardsmith-pipeline verify-example-replay --json`'s output: **formatted, never
+Report by formatting `npx --no-install boardsmith-pipeline verify-example-replay --json`'s output: **formatted, never
 computed** by this skill, as in Step 7. Report raw counts and a per-slice breakdown, never a
 percentage; when there are too few examples to tell the mechanism working from luck, say so
 plainly rather than make up a score. Report the two mismatch buckets distinctly, gated on
@@ -321,7 +321,7 @@ pair classified, the pass closes:
   **formatted, never computed** by this skill. Per `reporting.md`, that report is prose about their
   rulebook: which rules read differently on a fresh pass, which parts of the game that touches, and
   what they need to play again. A pass where nothing moved is one sentence.
-- Dispatch `boardsmith-pipeline verify-close-record --project <project> --run <run-id>`, which records each
+- Dispatch `npx --no-install boardsmith-pipeline verify-close-record --project <project> --run <run-id>`, which records each
   evaluated chunk's `## Verified Against` block. Report its `recorded[]` and `errors[]` by
   formatting its `--json`; a non-empty `errors[]` names the chunks that could not be recorded and
   does NOT fail the pass. Run it before the commit bullet below, so the write is committed.

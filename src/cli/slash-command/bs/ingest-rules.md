@@ -32,7 +32,7 @@ Its dispatches use the work package `ingest-rules`: reading and transcribing the
 `judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded before
 it is launched, by the `record` dispatch that precedes it (one record for a whole fan-out), as a
 `### Dispatch N` entry in `design/run-log/ingest-rules.md`, created from
-`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `boardsmith-pipeline ledger-check`
+`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `npx --no-install boardsmith-pipeline ledger-check`
 checks that log exactly as it checks a chunk's.
 
 ## Invocation
@@ -75,7 +75,7 @@ Throwaway scripts (a probe, a conversion one-off) go in `.boardsmith/scratch/`, 
 gitignored. Never the project root. A script or capture a later step will cite as evidence goes in
 the committed `chunks/<slug>/evidence/` instead (`state-machine.md` "Project Layout").
 
-This skill does not run the `boardsmith-pipeline doctor` layout gate the other `bs-` skills open with;
+This skill does not run the `npx --no-install boardsmith-pipeline doctor` layout gate the other `bs-` skills open with;
 `init` produces the current layout. If you are resuming into a project that predates `design/`
 (case 2 or 3 below), run `npx --no-install boardsmith-pipeline doctor --fix` first.
 
@@ -196,7 +196,7 @@ it from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` (`intervi
 "Output Re-Target"). The record agent's job is to fill those sections, not to create the file.
 
 1. **Synthesis runs itself — you do not need to invoke it.** `init` installed a `pre-commit`
-   hook that runs the project's `boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
+   hook that runs the project's `npx --no-install boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
    record agent's commit is. Run it manually only if no commit will come before the approval
    gate:
 
@@ -222,7 +222,7 @@ it from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` (`intervi
    `Source hash:`, and `Transcribed:` untouched — those are the provenance record a later verify
    pass reads, and they describe the archive Step 1 made. The same goes for
    `## Additional Sources`, when Step 1 archived more than one document: it is machine-owned,
-   written only by `boardsmith-pipeline ingest-archive`.
+   written only by `npx --no-install boardsmith-pipeline ingest-archive`.
 
 4. **Component inventory + aspect ratio(s)** — every component mentioned, with citations and
    approximate aspect ratios (cards, tiles, board proportions), accumulated from the transcription
@@ -297,8 +297,8 @@ No File"). The agent does the following, commits, and returns the paths and the 
   chunks only (tail entries get no directory and no stub — see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`).
 - Seed `CONSTRAINTS.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md`, adding a
   `### C<n>` entry that quotes each bullet of the project `CLAUDE.md`'s "Hard constraints"
-  section, if it has one. `boardsmith-pipeline constraint-check` refuses a project without this file,
-  and `boardsmith-pipeline chunk-signoff` will not sign a chunk off until it holds.
+  section, if it has one. `npx --no-install boardsmith-pipeline constraint-check` refuses a project without this file,
+  and `npx --no-install boardsmith-pipeline chunk-signoff` will not sign a chunk off until it holds.
 - Seed `RULINGS.md` and `DECISIONS.md` as empty ledgers from their templates, so the later gates
   that first write them append to an existing ledger.
 - Do **NOT** create `DESIGN.md`. Per `${CLAUDE_SKILL_DIR}/../bs-shared/templates/DESIGN.template.md`'s own header, it is written

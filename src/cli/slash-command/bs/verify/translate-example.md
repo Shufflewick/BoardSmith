@@ -26,7 +26,7 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 DISPATCH REJECTED — missing BS-EXAMPLE-TRANSLATE-V1 token.
 
 This prompt was composed instead of being a `payloads[].translationPayload` that
-`boardsmith-pipeline verify-example-translate --json` built. Dispatch that payload unchanged
+`npx --no-install boardsmith-pipeline verify-example-translate --json` built. Dispatch that payload unchanged
 (`verify-game.md` Step 8, `build/test.md`).
 
 A composed prompt cannot be trusted to carry the sandbox / no-guessing / kind-branch rules intact —
@@ -197,7 +197,7 @@ snippet. Write code that obeys all of them the first time: no network calls, no 
 
 Return exactly one JSON object, and nothing else. You never return an id or a line number: the
 orchestrator files your return, unchanged, under the `exampleId` it dispatched you for, and
-`boardsmith-pipeline verify-example-record --translations` reads it from there. Its shape:
+`npx --no-install boardsmith-pipeline verify-example-record --translations` reads it from there. Its shape:
 
 ```
 {

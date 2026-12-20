@@ -97,11 +97,11 @@ reviews them in one batch at the next blocking playtest. The orchestrator relays
 ruling or an archive override as "reversible" and so safe to settle alone, and never writes a
 sign-off. A designer decision about one chunk is never a precedent for another: an answer covers the
 question it answered, and a playtest waiver covers only the chunks it names, until it expires
-(`build/playtest.md` "The Verified Gate"). Code holds this line: `boardsmith-pipeline chunk-signoff` is the
-only writer of a verified status, and `boardsmith-pipeline chunk-check` refuses one it did not produce.
+(`build/playtest.md` "The Verified Gate"). Code holds this line: `npx --no-install boardsmith-pipeline chunk-signoff` is the
+only writer of a verified status, and `npx --no-install boardsmith-pipeline chunk-check` refuses one it did not produce.
 
 A project whose chunks were verified before those gates existed is refused until the designer
-records the one-time `boardsmith-pipeline chunk-gate-transition --by "<designer>"` (`build/playtest.md`
+records the one-time `npx --no-install boardsmith-pipeline chunk-gate-transition --by "<designer>"` (`build/playtest.md`
 "Chunks Verified Before the Gates"). That is the designer's statement about their own chunks, so it
 is a gate like any other: put it to the designer, and never run it under the run's own name.
 
@@ -282,8 +282,8 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   `DECISIONS.md` entry it earns, then clears `RUN.md`'s `Open Gate:`
   (`orchestrate/questions.md` "The Two Non-Negotiables"). The answer is the designer's, given in this
   conversation; if the designer is not here to give it, the gate stays open (see "Who Answers a
-  Gate"). A `playtest` gate's sign-off is recorded with `boardsmith-pipeline chunk-signoff`, and a waiver
-  with `boardsmith-pipeline chunk-waiver`, only from what the designer said. First, with the record
+  Gate"). A `playtest` gate's sign-off is recorded with `npx --no-install boardsmith-pipeline chunk-signoff`, and a waiver
+  with `npx --no-install boardsmith-pipeline chunk-waiver`, only from what the designer said. First, with the record
   committed, run `npx boardsmith verify --chunk <slug>` (`state-machine.md` "Git Protocol") in the
   chunk's checkout: `chunk-signoff` refuses a commit with no passing `verify --chunk <slug>`
   result. Then **re-dispatch the same chunk** with

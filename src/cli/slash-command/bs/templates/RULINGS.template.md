@@ -30,7 +30,7 @@
      stands, since it points at the evidence and is not the ruling. The ruling, its rulebook
      citation and its reasons stay as written.
 
-     CHECKED AS CODE: `boardsmith-pipeline ledger-check` fails on a ruling number used twice (take the next
+     CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails on a ruling number used twice (take the next
      unused number, never reuse one), on a "Supersedes Ruling M" whose Ruling M lacks the
      `- Superseded by:` line, and on either naming a ruling that does not exist. -->
 

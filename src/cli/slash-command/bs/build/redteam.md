@@ -111,7 +111,7 @@ prompts, and the round is recorded as a `### Review Round N` entry (`Step: redte
 `Reviewed: Dispatch M` for the `investigate` or `re-investigate` dispatch that last wrote the
 claims) in the chunk's run log (`templates/RUN-LOG.template.md`) before the agents are dispatched.
 
-Before that, the orchestrator runs `boardsmith-pipeline claim-quote-check <slug>`. It
+Before that, the orchestrator runs `npx --no-install boardsmith-pipeline claim-quote-check <slug>`. It
 re-opens every claim's cited location and refuses a claim with no quote, a quote that is not at
 its citation, or an open question that does not show where it looked (see `build/investigate.md`
 "Quoted Claims, Checked as Code"). A non-zero exit is a failure of the dispatch that wrote the

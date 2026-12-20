@@ -54,18 +54,18 @@ So a file of your own in `design/` (one no skill names, like `design/NOTES.md`) 
   The design review's screenshots are not evidence: they are deleted when the review ends and no
   ledger entry cites them (`build/design-review.md`).
 - **A repro that proves a fix is a regression test, not evidence.** A repro that proves a fix goes in `tests/` with a Spec
-  Manifest row (`build/spec.md` "Persistence"), where `boardsmith-pipeline test-step-check` shows it can fail. `evidence/`
+  Manifest row (`build/spec.md` "Persistence"), where `npx --no-install boardsmith-pipeline test-step-check` shows it can fail. `evidence/`
   keeps only measurement harnesses among scripts, which are exempt from the Spec Manifest even when
   vitest would collect them. This is the one statement of the split; other steps cite it here.
 
-`boardsmith-pipeline ledger-check`, which `build/close.md` runs before a chunk closes, enforces the split:
+`npx --no-install boardsmith-pipeline ledger-check`, which `build/close.md` runs before a chunk closes, enforces the split:
 every script or capture that `RULINGS.md`, `DECISIONS.md` or a verified CHUNK.md cites must be a
 committed file in the project (or, for a BoardSmith file, in the installed package) with the lines
 cited, since a harness left in scratch exists nowhere once the session ends.
 
-**`boardsmith-pipeline doctor` is the check.** Every `bs-` skill runs `boardsmith-pipeline doctor` before it does
+**`npx --no-install boardsmith-pipeline doctor` is the check.** Every `bs-` skill runs `npx --no-install boardsmith-pipeline doctor` before it does
 anything else. It exits non-zero when a design artifact is loose in the project root or a scratch
-script has escaped; `boardsmith-pipeline doctor --fix` moves them into place with `git mv`, never deleting
+script has escaped; `npx --no-install boardsmith-pipeline doctor --fix` moves them into place with `git mv`, never deleting
 anything. A project built before this layout existed is migrated by that one command.
 
 ## Companion Authority: How Any of This Is Said
@@ -106,7 +106,7 @@ The marker's two values:
 
 It lives in a machine-owned fenced `## Rules Staleness` section in the chunk's own CHUNK.md (see `templates/CHUNK.template.md`), and is reflected as a DERIVED pointer in SKETCH.md's detailed entry (`- Rules Staleness (derived from chunks/<slug>/CHUNK.md): <value>`) — never an independently-decided value there, following the same Authority rule the Status line uses.
 
-`boardsmith-pipeline verify-impact-apply` is the only command that sets this marker, and `boardsmith-pipeline verify-repair-close` (`/bs-verify-game`'s close of the stale chunk's repair) is the only one that clears it back to `clear`, once the repair gate closes. A verify pass never clears it, and there is no manual clear path.
+`npx --no-install boardsmith-pipeline verify-impact-apply` is the only command that sets this marker, and `npx --no-install boardsmith-pipeline verify-repair-close` (`/bs-verify-game`'s close of the stale chunk's repair) is the only one that clears it back to `clear`, once the repair gate closes. A verify pass never clears it, and there is no manual clear path.
 
 Distinct from the CHUNK-level stale marker above: `stale — re-derive before build` means "a PENDING chunk's CHUNK.md was invalidated by a sketch change — never built." The rules-staleness marker means the opposite situation: an already-built, already-playtested chunk whose rulebook basis has since moved. Both remain independently recognizable; neither is ever mistaken for the other.
 
@@ -145,7 +145,7 @@ proposal (proposal acceptance is the light path's ask-equivalent authorization g
 when the human confirms the playtest checklist. Because the light path has no `close` step,
 for light chunks the `playtest` step also performs `close`'s bookkeeping: it records the
 verified commit hash in CHUNK.md (the bisect anchor — see Git Protocol), records what the chunk
-was verified against (`boardsmith-pipeline chunk-check <slug>`, writing the machine-owned
+was verified against (`npx --no-install boardsmith-pipeline chunk-check <slug>`, writing the machine-owned
 `## Verified Against` block), updates the Status line (CHUNK.md first, SKETCH.md second, per
 Write Order), rolls up decisions, reconciles the filings/library-gap, asset-debt, and
 waived-chunk ledgers against what this chunk changed (`build/close.md`
@@ -290,7 +290,7 @@ Any change that re-styles or re-lays-out previously verified surfaces flips thos
   `"trading,quests @ run-7 — locked at <ISO timestamp>"`. A dispatched chunk whose slug is one of
   those names classifies the lock as its own (a same-chunk resume). The lock belongs to the run in
   the main checkout: each chunk's worktree releases only its own copy at close, and
-  `boardsmith-pipeline chunk-merge` keeps the main checkout's lock line when it merges.
+  `npx --no-install boardsmith-pipeline chunk-merge` keeps the main checkout's lock line when it merges.
 - **Staleness criterion** (evaluated by consistency-check item 4, and only ever reached for a
   value the rule above classifies as a LOCK): a lock is **stale** when its
   timestamp is more than 24 hours old — a crashed or abandoned session, not a live one; the
@@ -309,7 +309,7 @@ Built one at a time, a chunk takes the next unused number. Built on a parallel b
 another branch may be taking it at the same moment. So on a parallel branch every new entry gets a
 provisional id scoped to the chunk's own slug: `Ruling @<slug>.<n>` (and `Decision @<slug>.<n>`,
 `Filing @<slug>.<n>`, `Question @<slug>.<n>`, `C@<slug>.<n>`, `G@<slug>.<n>`), counting from 1 per
-ledger, and every citation of it uses that id. `boardsmith-pipeline chunk-merge` allocates the real numbers
+ledger, and every citation of it uses that id. `npx --no-install boardsmith-pipeline chunk-merge` allocates the real numbers
 on the combined tree and rewrites every citation; a provisional id that reaches the main checkout
 any other way fails `ledger-check`.
 
@@ -413,7 +413,7 @@ than `main` is the piece in progress.
 - Maximum **3 audit rounds** per chunk.
 - Round N+1 auditors see the existing findings ledger (stable IDs) and report **only NEW findings** — they do not re-litigate findings already recorded.
 - After round 3, any remaining findings are triaged with the user: real blocker, defer to a later chunk, or auditor was wrong (refuted).
-- The rounds follow the role ladder (`routing.md`): a repair runs at the role that last changed the work on its first failure there and one role up on its second, and the triage after round 3 ends the loop wherever the ladder stands. Each later round reviews only the change since the round before (`boardsmith-pipeline review-gate` reads the round before from the run log).
+- The rounds follow the role ladder (`routing.md`): a repair runs at the role that last changed the work on its first failure there and one role up on its second, and the triage after round 3 ends the loop wherever the ladder stands. Each later round reviews only the change since the round before (`npx --no-install boardsmith-pipeline review-gate` reads the round before from the run log).
 
 ## Redteam Escalation
 
@@ -468,7 +468,7 @@ checkpoint chunk with visible UI; then it runs `close`, stops at close's sketch-
   `animation`, and `final-acceptance`. Only a chunk whose `Milestone:` flag is non-`none` AND which
   has visible UI (its `ui:` tag is `touches` or `major`) routes to the human client-playtest stop —
   the human plays the numbered test script and confirms it item-by-item; no subagent can stand in
-  for this, and `boardsmith-pipeline chunk-signoff` refuses an automated sign-off for it. A chunk with no
+  for this, and `npx --no-install boardsmith-pipeline chunk-signoff` refuses an automated sign-off for it. A chunk with no
   visible UI (`ui: none`) is NEVER routed to a human playtest, milestone or not. Every other chunk
   still runs `test`, `audit` and its self-playtest/sim pass in `playtest`, and auto-advances into
   `revise`/`close` without waiting on a human. Each blocking playtest opens with the designer's
@@ -482,7 +482,7 @@ build approach, genuinely undetermined, or a redteam refuted-twice escalation ("
 Escalation") — parks only the chunk that needs the answer: it is put to the designer and recorded
 in `RULINGS.md` when they answer, and the work continues on every chunk that does not depend on
 it. The `/bs-build-game` run records the chunk in `RUN.md`'s `Open Gate:` and stops only when
-every remaining chunk waits on the designer (`boardsmith-pipeline next-chunk`, `build-game.md` Step 3).
+every remaining chunk waits on the designer (`npx --no-install boardsmith-pipeline next-chunk`, `build-game.md` Step 3).
 
 **The rare stops:**
 

@@ -70,7 +70,7 @@ offers what the board marks.
 
 ## Tests That Can Fail (checked as code at `test`)
 
-`build/test.md` item 2(c) runs `boardsmith-pipeline test-step-check <slug>` against what this step writes,
+`build/test.md` item 2(c) runs `npx --no-install boardsmith-pipeline test-step-check <slug>` against what this step writes,
 and it fails the chunk on each of these, so write the tests to meet them now:
 
 - **A claim listed in the Spec Manifest has a test that cites it.** A row's Claims Covered is a
@@ -198,7 +198,7 @@ end, and never ahead of the run. A guard under `tests/guards/` (above) is never 
 
 The table is not only this step's, and this section is its one statement of the rules. Every new
 test file this chunk writes that runs the game's code is a row, at any step, because only Spec
-Manifest files are mutation-tested and `boardsmith-pipeline test-step-check` reports a new test file left
+Manifest files are mutation-tested and `npx --no-install boardsmith-pipeline test-step-check` reports a new test file left
 outside the table, wherever in the project it is:
 
 - **A test you can see fail** (a regression test `build` writes before its fix, run red against
@@ -248,7 +248,7 @@ leave a completed `spec` unchecked (`build-chunk.md` "Every step persists before
 A chunk that introduces no new game behavior — a pure asset swap, a restyle, a refactor with no
 rules change — has no claims to pin and writes no behavioral tests. Name that exemption explicitly
 as the one row in `## Spec Manifest`, written exactly `| exempt | <reason> | n/a |` so
-`boardsmith-pipeline test-step-check` can read it (an exempt row on a chunk that has claims is a finding).
+`npx --no-install boardsmith-pipeline test-step-check` can read it (an exempt row on a chunk that has claims is a finding).
 The reason cell must not be empty, and the only other rows allowed beside it are `none (regression)`
 rows; anything else is refused. The row is written that way
 so `boardsmith verify --chunk <slug>` can read it too: an exempt chunk that adds or changes no test file

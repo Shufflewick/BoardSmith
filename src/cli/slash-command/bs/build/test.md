@@ -46,7 +46,7 @@ below); it does not get silently worked around here.
    Both checks are cheap and they are the only thing standing between "the tests pass" and "the
    tests still test what `ask` approved."
 
-   (c) **The tests can fail — run `boardsmith-pipeline test-step-check <slug>`.** A green suite says the
+   (c) **The tests can fail — run `npx --no-install boardsmith-pipeline test-step-check <slug>`.** A green suite says the
        tests pass; it does not say they would catch a regression. Run this command once the chunk's
        tests are green. It exits non-zero on any finding, and a non-zero exit is a failure of this
        step like any other: route the chunk back per "Failures Loop Back to `build`". There is no
@@ -74,7 +74,7 @@ below); it does not get silently worked around here.
    seed for hand-written tests to accumulate by hand. Run these sub-steps in order, citing the
    real commands below — never compose their output by hand:
 
-   (a) Run `boardsmith-pipeline verify-example-replay --project <dir> --chunk <this chunk's slug> --json`
+   (a) Run `npx --no-install boardsmith-pipeline verify-example-replay --project <dir> --chunk <this chunk's slug> --json`
        to enumerate this chunk's cited rulebook slices and obtain each pending slice's
        extraction dispatch payload (`extractionPayload`).
 
@@ -85,7 +85,7 @@ below); it does not get silently worked around here.
        `BS-EXAMPLE-EXTRACT-V1` handshake, and save its return to a file UNCHANGED — the one
        `{ "examples": [...] }` object that contract returns. Never unwrap it or rebuild it.
 
-   (c) Run `boardsmith-pipeline verify-example-translate --project <dir> --chunk <this chunk's slug>
+   (c) Run `npx --no-install boardsmith-pipeline verify-example-translate --project <dir> --chunk <this chunk's slug>
        --slice-path <that slice> --extraction <that return file> --json` to obtain one translation
        dispatch payload per extracted example. This command is the ONLY source of those bytes:
        never compose a translation prompt by hand.
@@ -100,7 +100,7 @@ below); it does not get silently worked around here.
        that files each return, unchanged, under the `exampleId` its payload came with —
        `{ "<exampleId>": <that example's return>, ... }`.
 
-   (e) Record both files through exactly ONE `boardsmith-pipeline verify-example-record --project <dir>
+   (e) Record both files through exactly ONE `npx --no-install boardsmith-pipeline verify-example-record --project <dir>
        --chunk <this chunk's slug> --slice-path <p> --extraction <f> --translations <f>` invocation
        per SLICE. It replaces everything the ledger held for that slice, leaving other slices alone.
        It records each example as `example-inconsistent`, `unexecutable` (with the translator's
@@ -113,8 +113,8 @@ below); it does not get silently worked around here.
        extractor reads change. A slice (a) reports `notDispatchable` has nothing to extract and
        is not pending; skip it.
 
-   (f) Run `boardsmith-pipeline verify-example-emit --project <dir> --chunk <slug>` to write this chunk's
-       single generated test file from the ledger, then `boardsmith-pipeline verify-example-run --project
+   (f) Run `npx --no-install boardsmith-pipeline verify-example-emit --project <dir> --chunk <slug>` to write this chunk's
+       single generated test file from the ledger, then `npx --no-install boardsmith-pipeline verify-example-run --project
        <dir> --chunk <slug>`, which runs that file with the project's own vitest and records each
        `not-run` example as `agrees` (its test passed) or `disagrees` (it failed, with the failure
        as the observed outcome).
@@ -133,7 +133,7 @@ below); it does not get silently worked around here.
        which is advisory: in build, the chunk was JUST written to satisfy those exact slices, so a
        mismatch here is precisely the drift this step exists to catch, not a staleness question a
        verify pass has to weigh separately. Once `build` has fixed the code, run
-       `boardsmith-pipeline verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
+       `npx --no-install boardsmith-pipeline verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
        re-emit.
 
    (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure; the ledger
@@ -159,8 +159,7 @@ below); it does not get silently worked around here.
    under `tests/recordings/` replays to the position it recorded; the tutorial, when the game has
    one, plays through (`node_modules/boardsmith/docs/testing.md` "What `boardsmith test` checks by
    itself"). Real-time game (`boardsmith.json` `backend` is `"realtime"`): write the bounded
-   input-log playthrough `realtime.md` "Tests" describes as well, and run its smoke spec with
-   `npx boardsmith smoke`.
+   input-log playthrough `realtime.md` "Tests" describes as well.
 
    These checks are the engine's, so write none of them by hand: do not reimplement a hand-rolled
    random-play loop, and do not add a test that only repeats what this run prints. A file pattern,
@@ -184,15 +183,13 @@ below); it does not get silently worked around here.
 6. **The done gate: `boardsmith verify`**. Commit the chunk's work (`chunk-<slug>/step-test`,
    `state-machine.md` "Git Protocol"), then run `npx boardsmith verify --chunk <slug>`
    (`state-machine.md` "Git Protocol" says what it measures from). It runs the chunk's fast
-   checks: the test files the chunk added or changed since it began, and typecheck, without
-   stopping at the first failure, and writes the result for this commit to
-   `.boardsmith/verify/<commit>.json`. A chunk that added or changed no test file fails it,
-   unless its Spec Manifest marks it exempt (`build/spec.md` "Exemptions"), which passes on
-   typecheck alone. The full suite, build, validate and the verbs check run once, at publish,
-   as `boardsmith verify`; the full suite also runs in item 4 above, and is the regression check
-   that a chunk did not break an earlier chunk's tests. `boardsmith-pipeline chunk-merge` runs only the
-   merged chunk's fast checks on the combined tree, not the full suite. This step is not done until
-   it exits zero on a clean tree; a failure routes the chunk back per "Failures Loop Back to
+   checks: the test files the chunk added or changed since it began, and typecheck. A chunk that
+   added or changed no test file fails it, unless its Spec Manifest marks it exempt
+   (`build/spec.md` "Exemptions"), which passes on typecheck alone. A real-time game's smoke test,
+   the two-page control check `realtime.md` "Tests" describes, is not part of verify: it runs only
+   on request, as `npx boardsmith smoke` (a machine without its browser runs
+   `npx boardsmith install-browser` once). This step is not done until it exits zero on a clean
+   tree; a failure routes the chunk back per "Failures Loop Back to
    `build`", using what each failed check names, and the gate runs again on the new commit. Never
    report this step, the chunk, or the suite as done or green without it: `chunk-signoff` refuses a
    chunk whose commit has no passing `verify --chunk <slug>` result, and any later step asks
@@ -208,7 +205,7 @@ Every `ui: touches|major` chunk's test step runs all five of these, every time, 
 tests — never a manual visual pass. The Action Panel itself is BoardSmith's and BoardSmith tests
 it; these items test what the chunk adds: `src/ui/Board.vue` and anything it imports.
 
-Where each test lives decides whether `boardsmith-pipeline test-step-check` can pass. Items 1, 2, 4
+Where each test lives decides whether `npx --no-install boardsmith-pipeline test-step-check` can pass. Items 1, 2, 4
 and 5 mount the board and assert what it does, so they go in the chunk's own test file and its Spec
 Manifest row, where the mutation check shows they can fail. The scans (item 3's colour grep and
 contrast assertion, and item 5's motion scan) read source as text, so no change to the code can make

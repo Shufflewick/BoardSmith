@@ -160,8 +160,8 @@ repair covers only the change since the commit the last round reviewed.
 ## When a Step Fails: Once More at the Same Role, Then One Role Up
 
 A step fails when its verify fails, when a check run on its return refuses its work
-(`boardsmith-pipeline claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote,
-`boardsmith-pipeline verify-run-record` refusing a page range it transcribed), or when its reviewer asks for
+(`npx --no-install boardsmith-pipeline claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote,
+`npx --no-install boardsmith-pipeline verify-run-record` refusing a page range it transcribed), or when its reviewer asks for
 changes. Then:
 
 - **A first failure at a role is retried once at that same role.** The same work is dispatched
@@ -251,7 +251,7 @@ commit and `passed`, as `review-gate` printed them), the agents dispatched, and 
 reviewers asked for changes. So the number of review rounds per chunk, and what each one started
 from, is on file.
 
-`boardsmith-pipeline ledger-check` refuses an entry that leaves a field out, names a role that does not
+`npx --no-install boardsmith-pipeline ledger-check` refuses an entry that leaves a field out, names a role that does not
 exist, answers one failure twice, does failed work again without naming the failure, retries a
 first failure at any role but its own, makes a third attempt at one role, moves up by anything but
 one role, dispatches more after a second failure at the top without the designer's answer, reviews a dispatch that did not finish or one a later finished dispatch

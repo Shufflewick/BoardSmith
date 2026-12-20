@@ -3,7 +3,7 @@
 This is `verify-game.md` Step 5's contract: every `RULINGS.md` entry re-checked against the fresh
 STAGED transcription, reported as one of four verdicts. The CLI enumerates and records; a
 fresh-context subagent judges. The orchestrator never reads a ruling body or a slice itself: it
-dispatches, then records exactly what comes back through `boardsmith-pipeline verify-ruling-record`.
+dispatches, then records exactly what comes back through `npx --no-install boardsmith-pipeline verify-ruling-record`.
 
 A paraphrase of this contract from memory drops the part that matters most, the absence-of-source
 trap below. Read this file in full before judging anything.
@@ -160,7 +160,7 @@ Return exactly one object:
 ## Scope limit
 
 This subagent never writes `RULINGS.md`, never edits a ruling, and never fixes reference-game
-content. It reports a verdict plus reasoning; the orchestrator records it with `boardsmith-pipeline
+content. It reports a verdict plus reasoning; the orchestrator records it with `npx --no-install boardsmith-pipeline
 verify-ruling-record`. Whatever downstream consequence a verdict has is computed in code from the
 verdict you return; a claim about that consequence in this return is ignored. `state-machine.md`
 "Rulings Outrank Rulebook" governs the source of truth this check reads against.

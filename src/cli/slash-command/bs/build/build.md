@@ -42,7 +42,7 @@ the implementation passes is its exact inversion.
 Adding NEW tests here is fine and expected: regression tests for a bug found mid-build, edge cases the
 implementation reveals. The rule constrains changing `spec`'s tests, not growing the suite. Where a
 new test goes, and the Spec Manifest row it needs, is `build/spec.md` "Persistence — `## Spec
-Manifest`": `boardsmith-pipeline test-step-check` fails a new test file left outside the manifest.
+Manifest`": `npx --no-install boardsmith-pipeline test-step-check` fails a new test file left outside the manifest.
 
 ## Light path: `build` writes the exempt row
 
@@ -52,7 +52,7 @@ game behaviour, so `build` writes its `## Spec Manifest` as the one row
 `| exempt | <reason> | n/a |` (`build/spec.md` "Exemptions"), in the same commit as the code. The
 reason must not be empty: name why there is no new behaviour (an asset swap, a restyle, a copy
 change). The only other rows allowed beside it are `none (regression)` rows (`build/spec.md`); an exempt row
-beside any other row, or with no reason, is refused by `boardsmith-pipeline test-step-check` and
+beside any other row, or with no reason, is refused by `npx --no-install boardsmith-pipeline test-step-check` and
 `boardsmith verify --chunk <slug>`. If the chunk turns out to need new behaviour, stop: that is a
 re-proposal on the full ceremony, not an exempt row.
 

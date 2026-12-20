@@ -471,7 +471,7 @@ describe('#291: one gate policy for orchestrated runs', () => {
     expect(buildGame).toMatch(/\*\*`gate` with `kind: rules-adjudication`\*\* — park the chunk/);
     expect(buildGame).toMatch(/The run stops on it only when `next-chunk` finds nothing else to build/);
     const runState = flat(read('orchestrate/run-state.md'));
-    expect(runState).toMatch(/A parked rules question stops it only when `boardsmith-pipeline next-chunk` exits non-zero/);
+    expect(runState).toMatch(/A parked rules question stops it only when `npx --no-install boardsmith-pipeline next-chunk` exits non-zero/);
   });
 
   it('every entry point converts state written before the design session, and a resume derives its target with next-chunk (#1660 review F2, F5)', () => {
@@ -507,7 +507,7 @@ describe('#294 — parallel dispatch is allowed only where the checks say so', (
     expect(dispatch()).toMatch(/## Parallel Dispatch/);
     expect(dispatch()).toMatch(/independent in the sketch's dependency graph/i);
     expect(dispatch()).toMatch(/no rulebook section in common/i);
-    expect(dispatch()).toMatch(/`boardsmith-pipeline parallel-check <slug> <slug>/);
+    expect(dispatch()).toMatch(/`npx --no-install boardsmith-pipeline parallel-check <slug> <slug>/);
     expect(dispatch()).toMatch(/When Chunks Run One at a Time/);
     for (const alone of ['core-loop', 'final-acceptance', 'bs-insert-chunk']) expect(dispatch()).toContain(alone);
   });
@@ -523,7 +523,7 @@ describe('#294 — parallel dispatch is allowed only where the checks say so', (
   it('gives each parallel chunk its own worktree and branch, and merges only through chunk-merge, one at a time', () => {
     expect(dispatch()).toContain('.boardsmith/worktrees/<slug>');
     expect(dispatch()).toContain('chunk/<slug>');
-    expect(dispatch()).toMatch(/`boardsmith-pipeline chunk-merge <slug>`/);
+    expect(dispatch()).toMatch(/`npx --no-install boardsmith-pipeline chunk-merge <slug>`/);
     expect(dispatch()).toMatch(/never merge a chunk branch by hand/i);
     expect(dispatch()).toMatch(/one merge at a time/i);
   });
@@ -561,7 +561,7 @@ describe('#294 — parallel dispatch is allowed only where the checks say so', (
       expect(text).toMatch(/`chunk-check`,? (and )?`claim-quote-check`/);
       expect(text).toMatch(/no designer sign-off/i);
     }
-    expect(flat(read('build/playtest.md'))).toMatch(/`boardsmith-pipeline chunk-merge` vouched for the file/);
+    expect(flat(read('build/playtest.md'))).toMatch(/`npx --no-install boardsmith-pipeline chunk-merge` vouched for the file/);
   });
 
   it('build-game.md runs the loop in parallel batches when the check allows, and one at a time otherwise', () => {

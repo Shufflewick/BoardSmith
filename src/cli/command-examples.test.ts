@@ -169,3 +169,11 @@ describe('every npx call of boardsmith-pipeline refuses to download it (#2059)',
     expect(text.match(/npx\s+boardsmith-pipeline\b[^\n]*/g) ?? [], 'write `npx --no-install boardsmith-pipeline`').toEqual([]);
   });
 });
+
+// A game's node_modules/.bin is not on PATH, so a bare `boardsmith-pipeline <command>` an agent runs is "command not found".
+describe('every Markdown call of boardsmith-pipeline goes through npx --no-install (#2059)', () => {
+  it.each(Object.keys(MARKDOWN))('%s', (path) => {
+    const bare = markdownInvocations(MARKDOWN[path]).filter(({ text }) => text.startsWith('boardsmith-pipeline'));
+    expect(bare.map(({ text }) => text), 'write `npx --no-install boardsmith-pipeline <command>`').toEqual([]);
+  });
+});

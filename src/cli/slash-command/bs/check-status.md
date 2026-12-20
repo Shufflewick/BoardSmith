@@ -58,7 +58,7 @@ an artifact is still loose in the project root, which is the layout every game b
 **This skill is read-only, so it never passes `--fix`.** On a non-zero exit, read the paths from
 the plain `doctor` report so the rest of this status pass reads the files where they actually are,
 and tell the designer their project predates the current layout and one command
-(`boardsmith-pipeline doctor --fix`) moves it — then let them decide. Repair is `/bs-build-chunk`'s job,
+(`npx --no-install boardsmith-pipeline doctor --fix`) moves it — then let them decide. Repair is `/bs-build-chunk`'s job,
 exactly as it is for every other inconsistency this skill finds.
 
 ## Step 0: Consistency Check on Entry
@@ -138,12 +138,12 @@ from the state just read:
   overrides the build-chunk case above).
 - The no-`SKETCH.md` case stops at Step 0; its next command is `/bs-ingest-rules`.
 
-**8. Verification provenance and drift.** Run `boardsmith-pipeline chunk-provenance-status --json` and
+**8. Verification provenance and drift.** Run `npx --no-install boardsmith-pipeline chunk-provenance-status --json` and
 FORMAT its output — do not compute any of it here. Report: how many chunks are `full`,
 `code-conformance-only` (with each one's reason code), and `unknown`; which rulebook edition and
 skills-tree hash and engine revision each group was verified against, calling out drift when more
 than one of any is present (engine revision `unknown` is a block written before it recorded the
-engine; `boardsmith-pipeline chunk-check <slug>` records it without making the chunk stale) (skills-tree drift is information about which skill text governed each verification,
+engine; `npx --no-install boardsmith-pipeline chunk-check <slug>` records it without making the chunk stale) (skills-tree drift is information about which skill text governed each verification,
 never staleness: a skills reinstall leaves a closed chunk current); and, under its own heading, every slug in `verifiedWithoutProvenance` — chunks that
 claim verification with no provenance record behind them. `unknown` means the chunk was verified
 before provenance recording existed; it is not the same as `code-conformance-only` and must not
@@ -165,7 +165,7 @@ some verified chunk has none) is the suspicious case — the signature of a skip
 at close — and is the one severity worth calling out. This skill formats that distinction; it
 does not recompute it.
 
-**9. Rules staleness and the repair gate.** Run `boardsmith-pipeline verify-impact-status --json` and
+**9. Rules staleness and the repair gate.** Run `npx --no-install boardsmith-pipeline verify-impact-status --json` and
 FORMAT its output — do not compute any of it here. Distinguish this explicitly from item 8: item 8
 reports what a chunk was verified AGAINST; item 9 reports whether the rulebook underneath it has
 since MOVED. The chunk-level marker's value is `rules-stale — rulebook moved since this chunk was verified`.
@@ -213,7 +213,7 @@ does not exist, check for a pre-conversion ledger under the older hand-rolled na
 job, not this skill's (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/filings.md` "Adopting a
 Pre-Existing Bug Ledger"). If neither exists, this game has hit no library gaps — say that plainly.
 
-**12. Ledger integrity.** Run `boardsmith-pipeline ledger-check --json` and FORMAT its output — do not
+**12. Ledger integrity.** Run `npx --no-install boardsmith-pipeline ledger-check --json` and FORMAT its output — do not
 re-derive any of it here. List every finding under the ledger it names (`RULINGS.md`,
 `DECISIONS.md`, `FILINGS.md`, `QUESTIONS.md`, `RUN.md`, a chunk's `run-log/<slug>.md`,
 `CROSS-CHUNK.md`, or a verified chunk's `chunks/<slug>/CHUNK.md` whose cited

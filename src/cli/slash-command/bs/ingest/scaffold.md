@@ -93,7 +93,7 @@ step and not optional-when-convenient. With it, `init` archives the source to
 provenance header lines, empty `## Slices` and `## Term → Slice` tables for Step 3 to fill, and a
 **machine-owned** `## Open Rules Gaps` section which Step 3 must NOT fill — it is fenced between
 `<!-- boardsmith:gaps:begin -->` and `<!-- boardsmith:gaps:end -->` and is written only by
-`boardsmith-pipeline ingest-gaps` / `boardsmith-pipeline ingest-check`. Add `--edition "<edition>"` too if the edition is already known;
+`npx --no-install boardsmith-pipeline ingest-gaps` / `npx --no-install boardsmith-pipeline ingest-check`. Add `--edition "<edition>"` too if the edition is already known;
 without it the header records an explicit `not stated in the rulebook` value rather than a blank.
 
 **`init` refuses to run without an explicit rulebook decision** — it exits with an error naming
@@ -135,7 +135,7 @@ If the directory already exists, stop and ask the designer how to proceed (a dif
 than guessing.
 
 **`init` also installs a `pre-commit` hook** in the new project that runs
-`boardsmith-pipeline ingest-gaps` (`ingest-rules.md` Step 3). You do not need to invoke it; it runs on the
+`npx --no-install boardsmith-pipeline ingest-gaps` (`ingest-rules.md` Step 3). You do not need to invoke it; it runs on the
 first commit after transcription. Mentioned here so its effects are not a surprise, not as a
 step to perform.
 

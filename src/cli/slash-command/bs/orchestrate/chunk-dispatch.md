@@ -31,7 +31,7 @@ below. Either way the session lock (`state-machine.md` "Session Lock") stays hel
 
 ## Parallel Dispatch
 
-Chunks may be built at the same time when, and only when, `boardsmith-pipeline parallel-check <slug> <slug>
+Chunks may be built at the same time when, and only when, `npx --no-install boardsmith-pipeline parallel-check <slug> <slug>
 [...]` exits zero for the whole batch: chunks **independent in the sketch's dependency graph** that
 have **no rulebook section in common**. A refusal names what blocks it. A refusal over a whole-page
 citation (`rulebook/<file>.md` alone) is lifted by narrowing that citation to the sections the
@@ -54,7 +54,7 @@ five; the last two are dispatches it is never asked about:
 
 ### How a Parallel Batch Runs
 
-1. **Check.** Run `boardsmith-pipeline parallel-check <slug> <slug> [...]` from the main checkout. A non-zero
+1. **Check.** Run `npx --no-install boardsmith-pipeline parallel-check <slug> <slug> [...]` from the main checkout. A non-zero
    exit ends the attempt: dispatch the first of them alone and continue in order.
 2. **One worktree per chunk.** The main checkout is on the batch's own `batch-<slug>` branch, named
    after its first chunk and made from `main` (`state-machine.md` "Branches and Landing"), so the
@@ -72,7 +72,7 @@ five; the last two are dispatches it is never asked about:
 4. **Gates.** A chunk that returns a gate is handled as always, one gate at a time with the
    designer. Its answers are written in that chunk's worktree, numbered provisionally, and its
    re-dispatch goes back to the same worktree. `RUN.md`'s `Open Gate:` lists every open gate.
-5. **Merge, one merge at a time.** When a chunk closes, run `boardsmith-pipeline chunk-merge <slug>` from the
+5. **Merge, one merge at a time.** When a chunk closes, run `npx --no-install boardsmith-pipeline chunk-merge <slug>` from the
    main checkout. Never merge a chunk branch by hand: this command is the gate. It re-runs the
    checks on the combined tree, allocates real ledger numbers, and refuses, naming the check and
    the chunk and leaving the main checkout exactly as it was, when one fails. For a source file

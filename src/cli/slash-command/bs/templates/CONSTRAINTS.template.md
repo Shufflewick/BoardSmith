@@ -1,8 +1,8 @@
 # Constraints
 
 <!-- The project's hard constraints, and every piece of persistent state that grows with the
-     number of players or with time. `boardsmith-pipeline constraint-check` reads this file and refuses
-     (exits non-zero) on anything below that does not hold; `boardsmith-pipeline chunk-signoff` refuses
+     number of players or with time. `npx --no-install boardsmith-pipeline constraint-check` reads this file and refuses
+     (exits non-zero) on anything below that does not hold; `npx --no-install boardsmith-pipeline chunk-signoff` refuses
      to sign a chunk off while it does. Built from a rulebook or from existing code, the rules
      are the same.
 
@@ -10,7 +10,7 @@
      constraint or structure is never deleted; one that no longer applies says so in its entry. -->
 
 <!-- PARSE CONTRACT: this file must contain, in order: this H1, "## Hard Constraints"
-     and "## Growing Structures". `boardsmith-pipeline constraint-check` reads the "### C<n>" and
+     and "## Growing Structures". `npx --no-install boardsmith-pipeline constraint-check` reads the "### C<n>" and
      "### G<n>" entries under them. -->
 
 ## Hard Constraints

@@ -1148,7 +1148,7 @@ describe('SKILLAUTO-01 — milestone playtest gates', () => {
   it('state-machine.md says neither the ask step nor a rules question stops the work while other chunks remain (#1660)', () => {
     expect(flatStateMachine()).toMatch(/\*\*Not a stop: the `ask` step, and a rules question\.\*\*/);
     expect(flatStateMachine()).toMatch(/parks only the chunk that needs the answer/);
-    expect(flatStateMachine()).toMatch(/stops only when every remaining chunk waits on the designer \(`boardsmith-pipeline next-chunk`/);
+    expect(flatStateMachine()).toMatch(/stops only when every remaining chunk waits on the designer \(`npx --no-install boardsmith-pipeline next-chunk`/);
   });
 
   it('state-machine.md never routes a human playtest for a UI-less chunk', () => {
@@ -1747,7 +1747,7 @@ describe('#452: the done gate is `boardsmith verify`', () => {
   it('test.md runs it as the last step, and never lists vue-tsc or the whole suite as steps of their own', () => {
     const test = flatRead('build/test.md');
     expect(test).toMatch(/npx boardsmith verify --chunk <slug>`.{0,160} It runs the chunk's fast checks: the test files the chunk added or changed since it began, and typecheck/);
-    expect(test).toMatch(/full suite, build, validate and the verbs check run once, at publish/);
+    expect(test).toMatch(/The build, `boardsmith validate` and `boardsmith verify`'s verbs check run once, at publish, not per chunk; the whole suite runs here once, in item 4/);
     expect(test).toMatch(/not done until it exits zero/);
     expect(test).not.toContain('npx vue-tsc --noEmit');
   });
@@ -2003,6 +2003,15 @@ describe('#2100 — the build skills agree with ingest, the spec exemptions and 
 });
 
 describe('the build skills teach boardsmith/next (#2059)', () => {
+  it('keeps the real-time smoke test out of every chunk, naming the commands that run it on request', () => {
+    const test = flatRead('build/test.md');
+    const gate = test.split('The done gate: `boardsmith verify`')[1].split('## The A11y Floor')[0];
+    expect(gate).toMatch(/smoke test, .{0,120}is not part of verify: it runs only on request, as `npx boardsmith smoke`/);
+    expect(gate).toContain('`npx boardsmith install-browser` once');
+    expect(test.split('## The A11y Floor')[0].match(/`npx boardsmith smoke`/g)).toHaveLength(1);
+    expect(cliSource).toContain(".command('install-browser')");
+  });
+
   it('build/investigate.md names the five docs every chunk reads, and the three read when the chunk is about them', () => {
     const investigate = read('build/investigate.md');
     for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing', 'bots', 'tutorials', 'persistent-worlds']) {
@@ -2128,10 +2137,6 @@ describe('the build skills teach boardsmith/next (#2059)', () => {
     expect(test).toMatch(/do not reimplement a hand-rolled\s*\n?\s*random-play loop|do not reimplement a hand-rolled random-play loop/);
     expect(build).toMatch(/Extends, Never Restructures/);
     expect(build).toMatch(/does not restructure verified\s*\n?\s*code|does not restructure verified code/);
-  });
-  it('leaves the full suite, build, validate and the verbs check to publish (#1790)', () => {
-    const gate = flatRead('build/test.md').split('The done gate: `boardsmith verify`')[1].split('## The A11y Floor')[0];
-    expect(gate).toMatch(/full suite, build, validate and the verbs check run once, at publish, as `boardsmith verify`/);
   });
   it('says .not.toThrow counts only around the pinned move, and wrapping setup in it is not a pin', () => {
     for (const file of ['build/spec.md']) {

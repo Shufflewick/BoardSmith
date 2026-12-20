@@ -10,7 +10,7 @@ step, and has no dispatch prompt of its own.
 
 Only the designer answers a rules question or signs off a playtest. An unattended run parks the
 chunk at that question and keeps building the chunks that do not need the answer. A chunk's `Status: verified` is
-never typed: it is derived from a sign-off that `boardsmith-pipeline chunk-signoff` records (who, when, and
+never typed: it is derived from a sign-off that `npx --no-install boardsmith-pipeline chunk-signoff` records (who, when, and
 which checklist items were observed), and the provenance check at close refuses a verified status
 that no sign-off backs. A designer decision about one chunk is never a precedent for another: a
 "machine playtest" or "skip it" decision is a waiver, it names its chunks one by one, and it expires. A sign-off
@@ -18,8 +18,8 @@ covers only the chunk as it was signed: it records each source file its Build Ma
 later chunk that edits a shared file (one rules module, one test support file) does not cancel it,
 because that chunk's own sign-off will cover the edit: an edit counts as accounted for when a later
 sign-off saw the file as it is now, while another chunk naming the file is being built, or when
-`boardsmith-pipeline chunk-merge` vouched for the file as two chunks built side by side combined it. An edit
-nothing accounts for, such as a signed chunk reworked without a reopen, voids the sign-off. A verified chunk goes back to `built` for rework only through `boardsmith-pipeline chunk-reopen <slug>
+`npx --no-install boardsmith-pipeline chunk-merge` vouched for the file as two chunks built side by side combined it. An edit
+nothing accounts for, such as a signed chunk reworked without a reopen, voids the sign-off. A verified chunk goes back to `built` for rework only through `npx --no-install boardsmith-pipeline chunk-reopen <slug>
 --reason "<why>"`, which voids its sign-off, so the reworked chunk needs a fresh `chunk-signoff`.
 
 ### Chunks Verified Before the Gates
@@ -65,9 +65,9 @@ When either condition is false, this step's human stop is
 skipped entirely — but its content is NOT skipped: `build/test.md`'s tests and the engine's
 checks already exercised the chunk's new behavior at `test`, and that automated result is what
 `Status: built → verified` relies on for a non-milestone or UI-less chunk. Record it with
-`boardsmith-pipeline chunk-signoff <slug> --automated "<the test pass that stands in, e.g. its test
+`npx --no-install boardsmith-pipeline chunk-signoff <slug> --automated "<the test pass that stands in, e.g. its test
 file and the boardsmith test run>"`. When that evidence names a script or a capture, cite it by its committed
-`chunks/<slug>/evidence/` path; close's `boardsmith-pipeline ledger-check` refuses a cited file that is not
+`chunks/<slug>/evidence/` path; close's `npx --no-install boardsmith-pipeline ledger-check` refuses a cited file that is not
 in git (`state-machine.md` "Project Layout"). That command writes the sign-off, derives `Status: verified` in CHUNK.md, and
 mirrors SKETCH.md's pointer (CHUNK.md first, then SKETCH.md second, per "Write Order"). It refuses an
 automated sign-off for a chunk that does need a designer playtest. Then flow straight through to
@@ -172,7 +172,7 @@ failure mode this hard-reload instruction already catches; a second, distinct fa
 human playtest that LOOKS complete but never actually reached this chunk's new behavior — the
 human clicked through the numbered script on a stale build that silently fell back to prior-chunk
 behavior, or a script step was skipped/misread so the new move was never made. This is the
-human-playtest analog of `boardsmith-pipeline test-step-check`'s rule that a test plays every move
+human-playtest analog of `npx --no-install boardsmith-pipeline test-step-check`'s rule that a test plays every move
 the chunk adds (`build/test.md` item 2(c)): the freshness guard above (fresh tab, fresh module graph) plus the
 Verified Checklist's item-by-item confirmation (`## The Verified Gate` below — never a whole-script
 "looks good") together are what prevent a quietly-passing playtest that never exercised its

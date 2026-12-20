@@ -210,7 +210,7 @@ Every finding this agent surfaces — token violation, craft defect, or unexplai
 orchestrator, returned in the same flat `{ findingId, lens: 'design', description, citation,
 severity }` shape (see "Dispatch Template" above) and carrying the same stable-ID (`F1`, `F2`,
 ...) and disposition (`fixed` / `deferred` / `refuted`) shape the audit lenses already use. A finding never cites a screenshot path: the screenshots are deleted, and
-`boardsmith-pipeline ledger-check` refuses a cited capture that is not committed (`state-machine.md`).
+`npx --no-install boardsmith-pipeline ledger-check` refuses a cited capture that is not committed (`state-machine.md`).
 Cite the `DESIGN.md` section and the code that breaks it, and name the tier and theme the defect
 shows at (`compact`, dark). This is not a separate ledger
 and not a separate repair track — `build/repair.md`'s fix-or-refute-with-citation loop and

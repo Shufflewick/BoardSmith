@@ -102,7 +102,7 @@ The same operation keeps the sketch's `- Depends on:` lines true (`ingest/sketch
 "The `Depends on:` Line"): a new or split entry gets one naming the chunks it builds on, a removed
 chunk is taken out of every line that named it (its dependents now depend on what it depended on),
 and a reorder never places a chunk above one it depends on. These lines are what
-`boardsmith-pipeline parallel-check` reads, together with the same citation set operation (b) below
+`npx --no-install boardsmith-pipeline parallel-check` reads, together with the same citation set operation (b) below
 intersects, to decide which chunks may be built at the same time; an entry missing its line is
 never built beside another.
 

@@ -40,7 +40,7 @@ upstream step is exactly what would defeat an independent audit.
 1. **Fidelity** — does the built code actually implement what the raw rulebook slice(s) (plus
    `RULINGS.md`) say, not what `## Interpretation` says they say? It re-opens every source
    location the chunk's claims quote, and every finding it reports quotes the source too.
-   Before dispatching it, the orchestrator runs `boardsmith-pipeline claim-quote-check <slug>`; a
+   Before dispatching it, the orchestrator runs `npx --no-install boardsmith-pipeline claim-quote-check <slug>`; a
    non-zero exit means the claims were never properly quoted, so the chunk goes back to
    `investigate` rather than into an audit built on them. The one exception is a quote of code
    this chunk itself replaced: build changed that line on purpose, so the orchestrator re-points
@@ -50,7 +50,7 @@ upstream step is exactly what would defeat an independent audit.
    has at its lines was never properly quoted, and goes back. A chunk verified before claims carried
    quotes passes once the gate transition has recorded its claims, and a re-audit of it owes
    quotes only for the claims it adds or changes (`build/investigate.md` "Chunks Verified Before
-   Claims Carried Quotes"); if the check names `boardsmith-pipeline chunk-gate-transition` instead, that is
+   Claims Carried Quotes"); if the check names `npx --no-install boardsmith-pipeline chunk-gate-transition` instead, that is
    the designer's one-time step, not a reason to re-investigate. A claim the check reports as
    `preGate` has no quote in `{quotedSourcesJson}`: the lens checks the code against the slices
    it was given, as it would for any rule the quotes do not cover.
@@ -126,7 +126,7 @@ prior agent's summary of it.
 Then read the built code at: {codeFilePaths}.
 
 These are the source passages this chunk was built on, as
-`boardsmith-pipeline claim-quote-check {slug} --json` reports them: each quote and the location it came
+`npx --no-install boardsmith-pipeline claim-quote-check {slug} --json` reports them: each quote and the location it came
 from, without any agent's reading of it. RE-OPEN every location yourself, read the passage in its surrounding context, and check the
 code against what the source says there, not against the quote alone. A location pinned to a
 commit, `<path>@<commit>:<lines>`, is code this chunk replaced, as it was in that commit: read it
@@ -291,7 +291,7 @@ constraints lens's `constraint` and `verdict`.
 
 ## The Constraints Lens — Its Report Lands in Code-Checked Files
 
-The lens judges; `boardsmith-pipeline constraint-check` decides. When the constraints lens returns, the
+The lens judges; `npx --no-install boardsmith-pipeline constraint-check` decides. When the constraints lens returns, the
 orchestrator, before `repair` starts:
 
 1. If `design/CONSTRAINTS.md` does not exist yet, copies it from
@@ -300,7 +300,7 @@ orchestrator, before `repair` starts:
    every growing structure the lens reported, with the cap or ruling it has (or neither).
 2. Writes this chunk's `## Constraints Review` in CHUNK.md: one line per constraint,
    `- C1: held. <citation>` (or `not applicable` or `violated`), exactly as the lens gave it.
-3. Runs `boardsmith-pipeline constraint-check {slug}`. The command refuses a
+3. Runs `npx --no-install boardsmith-pipeline constraint-check {slug}`. The command refuses a
    growing structure with no cap
    enforced in code and no RULINGS.md ruling, a cap whose measurement test never uses it, a
    hard constraint the ledger leaves out, a missing or `violated` verdict, and a failing
@@ -311,7 +311,7 @@ orchestrator, before `repair` starts:
 that cap at the declared maximum population), or, when the designer may want the growth, by
 putting it to the designer the way `build/ask.md` puts an open question. Their answer becomes a
 `RULINGS.md` ruling, and the structure's `- Ruling: Ruling <n>` line cites it. Nothing else lets a
-growing structure through: `boardsmith-pipeline chunk-signoff` runs the same check and refuses to sign
+growing structure through: `npx --no-install boardsmith-pipeline chunk-signoff` runs the same check and refuses to sign
 the chunk off while it fails, so an uncapped structure cannot reach `verified`.
 
 The measurement test is a unit test that builds the structure full at its cap directly, as a
@@ -324,18 +324,18 @@ cap. Its row follows `build/spec.md` "Persistence"; then run `npx --no-install b
 
 The rules are the same for a project built from a rulebook or from existing code: the check
 reads CLAUDE.md, the ledger and the code, never the rulebook. With no slug,
-`boardsmith-pipeline constraint-check` checks the whole tree and runs
+`npx --no-install boardsmith-pipeline constraint-check` checks the whole tree and runs
 every measurement test, which is what a merge re-runs on the combined result when chunks were built on separate branches
-(`boardsmith-pipeline chunk-merge` does exactly that).
+(`npx --no-install boardsmith-pipeline chunk-merge` does exactly that).
 
 ## The Cross-Chunk Lens — After a Merge of Chunks Built at the Same Time
 
 Chunks built side by side (`orchestrate/chunk-dispatch.md` "Parallel Dispatch") never saw each
-other's code. When `boardsmith-pipeline chunk-merge` lands one, it lists in `design/CROSS-CHUNK.md`, as a
+other's code. When `npx --no-install boardsmith-pipeline chunk-merge` lands one, it lists in `design/CROSS-CHUNK.md`, as a
 `### Merge N` entry with `- Verdict: pending`, every source file both it and the chunks merged
 while it was being built changed, and every name (an id, a declared constant, a key, a quoted
 string) both sides touched and one side defines. It cannot tell whether they conflict; this lens
-can. `boardsmith-pipeline ledger-check` fails while any verdict is pending, so no chunk closes and no
+can. `npx --no-install boardsmith-pipeline ledger-check` fails while any verdict is pending, so no chunk closes and no
 further merge lands until this lens has ruled.
 
 It is a review like any other, so it waits for verify: in the main checkout, run
@@ -370,11 +370,11 @@ evidence: [file:line, ...] }.
 It records the result by replacing that entry's `pending` line, and nothing else:
 
 - `- Verdict: no conflict: <reason, citing file:line>`, or
-- on a conflict, first `boardsmith-pipeline chunk-reopen <slug> --reason "<what breaks>"` for the chunk that
+- on a conflict, first `npx --no-install boardsmith-pipeline chunk-reopen <slug> --reason "<what breaks>"` for the chunk that
   must change (normally the one merged last), then `- Verdict: conflict: <slug> reopened, <what
   breaks>`. The reopened chunk goes back through repair and its own gates, like any other finding.
 
-Commit that line before dispatching anything else. `boardsmith-pipeline ledger-check` accepts only those
+Commit that line before dispatching anything else. `npx --no-install boardsmith-pipeline ledger-check` accepts only those
 two shapes, and a conflict must name a chunk that exists.
 
 ## Visibility Lens — Real APIs, Cited by Exact Name
