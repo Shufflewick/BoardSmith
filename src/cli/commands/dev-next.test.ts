@@ -11,6 +11,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { hostHoldings } from '../dev-host/shutdown.js';
 import { freePort } from '../lib/free-port.js';
 import { nextDevReset, nextDevTutorial, startNextDevServer } from './dev-next.js';
+import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { caravan } from '../../next/examples/caravan.js';
 
 vi.mock('open', () => ({ default: vi.fn(async () => undefined) }));
@@ -52,6 +53,23 @@ describe('boardsmith dev --reset on a boardsmith/next game', () => {
     expect(existsSync(store)).toBe(false);
     expect(nextDevReset({ reset: true }, caravan, cwd)).toBe('The campaign had carried nothing yet: the next sitting is its first.');
     expect(() => nextDevReset({ reset: true }, checkers, cwd)).toThrow('--reset forgets what a campaign carried from one sitting to the next, but Checkers declares no carry. Leave --reset out.');
+  });
+
+  it('checks --players and --tutorial before it forgets anything, so a refused run keeps the campaign', async () => {
+    const cwd = tempTree('boardsmith-dev-next-reset-refused-');
+    writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'caravan', backend: 'table' }));
+    mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), `export { caravan as game } from ${JSON.stringify(fileURLToPath(new URL('../../next/examples/caravan.ts', import.meta.url)))};\n`);
+    symlinkSync(join(repo, 'node_modules'), join(cwd, 'node_modules'));
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    writeFileSync(store, JSON.stringify({ carried: { shared: 1, seats: { 1: 0 } } }));
+    for (const flags of [['--players', '9'], ['--tutorial']]) {
+      const run = spawnDev(cwd, await freePort(), ['--reset', ...flags]);
+      endsWithTest(run.child);
+      const ended = await run.ended;
+      expect(ended.code, ended.output).toBe(1);
+      expect(existsSync(store)).toBe(true);
+    }
   });
 });
 

@@ -215,14 +215,9 @@ async function startNextDev(options: DevOptions, cwd: string, config: BoardSmith
   }
   const strayPage = strayPageProblem(cwd, game);
   if (strayPage !== undefined) throw new Error(strayPage);
+  const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
+  const tutorial = nextDevTutorial(options, game);
   const reset = nextDevReset(options, game, cwd);
   if (reset !== undefined) console.log(styleText('dim', `  ${reset}`));
-  await startNextDevServer({
-    cwd,
-    rulesPath: resolveRulesDir(cwd, config),
-    game,
-    seats: resolvePlayerCount(options.players, game.players.min, game.players.max),
-    ...serving,
-    tutorial: nextDevTutorial(options, game),
-  });
+  await startNextDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, ...serving, tutorial });
 }
