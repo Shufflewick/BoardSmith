@@ -566,8 +566,6 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   container-type: inline-size;
   /* Content box, so the min-heights below are the board's own room, whatever a game sets globally (#1343). */
   box-sizing: content-box;
-  /* Pinch and pan here are useBoardZoom's: iOS will not let a page turn its own pinch off (#1609). */
-  touch-action: none;
   /* The game's own scroll is the only scroll: anchoring jumped the board when content above shrank, and a game cannot opt out (#2006). */
   overflow-anchor: none;
   padding: var(--bsg-s1);
