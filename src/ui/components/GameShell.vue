@@ -22,6 +22,7 @@ import type { SeatView } from '../../session/utils.js';
 import ActionPanel from './auto-ui/ActionPanel.vue';
 import BoardErrorBoundary from './BoardErrorBoundary.vue';
 import ControlsMenu from './ControlsMenu.vue';
+import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from './PlayShell.vue';
 import type { PlayerColorMark } from './PlayersPanel.vue';
 import { readTurnDeadlineFrame, useTurnDeadline, type TurnDeadlineFrame } from '../composables/useTurnDeadline.js';
@@ -672,7 +673,7 @@ onMounted(async () => {
 
   if (inHost) {
     // Sent first and unconditionally: a cross-origin host cannot see this frame, so only this tells a dead bundle from an idle board.
-    postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+    postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, hostBar: true });
   }
 });
 
@@ -685,6 +686,15 @@ onUnmounted(() => {
 });
 
 let platformMessageHandler: ((event: MessageEvent) => void) | null = null;
+
+// What the host offers in the bar this shell draws for it; null until it says, and always outside a host.
+const hostChrome = shallowRef<HostChrome | null>(null);
+function takeHostChrome(message: object): void {
+  const read = readHostChrome(message);
+  if (typeof read === 'string') console.error(read);
+  else hostChrome.value = read;
+}
+const sendHostAction = (action: HostAction) => postToHost({ source: TABLE_PAGE_SOURCE, type: 'host_action', action });
 
 if (inHost) {
   platformMessageHandler = (event: MessageEvent) => {
@@ -709,6 +719,11 @@ if (inHost) {
 
     if (data.type === 'safe_area') {
       applySafeAreaInsets(data);
+      return;
+    }
+
+    if (data.type === 'host_chrome') {
+      takeHostChrome(data);
       return;
     }
 
@@ -960,7 +975,9 @@ defineExpose({
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
       :phone-strip-extra="props.phoneStripExtra"
+      :host-chrome="hostChrome"
       @undo="handleUndo"
+      @host-action="sendHostAction"
     >
       <template v-if="firstTurnTipState.visible.value && firstTurnTipState.tip.value" #board-notice>
         <FirstTurnTipBanner

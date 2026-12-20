@@ -144,13 +144,24 @@ describe('WorldShell', () => {
     wrapper.unmount();
   });
 
-  it('says hello to the host on mount so a quiet world still draws', () => {
+  it('says hello to the host on mount so a quiet world still draws, and that it draws the host\'s bar (#2085)', () => {
     const posted: unknown[] = [];
     const spy = vi.spyOn(window.parent, 'postMessage').mockImplementation((m) => posted.push(m));
     const wrapper = mountShell();
-    expect(posted).toContainEqual({ source: WORLD_UI_SOURCE, type: 'world_ready' });
+    expect(posted).toContainEqual({ source: WORLD_UI_SOURCE, type: 'world_ready', hostBar: true });
     spy.mockRestore();
     wrapper.unmount();
+  });
+
+  it('puts the host\'s items in its bar, with the unread messages, and sends the one picked to the host (#2085)', async () => {
+    const { wrapper, posted, done } = await watching();
+    tell(wrapper, { source: WORLD_HOST_SOURCE, type: 'host_chrome', items: ['home', 'messages'], unread: { messages: 3 } });
+    await nextTick();
+    const footer = wrapper.findAll('.side-footer :is(button, a)').map((el) => el.attributes('aria-label'));
+    expect(footer).toEqual(expect.arrayContaining(['Back to Shufflewick', 'Messages, 3 unread']));
+    await wrapper.get('.side-footer [aria-label="Messages, 3 unread"]').trigger('click');
+    expect(posted).toContainEqual({ source: WORLD_UI_SOURCE, type: 'host_action', action: 'messages' });
+    done();
   });
 
   it('renders the game\'s own UI with the world in its props', async () => {

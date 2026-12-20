@@ -1,6 +1,7 @@
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 import { isOriginAllowed } from '../components/GameShellInit.js';
 import { applySafeAreaInsets } from '../safe-area.js';
+import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
 import { seatView } from '../../engine/element/seat-placeholders.js';
 import { createOrderBook, type OrderBook, type PendingOrder } from './orderBook.js';
 import {
@@ -89,6 +90,10 @@ export interface WorldHost {
    * about any other seat.
    */
   linesDropped: Ref<number>;
+  /** What the host offers in the bar the UI draws for it, or null until it says. */
+  hostChrome: ShallowRef<HostChrome | null>;
+  /** Tell the host the player chose one of its bar items. */
+  hostAction(action: HostAction): void;
   /** True once the host has sent one frame this UI understood. */
   heardFromHost: Ref<boolean>;
   /** True when the hello window passed with nothing from the host at all. */
@@ -234,6 +239,7 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
   const events = shallowRef<readonly WorldNarration[]>([]);
   const linesDropped = ref(0);
   const heardFromHost = ref(false);
+  const hostChrome = shallowRef<HostChrome | null>(null);
   const hostSilent = ref(false);
   const acting = ref(false);
   const recovering = ref(false);
@@ -434,10 +440,21 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
 
   function takeNews(data: Exclude<WorldHostMessage, AnswerMessage>): void {
     if (data.type === 'safe_area') applySafeAreaInsets(data);
+    else if (data.type === 'host_chrome') takeHostChrome(data);
     else if (data.type === 'init') actionPanelSeed.value = data.actionPanel;
     else if (data.type === 'world_events') takeNarration(data.events);
     else if (data.type === 'world_offers') takeOffers(data);
     else if (data.type === 'world_state') takeState(data);
+  }
+
+  function takeHostChrome(message: object): void {
+    const read = readHostChrome(message);
+    if (typeof read === 'string') console.error(read);
+    else hostChrome.value = read;
+  }
+
+  function hostAction(action: HostAction): void {
+    post({ source: WORLD_UI_SOURCE, type: 'host_action', action });
   }
 
   // A timeout leaves the order in the book for a reload to ask about; only an answer, taken or refused, strikes it out (#195).
@@ -548,7 +565,7 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
       if (!heardFromHost.value) hostSilent.value = true;
     }, WORLD_HELLO_TIMEOUT_MS);
     // The frame often mounts after the host already holds a view, and a quiet world would otherwise never push one.
-    post({ source: WORLD_UI_SOURCE, type: 'world_ready' });
+    post({ source: WORLD_UI_SOURCE, type: 'world_ready', hostBar: true });
   }
 
   function stop(): void {
@@ -585,6 +602,8 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
     players,
     events,
     linesDropped,
+    hostChrome,
+    hostAction,
     heardFromHost,
     hostSilent,
     acting,

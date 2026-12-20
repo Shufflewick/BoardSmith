@@ -8,7 +8,7 @@ import PlayerToken from './PlayerToken.vue';
 import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
 import HostNotice from './HostNotice.vue';
-import { SHORT_LANDSCAPE_PHONE, type ActionsState, type HostBarItem } from './shellBar.js';
+import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -103,7 +103,7 @@ const props = withDefaults(defineProps<{
    */
   platformActionPanelEscapeHatch?: boolean;
 
-  /** What the adapter has to say about its connection, or null for nothing. */
+  /** What the adapter has to say about its connection, or null for nothing. A slow or lost connection in `hostChrome` shows over it. */
   connection?: PlayConnection | null;
   /** The board's zoom factor. */
   zoomLevel?: number;
@@ -443,6 +443,9 @@ function toggleActionsFromMenu(): void {
 
 // The theme reads this to give the host no corner while the shell draws the host's bar.
 const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
+
+// The host carries this frame's traffic, so its trouble outranks whatever the adapter can see from inside.
+const shownConnection = computed<PlayConnection | null>(() => hostConnectionNote(props.hostChrome) ?? props.connection);
 const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || props.hostChrome?.items.includes('reload_update') === true);
 </script>
 
@@ -485,7 +488,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
           :extra-beside="phoneStripExtra === 'beside'"
           :drawer-name="drawerName"
           :unread-log-count="unreadLogCount"
-          :connection="connection"
+          :connection="shownConnection"
           :host-chrome="hostChrome"
           :has-controls="!!$slots.controls"
           :actions="actionsState"
@@ -546,10 +549,10 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 
       <div ref="boardViewportEl" class="board-viewport" :style="{ '--bsg-bar-clearance': `${barClearance}px`, '--bsg-board-tail': `${boardTail}px`, '--bsg-board-visible-height': `${boardVisibleHeight}px` }">
         <span
-          v-if="connection"
+          v-if="shownConnection"
           class="conn-dot"
-          :class="connection.tone"
-          :title="connection.title"
+          :class="shownConnection.tone"
+          :title="shownConnection.title"
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
@@ -788,6 +791,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 .conn-dot.connected { background: var(--bsg-ok); }
 .conn-dot.stale     { background: var(--bsg-warn); }
 .conn-dot.connecting { background: var(--bsg-away); }
+.conn-dot.slow      { background: var(--bsg-warn); }
+.conn-dot.lost      { background: var(--bsg-danger); }
 
 .board-viewport {
   flex: 1;

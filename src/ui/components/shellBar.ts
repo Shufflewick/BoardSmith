@@ -19,7 +19,7 @@ const PRIORITY: readonly BarItem[] = ['help', 'actions', 'home', 'chat', 'messag
 // Left to right, home anchored at the start and the destructive Leave last before the gear.
 const DISPLAY: readonly BarItem[] = ['home', 'actions', 'help', 'chat', 'messages', 'copy_lesson_link', 'report_bug', 'leave', 'controls'];
 
-const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
+export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
   home: 'Back to Shufflewick',
   help: 'Rules and tutorials',
   chat: 'Table chat',
@@ -28,6 +28,20 @@ const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
   report_bug: 'Report a bug',
   copy_lesson_link: 'Copy lesson link',
 };
+
+// What the shell says of the host's connection when it is not good; the tone names the dot's colour.
+export const HOST_CONNECTION_NOTES = {
+  slow: { tone: 'slow', title: 'Your connection is slow.' },
+  lost: { tone: 'lost', title: 'Your connection was lost. Reconnecting...' },
+} as const;
+
+export const hostConnectionNote = (chrome: HostChrome | null) => {
+  const connection = chrome?.connection;
+  return connection === 'slow' || connection === 'lost' ? HOST_CONNECTION_NOTES[connection] : null;
+};
+
+// The words HostNotice shows for the host's waiting update.
+export const UPDATE_WAITING = 'A new version of the game is ready.';
 
 const isHostBarItem = (action: HostAction): action is HostBarItem => action !== 'reload_update';
 

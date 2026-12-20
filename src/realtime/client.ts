@@ -13,9 +13,13 @@ import {
   type ControlCommand,
   type GameOver,
   type HeldState,
+  type HostAction,
+  type HostBridgeMessage,
   type MatchIdentity,
   type PageMessage,
   type RelayAddressAnswer,
+  type RealtimeHostAction,
+  type RealtimeReady,
   type RelayAddressRequest,
   type RelayMessage,
   type RelayStatus,
@@ -95,9 +99,13 @@ function sameOriginRelay(): WebSocket {
 let relayRequests = 0;
 
 // Only an answer settles a request; the host's bar and look are the shell's to read, so a bad one cannot fail the connection.
-function relayAnswer(data: unknown): RelayAddressAnswer | null {
+function isRelayAnswer(data: unknown): boolean {
   const type = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined;
-  return type === 'relay-address' || type === 'relay-refused' ? (parseHostBridgeMessage(data) as RelayAddressAnswer | null) : null;
+  return type === 'relay-address' || type === 'relay-refused';
+}
+
+function relayAnswer(data: unknown): RelayAddressAnswer | null {
+  return isRelayAnswer(data) ? (parseHostBridgeMessage(data) as RelayAddressAnswer | null) : null;
 }
 
 // Resolves null when the host does not answer in time, which counts as a failed try, or answers once the page has stopped.
@@ -136,6 +144,39 @@ function hostRelay(running: () => boolean, named: (names: SeatNames | null) => v
     const request: RelayAddressRequest = { source: REALTIME_BRIDGE_SOURCE, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId };
     host.postMessage(request, '*');
   });
+}
+
+// What a host sends its page besides relay answers: its safe areas, its look and its bar.
+export type RealtimeHostNews = Exclude<HostBridgeMessage, RelayAddressAnswer>;
+
+export interface RealtimeHost {
+  action(action: HostAction): void;
+  stop(): void;
+}
+
+// Null on a page no host frames: only an address with REALTIME_HOST_PARAM has a host to tell it draws the bar.
+export function joinRealtimeHost(heard: (news: RealtimeHostNews) => void): RealtimeHost | null {
+  const host = window.parent;
+  if (host === window || !new URL(location.href).searchParams.has(REALTIME_HOST_PARAM)) return null;
+  const listener = (event: MessageEvent) => {
+    if (event.source !== host || isRelayAnswer(event.data)) return;
+    try {
+      const message = parseHostBridgeMessage(event.data) as RealtimeHostNews | null;
+      if (message !== null) heard(message);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+    }
+  };
+  window.addEventListener('message', listener);
+  const ready: RealtimeReady = { source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true };
+  host.postMessage(ready, '*');
+  return {
+    action(action) {
+      const chosen: RealtimeHostAction = { source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action };
+      host.postMessage(chosen, '*');
+    },
+    stop: () => window.removeEventListener('message', listener),
+  };
 }
 
 const heldOf = (match: Match<unknown, InputValue>): HeldState | null =>

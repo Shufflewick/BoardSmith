@@ -83,6 +83,8 @@ defineExpose({ focusToggle: () => toggleEl.value?.focus() });
 .mobile-strip__conn.connected { background: var(--bsg-ok); }
 .mobile-strip__conn.stale     { background: var(--bsg-warn); }
 .mobile-strip__conn.connecting { background: var(--bsg-away); }
+.mobile-strip__conn.slow      { background: var(--bsg-warn); }
+.mobile-strip__conn.lost      { background: var(--bsg-danger); }
 
 @media (width < 640px) {
   .mobile-strip {

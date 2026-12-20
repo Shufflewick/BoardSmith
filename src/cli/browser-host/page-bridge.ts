@@ -50,6 +50,8 @@ export interface SurfaceBridgeOptions<HostMsg> {
   onGameMessage: (message: TablePageMessage) => void;
   onHostMessage: (message: HostMsg) => void;
   onLookChange: (look: TableLook) => void;
+  // For a page that draws the host's bar over its own views.
+  onChromeChange?: (chrome: HostChrome) => void;
 }
 
 export interface SurfaceBridge {
@@ -96,6 +98,7 @@ export function createSurfaceBridge<HostMsg>(options: SurfaceBridgeOptions<HostM
     if (typeof read === 'string') return console.error(read);
     chrome = read;
     toGame({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...chrome });
+    options.onChromeChange?.(chrome);
   }
 
   // Rebuilt from the one field read, so nothing else a game puts on the message reaches the host.
