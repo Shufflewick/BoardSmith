@@ -10,8 +10,8 @@ const TIERS = [
 ];
 
 describe('width media queries (#1621)', () => {
-  it('reads the shells and dev host', () => {
-    expect(Object.keys(sources)).toEqual(expect.arrayContaining(['./components/PlayShell.vue', '../cli/dev-host/DevHost.vue']));
+  it('reads the shells', () => {
+    expect(Object.keys(sources)).toEqual(expect.arrayContaining(['./components/PlayShell.vue', './realtime/RealtimeShell.vue']));
   });
 
   it('use only the tier ranges, so a fractional width lands in exactly one tier', () => {

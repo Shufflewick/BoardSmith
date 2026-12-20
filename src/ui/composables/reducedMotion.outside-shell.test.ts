@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { defineComponent, nextTick } from 'vue';
+import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 
 let deviceReduces = true;
@@ -16,8 +16,7 @@ const freshModules = async () => {
   vi.resetModules();
   // Dynamic import: each test needs a fresh module, so no earlier mount has synced the class.
   return {
-    BoardMessage: (await import('../components/helpers/BoardMessage.vue')).default,
-    useDragDrop: (await import('./useDragDrop.js')).useDragDrop,
+    PlayerToken: (await import('../components/PlayerToken.vue')).default,
     reduceMotionPreference: (await import('./reducedMotion.js')).reduceMotionPreference,
   };
 };
@@ -32,8 +31,8 @@ beforeEach(() => {
 
 describe('reduced-motion CSS with no shell (#1446)', () => {
   it('a component mounted alone follows the device setting', async () => {
-    const { BoardMessage } = await freshModules();
-    mount(BoardMessage, { props: { visible: true } });
+    const { PlayerToken } = await freshModules();
+    mount(PlayerToken, { props: { name: 'Ivy', seat: 1 } });
     await nextTick();
     expect(htmlHasClass()).toBe(true);
     deviceChange!({ matches: false });
@@ -43,18 +42,11 @@ describe('reduced-motion CSS with no shell (#1446)', () => {
 
   it('a component mounted alone follows the player\'s Reduce motion item', async () => {
     deviceReduces = false;
-    const { BoardMessage, reduceMotionPreference } = await freshModules();
-    mount(BoardMessage, { props: { visible: true } });
+    const { PlayerToken, reduceMotionPreference } = await freshModules();
+    mount(PlayerToken, { props: { name: 'Ivy', seat: 1 } });
     await nextTick();
     expect(htmlHasClass()).toBe(false);
     reduceMotionPreference().use('reduceMotion').value = true;
-    await nextTick();
-    expect(htmlHasClass()).toBe(true);
-  });
-
-  it('useDragDrop, whose classes drag-drop.css styles, follows it too', async () => {
-    const { useDragDrop } = await freshModules();
-    mount(defineComponent({ setup: () => { useDragDrop(); return () => null; } }));
     await nextTick();
     expect(htmlHasClass()).toBe(true);
   });

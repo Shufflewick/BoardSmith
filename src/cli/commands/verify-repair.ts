@@ -4,7 +4,6 @@ import {
   relChunkMdPath,
 } from '../lib/project-paths.js';
 import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
 import { styleText } from 'node:util';
 import { assertBareName } from '../lib/user-name.js';
 import {
@@ -23,7 +22,7 @@ import {
 } from './verify-impact.js';
 import { recordReopen } from './chunk-signoff.js';
 import { projectDirOption } from '../lib/user-path.js';
-import { shellArg } from '../lib/replay-command.js';
+import { shellArg } from '../lib/shell-arg.js';
 
 export function selectStaleChunks(entries: ImpactMapEntry[]): ImpactMapEntry[] {
   return entries.filter((entry) => entry.stale === true);

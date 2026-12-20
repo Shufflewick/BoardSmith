@@ -1,8 +1,5 @@
-import { computed, provide, ref, type InjectionKey, type Ref } from 'vue';
+import { computed } from 'vue';
 import { definePlayerPreferences } from '../player-preferences.js';
-
-// A count, because a remount mounts the new automatic UI before the old one unmounts.
-export const AUTO_UI_ON_SCREEN: InjectionKey<Ref<number>> = Symbol('boardsmith:auto-ui-on-screen');
 
 const KEY = 'actionPanel';
 
@@ -11,23 +8,12 @@ const declarations = {
   [KEY]: { label: 'Action panel', options: [{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }], default: 'closed' },
 } as const;
 
-// Forcing the panel open never touches the saved choice, so the player's ON or OFF survives an automatic UI or a held pick.
-export function useActionPanel(forcedBy: () => boolean) {
-  const autoUiOnScreen = ref(0);
-  provide(AUTO_UI_ON_SCREEN, autoUiOnScreen);
-
-  const preferences = definePlayerPreferences('boardsmith', declarations);
-  const choice = preferences.use(KEY);
-  const forced = computed(() => autoUiOnScreen.value > 0 || forcedBy());
-  const shown = computed(() => choice.value === 'open' || forced.value);
-
+export function useActionPanel() {
+  const choice = definePlayerPreferences('boardsmith', declarations).use(KEY);
+  const shown = computed(() => choice.value === 'open');
   return {
     shown,
-    forced,
-    customBoard: computed(() => autoUiOnScreen.value === 0),
-    // Held open, the panel would not change, so a press saves nothing the player could see.
-    toggle: () => { if (!forced.value) choice.value = shown.value ? 'closed' : 'open'; },
+    toggle: () => { choice.value = shown.value ? 'closed' : 'open'; },
     close: () => { choice.value = 'closed'; },
-    seed: (value: unknown) => preferences.seed(KEY, value),
   };
 }

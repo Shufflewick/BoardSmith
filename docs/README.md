@@ -3,7 +3,7 @@
 ## The path from an idea to players
 
 BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`
+Install BoardSmith, then `boardsmith init my-game --without-rulebook`
 scaffolds the project with the whole game in one rules file, and `npm install`
 pulls in the engine.
 `boardsmith dev` hosts real multiplayer on your own machine with no server,

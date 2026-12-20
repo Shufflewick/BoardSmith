@@ -7,12 +7,12 @@ const DESKTOP = { width: 800, height: 900 };
 const SHORT_DESKTOP = { width: 1024, height: 620 };
 
 // Stands in for a game board that fits itself to the visible height.
-const fitBoardToVisibleHeight = (page) => page.locator('.game-shell__zoom-container').evaluate((zoom) => {
-  for (const child of zoom.children) child.style.display = 'none';
+const fitBoardToVisibleHeight = (page) => page.locator('.game-shell__board-content').evaluate((board) => {
+  for (const child of board.children) child.style.display = 'none';
   const probe = document.createElement('div');
   probe.dataset.testid = 'visible-height-probe';
   probe.style.cssText = 'width: 40px; height: var(--bsg-board-visible-height)';
-  zoom.append(probe);
+  board.append(probe);
 });
 
 // The controls that can cover the board from below, each with its top, whichever shows.

@@ -4,14 +4,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-import.meta.glob(['/src/ui/components/{GameShell,PlayShell}.vue', '/src/ui/world/WorldShell.vue']);
+import.meta.glob(['/src/ui/components/PlayShell.vue', '/src/ui/realtime/RealtimeShell.vue']);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 const SHELLS = [
-  join(HERE, 'GameShell.vue'),
   join(HERE, 'PlayShell.vue'),
-  join(HERE, '..', 'world', 'WorldShell.vue'),
+  join(HERE, '..', 'realtime', 'RealtimeShell.vue'),
 ];
 
 function template(path: string): string {

@@ -11,6 +11,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { hostHoldings } from '../dev-host/shutdown.js';
 import { freePort } from '../lib/free-port.js';
 import { nextDevReset, nextDevTutorial, startNextDevServer } from './dev-next.js';
+import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { caravan } from '../../next/examples/caravan.js';
 
 vi.mock('open', () => ({ default: vi.fn(async () => undefined) }));
@@ -53,6 +54,23 @@ describe('boardsmith dev --reset on a boardsmith/next game', () => {
     expect(nextDevReset({ reset: true }, caravan, cwd)).toBe('The campaign had carried nothing yet: the next sitting is its first.');
     expect(() => nextDevReset({ reset: true }, checkers, cwd)).toThrow('--reset forgets what a campaign carried from one sitting to the next, but Checkers declares no carry. Leave --reset out.');
   });
+
+  it('checks --players and --tutorial before it forgets anything, so a refused run keeps the campaign', async () => {
+    const cwd = tempTree('boardsmith-dev-next-reset-refused-');
+    writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'caravan', backend: 'table' }));
+    mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), `export { caravan as game } from ${JSON.stringify(fileURLToPath(new URL('../../next/examples/caravan.ts', import.meta.url)))};\n`);
+    symlinkSync(join(repo, 'node_modules'), join(cwd, 'node_modules'));
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    writeFileSync(store, JSON.stringify({ carried: { shared: 1, seats: { 1: 0 } } }));
+    for (const flags of [['--players', '9'], ['--tutorial']]) {
+      const run = spawnDev(cwd, await freePort(), ['--reset', ...flags]);
+      endsWithTest(run.child);
+      const ended = await run.ended;
+      expect(ended.code, ended.output).toBe(1);
+      expect(existsSync(store)).toBe(true);
+    }
+  });
 });
 
 const checkersProject = (): string => {
@@ -64,10 +82,9 @@ const checkersProject = (): string => {
 };
 
 describe('boardsmith dev --tutorial on a boardsmith/next game', () => {
-  it('takes --tutorial alone, for a game with a tutorial', () => {
+  it('takes --tutorial for a game with a tutorial, alone', () => {
     expect(nextDevTutorial({}, checkers)).toBe(false);
     expect(nextDevTutorial({ tutorial: true }, checkers)).toBe(true);
-    expect(() => nextDevTutorial({ tutorial: 'basics' }, checkers)).toThrow('--tutorial basics names a lesson, but a tutorial written with boardsmith/next has no lessons. Pass --tutorial alone.');
     expect(() => nextDevTutorial({ tutorial: true, players: '2' }, checkers)).toThrow('--tutorial starts with the fewest seats the game takes, so it takes no --players. Leave --players out.');
     expect(() => nextDevTutorial({ tutorial: true }, cribbage)).toThrow('--tutorial plays the game’s tutorial, but Cribbage has none. Give its rules.game a tutorial, or leave --tutorial out.');
     expect(() => nextDevTutorial({ tutorial: true }, hall)).toThrow('--tutorial plays a game’s tutorial, but The Hall is a world, which has none. Leave --tutorial out.');

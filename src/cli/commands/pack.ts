@@ -173,10 +173,9 @@ function validateRepoRoot(cwd: string): void {
     process.exit(1);
   }
 
-  const srcEngine = join(cwd, 'src', 'engine');
-  if (!existsSync(srcEngine)) {
+  if (!existsSync(join(cwd, 'src', 'next'))) {
     console.error(styleText('red', 'Error: This command must be run from the BoardSmith repository root'));
-    console.error(styleText('dim', 'Current directory does not contain src/engine/'));
+    console.error(styleText('dim', 'Current directory does not contain src/next/'));
     process.exit(1);
   }
 }

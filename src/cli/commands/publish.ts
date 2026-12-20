@@ -19,11 +19,11 @@ import {
 import { topLevelIdMessage } from '../lib/config-schema.js';
 import {
   requireGameProjectManifests,
+  requireProjectUi,
   type GameProjectConfig,
   type PlatformIds,
 } from '../lib/game-project.js';
 import { publishGate } from '../lib/publish-gate.js';
-import { requireProjectPage } from '../lib/next-game.js';
 
 // Never returns, so the caller cannot carry on with a half-published version.
 function reportPublishFailure(err: unknown): never {
@@ -96,11 +96,11 @@ export function staleIdsHint(target: PlatformTarget): string {
 
 interface Release {
   request: InitiateRequest;
-  // The package's version for a table-engine game; a boardsmith/next game's is numbered by the platform.
+  // The package's version for a real-time game; a boardsmith/next game's is numbered by the platform.
   version?: string;
 }
 
-function tableRelease(
+function realtimeRelease(
   displayName: string,
   publisher: string | undefined,
   saved: PlatformIds,
@@ -152,7 +152,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
 
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
-  await requireProjectPage(cwd, config, 'publish');
+  requireProjectUi(cwd, config);
   const verified = await publishGate(cwd);
   if ('problem' in verified) {
     console.error(styleText('red', verified.problem));
@@ -185,7 +185,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const next = manifest.rulesWire !== undefined;
   const release = next
     ? nextRelease(displayName, options.publisher ?? config.publisher, gameSlug, manifest)
-    : tableRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
+    : realtimeRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
   const { request, version } = release;
   const effectiveSlug = request.publisherSlug ?? config.publisher ?? request.publisherId ?? '(unknown)';
 

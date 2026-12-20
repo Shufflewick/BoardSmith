@@ -2,10 +2,20 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## The element-tree engine is deleted (#2060)
+
+- A game is written with `boardsmith/next` (a table game or a world) or `boardsmith/realtime`. The exports `boardsmith`, `boardsmith/session`, `boardsmith/runtime`, `boardsmith/world`, `boardsmith/view-patch`, `boardsmith/testing`, `boardsmith/sim`, `boardsmith/bot`, `boardsmith/ui/auto-ui`, `boardsmith/ui/dice`, `boardsmith/ui/debug` and `boardsmith/asset-scan` are gone, with GameShell, AutoUI, the dice and the drag-and-drop helpers. `boardsmith/testing/browser` now holds only the real-time smoke test.
+- `boardsmith init` makes a `boardsmith/next` table game; `--next`, `--world` and `--sim` are gone. Drop `--next` and keep the rulebook arguments (`--rulebook <path>` or `--without-rulebook`); add `--realtime` for a real-time game.
+- The commands `add-ui`, `run-op`, `simulate`, `bot-strength` and `evolve-bot-weights` are gone, and `boardsmith dev` lost `--bot-level`, `--seed`, `--preset`, `--game-option`, `--debug` and `--lock-teaching`. `--bot` seats a real-time game's bots.
+- `boardsmith smoke` runs only a real-time game's `defineRealtimeSmokeTest`.
+- A manifest no longer carries `platformProtocol` or `world.formatHash`, and `boardsmith contract` lost `--bump-protocol` and `--regenerate-format`. A host gates a bundle on `rulesWire` or `realtimeProtocol`.
+- `boardsmith.json` no longer takes `gameOptions`, `playerOptions`, `colorPalette`, `defaultTimePerTurn`, `maxWatchSeconds`, `idleAction` or `roundDeadline`; a `boardsmith/next` game states its options in its rules.
+- The theme no longer defines the `--bsg-destructive-*` or drag-and-drop tokens.
+
 ## The docs and the bs- skills teach only `boardsmith/next` (#2059)
 
 - The author docs are rewritten for `boardsmith/next`: start at `docs/getting-started.md`, and see `docs/README.md` for the rest. The docs of the element-tree engine (core concepts, actions and flow, the UI components and custom UI guides, common pitfalls, the API pages and the others) are deleted.
-- The bs- skills build every new game with `boardsmith init <name> --next`, and their required reading is `getting-started.md`, `rules.md`, `kit.md`, `ui.md` and `testing.md`. Run `boardsmith claude` again to install them.
+- The bs- skills build every new game with `boardsmith/next` (`boardsmith init <name>` since #2060), and their required reading is `getting-started.md`, `rules.md`, `kit.md`, `ui.md` and `testing.md`. Run `boardsmith claude` again to install them.
 - The 48 commands the bs- skills run (the `ingest-*`, `chunk-*`, `verify-*` ledger commands, `review-gate`, `agent`, `doctor`, `trace-check`, `ledger-check`, `drift-check`, `parallel-check`, `next-chunk`, `claim-quote-check`, `constraint-check`, `test-step-check`, `fix-signoff` and `harness-ingest`) moved to a second command, `boardsmith-pipeline`. Write `boardsmith-pipeline chunk-signoff <slug>` where you wrote `boardsmith chunk-signoff <slug>`. Run `npm install` in a game so npm links the new command, and `boardsmith-pipeline doctor --fix` to rewrite the ingest pre-commit hook, which runs `boardsmith-pipeline ingest-gaps`.
 - `boardsmith verify`'s verbs check and `boardsmith-pipeline test-step-check` read a `boardsmith/next` game's moves (the keys of `moves` in `rules.game` or `rules.world`) and count `table.play(seat, 'move')` as playing one.
 

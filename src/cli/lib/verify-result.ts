@@ -15,15 +15,13 @@ export const CHUNK_VERIFY_CHECK_NAMES = ['test', 'typecheck'] as const;
 
 export type VerifyCheckName = (typeof VERIFY_CHECK_NAMES)[number];
 
-export type VerifyCheckOutcome = {
+export interface VerifyCheckOutcome {
+  passed: boolean;
   summary: string;
   next?: string;
   counts?: Record<string, number>;
   bundle?: string;
-} & (
-  | { passed: boolean; skipped?: never }
-  | { passed: true; skipped: true }
-);
+}
 
 export type VerifyCheckResult = VerifyCheckOutcome & { name: VerifyCheckName };
 

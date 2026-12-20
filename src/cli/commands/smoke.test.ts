@@ -1,6 +1,6 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, promises as fsPromises, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, promises as fsPromises, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,39 +12,16 @@ import { writeFiles } from '../lib/verify-result.test-helper.js';
 import { browserProblem, playwrightChromium, playwrightConfig, readPlaywrightReport, runSmoke } from './smoke.js';
 import { chromium as boardsmithChromium } from '@playwright/test';
 import { smokeProject } from './smoke-project.test-helper.js';
-import { quiet, smokeIn, smokeOf } from './smoke-walk.test-helper.js';
-import { boardWithAPointerlessControl, PLAYERS_GET_THE_TABLE, smokeSpec } from './smoke-fixtures.test-helper.js';
+import { quiet, smokeIn } from './smoke-walk.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
-const COMPLAINING_BOARD = `<script setup lang="ts">
-import { onMounted } from 'vue';
-onMounted(() => console.error('the table lost its deck'));
-</script>
-
-<template>
-  <div class="complaining-board">A board</div>
-</template>
-`;
+const REALTIME = { realtime: true } as const;
 
 describe('boardsmith smoke', () => {
-  it("walks the table scaffold: a seated player takes both of its actions, with no error, and nothing is left running or in Playwright's cache (#2095)", async () => {
-    const dir = await smokeProject(false);
-    const tmp = tempTree('bs-smoke-tmpdir-');
-    for (const key of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(key, tmp);
-    const { outcome, pids } = await smokeIn(dir).finally(() => vi.unstubAllEnvs());
-    expect(readdirSync(tmp).filter((name) => name.startsWith('playwright'))).toEqual([]);
-
-    expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start and dealt from seed "smoke", a seated player took "draw", "play"/);
-    expect(outcome.passed).toBe(true);
-    expect(outcome.counts).toMatchObject({ actions: 2 });
-    expect(pids.length).toBeGreaterThanOrEqual(2);
-    expect(execFileSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf-8' })).toBe('');
-  });
-
   // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
   it.skipIf(process.platform === 'win32')('refuses a tracked file it cannot look at when it copies the game, rather than leaving it out of the copy', async () => {
-    const dir = await smokeProject(false, { 'notes/rules.md': 'house rules\n' });
+    const dir = await smokeProject({ 'notes/rules.md': 'house rules\n' }, REALTIME);
     chmodSync(join(dir, 'notes'), 0o000);
     try {
       await expect(runSmoke({ projectDir: dir, log: quiet })).rejects.toThrow(`Could not read ${join(dir, 'notes', 'rules.md')} (EACCES)`);
@@ -55,7 +32,7 @@ describe('boardsmith smoke', () => {
   });
 
   it('skips an untracked file that is deleted between its listing and its copy, as Vite does its config bundle (#1564)', async () => {
-    const dir = await smokeProject(false);
+    const dir = await smokeProject({}, REALTIME);
     const transient = join(dir, 'vite.config.ts.timestamp-1-0.mjs');
     writeFileSync(transient, 'export default {};\n');
     const copyFile = fsPromises.copyFile;
@@ -72,7 +49,7 @@ describe('boardsmith smoke', () => {
   });
 
   it.each(['ENOENT', 'ENOSPC'])('throws a copy failure (%s) of a file that is still there as it is, rather than leaving the file out (#1564)', async (code) => {
-    const dir = await smokeProject(false, { 'notes/rules.md': 'house rules\n' });
+    const dir = await smokeProject({ 'notes/rules.md': 'house rules\n' }, REALTIME);
     const rules = join(dir, 'notes', 'rules.md');
     const copyFile = fsPromises.copyFile;
     const spy = vi.spyOn(fsPromises, 'copyFile').mockImplementation(async (from, to, mode) => {
@@ -86,64 +63,21 @@ describe('boardsmith smoke', () => {
     }
   });
 
-  it("walks the world scaffold: the page attaches to a seat and takes the world's verb, with no error", async () => {
-    const { dir, outcome } = await smokeOf(true);
-
-    expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start, a seated player took "tend"/);
-    expect(outcome.passed).toBe(true);
-    expect(existsSync(join(dir, '.boardsmith-dev-world'))).toBe(false);
-  });
-
-  it('fails on a console error and on an action the spec does not list, naming both, and stops everything it started', async () => {
-    const { outcome } = await smokeOf(false, {
-      'src/ui/components/GameTable.vue': COMPLAINING_BOARD,
-      'src/ui/uis.ts': PLAYERS_GET_THE_TABLE,
-      'tests/browser/smoke.spec.ts':
-        "import { defineSmokeTest } from 'boardsmith/testing/browser';\n\ndefineSmokeTest({ actions: ['draw'] });\n",
-    });
-
-    expect(outcome).toMatchObject({ passed: false, next: expect.stringMatching(/boardsmith smoke/) });
-    expect(outcome.summary).toMatch(
-      /^The smoke walk, dealt from seed "smoke", found 2 problems: - A console error: the table lost its deck.*The game offered "play", which tests\/browser\/smoke\.spec\.ts does not list\. Add it to `actions` there\./s,
-    );
-  });
-
-  it('#457: presses a keyboard-only board control (invisible, no pointer, over a surface that takes the pointer) from the keyboard', async () => {
-    const { outcome } = await smokeOf(false, boardWithAPointerlessControl({ invisible: true }));
-
-    expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start and dealt from seed "smoke", a seated player took "draw", "play" and pressed 2 board controls, with no error\./);
-    expect(outcome.passed).toBe(true);
-  });
-
-  it('#457: fails on a visible board control a mouse cannot press, rather than pressing it from the keyboard', async () => {
-    const { outcome } = await smokeOf(false, boardWithAPointerlessControl({ invisible: false }));
-
-    expect(outcome.passed).toBe(false);
-    expect(outcome.summary).toBe(
-      'The smoke walk, dealt from seed "smoke", found a problem: - Pressing the board\'s "Light the lantern" did not work: another element covers it, so a pointer cannot reach it.',
-    );
-  });
-
-  it('#924: refuses a spec whose `steps` is not a positive whole number, which would walk no step', async () => {
-    const { outcome } = await smokeOf(false, { 'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { steps: 0 }) });
-
-    expect(outcome.passed).toBe(false);
-    expect(outcome.summary).toContain('`steps` in tests/browser/smoke.spec.ts takes a positive whole number, got "0".');
-  });
-
-  it('fails a spec that passes without walking the game', async () => {
-    const { outcome } = await smokeOf(false, {
+  it('fails a spec that passes without playing the game', async () => {
+    const dir = await smokeProject({
       'tests/browser/smoke.spec.ts': "import { test } from '@playwright/test';\n\ntest('opens nothing', () => {});\n",
-    });
+    }, REALTIME);
+    const { outcome } = await smokeIn(dir);
 
     expect(outcome).toMatchObject({
       passed: false,
-      summary: 'tests/browser/smoke.spec.ts passed without walking the game: it has no `defineSmokeTest` call, so nothing took an action.',
+      summary: 'tests/browser/smoke.spec.ts passed without playing the game: it has no `defineRealtimeSmokeTest` call, so nothing pressed a control.',
     });
   });
 
   it("fails with boardsmith dev's own words when it cannot start, and stops it", async () => {
-    const { outcome, pids } = await smokeOf(false, { 'src/rules/index.ts': "throw new Error('these rules do not load');\n" });
+    const dir = await smokeProject({ 'src/rules/index.ts': "throw new Error('these rules do not load');\n" }, REALTIME);
+    const { outcome, pids } = await smokeIn(dir);
 
     expect(pids.length).toBeGreaterThan(0);
     expect(outcome.summary).toMatch(/`boardsmith dev` stopped before it was ready\. Its last output: .*these rules do not load/s);
@@ -151,19 +85,19 @@ describe('boardsmith smoke', () => {
   });
 
   it('refuses a project with no smoke test, saying what to write, and starts nothing', async () => {
-    const dir = await smokeProject(false);
+    const dir = await smokeProject({}, REALTIME);
     execFileSync('git', ['rm', '-q', 'tests/browser/smoke.spec.ts'], { cwd: dir });
 
     const { outcome, pids } = await runSmoke({ projectDir: dir, log: quiet });
 
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toBe('This project has no tests/browser/smoke.spec.ts, so nothing opens the game in a browser.');
-    expect(outcome.next).toMatch(/defineSmokeTest\(\{ actions: \[/);
+    expect(outcome.next).toMatch(/defineRealtimeSmokeTest\(\{ game: realtimeGame, controls: \[/);
     expect(pids).toEqual([]);
   });
 
   it('stops boardsmith dev and the browser run, and removes its copy, when it is interrupted', async () => {
-    const dir = await smokeProject(false);
+    const dir = await smokeProject({}, REALTIME);
     // The IPC channel carries the stop on Windows, where a signal from another process ends smoke before its handler.
     const cli = spawn(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'smoke'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
     let output = '';

@@ -4,19 +4,14 @@ import { join } from 'node:path';
 import { onStopSignal } from './process-tree.js';
 
 export type BuildingCommand =
-  | 'add-ui'
   | 'dev'
-  | 'simulate'
-  | 'bot-strength'
   | 'build'
   | 'validate'
-  | 'evolve-bot-weights'
   | 'verify'
   | 'mutate'
   | 'test-step-check'
   | 'typecheck'
-  | 'test'
-  | 'publish';
+  | 'test';
 
 export function commandBuildDirPrefix(command: BuildingCommand): string {
   return `${command}-tmp-`;

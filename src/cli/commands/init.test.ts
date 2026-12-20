@@ -1,14 +1,11 @@
 import { describe, it, expect, afterEach, beforeEach, vi, type MockInstance } from 'vitest';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { dirname, join, sep } from 'node:path';
-import { generateGameTs, generateTestTs, initCommand, type InitOptions } from './init.js';
+import { initCommand, type InitOptions } from './init.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { ingestHookAdvice } from '../lib/ingest-hook.js';
 import { rejectionMessage } from '../../testing/rejection.test-helper.js';
-import { createTestGame, simulateRandomGames } from '../../testing/index.js';
-import { _clearShownWarnings } from '../../utils/dev.js';
 
 async function scaffoldProject(
   prefix: string,
@@ -25,14 +22,13 @@ async function scaffoldProject(
 function scaffoldSuite(prefix: string, defaultName: string, defaultOptions: InitOptions) {
   const originalCwd = process.cwd();
   const project = { path: '' };
-  let parentDir = '';
 
   afterEach(() => {
     process.chdir(originalCwd);
   });
 
   async function scaffold(name = defaultName, options = defaultOptions): Promise<string> {
-    ({ parentDir, projectPath: project.path } = await scaffoldProject(prefix, name, options));
+    ({ projectPath: project.path } = await scaffoldProject(prefix, name, options));
     return project.path;
   }
 
@@ -41,44 +37,8 @@ function scaffoldSuite(prefix: string, defaultName: string, defaultOptions: Init
 
   return { scaffold, read, has };
 }
-import { WORLD_SCAFFOLD_SEATS } from '../lib/world-scaffold.js';
 import { validateAssetPaths } from './validate.js';
 import { ASSET_PATH_KEYS } from '../lib/config-schema.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-describe('generateGameTs — scaffolded game template', () => {
-  const src = generateGameTs('Demo');
-
-  it('does NOT create the player hand inside the Player constructor', () => {
-    const playerClassIdx = src.indexOf('export class DemoPlayer extends Player');
-    expect(playerClassIdx).toBeGreaterThan(-1);
-    const playerBody = src.slice(playerClassIdx);
-    expect(playerBody).not.toContain('game.create(Hand');
-  });
-
-  it('assigns each player.hand so downstream code keeps a typed reference', () => {
-    expect(src).toContain('player.hand = hand;');
-  });
-});
-
-describe('generateTestTs — scaffolded game test template', () => {
-  const test = generateTestTs('Demo');
-
-  it('iterates players via game.players (not all(Player), which excludes unregistered players)', () => {
-    expect(test).toContain('game.players');
-    expect(test).not.toContain('game.all(DemoPlayer)');
-  });
-
-  it('asserts the deck count consistent with the constructor dealing 5 cards per player', () => {
-    expect(test).toContain('game.deck.all(Card).length).toBe(52 - game.players.length * 5)');
-    expect(test).not.toContain('game.deck.all().length).toBe(52)');
-  });
-
-  it('does not call setup() — the scaffold game does all setup in its constructor', () => {
-    expect(test).not.toContain('game.setup()');
-  });
-});
 
 describe('initCommand --additional-source (#305)', () => {
   const originalCwd = process.cwd();
@@ -174,23 +134,7 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
 
     expect(link.startsWith('file:')).toBe(true);
     expect(link.startsWith('file:/')).toBe(false);
-    expect(existsSync(join(projectPath, link.replace(/^file:/, ''), 'src', 'engine'))).toBe(true);
-  });
-
-  it("writes the in-browser smoke test, listing the table's two actions (#453)", async () => {
-    await scaffold();
-    const spec = read('tests/browser/smoke.spec.ts');
-    expect(spec).toContain("import { defineSmokeTest } from 'boardsmith/testing/browser';");
-    expect(spec).toContain("actions: ['draw', 'play'],");
-    expect(spec).toMatch(/also named in `unreachable`, with a sentence saying why/);
-    expect(spec).toContain("unreachable: { claimDraw: '");
-    expect(spec).toMatch(/deals every game from a seed, "smoke" unless `seed` names another/);
-    expect(spec).toMatch(/choosing a seed whose deal offers it/);
-    expect(spec).toContain("seed: ['smoke', '17'],");
-    expect(spec).toMatch(/`unreachable` is for an action no walk from a fresh game reaches whatever the deal/);
-    expect(spec).toMatch(/The walk types "smoke test" in a text field/);
-    expect(spec).toContain("inputs: { attackPlayer: { target: async ({ texts }) => (await texts('.nearby li'))[0] } },");
-    expect(spec).toMatch(/A value the game refuses still fails the walk/);
+    expect(existsSync(join(projectPath, link.replace(/^file:/, ''), 'src', 'next'))).toBe(true);
   });
 
   it('declares no manifest asset it did not create', async () => {
@@ -220,152 +164,6 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
   });
 });
 
-
-describe('initCommand --world — a persistent world project (#168)', () => {
-  const { scaffold: scaffoldWorld, read, has } = scaffoldSuite('bs-init-world-', 'tiny-world', {
-    withoutRulebook: true,
-    world: true,
-  });
-
-  it('declares the world BACKEND in boardsmith.json, which is how a game says it is one', async () => {
-    await scaffoldWorld();
-    const config = JSON.parse(read('boardsmith.json'));
-    expect(config.backend).toBe('world');
-    expect(config.world).toBeUndefined();
-    expect(config.playerCount).toBeUndefined();
-  });
-
-  it('declares the seat count once, in the compiled rules the runtime enforces', async () => {
-    await scaffoldWorld();
-    expect(read('src/rules/world.ts')).toContain(
-      `export const WORLD_SEATS = ${WORLD_SCAFFOLD_SEATS};`,
-    );
-  });
-
-  it('writes the four files a world project is', async () => {
-    await scaffoldWorld();
-    for (const file of [
-      'src/rules/world.ts',
-      'world.html',
-      'tests/world.test.ts',
-      'src/ui/components/WorldBoard.vue',
-    ]) {
-      expect(has(file), `${file} is missing`).toBe(true);
-    }
-  });
-
-  it("writes the in-browser smoke test, listing the world's one player verb (#453)", async () => {
-    await scaffoldWorld();
-    const spec = read('tests/browser/smoke.spec.ts');
-    expect(spec).toContain("import { defineSmokeTest } from 'boardsmith/testing/browser';");
-    expect(spec).toContain("actions: ['tend'],");
-    expect(spec).toMatch(/add an action here in[\s/]*the same change that adds it to the rules/);
-    expect(spec).toMatch(/In a world the walk plays one seat/);
-    expect(spec).toContain('seats: [1, 4],');
-    expect(spec).toMatch(/`otherSeats`/);
-  });
-
-  it('writes no table half — a world has no turn order, flow or action table', async () => {
-    await scaffoldWorld();
-    for (const file of [
-      'src/rules/actions.ts',
-      'src/rules/flow.ts',
-      'src/ui/App.vue',
-      'index.html',
-      'src/main.ts',
-      'tests/game.test.ts',
-    ]) {
-      expect(has(file), `${file} should not be scaffolded`).toBe(false);
-    }
-  });
-
-  it('DOES write src/ui/uis.ts — a world declares its boards like a table (#170)', async () => {
-    await scaffoldWorld();
-    const uis = read('src/ui/uis.ts');
-    expect(uis).toContain('defineGameUIs');
-    expect(uis).toContain('defaultUI(WorldBoard)');
-    expect(uis).toContain("devUI(() => import('boardsmith/ui/auto-ui'))");
-  });
-
-  it("mounts WorldShell over that registry, not over a hand-rolled prop bag", async () => {
-    await scaffoldWorld();
-    const main = read('src/world-main.ts');
-    expect(main).toContain('WorldShell');
-    expect(main).toContain("./ui/uis.js");
-  });
-
-  it("scaffolds a BOARD, not a second action panel", async () => {
-    await scaffoldWorld();
-    const board = read('src/ui/components/WorldBoard.vue');
-    expect(board).not.toContain('validElements');
-    expect(board).not.toContain("emit('act'");
-    expect(board).toContain('gameView');
-  });
-
-  it('IMPORTS the contract from boardsmith/world and re-declares none of it', async () => {
-    await scaffoldWorld();
-    const world = read('src/rules/world.ts');
-    expect(world).toContain("from 'boardsmith/world'");
-    expect(world).toContain("import { worldAction, worldClockAction } from 'boardsmith/world'");
-    for (const copied of [
-      'interface WorldCommandHandler',
-      'interface WorldCommandContext',
-      'type WorldCommandArgument',
-      'interface WorldEvent',
-    ]) {
-      expect(world, `${copied} is hand-copied instead of imported`).not.toContain(copied);
-    }
-  });
-
-  it('registers the world block on gameDefinition, typed by GameDefinition', async () => {
-    await scaffoldWorld();
-    const index = read('src/rules/index.ts');
-    expect(index).toContain(
-      "world: { maxPlayers: WORLD_SEATS, actions: worldActions, genesis: worldGenesis, view: worldView, vacate: 'leave' }",
-    );
-    expect(index).toContain('GameDefinition');
-  });
-
-  it('scaffolds a test that DRIVES the library, not a hand-rolled runner', async () => {
-    await scaffoldWorld();
-    const test = read('tests/world.test.ts');
-    expect(test).toContain("from 'boardsmith/world'");
-    expect(test).toContain('createWorld(');
-    expect(test).toContain('mintWorldElementIdKey()');
-    expect(test).toContain('elementIdKey: ELEMENT_ID_KEY');
-    expect(test).toContain('runner.genesis()');
-    expect(test).toContain('runner.declare(');
-    expect(test).toContain('runner.apply(');
-    expect(test).toContain('runner.serialize(');
-    expect(test).toContain('runner.viewsFor(');
-    expect(test).toContain('walkDeclaration(');
-    expect(test).toContain('settleDeclaration(');
-    expect(test).not.toContain('worldActions[');
-  });
-
-  it("serves the world's own surface from world.html, not the table's index.html", async () => {
-    await scaffoldWorld();
-    expect(read('world.html')).toContain('/src/world-main.ts');
-    expect(read('src/world-main.ts')).toContain('WorldShell');
-    expect(has('src/ui/WorldApp.vue')).toBe(false);
-  });
-
-  it('tells the author, in the project itself, how to run the world (#167)', async () => {
-    await scaffoldWorld();
-    const readme = read('README.md');
-    expect(readme).toContain('boardsmith dev');
-    expect(readme).toContain('boardsmith dev --reset');
-    expect(readme).toContain('boardsmith test');
-    expect(readme.toLowerCase()).not.toContain('does not work yet');
-  });
-
-  it('leaves an ordinary game project untouched', async () => {
-    await scaffoldWorld('table-game', { withoutRulebook: true });
-    expect(JSON.parse(read('boardsmith.json')).world).toBeUndefined();
-    expect(has('src/rules/world.ts')).toBe(false);
-    expect(has('index.html')).toBe(true);
-  });
-});
 
 describe('init command — <name> is a name, and a failure is one clean line (#240)', () => {
   const originalCwd = process.cwd();
@@ -738,62 +536,4 @@ describe('initCommand --into-existing — scaffold into the repository you are i
   });
 });
 
-// Loaded at collection, where no test timeout applies: the first import transforms the engine (#428).
-async function loadScaffoldedRules() {
-  const originalCwd = process.cwd();
-  const shown = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const { projectPath } = await scaffoldProject('bs-init-309-', 'warning-free-game', { withoutRulebook: true });
-    mkdirSync(join(projectPath, 'node_modules'));
-    symlinkSync(join(__dirname, '..', '..', '..'), join(projectPath, 'node_modules', 'boardsmith'), 'dir');
-    // Dynamic import: the rules module is the one this scaffold just wrote.
-    const rules = await import(join(projectPath, 'src', 'rules', 'index.ts'));
-    return { gameClass: rules.gameDefinition.gameClass, loadWarnings: shown.mock.calls.map((call) => String(call[0])) };
-  } finally {
-    shown.mockRestore();
-    process.chdir(originalCwd);
-  }
-}
 
-const scaffolded309 = await loadScaffoldedRules();
-
-describe('initCommand — a scaffolded game plays with no warnings (#309)', () => {
-  let warn: MockInstance<typeof console.warn>;
-
-  beforeEach(() => {
-    // Warnings show once per key per process, so clear them or an earlier test may use this one up.
-    _clearShownWarnings();
-    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    warn.mockRestore();
-  });
-
-  const newGame = () =>
-    createTestGame(scaffolded309.gameClass, { playerCount: 2, seed: 'issue-309' });
-
-  const warnings = () => [...scaffolded309.loadWarnings, ...warn.mock.calls.map((call) => String(call[0]))];
-
-  it("plays the first turn, draw then play, without a warning", () => {
-    const game = newGame();
-
-    game.doAction(1, 'draw');
-    const [card] = game.action('play', 1).getChoices('card');
-    game.action('play', 1).select('card', card).execute();
-
-    expect(warnings()).toEqual([]);
-  });
-
-  it('plays to the end without a warning', async () => {
-    const results = await simulateRandomGames(scaffolded309.gameClass, {
-      count: 1,
-      playerCounts: [2],
-      seed: 'issue-309',
-    });
-
-    expect(results.games.map((g) => g.error)).toEqual([undefined]);
-    expect(results.completed).toBe(1);
-    expect(warnings()).toEqual([]);
-  });
-});

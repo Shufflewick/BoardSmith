@@ -3,7 +3,7 @@ import type { Views } from '../schema.js';
 import { tutorialOf } from '../tutorial.js';
 import type { Answer, TableView } from './seat.js';
 
-export interface TutorialShown {
+interface TutorialShown {
   readonly view: TableView;
   readonly log: readonly string[];
   // Null once every step is made.
@@ -75,5 +75,3 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
     },
   };
 }
-
-export type TutorialTable = ReturnType<typeof createTutorialTable>;

@@ -163,8 +163,8 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
     expect(namedFailure?.message).toContain('boardsmith.json declares "displayName", which this game states in its rules as `name`. Delete it from boardsmith.json.');
   });
 
-  it('refuses table-engine settings a boardsmith/next game cannot use', () => {
-    expect(colouredFailure?.message).toContain('boardsmith.json declares "playerOptions", but a game written with boardsmith/next has no per-player options yet.');
+  it('refuses settings only the deleted element-tree engine read', () => {
+    expect(colouredFailure?.message).toContain("Unknown key 'playerOptions': only the deleted element-tree engine read it (docs/migration-guide.md says what replaces it). Remove this key from boardsmith.json.");
   });
 
   it('refuses rules that keep state in a module variable', () => {
@@ -194,8 +194,8 @@ describe('boardsmith build for a world written with boardsmith/next', () => {
     expect(pagedHallFailure?.message).toMatch(/whose table page BoardSmith builds itself, so \S*[\\/]world\.html would never be shown/);
   });
 
-  it('refuses options in boardsmith.json, which a world does not have', () => {
-    expect(optionedHallFailure?.message).toContain('boardsmith.json declares "gameOptions", but a world has no options. Delete it from boardsmith.json.');
+  it('refuses options in boardsmith.json, which only the deleted engine read', () => {
+    expect(optionedHallFailure?.message).toContain("Unknown key 'gameOptions': only the deleted element-tree engine read it (docs/migration-guide.md says what replaces it). Remove this key from boardsmith.json.");
   });
 
   it('refuses a backend that disagrees with the rules, naming the one to declare', () => {

@@ -169,7 +169,7 @@ export default defineComponent((props: { game: string; lobby: boolean }) => {
     }
     return h('div', { class: 'bs-realtime-lobby' }, [
       props.lobby && roster.value
-        ? h(LobbyScreen, { game: props.game, screen: { stage: 'check-in', view: roster.value, start }, error: null })
+        ? h(LobbyScreen, { game: props.game, view: roster.value, start, error: null })
         : h('p', { role: 'status' }, 'Connecting to the dev host…'),
     ]);
   }

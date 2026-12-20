@@ -10,42 +10,9 @@ export function isDevMode(): boolean {
   return devMode;
 }
 
-export function _resolveDevThrowEnabled(source: {
-  viteEnv?: { DEV?: boolean; MODE?: string };
-  nodeEnv?: string;
-}): boolean {
-  if (source.viteEnv) {
-    return (
-      source.viteEnv.DEV === true ||
-      source.viteEnv.MODE === 'development' ||
-      source.viteEnv.MODE === 'test'
-    );
-  }
-  return source.nodeEnv === 'development' || source.nodeEnv === 'test';
-}
-
-// Unlike isDevMode, needs a positive dev/test label, so an unlabeled live game logs and skips a cosmetic animation failure instead of crashing.
-export function isDevThrowEnabled(): boolean {
-  if (typeof import.meta !== 'undefined' && (import.meta as any).env) {
-    return _resolveDevThrowEnabled({ viteEnv: (import.meta as any).env });
-  }
-  return _resolveDevThrowEnabled({
-    nodeEnv: typeof process !== 'undefined' ? process.env?.NODE_ENV : undefined,
-  });
-}
-
 const shownWarnings = new Set<string>();
 
-/**
- * Show a warning once per unique key (development mode only).
- * Prevents spam when warnings would otherwise fire repeatedly.
- *
- * @example
- * ```typescript
- * // This will only log once, no matter how many times it's called
- * devWarn('deprecated-api', 'The foo() method is deprecated, use bar() instead');
- * ```
- */
+// Once per key, so a warning that fires on every render does not flood the console.
 export function devWarn(key: string, message: string): void {
   if (!isDevMode()) return;
   if (shownWarnings.has(key)) return;

@@ -1,5 +1,4 @@
 import { defineConfig } from 'vitest/config';
-import { resolve } from 'path';
 import vue from '@vitejs/plugin-vue';
 import { TEST_POOL_OPTIONS, rerunTriggers } from './src/vite-config/index.js';
 
@@ -33,15 +32,5 @@ export default defineConfig({
     // when a test reads a repository file it does not link (#1504): scripts/reads-guard/global-setup.mjs.
     globalSetup: ['scripts/untracked-guard/global-setup.mjs', 'scripts/reads-guard/global-setup.mjs'],
     setupFiles: ['scripts/untracked-guard/after-each-file.mjs', 'scripts/reads-guard/record-reads.mjs'],
-  },
-  resolve: {
-    alias: {
-      '@boardsmith/engine': resolve(__dirname, 'src/engine/index.ts'),
-      '@boardsmith/runtime': resolve(__dirname, 'src/runtime/index.ts'),
-      '@boardsmith/bot': resolve(__dirname, 'src/bot/index.ts'),
-      '@boardsmith/session': resolve(__dirname, 'src/session/index.ts'),
-      '@boardsmith/ui': resolve(__dirname, 'src/ui/index.ts'),
-      '@boardsmith/testing': resolve(__dirname, 'src/testing/index.ts'),
-    },
   },
 });

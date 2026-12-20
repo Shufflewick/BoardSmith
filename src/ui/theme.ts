@@ -55,10 +55,6 @@ const DARK_COLOR_TOKENS = `
   --bsg-ok: #54cf9c;
   --bsg-warn: #e6b450;
   --bsg-away: #959ea6;
-  /* Destructive action button (#268) -- see the note in STATIC_TOKENS for why
-     this is its own pair rather than a reference to --bsg-danger. 6.55:1. */
-  --bsg-destructive-surface: #ef7a5f;
-  --bsg-destructive-ink: #2b0d06;
   --bsg-cell: rgba(255,255,255,.035);
   --bsg-cell-line: rgba(255,255,255,.07);
   --bsg-shadow: 0 8px 30px rgba(0,0,0,.45);
@@ -83,9 +79,6 @@ const LIGHT_COLOR_TOKENS = `
   --bsg-ok: #177550;
   --bsg-warn: #855e17;
   --bsg-away: #616970;
-  /* Destructive action button (#268). 7.34:1. */
-  --bsg-destructive-surface: #a3271a;
-  --bsg-destructive-ink: #ffffff;
   --bsg-cell: rgba(22,27,32,.025);
   --bsg-cell-line: rgba(22,27,32,.10);
   --bsg-shadow: 0 10px 34px rgba(22,27,32,.14);
@@ -127,12 +120,6 @@ const STATIC_TOKENS = `
   --bsg-rail: 64px;
   --bsg-side: 286px;
 
-  /* Board element sizes. The auto-UI sizes cells, pieces and cards from the board
-     region's width (cqw), never above these and never below the tap floor; the
-     region scrolls when a board cannot fit at the floor, and the player's zoom
-     magnifies (issue 1608). Games/themes can override per board. */
-  --bsg-cell-size: 64px; /* grid/space cell edge (the cell's colours are --bsg-cell and --bsg-cell-line) */
-  --bsg-card-w: 72px;    /* hand/deck card width (height via aspect-ratio) */
   --bsg-tap-min: 44px;   /* the tap floor (WCAG 2.5.5); a dense board may lower it, never below 24px (WCAG 2.5.8) */
 
   /* Type scale (1.25 ratio, 16px body) */
@@ -154,8 +141,6 @@ const STATIC_TOKENS = `
   /* Interaction — derived via color-mix on accent so they auto-adapt per scheme */
   --bsg-selectable: color-mix(in srgb, var(--bsg-accent) 14%, transparent);
   --bsg-selected: var(--bsg-accent);
-  --bsg-droptarget: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
-  --bsg-droptarget-hover: color-mix(in srgb, var(--bsg-accent) 24%, transparent);
   --bsg-ring: 0 0 0 2px var(--bsg-accent);
 
   /* Disabled controls — a defined ground/ink PAIR, never an opacity multiplier.
@@ -166,28 +151,7 @@ const STATIC_TOKENS = `
   --bsg-disabled-surface: var(--bsg-surface-2);
   --bsg-disabled-ink: var(--bsg-ink-2);
 
-  /* Destructive verbs -- a defined ground/ink PAIR of their own, per theme, and
-     deliberately NOT a reference to --bsg-danger or --bsg-warn (#268). Those are
-     general-purpose status tokens a game theme remaps for its own copy; one
-     theme in the wild points --bsg-warn at its accent-hover colour, which would
-     have made this emphasis silently do nothing. A theme that wants a different
-     destructive plate overrides THESE TWO, and overriding a pair cannot leave a
-     label stranded on a ground it does not contrast with. The values live in the
-     per-scheme blocks above; contrast is measured in
-     theme.destructive-contrast.test.ts. */
   --bsg-elevation: var(--bsg-shadow-sm);
-
-  /* Drag / drop tokens — defaults registered here; Phase 99 sweep references them */
-  --bsg-draggable-cursor: grab;
-  --bsg-dragging-cursor: grabbing;
-  --bsg-dragging-opacity: .5;
-  --bsg-dragging-scale: .95;
-  --bsg-droptarget-border: 1px solid color-mix(in srgb, var(--bsg-accent) 40%, transparent);
-  --bsg-droptarget-shadow: 0 0 0 1px color-mix(in srgb, var(--bsg-accent) 20%, transparent);
-  --bsg-droptarget-hover-border: 1px solid var(--bsg-accent);
-  --bsg-droptarget-hover-shadow: 0 0 0 2px color-mix(in srgb, var(--bsg-accent) 30%, transparent);
-  --bsg-droptarget-hover-scale: 1.02;
-  --bsg-drag-transition: all var(--bsg-dur-base) var(--bsg-ease);
 
   /* Card back — composite surface token; consumers apply border separately */
   --bsg-card-back: linear-gradient(180deg, var(--bsg-surface-2), var(--bsg-bg-2));
@@ -241,7 +205,7 @@ export function applyTheme(
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = themeCSS;
-    // First in <head>, so a game's own theme.css, loaded before GameShell mounts, overrides Slate.
+    // First in <head>, so a game's own theme.css, loaded before the shell mounts, overrides Slate.
     document.head.prepend(style);
   }
 

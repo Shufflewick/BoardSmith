@@ -11,16 +11,13 @@ interface Call {
   readonly payload: unknown;
 }
 
-const ASK_ALIVE = 'alive';
-
 // Answers cross as wire JSON, so the host holds exactly what a page would receive, never a live game element (#885).
 type FromWorker =
   | { readonly ready: string }
   | { readonly failed: string }
   | { readonly id: number; readonly value?: string }
   | { readonly id: number; readonly error: string }
-  | { readonly event: unknown }
-  | { readonly alive: true };
+  | { readonly event: unknown };
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -36,7 +33,7 @@ export class RulesError extends Error {
 export type RulesHandlers = Record<string, (payload: any) => unknown>;
 
 export function serveRules<D>(
-  gameDefinition: D | undefined,
+  rules: D,
   start: (definition: D, data: unknown, emit: (event: unknown) => void) => { ready: unknown; handlers: RulesHandlers },
 ): void {
   const port = parentPort;
@@ -44,16 +41,14 @@ export function serveRules<D>(
   const post = (message: FromWorker): void => port.postMessage(message);
   let handlers: RulesHandlers;
   try {
-    if (!gameDefinition) throw new Error('Rules module must export a gameDefinition');
-    const served = start(gameDefinition, workerData, (event) => post({ event }));
+    const served = start(rules, workerData, (event) => post({ event }));
     handlers = served.handlers;
     post({ ready: toWireJson(served.ready) });
   } catch (error) {
     post({ failed: messageOf(error) });
     return;
   }
-  port.on('message', async (message: Call | typeof ASK_ALIVE) => {
-    if (message === ASK_ALIVE) return post({ alive: true });
+  port.on('message', async (message: Call) => {
     const { id, type, payload } = message;
     try {
       const answer: unknown = await handlers[type]!(payload);
@@ -64,11 +59,7 @@ export function serveRules<D>(
   });
 }
 
-const live = new Map<Worker, () => Promise<void>>();
-
-export async function rulesAnswered(): Promise<void> {
-  await Promise.all([...live.values()].map((answered) => answered()));
-}
+const live = new Set<Worker>();
 
 export function liveRulesWorkers(): number {
   return live.size;
@@ -77,7 +68,6 @@ export function liveRulesWorkers(): number {
 export interface RulesWorker {
   call<T>(type: string, payload?: unknown): Promise<T>;
   listen(listener: (event: unknown) => void): void;
-  readonly alive: boolean;
   close(): Promise<void>;
 }
 
@@ -87,19 +77,8 @@ export async function startRulesWorker(bundlePath: string, data: unknown): Promi
     `process.setSourceMapsEnabled(true);\n` +
     `import(${JSON.stringify(pathToFileURL(bundlePath).href)}).catch((error) => process.nextTick(() => { throw error; }));`;
   const worker = new Worker(boot, { eval: true, workerData: data, env: { ...process.env, NODE_ENV: 'development' } });
-  const waiting: Array<() => void> = [];
-  const answered = (): void => {
-    for (const done of waiting.splice(0)) done();
-  };
-  live.set(worker, () => {
-    const once = new Promise<void>((resolve) => waiting.push(resolve));
-    worker.postMessage(ASK_ALIVE);
-    return once;
-  });
-  worker.once('exit', () => {
-    live.delete(worker);
-    answered();
-  });
+  live.add(worker);
+  worker.once('exit', () => live.delete(worker));
 
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   let nextId = 0;
@@ -131,8 +110,7 @@ export async function startRulesWorker(bundlePath: string, data: unknown): Promi
       settled();
     };
     worker.on('message', (message: FromWorker) => {
-      if ('alive' in message) answered();
-      else if ('ready' in message) resolve(JSON.parse(message.ready));
+      if ('ready' in message) resolve(JSON.parse(message.ready));
       else if ('failed' in message) reject(new Error(message.failed));
       else if ('event' in message) {
         if (listener === null) throw new Error('A rules worker sent an event before anything listened for it.');
@@ -171,9 +149,6 @@ export async function startRulesWorker(bundlePath: string, data: unknown): Promi
         },
         listen(next) {
           listener = next;
-        },
-        get alive() {
-          return closing === null && stopped === null;
         },
         close() {
           closing ??= (async () => {

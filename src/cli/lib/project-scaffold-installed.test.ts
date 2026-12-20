@@ -12,7 +12,6 @@ const config: ProjectConfig = {
   displayName: 'My Game',
   description: 'A game',
   backend: 'table',
-  playerCount: { min: 2, max: 4 },
 };
 
 describe('boardsmithDependencySpec from an installed copy (#849)', () => {

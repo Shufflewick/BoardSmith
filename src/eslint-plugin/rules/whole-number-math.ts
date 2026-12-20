@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import { forEachGlobalReference } from './global-receiver.js';
-import { staticName } from './element-types.js';
+import { staticName } from './static-name.js';
 
 const WHOLE_NUMBER_MATH = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'round', 'sign', 'trunc', 'imul', 'clz32']);
 const ROUNDING = new Set(['ceil', 'floor', 'round', 'trunc']);

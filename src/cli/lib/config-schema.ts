@@ -22,7 +22,7 @@ const rootSchema = schema as unknown as ObjectSchema & {
 
 export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = keysOf(rootSchema);
 
-// Read off x-convex-sink so publish forwards exactly this set; hand-kept lists silently dropped asyncPlay and roundDeadline.
+// Read off x-convex-sink so publish forwards exactly this set; hand-kept lists silently dropped keys.
 export const CONVEX_SINK_KEYS: readonly string[] = Object.freeze(
   Object.entries((schema as unknown as ObjectSchema).properties)
     .filter(([, property]) => (property as SinkAnnotatedProperty)['x-convex-sink'] === true)
@@ -33,14 +33,6 @@ export const ASSET_PATH_KEYS: readonly string[] = Object.freeze(
   Object.entries((schema as unknown as ObjectSchema).properties)
     .filter(([, property]) => (property as AssetAnnotatedProperty)['x-asset-path'] === true)
     .map(([key]) => key),
-);
-
-export const ALLOWED_ROUND_DEADLINE_KEYS: readonly string[] = keysOf(
-  rootSchema.properties.roundDeadline,
-);
-
-export const ALLOWED_NAMED_ACTION_KEYS: readonly string[] = keysOf(
-  rootSchema.definitions.namedAction,
 );
 
 export const ALLOWED_PLATFORM_KEYS: readonly string[] = keysOf(rootSchema.properties.platforms);
@@ -129,33 +121,34 @@ export function topLevelIdMessage(key: 'gameId' | 'publisherId'): string {
   );
 }
 
+export const GAME_BACKENDS = ['table', 'world', 'realtime'] as const;
+
+const ELEMENT_TREE_KEYS = ['gameOptions', 'playerOptions', 'colorPalette', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'];
+
 const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
-  ui:
-    "Unknown key 'ui' — a game's UIs are declared in src/ui/uis.ts (defineGameUIs), "
-    + 'which is the single source of truth for which boards exist and which one ships. '
+  ...Object.fromEntries(ELEMENT_TREE_KEYS.map((key) => [
+    key,
+    `Unknown key '${key}': only the deleted element-tree engine read it (docs/migration-guide.md says what replaces it). `
     + 'Remove this key from boardsmith.json.',
+  ])),
+  ui:
+    "Unknown key 'ui': a game's page comes from its project files (src/ui/Board.vue for a table or world game), "
+    + 'not boardsmith.json. Remove this key from boardsmith.json.',
   scoreboard:
     "Unknown key 'scoreboard': nothing in BoardSmith or the platform ever read it. "
     + 'Remove this key from boardsmith.json.',
   playerCount:
-    "Unknown key 'playerCount' — player count is now derived from your gameDefinition (compiled rules), remove this key from boardsmith.json.",
+    "Unknown key 'playerCount': the rules hold the player count. A table game declares `players` and a world or "
+    + 'real-time game declares `seats`, in src/rules/index.ts. Remove this key from boardsmith.json.',
   world:
-    "Unknown key 'world' — a project says it is a persistent world with \"backend\": \"world\", "
-    + 'and everything else about the world is declared in your gameDefinition\'s `world` block '
-    + '(compiled rules): `maxPlayers`, the number the runtime actually enforces, and '
-    + '`stateVersion`, your statement about what this version makes of a live world\'s stored '
-    + 'state. The manifest\'s copies of both are derived from it at build. Remove this key from '
-    + 'boardsmith.json.',
+    "Unknown key 'world': a project says it is a persistent world with \"backend\": \"world\", and declares "
+    + 'the world in src/rules/index.ts with `rulesFor(schema).world({ ... })`. Remove this key from boardsmith.json.',
   bot:
-    "Unknown key 'bot' — whether a seat may be played by a bot is DERIVED from your "
-    + 'gameDefinition\'s `bot` block (compiled rules) and published as `capabilities.bots`, so a '
-    + 'manifest can no longer claim a bot the bundle does not ship. It is a table capability: a '
-    + 'world backend has no bots. Remove this key from boardsmith.json.',
+    "Unknown key 'bot': whether a seat may be played by a bot comes from your game's rules, so a manifest "
+    + 'can never claim a bot the bundle does not ship. Remove this key from boardsmith.json.',
   persistence:
-    "Unknown key 'persistence' — whether state survives a sitting is DERIVED from your "
-    + 'gameDefinition\'s `persistence` (compiled rules), which is what `boardsmith dev` already '
-    + 'read, and published as `capabilities.crossSessionState`. Remove this key from '
-    + 'boardsmith.json.',
+    "Unknown key 'persistence': whether state survives a sitting comes from your game's rules. "
+    + 'Remove this key from boardsmith.json.',
   categories:
     "Unknown key 'categories' — replaced by 'audience' (a single string: who the game is for). Genre/theme/mechanism labels belong in 'tags'.",
   estimatedDuration:

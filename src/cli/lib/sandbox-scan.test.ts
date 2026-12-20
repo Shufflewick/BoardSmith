@@ -196,18 +196,6 @@ describe('scanSandboxViolations', () => {
     );
   });
 
-  it('flags a Game subclass that shadows an engine-owned field', () => {
-    write(
-      'src/rules/game.ts',
-      'export class MyGame extends Game {\n' +
-        '  pile!: Pile;\n' +
-        '}\n'
-    );
-    const violations = scanSandboxViolations(dir, false);
-    expect(violations.map((v) => v.ruleId)).toEqual(['boardsmith/no-engine-field-shadow']);
-    expect(violations[0].line).toBe(2);
-  });
-
   it('scanSourceForSandboxViolations agrees with scanSandboxViolations on one fixture file', () => {
     const rel = 'src/rules/mixed.ts';
     const code =

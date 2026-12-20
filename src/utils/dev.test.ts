@@ -1,9 +1,7 @@
-// Tests the pure helper: mutating import.meta.env from another module does not reach dev.ts under vitest.
 import { describe, it, expect } from 'vitest';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { _resolveDevThrowEnabled } from './dev.js';
 
 // Bundled as rules are: esbuild ESM leaves import.meta.env unset, so the mode comes from NODE_ENV.
 const devBundle = (await build({
@@ -31,48 +29,6 @@ function devModeInWorker(env: NodeJS.ProcessEnv): Promise<{ answers: boolean[]; 
     worker.once('error', reject);
   });
 }
-
-describe('_resolveDevThrowEnabled (pure decision logic)', () => {
-  it('labeled-dev (Vite DEV: true) returns true', () => {
-    expect(_resolveDevThrowEnabled({ viteEnv: { DEV: true, MODE: 'development' } })).toBe(true);
-  });
-
-  it('labeled-test (Vite MODE: "test") returns true', () => {
-    expect(_resolveDevThrowEnabled({ viteEnv: { DEV: false, MODE: 'test' } })).toBe(true);
-  });
-
-  it('labeled-prod (Vite MODE: "production", DEV: false) returns false', () => {
-    expect(_resolveDevThrowEnabled({ viteEnv: { DEV: false, MODE: 'production' } })).toBe(false);
-  });
-
-  it('unlabeled/custom Vite mode (e.g. "staging") returns false — must not crash a live game', () => {
-    expect(_resolveDevThrowEnabled({ viteEnv: { DEV: false, MODE: 'staging' } })).toBe(false);
-  });
-
-  it('Vite env with MODE unset entirely returns false (common real-world misconfiguration)', () => {
-    expect(_resolveDevThrowEnabled({ viteEnv: { DEV: false } })).toBe(false);
-  });
-
-  it('Node NODE_ENV="development" returns true', () => {
-    expect(_resolveDevThrowEnabled({ nodeEnv: 'development' })).toBe(true);
-  });
-
-  it('Node NODE_ENV="test" returns true', () => {
-    expect(_resolveDevThrowEnabled({ nodeEnv: 'test' })).toBe(true);
-  });
-
-  it('Node NODE_ENV="production" (labeled-prod) returns false', () => {
-    expect(_resolveDevThrowEnabled({ nodeEnv: 'production' })).toBe(false);
-  });
-
-  it('Node NODE_ENV unset entirely (unlabeled) returns false — must not crash a live game', () => {
-    expect(_resolveDevThrowEnabled({ nodeEnv: undefined })).toBe(false);
-  });
-
-  it('Node NODE_ENV set to an unrecognized custom value returns false', () => {
-    expect(_resolveDevThrowEnabled({ nodeEnv: 'staging' })).toBe(false);
-  });
-});
 
 describe('isDevMode() in a Node worker (#688)', () => {
   const { NODE_ENV: _unset, ...withoutNodeEnv } = process.env;

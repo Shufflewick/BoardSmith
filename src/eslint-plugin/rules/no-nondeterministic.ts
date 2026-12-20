@@ -3,7 +3,7 @@ import { forEachGlobalReference, readsProperty } from './global-receiver.js';
 
 /**
  * Disallows non-deterministic functions in game rules code
- * - Math.random() - use game.random instead
+ * - Math.random() - use the `random` the engine passes the rules instead
  * - Date.now() - a restored state would read a different time than the one it was saved at
  * - Date() and new Date() without a fixed value
  * - crypto.randomUUID()
@@ -16,10 +16,10 @@ const rule: Rule.RuleModule = {
       recommended: true,
     },
     messages: {
-      noMathRandom: 'Math.random() is not allowed in game rules. Use game.random instead for deterministic gameplay.',
+      noMathRandom: 'Math.random() is not allowed in game rules. Use the `random` the engine passes your rules instead, so a replay draws the same numbers.',
       noDateNow: 'Date.now() is not allowed in game rules: it reads the clock, so undo, a restored game and the bot\'s search would each see a different time.',
       noNewDate: 'Date() and new Date() without a fixed value read the clock, which is not allowed in game rules.',
-      noCryptoRandom: 'crypto.randomUUID() is not allowed in game rules. Use game.random instead.',
+      noCryptoRandom: 'crypto.randomUUID() is not allowed in game rules. Use the `random` the engine passes your rules instead, so a replay draws the same numbers.',
       noPerformanceNow: 'performance.now() is not allowed in game rules.',
     },
     schema: [],

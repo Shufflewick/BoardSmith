@@ -16,8 +16,7 @@ import { useLayoutSize } from '../composables/useLayoutSize.js';
 import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';
 import { MENU_COMMANDS_KEY, createMenuCommands } from '../composables/menuCommands.js';
 import type { PlayerPreferences } from '../player-preferences.js';
-import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
-import { orderSeatsByTurn } from '../../engine/flow/seat-activity.js';
+import { DEFAULT_COLOR_PALETTE, orderSeats } from '../seat-defaults.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { HANDED_CONTROLS_KEY } from '../composables/handedness.js';
@@ -41,9 +40,9 @@ const props = withDefaults(defineProps<{
    * agree. Default: BoardSmith's seat palette.
    */
   seatColors?: readonly string[];
-  /** Marks each seat card with its colour; see GameShell's prop of the same name. Default: none. */
+  /** How each seat card shows its colour: a `'stripe'` down its edge, its `'name'` in that colour, or both. Default: none. */
   playerColorMarks?: readonly PlayerColorMark[];
-  /** Where the phone strip puts `#player-strip-extra`; see GameShell's prop of the same name. Default `'beside'`. */
+  /** Where the phone strip puts `#player-strip-extra`: `'beside'` each token, or `'below'` it so more seats fit. Default `'beside'`. */
   phoneStripExtra?: PhoneStripExtra;
   /**
    * How the players panel orders seats: `'seat'`, or an explicit seat list, seats left out following in seat order.
@@ -146,7 +145,7 @@ function seatPlayer(seatNumber: number): Player {
 const players = computed<Player[]>(() => {
   const all = Array.from({ length: seats.value }, (_, index) => seatPlayer(index + 1));
   if (props.playerOrder === 'seat') return all;
-  return orderSeatsByTurn(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
+  return orderSeats(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === seat.value) ?? null);
 
@@ -289,11 +288,8 @@ onUnmounted(() => {
       v-else
       :players="players"
       :player-seat="seat ?? -1"
-      :show-turn-status="false"
       :player-color-marks="playerColorMarks"
-      :messages="null"
       :may-act="mayAct"
-      :board-failed="false"
       :panel-token="panelToken"
       :connection="connection"
       v-model:sidebar-rail="sidebarRail"
@@ -316,7 +312,7 @@ onUnmounted(() => {
         </div>
       </template>
       <template #controls>
-        <ControlsMenu :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :commands="menuCommands.commands.value" />
+        <ControlsMenu :handedness="handedControls > 0" :preferences="preferences" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">

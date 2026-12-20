@@ -88,13 +88,10 @@ describe('PlayerToken shape is derived from seat, not render position', () => {
     expect(cls).toBe(shape);
   });
 
-  it('outlines only the acting seat in the strip, in that token\'s own shape (#1828)', () => {
-    const strip = mount(PlayersPanel, {
-      props: { players: SEAT_ORDER, playerSeat: 1, dueSeats: [2], seatStrip: true },
-    });
-    const toks = strip.findAll('.strip-tokens .tok');
-    expect(toks.map(tok => tok.find('.ring').exists())).toEqual([false, true, false]);
-    expect(toks[1].find('.ring path').attributes('d')).toBe(toks[1].find('.shape path').attributes('d'));
+  it('outlines an acting token in its own shape, and no other (#1828)', () => {
+    const acting = mount(PlayerToken, { props: { name: 'B', seat: 2, acting: true } });
+    expect(acting.find('.ring path').attributes('d')).toBe(acting.find('.shape path').attributes('d'));
+    expect(mount(PlayerToken, { props: { name: 'B', seat: 2 } }).find('.ring').exists()).toBe(false);
   });
 
   it('sizes the glyph from --tok-glyph-size, defaulting to its share of the token, so a small piece can keep a readable number (#1952)', () => {

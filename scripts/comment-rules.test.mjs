@@ -286,21 +286,16 @@ describe('public JSDoc (#1889)', () => {
   const publicText = (path, needle) =>
     (publicBlocks.get(path) ?? []).map(({ pos, end }) => readFileSync(join(ROOT, path), 'utf-8').slice(pos, end)).filter((text) => text.includes(needle));
 
-  it('holds the blocks tests read verbatim', () => {
-    expect(publicText('src/engine/action/action-builder.ts', 'group(')).not.toEqual([]);
-    expect(publicText('src/testing/debug.ts', 'toDebugString(')).not.toEqual([]);
+  it('holds the block on an exported function', () => {
+    expect(publicText('src/next/moves.ts', 'The way to declare a game for this schema')).not.toEqual([]);
   });
 
   it('holds an exported Vue component’s props', () => {
-    expect(publicBlocks.get('src/ui/components/GameShell.vue')?.length).toBeGreaterThan(0);
+    expect(publicText('src/ui/realtime/RealtimeShell.vue', 'player preferences')).not.toEqual([]);
   });
 
   it('holds the members of a class an unannotated export infers', () => {
     expect(publicText('src/client/audio.ts', 'Returns the unsubscribe')).not.toEqual([]);
-  });
-
-  it('leaves out a private member', () => {
-    expect(publicText('src/runtime/runner.ts', 'checking it for the open step')).toEqual([]);
   });
 
   it('cites no ticket, which means nothing in a game author’s editor', () => {

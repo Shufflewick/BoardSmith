@@ -4,9 +4,8 @@ import { handleEscape } from '../utils/escape.js';
 import { holdInert } from './inertHold.js';
 
 export interface FocusTrapOptions {
-  /** Whether pressing Escape calls onClose. Defaults to true. */
+  // Defaults to true.
   escapeToClose?: boolean;
-  /** Called when the trap decides the dialog should close (Escape key, when enabled). */
   onClose?: () => void;
 }
 
@@ -33,7 +32,7 @@ function canTakeFocus(el: HTMLElement): boolean {
   return getComputedStyle(el).visibility === 'visible';
 }
 
-export function getFocusable(container: HTMLElement): HTMLElement[] {
+function getFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(canTakeFocus);
 }
 

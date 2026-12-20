@@ -9,12 +9,10 @@ import {
   type TestStepCheckResult,
 } from './test-step-check.js';
 import {
-  findDefinedVerbs,
   findDispatchWrappers,
   findDispatchedVerbs,
   findTestBlocks,
   findUnreachableGuards,
-  findVerbWrappers,
   NO_DISPATCH_WRAPPERS,
   parseSource,
   type DispatchWrappers,
@@ -160,53 +158,8 @@ it('plain', () => {});
   });
 });
 
-describe('findDefinedVerbs', () => {
-  it('finds every Action.create name, with or without a type argument', () => {
-    expect(
-      findDefinedVerbs(`
-export const bid = (g) => Action.create<MyGame>('bid').execute(() => {});
-export const pass = Action.create("pass");
-const other = Something.create('notAVerb');
-`),
-    ).toEqual(['bid', 'pass']);
-  });
-});
-
 const slotsByName = (wrappers: DispatchWrappers) =>
   Object.fromEntries([...wrappers.byName].map(([name, slots]) => [name, [...slots.keys()]]));
-
-describe('findDefinedVerbs through worlds and wrappers', () => {
-  it('finds a world verb, and a verb named through a project wrapper that passes its parameter on', () => {
-    const rules = `
-function standingVerb(name: string, prompt: string) {
-  return worldAction<G>(name).prompt(prompt);
-}
-const counter = (verbName: string) => standingVerb(verbName, 'x');
-const look = worldAction<G>('look');
-const bid = counterRounds(standingVerb('bidOnItem', 'Bid'));
-const list = counter('auctionOffItem');
-const notAVerb = standingVerb;
-`;
-    const wrappers = findVerbWrappers([{ path: 'src/rules/world.ts', text: rules }]);
-    expect(slotsByName(wrappers)).toEqual({ standingVerb: ['0'], counter: ['0'] });
-    expect(findDefinedVerbs(rules, 'src/rules/world.ts', wrappers)).toEqual(['look', 'bidOnItem', 'auctionOffItem']);
-  });
-
-  it("does not take a Node built-in or a file's own function that shares a wrapper's bare name for the wrapper (#1812)", () => {
-    const paths = "import { join } from 'node:path';\njoin('assets', 'x');\n";
-    const local = "function join(a: string) { return a; }\njoin('label');\n";
-    const aliased = "import { join as define } from './a';\ndefine('aliased');\n";
-    const wrappers = findVerbWrappers([
-      { path: 'src/rules/a.ts', text: 'export function join(name: string) { return worldAction(name); }\n' },
-      { path: 'src/rules/b.ts', text: paths },
-      { path: 'src/rules/c.ts', text: local },
-      { path: 'src/rules/d.ts', text: aliased },
-    ]);
-    expect(findDefinedVerbs(paths, 'src/rules/b.ts', wrappers)).toEqual([]);
-    expect(findDefinedVerbs(local, 'src/rules/c.ts', wrappers)).toEqual([]);
-    expect(findDefinedVerbs(aliased, 'src/rules/d.ts', wrappers)).toEqual(['aliased']);
-  });
-});
 
 describe('parseSource on a file that does not parse', () => {
   it('sends the author to boardsmith typecheck, never plain tsc or npx', () => {
@@ -224,55 +177,55 @@ describe('scriptRegions on a component that does not parse', () => {
   });
 });
 
-describe('findVerbWrappers on a file that names no verb', () => {
+describe('findDispatchWrappers on a file that plays no move', () => {
   it('never parses it, so a data file nested too deeply for the parser does not stop the check', () => {
     const data = `export const NAMES = "a"${' + "b"'.repeat(20_000)};\n`;
-    const wrappers = findVerbWrappers([{ path: 'src/rules/names.ts', text: data }]);
+    const wrappers = findDispatchWrappers([{ path: 'tests/support/names.ts', text: data }]);
     expect([wrappers.byName, wrappers.involved]).toEqual([new Map(), new Set()]);
   });
 
-  it('never parses a file that takes only types, or nothing, from a wrapper\'s file (#1812 review F1)', () => {
+  it('never parses a file that takes only types, or nothing, from a helper\'s file (#1812 review F1)', () => {
     const deep = `"a"${' + "b"'.repeat(20_000)}`;
-    const wrappers = findVerbWrappers([
-      { path: 'src/rules/verbs.ts', text: 'export type Name = string;\nexport function define(name: string) { return worldAction(name); }\n' },
-      { path: 'src/rules/names.ts', text: `import type { Name } from './verbs';\nexport const NAMES: Name = ${deep};\n` },
-      { path: 'src/rules/kinds.ts', text: `import { type Name } from './verbs';\nexport const KINDS: Name = ${deep};\nconst later = () => import('./verbs');\n` },
+    const wrappers = findDispatchWrappers([
+      { path: 'tests/support/moves.ts', text: 'export type Name = string;\nexport function make(name: string) { return table.play(1, name); }\n' },
+      { path: 'tests/support/names.ts', text: `import type { Name } from './moves';\nexport const NAMES: Name = ${deep};\n` },
+      { path: 'tests/support/kinds.ts', text: `import { type Name } from './moves';\nexport const KINDS: Name = ${deep};\nconst later = () => import('./moves');\n` },
     ]);
-    expect([...wrappers.involved]).toEqual(['src/rules/verbs.ts']);
+    expect([...wrappers.involved]).toEqual(['tests/support/moves.ts']);
   });
 
   it('never parses past the imports of a data file nested deeply in arrays (#1823 review F1)', () => {
     const grid = `${'['.repeat(2_000)}${']'.repeat(2_000)}`;
-    const wrappers = findVerbWrappers([
-      { path: 'src/rules/verbs.ts', text: 'export type Cell = number;\nexport function define(name: string) { return worldAction(name); }\n' },
-      { path: 'src/rules/board.ts', text: `export const GRID = ${grid};\n` },
-      { path: 'src/rules/cells.ts', text: `import type { Cell } from './verbs';\nexport const CELLS: Cell[] = ${grid};\n` },
+    const wrappers = findDispatchWrappers([
+      { path: 'tests/support/moves.ts', text: 'export type Cell = number;\nexport function make(name: string) { return table.play(1, name); }\n' },
+      { path: 'tests/support/board.ts', text: `export const GRID = ${grid};\n` },
+      { path: 'tests/support/cells.ts', text: `import type { Cell } from './moves';\nexport const CELLS: Cell[] = ${grid};\n` },
     ]);
-    expect([...wrappers.involved]).toEqual(['src/rules/verbs.ts']);
+    expect([...wrappers.involved]).toEqual(['tests/support/moves.ts']);
   });
 
   it('reads the imports of a file whose regex literal holds import text (#1823)', () => {
-    const wrappers = findVerbWrappers([
-      { path: 'src/rules/verbs.ts', text: 'export function define(name: string) { return worldAction(name); }\n' },
+    const wrappers = findDispatchWrappers([
+      { path: 'tests/support/moves.ts', text: 'export function make(name: string) { return table.play(1, name); }\n' },
       {
         path: 'tests/move.test.ts',
-        text: "import { define as d } from '../src/rules/verbs';\n" +
+        text: "import { make as m } from './support/moves';\n" +
           "it('x', () => { expect(\"import A from './a.vue';\").toMatch(/import A from '\\.\\/a\\.vue';/); });\n",
       },
     ]);
-    expect([...wrappers.involved]).toEqual(['src/rules/verbs.ts', 'tests/move.test.ts']);
+    expect([...wrappers.involved]).toEqual(['tests/support/moves.ts', 'tests/move.test.ts']);
   });
 });
 
 describe('findDispatchedVerbs through a project harness', () => {
-  it('counts a harness method that hands its parameter to the world engine as the command name', () => {
+  it('counts a harness method that hands its parameter to a test table as the move name', () => {
     const harness = `
 export function launch() {
   return {
-    async run(command: string, seat: number, args = {}) {
-      return engine.applyCommand(playerOf(seat), { name: command, args }, {});
+    async run(command: string, seat: number, picks = {}) {
+      return table.play(seat, command, picks);
     },
-    async offers(seat: number) { return engine.offersFor(seat); },
+    async offers(seat: number) { return table.offers(seat); },
   };
 }
 `;
@@ -289,66 +242,20 @@ export function launch() {
 });
 
 describe('findDispatchedVerbs', () => {
-  it('counts every engine entry point, with the verb as a literal', () => {
+  it('counts table.play and world.play, with the move as a literal', () => {
     expect(
       findDispatchedVerbs(`
-testGame.doAction(1, 'a');
-testGame.tryAction(1, 'b', {});
-runner.performAction('g', 1, {});
-await world.take(1, 'h');
-testGame.action('i', 1).select('x', 2).execute();
+table.play(1, 'a');
+await world.play(1, 'b', {});
 `),
-    ).toEqual(['a', 'b', 'g', 'h', 'i']);
+    ).toEqual(['a', 'b']);
   });
 
-  it("counts an action op sent to the live session host, the verb as its literal actionName (#529)", () => {
-    expect(
-      findDispatchedVerbs(`
-await session.send(1, { type: 'action', actionName: 'j', player: 1, args: {} });
-await session.send(1, { type: 'resolveChoices', actionName: 'notDispatched', selectionName: 's', player: 1, args: {} });
-await session.send(1, { actionName: 'untyped', player: 1, args: {} });
-`),
-    ).toEqual(['j']);
-  });
-
-  it("counts a project helper that sends the action op it is handed a verb for (#529)", () => {
+  it('counts a helper whose move is a field of an object it bound to a local first (#1581)', () => {
     const harness = `
-export function act(session: Session, seat: number, verb: string) {
-  return session.send(seat, { type: 'action', actionName: verb, player: seat, args: {} });
-}
-`;
-    const wrappers = findDispatchWrappers([{ path: 'tests/support/table.ts', text: harness }]);
-    expect(slotsByName(wrappers)).toEqual({ act: ['2'] });
-    expect(findDispatchedVerbs("await act(session, 1, 'k');\n", 'tests/a.test.ts', wrappers)).toEqual(['k']);
-  });
-
-  it("counts the world runner's apply, the verb as its command's literal name (#1581)", () => {
-    expect(
-      findDispatchedVerbs(`
-await runner.apply({ command: { name: 'l', args: {} }, player: 'p1', arrivedAt: 0 });
-fn.apply(null, [{ name: 'notACommand' }]);
-`),
-    ).toEqual(['l']);
-  });
-
-  it("counts a project helper that hands its verb parameter to the world runner's apply (#1581)", () => {
-    const harness = `
-async function run(name: string, args: object) {
-  return runner.apply({ command: { name, args }, player: 'p1', arrivedAt: 0 });
-}
-`;
-    const wrappers = findDispatchWrappers([{ path: 'tests/helpers/world.ts', text: harness }]);
-    expect(slotsByName(wrappers)).toEqual({ run: ['0'] });
-    expect(findDispatchedVerbs("await run('m', {});\n", 'tests/a.test.ts', wrappers)).toEqual(['m']);
-  });
-
-  it('counts a helper whose command is an object it bound to a local first, as a cold-runner harness does (#1581)', () => {
-    const harness = `
-async function run(name: string, args: object, player = 'p1') {
-  const runner = createWorld(options).runner,
-    request = { name, args };
-  await runner.declare(request, player, {});
-  return runner.apply({ command: request, player, arrivedAt: 0 });
+async function run(name: string, picks: object, seat = 1) {
+  const request = { name, picks };
+  return world.play(seat, request.name, request.picks);
 }
 `;
     const wrappers = findDispatchWrappers([{ path: 'tests/helpers/world.ts', text: harness }]);
@@ -356,93 +263,76 @@ async function run(name: string, args: object, player = 'p1') {
     expect(findDispatchedVerbs("await w.run('n', {});\n", 'tests/a.test.ts', wrappers)).toEqual(['n']);
   });
 
-  it('counts a command a test bound to a local before handing it to the runner, read from its own scope (#1581)', () => {
-    expect(
-      findDispatchedVerbs(`
-it('a', async () => {
-  const command = { name: 'o', args: {} };
-  await runner.apply({ command, player: 'p1', arrivedAt: 0 });
-  await engine.applyCommand('p1', command, {});
-});
-it('b', async () => {
-  const command = { name: 'notDispatched', args: {} };
-  const op = { type: 'action', actionName: 'p', player: 1, args: {} };
-  await session.send(1, op);
-});
-`),
-    ).toEqual(['o', 'p']);
-  });
-
-  it('keeps every verb position of helpers that share a name, so one file cannot hide another (#1581)', () => {
+  it('keeps every move position of helpers that share a name, so one file cannot hide another (#1581)', () => {
     const helpers = [
-      { path: 'tests/a.test.ts', text: "async function run(player: string, name: string) { return runner.apply({ command: { name }, player }); }\n" },
-      { path: 'tests/b.test.ts', text: "async function run(name: string) { return runner.apply({ command: { name }, player: 'p1' }); }\n" },
+      { path: 'tests/a.test.ts', text: 'async function run(seat: number, name: string) { return world.play(seat, name); }\n' },
+      { path: 'tests/b.test.ts', text: 'async function run(name: string) { return world.play(1, name); }\n' },
     ];
     const wrappers = findDispatchWrappers(helpers);
     expect(slotsByName(wrappers)).toEqual({ run: ['1', '0'] });
     expect(findDispatchedVerbs("await run('q');\nawait run('p1', 'r');\n", 'tests/c.test.ts', wrappers)).toEqual(['q', 'r', 'p1']);
   });
 
-  it("counts a helper that hands the whole command it is given to the world runner's apply (#1588)", () => {
+  it('counts a helper that takes the move inside an object it is given (#1588)', () => {
     const harness = `
-async function apply(command: { name: string; args: object }, player: string, now = 0) {
-  return runner.apply({ command, player, arrivedAt: now });
+async function act(order: { name: string; picks: object }, seat: number) {
+  return world.play(seat, order.name, order.picks);
 }
-async function order(player: string, name: string, args: object) {
-  return apply({ name, args }, player);
+async function order(seat: number, name: string, picks: object) {
+  return act({ name, picks }, seat);
 }
 `;
     const wrappers = findDispatchWrappers([{ path: 'tests/world.test.ts', text: harness }]);
-    expect(slotsByName(wrappers)).toEqual({ apply: ['0.name'], order: ['1'] });
+    expect(slotsByName(wrappers)).toEqual({ act: ['0.name'], order: ['1'] });
     expect(
-      findDispatchedVerbs("await w.order('p1', 'recycle', {});\nawait apply({ name: 't', args: {} }, 'p1');\n", 'tests/a.test.ts', wrappers),
+      findDispatchedVerbs("await w.order(1, 'recycle', {});\nawait act({ name: 't', picks: {} }, 1);\n", 'tests/a.test.ts', wrappers),
     ).toEqual(['recycle', 't']);
   });
 
-  it("counts a helper that hands the whole command it is given to the world engine's applyCommand, bound to a local or not (#1588)", () => {
-    const harness = "export function act(player: string, command: object) { return engine.applyCommand(player, command, {}); }\n";
+  it('counts an object a helper takes the move from, bound to a local or not (#1588)', () => {
+    const harness = 'export function act(seat: number, order: { name: string }) { return world.play(seat, order.name); }\n';
     const wrappers = findDispatchWrappers([{ path: 'tests/helpers/world.ts', text: harness }]);
     expect(slotsByName(wrappers)).toEqual({ act: ['1.name'] });
     expect(
       findDispatchedVerbs(`
-act('p1', { name: 'u', args: {} });
+act(1, { name: 'u', picks: {} });
 it('a', () => {
-  const command = { name: 'v', args: {} };
-  act('p1', command);
-  act('notDispatched', {});
+  const order = { name: 'v', picks: {} };
+  act(1, order);
+  act(2, {});
 });
 `, 'tests/a.test.ts', wrappers),
     ).toEqual(['u', 'v']);
   });
 
-  it("does not read a member call to an entry point's name as a command helper sharing it (#1588 review F3)", () => {
-    const harness = "async function apply(command: object, player: string) { return runner.apply({ command, player }); }\n";
+  it("does not read a member call to an entry point's name as a helper sharing it (#1588 review F3)", () => {
+    const harness = 'async function play(order: { name: string }, seat: number) { return world.play(seat, order.name); }\n';
     const wrappers = findDispatchWrappers([{ path: 'tests/world.test.ts', text: harness }]);
     expect(
-      findDispatchedVerbs("handler.apply({ name: 'notDispatched' }, []);\nawait apply({ name: 'w', args: {} }, 'p1');\n", 'tests/a.test.ts', wrappers),
+      findDispatchedVerbs("handler.play({ name: 'notDispatched' }, []);\nawait play({ name: 'w' }, 1);\n", 'tests/a.test.ts', wrappers),
     ).toEqual(['w']);
   });
 
   it('does not resolve a parameter to an object of the same name bound outside its function (#1588 review F5)', () => {
-    const harness = "export function act(player: string, command: object) { return engine.applyCommand(player, command, {}); }\n";
+    const harness = 'export function act(seat: number, order: { name: string }) { return world.play(seat, order.name); }\n';
     const wrappers = findDispatchWrappers([{ path: 'tests/helpers/world.ts', text: harness }]);
     expect(
       findDispatchedVerbs(`
-const command = { name: 'notDispatched', args: {} };
-act('p1', { name: 'x', args: {} });
-const send = (command: object) => act('p1', command);
+const order = { name: 'notDispatched' };
+act(1, { name: 'x' });
+const send = (order: { name: string }) => act(1, order);
 function local() {
-  const command = makeCommand();
-  act('p1', command);
+  const order = makeOrder();
+  act(1, order);
 }
 `, 'tests/a.test.ts', wrappers),
     ).toEqual(['x']);
   });
 
-  it('counts a helper whose own name is a built-in entry point, such as apply (#1581)', () => {
-    const harness = "export function apply(verb: string, seat: number) { return testGame.doAction(seat, verb); }\n";
+  it('counts a helper whose own name is the entry point, play (#1581)', () => {
+    const harness = 'export function play(verb: string, seat: number) { return table.play(seat, verb); }\n';
     const wrappers = findDispatchWrappers([{ path: 'tests/helpers/table.ts', text: harness }]);
-    expect(findDispatchedVerbs("apply('s', 1);\n", 'tests/a.test.ts', wrappers)).toEqual(['s']);
+    expect(findDispatchedVerbs("play('s', 1);\n", 'tests/a.test.ts', wrappers)).toEqual(['s']);
   });
 
   it('does not count the removed simulateAction / simulateActions / assertActionSucceeds helpers (#517)', () => {
@@ -455,13 +345,12 @@ assertActionSucceeds(testGame, 1, 'f');
     ).toEqual([]);
   });
 
-  it('does not count a direct function call, a builder never executed, a failure-only dispatch, or a skipped test', () => {
+  it('does not count a direct function call, a refusal, or a skipped test', () => {
     expect(
       findDispatchedVerbs(`
 resolveBid(game, 3);
-testGame.action('built', 1).select('x', 2);
-assertActionFails(testGame, 1, 'failing');
-it.skip('x', () => { testGame.doAction(1, 'skipped'); });
+table.refusal(1, 'failing');
+it.skip('x', () => { table.play(1, 'skipped'); });
 `),
     ).toEqual([]);
   });
@@ -471,11 +360,11 @@ describe('findDispatchedVerbs with the verb named from data (#1792)', () => {
   it('counts a verb read from an it.each row, whole, by property or destructured, and an array row spread into the parameters', () => {
     expect(
       findDispatchedVerbs(`
-it.each(['whole'] as const)('%s', async (name) => { await world.take(1, name); });
-it.each([{ name: 'destructured' }])('$name', async ({ name }) => { await world.take(1, name); });
-test.each([{ verb: 'byProperty' }])('$verb', (row) => { testGame.doAction(1, row.verb); });
-it.each([[1, 'spread']])('%s', (seat, name) => { testGame.doAction(seat, name); });
-describe.each([{ name: 'suiteRow' }])('$name', ({ name }) => { it('x', () => world.take(1, name)); });
+it.each(['whole'] as const)('%s', async (name) => { await world.play(1, name); });
+it.each([{ name: 'destructured' }])('$name', async ({ name }) => { await world.play(1, name); });
+test.each([{ verb: 'byProperty' }])('$verb', (row) => { table.play(1, row.verb); });
+it.each([[1, 'spread']])('%s', (seat, name) => { table.play(seat, name); });
+describe.each([{ name: 'suiteRow' }])('$name', ({ name }) => { it('x', () => world.play(1, name)); });
 `),
     ).toEqual(['whole', 'destructured', 'byProperty', 'spread', 'suiteRow']);
   });
@@ -484,16 +373,16 @@ describe.each([{ name: 'suiteRow' }])('$name', ({ name }) => { it('x', () => wor
     expect(
       findDispatchedVerbs(`
 it('a', async () => {
-  for (const name of ['forOf'] as const) await world.take(1, name);
+  for (const name of ['forOf'] as const) await world.play(1, name);
   const rows = [{ kind: 'rowKind' }];
-  for (const { kind } of rows) await world.take(1, kind);
-  ['forEach'].forEach((verb) => testGame.doAction(1, verb));
+  for (const { kind } of rows) await world.play(1, kind);
+  ['forEach'].forEach((verb) => table.play(1, verb));
 });
 it.each(
   [false, true].flatMap((paged) =>
     (['completeMission', 'skipMission'] as const).map((name) => ({ paged, name })),
   ),
-)('$name', async ({ name }) => { await world.take(1, name); });
+)('$name', async ({ name }) => { await world.play(1, name); });
 `),
     ).toEqual(['forOf', 'rowKind', 'forEach', 'completeMission', 'skipMission']);
   });
@@ -502,12 +391,12 @@ it.each(
     expect(
       findDispatchedVerbs(`
 it('a', async () => {
-  for (const [name, field] of [['setNotes', 'notes'], ['setStatus', 'status']] as const) await world.take(1, name, { [field]: 'x' });
+  for (const [name, field] of [['setNotes', 'notes'], ['setStatus', 'status']] as const) await world.play(1, name, { [field]: 'x' });
 });
 const scenarios = [{ name: 'launchSurvey', hulls: 2 }, { hulls: 1 }] as const;
 it.each([false, true].flatMap((paged) => scenarios.map((scenario) => ({ name: 'overridden', ...scenario, paged }))))(
   '$name',
-  async ({ name }) => { await world.take(1, name); },
+  async ({ name }) => { await world.play(1, name); },
 );
 `),
     ).toEqual(['setNotes', 'setStatus', 'launchSurvey', 'overridden']);
@@ -517,10 +406,10 @@ it.each([false, true].flatMap((paged) => scenarios.map((scenario) => ({ name: 'o
     expect(
       findDispatchedVerbs(`
 it.each([true, false])('%s', async (a) => {
-  await world.take(1, a ? 'ternaryA' : 'ternaryB');
+  await world.play(1, a ? 'ternaryA' : 'ternaryB');
   const name = a ? 'storedA' : 'storedB';
-  await world.take(1, name);
-  await world.take(1, false ? 'constantNever' : 'constantTaken');
+  await world.play(1, name);
+  await world.play(1, false ? 'constantNever' : 'constantTaken');
 });
 `),
     ).toEqual(['ternaryA', 'ternaryB', 'storedA', 'storedB', 'constantTaken']);
@@ -532,37 +421,20 @@ it.each([true, false])('%s', async (a) => {
 it('from an order', async () => {
   const order = { kind: 'fromOrder', planet: 'p' } as const;
   const { kind, ...args } = order;
-  await world.take(1, kind, args);
+  await world.play(1, kind, args);
   const step = { name: 'byField' };
-  testGame.doAction(1, step.name);
-  const command = { name: 'pastUnreadSpread' };
-  await runner.apply({ command, player: 'p1', ...(await answered()) });
+  table.play(1, step.name);
 });
 `),
-    ).toEqual(['fromOrder', 'byField', 'pastUnreadSpread']);
-  });
-
-  it('counts the name inside a whole command built from data and passed to apply or applyCommand', () => {
-    expect(
-      findDispatchedVerbs(`
-it('a', async () => {
-  for (const name of ['applied']) await runner.apply({ command: { name, args: {} }, player: 'p1', arrivedAt: 0 });
-  const kind = Math.random() > 0.5 ? 'commandA' : 'commandB';
-  await engine.applyCommand('p1', { name: kind, args: {} }, {});
-});
-`),
-    ).toEqual(['applied', 'commandA', 'commandB']);
+    ).toEqual(['fromOrder', 'byField']);
   });
 
   it('counts an object literal passed to a local helper that forwards a field of its parameter', () => {
     const file = `
-async function apply(command: { name: string; args: object }) {
-  return runner.apply({ command, player: 'p1', arrivedAt: 0 });
-}
 it('a', async () => {
   async function startOrCancel(order: { kind: string; planet: string }) {
     const { kind, ...args } = order;
-    await apply({ name: kind, args });
+    await table.play(1, kind, args);
   }
   await startOrCancel({ kind: 'queueBuild', planet: 'p' });
   for (let i = 0; i < 2; i++) await startOrCancel({ kind: 'cancelBuild', planet: 'p' });
@@ -578,13 +450,13 @@ it('a', async () => {
 const name = 'shadowed';
 it('a', async () => {
   const name = makeName();
-  await world.take(1, name);
+  await world.play(1, name);
   let changed = 'reassigned';
   changed = other();
-  await world.take(1, changed);
+  await world.play(1, changed);
   const order = { kind: 'mutated' };
   order.kind = other();
-  await world.take(1, order.kind);
+  await world.play(1, order.kind);
 });
 `),
     ).toEqual([]);
@@ -593,7 +465,7 @@ it('a', async () => {
   it('does not count a verb from a skipped table test, or one that appears only in an assertion', () => {
     expect(
       findDispatchedVerbs(`
-it.skip.each([{ name: 'skipped' }])('$name', async ({ name }) => { await world.take(1, name); });
+it.skip.each([{ name: 'skipped' }])('$name', async ({ name }) => { await world.play(1, name); });
 it('a', async () => {
   const names = ['asserted'];
   expect(names).toContain('onlyAsserted');
@@ -605,11 +477,11 @@ it('a', async () => {
 
   it('keeps a helper that reassigns its own parameter, or takes a this parameter, or is a class field (#1792 review F1, F4, F5)', () => {
     const harness = `
-export function run(name: string) { name = name.trim(); return world.take(1, name); }
-export function apply(command: { name: string }) { command = { ...command }; return runner.apply({ command }); }
+export function run(name: string) { name = name.trim(); return world.play(1, name); }
+export function apply(order: { name: string }) { order = { ...order }; return world.play(1, order.name); }
 export class W {
-  act(this: W, name: string) { return world.take(1, name); }
-  field = (name: string) => world.take(1, name);
+  act(this: W, name: string) { return world.play(1, name); }
+  field = (name: string) => world.play(1, name);
 }
 `;
     const wrappers = findDispatchWrappers([{ path: 'tests/support/w.ts', text: harness }]);
@@ -624,10 +496,10 @@ export class W {
 it('a', async () => {
   const cmd = { name: 'stale' };
   Object.assign(cmd, { name: other() });
-  await runner.apply({ command: cmd });
+  await world.play(1, cmd.name);
   const ns = ['popped'];
   ns.pop();
-  for (const n of ns) await world.take(1, n);
+  for (const n of ns) await world.play(1, n);
 });
 `),
     ).toEqual([]);
@@ -636,20 +508,20 @@ it('a', async () => {
   it('reads a value several fields deep (#1792 review F6)', () => {
     expect(
       findDispatchedVerbs(`
-for (const [seat, { order }] of [[1, { order: { cmd: { name: 'deep' } } }]]) await runner.apply({ command: order.cmd, player: seat });
+for (const [seat, { order }] of [[1, { order: { cmd: { name: 'deep' } } }]]) await world.play(seat, order.cmd.name);
 `),
     ).toEqual(['deep']);
   });
 
   it("counts a local helper of a file the helpers were not read from by its bare name (#1792 review F3)", () => {
-    const harness = 'export function run(name: string) { return world.take(1, name); }\n';
+    const harness = 'export function run(name: string) { return world.play(1, name); }\n';
     const wrappers = findDispatchWrappers([{ path: 'tests/support/world.ts', text: harness }]);
-    const test = "function run(n: string) { return world.take(1, n); }\nit('a', () => run('viaLocal'));\n";
+    const test = "function run(n: string) { return world.play(1, n); }\nit('a', () => run('viaLocal'));\n";
     expect(findDispatchedVerbs(test, 'src/a.test.ts', wrappers)).toEqual(['viaLocal']);
   });
 
   it("does not count a call to a file's own function that shares a helper's bare name", () => {
-    const harness = 'export function run(name: string) { return world.take(1, name); }\n';
+    const harness = 'export function run(name: string) { return world.play(1, name); }\n';
     const test = `
 function run(label: string) { console.log(label); }
 it('a', () => { run('notDispatched'); });
@@ -664,7 +536,7 @@ it('a', () => { run('notDispatched'); });
 
   it("does not count a package's import that shares a helper's bare name, and counts a helper imported under another name (#1804)", () => {
     const wrappers = findDispatchWrappers([
-      { path: 'tests/support/actions.ts', text: 'export const join = (game: G, name: string) => game.doAction(1, name);\n' },
+      { path: 'tests/support/actions.ts', text: 'export const join = (game: G, name: string) => game.play(1, name);\n' },
     ]);
     const test = `
 import { join } from 'node:path';
@@ -677,8 +549,8 @@ play(game, 'played');
 
   it('reads an imported helper from the file it comes from, through a re-export, not from another helper by its name (#1804)', () => {
     const wrappers = findDispatchWrappers([
-      { path: 'tests/support/world.ts', text: 'export function act(name: string, seat: string) { return world.take(seat, name); }\n' },
-      { path: 'tests/support/table.ts', text: 'export function act(seat: string, name: string) { return testGame.doAction(seat, name); }\n' },
+      { path: 'tests/support/world.ts', text: 'export function act(name: string, seat: string) { return world.play(seat, name); }\n' },
+      { path: 'tests/support/table.ts', text: 'export function act(seat: string, name: string) { return table.play(seat, name); }\n' },
       { path: 'tests/support/index.ts', text: "export * from './world';\n" },
       {
         path: 'tests/support/moves.ts',
@@ -691,7 +563,7 @@ play(game, 'played');
 
   it('finds a helper that calls a default import under another name, directly or through a re-export (#1812)', () => {
     const wrappers = findDispatchWrappers([
-      { path: 'tests/support/harness.ts', text: 'export default function act(g: G, n: string) { return g.doAction(1, n); }\n' },
+      { path: 'tests/support/harness.ts', text: 'export default function act(g: G, n: string) { return g.play(1, n); }\n' },
       { path: 'tests/support/index.ts', text: "export { default as harness } from './harness';\n" },
       { path: 'tests/support/moves.ts', text: "import run from './harness';\nexport function move(g: G, n: string) { return run(g, n); }\n" },
       { path: 'tests/support/hops.ts', text: "import { harness as go } from './index';\nexport function hop(g: G, n: string) { return go(g, n); }\n" },
@@ -702,8 +574,8 @@ play(game, 'played');
 
   it('still counts a helper imported in a way this cannot follow to its function, by its bare name (#1804 review F1-F4, F7)', () => {
     const wrappers = findDispatchWrappers([
-      { path: 'tests/support/index.ts', text: 'export function act(game: G, name: string) { return game.doAction(1, name); }\n' },
-      { path: 'tests/support/late.ts', text: 'let hop = (game: G, name: string) => game.doAction(1, name);\nhop = hop;\nexport { hop };\n' },
+      { path: 'tests/support/index.ts', text: 'export function act(game: G, name: string) { return game.play(1, name); }\n' },
+      { path: 'tests/support/late.ts', text: 'let hop = (game: G, name: string) => game.play(1, name);\nhop = hop;\nexport { hop };\n' },
     ]);
     const test = `
 import { act as aliased } from '@/support/index';
@@ -768,7 +640,7 @@ describe('checkTestStep (static checks)', { timeout: 30_000 }, () => {
     git(project, 'config', 'user.email', 't@example.com');
     git(project, 'config', 'user.name', 'T');
     await write(project, {
-      'src/rules/game.ts': "export const start = Action.create('start');\n",
+      'src/rules/game.ts': 'export const game = rules.game({ moves: { start } });\n',
     });
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'chunk-setup/step-close');
@@ -783,12 +655,10 @@ describe('checkTestStep (static checks)', { timeout: 30_000 }, () => {
     git(project, 'commit', '-q', '-m', 'chunk-auction/step-build');
   }
 
-  const RULES = `export const bid = Action.create('bid');
-export const pass = Action.create('pass');
-`;
+  const RULES = 'export const game = rules.game({ moves: { bid, pass } });\n';
 
   const DISPATCHES_BOTH = `import { it } from 'vitest';
-it('claim 1 and 2', () => { testGame.doAction(1, 'bid'); testGame.doAction(1, 'pass'); });
+it('claim 1 and 2', () => { table.play(1, 'bid'); table.play(1, 'pass'); });
 `;
 
   describe('names a file it cannot read rather than passing over it (#1174)', () => {
@@ -825,14 +695,14 @@ it('claim 1 and 2', () => { testGame.doAction(1, 'bid'); testGame.doAction(1, 'p
     expect([...result.added.keys()]).toEqual(['src/rules/enchère.ts']);
   });
 
-  it('passes a chunk whose manifest names real claim tests and whose verbs go through the engine', async () => {
+  it('passes a chunk whose manifest names real claim tests and whose moves a test table plays', async () => {
     await build(
       {
         'src/rules/auction.ts': RULES,
         'tests/auction.test.ts': `import { it, expect } from 'vitest';
-it('claim 1 — a low bid is refused', () => { testGame.doAction(1, 'bid', { amount: 1 }); expect(1).toBe(1); });
+it('claim 1 — a low bid is refused', () => { table.play(1, 'bid', { amount: 1 }); expect(1).toBe(1); });
 // Claim 2: a player may pass.
-it('passes', () => { testGame.doAction(1, 'pass'); });
+it('passes', () => { table.play(1, 'pass'); });
 `,
       },
       '| tests/auction.test.ts | 1, 2 | yes (3 red) |\n',
@@ -842,12 +712,12 @@ it('passes', () => { testGame.doAction(1, 'pass'); });
     expect(result.verbs).toEqual(['bid', 'pass']);
   });
 
-  it('reports a verb the chunk added that no test dispatches through the engine', async () => {
+  it('reports a move the chunk added that no test plays', async () => {
     await build(
       {
         'src/rules/auction.ts': RULES,
         'tests/auction.test.ts': `import { it } from 'vitest';
-it('claim 1 — a low bid is refused', () => { testGame.doAction(1, 'bid'); });
+it('claim 1 — a low bid is refused', () => { table.play(1, 'bid'); });
 it('claim 2 — pass', () => { passTurn(game); });
 `,
       },
@@ -855,7 +725,7 @@ it('claim 2 — pass', () => { passTurn(game); });
     );
     const result = await checkTestStep(project, 'auction');
     expect(result.findings.map((f) => [f.kind, f.subject])).toEqual([['verb-not-dispatched', 'pass']]);
-    expect(result.findings[0].detail).toMatch(/doAction/);
+    expect(result.findings[0].detail).toMatch(/table\.play/);
   });
 
   it('still finds the lines the chunk wrote in a SHA-256 repository, whose hashes are 64 characters (#829)', async () => {
@@ -863,7 +733,7 @@ it('claim 2 — pass', () => { passTurn(game); });
     await build(
       {
         'src/rules/auction.ts': RULES,
-        'tests/auction.test.ts': `import { it } from 'vitest';\nit('claim 1 and 2', () => { testGame.doAction(1, 'bid'); });\n`,
+        'tests/auction.test.ts': `import { it } from 'vitest';\nit('claim 1 and 2', () => { table.play(1, 'bid'); });\n`,
       },
       '| tests/auction.test.ts | 1, 2 | yes |\n',
     );
@@ -871,25 +741,14 @@ it('claim 2 — pass', () => { passTurn(game); });
     expect(result.findings.map((f) => [f.kind, f.subject])).toEqual([['verb-not-dispatched', 'pass']]);
   });
 
-  it('follows a world game\'s verb wrapper and its test harness, and still catches the verb it never runs (sotf#36)', async () => {
-    await write(project, {
-      'src/rules/verbs.ts': `export function standingVerb(name: string) {
-  return worldAction(name);
-}
-`,
-    });
-    git(project, 'add', '-A');
-    git(project, 'commit', '-q', '--amend', '--no-edit');
+  it('follows a world game\'s test harness, and still catches the move it never plays (sotf#36)', async () => {
     await build(
       {
-        'src/rules/auction.ts': `import { standingVerb } from './verbs';
-export const list = standingVerb('auctionOffItem');
-export const bid = standingVerb('bidOnItem');
-`,
+        'src/rules/auction.ts': 'export const game = rules.world({ moves: { auctionOffItem, bidOnItem } });\n',
         'tests/support/world.ts': `export function launch() {
   return {
-    async run(command: string, seat: number, args = {}) {
-      return engine.applyCommand(seat, { name: command, args }, {});
+    async run(command: string, seat: number, picks = {}) {
+      return world.play(seat, command, picks);
     },
   };
 }
@@ -908,21 +767,6 @@ it('claim 1 and 2', async () => {
     expect(result.findings.map((f) => [f.kind, f.subject])).toEqual([['verb-not-dispatched', 'bidOnItem']]);
   });
 
-  it("reads a verb wrapper from the file it is imported from, so a default import counts and node:path's join does not (#1812)", async () => {
-    await build(
-      {
-        'src/rules/verbs.ts': 'export default function define(name: string) {\n  return worldAction(name);\n}\nexport function join(name: string) {\n  return worldAction(name);\n}\n',
-        'src/rules/auction.ts': "import make from './verbs';\nexport const bid = make('bid');\n",
-        'src/rules/assets.ts': "import { join } from 'node:path';\nexport const art = join('assets', 'art.png');\n",
-        'tests/auction.test.ts': "import { it } from 'vitest';\nit('claim 1 and 2', () => { testGame.doAction(1, 'bid'); });\n",
-      },
-      '| tests/auction.test.ts | 1, 2 | yes |\n',
-    );
-    const result = await checkTestStep(project, 'auction');
-    expect(result.verbs).toEqual(['bid']);
-    expect(result.findings).toEqual([]);
-  });
-
   it('never attributes a verb another chunk committed while this one was under way', async () => {
     await build(
       {
@@ -932,7 +776,7 @@ it('claim 1 and 2', async () => {
       '| tests/auction.test.ts | 1, 2 | yes |\n',
     );
     await write(project, {
-      'src/rules/auction.ts': `${RULES}export const talk = Action.create('talkToBartender');\n`,
+      'src/rules/bar.ts': 'export const game = rules.game({ moves: { talkToBartender } });\n',
     });
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'chunk-bar/step-build');
@@ -1056,8 +900,8 @@ it.skip('claim 2', () => {});
 
   // No code mutant can fail a source scan, so a guard file in the manifest would always fail the mutation check (#443).
   const GUARD = `import { it, expect } from 'vitest';
-import { scanAssetReachability } from 'boardsmith/asset-scan';
-it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).toEqual([]); });
+import { readFileSync } from 'node:fs';
+it('no bare <img>', () => { expect(readFileSync('src/ui/Board.vue', 'utf-8')).not.toContain('<img'); });
 `;
 
   it('reports a guard file listed in the Spec Manifest, and says to take the row out (#443)', async () => {
@@ -1109,10 +953,8 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
   it.each([
     ['imports a component', `import Bid from '../../src/ui/Bid.vue';\nit('x', () => { expect(Bid).toBeTruthy(); });\n`, 1],
     ['mounts with @vue/test-utils', `import { mount } from '@vue/test-utils';\nit('x', () => { mount({}); });\n`, 1],
-    ['uses boardsmith/testing', `import { createTestGame } from 'boardsmith/testing';\nit('x', () => { createTestGame(); });\n`, 1],
     ['uses boardsmith/next/testing', `import { table } from 'boardsmith/next/testing';\nit('x', () => { table(); });\n`, 1],
-    ['calls renderAsSeat', `import { it } from 'vitest';\nimport { renderAsSeat } from '../support';\nit('x', () => { renderAsSeat(); });\n`, 2],
-    ['dispatches an action', `import { it } from 'vitest';\nit('x', () => {\n  testGame.doAction(1, 'bid');\n});\n`, 3],
+    ['plays a move', `import { it } from 'vitest';\nit('x', () => {\n  table.play(1, 'bid');\n});\n`, 3],
   ])('reports a guard the chunk wrote that %s, and says where the test belongs (#443)', async (_what, guard, line) => {
     const findings = await findingsFor({ 'src/rules/auction.ts': RULES, 'tests/guards/a11y-floor.test.ts': guard });
     expect(findings.map((f) => [f.kind, f.subject])).toEqual([['guard-runs-code', `tests/guards/a11y-floor.test.ts:${line}`]]);
@@ -1126,9 +968,7 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
       'tests/guards/a11y-floor.test.ts': `import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import bidSource from '../../src/ui/Bid.vue?raw';
-import { scanAssetReachability } from 'boardsmith/asset-scan';
 it('no colour literals', () => { expect(readFileSync('src/ui/Bid.vue', 'utf-8') + bidSource).not.toMatch(/#[0-9a-f]{6}/i); });
-it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).toEqual([]); });
 `,
     });
     expect(findings).toEqual([]);
@@ -1184,7 +1024,7 @@ export function hexToRgb(hex: string): number[] { return [parseInt(hex.slice(1, 
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
       'src/ui/theme.ts': THEME,
-      'tests/support/game.ts': `import { bid } from '../../src/rules/auction.js';\nexport const helper = () => bid;\n`,
+      'tests/support/game.ts': `import { game } from '../../src/rules/auction.js';\nexport const helper = () => game;\n`,
       'tests/guards/a11y-floor.test.ts': guard,
     });
     expect(findings.map((f) => [f.kind, f.subject])).toEqual([['guard-runs-code', `tests/guards/a11y-floor.test.ts:${line}`]]);
@@ -1269,19 +1109,19 @@ it('contrast', () => { expect(PALETTE[scheme].text).not.toBe(ACCENT_COLOR); });
   });
 
   const RUNS_GAME = `import { it, expect } from 'vitest';
-import { bid } from '../src/rules/auction';
-it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
+import { game } from '../src/rules/auction';
+it('regression: the game is defined', () => { expect(game).toBeTruthy(); });
 `;
 
   it.each([
     ['imports a game module', 'tests/regression.test.ts', RUNS_GAME, 2],
-    ['builds a game with boardsmith/testing', 'tests/state-budget.test.ts', `import { createTestGame } from 'boardsmith/testing';\ncreateTestGame();\n`, 1],
-    ['dispatches an action', 'tests/edge/bids.test.ts', `import { it } from 'vitest';\nit('x', () => { testGame.doAction(1, 'bid'); });\n`, 2],
+    ['builds a game with boardsmith/next/testing', 'tests/state-budget.test.ts', `import { table } from 'boardsmith/next/testing';\ntable();\n`, 1],
+    ['plays a move', 'tests/edge/bids.test.ts', `import { it } from 'vitest';\nit('x', () => { table.play(1, 'bid'); });\n`, 2],
     ['imports a support file that imports the game', 'tests/budget.test.ts', `import { helper } from './support/game';\nhelper();\n`, 1],
   ])('reports a new test file the chunk wrote outside the Spec Manifest that %s (#485)', async (_what, path, text, line) => {
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
-      'tests/support/game.ts': `import { bid } from '../../src/rules/auction.js';\nexport const helper = () => bid;\n`,
+      'tests/support/game.ts': `import { game } from '../../src/rules/auction.js';\nexport const helper = () => game;\n`,
       [path]: text,
     });
     expect(findings.map((f) => [f.kind, f.subject])).toEqual([['test-not-in-manifest', path]]);
@@ -1359,7 +1199,7 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
   it('accepts a new sim, which only boardsmith test --sims runs (#1497)', async () => {
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
-      'tests/auction.sim.test.ts': `import { simulateRandomGames } from 'boardsmith/testing';\nimport { bid } from '../src/rules/auction';\nvoid simulateRandomGames(bid);\n`,
+      'tests/auction.sim.test.ts': `import { checkGame } from 'boardsmith/next/testing';\nimport { game } from '../src/rules/auction';\nvoid checkGame(game, { maxStateBytes: 1 });\n`,
     });
     expect(findings).toEqual([]);
   });
@@ -1415,9 +1255,9 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
       'tests/browser/smoke.spec.ts': `import { bid } from '../../src/rules/auction';\nvoid bid;\n`,
-      'tests/examples/auction.examples.test.ts': `import { createTestGame } from 'boardsmith/testing';\ncreateTestGame();\n`,
+      'tests/examples/auction.examples.test.ts': `import { table } from 'boardsmith/next/testing';\ntable();\n`,
       'tests/scan.test.ts': `import { readFileSync } from 'node:fs';\nimport raw from '../src/rules/auction.ts?raw';\nreadFileSync('src/rules/auction.ts', 'utf-8') + raw;\n`,
-      'tests/support/game.ts': `import { bid } from '../../src/rules/auction.js';\nexport const helper = () => bid;\n`,
+      'tests/support/game.ts': `import { game } from '../../src/rules/auction.js';\nexport const helper = () => game;\n`,
     });
     expect(findings).toEqual([]);
   });
@@ -1431,9 +1271,9 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
   });
 
   it.each([
-    ['imports the game', 'tests/support/scan.ts', `import { bid } from '../../src/rules/auction.js';\nexport const files = () => bid;\n`, 'src/rules/auction.ts'],
+    ['imports the game', 'tests/support/scan.ts', `import { game } from '../../src/rules/auction.js';\nexport const files = () => game;\n`, 'src/rules/auction.ts'],
     ['globs the game', 'tests/support/scan.ts', `export const files = import.meta.glob('../../src/rules/*.ts', { eager: true });\n`, 'src/rules/*.ts'],
-    ['is loaded through another support file and imports the game', 'tests/support/deep.ts', `import { bid } from '../../src/rules/auction.js';\nexport const deep = () => bid;\n`, 'src/rules/auction.ts'],
+    ['is loaded through another support file and imports the game', 'tests/support/deep.ts', `import { game } from '../../src/rules/auction.js';\nexport const deep = () => game;\n`, 'src/rules/auction.ts'],
   ])('reports an untouched guard whose support file the chunk changed so it %s (#1013)', async (_what, support, text, module) => {
     await write(project, {
       'tests/support/deep.ts': 'export const deep = () => 1;\n',
@@ -1450,7 +1290,7 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
   it("leaves alone a guard that calls node:path's join while a support helper named join dispatches (#1804)", async () => {
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
-      'tests/support/actions.ts': 'export const join = (game: G, name: string) => game.doAction(1, name);\n',
+      'tests/support/actions.ts': 'export const join = (game: G, name: string) => game.play(1, name);\n',
       'tests/guards/paths.test.ts': "import { join } from 'node:path';\njoin('a', 'b');\n",
     });
     expect(findings).toEqual([]);
@@ -1499,27 +1339,6 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     return (await checkTestStep(project, 'auction')).findings;
   }
 
-  it('reports a test file of the chunk that provides a key only one shell gives by hand, and names the stubs (#453)', async () => {
-    const findings = await findingsFor({
-      'src/rules/auction.ts': RULES,
-      'tests/support/board.ts': `export function fakeContext() {
-  provide(GAME_CONTEXT_KEYS.gameView, computed(() => ({})));
-  provide(GAME_CONTEXT_KEYS.gameState, ref(null));
-}
-`,
-    });
-    expect(findings.map((f) => [f.kind, f.subject])).toEqual([['hand-built-shell-context', 'tests/support/board.ts:3']]);
-    expect(findings[0].detail).toMatch(/GAME_CONTEXT_KEYS\.gameState.*by hand.*renderAsSeat.*tableShellContext.*worldShellContext/s);
-  });
-
-  it('leaves alone a hand-built context in a test file the chunk did not touch (#453)', async () => {
-    await write(project, { 'tests/old-board.test.ts': 'provide(WORLD_CONTEXT_KEY, fake);\n' });
-    git(project, 'add', '-A');
-    git(project, 'commit', '-q', '-m', 'chunk-setup/step-close');
-    const findings = await findingsFor({ 'src/rules/auction.ts': RULES });
-    expect(findings).toEqual([]);
-  });
-
   it('reports an "unreachable" guard the chunk added, with a readable next step', async () => {
     const findings = await findingsFor({
       'src/rules/auction.ts': `${RULES}export function f(x: number) {
@@ -1527,7 +1346,7 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
 }
 `,
     });
-    expect(findings.map((f) => [f.kind, f.subject])).toEqual([['unreachable-guard', 'src/rules/auction.ts:4']]);
+    expect(findings.map((f) => [f.kind, f.subject])).toEqual([['unreachable-guard', 'src/rules/auction.ts:3']]);
     expect(findings[0].detail).toMatch(/test that reaches it|what to do/);
   });
 
@@ -1552,7 +1371,7 @@ const label = \`bid \${props.amount}\`;
     await write(project, {
       'src/rules/auction.ts': RULES,
       'tests/auction.test.ts': `import { it } from 'vitest';
-it('claim 1 and 2', () => { testGame.doAction(1, 'bid'); });
+it('claim 1 and 2', () => { table.play(1, 'bid'); });
 `,
       'design/chunks/auction/CHUNK.md': AUCTION_CHUNK('| tests/auction.test.ts | 1, 2 | yes |\n'),
     });
@@ -1574,13 +1393,13 @@ describe('checkTestStep in a game nested inside a larger repository (#846)', () 
     git(repo, 'init', '-q');
     git(repo, 'config', 'user.email', 't@example.com');
     git(repo, 'config', 'user.name', 'T');
-    await write(project, { 'src/rules/game.ts': "export const start = Action.create('start');\n" });
+    await write(project, { 'src/rules/game.ts': 'export const game = rules.game({ moves: { start } });\n' });
     git(repo, 'add', '-A');
     git(repo, 'commit', '-q', '-m', 'chunk-setup/step-close');
     await write(project, {
-      'src/rules/auction.ts': "export const bid = Action.create('bid');\nexport const pass = Action.create('pass');\n",
+      'src/rules/auction.ts': 'export const game = rules.game({ moves: { bid, pass } });\n',
       'tests/auction.test.ts': `import { it } from 'vitest';
-it('claim 1 and 2', () => { testGame.doAction(1, 'bid'); testGame.doAction(1, 'pass'); });
+it('claim 1 and 2', () => { table.play(1, 'bid'); table.play(1, 'pass'); });
 `,
       'design/chunks/auction/CHUNK.md': AUCTION_CHUNK('| tests/auction.test.ts | 1, 2 | yes |\n'),
     });
@@ -1605,7 +1424,7 @@ describe('testStepCheckCommand', () => {
       'vitest.config.ts': `import { defineConfig } from 'vitest/config';
 export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });
 `,
-      'src/rules/engine.ts': 'export const Action = { create: (name: string) => ({ name }) };\n',
+      'src/rules/engine.ts': 'export const rules = { game: (config: object) => config };\n',
       '.gitignore': 'node_modules\n.boardsmith\n',
     });
     await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -1615,8 +1434,8 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'project start');
     await write(project, {
-      'src/rules/auction.ts': `import { Action } from './engine';
-export const bid = Action.create('bid');
+      'src/rules/auction.ts': `import { rules } from './engine';
+export const game = rules.game({ moves: { bid: {} } });
 export function resolveBid(high: number, offer: number): boolean {
   return offer > high;
 }
@@ -1639,8 +1458,8 @@ export function resolveBid(high: number, offer: number): boolean {
     await write(project, {
       'tests/auction.test.ts': `import { it, expect } from 'vitest';
 import { resolveBid } from '../src/rules/auction';
-const testGame = {
-  doAction: (_seat: number, _verb: string, args: { high: number; offer: number }) => resolveBid(args.high, args.offer),
+const table = {
+  play: (_seat: number, _move: string, picks: { high: number; offer: number }) => resolveBid(picks.high, picks.offer),
 };
 ${tests}`,
       'design/chunks/auction/CHUNK.md': AUCTION_CHUNK('| tests/auction.test.ts | 1, 2 | yes |\n'),
@@ -1649,9 +1468,9 @@ ${tests}`,
     git(project, 'commit', '-q', '-m', 'chunk-auction/step-build');
   }
 
-  it('passes, exit code untouched, when every test can fail and every verb runs through the engine', async () => {
-    await commitTests(`it('claim 1 — a higher offer wins', () => { expect(testGame.doAction(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
-it('claim 2 — an equal offer loses', () => { expect(testGame.doAction(1, 'bid', { high: 3, offer: 3 })).toBe(false); });
+  it('passes, exit code untouched, when every test can fail and every move is played', async () => {
+    await commitTests(`it('claim 1 — a higher offer wins', () => { expect(table.play(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
+it('claim 2 — an equal offer loses', () => { expect(table.play(1, 'bid', { high: 3, offer: 3 })).toBe(false); });
 `);
     const result = await runCommand();
     expect(result.findings).toEqual([]);
@@ -1660,7 +1479,7 @@ it('claim 2 — an equal offer loses', () => { expect(testGame.doAction(1, 'bid'
   }, 60_000);
 
   it('fails the step on a test no break of the code can make fail', async () => {
-    await commitTests(`it('claim 1 — a higher offer wins', () => { expect(testGame.doAction(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
+    await commitTests(`it('claim 1 — a higher offer wins', () => { expect(table.play(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
 it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
 `);
     const result = await runCommand();
@@ -1708,7 +1527,7 @@ it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
       'src/rules/values.ts': Array.from({ length: 40 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n',
     });
     await commitTests(`import * as values from '../src/rules/values';
-it('claim 1 — a higher offer wins', () => { expect(testGame.doAction(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
+it('claim 1 — a higher offer wins', () => { expect(table.play(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
 it('claim 2 — every value is there', () => { expect(Object.keys(values)).toHaveLength(40); });
 `);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

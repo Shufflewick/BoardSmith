@@ -8,10 +8,7 @@ export const CLI_OUTFILE = 'dist/cli.js';
 // bin/boardsmith-pipeline.js runs this second program, the commands the bs- skills use, built beside dist/cli.js.
 export const PIPELINE_CLI_ENTRY = 'src/cli/pipeline-cli.ts';
 
-// A worker runs a file the CLI bundle cannot contain, so each is built beside dist/cli.js; shipped-imports.test.ts catches a missing one (#401).
-export const WORKER_ENTRIES: readonly string[] = ['src/bot-trainer/benchmark-worker.ts'];
-
-// vitest loads its reporter as a file of its own, so it is built beside dist/cli.js like a worker (#429).
+// vitest loads its reporter as a file of its own, so it is built beside dist/cli.js (#429).
 export const VITEST_REPORTER_ENTRY = 'src/cli/lib/test-progress-reporter.ts';
 
 function outputName(entry: string): string {
@@ -21,7 +18,7 @@ function outputName(entry: string): string {
 export function cliBuildOptions(repoRoot: string): BuildOptions {
   return {
     entryPoints: Object.fromEntries(
-      [CLI_ENTRY, PIPELINE_CLI_ENTRY, ...WORKER_ENTRIES, VITEST_REPORTER_ENTRY].map((entry) => [outputName(entry), join(repoRoot, entry)]),
+      [CLI_ENTRY, PIPELINE_CLI_ENTRY, VITEST_REPORTER_ENTRY].map((entry) => [outputName(entry), join(repoRoot, entry)]),
     ),
     absWorkingDir: repoRoot,
     bundle: true,

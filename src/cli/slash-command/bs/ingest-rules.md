@@ -126,8 +126,8 @@ under; never scaffold inside it.
 
 First choose the backend, before anything is scaffolded, transcribed or asked in the interview:
 `${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "Choosing the Backend" says how. A table game is
-scaffolded with `--next` (written with `boardsmith/next`); a real-time game uses `--realtime` in
-its place on the `init` line; `init` records it as `boardsmith.json` `backend`, which every
+scaffolded by plain `init` (written with `boardsmith/next`); a real-time game adds `--realtime` to
+the `init` line; `init` records it as `boardsmith.json` `backend`, which every
 later step reads.
 
 Delegate the entire scaffold-and-verify sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`: deriving

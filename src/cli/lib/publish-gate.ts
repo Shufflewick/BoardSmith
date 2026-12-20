@@ -7,11 +7,6 @@ const short = (commit: string) => commit.slice(0, 12);
 const VERIFY_AGAIN = 'Run `boardsmith verify` again; it rebuilds dist/.';
 
 function publishable(projectDir: string, result: VerifyResult): string | Map<string, Uint8Array> {
-  const of = `The \`boardsmith verify\` result for ${short(result.commit)}`;
-  const skipped = result.checks.filter((check) => check.skipped);
-  if (skipped.length > 0) {
-    return `${of} skipped its ${skipped.map((c) => c.name).join(', ')} check: ${skipped.map((c) => c.summary).join(' ')}`;
-  }
   let files: Map<string, Uint8Array>;
   try {
     files = readDistDir(join(projectDir, 'dist'));

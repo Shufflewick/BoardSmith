@@ -11,8 +11,8 @@ vi.setConfig({ testTimeout: 120_000 });
 
 describe('boardsmith dev that fails during startup (#543)', () => {
   it('removes its build directory when the rules do not load', async () => {
-    const cwd = await devProject(false);
-    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), 'export const gameDefinition = ;\n');
+    const cwd = await devProject();
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), 'export const game = ;\n');
 
     const ended = await spawnDev(cwd, await freePort()).ended;
 
@@ -24,8 +24,8 @@ describe('boardsmith dev that fails during startup (#543)', () => {
 
   // Rules run in a worker, which a node flag refused in workers must not stop (#885).
   it('names the line the rules threw at while loading, under node flags a designer may run it with', async () => {
-    const cwd = await devProject(false);
-    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), "throw new Error('rules exploded while loading');\nexport const gameDefinition = {};\n");
+    const cwd = await devProject();
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), "throw new Error('rules exploded while loading');\nexport const game = {};\n");
 
     const nodeFlags = ['--max-old-space-size=4096', '--unhandled-rejections=none'];
     const ended = await spawnDev(cwd, await freePort(), [], nodeFlags).ended;
@@ -37,7 +37,7 @@ describe('boardsmith dev that fails during startup (#543)', () => {
   });
 
   it('removes its build directory when --players is outside the game’s seat range', async () => {
-    const cwd = await devProject(false);
+    const cwd = await devProject();
 
     const ended = await spawnDev(cwd, await freePort(), ['--players', '99']).ended;
 

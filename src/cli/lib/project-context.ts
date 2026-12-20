@@ -4,16 +4,18 @@ import { join } from 'node:path';
 
 export type ProjectContext = 'monorepo' | 'standalone';
 
+const LIBRARY_MARKER = join('src', 'next');
+
 export function getProjectContext(cwd: string): ProjectContext {
-  // boardsmith.json first: a game may keep its own rules under src/engine (#1732).
+  // boardsmith.json first: a game may keep its own code under src/next (#1732).
   if (existsSync(join(cwd, 'boardsmith.json'))) return 'standalone';
-  if (existsSync(join(cwd, 'src', 'engine'))) return 'monorepo';
+  if (existsSync(join(cwd, LIBRARY_MARKER))) return 'monorepo';
 
   return 'standalone';
 }
 
 function isBoardsmithWorkspace(cwd: string): boolean {
-  return existsSync(join(cwd, 'src', 'engine')) || existsSync(join(cwd, 'boardsmith.json'));
+  return existsSync(join(cwd, LIBRARY_MARKER)) || existsSync(join(cwd, 'boardsmith.json'));
 }
 
 export function requireBoardsmithWorkspace(cwd: string): void {

@@ -1,31 +1,26 @@
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
 import { BROWSER_FLOOR_NAMES } from '../lib/browser-floor.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { realtimeProject } from './realtime-project.test-helper.js';
 import guide from '../../../docs/ui.md';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
-const fixtureGame = join(here, 'simulate.fixture.ts');
-// These builds read the fixture, the shipped UI and the folders it imports by path; this links them, loading nothing (#1415).
-import.meta.glob(['./simulate.fixture.ts', '/src/{ui,engine,session,client,runtime,types,world,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
+// These builds read the shipped UI and the folders it imports by path; this links them, loading nothing (#1415).
+import.meta.glob(['/src/{ui,next,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
 
+// A real-time game's page is its own, so each case is a page that runs only its own main.ts.
 function project(main: string, files: Record<string, string> = {}): string {
-  const dir = tempTree('boardsmith-build-browser-floor-');
-  mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'fixture', displayName: 'Fixture', backend: 'table' }));
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+  const dir = realtimeProject();
   writeFileSync(join(dir, 'index.html'), '<!doctype html><html><body><script type="module" src="/src/main.ts"></script></body></html>\n');
   writeFileSync(join(dir, 'src', 'main.ts'), main);
-  writeFileSync(
-    join(dir, 'src', 'rules', 'index.ts'),
-    `import { DeadEndGame } from ${JSON.stringify(fixtureGame)};\n` +
-      "export const gameDefinition = { gameClass: DeadEndGame, gameType: 'fixture', minPlayers: 3, maxPlayers: 4 };\n",
-  );
-  for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
   return dir;
 }
 
@@ -47,13 +42,11 @@ const built = (dir: string, extension: string) => {
 };
 
 const shipped = project(
-  ['index', 'components/auto-ui/index', 'components/dice/index', 'debug']
-    .map((path, i) => `import * as ui${i} from ${JSON.stringify(join(repo, 'src', 'ui', `${path}.ts`))};`)
-    .join('\n') + '\nconsole.log(ui0, ui1, ui2, ui3);\n',
+  ['ui/index', 'next/ui/index', 'realtime/index']
+    .map((path, i) => `import * as ui${i} from ${JSON.stringify(join(repo, 'src', `${path}.ts`))};`)
+    .join('\n') + '\nconsole.log(ui0, ui1, ui2);\n',
   { 'vite.config.mjs': `import { defineGameViteConfig } from ${JSON.stringify(pathToFileURL(join(repo, 'src', 'vite-config', 'index.js')).href)};\nexport default defineGameViteConfig();\n` },
 );
-// A game installs vue, which the shipped UI imports.
-symlinkSync(join(repo, 'node_modules'), join(shipped, 'node_modules'));
 const shippedError = await build(shipped);
 
 // The long string puts the regex past the start of the minified line, where the error must still quote it.
@@ -108,7 +101,7 @@ const nested = project("import './style.css';\n", { 'src/style.css': '.panel { c
 const nestedError = await build(nested);
 
 describe('boardsmith build holds the bundle to the browser floor (#1633)', () => {
-  it('builds every file boardsmith/ui ships', () => {
+  it('builds every file boardsmith/ui, boardsmith/next/ui and boardsmith/realtime ship', () => {
     expect(shippedError).toBeUndefined();
   });
 

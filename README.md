@@ -10,7 +10,7 @@ host that plays it on your machine or on ShufflewickPub.
 ## The path from an idea to players
 
 BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`
+Install BoardSmith, then `boardsmith init my-game --without-rulebook`
 scaffolds the project with the whole game in one rules file, and `npm install`
 pulls in the engine.
 `boardsmith dev` hosts real multiplayer on your own machine with no server,
@@ -33,7 +33,7 @@ BoardSmith is not published on npm. Clone it, run `npm install` and then
 links to the BoardSmith that ran `init`.
 
 ```bash
-boardsmith init my-game --next --without-rulebook
+boardsmith init my-game --without-rulebook
 cd my-game
 npm install
 boardsmith dev

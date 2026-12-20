@@ -1,6 +1,6 @@
 // Match references the scope manager resolved to the global scope, not call shapes, so aliases count and a game's own deck.fetch() does not (#737, #38).
 import type { Rule, Scope, SourceCode } from 'eslint';
-import { staticName } from './element-types.js';
+import { staticName } from './static-name.js';
 
 // AST types come through eslint's own typings: 'estree' is not a package boardsmith declares (#380).
 type Identifier = Scope.Reference['identifier'];

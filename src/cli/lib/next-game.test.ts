@@ -50,9 +50,9 @@ describe("the engine's checks of a boardsmith/next game", () => {
     expect(() => nextGameChecks(changed, changedGame!)).toThrow(`${join(RECORDINGS_DIR, 'opening.json')}: The recording ended in another position`);
   });
 
-  it('finds no boardsmith/next game in a project of the other engine', async () => {
-    const old = project(`export const gameDefinition = { minPlayers: 2, maxPlayers: 2 };\nexport const game = 'not this';\n`);
-    expect(await projectNextGame(old, 'test')).toBeUndefined();
+  it('refuses, saying what to export, a project whose rules declare no boardsmith/next game', async () => {
+    const other = project(`export const game = 'not this';\n`);
+    await expect(projectNextGame(other, 'test')).rejects.toThrow(/must export the game as game, declared with boardsmith\/next/);
   });
 
   it('plays a world declared "backend": "world" through a hosted world', () => {

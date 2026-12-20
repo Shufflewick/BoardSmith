@@ -170,51 +170,6 @@ describe('defineGameViteConfig', () => {
     expect(listed.status).not.toBe(0);
   }, 60_000);
 
-  it('refuses a plain test file that calls simulateRandomGames, telling them to rename it (#1494)', () => {
-    const game = packedGameWith('bs-vite-config-sim-tool-', {
-      'tests/a.test.ts': "import { it } from 'vitest';\nimport { simulateRandomGames } from 'boardsmith/testing';\nit('plays', () => simulateRandomGames);\n",
-    });
-
-    const run = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: game, encoding: 'utf-8' });
-
-    expect(`${run.stdout}${run.stderr}`).toContain(
-      'tests/a.test.ts uses simulateRandomGames from boardsmith/testing, which plays whole games. A test that does is a sim, and sims run only on request: rename it to tests/a.sim.test.ts and run it with `boardsmith test --sims`.',
-    );
-    expect(run.status).not.toBe(0);
-  }, 60_000);
-
-  function refusal(code: string, id: string): string | undefined {
-    const plugin = defineGameViteConfig().plugins?.flat().find((p) => p && typeof p === 'object' && 'name' in p && p.name === 'boardsmith:test-classes') as unknown as { configResolved: (c: object) => void; transform: (code: string, id: string) => unknown };
-    plugin.configResolved({ root: '/p/game' });
-    try {
-      plugin.transform(code, id);
-      return undefined;
-    } catch (error) {
-      return (error as Error).message;
-    }
-  }
-
-  it.each([
-    ["import { simulateRandomGames as sim } from 'boardsmith/testing';", 'simulateRandomGames from boardsmith/testing'],
-    ["import { replayRandomGame } from 'boardsmith/testing';", 'replayRandomGame from boardsmith/testing'],
-    ["import { playGame } from 'boardsmith/sim';", 'playGame from boardsmith/sim'],
-    ["import { createBot, searchCopyForSeat } from 'boardsmith/bot';", 'createBot from boardsmith/bot'],
-    ["import { MCTSBot } from 'boardsmith/bot';", 'MCTSBot from boardsmith/bot'],
-  ])('names the sim tool a plain test file uses: %s (#1494)', (code, named) => {
-    expect(refusal(code, '/p/game/tests/x.spec.ts')).toContain(`tests/x.spec.ts uses ${named}, which plays whole games.`);
-    expect(refusal(code, '/p/game/tests/x.spec.ts')).toContain('rename it to tests/x.sim.spec.ts');
-  });
-
-  it.each([
-    ["import { simulateRandomGames } from 'boardsmith/testing';", '/p/game/tests/x.sim.test.ts'],
-    ["import { simulateRandomGames } from 'boardsmith/testing';", '/p/game/tests/x.sim.spec.js'],
-    ["import { playGame } from 'boardsmith/sim';", '/p/game/src/sim/run.ts'],
-    ["import { searchCopyForSeat, parseBotLevel } from 'boardsmith/bot';", '/p/game/tests/x.test.ts'],
-    ["import { createTestGame } from 'boardsmith/testing';", '/p/game/tests/x.test.ts'],
-  ])('lets a sim file, a non-test file, or a test using no sim tool through: %s at %s (#1494)', (code, id) => {
-    expect(refusal(code, id)).toBeUndefined();
-  });
-
   function changedRun(within: string, changed: string) {
     const game = packedGame('bs-vite-config-rerun-', within);
     writeFileSync(join(game, 'boardsmith.json'), '{ "name": "g" }\n');

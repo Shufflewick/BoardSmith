@@ -9,6 +9,7 @@ import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
 import { requestStop } from '../lib/process-tree.js';
 import { endedBy } from '../../testing/processes.test-helper.js';
+import { freePort } from '../lib/free-port.js';
 
 // Each run bundles the project's rules. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
@@ -18,7 +19,7 @@ const LOADING = 'the rules are loading and will not finish';
 const HANGING_RULES = [
   `console.log(${JSON.stringify(LOADING)});`,
   'await new Promise(() => { setInterval(() => {}, 1_000); });',
-  'export const gameDefinition = {};',
+  'export const game = {};',
 ].join('\n');
 
 async function stopWhileLoading(cwd: string, args: string[], signal: 'SIGINT' | 'SIGTERM') {
@@ -46,20 +47,26 @@ async function stopWhileLoading(cwd: string, args: string[], signal: 'SIGINT' | 
   return { ...(await ended), output: output() };
 }
 
-describe('a run stopped by a signal removes its build directory (#543)', () => {
-  for (const [command, signal] of [
-    ['simulate', 'SIGINT'],
-    ['validate', 'SIGTERM'],
-  ] as const) {
-    it(`${command}, stopped with ${signal}`, async () => {
-      const cwd = await devProject(false);
-      writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), HANGING_RULES);
+describe('a run stopped by a signal removes its build directory (#386, #543)', () => {
+  it('dev, stopped with SIGINT while its rules load, shuts down', async () => {
+    const cwd = await devProject();
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), HANGING_RULES);
 
-      const ended = await stopWhileLoading(cwd, [command], signal);
+    const ended = await stopWhileLoading(cwd, ['dev', '--no-open', '--port', String(await freePort())], 'SIGINT');
 
-      expect(ended.stuck, ended.output).toBe(false);
-      expect(ended.end, ended.output).toEqual(endedBy(signal));
-      expect(commandBuildDirs(cwd, command), `the build directory was left behind:\n${ended.output}`).toEqual([]);
-    });
-  }
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.output).toContain('Shutting down...');
+    expect(commandBuildDirs(cwd, 'dev'), `the build directory was left behind:\n${ended.output}`).toEqual([]);
+  });
+
+  it('validate, stopped with SIGTERM while its rules load, ends by that signal', async () => {
+    const cwd = await devProject();
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), HANGING_RULES);
+
+    const ended = await stopWhileLoading(cwd, ['validate'], 'SIGTERM');
+
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.end, ended.output).toEqual(endedBy('SIGTERM'));
+    expect(commandBuildDirs(cwd, 'validate'), `the build directory was left behind:\n${ended.output}`).toEqual([]);
+  });
 });

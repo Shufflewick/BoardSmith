@@ -17,7 +17,7 @@ vi.mock('../lib/started-processes.js', async (original) => ({
 
 describe('boardsmith smoke', () => {
   it('starts `boardsmith dev` on its copy with --no-watch', async () => {
-    const dir = await smokeProject(false);
+    const dir = await smokeProject({}, { realtime: true });
     const { outcome } = await runSmoke({ projectDir: dir, log: quiet });
     expect(outcome.summary).toBe('stopped here by the test');
     expect(devFlags).toEqual([expect.arrayContaining(['--no-watch'])]);

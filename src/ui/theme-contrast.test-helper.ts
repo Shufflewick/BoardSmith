@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { themeCSS } from './theme.js';
-import { composite, parseColor, type Rgb } from './utils/color-contrast.js';
+import { parseColor, type Rgb } from './utils/color-contrast.js';
 
 export function parseSolidColor(value: string): Rgb {
   const { r, g, b, a } = parseColor(value);
@@ -67,13 +67,6 @@ export function resolve(value: string, palette: Palette, seen = new Set<string>(
     );
   }
   return resolve(next, palette, seen);
-}
-
-export function paintedOver(value: string, backdrop: Rgb, palette: Palette): Rgb {
-  const resolved = resolve(value, palette);
-  const tint = /^color-mix\(\s*in srgb\s*,\s*(.+?)\s+([\d.]+)%\s*,\s*transparent\s*\)$/.exec(resolved);
-  if (!tint) return parseSolidColor(resolved);
-  return composite({ ...parseSolidColor(resolve(tint[1], palette)), a: Number(tint[2]) / 100 }, backdrop);
 }
 
 export function styleOf(file: string): string {

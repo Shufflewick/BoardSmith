@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { describeMembers } from './protocol-fingerprint.js';
+import { describeMembers } from './describe-protocol.js';
 
 const WIRE_SOURCE = fileURLToPath(new URL('../next/wire.ts', import.meta.url));
 

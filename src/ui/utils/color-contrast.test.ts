@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { contrastInk, parseColor, seatInk } from './color-contrast';
 import { _clearShownWarnings } from '../../utils/dev.js';
-import { createColorOption } from '../../session/colors.js';
+import { DEFAULT_COLOR_PALETTE } from '../seat-defaults.js';
 
 describe('contrastInk', () => {
   it('picks black ink for a near-white seat color', () => {
@@ -45,15 +45,15 @@ describe('contrastInk', () => {
 
   it('covers the full default player palette without throwing', () => {
     // Reads the real exported palette, so adding or changing a player colour can fail this test.
-    for (const { value, label } of createColorOption().choices) {
-      expect(() => contrastInk(value), `${label} (${value})`).not.toThrow();
+    for (const value of DEFAULT_COLOR_PALETTE) {
+      expect(() => contrastInk(value), value).not.toThrow();
     }
   });
 
   it('picks a readable ink for every colour in the real palette', () => {
-    for (const { value, label } of createColorOption().choices) {
+    for (const value of DEFAULT_COLOR_PALETTE) {
       const { ink } = contrastInk(value);
-      expect(['#ffffff', '#000000'], `${label} (${value})`).toContain(ink);
+      expect(['#ffffff', '#000000'], value).toContain(ink);
     }
   });
 

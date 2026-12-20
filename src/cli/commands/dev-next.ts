@@ -5,13 +5,12 @@ import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 import type { GameRules } from '../../next/index.js';
 import { announceHost, type HostHoldings } from '../dev-host/shutdown.js';
-import { devStorePath } from '../dev-host/persistence-file-store.js';
-import { clearCarried } from '../dev-host/next-carry-store.js';
+import { clearCarried, devStorePath } from '../dev-host/next-carry-store.js';
 import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { NEXT_TUTORIAL, nextPageConfig, nextPageHtml, nextTutorialHtml } from '../lib/next-page.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { escapeHtml } from '../lib/project-scaffold.js';
-import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
+import { claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from '../lib/posix-path.js';
 import { startNextDevHost, type FromPage } from './next-dev-host.js';
 
@@ -20,11 +19,9 @@ export const NEXT_DEV_SOCKET = '/__boardsmith-next';
 // The page each seat's frame loads: the table page a build ships, at the path the tutorial page frames it from.
 const TABLE_PAGE = '/index.html';
 
-// `--tutorial` plays the game's tutorial page; a boardsmith/next tutorial is one, with no lessons to name, at the fewest seats the game takes.
-export function nextDevTutorial(options: { readonly tutorial?: boolean | string; readonly players?: string }, game: { readonly name: string; readonly world?: true; readonly tutorial?: object }): boolean {
-  const flag = options.tutorial;
-  if (flag === undefined || flag === false) return false;
-  if (typeof flag === 'string') throw new Error(`--tutorial ${flag} names a lesson, but a tutorial written with boardsmith/next has no lessons. Pass --tutorial alone.`);
+// `--tutorial` plays the game's tutorial page, at the fewest seats the game takes.
+export function nextDevTutorial(options: { readonly tutorial?: boolean; readonly players?: string }, game: { readonly name: string; readonly world?: true; readonly tutorial?: object }): boolean {
+  if (options.tutorial !== true) return false;
   if (options.players !== undefined) throw new Error('--tutorial starts with the fewest seats the game takes, so it takes no --players. Leave --players out.');
   if (game.world === true) throw new Error(`--tutorial plays a game’s tutorial, but ${game.name} is a world, which has none. Leave --tutorial out.`);
   if (game.tutorial === undefined) throw new Error(`--tutorial plays the game’s tutorial, but ${game.name} has none. Give its rules.game a tutorial, or leave --tutorial out.`);
@@ -53,7 +50,6 @@ function devPlugin(game: GameRules<unknown>, devHostDir: string): VitePlugin {
     enforce: 'pre',
     config: () => ({ appType: 'custom' as const }),
     configureServer(server) {
-      answerAlive(server);
       const main = `/@fs/${toPosix(join(devHostDir, 'next-host-main.ts'))}`;
       const tutorial = game.tutorial === undefined ? null : nextTutorialHtml(title);
       serveDevDocuments(server, (url) => (url === '/' ? nextHostHtml(title, main) : url === TABLE_PAGE ? nextPageHtml(title) : url === `/${NEXT_TUTORIAL}` ? tutorial : null));
@@ -98,7 +94,7 @@ export async function startNextDevServer(options: {
           plugins: [...page.plugins!, devPlugin(options.game, devHostDir)],
           // The rules too, which boardsmith.json may keep outside the project: the tutorial page loads them in the browser.
           server: { fs: { allow: [cwd, rulesPath, resolve(devHostDir, '..', '..', '..')] } },
-          optimizeDeps: { include: ['vue'], exclude: ['boardsmith', 'boardsmith/next', 'boardsmith/next/ui'] },
+          optimizeDeps: { include: ['vue'], exclude: ['boardsmith/next', 'boardsmith/next/ui'] },
         },
         port: options.port,
         host: options.host,

@@ -9,7 +9,7 @@ import { FakeSocket } from '../../realtime/fake-browser.test-helper.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
 import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import type { RealtimeView } from '../../realtime/index.js';
-import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
+import { DEFAULT_COLOR_PALETTE } from '../seat-defaults.js';
 import { useHideChrome } from '../composables/hideChrome.js';
 import { useMenuCommands } from '../composables/menuCommands.js';
 import { useHandedness } from '../composables/handedness.js';
@@ -368,7 +368,7 @@ describe('RealtimeShell draws the game\'s touch controls only while the viewer m
   });
 });
 
-describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
+describe('RealtimeShell takes the shared shell options (#1933)', () => {
   type SeatSlot = { player: { seat: number }; playerSeat: number | null; current: ShoveState };
   const at = ({ player, current }: SeatSlot) => `${player.seat}@${current.pawns[player.seat - 1].x}`;
   const seatSlots = {

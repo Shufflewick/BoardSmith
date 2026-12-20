@@ -1,37 +1,21 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { spawnCli } from '../spawn-cli.test-helper.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { smokeProject } from './smoke-project.test-helper.js';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
-import { initCommand, type InitOptions } from './init.js';
 import { smokeIn } from './smoke-walk.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000 });
 
-const project = await smokeProject(false, {}, { realtime: true });
+const project = await smokeProject({}, { realtime: true });
 const typecheck = await spawnCli(['typecheck'], project);
 const lint = await spawnCli(['lint'], project);
 const test = await spawnCli(['test'], project);
 const build = await spawnCli(['build'], project);
 const validate = await spawnCli(['validate'], project);
-
-async function refusal(options: InitOptions): Promise<{ error: unknown; created: boolean }> {
-  const parent = tempTree('bs-init-realtime-');
-  const cwd = process.cwd();
-  process.chdir(parent);
-  try {
-    await initCommand('demo', { withoutRulebook: true, ...options });
-    return { error: undefined, created: existsSync(join(parent, 'demo')) };
-  } catch (error) {
-    return { error, created: existsSync(join(parent, 'demo')) };
-  } finally {
-    process.chdir(cwd);
-  }
-}
 
 describe('boardsmith init --realtime (#1922)', () => {
   it('declares the real-time backend and exports realtimeGame from the rules entry', () => {
@@ -42,15 +26,6 @@ describe('boardsmith init --realtime (#1922)', () => {
 
   it('places its touch controls by useHandedness, so the controls menu offers the choice of hand (#1951)', () => {
     expect(readFileSync(join(project, 'src/ui/TouchControls.vue'), 'utf-8')).toMatch(/= useHandedness\(\);/);
-  });
-
-  it.each([
-    [{ world: true }, /^--world and --realtime cannot be combined: --world starts a persistent world, --realtime starts a real-time game/],
-    [{ sim: true }, /^--sim and --realtime cannot be combined/],
-  ] as const)('refuses --realtime with %o, creating nothing', async (other, message) => {
-    const { error, created } = await refusal({ realtime: true, ...other });
-    expect((error as Error).message).toMatch(message);
-    expect(created).toBe(false);
   });
 
   it('type-checks, lints, and passes its own input-log test', () => {

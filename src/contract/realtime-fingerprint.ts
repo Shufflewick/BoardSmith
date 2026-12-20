@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { describeProtocol } from './protocol-fingerprint.js';
+import { describeProtocol } from './describe-protocol.js';
 import * as protocol from '../realtime/protocol.js';
 
 export type RealtimeWire = typeof protocol;

@@ -48,7 +48,6 @@ describe('the CLI is the only entry point', () => {
           backend: 'table' as const,
           displayName: 'Test Game',
           description: 'x',
-          playerCount: { min: 2, max: 4 },
         },
         '/tmp/test-game',
       ),

@@ -4,7 +4,6 @@ import PlayerToken from './PlayerToken.vue';
 import { readsOn, seatInk } from '../utils/color-contrast.js';
 import { effectiveBackground } from '../utils/effective-background.js';
 import { devWarn } from '../../utils/dev.js';
-import { YOUR_MOVE, describePlaying } from '../composables/liveRegionAnnouncer.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import type { SeatIdentity } from '../seat-display.js';
 
@@ -32,106 +31,33 @@ export interface Player extends SeatIdentity {
 export type PlayerColorMark = 'stripe' | 'name';
 
 const props = withDefaults(defineProps<{
-  /** Array of players in the game */
   players: Player[];
-  /** Current player's seat (the viewer) */
   playerSeat: number;
-  /**
-   * Every seat that has to act right now, the viewer's own included: the one
-   * seat of a turn-based step, or every seat a simultaneous step is still
-   * waiting on. Each is drawn as acting, the viewer's card says "Your move" and
-   * every other says "{name} is playing". One list for both kinds of step.
-   */
-  dueSeats?: readonly number[];
-  /** Compact one-line seat-strip mode for phones. */
   seatStrip?: boolean;
-  /**
-   * Render the shell's turn-status sentence ("Your move" / "{name} is playing")
-   * on the active seat's card. Default true.
-   *
-   * Set false when the game's own `#player-stats` content already states turn
-   * state for the seat — the sentence is then a second, redundant line on the
-   * tallest card in the list, and per-seat vertical cost is the binding
-   * constraint in a game with many players.
-   */
-  showTurnStatus?: boolean;
-  /**
-   * The seats holding an open connection right now, THREE-VALUED exactly as the
-   * world wire is (`worldProtocol.ts` on `world_state.presence`):
-   *
-   * - an array — the truth; every other seat is away;
-   * - `null` — the host has no live claim, so nothing is marked. `null` is not
-   *   `[]`: an empty array says nobody is here, and a UI must not say that on a
-   *   dead socket;
-   * - absent — this backend has no presence at all. A table passes nothing.
-   *
-   * It is a marking on the seat row, not a second list, and it shares the row's
-   * one indicator with `Player.connected`. Where a caller supplies both, the
-   * per-player flag wins: it is the more specific claim.
-   */
-  presentSeats?: readonly number[] | null;
-  /** The colour treatments each seat card carries. Default: none. */
   playerColorMarks?: readonly PlayerColorMark[];
 }>(), {
   playerColorMarks: () => [],
-  // Vue casts an absent Boolean prop to false, so this opt-out flag must state its default or every consumer opts out.
-  showTurnStatus: true,
 });
 
-const turnTick = ref(0);
-watch(
-  () => (props.dueSeats ?? []).join(','),
-  () => { turnTick.value++; },
-);
+// The strip reserves one token size, so the phone's top bar keeps its height (#431).
+const STRIP_TOKEN = 28;
 
-const dueSet = computed(() => new Set(props.dueSeats ?? []));
-const presentSet = computed(() => (Array.isArray(props.presentSeats) ? new Set(props.presentSeats) : null));
-
-function isPlayerActive(seat: number): boolean {
-  return dueSet.value.has(seat);
-}
-
-function turnStatus(player: Player): string {
-  if (!isPlayerActive(player.seat)) return '';
-  return player.seat === props.playerSeat ? YOUR_MOVE : describePlaying([player.name]);
-}
-
-// The token row reserves the acting size, so the phone's top bar keeps its height when no seat acts (#431).
-const STRIP_TOKEN_ACTING = 34;
-const STRIP_TOKEN_IDLE = 28;
-
-const stripStatus = computed(() => {
-  const acting = props.players.filter(p => isPlayerActive(p.seat));
-  const youAct = acting.some(p => p.seat === props.playerSeat);
-  const others = describePlaying(acting.filter(p => p.seat !== props.playerSeat).map(p => p.name));
-  return [youAct ? YOUR_MOVE : '', others].filter(Boolean).join(' · ');
-});
-
-function isSeatPresent(player: Player): boolean | undefined {
-  if (player.connected !== undefined) return player.connected;
-  return presentSet.value?.has(player.seat);
-}
-
-const connClass = (player: Player) => (isSeatPresent(player) ? 'is-online' : 'is-offline');
-const connLabel = (player: Player) => `${player.name} ${isSeatPresent(player) ? 'connected' : 'disconnected'}`;
+const connClass = (player: Player) => (player.connected ? 'is-online' : 'is-offline');
+const connLabel = (player: Player) => `${player.name} ${player.connected ? 'connected' : 'disconnected'}`;
 
 const MAX_ROWS = 12;
 
 const visiblePlayers = computed<Player[]>(() => {
   if (props.players.length <= MAX_ROWS) return [...props.players];
 
-  const index = new Map(props.players.map((p, i) => [p.seat, i]));
   const chosen = new Set<number>();
   const take = (p: Player) => { if (chosen.size < MAX_ROWS) chosen.add(p.seat); };
 
   for (const p of props.players) if (p.seat === props.playerSeat) take(p);
-  for (const p of props.players) if (isPlayerActive(p.seat)) take(p);
-  for (const p of props.players) if (isSeatPresent(p) === true) take(p);
+  for (const p of props.players) if (p.connected === true) take(p);
   for (const p of props.players) take(p);
 
-  return props.players
-    .filter(p => chosen.has(p.seat))
-    .sort((a, b) => (index.get(a.seat) ?? 0) - (index.get(b.seat) ?? 0));
+  return props.players.filter(p => chosen.has(p.seat));
 });
 
 const stripes = computed(() => props.playerColorMarks.includes('stripe'));
@@ -174,7 +100,7 @@ const stripTitle = (player: Player) => (player.out === undefined ? player.name :
 
 const nameStyle = (player: Player) => (colorNames.value.has(player.seat) ? { color: player.color } : undefined);
 
-watch([() => props.playerColorMarks, visiblePlayers, dueSet, themeTick, panelEl], judgeNames, { flush: 'post' });
+watch([() => props.playerColorMarks, visiblePlayers, themeTick, panelEl], judgeNames, { flush: 'post' });
 
 const themeObserver = typeof MutationObserver === 'function'
   ? new MutationObserver(() => { themeTick.value++; })
@@ -219,18 +145,10 @@ const hiddenCount = computed(() => props.players.length - visiblePlayers.value.l
 const overflowText = computed(() => `and ${hiddenCount.value} ${hiddenCount.value === 1 ? 'other' : 'others'}`);
 
 defineSlots<{
-  /** Custom stats for each player — rendered at the end of the info column. */
   'player-stats'(props: { player: Player }): any;
-  /**
-   * Custom content directly BENEATH the identity token, in the card's narrow
-   * first column (a character portrait, a rank pip — anything that reads as
-   * part of the seat's identity rather than its stats). Keeps per-seat height
-   * down: content here sits beside the name row instead of stacking under it.
-   */
+  // Beside the name row rather than under it, which keeps each seat short.
   'player-token-extra'(props: { player: Player }): any;
-  /** Custom content with each seat's token in seat-strip mode (under it in the
-   *  collapsed rail, beside it in the phone strip), for the one number a player
-   *  needs at a glance. */
+  // Under the token in the collapsed rail, beside it in the phone strip.
   'player-strip-extra'(props: { player: Player }): any;
 }>();
 </script>
@@ -242,31 +160,27 @@ defineSlots<{
       class="strip-tokens"
       :class="{ 'overflows-start': overflow.start, 'overflows-end': overflow.end }"
       data-bs-scrolls="x"
-      :style="{ minHeight: `${STRIP_TOKEN_ACTING}px` }"
+      :style="{ minHeight: `${STRIP_TOKEN}px` }"
       @scroll.passive="measureOverflow"
     >
       <span
         v-for="player in visiblePlayers"
         :key="player.seat"
         class="pt"
-        :class="{ 'strip-active': isPlayerActive(player.seat) }"
-        :style="$slots['player-strip-extra'] && { gridTemplateRows: `${STRIP_TOKEN_ACTING}px` }"
+        :style="$slots['player-strip-extra'] && { gridTemplateRows: `${STRIP_TOKEN}px` }"
         :title="stripTitle(player)"
       >
         <PlayerToken
           :name="player.name"
           :seat="player.seat"
           :color="player.color"
-          :size="isPlayerActive(player.seat) ? STRIP_TOKEN_ACTING : STRIP_TOKEN_IDLE"
-          :acting="isPlayerActive(player.seat)"
+          :size="STRIP_TOKEN"
           :out="player.out !== undefined"
         />
         <span class="sr-only">{{ stripTitle(player) }}</span>
         <slot name="player-strip-extra" :player="player"></slot>
       </span>
     </div>
-    <!-- Always mounted, even empty, because a live region inserted together with its text is not read. -->
-    <span class="strip-status sr-only" role="status">{{ stripStatus }}</span>
     <span v-if="hiddenCount > 0" class="players-overflow">{{ overflowText }}</span>
   </div>
 
@@ -275,19 +189,11 @@ defineSlots<{
       v-for="player in visiblePlayers"
       :key="player.seat"
       class="player-card"
-      :class="{ current: isPlayerActive(player.seat), 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined }"
+      :class="{ 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined }"
       :style="stripeStyle(player)"
       :data-seat="player.seat"
       role="listitem"
-      :aria-current="isPlayerActive(player.seat) ? 'true' : undefined"
     >
-      <span
-        v-if="isPlayerActive(player.seat)"
-        :key="`pulse-${player.seat}-${turnTick}`"
-        class="turn-pulse"
-        aria-hidden="true"
-      ></span>
-
       <div class="player-token-wrap">
         <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" />
         <slot name="player-token-extra" :player="player"></slot>
@@ -295,20 +201,16 @@ defineSlots<{
 
       <div class="player-info">
         <div class="player-name-row">
-          <span v-if="isPlayerActive(player.seat)" class="turn-indicator-dot"></span>
           <span class="player-name" :style="nameStyle(player)">{{ player.name }}</span>
           <span v-if="player.out !== undefined" class="out-label">{{ player.out }}</span>
           <span v-if="player.seat === playerSeat" class="you-badge">(You)</span>
           <span
-            v-if="isSeatPresent(player) !== undefined"
+            v-if="player.connected !== undefined"
             class="conn-status"
             :class="connClass(player)"
             role="img"
             :aria-label="connLabel(player)"
           ></span>
-        </div>
-        <div v-if="showTurnStatus && isPlayerActive(player.seat)" class="turn-status">
-          {{ turnStatus(player) }}
         </div>
         <slot name="player-stats" :player="player"></slot>
       </div>
@@ -338,12 +240,6 @@ defineSlots<{
   background: var(--bsg-field);
 }
 
-.player-card.current {
-  background: color-mix(in srgb, var(--bsg-accent) 12%, transparent);
-  border-color: color-mix(in srgb, var(--bsg-accent) 35%, transparent);
-}
-
-/* After .current, whose background shorthand would clear the hairline. */
 .player-card.color-stripe {
   box-shadow: inset 4px 0 0 var(--bs-seat-color);
   background-image: linear-gradient(to right, transparent 4px, var(--bs-seat-edge) 4px 5px, transparent 5px);
@@ -411,63 +307,6 @@ defineSlots<{
 .conn-status.is-offline {
   background: transparent;
   border: 1.5px solid var(--bsg-away);
-}
-
-.turn-status {
-  font-size: 12px;
-  color: var(--bsg-ink);
-  font-weight: 600;
-  margin-top: 3px;
-}
-
-.turn-indicator-dot {
-  position: relative;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--bsg-accent);
-  flex-shrink: 0;
-}
-
-/* Animate transform and opacity only: animating box-shadow repainted every frame and kept an idle board busy. */
-.turn-indicator-dot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bsg-accent) 22%, transparent);
-  animation: breathe 2.1s ease-in-out infinite;
-}
-
-@keyframes breathe {
-  0%, 100% { transform: scale(0.55); opacity: 0; }
-  50% { transform: scale(1); opacity: 1; }
-}
-
-.turn-pulse {
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  border: 2px solid var(--bsg-accent);
-  pointer-events: none;
-  opacity: 0;
-  animation: turn-attention 900ms var(--bsg-ease, ease-out) 1 both;
-}
-
-@keyframes turn-attention {
-  0%   { opacity: 0;    transform: scale(1); }
-  18%  { opacity: 0.95; transform: scale(1); }
-  100% { opacity: 0;    transform: scale(1.04); }
-}
-
-.bs-reduce-motion .turn-indicator-dot::after {
-  animation: none;
-}
-.bs-reduce-motion .player-card.current {
-  border: 2px solid var(--bsg-accent);
-}
-.bs-reduce-motion .turn-pulse {
-  display: none;
 }
 
 .seat-strip {

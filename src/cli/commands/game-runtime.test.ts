@@ -1,27 +1,17 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
-import { cliSourceFile, importRuntimeBundle } from './game-runtime.js';
+import { describe, expect, it } from 'vitest';
+import { buildRuntimeBundle, cliSourceFile, loadNextGame } from './game-runtime.js';
 import { toPosix } from '../lib/posix-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import type { executeOp } from '../../session/index.js';
-import type { GameRunner } from '../../runtime/index.js';
 
 const REPO = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'));
 
 function game(install: (target: string) => void): string {
   const dir = tempTree('boardsmith-one-engine-');
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'one-engine' }));
-  writeFileSync(
-    join(dir, 'src', 'rules', 'index.ts'),
-    [
-      `import { Game } from 'boardsmith';`,
-      `class OneEngineGame extends Game {}`,
-      `export const gameDefinition = { gameClass: OneEngineGame, gameType: 'one-engine', displayName: 'One engine', minPlayers: 2, maxPlayers: 2 };`,
-    ].join('\n'),
-  );
+  writeFileSync(join(dir, 'src', 'rules', 'index.ts'), `export { rulesFor } from 'boardsmith/next';\n`);
   mkdirSync(join(dir, 'node_modules'));
   install(join(dir, 'node_modules', 'boardsmith'));
   return dir;
@@ -42,44 +32,38 @@ const miscasedRepo = REPO.toLowerCase() === REPO ? REPO.toUpperCase() : REPO.toL
 const caseInsensitive = existsSync(miscasedRepo);
 const linkedToThisCheckoutMiscased = game((target) => symlinkSync(miscasedRepo, target, 'dir'));
 
-const simShard = `export { playShard } from ${JSON.stringify(toPosix(cliSourceFile('lib/sim-shard.ts')))};`;
+const cliSide = `export { isSameOrInside } from ${JSON.stringify(toPosix(cliSourceFile('lib/path-inside.ts')))};`;
 
-function bundle(project: string, exports: string[]) {
-  return importRuntimeBundle({
+function bundle(project: string, exports: string[]): Promise<unknown> {
+  return buildRuntimeBundle({
     rulesPath: join(project, 'src', 'rules'),
     tempDir: tempTree('boardsmith-one-engine-build-'),
     name: 'one-engine',
     context: 'standalone',
-    gameOptions: undefined,
     exports,
-  });
+  }).then(() => undefined, (error: unknown) => error);
 }
 
-// Each bundle builds the whole engine, so all are built here, where no test timeout applies (#1127).
-const thisInstall = await bundle(linkedToThisCheckout, [simShard]);
-const thisInstallMiscased = caseInsensitive ? await bundle(linkedToThisCheckoutMiscased, [simShard]) : undefined;
-const otherInstallRefusal = await bundle(linkedToOtherInstall, [simShard]).then(() => undefined, (error: unknown) => error);
+// Each bundle builds the engine, so all are built here, where no test timeout applies (#1127).
+const thisInstall = await bundle(linkedToThisCheckout, [cliSide]);
+const thisInstallMiscased = caseInsensitive ? await bundle(linkedToThisCheckoutMiscased, [cliSide]) : undefined;
+const otherInstallRefusal = await bundle(linkedToOtherInstall, [cliSide]);
 const otherInstallRulesOnly = await bundle(linkedToOtherInstall, []);
 // esbuild's service keeps the directory it started in, so a build after a chdir must still be checked (#1732).
 const startDir = process.cwd();
 process.chdir(tempTree('boardsmith-elsewhere-'));
-const otherInstallRefusalAfterChdir = await bundle(linkedToOtherInstall, [simShard])
-  .then(
-    () => undefined,
-    (error: unknown) => error,
-  )
-  .finally(() => process.chdir(startDir));
+const otherInstallRefusalAfterChdir = await bundle(linkedToOtherInstall, [cliSide]).finally(() => process.chdir(startDir));
 
-describe('importRuntimeBundle: one boardsmith per bundle (#696)', () => {
+describe('buildRuntimeBundle: one boardsmith per bundle (#696)', () => {
   it('builds CLI-side source with rules that use this same install', () => {
-    expect(typeof thisInstall.playShard).toBe('function');
+    expect(thisInstall).toBeUndefined();
   });
 
   it.skipIf(!caseInsensitive)('treats a link to this checkout in other letter case as this same install', () => {
-    expect(typeof thisInstallMiscased!.playShard).toBe('function');
+    expect(thisInstallMiscased).toBeUndefined();
   });
 
-  it("refuses to build CLI-side source with rules that use another install, naming both", () => {
+  it('refuses to build CLI-side source with rules that use another install, naming both', () => {
     expect(otherInstallRefusal).toBeInstanceOf(Error);
     expect((otherInstallRefusal as Error).message).toContain(
       `This game's rules import boardsmith from ${otherInstall}, but this boardsmith command runs from ${REPO}`,
@@ -92,89 +76,38 @@ describe('importRuntimeBundle: one boardsmith per bundle (#696)', () => {
     expect((otherInstallRefusalAfterChdir as Error).message).toContain(`npm install ${REPO}`);
   });
 
-  it('still loads rules alone from another install, since nothing of the CLI is in that bundle', () => {
-    expect(otherInstallRulesOnly.gameDefinition.gameType).toBe('one-engine');
+  it('still builds rules alone from another install, since nothing of the CLI is in that bundle', () => {
+    expect(otherInstallRulesOnly).toBeUndefined();
   });
 });
 
-const crashingGame = game(() => {});
-writeFileSync(
-  join(crashingGame, 'src', 'rules', 'index.ts'),
-  [
-    `import { Game } from 'boardsmith';`,
-    // On the line that opens the class, so the column is wrong if the build adds anything before the crash.
-    `class CrashGame extends Game { constructor(options: any) { super(options); const deck: any = undefined; deck.cards.length; } }`,
-    `export const gameDefinition = { gameClass: CrashGame, gameType: 'crash', displayName: 'Crash', minPlayers: 2, maxPlayers: 2 };`,
-  ].join('\n'),
-);
-const crashingRuntime = await importRuntimeBundle({
-  rulesPath: join(crashingGame, 'src', 'rules'),
-  tempDir: tempTree('boardsmith-crash-build-'),
-  name: 'crash',
-  context: 'monorepo',
-  gameOptions: undefined,
-  exports: [`export { executeOp } from 'boardsmith/session';`],
-});
+// On the line that opens the setup, so the column is wrong if the build adds anything before the crash.
+const CRASH_LINE = `export const game = { schema: { kind: 'schema' }, moves: {}, setup() { const deck: any = undefined; return deck.cards.length; } };`;
+const crashingGame = tempTree('boardsmith-crash-');
+mkdirSync(join(crashingGame, 'src', 'rules'), { recursive: true });
+writeFileSync(join(crashingGame, 'src', 'rules', 'index.ts'), `// A game that crashes as it sets up.\n${CRASH_LINE}\n`);
+const crashingTempDir = tempTree('boardsmith-crash-build-');
+const crashing = await loadNextGame(join(crashingGame, 'src', 'rules'), crashingTempDir, 'monorepo');
 
-describe('importRuntimeBundle: a crash names the line in the game it came from (#1103)', () => {
-  it("logs the crash's stack at the game's own source line and column, not the bundle's", async () => {
-    const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+describe('loadNextGame: a crash names the line in the game it came from (#1103)', () => {
+  it("throws with a stack at the game's own source line and column, not the bundle's", () => {
+    let crash: unknown;
     try {
-      const run = crashingRuntime.executeOp as typeof executeOp;
-      const result = await run(crashingRuntime.gameDefinition, { playerCount: 2 }, null, null, { type: 'start' });
-      expect(result.success).toBe(false);
-      const crash = printed.mock.calls.flat().find((arg): arg is Error => arg instanceof Error);
-      const column = 'class CrashGame extends Game { constructor(options: any) { super(options); const deck: any = undefined; deck.'.length + 1;
-      expect(crash?.stack).toContain(`${join(realpathSync(crashingGame), 'src', 'rules', 'index.ts')}:2:${column})`);
-    } finally {
-      printed.mockRestore();
+      (crashing.setup as unknown as () => unknown)();
+    } catch (error) {
+      crash = error;
     }
+    const column = CRASH_LINE.indexOf('deck.cards') + 'deck.'.length + 1;
+    expect((crash as Error).stack).toContain(`${join(realpathSync(crashingGame), 'src', 'rules', 'index.ts')}:2:${column})`);
   });
 
   it("keeps the map to its line mappings, without a copy of every source file's text", () => {
     // boardsmith dev imports a new bundle on every rules save and Node never unloads the old ones.
-    const bundled = readFileSync(crashingRuntime.bundlePath, 'utf8');
+    const bundled = readFileSync(join(realpathSync(crashingTempDir), 'next-game-bundle.mjs'), 'utf8');
     const inline = /\/\/# sourceMappingURL=data:application\/json;base64,(\S+)\s*$/.exec(bundled);
     expect(inline).not.toBeNull();
     const map = JSON.parse(Buffer.from(inline![1], 'base64').toString('utf8'));
     expect(map.mappings.length).toBeGreaterThan(0);
     expect(map.sourcesContent).toBeUndefined();
-  });
-});
-
-// Shares its name with another top-level class, which esbuild renames apart (#1549).
-const sameNameGame = game(() => {});
-writeFileSync(join(sameNameGame, 'src', 'rules', 'other.ts'), `export class Room { readonly label = 'not an element'; }`);
-writeFileSync(
-  join(sameNameGame, 'src', 'rules', 'index.ts'),
-  [
-    `import { Game, Space } from 'boardsmith';`,
-    `import { Room as OtherRoom } from './other.js';`,
-    `export class Room extends Space<SameNameGame> { size = 1 }`,
-    `class SameNameGame extends Game<SameNameGame> {`,
-    `  constructor(options: any) {`,
-    `    super(options);`,
-    `    this.registerElements([Room]);`,
-    `    this.create(Room, new OtherRoom().label);`,
-    `  }`,
-    `}`,
-    `export const gameDefinition = { gameClass: SameNameGame, gameType: 'same-name', displayName: 'Same name', minPlayers: 2, maxPlayers: 2 };`,
-  ].join('\n'),
-);
-const sameNameRuntime = await importRuntimeBundle({
-  rulesPath: join(sameNameGame, 'src', 'rules'),
-  tempDir: tempTree('boardsmith-same-name-build-'),
-  name: 'same-name',
-  context: 'monorepo',
-  gameOptions: undefined,
-  exports: [`export { GameRunner } from 'boardsmith/runtime';`],
-});
-
-describe('buildRuntimeBundle: element classes keep their names (#1549)', () => {
-  it('names an element in a snapshot by its class as the author wrote it, as every other runner does', () => {
-    const Runner = sameNameRuntime.GameRunner as typeof GameRunner;
-    const runner = new Runner({ GameClass: sameNameRuntime.gameDefinition.gameClass, gameType: 'same-name', gameOptions: { playerCount: 2 } });
-    const classNames = [...JSON.stringify(runner.getSnapshot()).matchAll(/"className":"(\w*Room\w*)"/g)].map((m) => m[1]);
-    expect(classNames).toEqual(['Room']);
   });
 });

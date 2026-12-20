@@ -56,7 +56,7 @@ function readStored(key: string, declaration: PlayerPreferenceDeclaration): unkn
 /**
  * Declare a game's player preferences. `game` scopes the saved values, so two
  * games never share or overwrite each other's settings. Pass the result to
- * GameShell's `preferences` prop to show them in the controls menu, and read a
+ * RealtimeShell's `preferences` prop to show them in the controls menu, and read a
  * value anywhere in the UI with `preferences.use('key')`, a ref that updates
  * live when the player changes it.
  */

@@ -29,7 +29,7 @@ describe('boardsmith typecheck covers the whole package (#312)', () => {
 
     const missing = tracked.filter((file) => !compiled.has(file));
 
-    expect(tracked.length).toBeGreaterThan(900);
+    expect(tracked.length).toBeGreaterThan(500);
     expect(
       missing,
       `boardsmith typecheck does not compile these files, so a type error in them would pass the gate. ` +

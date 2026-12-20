@@ -57,7 +57,7 @@ import {
 } from './verify-classify.js';
 import { verifyRepairCloseCommand, verifyRepairRoundCommand, verifyRepairStatusCommand } from './verify-repair.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { shellArg } from '../lib/replay-command.js';
+import { shellArg } from '../lib/shell-arg.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CONTRADICTORY_FIXTURE_ROOT = join(__dirname, '__fixtures__/verify-contradictory-staged');

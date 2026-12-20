@@ -2,7 +2,6 @@
 
 import { chacha20Block } from './chacha20.js';
 import { sha256 } from './sha256.js';
-import { secureRandomHex } from './secure-random.js';
 
 /**
  * A seeded generator's whole state, as `getState` writes it:
@@ -63,43 +62,7 @@ function describeRefusedState(state: unknown): string {
   );
 }
 
-// A seed drawn from Math.random would be only as unpredictable as Math.random, so this uses the cryptographic source.
-export function mintSeed(): string {
-  return secureRandomHex(16, "mint a game's random seed", 'pass a seed from a secure random source');
-}
-
-/**
- * Seeded random number generator: ChaCha20 keyed by SHA-256 of the seed.
- *
- * Produces deterministic sequences given the same seed, which is essential
- * for reproducible game states, testing, and debugging. The output is the same
- * in Node, browsers and Workers, and `getState`/`setState` capture and restore
- * the exact position.
- *
- * The key is SHA-256 of the seed's UTF-16 code units (two bytes each,
- * big-endian). The stream is ChaCha20's keystream from block 0, with the
- * block number in words 12 (low 32 bits) and 13 (high bits) and words 14 and
- * 15 zero. Each draw takes the next two words and makes a 53-bit fraction from
- * the first word's high 27 bits and the second word's high 26.
- *
- * @example
- * ```typescript
- * // Create from string seed
- * const rng = new SeededRandom('game-123');
- *
- * // Basic usage
- * const roll = Math.floor(rng.next() * 6) + 1; // dice roll 1-6
- *
- * // Pick random element
- * const card = rng.pick(deck);
- *
- * // Shuffle a copy (original unchanged)
- * const shuffled = rng.shuffle(deck);
- *
- * // Get integer in range [0, max)
- * const index = rng.nextInt(array.length);
- * ```
- */
+// ChaCha20 keyed by SHA-256 of the seed's UTF-16 code units, so a seed draws the same sequence in Node, browsers and Workers.
 export class SeededRandom {
   #key: Uint32Array;
   #keyHex: string;
@@ -109,16 +72,6 @@ export class SeededRandom {
   readonly #buffer = new Uint32Array(BLOCK_WORDS);
   readonly #input = new Uint32Array(4);
 
-  /**
-   * Create a seeded random number generator.
-   *
-   * @param seed - Any string; every character of it shapes the sequence
-   *
-   * @example
-   * ```typescript
-   * const rng = new SeededRandom('my-seed');
-   * ```
-   */
   constructor(seed: string) {
     if (typeof seed !== 'string') {
       throw new TypeError(
@@ -148,14 +101,6 @@ export class SeededRandom {
     return this.#buffer[this.#index++]!;
   }
 
-  /**
-   * Get the next random float in [0, 1), with 53 bits of resolution.
-   *
-   * @example
-   * ```typescript
-   * const value = rng.next(); // e.g., 0.7234...
-   * ```
-   */
   next(): number {
     const index = this.#index;
     if (index <= BLOCK_WORDS - 2) {
@@ -173,20 +118,12 @@ export class SeededRandom {
       : (this.#nextBlock - 1) * BLOCK_WORDS + this.#index;
   }
 
-  /**
-   * The generator's whole state. Handing it to `setState` on any
-   * `SeededRandom` makes that generator draw exactly what this one will next.
-   */
+  // Any SeededRandom given this by setState draws exactly what this one will next.
   getState(): RandomState {
     return `chacha20:${this.#keyHex}:${this.#position().toString(16)}`;
   }
 
-  /**
-   * Restore a state taken from `getState`.
-   *
-   * @throws If the state is not one this engine wrote, including an old numeric
-   * state; the generator is left as it was.
-   */
+  // Refuses a state this engine did not write, an old numeric one included, and leaves the generator as it was.
   setState(state: RandomState): void {
     const match = typeof state === 'string' ? STATE_PATTERN.exec(state) : null;
     const position = match === null ? NaN : parseInt(match[2]!, 16);
@@ -205,17 +142,6 @@ export class SeededRandom {
     this.#index = BLOCK_WORDS;
   }
 
-  /**
-   * Get a random integer in [0, max).
-   *
-   * @throws If max is not a whole number of at least 1
-   *
-   * @example
-   * ```typescript
-   * const index = rng.nextInt(array.length);
-   * const diceRoll = rng.nextInt(6) + 1; // 1-6
-   * ```
-   */
   nextInt(max: number): number {
     if (!Number.isInteger(max) || max < 1) {
       throw new Error(`nextInt: max must be a whole number of at least 1, got ${max}.`);
@@ -223,17 +149,6 @@ export class SeededRandom {
     return Math.floor(this.next() * max);
   }
 
-  /**
-   * Pick a random element from an array.
-   *
-   * @throws If array is empty
-   *
-   * @example
-   * ```typescript
-   * const card = rng.pick(deck);
-   * const winner = rng.pick(players);
-   * ```
-   */
   pick<T>(array: readonly T[]): T {
     if (array.length === 0) {
       throw new Error('Cannot pick from empty array');
@@ -241,16 +156,6 @@ export class SeededRandom {
     return array[this.nextInt(array.length)]!;
   }
 
-  /**
-   * Return a new array with elements shuffled (original unchanged).
-   * Uses Fisher-Yates shuffle algorithm.
-   *
-   * @example
-   * ```typescript
-   * const shuffled = rng.shuffle(deck);
-   * // deck is unchanged, shuffled is a new array
-   * ```
-   */
   shuffle<T>(array: readonly T[]): T[] {
     const result = [...array];
     for (let i = result.length - 1; i > 0; i--) {
@@ -259,9 +164,4 @@ export class SeededRandom {
     }
     return result;
   }
-}
-
-export function createSeededRandom(seed: string): () => number {
-  const instance = new SeededRandom(seed);
-  return () => instance.next();
 }

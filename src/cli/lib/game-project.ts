@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveUserPath } from './user-path.js';
-import { resolveRealtimeMode, resolveWorldMode } from './world-project.js';
-import { SMOKE_SPEC_PATH } from '../../testing/browser-smoke-verdict.js';
+import { resolveRealtimeMode } from './realtime-mode.js';
 import type { PlatformTarget } from './publish-api.js';
 
 export interface PlatformIds {
@@ -52,7 +51,7 @@ export function requireGameProjectManifests(cwd: string): {
   if (!existsSync(pkgPath)) {
     throw new Error(
       'package.json not found.\n' +
-        'A BoardSmith game states its version in package.json, and the build reads it from there.',
+        'A BoardSmith game states its version in package.json; a real-time game\'s build reads it from there.',
     );
   }
   const pkg: GameProjectPackage = JSON.parse(readFileSync(pkgPath, 'utf-8'));
@@ -71,65 +70,32 @@ export function requireRulesIndex(rulesPath: string): string {
   if (!existsSync(rulesIndexPath)) {
     throw new Error(
       `Rules not found at ${rulesIndexPath}.\n` +
-        `Make sure ${rulesIndexPath} exists and exports gameDefinition, or point "paths.rules" in ` +
+        `Make sure ${rulesIndexPath} exists and exports the game, or point "paths.rules" in ` +
         'boardsmith.json at the directory that holds your rules.',
     );
   }
   return rulesIndexPath;
 }
 
-export const TABLE_UI_ENTRY = 'index.html';
+export const UI_ENTRY = 'index.html';
 
-// index.html must stay first: tableUiState reads files[0] to tell present from broken.
-export const TABLE_UI_PATHS = [
-  TABLE_UI_ENTRY,
-  'src/main.ts',
-  'src/ui/index.ts',
-  'src/ui/uis.ts',
-  'src/ui/App.vue',
-  'src/ui/components/GameTable.vue',
-  'tests/a11y.example.test.ts',
-  SMOKE_SPEC_PATH,
-] as const;
-
-export type TableUiState = { state: 'none' } | { state: 'present' | 'broken'; files: string[] };
-
-export function tableUiState(cwd: string): TableUiState {
-  const files = TABLE_UI_PATHS.filter((path) => existsSync(join(cwd, path)));
-  if (files.length === 0) return { state: 'none' };
-  return { state: files[0] === TABLE_UI_ENTRY ? 'present' : 'broken', files };
-}
+// The browser smoke test `boardsmith smoke` runs for a real-time game.
+export const SMOKE_SPEC_PATH = 'tests/browser/smoke.spec.ts';
 
 // dev, build and validate all read a real-time game's page from here, and its imports reach the rules entry's realtimeGame.
 export function realtimePagePath(cwd: string, config: { paths?: { ui?: string } }): string {
-  return join(config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd, TABLE_UI_ENTRY);
+  return join(config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd, UI_ENTRY);
 }
 
-export function projectUiProblem(
-  cwd: string,
-  config: { backend?: unknown; paths?: { ui?: string } },
-): { state: 'none' | 'broken'; problem: string } | undefined {
-  if (resolveWorldMode(config)) return undefined;
-  if (resolveRealtimeMode(config)) {
-    const page = realtimePagePath(cwd, config);
-    if (existsSync(page)) return undefined;
-    return {
-      state: 'broken',
-      problem: `A real-time game's page is ${page}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
-    };
-  }
-  const ui = tableUiState(cwd);
-  if (ui.state === 'none') return { state: 'none', problem: 'This project has no UI yet. Run `boardsmith add-ui`.' };
-  if (ui.state === 'present') return undefined;
-  return {
-    state: 'broken',
-    problem:
-      `${TABLE_UI_ENTRY} is missing, but this project has UI files (${ui.files.join(', ')}); ` +
-      `restore ${TABLE_UI_ENTRY}, or remove them and run \`boardsmith add-ui\`.`,
-  };
+// A real-time game's page is the project's own; a table or world game's page is built around its board.
+export function projectUiProblem(cwd: string, config: { backend?: unknown; paths?: { ui?: string } }): string | undefined {
+  if (!resolveRealtimeMode(config)) return undefined;
+  const page = realtimePagePath(cwd, config);
+  if (existsSync(page)) return undefined;
+  return `A real-time game's page is ${page}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`;
 }
 
 export function requireProjectUi(cwd: string, config: { backend?: unknown; paths?: { ui?: string } }): void {
-  const ui = projectUiProblem(cwd, config);
-  if (ui !== undefined) throw new Error(ui.problem);
+  const problem = projectUiProblem(cwd, config);
+  if (problem !== undefined) throw new Error(problem);
 }

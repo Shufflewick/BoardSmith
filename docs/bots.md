@@ -195,8 +195,8 @@ move is clearly best, and expect the bot to find it at `easy`.
 
 ## Not supported yet
 
-- `boardsmith dev` cannot seat a bot in a game written with `boardsmith/next`: it refuses `--bot`
-  and `--bot-level`. Test the bot from your tests until then.
+- `boardsmith dev` cannot seat a bot in a table game: `--bot` is for real-time games only. Test the
+  bot from your tests until then.
 - A persistent world cannot have a bot.
 - The levels are fixed. There is no setting for search time, playout length or a per-game level.
 - There is no tool to measure how strong a bot is or to compare two bots.

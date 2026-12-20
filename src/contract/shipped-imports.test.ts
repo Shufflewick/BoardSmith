@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import ts from 'typescript';
 import { parse as parseSfc } from 'vue/compiler-sfc';
 
-import { cliBuildOptions, CLI_OUTFILE, PIPELINE_CLI_ENTRY, VITEST_REPORTER_ENTRY, WORKER_ENTRIES } from '../cli/lib/build-cli.js';
+import { cliBuildOptions, CLI_OUTFILE, PIPELINE_CLI_ENTRY, VITEST_REPORTER_ENTRY } from '../cli/lib/build-cli.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
 import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
@@ -15,7 +15,7 @@ import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs', '/bin/boardsmith.js', '/bin/boardsmith-pipeline.js']);
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob('../cli/lib/sim-workers.ts');
+import.meta.glob('../cli/dev-host/rules-worker.ts');
 
 interface PackageJson {
   readonly name: string;
@@ -106,6 +106,9 @@ for (const output of bundle.outputFiles) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, output.contents);
 }
+// Left by an older build, as dist/ is never cleaned: an install must not get it.
+const STALE_OUTPUT = posix.join(posix.dirname(CLI_OUTFILE), 'stale-output.js');
+writeFileSync(join(builtPackage, STALE_OUTPUT), 'export {};\n');
 const PUBLISHED_BUILD = npmPackedFiles(builtPackage);
 
 const workerStarts = (source: string) => ({
@@ -113,7 +116,7 @@ const workerStarts = (source: string) => ({
   inline: source.match(/\beval: true\b/g)?.length ?? 0,
 });
 
-// Only a worker thread loads a file from the install; a browser Web Worker (the tutorial page's) loads one the game's build wrote.
+// A worker thread started from a file loads it from the install, so a shipped one needs that file built beside dist/cli.js.
 const WORKER_HOSTS = SHIPPED_SOURCE.filter((file) => {
   const source = readFileSync(join(REPO_ROOT, file), 'utf8');
   const starts = workerStarts(source);
@@ -170,8 +173,8 @@ describe('the published package imports only what an install provides (#380)', (
     expect(SHIPPED_SOURCE).toContain('bin/boardsmith.js');
     expect(SHIPPED_SOURCE).toContain('bin/boardsmith-pipeline.js');
     expect(SHIPPED_SOURCE).toContain('src/cli/cli.ts');
-    expect(SHIPPED_SOURCE).toContain('src/engine/index.ts');
-    expect(SHIPPED_SOURCE.length).toBeGreaterThan(300);
+    expect(SHIPPED_SOURCE).toContain('src/next/index.ts');
+    expect(SHIPPED_SOURCE.length).toBeGreaterThan(200);
   });
 
   it('ships no test file, since none is ever loaded by a consumer', () => {
@@ -208,11 +211,8 @@ describe('the published package imports only what an install provides (#380)', (
 });
 
 describe('the published package carries every worker the CLI starts (#401)', () => {
-  it('builds each worker entry beside the CLI bundle', () => {
+  it('builds the CLI bundle', () => {
     expect(BUILT).toContain(CLI_OUTFILE);
-    for (const entry of WORKER_ENTRIES) {
-      expect(BUILT).toContain(posix.join(posix.dirname(CLI_OUTFILE), `${basename(entry, extname(entry))}.js`));
-    }
   });
 
   it('builds the pipeline CLI bin/boardsmith-pipeline.js runs beside the CLI bundle', () => {
@@ -231,19 +231,17 @@ describe('the published package carries every worker the CLI starts (#401)', () 
     ).toEqual([]);
   });
 
-  it('starts only workers the build emits', () => {
-    expect(WORKER_HOSTS).toContain('src/bot-trainer/parallel-benchmark.ts');
-    expect(WORKER_HOSTS).not.toContain('src/cli/lib/sim-workers.ts');
-    expect(WORKER_HOSTS).not.toContain('src/cli/tutorial-host/page.ts');
-    expect(workerStarts(readFileSync(join(REPO_ROOT, 'src/cli/lib/sim-workers.ts'), 'utf8'))).toEqual({ all: 1, inline: 1 });
-    const unbuilt = WORKER_HOSTS.filter(
-      (host) =>
-        !WORKER_ENTRIES.some((entry) => readFileSync(join(REPO_ROOT, host), 'utf8').includes(basename(entry, extname(entry)))),
-    );
+  it('publishes nothing else from dist/, so an output an older build left behind never ships', () => {
+    const extra = PUBLISHED_BUILD.filter((path) => path.startsWith(`${posix.dirname(CLI_OUTFILE)}/`) && !BUILT.includes(path));
+    expect(extra, `package.json "files" publishes files the CLI build no longer emits:\n${extra.join('\n')}\nName each output in "files" instead of all of dist/.`).toEqual([]);
+  });
+
+  it('starts every worker thread from inline code, since the build emits no worker file', () => {
+    expect(workerStarts(readFileSync(join(REPO_ROOT, 'src/cli/dev-host/rules-worker.ts'), 'utf8'))).toEqual({ all: 1, inline: 1 });
     expect(
-      unbuilt,
-      `These shipped files start a worker thread whose entry is not in WORKER_ENTRIES ` +
-        `(src/cli/lib/build-cli.ts), so no install has the file:\n${unbuilt.join('\n')}`,
+      WORKER_HOSTS,
+      'These shipped files start a worker thread from a file no install has. Start it with `eval: true`, ' +
+        'or add its entry to cliBuildOptions (src/cli/lib/build-cli.ts) so it is built beside dist/cli.js.',
     ).toEqual([]);
   });
 });

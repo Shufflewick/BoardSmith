@@ -37,16 +37,13 @@ Have a subagent read the relevant docs in the docs folder to get started (docs/R
 
 # Modules
 
-- **next** - The engine every new game is written with (`boardsmith/next`): a schema of plain data, moves declared once (who, picks, check, apply) that give the Action Panel, a board and bots what may be chosen, an `after` hook, hidden fields declared in the schema with typed per-seat views, undo by reversing recorded changes, worlds as games with many partitions, the test kit (`boardsmith/next/testing`) and the UI (`boardsmith/next/ui`: the table page, the Action Panel and `useSeat`). The author docs teach only this module.
-- **engine** - Core game rules: elements (cards, pieces, dice, grids), flow control, actions, and state-authoritative snapshots/checkpoints (NOT event sourcing — state is restored whole, never replayed). Also carries world mode (r17), an opt-in residency model where only named partitions are resident and the engine reports which a move dirtied.
-- **session** - Game lifecycle management: player handling, action validation, checkpoints, undo, and storage/broadcast adapters.
-- **ui** - Vue 3 components: GameShell, AutoUI, drag-drop, animations (FLIP, flying elements), action panels, and theming.
-- **types** - Shared protocol types for WebSocket messages, lobby state, and action requests.
-- **client** - TypeScript SDK for connecting to game servers with matchmaking and state management.
-- **runtime** - Game execution: serialization, snapshots, per-action checkpoints, and GameRunner for action execution.
-- **testing** - Test utilities: TestGame, action simulation, random simulation, assertions, and scenario builders.
-- **bot-trainer** - Bot tuning: weight evolution of the game's own objectives from `bot.ts`, and benchmarking.
-- **bot** - Bot creation using Monte Carlo Tree Search with configurable difficulty.
+- **next** - The engine every new game is written with (`boardsmith/next`): a schema of plain data, moves declared once (who, picks, check, apply) that give the Action Panel, a board and bots what may be chosen, an `after` hook, hidden fields declared in the schema with typed per-seat views, undo by reversing recorded changes, worlds as games with many partitions, the test kit (`boardsmith/next/testing`) and the UI (`boardsmith/next/ui`: the table page, the Action Panel and `useSeat`). The author docs teach this module for table games and worlds.
+- **realtime** - Real-time games (`boardsmith/realtime`): a deterministic simulation every player's browser runs over the same input log, its wire (`boardsmith/realtime/protocol`) and the relay a host runs.
+- **ui** - Vue 3 shell for real-time games: RealtimeShell, the shared chrome in PlayShell, PlayerToken, ControlsMenu, and theming.
+- **client** - Browser helpers a game's page uses (`boardsmith/client`): audio, touch controls and handedness.
+- **persistence** - What a host stores for a game between sittings.
+- **testing** - The real-time browser smoke test (`boardsmith/testing/browser`) and this repo's test helpers. A table game's test kit is `boardsmith/next/testing`.
+- **contract** - The records a bundle and the platform agree on: the rules wire, the real-time protocol and the engine revision (`docs/engine-contract.md`).
 - **eslint-plugin** - ESLint rules enforcing game design constraints (no-network, no-timers, no-nondeterministic, etc).
 - **cli** - Two command-line interfaces: `boardsmith` (`src/cli/cli.ts`) for authors and this repo (init, dev, test, build, publish, verify, audit...), and `boardsmith-pipeline` (`src/cli/pipeline-cli.ts`) for the checks and ledgers the bs- skills run while they build a game.
 
@@ -58,11 +55,11 @@ This library is developed alongside the example games. When a BoardSmith change 
 
 # `boardsmith dev` host (CLI)
 
-`npx boardsmith dev` serves a multiplayer dev host (`src/cli/dev-host/DevHost.vue`): each browser is a real player connecting over WS, rendering its seat via a GameShell **iframe** (the exact code production runs). The outer page is the "Dev" chrome (seat selector w/ Follow-active-seat, UI switcher, New game, End step while a timed step is open, Table setup, Debug). The Debug panel lives inside the iframe but is toggled from the Dev header via postMessage. To repro GameShell's mobile breakpoint without shrinking the whole window, shrink the iframe element width via JS in the page context.
+`npx boardsmith dev` serves a game in the browser: for a table game or world, the next host (`src/cli/commands/next-dev-host.ts`, page `src/cli/dev-host/next-host-main.ts`), whose rules run in a worker thread; for a real-time game, the game's own page with a relay (`src/cli/commands/dev-realtime.ts`, `--lobby` to check browsers in first). Each browser page is a player.
 
 # Shared Agent Rules
 
-The rules every Shufflewick repo shares, and which model and reasoning level each kind of work uses, live in the `Shufflewick/agent-policy` repo, installed as `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. `.agent-policy.json` here lists the checks `agent-policy verify` runs before any agent may report done, cheapest first since verify stops at the first failure (#1320): `boardsmith contract --since {changeBase}` (the platform protocol and the world storage format match their records, #1949), `boardsmith audit --dupes-baseline --health-baseline --duplication`, `boardsmith lint`, `boardsmith typecheck`, then the vitest tests related to the change. `agent-policy merge` runs the same checks on the merged tree and one slice of the full suite, plus `boardsmith test --browser` (the browser regression scripts in `scripts/*-browser.mjs`, kept out of the default test run so it needs no Chromium) when the merge changes `src/ui/`, `src/cli/dev-host/`, `src/world/` or a file the browser suite runs (its config and setup files, the harness, the scripts, and the CLI code and test helpers they load; the step's `whenChanged` lists them, and `scripts/browser-harness.test.mjs` walks their imports and fails naming any file it leaves out, #1425). Run `boardsmith test --browser` by hand while working on those areas.
+The rules every Shufflewick repo shares, and which model and reasoning level each kind of work uses, live in the `Shufflewick/agent-policy` repo, installed as `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. `.agent-policy.json` here lists the checks `agent-policy verify` runs before any agent may report done, cheapest first since verify stops at the first failure (#1320): `boardsmith contract --since {changeBase}` (the rules wire and the real-time protocol match their records, #1949), `boardsmith audit --dupes-baseline --health-baseline --duplication`, `boardsmith lint`, `boardsmith typecheck`, then the vitest tests related to the change. `agent-policy merge` runs the same checks on the merged tree and one slice of the full suite, plus `boardsmith test --browser` (the browser regression scripts in `scripts/*-browser.mjs`, kept out of the default test run so it needs no Chromium) when the merge changes `src/ui/`, `src/cli/dev-host/` or a file the browser suite runs (its config and setup files, the harness, the scripts, and the CLI code and test helpers they load; the step's `whenChanged` lists them, and `scripts/browser-harness.test.mjs` walks their imports and fails naming any file it leaves out, #1425). Run `boardsmith test --browser` by hand while working on those areas.
 
 # Hard Rules
 - **No Backward Compatibility**: Always pursue the cleanest implementation. No deprecation cycles—remove the bad thing and add the good thing. We're a library in active development, not a legacy system.
@@ -72,8 +69,8 @@ The rules every Shufflewick repo shares, and which model and reasoning level eac
 
 # Testing
 - Verify behavior by running the application, not just reviewing code structure. Confirm features work end-to-end in the browser before marking work complete.
-- Enumerate all code paths a change affects (e.g. lobby mode, `--bot` mode, presets) and verify each one — not just the primary happy path.
-- Trace at least one real value through the full stack (config → engine → session → UI) to confirm data survives every layer boundary.
+- Enumerate all code paths a change affects (e.g. lobby mode, `--bot` mode) and verify each one — not just the primary happy path.
+- Trace at least one real value through the full stack (config → rules → host → UI) to confirm data survives every layer boundary.
 - Write at least one integration test per cross-layer boundary the change touches.
 - A fixture program that writes to a path it is handed (an argument, an environment variable) runs in `fixtureSandbox` (`src/testing/fixture-sandbox.test-helper.ts`), where it can write only inside its own temp tree. A merge-script stub handed the wrong path once overwrote the machine's `node` (#430); `scripts/fixture-writes-sandboxed.test.mjs` refuses such a fixture outside a sandbox.
 - Never assert how long something took. `boardsmith test` runs on a busy machine during merges, so a wall-clock budget fails with nothing wrong. Assert the work done (calls, reads, timers scheduled) or the path taken; `scripts/no-wall-clock-budgets.test.mjs` refuses a budget (#360). Do slow one-time setup (a heavy module import, a bundle) at the top of the test file, where no test timeout applies, not inside the first test (#354, #355, #363). A module load inside a function in a test file (a test body, a hook, a helper) needs a `// Dynamic import: <why>` comment directly above it, for the loads that belong there (after `vi.resetModules()` or `vi.doMock`, a file the test wrote, the import under test); `scripts/no-in-test-dynamic-imports.test.mjs` refuses one without it (#365).

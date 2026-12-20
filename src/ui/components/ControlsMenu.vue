@@ -7,42 +7,20 @@ import MenuCommandItems from './MenuCommandItems.vue';
 import SoundMenuItems from './SoundMenuItems.vue';
 import type { MenuCommand } from '../composables/menuCommands.js';
 import { reduceMotionPreference } from '../composables/reducedMotion.js';
-import { actionHelpPreference } from '../composables/actionHelp.js';
 import { handednessPreference } from '../composables/handedness.js';
-import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
 import ShellIcon from './ShellIcon.vue';
 import { CONTROLS_CLOSED_KEY } from './shellBar.js';
 
 const props = withDefaults(defineProps<{
-  play?: {
-    autoEndTurn: boolean;
-    zoom: number;
-    canUndo: boolean;
-  };
-  showDemo?: boolean;
-  isDemoRunning?: boolean;
-  hasActionHelp?: boolean;
   handedness?: boolean;
-  teachingDisabled?: boolean;
   preferences?: PlayerPreferences;
   commands?: readonly MenuCommand[];
 }>(), {
-  hasActionHelp: true,
-  teachingDisabled: false,
   commands: () => [],
 });
 
-const emit = defineEmits<{
-  'update:autoEndTurn': [value: boolean];
-  'update:zoom': [value: number];
-  'reset-zoom': [];
-  'undo': [];
-  'demo-toggle': [];
-}>();
-
 const builtInPreferences = computed(() => [
   reduceMotionPreference(),
-  ...(props.hasActionHelp ? [actionHelpPreference()] : []),
   ...(props.handedness ? [handednessPreference()] : []),
 ]);
 
@@ -144,16 +122,6 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', handleOutsideClick);
 });
 
-function handleZoomInput(event: Event) {
-  const value = parseFloat((event.target as HTMLInputElement).value);
-  emit('update:zoom', value);
-}
-
-function handleUndo() {
-  emit('undo');
-  close();
-}
-
 function runCommand(command: MenuCommand) {
   close();
   command.run();
@@ -177,63 +145,6 @@ function runCommand(command: MenuCommand) {
 
     <Teleport to="body">
     <div v-if="isOpen" ref="menuRef" role="menu" aria-label="Game controls" class="menu" :class="{ 'menu--down': opensDown }" tabindex="-1" :style="menuStyle" @keydown="handleKeydown" @click.capture="ignoreDisabledItem">
-      <template v-if="play">
-        <div class="grouplabel">Play</div>
-
-        <button
-          class="mi"
-          type="button"
-          role="menuitemcheckbox"
-          :aria-checked="play.autoEndTurn"
-          @click="emit('update:autoEndTurn', !play.autoEndTurn)"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Auto end turn
-          <span class="r">
-            <span class="toggle" :class="{ on: play.autoEndTurn }"></span>
-          </span>
-        </button>
-
-        <button
-          class="mi"
-          type="button"
-          role="menuitem"
-          :aria-disabled="!play.canUndo"
-          @click="handleUndo"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Undo last action
-        </button>
-
-        <div class="mi zoom-mi" role="group" aria-label="Zoom">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M11 8v6M8 11h6M21 21l-4-4" stroke-linecap="round"/></svg>
-          Zoom
-          <span class="r">
-            <input
-              type="range"
-              class="zoom-range"
-              :min="ZOOM_MIN"
-              :max="ZOOM_MAX"
-              step="0.1"
-              :value="play.zoom"
-              aria-label="Zoom"
-              :aria-valuetext="Math.round(play.zoom * 100) + '%'"
-              @input="handleZoomInput"
-            />
-            <button
-              type="button"
-              class="zoom-reset"
-              role="menuitem"
-              title="Back to 100%"
-              @click="emit('reset-zoom')"
-            >
-              100%
-            </button>
-          </span>
-        </div>
-        <div class="sep"></div>
-      </template>
-
       <template v-if="commands.length">
         <div class="grouplabel">Game</div>
         <MenuCommandItems :commands="commands" @run="runCommand" />
@@ -245,20 +156,6 @@ function runCommand(command: MenuCommand) {
       <SoundMenuItems />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
 
-      <template v-if="showDemo && !teachingDisabled">
-        <div class="sep"></div>
-        <div class="grouplabel">Teaching</div>
-
-        <button
-          class="mi"
-          type="button"
-          role="menuitem"
-          @click="emit('demo-toggle'); close()"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          {{ isDemoRunning ? 'Stop demo' : 'Watch bot demo' }}
-        </button>
-      </template>
     </div>
     </Teleport>
   </div>
@@ -295,8 +192,7 @@ function runCommand(command: MenuCommand) {
   .menu :deep(.mi) {
     min-height: 44px;
   }
-  .menu :deep(input[type='range']),
-  .zoom-reset {
+  .menu :deep(input[type='range']) {
     min-height: 44px;
     margin-block: -10px;
   }
@@ -389,32 +285,6 @@ function runCommand(command: MenuCommand) {
 
 .menu :deep(.mi-command) {
   padding-left: 39px;
-}
-
-/* A group, since a menu item's children are hidden from screen readers. */
-.zoom-mi {
-  cursor: default;
-}
-.zoom-range {
-  accent-color: var(--bsg-accent);
-  width: 84px;
-}
-.zoom-reset {
-  border: 1px solid var(--bsg-line-2);
-  border-radius: var(--bsg-r-pill);
-  background: none;
-  color: var(--bsg-ink-2);
-  font: inherit;
-  font-size: 0.72rem;
-  padding: 1px 8px;
-  cursor: pointer;
-  flex: none;
-}
-@media (hover: hover) {
-  .zoom-reset:hover {
-    border-color: var(--bsg-accent);
-    color: var(--bsg-accent);
-  }
 }
 
 .sep {

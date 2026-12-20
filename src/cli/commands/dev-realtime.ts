@@ -12,8 +12,8 @@ import { createRealtimeDevMatches } from '../dev-host/realtime-dev-matches.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
-import { TABLE_UI_ENTRY } from '../lib/game-project.js';
-import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
+import { UI_ENTRY } from '../lib/game-project.js';
+import { claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from '../lib/posix-path.js';
 
 function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { readonly game: string; readonly lobby: boolean }): VitePlugin {
@@ -30,7 +30,6 @@ function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { 
       return id === resolvedConfig ? `export const config = ${JSON.stringify(hostConfig)};` : null;
     },
     configureServer(server) {
-      answerAlive(server);
       const main = `/@fs/${toPosix(join(devHostDir, 'realtime-host-main.ts'))}`;
       serveDevDocuments(server, (url, query) => {
         // The dev host, with its bar, frames the game page; /index.html serves that page on its own.
@@ -133,7 +132,7 @@ export async function startRealtimeDevServer(options: {
     },
     { name: "the relay's socket", close: () => relaySocket.close() },
   ];
-  const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'host-main.ts');
+  const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'realtime-host-main.ts');
   const boardsmithRoot = resolve(devHostDir, '..', '..', '..');
   const served = await options.holdings.acquire(
     () =>
@@ -141,8 +140,8 @@ export async function startRealtimeDevServer(options: {
         config: {
           root: options.uiPath,
           server: { fs: { allow: [options.uiPath, options.cwd, boardsmithRoot] } },
-          plugins: [realtimeDevPlugin(join(options.uiPath, TABLE_UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
-          optimizeDeps: { exclude: ['boardsmith', 'boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
+          plugins: [realtimeDevPlugin(join(options.uiPath, UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
+          optimizeDeps: { exclude: ['boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
         },
         port: options.port,
         host: options.host,

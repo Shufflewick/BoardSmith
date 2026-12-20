@@ -10,9 +10,10 @@ import {
   type RealtimeSmokeControl,
   type RealtimeSmokeRecord,
 } from './realtime-smoke-log.js';
-import { ranOut } from './browser-smoke-clock.js';
 
 export type { RealtimeSmokeControl } from './realtime-smoke-log.js';
+
+const ranOut = (error: unknown) => error instanceof Error && error.name === 'TimeoutError';
 
 export interface RealtimeSmokeTestOptions<State, Input extends InputValue> {
   /** The game's `realtimeGame`, which the check plays headless to tell what each control changed. */

@@ -145,7 +145,7 @@ async function refuseGameProjectThatCannotRun(cwd: string, options: TestOptions)
   if (options.browser) {
     throw new Error(
       "--browser runs BoardSmith's own browser regressions, and a game has none. " +
-        'To open this game in a browser, run `boardsmith smoke`.',
+        'To open this game in a browser, run `boardsmith dev`.',
     );
   }
 

@@ -8,47 +8,28 @@
     "backend_family": "",
     "completeness": "complete"
   },
-  "unused_files": [
-    "scripts/ingest-harness/run.mjs",
-    "src/cli/dev-host/host-main.ts",
-    "src/cli/dev-host/world-host-main.ts",
-    "src/cli/lib/__fixtures__/asset-scan/bare-img/src/ui/components/GameTable.vue",
-    "src/cli/lib/__fixtures__/asset-scan/commented-img/src/ui/CommentedImg.vue",
-    "src/cli/lib/__fixtures__/asset-scan/wrapped/src/ui/components/GameTable.vue"
-  ],
-  "unused_exports": [
-    "src/cli/commands/dev.ts:parseSeedFile",
-    "src/cli/lib/project-scaffold.ts:generateIndexHtml",
-    "src/contract/fingerprint.ts:canonicalize",
-    "src/engine/element/game-element.ts:ReservedAttributeError",
-    "src/engine/element/game.ts:DEFAULT_COLOR_LABELS",
-    "src/engine/element/typed-array-codec.ts:SUPPORTED_TYPED_ARRAYS",
-    "src/ui/components/dice/die3d-state.ts:nextComponentId"
-  ],
-  "unused_types": [
-    "src/engine/element/game.ts:EngineOwnedGameOptionKeysAreComplete",
-    "src/engine/element/index.ts:ImageRef",
-    "src/ui/components/DebugPanel.vue:DebugPanelProps",
-    "src/ui/components/auto-ui/ActionPanel.vue:ChoiceWithRefs",
-    "src/ui/components/auto-ui/ActionPanel.vue:ElementRef",
-    "src/ui/components/auto-ui/ActionPanel.vue:Pick",
-    "src/ui/composables/useActionController.ts:ResolvedAction"
-  ],
+  "unused_files": [],
+  "unused_exports": [],
+  "unused_types": [],
   "private_type_leaks": [],
   "unused_dependencies": [],
   "unused_dev_dependencies": [],
   "circular_dependencies": [
     "src/cli/commands/verify-derive-check.ts->src/cli/commands/verify-enumerate.ts",
-    "src/engine/action/action.ts->src/engine/tutorial/gate.ts"
+    "src/next/consumer-typecheck.test.ts->src/next/moves.test.ts",
+    "src/next/consumer-typecheck.test.ts->src/next/moves.test.ts->src/next/schema.test.ts",
+    "src/next/consumer-typecheck.test.ts->src/next/schema.test.ts",
+    "src/next/consumer-typecheck.test.ts->src/next/moves.test.ts->src/next/schema.test.ts",
+    "src/next/moves.test.ts->src/next/schema.test.ts"
   ],
   "re_export_cycles": [],
   "unused_optional_dependencies": [],
-  "unused_enum_members": [
-  ],
+  "unused_enum_members": [],
   "unused_class_members": [
     "src/cli/commands/verify-enumerate.ts:QuoteVerifiedProvenance.covers",
-    "src/engine/action/action.ts:ActionExecutor.hasFollowUpChoices",
-    "src/engine/action/action.ts:ActionExecutor.pendingActionRefusal"
+    "src/realtime/fake-browser.test-helper.ts:FakeSocket.CONNECTING",
+    "src/realtime/fake-browser.test-helper.ts:FakeSocket.addEventListener",
+    "src/realtime/fake-browser.test-helper.ts:FakeSocket.send"
   ],
   "unused_store_members": [],
   "unprovided_injects": [],
@@ -61,12 +42,15 @@
   "unused_server_actions": [],
   "unused_load_data_keys": [],
   "unresolved_imports": [
-    "bin/boardsmith.js:../dist/cli.js",
-    "src/cli/dev-host/host.html:./__HOST_MAIN_SRC__",
-    "src/cli/dev-host/world-host.html:./__HOST_MAIN_SRC__"
+    "bin/boardsmith-pipeline.js:../dist/pipeline-cli.js",
+    "src/cli/dev-host/host.html:./__HOST_MAIN_SRC__"
   ],
   "unlisted_dependencies": [],
-  "duplicate_exports": [],
+  "duplicate_exports": [
+    "WANDERERS|src/next/examples/hall.ts|src/next/examples/notes.ts",
+    "git|src/cli/commands/chunk-merge.test-helper.ts|src/cli/lib/verify-result.test-helper.ts",
+    "schema|src/next/examples/caravan.ts|src/next/examples/checkers.ts|src/next/examples/cribbage.ts|src/next/examples/epinephrine.ts|src/next/examples/hall.ts|src/next/examples/skirmish.ts"
+  ],
   "type_only_dependencies": [],
   "test_only_dependencies": [],
   "dev_dependencies_in_production": [],
@@ -74,7 +58,9 @@
   "boundary_coverage_violations": [],
   "boundary_call_violations": [],
   "policy_violations": [],
-  "stale_suppressions": [],
+  "stale_suppressions": [
+    "stale-suppression:src/cli/lib/started-group.test-helper.mjs:2"
+  ],
   "unused_catalog_entries": [],
   "empty_catalog_groups": [],
   "unresolved_catalog_references": [],

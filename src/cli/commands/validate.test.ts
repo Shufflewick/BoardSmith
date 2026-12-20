@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -20,15 +20,6 @@ import {
   parseProgramFiles,
   findUntypedTestFiles,
   hasBlockingFailure,
-  buildChoiceCardinalityResult,
-  buildLevelButtonsResult,
-  validateChoiceCardinality,
-  checkBot,
-  checkRulesAgreement,
-  checkSpriteImages,
-  projectRules,
-  type ProjectRules,
-  validateSpriteImages,
   validateRequiredFiles,
   successGuidance,
   typeScriptFailureDetails,
@@ -47,27 +38,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { pngBytes } from '../lib/cover-art.test-helper.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
-import { makeCommandBuildDir } from '../lib/command-build-dir.js';
-import {
-  fixedDeployDefinition,
-  untimedDeployDefinition,
-} from '../../session/testing/fixtures/timed-step-fixture.js';
-import { TIME_PER_TURN_MS, WATCH_SECONDS_CEILING, type GameDefinition } from '../../session/index.js';
-import {
-  GoodSpriteGame,
-  MissingSheetSizeGame,
-  PiledSpriteGame,
-  ThreeSeatSpriteGame,
-  TwinSpriteGame,
-  UnnamedSpriteGame,
-  ThrowsAtThreeGame,
-  OptionSpriteGame,
-  FlowSpriteGame,
-  BrokenFlowSpriteGame,
-  PaletteSpriteGame,
-  FOUR_COLOURS,
-} from './sprite-images.fixture.js';
-import { withDeclaredGameOptions } from '../../session/game-option-selection.js';
 import boardsmithSchema from '../lib/boardsmith.schema.json' with { type: 'json' };
 
 const schema = boardsmithSchema as { properties: Record<string, Record<string, unknown>> };
@@ -76,13 +46,21 @@ function diskConfig(dir: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf-8')) as Record<string, unknown>;
 }
 
-function rulesOf(dir: string): ProjectRules {
-  return projectRules(dir, diskConfig(dir));
-}
 
 describe('config-schema', () => {
   it('ALLOWED_TOP_LEVEL_KEYS matches boardsmith.schema.json properties (single source, no drift)', () => {
     expect([...ALLOWED_TOP_LEVEL_KEYS].sort()).toEqual(Object.keys(schema.properties).sort());
+  });
+
+  it('the editor schema requires exactly the fields validate requires, per backend', () => {
+    const requiredBy = (next: boolean) =>
+      checkMetadataIssues({}, next).flatMap((issue) => issue.match(/^Missing required field: (\w+)$/)?.slice(1) ?? []).sort();
+    const realtimeRule = (boardsmithSchema as { allOf?: { if: unknown; then: { required: string[] } }[] }).allOf?.find(
+      (rule) => JSON.stringify(rule.if) === JSON.stringify({ properties: { backend: { const: 'realtime' } } }),
+    );
+
+    expect([...boardsmithSchema.required].sort()).toEqual(requiredBy(true));
+    expect([...boardsmithSchema.required, ...(realtimeRule?.then.required ?? [])].sort()).toEqual(requiredBy(false));
   });
 
   it('ASSET_PATH_KEYS is exactly the set of properties marked x-asset-path', () => {
@@ -111,9 +89,9 @@ describe('config-schema', () => {
   });
 
   it('suggestKey maps a near-miss typo to the correct allowed key', () => {
-    expect(suggestKey('gameOption')).toBe('gameOptions');
-    expect(suggestKey('playerOption')).toBe('playerOptions');
-    expect(suggestKey('colorPallete')).toBe('colorPalette');
+    expect(suggestKey('playtim')).toBe('playtime');
+    expect(suggestKey('displayNme')).toBe('displayName');
+    expect(suggestKey('thumbnial')).toBe('thumbnail');
   });
 
   it('suggestKey returns undefined for a string far from any allowed key', () => {
@@ -121,8 +99,8 @@ describe('config-schema', () => {
   });
 
   it('findUnknownKeys reports only the unknown key, with a suggestion when close enough', () => {
-    const result = findUnknownKeys({ name: 'x', gameOption: {} });
-    expect(result).toEqual([{ key: 'gameOption', suggestion: 'gameOptions' }]);
+    const result = findUnknownKeys({ name: 'x', playtim: {} });
+    expect(result).toEqual([{ key: 'playtim', suggestion: 'playtime' }]);
   });
 
   it('findUnknownKeys ignores every valid key and returns nothing for a fully valid config', () => {
@@ -134,9 +112,6 @@ describe('config-schema', () => {
       tags: ['abstract'],
       playtime: { min: 15, max: 30 },
       cooperative: false,
-      gameOptions: [],
-      playerOptions: [],
-      colorPalette: [],
       paths: { rules: 'src/rules' },
       platforms: { prod: { gameId: 'abc123' } },
     });
@@ -183,21 +158,15 @@ describe('validate.ts checkMetadataIssues', () => {
       name: 'x',
       displayName: 'X',
       description: 'desc',
-      gameOption: {},
+      playtim: {},
     });
-    expect(issues.some((i) => i.includes('gameOption') && i.includes('gameOptions'))).toBe(true);
+    expect(issues.some((i) => i.includes('playtim') && i.includes('playtime'))).toBe(true);
   });
 
-  it('fails on a leftover playerCount key with a pointed migration message', () => {
-    const issues = checkMetadataIssues({
-      name: 'x',
-      displayName: 'X',
-      description: 'desc',
-      playerCount: { min: 2, max: 4 },
-    });
-    expect(
-      issues.some((i) => i.includes('playerCount') && i.toLowerCase().includes('gamedefinition')),
-    ).toBe(true);
+  it('fails on a leftover playerCount key and says which rules key holds the count for each backend', () => {
+    const issues = checkMetadataIssues({ ...validConfig(), playerCount: { min: 2, max: 4 } });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(/table game declares `players`.*world or real-time game declares `seats`.*src\/rules\/index\.ts/);
   });
 
   it('does not require playerCount as a top-level key', () => {
@@ -221,11 +190,7 @@ describe('validate.ts checkMetadataIssues', () => {
   });
 
   it('passes a fully valid config with no unknown keys and no playerCount', () => {
-    const issues = checkMetadataIssues({
-      ...validConfig(),
-      gameOptions: [],
-    });
-    expect(issues).toEqual([]);
+    expect(checkMetadataIssues(validConfig())).toEqual([]);
   });
 
   it('passes an "agents" block that maps roles to agent types', () => {
@@ -246,12 +211,11 @@ describe('validate.ts checkMetadataIssues', () => {
     ]);
   });
 
-  it("rejects a leftover 'ui' key and names src/ui/uis.ts as the replacement", () => {
+  it("rejects a leftover 'ui' key and names src/ui/Board.vue as the replacement", () => {
     const issues = checkMetadataIssues({ ...validConfig(), ui: 'auto' });
     expect(issues).toHaveLength(1);
     expect(issues[0]).toContain("Unknown key 'ui'");
-    expect(issues[0]).toContain('src/ui/uis.ts');
-    expect(issues[0]).toContain('defineGameUIs');
+    expect(issues[0]).toContain('src/ui/Board.vue');
   });
 
   it("rejects a leftover 'scoreboard' key and says to remove it", () => {
@@ -379,19 +343,13 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   function makeDist(
     cwd: string,
     bigFileBytes: number,
-    rulesJs = 'module.exports = {};\n',
-    worldMode = false,
   ): void {
     const distDir = join(cwd, 'dist');
     mkdirSync(join(distDir, 'rules'), { recursive: true });
     mkdirSync(join(distDir, 'ui'), { recursive: true });
-    writeFileSync(join(distDir, 'manifest.json'), JSON.stringify(
-      worldMode
-        ? { name: 'fixture', backend: 'world', world: { maxPlayers: 40 } }
-        : { name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } },
-    ));
-    writeFileSync(join(distDir, 'rules', 'rules.js'), rulesJs);
-    writeFileSync(join(distDir, 'ui', worldMode ? 'world.html' : 'index.html'), '<!DOCTYPE html><html></html>');
+    writeFileSync(join(distDir, 'manifest.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
+    writeFileSync(join(distDir, 'rules', 'rules.js'), 'module.exports = {};\n');
+    writeFileSync(join(distDir, 'ui', 'index.html'), '<!DOCTYPE html><html></html>');
     // Zeros deflate to almost nothing, and files stay under the per-file ceiling so only the TOTAL gate can answer.
     const chunk = 32 * 1024 * 1024;
     let written = 0;
@@ -402,13 +360,10 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     }
   }
 
-  async function measure(
-    build: (cwd: string) => void,
-    worldMode = false,
-  ): Promise<{ passed: boolean; details: string }> {
+  async function measure(build: (cwd: string) => void): Promise<{ passed: boolean; details: string }> {
     const cwd = tempTree('bs-bundle-size-');
     build(cwd);
-    const result = await validateBundleSize(cwd, worldMode ? 'world' : 'table');
+    const result = await validateBundleSize(cwd, 'next');
     return { passed: result.passed, details: (result.details ?? []).join('\n') };
   }
 
@@ -435,7 +390,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   }, 60_000);
 
   it('WARNS, never passes, when there is no build to measure (#845)', async () => {
-    const result = await validateBundleSize(tempTree('bs-bundle-size-'), 'table');
+    const result = await validateBundleSize(tempTree('bs-bundle-size-'), 'next');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
   });
@@ -444,7 +399,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     const cwd = tempTree('bs-bundle-size-');
     makeDist(cwd, 16);
     rmSync(join(cwd, 'dist', 'manifest.json'));
-    const result = await validateBundleSize(cwd, 'table');
+    const result = await validateBundleSize(cwd, 'next');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
     expect((result.details ?? []).join('\n')).toMatch(/not measurable/);
@@ -456,25 +411,19 @@ describe('checkServerBundleSize measures rules.js as the executor does (#221, #1
   const STRING_HEAVY_RULES = `/*${'"'.repeat(MAX_TABLE_RULES_ENCODED_BYTES / 2 + 1000)}*/`;
   const details = (result: { details?: string[] }): string => (result.details ?? []).join('\n');
 
-  it('FAILS a table rules.js under the limit raw and over it JSON-encoded, and names the encoding overhead', () => {
+  it('FAILS a rules.js under the limit raw and over it JSON-encoded, and names the encoding overhead', () => {
     expect(Buffer.byteLength(STRING_HEAVY_RULES, 'utf-8')).toBeLessThan(MAX_TABLE_RULES_ENCODED_BYTES);
     expect(encodedRulesBytes(STRING_HEAVY_RULES)).toBeGreaterThan(MAX_TABLE_RULES_ENCODED_BYTES);
 
-    const result = checkServerBundleSize(STRING_HEAVY_RULES, 'table');
+    const result = checkServerBundleSize(STRING_HEAVY_RULES);
     expect(result.passed).toBe(false);
     expect(details(result)).toMatch(/JSON string/i);
     expect(details(result)).toMatch(/on disk/i);
     expect(details(result)).toMatch(/engine/i);
   });
 
-  it('PASSES that same rules.js for a WORLD, whose rules never travel in a request envelope (#220)', () => {
-    const result = checkServerBundleSize(STRING_HEAVY_RULES, 'world');
-    expect(result.passed).toBe(true);
-    expect(details(result)).toMatch(/bundle store/i);
-  });
-
-  it('warns while a table rules.js is still under the limit but past the warning band', () => {
-    const result = checkServerBundleSize(`/*${'x'.repeat(Math.round(MAX_TABLE_RULES_ENCODED_BYTES * 0.9))}*/`, 'table');
+  it('warns while a rules.js is still under the limit but past the warning band', () => {
+    const result = checkServerBundleSize(`/*${'x'.repeat(Math.round(MAX_TABLE_RULES_ENCODED_BYTES * 0.9))}*/`);
     expect(result.passed).toBe(true);
     expect(details(result)).toMatch(/Warning: rules\.js is at 9\d% of/);
   });
@@ -492,25 +441,20 @@ describe('platform-consumed blocks', () => {
     expect(message).toContain('"backend" must be "table", "world", "realtime"');
   });
 
-  it('rejects the world block, which is now the compiled rules\' to declare (#171)', () => {
+  it('rejects the world block, which the rules declare (#171)', () => {
     const [message] = checkMetadataIssues({ ...validConfig(), world: { maxPlayers: 200 } });
     expect(message).toContain("Unknown key 'world'");
     expect(message).toContain('"backend": "world"');
-    expect(message).toContain('maxPlayers');
-    expect(message).toContain('stateVersion');
+    expect(message).toContain('rulesFor(schema).world');
   });
 
-  it('rejects `bot`, which is now derived from the compiled rules', () => {
-    const [message] = checkMetadataIssues({ ...validConfig(), bot: true });
-    expect(message).toContain("Unknown key 'bot'");
-    expect(message).toContain('capabilities.bots');
-    expect(message).toContain('world backend has no bots');
-  });
-
-  it('rejects `persistence`, which is now derived from the compiled rules', () => {
-    const [message] = checkMetadataIssues({ ...validConfig(), persistence: true });
-    expect(message).toContain("Unknown key 'persistence'");
-    expect(message).toContain('capabilities.crossSessionState');
+  it('rejects `bot` and `persistence`, which come from the rules', () => {
+    const [bot] = checkMetadataIssues({ ...validConfig(), bot: true });
+    expect(bot).toContain("Unknown key 'bot'");
+    expect(bot).toContain("game's rules");
+    const [persistence] = checkMetadataIssues({ ...validConfig(), persistence: true });
+    expect(persistence).toContain("Unknown key 'persistence'");
+    expect(persistence).toContain("game's rules");
   });
 
   it('rejects `asyncPlay` and `joinInProgress`, each saying why it is gone (#1829)', () => {
@@ -524,36 +468,6 @@ describe('platform-consumed blocks', () => {
     expect(joinInProgress).toContain('Remove this key');
   });
 
-  it('accepts a default time per turn from the host\'s set and refuses any other (#1830)', () => {
-    for (const choice of ['1m', '2m', '5m', '10m', '15m', '1h', '6h', '12h', '24h', '48h']) {
-      expect(checkMetadataIssues({ ...validConfig(), defaultTimePerTurn: choice })).toEqual([]);
-    }
-    for (const bad of ['3m', '5 min', 300_000, '72h']) {
-      const [message] = checkMetadataIssues({ ...validConfig(), defaultTimePerTurn: bad });
-      expect(message).toContain('"defaultTimePerTurn"');
-      expect(message).toContain('"1m", "2m", "5m", "10m", "15m", "1h", "6h", "12h", "24h", "48h"');
-    }
-  });
-
-  it('offers an editor exactly the times per turn validate accepts (#1830)', () => {
-    expect(boardsmithSchema.properties.defaultTimePerTurn.enum).toEqual(Object.keys(TIME_PER_TURN_MS));
-  });
-
-  it('accepts a whole number of seconds of watch time up to the ceiling and refuses anything else (#1831)', () => {
-    for (const seconds of [1, 123, WATCH_SECONDS_CEILING]) {
-      expect(checkMetadataIssues({ ...validConfig(), maxWatchSeconds: seconds })).toEqual([]);
-    }
-    for (const bad of [0, -3, 1.5, WATCH_SECONDS_CEILING + 1, '120']) {
-      const [message] = checkMetadataIssues({ ...validConfig(), maxWatchSeconds: bad });
-      expect(message).toContain('"maxWatchSeconds" must be a whole number of seconds from 1 to 300');
-      expect(message).toContain(`Got ${JSON.stringify(bad)}`);
-    }
-  });
-
-  it('offers an editor exactly the watch time validate accepts (#1831)', () => {
-    expect(boardsmithSchema.properties.maxWatchSeconds).toMatchObject({ type: 'integer', minimum: 1, maximum: WATCH_SECONDS_CEILING });
-  });
-
   it('accepts an optional single-line firstTurnTip and refuses empty, non-string, or multi-line values (#2024)', () => {
     expect(checkMetadataIssues({ ...validConfig(), firstTurnTip: 'Ask another player for a rank you hold to collect sets of four.' })).toEqual([]);
     for (const bad of ['', '   ', 42, true, 'First line.\nSecond line.']) {
@@ -562,36 +476,13 @@ describe('platform-consumed blocks', () => {
     }
   });
 
-  it('accepts a valid idleAction + roundDeadline pair', () => {
-    const issues = checkMetadataIssues({
-      ...validConfig(),
-      idleAction: { name: 'pass' },
-      roundDeadline: { defaultHours: 24, minHours: 6, maxHours: 72, mindingSafe: true },
-    });
-    expect(issues).toEqual([]);
-  });
-
-  it('rejects a roundDeadline whose hours are not integers, are inverted, or whose default sits outside the range', () => {
-    expect(
-      checkMetadataIssues({ ...validConfig(), roundDeadline: { defaultHours: 24, minHours: 6 } })[0],
-    ).toContain('"maxHours"');
-    expect(
-      checkMetadataIssues({ ...validConfig(), roundDeadline: { defaultHours: 24, minHours: 72, maxHours: 6 } })[0],
-    ).toContain('must be <=');
-    expect(
-      checkMetadataIssues({ ...validConfig(), roundDeadline: { defaultHours: 96, minHours: 6, maxHours: 72 } })[0],
-    ).toContain('must be between');
-  });
-
-  it('rejects an unknown key inside roundDeadline and a malformed idleAction', () => {
-    const deadline = checkMetadataIssues({
-      ...validConfig(),
-      roundDeadline: { defaultHours: 24, minHours: 6, maxHours: 72, mindingSafeish: true },
-    });
-    expect(deadline).toHaveLength(1);
-    expect(deadline[0]).toContain("Unknown key 'mindingSafeish'");
-    expect(checkMetadataIssues({ ...validConfig(), idleAction: 'pass' })[0]).toContain('"idleAction" must be an object');
-  });
+  it.each(['gameOptions', 'playerOptions', 'colorPalette', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'])(
+    'refuses %s, which only the removed element-tree engine read (#2060)',
+    (key) => {
+      const [message] = checkMetadataIssues({ ...validConfig(), [key]: {} });
+      expect(message).toContain(`Unknown key '${key}'`);
+    },
+  );
 });
 
 describe('the platforms block', () => {
@@ -809,485 +700,81 @@ describe('validate.ts test-type-coverage', () => {
   });
 });
 
-describe('validate.ts choice cardinality (#172)', () => {
-  it('hasBlockingFailure ignores a failed check marked as a warning', () => {
-    expect(
-      hasBlockingFailure([
-        { name: 'Metadata', passed: true, message: '' },
-        { name: 'Choice cardinality', passed: false, message: 'x', severity: 'warning' },
-      ]),
-    ).toBe(false);
-  });
-
-  it('hasBlockingFailure still blocks on an ordinary failed check', () => {
-    expect(
-      hasBlockingFailure([
-        { name: 'Choice cardinality', passed: false, message: 'x', severity: 'warning' },
-        { name: 'TypeScript', passed: false, message: 'boom' },
-      ]),
-    ).toBe(true);
-  });
-
-  it('reports a pass when nothing offers too much', () => {
-    const result = buildChoiceCardinalityResult([], 'table');
-    expect(result.passed).toBe(true);
-    expect(result.details ?? []).toEqual([]);
-  });
-
-  it('passes a game whose Action Panel levels are short (#1639)', () => {
-    expect(buildLevelButtonsResult([])).toMatchObject({ name: 'Start buttons per level', passed: true });
-  });
-
-  it('refuses a level with too many start buttons, naming the actions and the count (#1639)', () => {
-    const actions = Array.from({ length: 10 }, (_, i) => `chore${i}`);
-    const result = buildLevelButtonsResult([{ path: [], actions }]);
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBeUndefined();
-    expect(hasBlockingFailure([result])).toBe(true);
-    expect(result.details).toEqual([expect.stringContaining('10 start buttons')]);
-    expect(result.details![0]).toContain('chore9');
-  });
-
-  it('reports each unbounded table step as a warning with the count and both fixes', () => {
-    const result = buildChoiceCardinalityResult(
-      [{ action: 'shout', selection: 'verb', maxCandidates: 40 }],
-      'table',
-    );
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBe('warning');
-    expect(result.details).toHaveLength(1);
-    expect(result.details![0]).toContain('40');
-    expect(result.details![0]).toContain('boardRef');
-    expect(result.details![0]).toContain('dependsOn');
-  });
-});
-
-describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306)', () => {
-  const fixture = resolve(dirname(fileURLToPath(import.meta.url)), '../lib/choice-cardinality.fixture.ts');
-
-  function freshProject(rulesIndex: string | null, backend: 'table' | 'world' = 'table'): string {
-    const cwd = tempTree('bs-validate-cardinality-');
-    writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend }));
-    if (rulesIndex !== null) {
-      mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
-      writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), rulesIndex);
-    }
-    return cwd;
-  }
-
-  function rulesFor(gameClass: string, seats: string): string {
-    return [
-      `import { ${gameClass} } from ${JSON.stringify(fixture)};`,
-      `export const gameDefinition = { gameClass: ${gameClass}, gameType: 'fixture', displayName: 'Fixture'${seats} };`,
-    ].join('\n');
-  }
-
-  function expectNotRun(result: Awaited<ReturnType<typeof validateChoiceCardinality>>[number], why: RegExp): void {
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBe('warning');
-    expect(result.message).toMatch(why);
-  }
-
-  const wideRules = rulesFor('WideGame', ', minPlayers: 2, maxPlayers: 2');
-
-  it('plays the game and reports what it found, instead of skipping', async () => {
-    const cwd = freshProject(wideRules);
-    expect(existsSync(join(cwd, '.boardsmith'))).toBe(false);
-
-    const [result] = await validateChoiceCardinality(rulesOf(cwd), false);
-
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBe('warning');
-    expect(result.details!.join('\n')).toContain('shout');
-  }, 30_000);
-
-  it('removes the temp dir it made once the check is done', async () => {
-    const cwd = freshProject(wideRules);
-    await validateChoiceCardinality(rulesOf(cwd), false);
-    expect(readdirSync(join(cwd, '.boardsmith'))).toEqual([]);
-  }, 30_000);
-
-  it('lets two validates of the same game run at once, and both leave nothing behind', async () => {
-    const cwd = freshProject(wideRules);
-
-    const results = await Promise.all([validateChoiceCardinality(rulesOf(cwd), false), validateChoiceCardinality(rulesOf(cwd), false)]);
-
-    for (const [result] of results) expect(result.details!.join('\n')).toContain('shout');
-    expect(readdirSync(join(cwd, '.boardsmith'))).toEqual([]);
-  }, 60_000);
-
-  // Whether two runs in one process collide depends on timing; whether one removes another's directory does not (#543).
-  it('leaves the build directory of another validate still running alone', async () => {
-    const cwd = freshProject(wideRules);
-    const other = makeCommandBuildDir(cwd, 'validate');
-    writeFileSync(join(other, 'simulate-bundle.mjs'), 'export {};');
-
-    const [result] = await validateChoiceCardinality(rulesOf(cwd), false);
-
-    expect(result.details!.join('\n')).toContain('shout');
-    expect(existsSync(join(other, 'simulate-bundle.mjs')), 'validate removed another run’s bundle').toBe(true);
-    expect(readdirSync(join(cwd, '.boardsmith'))).toEqual([basename(other)]);
-  }, 30_000);
-
-  it('plays the game at the seat count its definition starts from', async () => {
-    const cwd = freshProject(rulesFor('ThreeSeatWideGame', ', minPlayers: 3, maxPlayers: 4'));
-
-    const [result] = await validateChoiceCardinality(rulesOf(cwd), false);
-
-    expect(result.details!.join('\n')).toContain('shout');
-  }, 30_000);
-
-  it('says it could not run when a table game declares no minPlayers to play it at', async () => {
-    const [result] = await validateChoiceCardinality(rulesOf(freshProject(rulesFor('WideGame', ''))), false);
-
-    expectNotRun(result, /could not run.*minPlayers/is);
-  }, 30_000);
-
-  function worldRulesFor(actions: string[]): string {
-    return [
-      `import { cardinalityWorld } from ${JSON.stringify(fixture)};`,
-      `export const gameDefinition = cardinalityWorld(${JSON.stringify(actions)});`,
-    ].join('\n');
-  }
-
-  it('drives a world and reports the flat list it offers, with a world’s way out', async () => {
-    const [result] = await validateChoiceCardinality(rulesOf(freshProject(worldRulesFor(['shout', 'mark']), 'world')), true);
-
-    expect(result).toMatchObject({ passed: false, severity: 'warning' });
-    expect(result.details).toEqual([expect.stringContaining("'shout' step 'verb' offered 40")]);
-    expect(result.details![0]).not.toContain('dependsOn');
-  }, 30_000);
-
-  it('refuses a world whose top level shows ten ungrouped start buttons (#1639)', async () => {
-    const [, levels] = await validateChoiceCardinality(rulesOf(freshProject(worldRulesFor(['chores']), 'world')), true);
-
-    expect(levels).toMatchObject({ name: 'Start buttons per level', passed: false });
-    expect(levels.severity).toBeUndefined();
-    expect(levels.details).toEqual([expect.stringContaining('The top level of the Action Panel showed 10')]);
-  }, 30_000);
-
-  it('says the level count could not run either when the walk could not run', async () => {
-    const [, levels] = await validateChoiceCardinality(rulesOf(freshProject(null)), false);
-
-    expectNotRun(levels, /could not run/i);
-  }, 30_000);
-
-  it('passes a world whose every list is short', async () => {
-    const [result] = await validateChoiceCardinality(rulesOf(freshProject(worldRulesFor(['nod']), 'world')), true);
-
-    expect(result.passed).toBe(true);
-  }, 30_000);
-
-  it('says it could not run when a world offers nothing it could drive', async () => {
-    const [result] = await validateChoiceCardinality(rulesOf(freshProject(worldRulesFor(['say']), 'world')), true);
-
-    expectNotRun(result, /could not run.*no seat was offered/is);
-  }, 30_000);
-
-  it('does not report a pass when the check could not run, and says why', async () => {
-    const [result] = await validateChoiceCardinality(rulesOf(freshProject(null)), false);
-
-    expectNotRun(result, /could not run/i);
-  }, 30_000);
-});
-
-describe('validate.ts rules agreement (#300)', () => {
-  const timed = fixedDeployDefinition as GameDefinition;
-  const untimed = untimedDeployDefinition as GameDefinition;
-
-  it('refuses a timed step without an idleAction, naming the step and the fix', () => {
-    const result = checkRulesAgreement({ backend: 'table' }, timed);
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBeUndefined();
-    expect(result.details!.join('\n')).toContain("'deploy'");
-    expect(result.details!.join('\n')).toContain('"idleAction": { "name": "pass" }');
-  });
-
-  it('passes a timed step whose game declares an idleAction', () => {
-    expect(checkRulesAgreement({ backend: 'table', idleAction: { name: 'commit' } }, timed).passed).toBe(true);
-  });
-
-  it('passes an untimed game with no idleAction', () => {
-    expect(checkRulesAgreement({ backend: 'table' }, untimed).passed).toBe(true);
-  });
-});
-
-describe('validate.ts bot (#1832)', () => {
-  it('refuses a table game with no bot, saying how to add one', () => {
-    const result = checkBot({ maxPlayers: 2 });
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBeUndefined();
-    expect(result.message).toContain('/bs-build-bot');
-  });
-
-  it('passes a table game that ships a bot', () => {
-    expect(checkBot({ bot: {}, maxPlayers: 2 }).passed).toBe(true);
-  });
-
-  it('passes a solo game with no bot, since its one seat is the player\'s (#2035)', () => {
-    expect(checkBot({ maxPlayers: 1 }).passed).toBe(true);
-  });
-});
-
-describe('validate.ts sprite images (#1021)', () => {
-  const definition = (gameClass: unknown, minPlayers = 2, maxPlayers = 2) =>
-    ({ gameClass, gameType: 'fixture', displayName: 'Fixture', minPlayers, maxPlayers }) as GameDefinition;
-
-  it('passes a game whose every sprite has its four sizes', () => {
-    expect(checkSpriteImages(definition(GoodSpriteGame), undefined).passed).toBe(true);
-  });
-
-  it('refuses a sprite missing its sheet sizes, naming the element, the image and the fix', () => {
-    const result = checkSpriteImages(definition(MissingSheetSizeGame), undefined);
-
-    expect(result.passed).toBe(false);
-    expect(result.severity).toBeUndefined();
-    expect(result.details).toEqual([
-      "Card '2H', $images.face: Sprite image 'cards/deck-sprite.svg' at x 238, y 0 is missing sheetWidth, sheetHeight. "
-        + "Give each sprite its own width and height and the whole sheet image's sheetWidth and sheetHeight, in pixels.",
-    ]);
-  });
-
-  it('checks a card removed to the pile during setup too', () => {
-    const result = checkSpriteImages(definition(PiledSpriteGame), undefined);
-
-    expect(result.details).toEqual([expect.stringMatching(/^Card 'burned', \$image: .* is missing width\./)]);
-  });
-
-  it('builds the game at every seat count it supports', () => {
-    const result = checkSpriteImages(definition(ThreeSeatSpriteGame, 2, 4), undefined);
-
-    expect(result.details).toEqual([
-      expect.stringMatching(/^Card '3H', \$image \(only at 3 players with the default game options\): Sprite image .* is missing sheetWidth, sheetHeight\./),
-    ]);
-  });
-
-  it('counts each seat count once when same-named cards share a bad sprite', () => {
-    const result = checkSpriteImages(definition(TwinSpriteGame, 2, 4), undefined);
-
-    expect(result.details).toEqual([expect.stringMatching(/^Card '3H', \$image \(only at 3 players with the default game options\): /)]);
-  });
-
-  it('loads the project rules and runs the check on them', async () => {
-    const cwd = tempTree('bs-validate-sprites-');
-    writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table' }));
-    mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
-    const fixture = resolve(dirname(fileURLToPath(import.meta.url)), 'sprite-images.fixture.ts');
-    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), [
-      `import { MissingSheetSizeGame } from ${JSON.stringify(fixture)};`,
-      "export const gameDefinition = { gameClass: MissingSheetSizeGame, gameType: 'fixture', displayName: 'Fixture', minPlayers: 2, maxPlayers: 2 };",
-    ].join('\n'));
-
-    const result = await validateSpriteImages(rulesOf(cwd));
-
-    expect(result.passed).toBe(false);
-    expect(result.details!.join('\n')).toContain("Card '2H', $images.face");
-  }, 30_000);
-
-  it('fails, saying why, when the rules cannot be loaded', async () => {
-    const cwd = tempTree('bs-validate-sprites-');
-    writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table' }));
-
-    const result = await validateSpriteImages(rulesOf(cwd));
-
-    expect(result.passed).toBe(false);
-    expect(result.message).toMatch(/^Sprite images were not checked: your rules could not be loaded: .*run boardsmith validate again/is);
-    expect(result.message).not.toMatch(/building/);
-  }, 30_000);
-
-  it('fails, not run, for a game that declares no seat range', () => {
-    const noSeats = { gameClass: GoodSpriteGame, gameType: 'fixture', displayName: 'Fixture' } as GameDefinition;
-
-    const result = checkSpriteImages(noSeats, undefined);
-    expect(result.passed).toBe(false);
-    expect(result.message).toMatch(/^Sprite images were not checked: .*minPlayers\/maxPlayers/);
-  });
-
-  it('fails, not run, for a seat range with no seat count in it (#1303)', () => {
-    const result = checkSpriteImages(definition(GoodSpriteGame, 4, 2), undefined);
-    expect(result.passed).toBe(false);
-    expect(result.message).toMatch(/^Sprite images were not checked: minPlayers \(4\) is more than maxPlayers \(2\)/);
-  });
-
-  it('fails, not run, rather than build a seat range too wide to build each (#1303)', () => {
-    const result = checkSpriteImages(definition(GoodSpriteGame, 2, 1000), undefined);
-    expect(result.passed).toBe(false);
-    expect(result.message).toMatch(/^Sprite images were not checked: This game would have to be built 999 times to check every sprite it creates/);
-  });
-
-  it('names an unnamed element by its class alone, so one bad sprite is one problem at every seat count (#1303)', () => {
-    const result = checkSpriteImages(definition(UnnamedSpriteGame, 2, 3), undefined);
-    expect(result.details).toEqual([expect.stringMatching(/^An unnamed Card, \$image: Sprite image .* is missing sheetWidth, sheetHeight\./)]);
-  });
-
-  it('reports a build that throws and keeps every problem found at the others (#1303)', () => {
-    const result = checkSpriteImages(definition(ThrowsAtThreeGame, 2, 4), undefined);
-    expect(result.passed).toBe(false);
-    expect(result.details).toEqual([
-      expect.stringMatching(/^Card '2H', \$image: /),
-      'Building this game at 3 players with the default game options threw: three players is not a table this game knows',
-    ]);
-  });
-
-  it('builds every combination of the game\'s boolean and select options too (#1303)', () => {
-    const jokers = { id: 'jokers', type: 'boolean', label: 'Jokers', default: false };
-    const result = checkSpriteImages(withDeclaredGameOptions(definition(OptionSpriteGame), [jokers]), undefined);
-    expect(result.details).toEqual([expect.stringMatching(/^Card 'joker', \$image \(only at 2 players with game options jokers: true\): /)]);
-  });
-
-  it('says the flow would not start, and still checks what the constructor built (#1303)', () => {
-    const result = checkSpriteImages(definition(BrokenFlowSpriteGame), undefined);
-    expect(result.details).toEqual([
-      expect.stringMatching(/^Card 'built', \$image: /),
-      expect.stringMatching(/^Starting this game's flow at 2 players with the default game options threw: /),
-    ]);
-  });
-
-  it('starts the flow, so elements its opening creates are checked too (#1303)', () => {
-    const result = checkSpriteImages(definition(FlowSpriteGame), undefined);
-    expect(result.details).toEqual([expect.stringMatching(/^Card 'dealt', \$image: /)]);
-  });
-
-  it('builds each table with the colours boardsmith.json declares, as a host seats players (#1552)', async () => {
-    const colorPalette = FOUR_COLOURS.map((hex, i) => ({ id: `c${i}`, hex, label: `Colour ${i}` }));
-    const cwd = tempTree('bs-validate-palette-');
-    writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table', colorPalette }));
-    mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
-    const fixture = resolve(dirname(fileURLToPath(import.meta.url)), 'sprite-images.fixture.ts');
-    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), [
-      `import { PaletteSpriteGame } from ${JSON.stringify(fixture)};`,
-      "export const gameDefinition = { gameClass: PaletteSpriteGame, gameType: 'fixture', displayName: 'Fixture', minPlayers: 2, maxPlayers: 4 };",
-    ].join('\n'));
-
-    const { passed, details } = await validateSpriteImages(rulesOf(cwd));
-    expect({ passed, details }).toEqual({ passed: true, details: undefined });
-    expect(checkRulesAgreement({ backend: 'table', colorPalette }, definition(PaletteSpriteGame, 2, 4)).details).toBeUndefined();
-  }, 30_000);
-
-  it('loads the rules once for every check that reads them (#1303)', () => {
-    const rules = projectRules(tempTree('bs-validate-loader-'), {});
-    const first = rules.load();
-    first.catch(() => {});
-    expect(rules.load()).toBe(first);
-  });
-});
-
-describe('validateRequiredFiles — a world has a different entry point (#168)', () => {
+describe('validateRequiredFiles asks for the rules index, and a real-time game\'s page (#168)', () => {
   let dir: string;
 
   beforeEach(() => {
     dir = tempTree('bs-required-files-');
     mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-    mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
     for (const file of ['boardsmith.json', 'package.json']) writeFileSync(join(dir, file), '{}');
-    for (const file of ['index.ts', 'game.ts']) writeFileSync(join(dir, 'src', 'rules', file), '');
+    writeFileSync(join(dir, 'src', 'rules', 'index.ts'), '');
   });
 
+  it('passes a table or world game with its rules index', async () => {
+    expect(await validateRequiredFiles(dir, 'next', {})).toMatchObject({ passed: true, details: [] });
+  });
 
-  function writeTableUi(): void {
+  it('names the rules index a game is missing', async () => {
+    rmSync(join(dir, 'src', 'rules', 'index.ts'));
+    expect((await validateRequiredFiles(dir, 'next', {})).details).toEqual(['src/rules/index.ts']);
+  });
+
+  it('asks a real-time game for its page too', async () => {
+    expect((await validateRequiredFiles(dir, 'realtime', {})).details).toEqual(['index.html']);
     writeFileSync(join(dir, 'index.html'), '');
-    writeFileSync(join(dir, 'src', 'ui', 'App.vue'), '');
-    writeFileSync(join(dir, 'src', 'ui', 'uis.ts'), '');
-  }
-
-  function writeWorldUi(): void {
-    writeFileSync(join(dir, 'world.html'), '');
-    writeFileSync(join(dir, 'src', 'world-main.ts'), '');
-    writeFileSync(join(dir, 'src', 'ui', 'uis.ts'), '');
-    writeFileSync(join(dir, 'src', 'rules', 'world.ts'), '');
-  }
-
-  it('passes a table game with the table entry point', async () => {
-    writeTableUi();
-    expect((await validateRequiredFiles(dir, 'table', {})).passed).toBe(true);
+    expect((await validateRequiredFiles(dir, 'realtime', {})).passed).toBe(true);
   });
 
-  it('passes a world with the world entry point and no table half', async () => {
-    writeWorldUi();
-    expect((await validateRequiredFiles(dir, 'world', {})).passed).toBe(true);
-  });
-
-  it('fails a world that declares one and has no world surface', async () => {
-    writeTableUi();
-    const result = await validateRequiredFiles(dir, 'world', {});
-    expect(result.passed).toBe(false);
-    expect(result.details).toContain('world.html');
-    expect(result.details).toContain('src/rules/world.ts');
-  });
-
-  it('still fails a table game missing its UI registry', async () => {
-    writeFileSync(join(dir, 'index.html'), '');
-    const result = await validateRequiredFiles(dir, 'table', {});
-    expect(result.passed).toBe(false);
-    expect(result.details).toEqual(['src/ui/uis.ts', 'src/ui/App.vue']);
-  });
-
-  it('asks a table that lost index.html but kept other UI files for its page and shell (#556)', async () => {
-    writeFileSync(join(dir, 'src', 'ui', 'uis.ts'), '');
-    const result = await validateRequiredFiles(dir, 'table', {});
-    expect(result.passed).toBe(false);
-    expect(result.details).toEqual(['index.html', 'src/ui/App.vue']);
-  });
-
-  it('asks a table with no UI yet (no index.html, #556) only for its rules', async () => {
-    expect(await validateRequiredFiles(dir, 'table', {})).toMatchObject({ passed: true, details: [] });
-    rmSync(join(dir, 'src', 'rules', 'game.ts'));
-    expect((await validateRequiredFiles(dir, 'table', {})).details).toEqual(['src/rules/game.ts']);
-  });
-
-  it('reads the rules from paths.rules, as build does, and names the resolved paths when missing (#843)', async () => {
+  it('reads the rules from paths.rules, as build does, and names the resolved path when missing (#843)', async () => {
     const config = { paths: { rules: 'rules' } };
     rmSync(join(dir, 'src', 'rules'), { recursive: true });
-    expect((await validateRequiredFiles(dir, 'table', config)).details).toEqual(['rules/index.ts', 'rules/game.ts']);
+    expect((await validateRequiredFiles(dir, 'next', config)).details).toEqual(['rules/index.ts']);
     mkdirSync(join(dir, 'rules'));
-    for (const file of ['index.ts', 'game.ts']) writeFileSync(join(dir, 'rules', file), '');
-    expect(await validateRequiredFiles(dir, 'table', config)).toMatchObject({ passed: true, details: [] });
+    writeFileSync(join(dir, 'rules', 'index.ts'), '');
+    expect(await validateRequiredFiles(dir, 'next', config)).toMatchObject({ passed: true, details: [] });
+  });
+});
+
+describe('only a failed check that is not a warning blocks', () => {
+  it('ignores a failed check marked as a warning', () => {
+    expect(
+      hasBlockingFailure([
+        { name: 'Metadata', passed: true, message: '' },
+        { name: 'Bundle Size', passed: false, message: 'x', severity: 'warning' },
+      ]),
+    ).toBe(false);
   });
 
-  it("looks for a world's world.ts in paths.rules too (#843)", async () => {
-    writeWorldUi();
-    const result = await validateRequiredFiles(dir, 'world', { paths: { rules: 'rules' } });
-    expect(result.details).toEqual(['rules/index.ts', 'rules/game.ts', 'rules/world.ts']);
+  it('still blocks on an ordinary failed check', () => {
+    expect(
+      hasBlockingFailure([
+        { name: 'Bundle Size', passed: false, message: 'x', severity: 'warning' },
+        { name: 'TypeScript', passed: false, message: 'boom' },
+      ]),
+    ).toBe(true);
   });
 });
 
 describe("#196: what validation tells an author to do next", () => {
   // styleText may or may not colour, depending on where the suite runs.
-  const plain = (isWorld: boolean, warnings = 0): string =>
-    successGuidance(isWorld ? 'world' : 'table', warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
+  const plain = (backend: 'next' | 'realtime', warnings = 0): string =>
+    successGuidance(backend, warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
 
-  it('a world project is told `boardsmith dev` runs the world, not a table half', () => {
-    const text = plain(true);
-    expect(text).toContain('`boardsmith dev` runs it');
-    expect(text).toContain('durable local store');
-    expect(text).toContain('boardsmith dev --reset');
-    expect(text).toContain('docs/persistent-worlds.md');
+  it('a table or world game is told to play it, test it and publish it', () => {
+    const text = plain('next');
+    expect(text).toContain('boardsmith dev');
+    expect(text).toContain('boardsmith test');
+    expect(text).toContain('boardsmith publish');
   });
 
-  it('a world project is never told about a table half or a flow it does not have', () => {
-    const text = plain(true);
-    expect(text).not.toContain('table half');
-    expect(text).not.toContain('Flow steps');
-    expect(text).not.toContain('play through your game');
-  });
-
-  it('a table project keeps the table guidance, and is told nothing about worlds', () => {
-    const text = plain(false);
-    expect(text).toContain('play through your game');
-    expect(text).toContain('Flow steps referencing non-existent actions');
-    expect(text).not.toContain('persistent world');
-  });
-
-  it('both backends still name build and publish', () => {
-    for (const isWorld of [true, false]) {
-      expect(plain(isWorld)).toContain('All validation checks passed!');
-      expect(plain(isWorld)).toContain('boardsmith build');
-      expect(plain(isWorld)).toContain('boardsmith publish');
-    }
+  it('a real-time game is told to play it in two browsers', () => {
+    const text = plain('realtime');
+    expect(text).toContain('two browsers');
+    expect(text).toContain('boardsmith publish');
   });
 
   it('a run with warnings says so instead of claiming every check passed', () => {
-    const text = plain(false, 2);
+    const text = plain('next', 2);
     expect(text).not.toContain('All validation checks passed!');
     expect(text).toContain('2 warning(s)');
   });

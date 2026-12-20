@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { createServer as createHttpServer, type IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { isSameOrInside } from '../lib/path-inside.js';
 
 import type { Duplex } from 'node:stream';
@@ -10,11 +10,8 @@ import type { Duplex } from 'node:stream';
 import { createServer as createViteServer, type Connect, type InlineConfig, type Plugin as VitePlugin, type ResolvedConfig, type ViteDevServer } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
 
-import type { RulesReloadQueue } from '../dev-host/rules-reload-queue.js';
 import type { HeldResource } from '../dev-host/shutdown.js';
 import { portRefusal } from '../dev-host/port.js';
-import { DEV_HOST_ALIVE_PATH } from '../../testing/browser-smoke-clock.js';
-import { rulesAnswered } from '../dev-host/rules-worker.js';
 
 interface HttpUpgradeServer {
   on(
@@ -95,7 +92,7 @@ function namedHosts({ server, preview }: ResolvedConfig): string[] {
 }
 
 // Any site's page may open a socket here (#719); browsers always send Origin, so a request without one is not a web page.
-export function fromOurOwnPage(req: IncomingMessage): boolean {
+function fromOurOwnPage(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (origin === undefined) return true;
   try {
@@ -105,18 +102,8 @@ export function fromOurOwnPage(req: IncomingMessage): boolean {
   }
 }
 
-export function requestPath(req: Connect.IncomingMessage): string {
+function requestPath(req: Connect.IncomingMessage): string {
   return (req.url ?? '/').split('?')[0]!;
-}
-
-export function answerAlive(server: ViteDevServer): void {
-  server.middlewares.use((req, res, next) => {
-    if (requestPath(req) !== DEV_HOST_ALIVE_PATH) return next();
-    void rulesAnswered().then(() => {
-      res.statusCode = 204;
-      res.end();
-    });
-  });
 }
 
 export function serveDevDocuments(
@@ -169,19 +156,6 @@ export function resolveDevHostDir(fromDir: string, marker: string): string {
     if (existsSync(join(candidate, marker))) return candidate;
   }
   return candidates[0]!;
-}
-
-export function reloadOnRulesEdit(args: {
-  vite: Pick<ViteDevServer, 'watcher'>;
-  rulesDir: string;
-  cwd: string;
-  queue: Pick<RulesReloadQueue, 'saved'>;
-}): void {
-  args.vite.watcher.add(args.rulesDir);
-  args.vite.watcher.on('change', (changed: string) => {
-    if (!isSameOrInside(args.rulesDir, changed)) return;
-    void args.queue.saved(relative(args.cwd, changed));
-  });
 }
 
 // Set by mutation in the config hook because merging a project's vite.config drops an inline watch: null.

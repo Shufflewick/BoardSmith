@@ -167,8 +167,8 @@ describe('--bsg-* tokens each have one kind (#349, #1950)', () => {
     const problems = [...byToken].map(([token, uses]) => problemWith(token, uses, defs)).filter(Boolean);
     expect(problems).toEqual([]);
 
-    expect(byToken.get('--bsg-cell')?.some((u) => u.kind === 'colour')).toBe(true);
-    expect(byToken.get('--bsg-cell-size')?.some((u) => u.kind === 'length')).toBe(true);
-    expect(byToken.get('--bsg-ring')?.some((u) => u.kind === 'shadow')).toBe(true);
+    expect(byToken.get('--bsg-surface')?.some((u) => u.kind === 'colour')).toBe(true);
+    expect(byToken.get('--bsg-s2')?.some((u) => u.kind === 'length')).toBe(true);
+    expect(byToken.get('--bsg-shadow-sm')?.some((u) => u.kind === 'shadow')).toBe(true);
   });
 });

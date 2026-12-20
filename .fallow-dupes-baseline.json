@@ -1,39 +1,15 @@
 {
   "kind": "dupes",
   "clone_groups": [
-    "src/session/testing/fixtures/bookkeeping-execute-fixture.ts:15-30|src/session/testing/fixtures/execute-barrier-fixture.ts:15-31",
-    "src/ui/components/auto-ui/renderers/HandRenderer.vue:377-383|src/ui/components/auto-ui/renderers/SpaceRenderer.vue:239-245",
-    "src/ui/components/auto-ui/ActionPanel.vue:1171-1179|src/ui/components/auto-ui/ActionPanel.vue:1272-1280",
     "src/cli/commands/verify-enumerate.ts:717-724|src/cli/commands/verify-enumerate.ts:831-838",
-    "src/session/testing/fixtures/collect-fixture.ts:45-55|src/session/testing/fixtures/collect-turns-fixture.ts:50-60",
-    "src/session/testing/fixtures/simultaneous-fixture.ts:24-34|src/session/testing/fixtures/simultaneous-fixture.ts:43-53",
-    "src/engine/element/game-element.ts:867-873|src/engine/element/game-element.ts:921-927",
-    "src/cli/commands/verify-classify.ts:1095-1102|src/cli/commands/verify-classify.ts:513-520",
-    "src/ui/components/auto-ui/ActionPanel.vue:1197-1209|src/ui/components/auto-ui/ActionPanel.vue:1302-1314",
-    "scripts/fitted-board-no-scroll-browser.mjs:37-41|scripts/phone-scroll-room-browser.mjs:37-41"
+    "src/cli/commands/verify-classify.ts:1095-1102|src/cli/commands/verify-classify.ts:513-520"
   ],
   "clone_fingerprints": [
-    "dup:b0033234:2",
-    "dup:d3c05801:2",
-    "dup:893191f2:2",
     "dup:58325c49:2",
-    "dup:ac59eade:2",
-    "dup:68db7a55:2",
-    "dup:56a4b332:2",
-    "dup:3647c322:2",
-    "dup:b6fcc5fe:2",
-    "dup:a46394bb:2"
+    "dup:3647c322:2"
   ],
   "normalized_clone_fingerprints": [
-    "dup:c77b3abb6f87acd9-r9:2",
-    "dup:c77b3abb6f87acd9-r8:2",
-    "dup:c77b3abb6f87acd9-r7:2",
-    "dup:c77b3abb6f87acd9-r10:2",
-    "dup:c77b3abb6f87acd9-r3:2",
-    "dup:c77b3abb6f87acd9-r6:2",
-    "dup:c77b3abb6f87acd9-r5:2",
-    "dup:c77b3abb6f87acd9-r4:2",
-    "dup:c77b3abb6f87acd9-r1:2",
-    "dup:c77b3abb6f87acd9-r2:2"
+    "dup:c77b3abb6f87acd9-r2:2",
+    "dup:c77b3abb6f87acd9-r1:2"
   ]
 }

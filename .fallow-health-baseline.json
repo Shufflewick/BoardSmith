@@ -14,27 +14,6 @@
         "count": 4
       }
     },
-    "src/bot-trainer/benchmark.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/bot/determinization.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/bot/mcts-bot.ts": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "src/cli/commands/audit.ts": {
       "complexity_moderate": {
         "count": 1
@@ -47,7 +26,7 @@
     },
     "src/cli/commands/build.ts": {
       "complexity_moderate": {
-        "count": 2
+        "count": 1
       }
     },
     "src/cli/commands/chunk-provenance.ts": {
@@ -98,11 +77,8 @@
       }
     },
     "src/cli/commands/lint.ts": {
-      "complexity_high": {
-        "count": 1
-      },
       "complexity_moderate": {
-        "count": 2
+        "count": 1
       }
     },
     "src/cli/commands/publish.ts": {
@@ -191,29 +167,6 @@
         "count": 3
       }
     },
-    "src/cli/dev-host/DevHost.vue": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 2
-      }
-    },
-    "src/cli/dev-host/WorldDevHost.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/cli/dev-host/bridge.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/cli/dev-host/multiplayer-host.ts": {
-      "complexity_moderate": {
-        "count": 2
-      }
-    },
     "src/cli/lib/verify-result.ts": {
       "complexity_moderate": {
         "count": 1
@@ -224,316 +177,13 @@
         "count": 1
       }
     },
-    "src/engine/action/action.ts": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 3
-      }
-    },
-    "src/engine/element/action-metadata.ts": {
-      "complexity_moderate": {
-        "count": 2
-      }
-    },
-    "src/engine/element/element-collection.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/element/element-query-equivalence.test.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/element/game-element.ts": {
-      "complexity_high": {
-        "count": 2
-      },
-      "complexity_moderate": {
-        "count": 3
-      }
-    },
-    "src/engine/element/game.ts": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 6
-      }
-    },
-    "src/engine/element/typed-array-codec.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/element/volatile-state.ts": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/engine/flow/describe-flow-position.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/flow/engine.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 9
-      }
-    },
-    "src/engine/flow/flow-navigation.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/tutorial/progress.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/utils/enumerate-moves.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/engine/utils/snapshot.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/eslint-plugin/rules/element-types.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/eslint-plugin/rules/no-element-array-state.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/eslint-plugin/rules/no-element-identity-comparison.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/runtime/runner.ts": {
-      "complexity_moderate": {
-        "count": 3
-      }
-    },
-    "src/session/move-summary.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/session/snapshot-session-host.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 4
-      }
-    },
-    "src/session/stateless-ops.ts": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/session/utils.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/sim/play-game.ts": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/sim/policies.ts": {
-      "complexity_critical": {
-        "count": 1
-      }
-    },
-    "src/testing/debug.ts": {
-      "complexity_moderate": {
-        "count": 3
-      }
-    },
-    "src/testing/dom-leak.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 3
-      }
-    },
-    "src/testing/simulate-tutorial.ts": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/testing/view-diff.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/DebugPanel.vue": {
-      "complexity_moderate": {
-        "count": 2
-      }
-    },
-    "src/ui/components/GameShell.vue": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "complexity_high": {
-        "count": 1
-      }
-    },
     "src/ui/components/PlayShell.vue": {
       "complexity_moderate": {
         "count": 1
       }
     },
     "src/ui/components/PlayersPanel.vue": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/ActionPanel.vue": {
-      "complexity_critical": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/auto-ui-helpers.ts": {
       "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/builtin-renderers.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/presentation.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/renderers/CardRenderer.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/renderers/GridBoardRenderer.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/renderers/HandRenderer.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/renderers/HexBoardRenderer.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/auto-ui/renderers/SpaceRenderer.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/debug/ActionsTab.vue": {
-      "complexity_critical": {
-        "count": 1
-      }
-    },
-    "src/ui/components/debug/DecksTab.vue": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/ui/components/debug/ElementsTab.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/debug/HistoryTab.vue": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/ui/components/debug/StateTab.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/debug/debug-view-tree.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/dice/Die3D.vue": {
-      "complexity_critical": {
-        "count": 1
-      }
-    },
-    "src/ui/components/helpers/FlyingCardsOverlay.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/components/helpers/ZoomPreviewOverlay.vue": {
-      "complexity_high": {
-        "count": 1
-      }
-    },
-    "src/ui/components/platformRequestClone.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/composables/useActionController.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 11
-      }
-    },
-    "src/ui/composables/useBoardActionBridge.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 3
-      }
-    },
-    "src/ui/composables/useDragDropTargets.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/composables/useFLIP.ts": {
-      "complexity_moderate": {
-        "count": 2
-      }
-    },
-    "src/ui/composables/useFlyingElements.ts": {
-      "complexity_critical": {
         "count": 1
       }
     },
@@ -542,42 +192,7 @@
         "count": 1
       }
     },
-    "src/ui/composables/useGameViewHelpers.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/composables/useZoomPreview.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "src/ui/theme.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/utils/image.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/ui/world/WorldShell.vue": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/world/action.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/world/definition.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
-    "src/world/migration.ts": {
       "complexity_moderate": {
         "count": 1
       }
@@ -585,65 +200,70 @@
   },
   "runtime_coverage_findings": [],
   "target_keys": [
+    "src/cli/commands/constraint-check.ts:high impact",
     "src/cli/lib/source-files.ts:high impact",
-    "src/cli/lib/player-options.ts:high impact",
-    "src/ui/components/debug/debug-format.ts:high impact",
-    "src/engine/action/choice-matching.ts:high impact",
-    "src/engine/action/action.ts:circular dependency",
-    "src/ui/components/auto-ui/auto-ui-helpers.ts:high impact",
-    "src/sim/policies.ts:complexity",
-    "src/cli/dev-host/multiplayer-host.ts:complexity",
-    "src/ui/components/auto-ui/ActionPanel.vue:complexity",
-    "src/bot/mcts-bot.ts:complexity",
-    "src/sim/report.ts:high impact",
-    "src/engine/element/game-element.ts:circular dependency",
-    "src/engine/element/seat-placeholders.ts:high impact",
-    "src/session/snapshot-session-host.ts:complexity",
-    "src/engine/element/game.ts:complexity",
-    "src/ui/components/GameShell.vue:complexity",
-    "src/ui/composables/useBoardActionBridge.ts:high impact",
-    "src/ui/composables/sharedSelection.ts:high impact",
-    "src/engine/action/subject-type.ts:high impact",
-    "src/eslint-plugin/rules/element-types.ts:high impact",
-    "src/cli/lib/config.ts:dead code",
-    "src/testing/dom-leak.ts:complexity",
-    "src/cli/commands/chunk-provenance.ts:complexity",
-    "src/cli/lib/child-output.ts:high impact",
-    "src/sim/play-game.ts:complexity",
-    "src/cli/commands/verify-run.ts:complexity",
-    "src/ui/composables/useElementBoardState.ts:high impact",
-    "src/engine/action/subject-index.ts:high impact",
-    "src/cli/dev-host/page-frames.test-helper.ts:high impact",
-    "src/engine/element/cell-index.ts:circular dependency",
-    "src/cli/commands/verify-example-replay.ts:complexity",
+    "scripts/browser-harness.mjs:high impact",
+    "src/next/hidden-check.ts:high impact",
+    "src/cli/commands/rulebook-sources.ts:high impact",
+    "src/next/world.ts:high impact",
+    "src/cli/lib/catalogue-check.ts:high impact",
+    "src/next/tutorial.ts:high impact",
+    "src/cli/commands/dev-next.ts:high impact",
+    "src/realtime/shove.test-helper.ts:high impact",
+    "src/next/options.ts:high impact",
+    "src/cli/lib/agent-roles.ts:high impact",
+    "src/next/moves.test.ts:circular dependency",
+    "src/next/examples/cribbage.ts:high impact",
     "src/cli/lib/execution-context.ts:high impact",
-    "src/cli/commands/ingest-archive.ts:complexity",
-    "src/ui/components/ControlsMenu.vue:complexity",
-    "src/engine/element/concealed-refs.ts:high impact",
-    "src/ui/components/PlayersPanel.vue:complexity",
+    "src/next/carry.ts:high impact",
+    "src/cli/commands/test-step-mutation.ts:high impact",
+    "src/cli/lib/started-processes.ts:high impact",
+    "src/next/partitions.ts:high impact",
+    "src/next/picking.ts:high impact",
+    "src/cli/commands/chunk-provenance.ts:complexity",
+    "src/next/manifest.ts:high impact",
+    "src/cli/lib/child-output.ts:high impact",
+    "src/next/bot.ts:high impact",
+    "src/next/platform.ts:high impact",
+    "src/realtime/checksum.ts:high impact",
+    "src/ui/components/shellBar.ts:high impact",
+    "src/next/reveal.ts:high impact",
+    "src/next/pure.ts:high impact",
+    "src/next/views.ts:high impact",
+    "src/cli/commands/verify-run.ts:complexity",
+    "src/next/ui/seat.ts:high impact",
+    "src/next/examples/skirmish.ts:high impact",
+    "src/next/examples/checkers.ts:high impact",
+    "src/ui/composables/useFocusTrap.ts:high impact",
+    "src/ui/utils/color-contrast.ts:high impact",
     "src/cli/lib/test-run-scope.ts:high impact",
-    "src/cli/commands/trace-check.ts:complexity",
-    "src/cli/commands/test-step-ast.ts:high impact",
-    "src/engine/tutorial/gate.ts:circular dependency",
-    "src/engine/tutorial/progress.ts:complexity",
-    "src/cli/lib/read-if-exists.ts:high impact",
-    "src/session/view-patch.ts:high impact",
-    "src/cli/commands/dev.ts:complexity",
+    "src/cli/commands/chunk-merge.ts:high impact",
+    "src/next/schema.test.ts:circular dependency",
+    "src/realtime/protocol.ts:high impact",
+    "src/cli/dev-host/next-dev-table.ts:high impact",
     "src/cli/lib/mutation-budget.ts:high impact",
-    "src/ui/components/helpers/ZoomPreviewOverlay.vue:complexity",
-    "src/cli/commands/drift-check.ts:complexity",
+    "src/cli/commands/test-step-ast.ts:high impact",
+    "src/cli/commands/trace-check.ts:complexity",
+    "src/cli/lib/merge-signoffs.ts:high impact",
+    "src/next/undo.ts:high impact",
+    "src/next/examples/notes.ts:high impact",
+    "src/cli/lib/run-log-roles.ts:high impact",
+    "src/eslint-plugin/rules/global-receiver.ts:high impact",
+    "src/cli/commands/ingest-archive.ts:complexity",
+    "src/next/state.ts:high impact",
+    "src/ui/hostChrome.ts:high impact",
+    "src/cli/lib/read-if-exists.ts:high impact",
     "src/cli/commands/publish.ts:complexity",
-    "src/cli/dev-host/DevHost.vue:complexity",
+    "src/next/consumer-typecheck.test.ts:circular dependency",
+    "src/cli/lib/git-output.ts:high impact",
+    "src/cli/lib/os-lock.ts:high impact",
+    "src/cli/commands/drift-check.ts:complexity",
+    "src/cli/commands/sketch-chunks.ts:high impact",
     "src/cli/commands/verify-classify.ts:complexity",
-    "src/ui/composables/useFlyingElements.ts:complexity",
+    "src/cli/dev-host/realtime-relay.ts:high impact",
+    "src/next/examples/epinephrine.ts:high impact",
+    "src/next/grids.ts:high impact",
     "src/cli/commands/verify-derive-check.ts:circular dependency",
-    "src/cli/lib/cover-art.ts:high impact",
-    "src/ui/components/debug/HistoryTab.vue:complexity",
-    "src/cli/commands/test-step-sfc.ts:high impact",
-    "src/cli/commands/verify-enumerate.ts:complexity",
-    "src/cli/commands/lint.ts:complexity",
-    "src/ui/components/debug/DecksTab.vue:complexity",
-    "src/ui/components/dice/Die3D.vue:complexity",
-    "src/ui/components/debug/ActionsTab.vue:complexity"
+    "src/cli/commands/verify-enumerate.ts:complexity"
   ]
 }

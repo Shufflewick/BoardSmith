@@ -12,23 +12,18 @@ import {
 } from './build-manifest.js';
 import {
   DISPATCH_FORMS,
-  findDefinedVerbs,
   findNextMoves,
   findRulesExports,
   findDispatchWrappers,
-  findFixtureWrappers,
-  findStartedFixtures,
   findTestFileDispatchedVerbs,
   findTestBlocks,
   findUnreachableGuards,
-  findVerbWrappers,
   type RulesExports,
   type SourceFile,
 } from './test-step-ast.js';
 import { runMutationCheck, type MutationSummary } from './test-step-mutation.js';
 import { scriptRegions } from './test-step-sfc.js';
 import { findCodeRun, supportFilesLoaded, type CodeRunContext } from './test-step-code-run.js';
-import { findHandBuiltShellContext } from './test-step-shell-context.js';
 import { findChunkCommits } from '../lib/chunk-commits.js';
 import { blameHeader, gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { chunkMdPath, relChunkMdPath } from '../lib/project-paths.js';
@@ -51,7 +46,6 @@ const TEST_STEP_FINDING_KINDS = Object.freeze([
   'claim-uncovered',
   'verb-not-dispatched',
   'unreachable-guard',
-  'hand-built-shell-context',
   'suite-not-green',
   'test-not-run',
   'claim-survives-mutation',
@@ -404,13 +398,10 @@ interface ChunkChanges {
 
 async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<string[]> {
   const implementation = await implementationNow(projectDir);
-  const wrappers = findVerbWrappers(implementation);
   const rules = findRulesExports(implementation);
   const verbs = new Set<string>();
   for (const { path, text } of implementation) {
-    const lines = chunk?.added.get(path);
-    if (chunk !== undefined && !lines) continue;
-    if (wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
+    if (chunk !== undefined && !chunk.added.has(path)) continue;
     const moves = chunk === undefined ? findNextMoves(text, path, rules) : await nextMovesAdded(projectDir, { path, text }, rules, chunk.commits);
     moves.forEach((v) => verbs.add(v));
   }
@@ -465,13 +456,6 @@ export async function undispatchedVerbs(projectDir: string): Promise<{ defined: 
   const verbs = await definedVerbs(projectDir);
   const dispatched = await dispatchedVerbs(projectDir, (await projectScripts(projectDir)).filter((f) => isTestFile(f.path)));
   return { defined: verbs.length, undispatched: verbs.filter((verb) => !dispatched.has(verb)) };
-}
-
-export async function unstartedFixtures(projectDir: string, declared: readonly string[]): Promise<string[]> {
-  const tests = (await projectScripts(projectDir)).filter((f) => isTestFile(f.path));
-  const wrappers = findFixtureWrappers([...(await testSupportSources(projectDir)), ...tests]);
-  const started = new Set(tests.flatMap((f) => findStartedFixtures(f.text, f.path, wrappers)));
-  return declared.filter((name) => !started.has(name));
 }
 
 async function verbFindings(projectDir: string, verbs: string[], testFiles: ChunkTestFile[]): Promise<TestStepFinding[]> {
@@ -581,22 +565,6 @@ async function chunkTestScope(
   };
 }
 
-function shellContextFindings(scope: ChunkTestScope): TestStepFinding[] {
-  return scope.touched.flatMap(({ path, text }) =>
-    findHandBuiltShellContext(text, path).map(({ line, key }) => ({
-      kind: 'hand-built-shell-context' as const,
-      subject: `${path}:${line}`,
-      detail:
-        `Line ${line} of ${path} provides ${key} by hand, and only one of the two shells (a table's GameShell, a ` +
-        "world's WorldShell) provides it. A board that reads it then passes this test and throws in the other " +
-        'shell, as a world board once did in play with every test green. Mount with `renderAsSeat`, or pass the ' +
-        '`provide` of `tableShellContext(...)` or `worldShellContext(...)` (all from boardsmith/testing): each gives ' +
-        'exactly what the real shell gives and refuses a key it does not. Put any value you need to replace in their ' +
-        '`provide` option.',
-    })),
-  );
-}
-
 function guardRunsCodeFindings(scope: ChunkTestScope): TestStepFinding[] {
   return scope.guards.flatMap(({ path, text }) => {
     const run = findCodeRun(text, path, scope.context);
@@ -675,7 +643,6 @@ export async function checkTestStep(
   ];
   const scope = await chunkTestScope(dir, chunkCommits, rows.testFiles);
   findings.push(
-    ...shellContextFindings(scope),
     ...guardRunsCodeFindings(scope),
     ...unlistedTestFindings(scope, dir, rows.testFiles),
   );

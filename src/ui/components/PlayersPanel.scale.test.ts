@@ -39,23 +39,10 @@ describe('R1: the seat list is bounded by default', () => {
     expect(wrapper.find('.player-card .you-badge').exists()).toBe(true);
   });
 
-  it('always keeps the acting seat', () => {
-    const wrapper = mountPanel({ players: seats(500), playerSeat: 0, dueSeats: [400] });
-    expect(wrapper.text()).toContain('Player 400');
-  });
-
-  it('keeps every awaiting seat it can fit', () => {
-    const wrapper = mountPanel({
-      players: seats(500),
-      playerSeat: 0,
-      dueSeats: [310, 320],
-    });
-    expect(wrapper.text()).toContain('Player 310');
-    expect(wrapper.text()).toContain('Player 320');
-  });
-
   it('keeps the rows in the order it was given them', () => {
-    const wrapper = mountPanel({ players: seats(500), playerSeat: 40, dueSeats: [12] });
+    const players = seats(500);
+    players[12]!.connected = true;
+    const wrapper = mountPanel({ players, playerSeat: 40 });
     const shownSeats = wrapper.findAll('.player-card .player-name').map(n => Number(n.text().split(' ')[1]));
     expect([...shownSeats].sort((a, b) => a - b)).toEqual(shownSeats);
   });
@@ -68,8 +55,8 @@ describe('R1: the seat list is bounded by default', () => {
 });
 
 describe('R1: presence is a marking on the seat row', () => {
-  it('marks present and absent seats when the host has a live claim', () => {
-    const wrapper = mountPanel({ players: seats(4), presentSeats: [0, 2] });
+  it('marks present and absent seats when the host knows who is here', () => {
+    const wrapper = mountPanel({ players: seats(4).map((p) => ({ ...p, connected: p.seat % 2 === 0 })) });
     const marks = wrapper.findAll('.conn-status');
     expect(marks).toHaveLength(4);
     expect(marks[0]!.classes()).toContain('is-online');
@@ -77,54 +64,15 @@ describe('R1: presence is a marking on the seat row', () => {
     expect(marks[2]!.classes()).toContain('is-online');
   });
 
-  it('marks nothing when presence is not known — null is not an empty room', () => {
-    const wrapper = mountPanel({ players: seats(4), presentSeats: null });
-    expect(wrapper.findAll('.conn-status')).toHaveLength(0);
-  });
-
   it('marks nothing when the backend has no presence at all', () => {
     const wrapper = mountPanel({ players: seats(4) });
     expect(wrapper.findAll('.conn-status')).toHaveLength(0);
   });
 
-  it('lets a table\'s own per-player connection flag win over the world\'s set', () => {
-    const players = seats(2);
-    players[0]!.connected = false;
-    const wrapper = mountPanel({ players, presentSeats: [0, 1] });
-    expect(wrapper.findAll('.conn-status')[0]!.classes()).toContain('is-offline');
-  });
-
   it('prefers seats that are here when it has to choose which to show', () => {
     const present = [400, 401, 402];
-    const wrapper = mountPanel({ players: seats(500), playerSeat: 0, presentSeats: present });
+    const wrapper = mountPanel({ players: seats(500).map((p) => ({ ...p, connected: present.includes(p.seat) })), playerSeat: 0 });
     for (const s of present) expect(wrapper.text()).toContain(`Player ${s}`);
-  });
-});
-
-describe('R1: a seat lookup does not scan the whole roster per row (#907)', () => {
-  function counted(list: number[]): { list: readonly number[]; reads: () => number } {
-    let reads = 0;
-    const proxy = new Proxy(list, {
-      get(target, key, receiver) {
-        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    return { list: proxy, reads: () => reads };
-  }
-
-  const all = Array.from({ length: 500 }, (_, i) => i);
-
-  it('reads the present seats a bounded number of times, not once per row', () => {
-    const present = counted([...all]);
-    mountPanel({ players: seats(500), presentSeats: present.list });
-    expect(present.reads()).toBeLessThan(500 * 5);
-  });
-
-  it('reads the acting seats a bounded number of times, not once per row', () => {
-    const due = counted([...all]);
-    mountPanel({ players: seats(500), dueSeats: due.list });
-    expect(due.reads()).toBeLessThan(500 * 5);
   });
 });
 

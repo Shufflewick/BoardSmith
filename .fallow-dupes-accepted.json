@@ -1,21 +1,6 @@
 {
   "accepted": [
     {
-      "content": "064bedd6661ea457",
-      "lines": 11,
-      "files": [
-        "src/session/testing/fixtures/simultaneous-fixture.ts"
-      ]
-    },
-    {
-      "content": "111384d0fbfee45b",
-      "lines": 11,
-      "files": [
-        "src/session/testing/fixtures/collect-fixture.ts",
-        "src/session/testing/fixtures/collect-turns-fixture.ts"
-      ]
-    },
-    {
       "content": "1207ddfa1fa44b57",
       "lines": 8,
       "files": [
@@ -23,55 +8,10 @@
       ]
     },
     {
-      "content": "22fd9ee1edbe9be5",
-      "lines": 7,
-      "files": [
-        "src/ui/components/auto-ui/renderers/HandRenderer.vue",
-        "src/ui/components/auto-ui/renderers/SpaceRenderer.vue"
-      ]
-    },
-    {
-      "content": "4a87289386dc3787",
-      "lines": 9,
-      "files": [
-        "src/ui/components/auto-ui/ActionPanel.vue"
-      ]
-    },
-    {
-      "content": "64bd75c9d55c337a",
-      "lines": 13,
-      "files": [
-        "src/ui/components/auto-ui/ActionPanel.vue"
-      ]
-    },
-    {
-      "content": "85080b09136ac9fd",
-      "lines": 5,
-      "files": [
-        "scripts/fitted-board-no-scroll-browser.mjs",
-        "scripts/phone-scroll-room-browser.mjs"
-      ]
-    },
-    {
-      "content": "a949a16a4975234b",
-      "lines": 7,
-      "files": [
-        "src/engine/element/game-element.ts"
-      ]
-    },
-    {
       "content": "abe505cb0a457948",
       "lines": 8,
       "files": [
         "src/cli/commands/verify-classify.ts"
-      ]
-    },
-    {
-      "content": "fd1f8dbd2987f094",
-      "lines": 17,
-      "files": [
-        "src/session/testing/fixtures/bookkeeping-execute-fixture.ts",
-        "src/session/testing/fixtures/execute-barrier-fixture.ts"
       ]
     }
   ]

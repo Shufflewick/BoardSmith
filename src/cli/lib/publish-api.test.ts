@@ -244,15 +244,15 @@ describe('initiatePublish manifest payload', () => {
     expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 8 })).not.toHaveProperty('carry');
   });
 
+  it("sends a boardsmith/next game's options, which the lobby offers its players, and omits them for a game with none", async () => {
+    const gameOptions = [{ id: 'target', kind: 'number', label: 'Points to win', min: 5, max: 21, default: 11 }];
+    expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 9, gameOptions })).gameOptions).toEqual(gameOptions);
+    expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 9 })).not.toHaveProperty('gameOptions');
+  });
+
   it('threads the derived backend through beside the set', async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'world' })).backend)
       .toBe('world');
-  });
-
-  it('threads a roundDeadline block through to the initiate body', async () => {
-    const roundDeadline = { defaultHours: 72, minHours: 6, maxHours: 336, mindingSafe: true };
-    expect((await sentManifest({ displayName: 'Fixture', roundDeadline })).roundDeadline)
-      .toEqual(roundDeadline);
   });
 
   it('threads a derived world block through, and omits it for a table', async () => {

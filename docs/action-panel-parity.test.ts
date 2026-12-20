@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, sep } from 'node:path';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-import.meta.glob(['/src/**/*{ActionPanel,action-panel}*', '/src/engine/action/{action-builder,types}.ts', '/src/ui/types.ts', '/src/ui/components/{GameShell,PlayShell}.vue', '/src/ui/world/WorldShell.vue']);
+import.meta.glob(['/src/**/*{ActionPanel,action-panel}*', '/src/ui/components/PlayShell.vue']);
 
 const DOCS = dirname(fileURLToPath(import.meta.url));
 const REPO = dirname(DOCS);
@@ -130,9 +130,7 @@ describe('Action Panel parity doctrine', () => {
  * `ActionPanel.focus.test.ts` kept the retired noun in three comments for as
  * long as it did because nobody remembered to add it, and a retirement gate
  * that does not cover the file where the word survives is not a gate. It finds
- * every file under `src/` whose name mentions the surface -- fourteen when this
- * replaced the list, and #228's three new ones the moment they merged, with no
- * edit here.
+ * every file under `src/` whose name mentions the surface, with no edit here.
  *
  * `docs/action-panel-parity.test.ts` matches the pattern and is excluded: this
  * file has to spell the retired noun to retire it.
@@ -147,7 +145,7 @@ const surfaceOwnFiles = (): readonly string[] =>
 describe('one name for the surface: "Action Panel"', () => {
   /**
    * The prose surfaces: files that discuss the panel without being named for
-   * it, so no derivation can find them. The shells are here because the
+   * it, so no derivation can find them. The shell is here because the
    * surface's own container is exactly where "dock" creeps back in -- the
    * issue that asked #230 for a collapse control called it one. The bar is
    * `.actionbar`; the panel is the Action Panel.
@@ -155,21 +153,15 @@ describe('one name for the surface: "Action Panel"', () => {
   const PROSE_SURFACES = [
     'docs/ui.md',
     'src/cli/slash-command/bs/build/build.md',
-    'src/engine/action/action-builder.ts',
-    'src/engine/action/types.ts',
-    'src/ui/components/GameShell.vue',
     'src/ui/components/PlayShell.vue',
-    'src/ui/world/WorldShell.vue',
   ] as const;
 
   const NAMED_SURFACES = [...surfaceOwnFiles(), ...PROSE_SURFACES];
 
   it('covers every file named for the surface, so none is covered by memory', () => {
-    // The list this replaced named ActionPanel.vue and nothing else under
-    // auto-ui/, which is how three comments in a sibling test survived (#233).
-    expect(surfaceOwnFiles()).toContain('src/ui/components/auto-ui/ActionPanel.vue');
-    expect(surfaceOwnFiles()).toContain('src/ui/components/auto-ui/ActionPanel.focus.test.ts');
-    expect(surfaceOwnFiles()).toContain('src/ui/components/GameShell.action-panel-escape-hatch.test.ts');
+    // A hand-written list missed a sibling test, which is how three comments in it survived (#233).
+    expect(surfaceOwnFiles()).toContain('src/next/ui/ActionPanel.vue');
+    expect(surfaceOwnFiles()).toContain('src/next/ui/ActionPanel.test.ts');
   });
 
   it.each(NAMED_SURFACES)('%s does not call it a "dock"', (path) => {
@@ -184,12 +176,5 @@ describe('one name for the surface: "Action Panel"', () => {
       `"dock" is retired as a name for the Action Panel — one surface, one name. ` +
         `The API says ActionPanel; the prose must not say something else.`,
     ).toBe('');
-  });
-
-  it('has no `suppressFromDock` left anywhere in src or docs', () => {
-    // The rename is only worth anything if the old name is gone: two spellings
-    // of one flag is how the two-names problem started.
-    const hits = read('src/engine/action/action-builder.ts') + read('src/ui/types.ts');
-    expect(hits).not.toMatch(/suppressFromDock/);
   });
 });

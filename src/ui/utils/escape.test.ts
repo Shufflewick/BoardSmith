@@ -10,6 +10,6 @@ it('no UI or dev host source reads the Escape key except through handleEscape', 
   const readers = Object.entries(sources)
     .filter(([path, text]) => !path.endsWith('/src/ui/utils/escape.ts') && /['"]Escape['"]|@key(?:down|up)\.esc/.test(text))
     .map(([path]) => path);
-  expect(Object.keys(sources).length).toBeGreaterThan(100);
+  expect(Object.keys(sources).length).toBeGreaterThan(40);
   expect(readers).toEqual([]);
 });
