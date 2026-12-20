@@ -1922,7 +1922,7 @@ async function skipAWait(page: Page, offers: Offers, walk: SmokeWalk, memory: Wa
 // An OFF Action Panel holds its buttons out of the page, so it is turned ON before the panel is read (#1482, #2086).
 // On a phone, Actions is in the menu, so the menu opens first; choosing Actions closes it again.
 async function setTheBar(frame: Frame, to: 'open' | 'collapse'): Promise<void> {
-  const press = () =>
+  const pressTheControl = () =>
     inPageTime(frame.page(), to === 'open' ? 'turning the Action Panel on' : 'turning the Action Panel off', () =>
       frame.evaluate((opening) => {
         if (!opening) {
@@ -1941,10 +1941,10 @@ async function setTheBar(frame: Frame, to: 'open' | 'collapse'): Promise<void> {
         return 'menu';
       }, to === 'open'),
     );
-  let pressed = await press();
+  let pressed = await pressTheControl();
   if (pressed === 'menu') {
     await framesPass(frame);
-    pressed = await press();
+    pressed = await pressTheControl();
   }
   if (pressed !== 'none') await framesPass(frame);
 }
