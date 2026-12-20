@@ -310,7 +310,9 @@ function recordRulesWire(options: ContractOptions): void {
     process.exitCode = 1;
     return;
   }
-  writeFileSync(RULES_WIRE_FILE, `${JSON.stringify({ versions: next }, null, 2)}\n`);
+  // The rest of the file, such as the carry cap, is kept as it was.
+  const file = JSON.parse(readFileSync(RULES_WIRE_FILE, 'utf8')) as Record<string, unknown>;
+  writeFileSync(RULES_WIRE_FILE, `${JSON.stringify({ ...file, versions: next }, null, 2)}\n`);
   console.log(styleText('green', `\n✓ Rules wire version ${versionsOf(next).at(-1)}`));
   console.log(styleText('dim', `\nCommit ${RULES_WIRE_PATH}.\n`));
 }

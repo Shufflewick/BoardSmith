@@ -239,6 +239,11 @@ describe('initiatePublish manifest payload', () => {
     expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 4 })).not.toHaveProperty('bot');
   });
 
+  it("sends that a boardsmith/next game is a campaign, which the host needs to store what each sitting carries, and omits it for one that is not (#2091)", async () => {
+    expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 8, carry: true })).carry).toBe(true);
+    expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 8 })).not.toHaveProperty('carry');
+  });
+
   it('threads the derived backend through beside the set', async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'world' })).backend)
       .toBe('world');

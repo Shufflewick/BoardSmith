@@ -199,7 +199,7 @@ interface SetupTools {
 }
 ```
 
-plus `options`, the values the table chose (see [Game options](#game-options)). `perSeat` builds a record with one entry per seat, from 1. `after` runs once right after `setup`, so setup can leave dealing to it, as Card Race does.
+plus `options`, the values the table chose (see [Game options](#game-options)), and in a campaign `carried`, what the last sitting left (see [Campaigns](#campaigns-state-carried-between-sittings)). `perSeat` builds a record with one entry per seat, from 1. `after` runs once right after `setup`, so setup can leave dealing to it, as Card Race does.
 
 ## Players and seats
 
@@ -372,6 +372,46 @@ result?: (state: DeepReadonly<T>) => { winners: readonly number[] } | { draw: tr
 Card Race returns `{ winners: state.winners }`. The host asks once the game has ended, whatever ended it: a move, the platform's work or a time-out. A game with no `result`, or one that returns no winners, is a loss for every seat. A result that names a seat the table does not have, names a seat twice, or gives both winners and a draw throws, naming the mistake; `boardsmith test`'s random games ask every game they play to an end. In a test, `table(...).result()` gives the result (see [Testing](./testing.md)).
 
 The table page's ending banner reads "The game is over." without naming a winner, in `boardsmith dev` and on the platform.
+
+## Campaigns: state carried between sittings
+
+A campaign is a table game played over several sittings, each one starting from what the last left. Declare `carry` in `rules.game` with a parser for each part it carries and `of`, a pure function of the ended game's data that says what to carry:
+
+```ts
+carry?: {
+  shared?: (stored: Json) => Shared; // the value every seat shares
+  perSeat?: (stored: Json) => Mine; // each seat's own value
+  of: (state: DeepReadonly<T>) => { shared: Shared; seats: Record<number, Mine> };
+};
+```
+
+A parser reads a stored value back: it returns it typed, and throws a readable error when the JSON does not fit. `setup` then also gets `carried`, typed from the parsers:
+
+```ts
+carried: { shared: Shared | null; seats: Record<number, Mine | null> } | null;
+```
+
+`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The caravan example (`src/next/examples/caravan.ts`) carries its supplies as `shared` and each traveller's renown as `perSeat`:
+
+```ts
+carry: {
+  shared: parseSupplies,
+  perSeat: parseRenown,
+  of: (state) => ({ shared: state.supplies, seats: state.renown }),
+},
+setup: ({ perSeat, carried }) => ({
+  supplies: carried === null || carried.shared === null ? FIRST_SUPPLIES : carried.shared + RESUPPLY,
+  renown: perSeat((seat) => carried?.seats[seat] ?? 0),
+  leg: 0,
+  turn: 1,
+}),
+```
+
+Write each parser as a named function taking `Json`, as the caravan does, so the types of `carried` and of what `of` returns come from it wherever `carry` sits in the definition.
+
+The host asks for `of` once, when the game ends. A seat's value goes to that seat's account and is never sent to anyone else; seat numbers change between sittings, so the host gives each seat the value its account holds. The engine runs the parsers on both sides: a stored value that does not fit refuses the start with the parser's message, and a value `of` returns that does not fit refuses the move that ended the game. Each part, the shared value and each seat's, holds at most 8 KiB as JSON (`CARRY_MAX_PART_BYTES`); over it, the move that ended the game is refused, naming the size. To change what a game carries, read the old shape in the parser and return the new one.
+
+A world cannot declare `carry`: its state already lasts. In a test, `table(...).carry()` gives what a sitting leaves and `table(game, { seats, carried })` starts the next from it (see [Testing](./testing.md)). `boardsmith dev` keeps what a campaign carried in `.boardsmith-dev-store.json` beside `boardsmith.json`: "New game" on an ended game starts the next sitting from it, and `boardsmith dev --reset` forgets it.
 
 ## Game options
 
