@@ -359,7 +359,7 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 /**
  * The computation of an external-result step, defined apart from the game so a browser that has
  * only the rules bundle can run it: list it in the game definition's `externalWork` and use it in
- * the flow with {@link ExternalResultConfig.work}. See docs/actions-and-flow.md, "externalResult".
+ * the flow with {@link ExternalResultConfig.work}.
  *
  * Every function sees only the committed input as JSON and nothing of the game, so a browser
  * running the same code reaches the same result as the trusted path.
@@ -393,7 +393,7 @@ export interface ExternalWork<
 
 /**
  * A step whose result is computed outside the game: the flow stops at it with no seat due until the
- * host applies a result. See docs/actions-and-flow.md, "externalResult".
+ * host applies a result.
  */
 export interface ExternalResultConfig<
   G extends Game = Game,

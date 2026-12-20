@@ -13,7 +13,7 @@ import {
   verifyRepairRoundCommand,
   VERIFY_RUN_ROUND_BUDGET,
 } from './verify-repair.js';
-import { createProgram } from '../cli.js';
+import { createPipelineProgram } from '../pipeline-cli.js';
 import { DESIGN_DIR, chunkMdPath } from '../lib/project-paths.js';
 import {
   readLedgerOrThrow,
@@ -29,20 +29,9 @@ import { toPosix } from '../lib/posix-path.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-const FIXTURE_ROOT = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  '.planning',
-  'phases',
-  '175-impact-map-repair-gating',
-  '175-FIXTURES',
-  '174-07-contradictory',
-  'staged',
-);
+const FIXTURE_ROOT = join(__dirname, '__fixtures__/verify-contradictory-staged');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/175-impact-map-repair-gating/175-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { eager: true });
 
 async function fixtureSha256Tree(dir: string): Promise<Record<string, string>> {
   const map: Record<string, string> = {};
@@ -411,16 +400,16 @@ describe('verify-repair-round — refuses a path before it reads anything', () =
 });
 
 describe('cli — the post-repair commands are registered', () => {
-  it('registers verify-repair-round and verify-repair-gate, each requiring --chunk and taking --run-id', () => {
-    const program = createProgram();
-    for (const name of ['verify-repair-round', 'verify-repair-gate']) {
+  it('registers verify-repair-round and verify-repair-close, each requiring --chunk and taking --run-id', () => {
+    const program = createPipelineProgram();
+    for (const name of ['verify-repair-round', 'verify-repair-close']) {
       const command = program.commands.find((c) => c.name() === name);
       expect(command, `${name} is not registered`).toBeDefined();
       const chunk = command!.options.find((o) => o.long === '--chunk');
       expect(chunk?.mandatory).toBe(true);
       expect(command!.helpInformation()).toMatch(/--json/);
     }
-    for (const name of ['verify-repair-round', 'verify-repair-gate']) {
+    for (const name of ['verify-repair-round', 'verify-repair-close']) {
       const command = program.commands.find((c) => c.name() === name)!;
       expect(command.helpInformation()).toMatch(/--run-id/);
       expect(command.options.find((o) => o.long === '--episode')).toBeUndefined();

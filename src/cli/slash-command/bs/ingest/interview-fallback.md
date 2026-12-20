@@ -1,19 +1,12 @@
-# Interview Fallback — No-Rulebook Structured Interview (INGEST-03)
+# Interview Fallback — No-Rulebook Structured Interview
 
 This is the no-rulebook input path: the orchestrator (`ingest-rules.md` Step 2) delegates here
 when the designer has no written rulebook (unpublished prototype, rules in the designer's head).
 The project scaffold (`ingest-rules.md` Step 1) has already run — every `rulebook/` write below
 targets the scaffolded project directory the session is now inside, never its parent.
-The question sequence below extends the old `/design-game` skill's Phase 2 six-question
-sequence (`instructions.md` lines 121-223) with two additions the plan requires — a setup
-question and an actions question — plus a component-proportions follow-up; same one-at-a-time
-cadence, same Clarification Protocol. Without those additions the interview path would produce
-no setup or actions slice for chunks to cite, and no aspect ratios for `ASSETS.md`'s
-layout-stable placeholders. The one required adaptation (see "Output Re-Target" below) is that
-this path produces the SAME `rulebook/NN-topic.md` + `rulebook/INDEX.md` files the transcription
-path (`ingest/transcription.md`) produces — not PROJECT.md prose. INGEST-03 depends on this
-identity: every downstream ingest step (synthesis, sketch derivation, scaffold) is unaffected by
-which input path was taken.
+This path produces the SAME `rulebook/NN-topic.md` + `rulebook/INDEX.md` files the transcription
+path (`ingest/transcription.md`) produces (see "Output Re-Target" below), so every downstream
+ingest step (synthesis, sketch derivation) is unaffected by which input path was taken.
 
 ## Outputs
 
@@ -150,11 +143,10 @@ This one question can prevent multiple iterations of fixes. Examples:
 
 Wait for confirmation before proceeding to output writing.
 
-## Output Re-Target (the one required adaptation)
+## Output Re-Target
 
-The old skill's Phase 2 fed straight into its own Phase 4 PROJECT.md template. This path does
-NOT do that, and the session conducting the interview writes none of it (`routing.md` "The
-Designer's Session Writes No File"). Once the answers are confirmed, dispatch the `judgement`
+The session conducting the interview writes none of the output (`routing.md` "The Designer's
+Session Writes No File"). Once the answers are confirmed, dispatch the `judgement`
 role's agent once, `Work: record interview slices`, handed the resolved absolute path of this file
 and this section and every confirmed answer in the designer's own words, with its question number
 and the interview date; it writes everything this section and the next describe, commits, and
@@ -175,21 +167,22 @@ referenced in each answer (component names, mechanic vocabulary) are returned in
 identically — the orchestrator's Step 3 synthesis does not need to know which input path
 produced the terms it's indexing.
 
-This path also copies and fills `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md`
-into `rulebook/INDEX.md`, exactly as `ingest-rules.md` Step 3 does for the rulebook (transcription)
-path — there is no separate INDEX shape for the interview path. No line of the template's header
-block is omitted here either, even though there is no source file to archive on this path:
+The record agent also copies `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md`
+into `rulebook/INDEX.md` and fills its header; on the rulebook path `init` writes the same shape,
+so there is no separate INDEX shape for the interview path. No header line is omitted, even
+though there is no source file to archive on this path:
 
-- `Edition:` keeps its existing `unpublished — designer statement` value.
+- `Edition:` is `unpublished — designer statement`.
 - `Source:` and `Source hash:` are each written with the explicit value
-  `not applicable — no source rulebook (interview path)`, since there is nothing to archive or
-  hash on this path — there is no `rulebook/source/` directory here (Step 2.5 does not run on
-  this path), and that absence is expected only on this path.
+  `not applicable — no source rulebook (interview path)`: there is no source to archive or hash,
+  so there is no `rulebook/source/` directory here, and that absence is expected only on this
+  path.
 - `Transcribed:` is the ISO date of the interview session.
 
-`## Open Rules Gaps` is written on this path too, filling the template's heading on the same
-always/`_None._` terms it states, populated from any rule the designer named but could not define
-during the interview.
+Leave `## Open Rules Gaps` and its fences exactly as the template has them: only
+`npx --no-install boardsmith-pipeline ingest-gaps` writes that section, run by the `pre-commit` hook on the record agent's
+commit. A rule the designer named but could not define goes into its slice as a
+`Named-but-undefined (designer statement, ingest session, Q{n}): <rule name>` line, which the sweep copies into the section.
 
 ## Aspect Detection (cite, do not recopy)
 
@@ -198,5 +191,5 @@ After the interview is confirmed, detect which aspects apply using the keyword t
 the keywords `../aspects/index.md` lists (Dice, PlayingCards, HexGrid, SquareGrid), case-insensitive,
 allowing multiple aspects and keyword-absent inference exactly as `../aspects/index.md` describes.
 Detected aspects feed the component inventory the same way a rulebook's stated components would
-in the transcription path — they are not a separate PROJECT.md field, they seed `ASSETS.md`
-alongside whatever else Step 3 synthesis records.
+in the transcription path: they seed `ASSETS.md` alongside whatever else Step 3 synthesis
+records.

@@ -10,7 +10,7 @@
      never an authority on chunk state: the chunk's own CHUNK.md Status wins on any disagreement.
      When chunks are built at the same time, each on its own branch, each chunk's entries are
      written in that chunk's own checkout, so this file merges with the chunk and never with anyone
-     else's writes (#294). -->
+     else's writes. -->
 
 <!-- Append-only. A dispatch is recorded BEFORE the subagent is launched (so a crash mid-chunk is
      visible as a dispatch with no outcome) and its Outcome is filled in once, when that dispatch
@@ -20,13 +20,14 @@
      the log a readable history of how many passes the work took, who did each one, and how many
      review rounds it needed.
 
-     Historical entries from the old Pipeline template stay unchanged, with unknown routing
+     Entries recorded before the routing fields existed stay unchanged, with unknown routing
      facts left unrecorded and any original "never launched" Detail preserved. ledger-check
-     recognizes them only with pre-#454 git provenance; all new dispatches need the fields below.
-     See routing.md "The Run Log" and node_modules/boardsmith/docs/migration-guide.md (#710). Historical entries supply
-     no routing or retry count to current work and cannot be a new retry or review's source.
+     accepts them only when git shows they were recorded before those fields existed; all new
+     dispatches need the fields below. See routing.md "The Run Log" and
+     node_modules/boardsmith/docs/migration-guide.md. Those older entries supply no routing or
+     retry count to current work and cannot be a new retry or review's source.
 
-     CHECKED AS CODE: `boardsmith ledger-check` fails when a Dispatched at or Finished at is not a
+     CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails when a Dispatched at or Finished at is not a
      clock read in that exact shape, when a finish is earlier than its dispatch, when a dispatch is
      earlier than the one logged before it, when Outcome and Finished at disagree about whether
      the dispatch has returned, and when a time is later than the commit in the game's history
@@ -49,13 +50,13 @@
        after that Work failed is a retry of it, and is checked as one.
      - Role: mechanical | bounded | judgement | second-opinion (routing.md "Which Role Each Step
        Uses"; reviewers are recorded in review rounds, not here)
-     - Agent: the agent type actually dispatched, as `npx boardsmith agent <role>` printed it
+     - Agent: the agent type actually dispatched, as `npx --no-install boardsmith-pipeline agent <role>` printed it
      - Retry of: none, also when this dispatch carries on one that stopped at a gate or a crash
        (Outcome gate, or still pending), which it does
        at the same role and as the same attempt; "Dispatch M" for the failed dispatch this one
        retries; or "Review Round M" for the review round that asked for changes to the work this
        one redoes. A first failure is retried once at the role that failed, a second failure there
-       one role up (`npx boardsmith agent <role> --escalate`), and a second failure at the top goes
+       one role up (`npx --no-install boardsmith-pipeline agent <role> --escalate`), and a second failure at the top goes
        to the designer (routing.md "When a Step Fails").
      - Designer answer: only on a dispatch that does work again after it failed twice at the top
        role and the designer answered: where their answer is recorded (a RULINGS.md or DECISIONS.md entry, or
@@ -77,7 +78,7 @@
      - Detail: one line — for `gate`, which gate; for `filing`, the filing id; for `stuck`, what
        was stuck; for `failed`, which check failed; otherwise "n/a"
 
-     Each "### Review Round N" section records one review round, once `npx boardsmith review-gate`
+     Each "### Review Round N" section records one review round, once `npx --no-install boardsmith-pipeline review-gate`
      is open, with exactly these fields:
      - Step: redteam | audit | final-acceptance | cross-chunk
      - Reviewed: "Dispatch M", the dispatch whose finished work (Outcome done or closed) the round

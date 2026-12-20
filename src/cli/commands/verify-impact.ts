@@ -3,7 +3,6 @@ import {
   RULINGS_MD,
   SKETCH_MD,
   chunkMdPath,
-  designChunksDir,
   designPath,
   relChunkMdPath,
 } from '../lib/project-paths.js';
@@ -124,13 +123,14 @@ export function renderRulesStalenessSection(record: RulesStalenessRecord): strin
 
 <!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
 
-     \`boardsmith verify-impact-apply\` computes this block: which run flagged this chunk stale,
+     \`npx --no-install boardsmith-pipeline verify-impact-apply\` computes this block, and \`npx --no-install boardsmith-pipeline verify-repair-close\`
+     clears its Marker once the repair is done: which run flagged this chunk stale,
      the classified rule delta, the specific rulebook slices attributed to this chunk (Phase
      174's quoted-fragment/cited-page attribution ladder), the prior/changed readings verbatim,
      the adjudication outcome, and the Marker itself. Anything you write here is overwritten on
      the next run.
 
-     This marker is ORTHOGONAL to the Status: line above (175-CONTEXT.md decision 1) — a
+     This marker is ORTHOGONAL to the Status: line above — a
      \`verified\` chunk stays \`verified\`; a human really did playtest it. That its rules basis
      has since moved is a second, independent axis, tracked here and nowhere else. It is fenced
      for the same reason \`## Verified Against\` is (see that section's own comment): a
@@ -230,8 +230,19 @@ export async function writeRulesStalenessMarker(
   input: Omit<RulesStalenessRecord, 'marker'> & { slug: string },
 ): Promise<{ chunkWritten: boolean; sketchWritten: boolean; sketchRepaired: boolean }> {
   const { slug, ...rest } = input;
-  const record: RulesStalenessRecord = { ...rest, marker: RULES_STALE_MARKER };
+  return writeRulesStaleness(projectDir, slug, { ...rest, marker: RULES_STALE_MARKER });
+}
 
+// Keeps the run's record, so a cleared marker still says which run flagged the chunk and why.
+export async function clearRulesStalenessMarker(projectDir: string, slug: string, record: RulesStalenessRecord): Promise<void> {
+  await writeRulesStaleness(projectDir, slug, { ...record, marker: RULES_STALENESS_CLEAR });
+}
+
+async function writeRulesStaleness(
+  projectDir: string,
+  slug: string,
+  record: RulesStalenessRecord,
+): Promise<{ chunkWritten: boolean; sketchWritten: boolean; sketchRepaired: boolean }> {
   const dir = resolve(projectDir);
   const chunkPath = chunkMdPath(dir, slug);
   const relChunkPath = relChunkMdPath(slug);
@@ -260,9 +271,9 @@ export async function writeRulesStalenessMarker(
       throw new Error(
         `${relChunkPath}'s "${RULES_STALENESS_HEADING}" section is missing its machine-owned fences.\n` +
           `Expected ${RULES_STALENESS_BEGIN} ... ${RULES_STALENESS_END}.\n` +
-          `This section is written by \`boardsmith verify-impact-apply\`, never by hand. Restore it\n` +
+          `This section is written by \`npx --no-install boardsmith-pipeline verify-impact-apply\`, never by hand. Restore it\n` +
           `by deleting the entire "${RULES_STALENESS_HEADING}" section from ${relChunkPath},\n` +
-          `then re-run \`boardsmith verify-impact-apply --project ${shellArg(dir)} --run-id ${shellArg(record.runId)}\`.`,
+          `then re-run \`npx --no-install boardsmith-pipeline verify-impact-apply --project ${shellArg(dir)} --run-id ${shellArg(record.runId)}\`.`,
       );
     }
     const previousBody = chunkText.slice(beginIdx + RULES_STALENESS_BEGIN.length, endIdx);
@@ -615,7 +626,7 @@ export async function verifyImpactAdjudicateCommand(options: {
     if (classifyStatus.outOfDatePairs.includes(pairId)) {
       throw new Error(
         `Pair "${pairId}"'s classification in run ${runId} is out of date: its staged slices changed after ` +
-          `it was classified.\nClassify it again with \`boardsmith verify-classify-record --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
+          `it was classified.\nClassify it again with \`npx --no-install boardsmith-pipeline verify-classify-record --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
           `--pair-id ${shellArg(pairId)}\`, then adjudicate it.`,
       );
     }
@@ -623,7 +634,7 @@ export async function verifyImpactAdjudicateCommand(options: {
     if (!classification || classification.ruleDelta !== 'contradictory') {
       throw new Error(
         `Pair "${pairId}" has no recorded "contradictory" classification in run ${runId}.\n` +
-          `Run \`boardsmith verify-impact-gate --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\` to list pending contradictions.`,
+          `Run \`npx --no-install boardsmith-pipeline verify-impact-gate --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\` to list pending contradictions.`,
       );
     }
 
@@ -913,6 +924,8 @@ export interface VerifyImpactApplyResult {
   pendingPairs: string[];
   marked: Array<{ slug: string; chunkWritten: boolean; sketchWritten: boolean }>;
   skippedTailEntries: string[];
+  // Chunks whose repair this run already closed; marking them again would leave them stale with no way to close.
+  alreadyClosed: string[];
   warnings: string[];
 }
 
@@ -931,6 +944,7 @@ function refuseApply(
     pendingPairs,
     marked: [],
     skippedTailEntries: [],
+    alreadyClosed: [],
     warnings,
   };
   if (json) {
@@ -943,7 +957,7 @@ function refuseApply(
         pendingPairs
           .map(
             (p) =>
-              `    boardsmith ${remedy.command} --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
+              `    npx --no-install boardsmith-pipeline ${remedy.command} --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
               `--pair-id ${shellArg(p)} ${remedy.flag}\n`,
           )
           .join('') +
@@ -951,6 +965,17 @@ function refuseApply(
     ),
   );
   return result;
+}
+
+function adjudicationLabel(
+  classification: ClassificationRecord | undefined,
+  adjudicationByPairId: Map<string, AdjudicationRecord>,
+): string {
+  if (classification?.ruleDelta !== 'contradictory') return 'n/a';
+  const recorded = adjudicationByPairId.get(classification.pairId);
+  if (recorded?.outcome === 'resolved') return `resolved (Ruling ${recorded.rulingNumber})`;
+  if (recorded?.outcome === 'UNADJUDICATED') return 'UNADJUDICATED';
+  return 'n/a';
 }
 
 export async function verifyImpactApplyCommand(
@@ -1005,16 +1030,20 @@ export async function verifyImpactApplyCommand(
 
   const marked: VerifyImpactApplyResult['marked'] = [];
   const skippedTailEntries: string[] = [];
+  const alreadyClosed: string[] = [];
   const warnings = [...classifyStatus.warnings];
 
   for (const verdict of classifyStatus.chunkVerdicts) {
     if (!verdict.stale) continue;
 
-    const chunkDir = join(designChunksDir(projectDir), verdict.slug);
-    try {
-      await fs.stat(join(chunkDir, 'CHUNK.md'));
-    } catch {
+    const chunkText = await readIfExists(chunkMdPath(projectDir, verdict.slug), (p) => fs.readFile(p, 'utf-8'));
+    if (chunkText === undefined) {
       skippedTailEntries.push(verdict.slug);
+      continue;
+    }
+    const current = parseRulesStaleness(chunkText);
+    if (current.state === 'clear' && current.record?.runId === runId) {
+      alreadyClosed.push(verdict.slug);
       continue;
     }
 
@@ -1023,19 +1052,7 @@ export async function verifyImpactApplyCommand(
         (c) => verdict.pairIds.includes(c.pairId) && c.ruleDelta === verdict.ruleDelta,
       ) ?? verdict.pairIds.map((id) => classificationByPairId.get(id)).find((c) => c !== undefined);
 
-    let adjudication: string;
-    if (!governingClassification || governingClassification.ruleDelta !== 'contradictory') {
-      adjudication = 'n/a';
-    } else {
-      const recorded = adjudicationByPairId.get(governingClassification.pairId);
-      if (recorded?.outcome === 'resolved') {
-        adjudication = `resolved (Ruling ${recorded.rulingNumber})`;
-      } else if (recorded?.outcome === 'UNADJUDICATED') {
-        adjudication = 'UNADJUDICATED';
-      } else {
-        adjudication = 'n/a';
-      }
-    }
+    const adjudication = adjudicationLabel(governingClassification, adjudicationByPairId);
 
     const attributedSlices = verdict.attributions
       .filter((a) => a.attributed)
@@ -1084,6 +1101,7 @@ export async function verifyImpactApplyCommand(
     pendingPairs: [],
     marked,
     skippedTailEntries,
+    alreadyClosed,
     warnings,
   };
 
@@ -1095,6 +1113,9 @@ export async function verifyImpactApplyCommand(
   console.log(styleText('green', `✓ Marked ${marked.length} chunk(s) rules-stale — run ${runId}`));
   if (skippedTailEntries.length > 0) {
     console.log(`  ${styleText('yellow', 'skipped (sketch-level tail entries):')} ${skippedTailEntries.join(', ')}`);
+  }
+  if (alreadyClosed.length > 0) {
+    console.log(`  ${styleText('gray', 'skipped (repair already closed in this run):')} ${alreadyClosed.join(', ')}`);
   }
   return result;
 }

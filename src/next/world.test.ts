@@ -158,7 +158,7 @@ describe('whether a move is available never loads a partition', () => {
   });
 
   it('shows a seat its own per-seat partition and not another seat’s', () => {
-    expect(world(surveyor({ survey })).view(1).data.notes).toEqual({ mine: [], others: {} });
+    expect(world(surveyor({ survey })).view(1).data.notes).toEqual({ mine: [] });
   });
 });
 

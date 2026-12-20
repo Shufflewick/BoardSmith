@@ -5,12 +5,10 @@ description: Ingest a board game rulebook (or run a structured interview if none
 
 # `/bs-ingest-rules` — Start the Project
 
-Cite `state-machine.md` and `templates/*.template.md` rather than restating their rules — if
-you are extending this skill, link to the relevant section instead of copying rule text. This
-file is a lean router: it detects state, dispatches to the right reference file for each step's
-heavyweight prose, and has the durable artifacts written from what subagents return. It does not
-explain the status enum, the consistency check, the session lock, or template structure inline —
-see `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` for all of that.
+This file routes each step to the reference file that holds its detail and has the durable
+artifacts written from what subagents return. The status enum, the consistency check, the session
+lock and template structure live in `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`; cite
+them, do not restate them.
 
 Run once per game. Re-running on an existing project is destructive to sketch state and requires
 explicit confirmation (see Step 0 below).
@@ -34,7 +32,7 @@ Its dispatches use the work package `ingest-rules`: reading and transcribing the
 `judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded before
 it is launched, by the `record` dispatch that precedes it (one record for a whole fan-out), as a
 `### Dispatch N` entry in `design/run-log/ingest-rules.md`, created from
-`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `boardsmith ledger-check`
+`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `npx --no-install boardsmith-pipeline ledger-check`
 checks that log exactly as it checks a chunk's.
 
 ## Invocation
@@ -51,17 +49,17 @@ Step 1 does `cd <name>` into the newly created project, so a relative path captu
 `cd` is wrong afterward.
 
 **If a path was supplied but does not exist or cannot be read, STOP and say so, naming the path.**
-Do not fall through to the structured interview. A designer who supplied a path has a rulebook;
-silently interviewing them for a game whose PDF is sitting on disk is a worse outcome than an
-error, because nothing looks wrong until much later.
+Do not fall through to the structured interview: a designer who supplied a path has a rulebook.
 
 ## Context-Economics Hard Rule
 
-**The orchestrator never reads full rulebook slices.** `rulebook/INDEX.md` is built exclusively
-from the `citedTerms[]` lists subagents return in their structured summaries — never by
-re-reading a slice file the orchestrator just had a subagent write. This applies to every step
-below; `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription.md` restates it because that is the step where the temptation to
-"double-check by reading the slice" is strongest.
+**The orchestrator never reads the rulebook or a slice file, at any size and at any step.** Every
+fact it needs about a slice comes from the structured summary the subagent returns
+(`citedTerms[]`, `componentMentions[]`, `visualEvidence[]`, `variants[]`), and `rulebook/INDEX.md`
+is built from those returns alone. The most tempting mistake is to "double-check by re-reading the
+slice" after a subagent returns. If something looks wrong in a returned summary, ask the designer
+or dispatch a narrower follow-up subagent of the `judgement` role (`routing.md`); never open the
+slice yourself.
 
 ## Where Everything This Skill Writes Goes
 
@@ -77,18 +75,17 @@ Throwaway scripts (a probe, a conversion one-off) go in `.boardsmith/scratch/`, 
 gitignored. Never the project root. A script or capture a later step will cite as evidence goes in
 the committed `chunks/<slug>/evidence/` instead (`state-machine.md` "Project Layout").
 
-Because this skill scaffolds the project rather than entering an existing one, it does not run the
-`boardsmith doctor` layout gate the other `bs-` skills open with; `init` produces the current
-layout by construction. If you are resuming into a project that predates `design/` (case 2 or 3
-below), run `npx boardsmith doctor --fix` first.
+This skill does not run the `npx --no-install boardsmith-pipeline doctor` layout gate the other `bs-` skills open with;
+`init` produces the current layout. If you are resuming into a project that predates `design/`
+(case 2 or 3 below), run `npx --no-install boardsmith-pipeline doctor --fix` first.
 
-## Step 0: State Detection (INGEST-07)
+## Step 0: State Detection
 
 On entry, before any other work, run the consistency check described in `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
-("Consistency Check"). Then determine which of four cases applies (use `ls <file>` direct
+("Consistency Check"). Then determine which of three cases applies (use `ls <file>` direct
 checks in the current directory, never `**/glob` patterns that search subfolders):
 
-1. **Empty / fresh directory** — no `design/`, no `PROJECT.md`. The current directory is the
+1. **Empty / fresh directory** — no `design/` and no `PROJECT.md`. The current directory is the
    **parent** the game project will be created under. Proceed straight to Step 1, which scaffolds
    `<name>/`; every subsequent step then runs from inside `<name>/`. **Exception:** when the
    current directory is the top folder of a git repository (a `.git` folder is present), ask the
@@ -96,57 +93,52 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    place with `init --into-existing` (see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`)
    and every step runs from here.
 2. **Interrupted ingest** (`design/rulebook/` or `design/ASSETS.md` present, but no
-   `design/SKETCH.md`) — a
-   previous ingest session crashed after transcription/interview started but before Step 7
-   wrote the sketch. This is NOT a fresh directory: running Step 1's `init` here would
-   scaffold a nested `<name>/<name>/` project, and re-transcribing would orphan the
+   `design/SKETCH.md`) — a previous ingest session stopped after transcription/interview started
+   but before Step 7 wrote the sketch. This is NOT a fresh directory: running Step 1's `init` here
+   would scaffold a nested `<name>/<name>/` project, and re-transcribing would orphan the
    already-confirmed slices. STOP and ask the user whether to **resume from the existing
    slices** (skip Steps 1-2, re-run Step 3 onward from the slices' accumulated INDEX/ASSETS
    content — re-dispatching narrow subagents only for anything missing) or **discard and
-   restart** (a record, as the `mechanical` role's agent, deletes `design/rulebook/`, `design/ASSETS.md`, and any `design/chunks/`, then treat the project
-   directory per Step 1's verification-only path — `init` already ran). Never proceed
-   silently on either path.
-3. **Existing bs- project** (`design/SKETCH.md` present — i.e. the session was invoked *inside* a
-   project this skill already created) — this is a **re-run guard**: re-ingesting is
-   destructive to sketch state (it would overwrite the ordered chunk list and rulebook slices).
-   STOP and ask the user to explicitly confirm before proceeding. Do not treat re-run as a resume
-   — resuming mid-sketch is `/bs-build-chunk`'s job, not this skill's.
-4. **Old `/design-game` project** (`PROJECT.md` + `STATE.md` + `HISTORY.md` present, no
-   `design/SKETCH.md`, no `design/rulebook/` — the trio distinguishes it from case 2) — offer a
-   **one-time migration**: interview data and the old skill's Deferred
-   Ideas become sketch chunks; already-completed features are marked verified with a note that
-   they were verified under the old process. On acceptance, **skip Step 1 (Scaffold) entirely**
-   — the old project is already scaffolded, and `npx boardsmith init` hard-fails on an existing
-   directory (`src/cli/commands/init.ts`); at most re-run only the compile/serve verification
-   portion of `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` (no `init`) to prove the old codebase still compiles. Skip
-   Step 2's questioning, but NOT its output shape: convert the old project's captured content
-   into the standard `rulebook/` shape first. Dispatch the `judgement` role's agent,
-   `Work: record migrated slices`, to write the old interview/PROJECT.md content as
-   `rulebook/NN-topic.md` slices (grouped by topic, per `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/interview-fallback.md`
-   "Output Re-Target"), with citation format
-   `designer statement, migrated from /design-game project`, and to return the `citedTerms[]` /
-   `componentMentions[]` of those slices, exactly as the interview path does. Then proceed to Step 3 (Synthesis), which runs unchanged — preserving the
-   input-path identity `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/interview-fallback.md` declares (every downstream step,
-   including `/bs-build-chunk`'s citation reads, consumes the same `rulebook/NN-topic.md` +
-   `rulebook/INDEX.md` shape regardless of input path). Migration is never a fourth shape.
+   restart**. Discard and restart keeps the archive: `design/rulebook/source/` and
+   `design/rulebook/INDEX.md`, whose header records the primary document, its edition and any
+   additional sources. A record, as the `mechanical` role's agent, deletes every other file in
+   `design/rulebook/` (the slices and the visual survey), `design/ASSETS.md` and any
+   `design/chunks/`, empties `INDEX.md`'s `## Slices` and `## Term → Slice` tables (headings
+   kept), and commits; the pre-commit hook resets `## Open Rules Gaps`. On the interview path
+   there is no `source/`, and the record deletes `INDEX.md` too: Step 2's record writes it again.
+   When the designer supplies a replacement document, the record deletes `source/` and
+   `INDEX.md` as well, and the session archives the new one with
+   `npx --no-install boardsmith-pipeline ingest-archive <path>` (`ingest/scaffold.md` says which flags it takes). Then
+   run `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` "Verification Sequence" from inside
+   the project, skipping `init`, which already ran, and the `cd <name>` line, and continue at
+   Step 2, with any archived rulebook as `{rulebookPath}`.
+   Never proceed silently on either path.
+3. **Existing bs- project** (`design/SKETCH.md` present) — this is a **re-run guard**:
+   re-ingesting is destructive to sketch state (it would overwrite the ordered chunk list and
+   rulebook slices). STOP and ask the user to explicitly confirm before proceeding. Do not treat
+   re-run as a resume — resuming mid-sketch is `/bs-build-chunk`'s job, not this skill's.
+
+A folder with `PROJECT.md` and no `design/` matches none of these: it holds a project this skill
+did not make. STOP and tell the designer to run the skill from the folder the new game should go
+under; never scaffold inside it.
 
 ## Step 1: Scaffold + Verify
 
 First choose the backend, before anything is scaffolded, transcribed or asked in the interview:
-`${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "Choosing the Backend" says how. A real-time game
-adds `--realtime` to the `init` line; `init` records it as `boardsmith.json` `backend`, which every
+`${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "Choosing the Backend" says how. A table game is
+scaffolded with `--next` (written with `boardsmith/next`); a real-time game uses `--realtime` in
+its place on the `init` line; `init` records it as `boardsmith.json` `backend`, which every
 later step reads.
 
 Delegate the entire scaffold-and-verify sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`: deriving
-display/project/class names, running `boardsmith init`, verifying the empty skeleton compiles
+the display and project names, running `boardsmith init`, verifying the empty skeleton compiles
 (`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
 must start from a known-good, verified-compiling baseline.
 
-This step deliberately runs **before** transcription/interview: every artifact the later steps
-write (`rulebook/NN-topic.md`, `rulebook/INDEX.md`, `ASSETS.md`, `SKETCH.md`, ...) lives inside
-the game project, which does not exist until `init` creates `<name>/` (or scaffolds the current
-repository, with `--into-existing`). Once the scaffold is verified, `cd <name>` (not needed after
-`--into-existing`) and treat the project directory as the working directory for every
+This step runs **before** transcription/interview because every artifact the later steps write
+lives inside the game project, which does not exist until `init` creates `<name>/` (or scaffolds
+the current repository, with `--into-existing`). Once the scaffold is verified, `cd <name>` (not
+needed after `--into-existing`) and treat the project directory as the working directory for every
 remaining step — nothing this skill produces is ever written to the parent directory.
 
 Everything after the scaffold is one piece of work on the `ingest-rules` branch
@@ -170,12 +162,10 @@ Otherwise ask whether the designer has a written rulebook (PDF/images/text).
   interview per `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/interview-fallback.md`, which produces the identical `rulebook/` shape so
   every downstream step is unaffected by which path was taken.
 
-Both paths produce `rulebook/NN-topic.md` slice files — written by the transcription subagents
-themselves in the rulebook path (their full text never enters this orchestrator's context), and
-in the interview path by a `record interview slices` dispatch of the `judgement` role's agent,
-handed the designer's confirmed answers verbatim (`ingest/interview-fallback.md` "Output
-Re-Target") — and return `citedTerms[]` / `componentMentions[]` for Step 3's synthesis; no slice
-is ever read back in full by this orchestrator.
+Both paths produce `rulebook/NN-topic.md` slice files and return `citedTerms[]` /
+`componentMentions[]` for Step 3's synthesis. The transcription subagents write their own slices;
+on the interview path a `record interview slices` dispatch of the `judgement` role's agent writes
+them from the designer's confirmed answers (`ingest/interview-fallback.md` "Output Re-Target").
 
 ## Step 3: Synthesis
 
@@ -184,51 +174,39 @@ is ever read back in full by this orchestrator.
 > Open `${CLAUDE_SKILL_DIR}/SKILL.md` and re-read Step 3 in full, right now, as an actual file
 > read. Do not proceed from memory.
 >
-> This is not boilerplate caution. Step 2's per-section confirmation loop takes many turns, and
-> by the time you arrive here you last read this text a long way back in the session. Measured
-> behavior: a session reaching Step 3 in one turn performs this step correctly; the same text in
-> a 5-turn session performs it partially; in 8- and 13-turn sessions, and in a real designer's
-> session, it fails almost completely — the archive is skipped, `rulebook/INDEX.md` gets composed
-> freehand with invented headings, and the delegation below is silently replaced by writing the
-> file directly.
->
-> That failure does not feel like forgetting. It feels like already knowing what this step says.
-> The re-read is what makes the difference, so do it before the first action, not after.
+> Step 2's per-section confirmation loop takes many turns. Measured: a session reaching Step 3 in
+> one turn performs this step correctly; in 8- and 13-turn sessions it fails almost completely —
+> `rulebook/INDEX.md` gets composed freehand with invented headings, and the delegation below is
+> replaced by writing the file directly. That failure feels like already knowing what this step
+> says, so re-read before the first action, not after.
 
 Once transcription or interview output has landed, this step assembles the following artifacts
-**from subagent-returned summaries only** — never from re-reading slices. This session writes none
-of them (`routing.md` "The Designer's Session Writes No File"): it dispatches the `judgement`
-role's agent once, `Work: record synthesis`, handed the absolute path of this file and this step,
-and every accumulated return verbatim (`slicePath`, `citedTerms[]`, `componentMentions[]`,
-`visualEvidence[]`, `variants[]`, any returned edition, or on the interview path the designer's
-own words). The agent writes the items below from that brief alone, commits, and returns the
-paths it wrote, the commit, and the `variants[]` listing Step 7 needs.
+**from subagent-returned summaries only** (the Context-Economics Hard Rule above). This session
+writes none of them (`routing.md` "The Designer's Session Writes No File"): it dispatches the
+`judgement` role's agent once, `Work: record synthesis`, handed the absolute path of this file and
+this step, and every accumulated return verbatim (`slicePath`, `citedTerms[]`,
+`componentMentions[]`, `visualEvidence[]`, `variants[]`, any returned edition, or on the interview
+path the designer's own words). The agent writes the items below from that brief alone, commits,
+and returns the paths it wrote, the commit, and the `variants[]` listing Step 7 needs.
 
 `rulebook/INDEX.md` already exists: Step 1 created it, with the four provenance header lines
 (`Edition:`, `Source:`, `Source hash:`, `Transcribed:`) and empty `## Open Rules Gaps`,
-`## Slices`, and `## Term → Slice` sections. The record agent's job is to fill those sections,
-not to create the file.
+`## Slices`, and `## Term → Slice` sections. On the interview path, Step 2's record agent copied
+it from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` (`interview-fallback.md`
+"Output Re-Target"). The record agent's job is to fill those sections, not to create the file.
 
 1. **Synthesis runs itself — you do not need to invoke it.** `init` installed a `pre-commit`
-   hook that runs `npx boardsmith ingest-gaps` on the first commit after slices exist, which the
+   hook that runs the project's `npx --no-install boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
    record agent's commit is. Run it manually only if no commit will come before the approval
    gate:
 
    ```
-   npx boardsmith ingest-gaps
+   npx --no-install boardsmith-pipeline ingest-gaps
    ```
 
-   It does two things. First it relabels any `Derived (p.N):` line whose text is pure
-   presentation description (typography, palette, layout, wordmark) onto the `Visual (p.N):`
-   prefix — only the prefix changes, no text is rewritten and nothing is deleted. Lines needing
-   real judgment are reported rather than guessed at; the record agent fixes any line that report
-   names, in the same dispatch. Then it fills `## Open Rules Gaps`:
-
-   It sweeps the slice files for every `Named-but-undefined (p.N): <rule>` line and writes them
-   into the section verbatim, without deduplicating — a rule named in two slices and defined in
-   neither is two entries, and the recurrence is signal. If there are none it leaves the
-   `_None._` token. Nothing about this section requires judgment, and a live session left it
-   empty while the slices carried four markers, so it is code now.
+   It relabels presentation-only `Derived (p.N):` lines as `Visual (p.N):` and fills
+   `## Open Rules Gaps` from the slices' `Named-but-undefined` lines. It reports only the lines it
+   changed.
 
 2. **Fill the two tables** — these do need judgment, which is why the record is `judgement` work:
 
@@ -237,15 +215,14 @@ not to create the file.
 
    **Keep every heading exactly as Step 1 wrote it.** Do not rename, reword, reorder, or
    "improve" them, and do not rewrite the header lines — downstream tooling parses those exact
-   strings, and inventing a nicer heading is the single most repeated failure in this step's
-   history.
+   strings.
 
 3. **If `Edition:` reads `not stated in the rulebook` and the transcription subagent returned an
    actual edition**, update just that line with the returned value. Leave `Source:`,
    `Source hash:`, and `Transcribed:` untouched — those are the provenance record a later verify
    pass reads, and they describe the archive Step 1 made. The same goes for
    `## Additional Sources`, when Step 1 archived more than one document: it is machine-owned,
-   written only by `boardsmith ingest-archive`.
+   written only by `npx --no-install boardsmith-pipeline ingest-archive`.
 
 4. **Component inventory + aspect ratio(s)** — every component mentioned, with citations and
    approximate aspect ratios (cards, tiles, board proportions), accumulated from the transcription
@@ -255,47 +232,37 @@ not to create the file.
    component inventory above. Assets are recorded as debt here, never requested up front.
 6. **Visual identity survey** — evidence only, no decision made cold: dominant palette
    candidates, typography feel, iconography, notes on board/card art, and descriptions of setup
-   diagrams and embedded component images. Built exclusively from the accumulated
-   `visualEvidence[]` lists the transcription subagents return (parallel to how INDEX.md is
-   built from `citedTerms[]`) — neither this session nor the record agent opens the PDF/images. On the
-   interview path, whatever visual description the designer volunteers stands in for
-   `visualEvidence[]`. **Written to `rulebook/00-visual-survey.md`** in this step, alongside
-   INDEX.md and ASSETS.md — it is factual evidence, not gated sketch state, so pre-approval
-   writing is consistent with Step 7's carve-out. Its consumer is the design session
-   (`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/design-session.md`), which runs after the sketch is
-   approved, possibly in a later session — so an in-context-only survey would be data loss: the
-   evidence the design session starts from would be gone the moment this session ends. The
-   actual design is decided there, with the designer, and recorded in `DESIGN.md`.
+   diagrams and embedded component images. Built only from the accumulated `visualEvidence[]`
+   returns — neither this session nor the record agent opens the PDF/images. On the interview
+   path, whatever visual description the designer volunteers stands in for `visualEvidence[]`.
+   **Written to `rulebook/00-visual-survey.md`** in this step, alongside INDEX.md and ASSETS.md:
+   it is factual evidence, not gated sketch state, so writing it before approval is consistent
+   with Step 7. Its consumer is the design session
+   (`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/design-session.md`), which may run in a later
+   session, where the actual design is decided with the designer and recorded in `DESIGN.md`.
 7. **Player counts** — min/max player counts and any per-count setup differences, recorded at
    sketch level.
 
-Variant/optional/advanced rules were already tagged out-of-scope-by-default **in the slices at
-write time** by the transcription subagents (per
-`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription.md` "Variant / Optional / Advanced Rules"
-— this orchestrator never edits a slice); this step's only variant job is to build the
-`SKETCH.md` "Variants (deferred)" listing from the accumulated `variants[]` lists the subagents
-return.
+The transcription subagents already tagged variant/optional/advanced rules out-of-scope in the
+slices (`transcription-subagent.md` item (f)); this step's only variant job is the returned
+`variants[]` listing for `SKETCH.md` "Variants (deferred)" (`sketch-derivation.md` Section 7).
 
 ## Step 4: Sketch Derivation
 
-Delegate the sketch-authoring heuristic to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`: how chunks are carved
-from the rulebook slices, the chunk-granularity rule (one observable behavior per chunk; split a
-family of similar mechanics into one chunk each; the first chunk is the *smallest* core-loop turn,
-not the *coherent* whole), the lazy-tail 2-3-chunk detail cap, and the Mandated Chunks contract
-(cite `${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md`'s "## Mandated Chunks" section — do not restate it here).
-The result of this step is an in-conversation **proposal** only — do **not** write `SKETCH.md`
-yet. The sketch is proposed, not imposed: the file is written exactly once, at Step 7, after
-the Step 6 approval gate. A rejection at Step 6 must leave no sketch state on disk to undo.
+Delegate the sketch-authoring heuristic to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`
+(it fills `${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md`). The result of this step
+is an in-conversation **proposal** only — do **not** write `SKETCH.md` yet. The file is written
+exactly once, at Step 7, after the Step 6 approval gate, so a rejection at Step 6 leaves no sketch
+state on disk to undo.
 
 ## Step 5: Place the Checkpoints
 
 The proposed sketch carries the run's planned human checkpoints, so the designer approves where
 the run will stop for them along with the chunks themselves: the core loop, the mid-build
 checkpoints, scoring, the animation chunk and final acceptance, each placed and flagged per
-`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md` Section 3 (its "Mid-Build
-Checkpoints" place one after the first member of each major mechanic family lands, at most about
-one per quarter of the chunk list). The design session that settles the game's look comes before
-all of them: the proposed sketch's `## Design Session` section reads `pending`.
+`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md` Section 3. The design session that
+settles the game's look comes before all of them: the proposed sketch's `## Design Session`
+section reads `pending`.
 
 There is no UI strategy to choose. Every game builds its custom board from the first chunk, from
 the design the designer signed off, with the Action Panel always beside it. A real-time game's
@@ -330,30 +297,25 @@ No File"). The agent does the following, commits, and returns the paths and the 
   chunks only (tail entries get no directory and no stub — see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`).
 - Seed `CONSTRAINTS.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md`, adding a
   `### C<n>` entry that quotes each bullet of the project `CLAUDE.md`'s "Hard constraints"
-  section, if it has one. `boardsmith constraint-check` refuses a project without this file,
-  and `boardsmith chunk-signoff` will not sign a chunk off until it holds.
-- Seed `RULINGS.md` and `DECISIONS.md` as empty ledgers from their templates. This is a
-  deliberate choice, not "copy everything": their first real content arrives at later gates
-  (any ask/playtest gate, and build/close respectively), and seeding them now means those later
-  steps append to an existing ledger instead of deciding whether to create one.
+  section, if it has one. `npx --no-install boardsmith-pipeline constraint-check` refuses a project without this file,
+  and `npx --no-install boardsmith-pipeline chunk-signoff` will not sign a chunk off until it holds.
+- Seed `RULINGS.md` and `DECISIONS.md` as empty ledgers from their templates, so the later gates
+  that first write them append to an existing ledger.
 - Do **NOT** create `DESIGN.md`. Per `${CLAUDE_SKILL_DIR}/../bs-shared/templates/DESIGN.template.md`'s own header, it is written
   by the design session when the designer signs off, and the file's very existence is the signal
   that no chunk may be built before it. Creating it blank here breaks that signal.
-- `ASSETS.md` and `rulebook/00-visual-survey.md` were already written at Step 3 (they record
-  factual component inventory and visual evidence, not gated sketch state) — do not re-copy or
-  re-write them here.
+- `ASSETS.md` and `rulebook/00-visual-survey.md` were already written at Step 3 — do not re-copy
+  or re-write them here.
 
-- Run `npx boardsmith ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
+- Run `npx --no-install boardsmith-pipeline ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
   every dispatch this skill made, and fix what it names. Then it lands the `ingest-rules` branch
   on `main` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing") and
   returns the merge commit too.
 
-When it returns, run `npx boardsmith ledger-check` again; a refusal goes to a record with what it
+When it returns, run `npx --no-install boardsmith-pipeline ledger-check` again; a refusal goes to a record with what it
 names, on the next piece of work's branch, and is fixed before anything else.
 
-Never restate template or state-machine content inline in this file or in the written project
-files beyond what each template already documents — fill the placeholders, don't reinvent the
-structure.
+Fill each template's placeholders; never restate or reinvent its structure.
 
 ## Step 8: Continue Into the Build
 
@@ -376,34 +338,3 @@ designer said stop, or an automated step is stuck. There is no context stop (`st
 "Session Handoff Seams" → "There is no context stop"). If a stop condition does hold, print the
 exact next command (`/bs-build-game`, or `/bs-build-chunk` for a single chunk) as the cold-resume
 path and say what it will pick up.
-
-## Reference Files
-
-This skill delegates its heavyweight, step-scoped prose to:
-
-- `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription.md` — fan-out subagent dispatch, per-section confirmation protocol
-- `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/interview-fallback.md` — the no-rulebook structured interview
-- `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md` — chunk-carving heuristic and lazy-tail detail cap
-- `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` — naming rules, `boardsmith init`, compile + serve verification, kill
-
-And to the shared reference files that ship with every `bs-` skill:
-
-- `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` — status enum, consistency check, session lock, write order, authority
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md` — the sketch skeleton this skill fills
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/ASSETS.template.md` — the asset ledger skeleton this skill seeds
-- `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` — the rulebook index skeleton Step 3 copies and fills
-
-**Installed location:** this file installs as `.claude/skills/bs-ingest-rules/SKILL.md`. The
-shared `ingest/`, `templates/`, and `state-machine.md` referenced above install under the
-`bs-shared/` namespace root alongside `bs-ingest-rules/` — one directory up from this file then
-into `bs-shared/`, at `.claude/skills/bs-shared/ingest/`,
-`.claude/skills/bs-shared/templates/`, and `.claude/skills/bs-shared/state-machine.md`. `${CLAUDE_SKILL_DIR}` is
-Claude Code's built-in substitution for "the directory containing THIS skill file," resolved to
-an absolute path before the model ever sees the content — so `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/...`
-resolves correctly no matter whether this skill is installed at the project (`.claude/skills/`)
-or personal (`~/.claude/skills/`) level. When Step 7 says to "copy" a template, resolve
-`${CLAUDE_SKILL_DIR}/../bs-shared/templates/<file>`, never a path relative to the game project or the
-current working directory. The installer phase (`src/cli/commands/install-claude-command.ts`)
-MUST preserve this layout — `ingest/`, `templates/`, and `state-machine.md` under the
-`bs-shared/` root beside every `bs-*` skill directory under `.claude/skills/` — or update this
-paragraph.

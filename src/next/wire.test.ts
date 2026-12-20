@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { audienceOf, changedPartitions, partitionsOf, residentState, schemaFromJson, start, view, viewOf, type Json, type State } from './index.js';
+import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, type GameResult, type Json, type State } from './index.js';
 import { hall } from './examples/hall.js';
+import { campfire, MS_PER_LOG } from './examples/campfire.js';
+import { notes } from './examples/notes.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
@@ -80,5 +82,109 @@ describe('the rules wire', () => {
     const moved = sent(hallWire.worldPlay(resident([...seen, 'rooms/garden']), submission));
     if (!moved.ok) throw new Error('missing' in moved ? moved.missing.join() : moved.reason);
     expect(Object.keys(changedPartitions(schema, moved.state, moved.changes).written).sort()).toEqual(['rooms/garden', 'rooms/hall', 'standing']);
+  });
+
+  it('tells the host who won a game that has ended, and refuses to before it has', () => {
+    const { state } = sent(wire.setup({ seed: 'wire', seats: 2, options: {} }));
+    expect(() => wire.result(state)).toThrow('Checkers has not ended, so it has no result yet.');
+  });
+});
+
+describe("a world's clock on the wire", () => {
+  const wire = rulesWire(campfire);
+  const schema = schemaFromJson(sent(wire.schema));
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 4, options: {} })).state;
+  const stored = partitionsOf(schema, data as Record<string, Json>);
+  const everything = { state: residentState(schema, engine, stored), absent: [] };
+  const kindle = { seat: 1, move: 'kindle', picks: { logs: 2 }, step: 0 };
+
+  it('stamps a world move with the time the host gives it, and hands back the wakes it set', () => {
+    const moved = sent(wire.worldMove(everything, { ...kindle, now: 5000 }));
+    expect(moved.ok && moved.wakes).toEqual({ set: [{ key: 'burn:1', at: 5000 + 2 * MS_PER_LOG, move: 'settleBurn', args: { seat: 1 } }], unset: [] });
+  });
+
+  it('runs a stored wake at its due time, loading what it reaches', () => {
+    const moved = sent(wire.worldMove(everything, { ...kindle, now: 0 }));
+    if (!moved.ok) throw new Error('missing' in moved ? moved.missing.join() : moved.reason);
+    const after = { state: moved.state, absent: [] };
+    const run = { key: 'burn:1', move: 'settleBurn', args: { seat: 1 }, now: 2 * MS_PER_LOG };
+    expect(sent(wire.worldWake({ state: residentState(schema, engine, { hearth: 0 }), absent: [] }, run))).toEqual({ ok: false, missing: ['holdings/1'] });
+    const woken = sent(wire.worldWake(after, run));
+    expect(woken.ok && woken.log).toEqual([{ what: "Seat 1's slow burn reaches the fire and makes 6 embers." }]);
+    expect(woken.ok && woken.wakes).toEqual({ set: [], unset: [] });
+  });
+
+  it("refuses a stored wake whose args its move's parser rejects, or which names no wake move", () => {
+    expect(sent(wire.worldWake(everything, { key: 'burn:9', move: 'settleBurn', args: { seat: 9 }, now: 1 }))).toEqual({
+      ok: false,
+      reason: 'The wake burn:9\'s stored args do not fit settleBurn: A burn names the seat whose logs burn, from 1 to 4; this one gives {"seat":9}.',
+    });
+    expect(sent(wire.worldWake(everything, { key: 'old', move: 'smoulder', args: null, now: 1 }))).toEqual({ ok: false, reason: "The wake old names smoulder, which is not one of Campfire's wakes now." });
+  });
+
+  it('throws when a host built for an earlier wire plays a move that reads the time', () => {
+    expect(() => wire.worldPlay(everything, kindle)).toThrow('The host gave this world move no time. A host built for rules wire 6 runs a world move with worldMove, which gives it the time; worldPlay and play give none.');
+  });
+});
+
+describe("a world's presence handlers on the wire", () => {
+  const wire = rulesWire(notes);
+  const schema = schemaFromJson(sent(wire.schema));
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 3, options: {} })).state;
+  const reminded = sent(wire.worldMove({ state: residentState(schema, engine, partitionsOf(schema, data as Record<string, Json>)), absent: [] }, { seat: 2, move: 'remind', picks: {}, step: 0, now: 0 }));
+  if (!reminded.ok) throw new Error('missing' in reminded ? reminded.missing.join() : reminded.reason);
+
+  it("runs a seat's handler at the time the host gives it, naming what to load, and hands back the wakes it took back", () => {
+    const run = { seat: 2, change: 'leave', now: 10 } as const;
+    expect(sent(wire.worldPresence({ state: reminded.state, absent: [] }, run))).toEqual({ ok: false, missing: ['boxes/2'] });
+    const left = sent(wire.worldPresence({ state: reminded.state, absent: ['boxes/2'] }, run));
+    expect(left.ok && left.wakes).toEqual({ set: [], unset: ['remind:2'] });
+  });
+
+  it('refuses a change that is not arrive, depart or leave, and a seat the world does not have', () => {
+    const everything = { state: reminded.state, absent: ['boxes/1', 'boxes/2', 'boxes/3'] };
+    expect(sent(wire.worldPresence(everything, { seat: 1, change: 'wander' as never, now: 1 }))).toEqual({ ok: false, reason: '"wander" is not a presence change. A host tells a world that a seat arrives, departs or leaves.' });
+    expect(sent(wire.worldPresence(everything, { seat: 9, change: 'arrive', now: 1 }))).toEqual({ ok: false, reason: 'There is no seat 9 in this world.' });
+  });
+
+  it('changes nothing for a change the world has no handler for', () => {
+    const campWire = rulesWire(campfire);
+    const camp = sent(campWire.setup({ seed: 'wire', seats: 4, options: {} })).state;
+    const { data: campData, ...campEngine } = camp;
+    const campSchema = schemaFromJson(sent(campWire.schema));
+    const arrived = sent(campWire.worldPresence({ state: residentState(campSchema, campEngine, partitionsOf(campSchema, campData as Record<string, Json>)), absent: [] }, { seat: 1, change: 'arrive', now: 1 }));
+    expect(arrived).toMatchObject({ ok: true, changes: [], log: [], wakes: { set: [], unset: [] } });
+  });
+});
+
+describe("a game's result", () => {
+  const schema = defineSchema({ over: value<boolean>() });
+  // A game with no moves has ended as soon as it starts.
+  const over = (result?: () => GameResult) => {
+    const game = rulesFor(schema).game({ name: 'Instant', players: { min: 2, max: 2 }, setup: () => ({ over: true }), moves: {}, ...(result === undefined ? {} : { result }) });
+    const wire = rulesWire(game);
+    return () => wire.result(sent(wire.setup({ seed: 'result', seats: 2, options: {} })).state);
+  };
+
+  it('is a loss for every seat when the game declares none', () => {
+    expect(over()()).toEqual({ winners: [] });
+  });
+
+  it('gives the winners or the draw the game declares', () => {
+    expect(over(() => ({ winners: [2, 1] }))()).toEqual({ winners: [2, 1] });
+    expect(over(() => ({ draw: true }))()).toEqual({ draw: true });
+  });
+
+  it("refuses a result naming a seat the game does not have, or one seat twice, as the author's mistake", () => {
+    expect(over(() => ({ winners: [3] }))).toThrow("Instant's result names seat 3 as a winner, but this game's seats are the numbers 1, 2. Name only seats at the table.");
+    expect(over(() => ({ winners: ['1'] }) as never)).toThrow(`Instant's result names seat "1" as a winner, but this game's seats are the numbers 1, 2.`);
+    expect(over(() => ({ winners: [1, 1] }))).toThrow("Instant's result names seat 1 as a winner twice. Name each winning seat once.");
+  });
+
+  it('refuses a result that gives both winners and a draw, or neither', () => {
+    // @ts-expect-error a result is winners or a draw, never both
+    expect(over(() => ({ winners: [1], draw: true }))).toThrow("Instant's result gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.");
+    expect(over(() => null as never)).toThrow("Instant's result gives neither winners nor a draw.");
+    expect(over(() => ({}) as never)).toThrow("Instant's result gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.");
   });
 });

@@ -402,7 +402,7 @@ export interface ElementsSelection<T extends GameElement = GameElement> extends 
  *
  * There is no unbounded option: player text is copied into every retained undo
  * checkpoint and every seat's view, so a field costs its length times the
- * action count and the seat count (see `docs/state-size.md`). Games that want
+ * action count and the seat count. Games that want
  * prose should raise it knowingly.
  */
 export const DEFAULT_TEXT_MAX_LENGTH = 256;

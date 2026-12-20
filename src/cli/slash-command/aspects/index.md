@@ -4,7 +4,7 @@ This file lists available aspects and their detection keywords.
 
 ## Available Aspects
 
-| Aspect | Template File | Keywords |
+| Aspect | Recipe File | Keywords |
 |--------|--------------|----------|
 | Dice | `dice.md` | dice, roll, d4, d6, d8, d10, d12, d20, rolling |
 | PlayingCards | `playing-cards.md` | cards, deck, hand, deal, draw, suit, rank, trump, discard |
@@ -44,4 +44,4 @@ Components from interview:
 Detected aspects: PlayingCards, HexGrid
 ```
 
-Then read the template files for detected aspects and merge their contributions into the generated code.
+Then read the recipe file for each detected aspect. Each is a small `boardsmith/next` game, its rules (`src/rules/index.ts`) and its board (`src/ui/Board.vue`); build the game's own rules and board from its patterns.

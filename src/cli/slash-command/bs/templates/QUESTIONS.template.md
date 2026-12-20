@@ -1,10 +1,5 @@
 # Questions
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is the ANSWER CACHE: every question this pipeline has put to the designer, and the
      answer they gave. It exists so a question is asked exactly once. A session that ends in a
      `/clear` or a crash loses its conversation, not its answers — the next session reads this
@@ -26,7 +21,7 @@
        fields, once. Under `/bs-build-game` that is always the orchestrator, because the
        dispatched chunk subagent never talks to the designer directly. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1 and the "## Ledger"
+<!-- PARSE CONTRACT: this file must contain, in order: this H1 and the "## Ledger"
      heading, and (once populated) entries each carrying Question / Asked by / Scope / Options /
      Answer / Answered at / Recorded in. If this file exists but "## Ledger" is missing, a
      resuming session STOPS and asks the designer — it never guesses the intended state. See

@@ -265,7 +265,7 @@ export type RandomnessPolicy = 'allowed' | 'forbidden';
 
 /**
  * How many message-log lines have been evicted, as `toJSON()` writes it; each
- * field is absent while zero. See `docs/state-size.md` § the message log.
+ * field is absent while zero.
  */
 export interface LogEviction {
   /** Every evicted line: what turns a checkpoint's watermark into a position. */
@@ -963,7 +963,7 @@ export class Game<
    * filtered copy here would silently destroy other seats' history).
    *
    * Not part of `toJSON()`: the log is stored once per snapshot, as
-   * `GameStateSnapshot.messageLog`. See `docs/state-size.md`.
+   * `GameStateSnapshot.messageLog`.
    */
   messages: MessageEntry[] = [];
 
@@ -1859,8 +1859,7 @@ export class Game<
    *   state**, such as the seat it is for. Two calls with one key in one
    *   state get one value.
    * - **The game changing drops every kept value.** It is the same game state
-   *   version that a pick's candidates are kept by (docs/actions-and-flow.md,
-   *   "A pick's candidates are worked out once per game state"), so the same
+   *   version that a pick's candidates are kept by, so the same
    *   writes are seen: element changes, random draws, restores, and everything
    *   game code writes in an `execute` or flow step. An attribute
    *   written anywhere else is not seen until one of those happens.

@@ -29,7 +29,14 @@ function fieldsView(fields: Readonly<Record<string, Field<unknown>>>, data: Reco
   return shown;
 }
 
+// Whether masking leaves nothing of a field, from its declaration alone, so it holds where there are no copies to look at.
+function maskedAway(field: Field<unknown>): boolean {
+  const declared = declarationOf(field);
+  return declared.kind === 'value' || (declared.kind === 'zone' && declared.see === 'secret') || (declared.kind === 'perSeat' && maskedAway(declared.of));
+}
+
 function seatsView(of: Field<unknown>, data: Record<string, unknown>, seats: readonly string[], audience: Audience, masked: boolean): Record<string, unknown> | typeof GONE {
+  if (masked && maskedAway(of)) return GONE;
   const shown: Record<string, unknown> = {};
   for (const seat of seats) {
     const seen = fieldView(of, data[seat], audience, masked);
@@ -57,7 +64,8 @@ function perSeatView(declared: Declared<'perSeat'>, copies: Record<string, unkno
   if (declared.see === 'everyone' || masked) return seatsView(declared.of, copies, seats, audience, masked);
   const others = seatsView(declared.of, copies, seats.filter((seat) => seat !== String(audience.seat)), audience, true);
   if (audience.seat === null) return others === GONE ? GONE : { others };
-  const mine = fieldView(declared.of, copies[audience.seat], audience, false);
+  // In a world a seat's copy may not exist yet, and a seat with no copy has nothing of its own to see.
+  const mine = Object.hasOwn(copies, audience.seat) ? fieldView(declared.of, copies[audience.seat], audience, false) : GONE;
   return { ...(mine === GONE ? {} : { mine }), ...(others === GONE ? {} : { others }) };
 }
 

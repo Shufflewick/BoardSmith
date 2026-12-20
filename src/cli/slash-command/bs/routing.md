@@ -4,12 +4,9 @@ The one authority, shared by every `bs-` skill, for who a piece of work is dispa
 review of it may start, and what happens when it fails. Every other file cites this one and does
 not restate it.
 
-Two facts shaped it. Building a real game, about two thirds of the tokens went to model reviewers
-re-running checks that need no model (the suite, typecheck, build, validate, and breaking code to
-see whether a test notices), over two to seven review rounds per chunk. And agents that reported
-"done" or "all green" were often wrong, which only a run of those checks caught. So the checks run
-as code (`boardsmith verify --chunk`, the chunk's tests and typecheck), review starts only once
-they pass, and the reviewer is told which ran. The full checks run once, at publish.
+Checks that need no model run as code (`boardsmith verify --chunk`, the chunk's tests and
+typecheck), review starts only once they pass, and the reviewer is told which ran, so no reviewer
+re-runs them and no agent's own "done" is taken without them. The full checks run once, at publish.
 
 ## The Roles
 
@@ -66,7 +63,7 @@ failed dispatch, sent back with what is wrong (below); the session never patches
 Before every dispatch, ask the project:
 
 ```bash
-npx boardsmith agent <role>
+npx --no-install boardsmith-pipeline agent <role>
 ```
 
 It prints `<role>: <agent type>`. Dispatch with the Agent tool as exactly that agent type, never a
@@ -133,7 +130,7 @@ and typecheck, `state-machine.md` "Git Protocol"), have passed for the commit un
 holds this line, not prose: before dispatching any reviewer, the session runs
 
 ```bash
-npx boardsmith review-gate <slug>
+npx --no-install boardsmith-pipeline review-gate <slug>
 ```
 
 in the chunk's checkout (the main checkout, for the cross-chunk lens). It exits non-zero unless
@@ -151,33 +148,20 @@ is cheap.
   run at publish, and not to run any of them. Every review prompt carries that brief verbatim in its
   `{verifyResult}` slot, and lists only judgement checks.
 
-**What is under review** is the command's too: review-gate reads what is under review from the chunk's run log
-(`design/run-log/<slug>.md`, "The Run Log" below), never from the session. The change is everything
-since the commit the latest finished review round names in `Verify:` (before any round, the chunk's
-verify base), and the work's role is that of every dispatch logged since that round. So the run log
-must be current before the gate runs: each dispatch, with its Role, and each review round. The
-commit that round names must have a passing `verify --chunk <slug>` result on file in this checkout,
-the one the gate opened for; review-gate refuses one with none, saying how to record it. A chunk
-built in its own worktree keeps its results there, and `chunk-merge` copies them into the main
-checkout; a fresh clone has none, so check out that commit and run `npx boardsmith verify --chunk
-<slug>` on it.
-
-**The size rule** is the command's, not a judgement made here. Work by the `bounded` or
-`judgement` role is always reviewed in full. A `mechanical` change (every dispatch since the last
-round has `Role: mechanical`) is sized in changed lines: a small one needs no review
-(`none`: its fast checks are its whole gate, and no review round is recorded), a middling one gets a light
-review, and a large one a full review. A **light** review is one agent of the step's review role,
-given the brief and the step's whole judgement checklist, reviewing only the change the brief
-names, in place of the step's full fan-out.
-
-**A re-review** after a repair covers only the change since the commit the last round reviewed,
-so only the changed parts go back to the reviewer.
+review-gate reads what is under review from the chunk's run log (`design/run-log/<slug>.md`, "The
+Run Log" below), never from the session, so the run log must be current before the gate runs: each
+dispatch, with its Role, and each review round. It picks the level. Work by the `bounded` or
+`judgement` role is always reviewed in full; only a small `mechanical` change gets `none` (its fast
+checks are its whole gate, and no review round is recorded). A **light** review is one
+agent of the step's review role, given the brief and the step's whole judgement checklist,
+reviewing only the change the brief names, in place of the step's full fan-out. A re-review after a
+repair covers only the change since the commit the last round reviewed.
 
 ## When a Step Fails: Once More at the Same Role, Then One Role Up
 
 A step fails when its verify fails, when a check run on its return refuses its work
-(`boardsmith claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote,
-`boardsmith verify-run-record` refusing a page range it transcribed), or when its reviewer asks for
+(`npx --no-install boardsmith-pipeline claim-quote-check` refusing the claims an `investigate` or `re-investigate` wrote,
+`npx --no-install boardsmith-pipeline verify-run-record` refusing a page range it transcribed), or when its reviewer asks for
 changes. Then:
 
 - **A first failure at a role is retried once at that same role.** The same work is dispatched
@@ -186,7 +170,7 @@ changes. Then:
 - **A second failure at that role moves the work one role up.**
 
   ```bash
-  npx boardsmith agent <the role that failed twice> --escalate
+  npx --no-install boardsmith-pipeline agent <the role that failed twice> --escalate
   ```
 
   prints the next role and its agent type: `mechanical`, then `bounded`, then `judgement`. The
@@ -196,16 +180,14 @@ changes. Then:
   the designer**: what the step was for, what failed, and what each attempt tried, in the
   designer's terms (`reporting.md`). Nothing more is dispatched for that step until the designer
   answers. In orchestrated mode that is a gate returned to `/bs-build-game` (`repair-triage` for a
-  build or repair, a `rules-adjudication` gate for a red team finding); a whole chunk that returns
-  `closed` but fails its check has failed at `judgement`, and goes to the designer once its retry
-  has failed too.
+  build or repair, a `rules-adjudication` gate for a red team finding). A whole chunk that returns
+  `closed` but fails its check is handled as `build-game.md` Step 4 says.
 
 The failures are counted per line of work, whatever their kind: a verify failure, a check's
 refusal and a review round that asks for changes at the same role are all failures there, so no
-work gets a third attempt at one role. The reason: sending work up a role on its first failure
-proved costly, and a first failure is often a slip that one more pass at the same role, handed the
-failure output, fixes. A second failure at the same role is the evidence that the work needs a
-stronger one.
+work gets a third attempt at one role. A first failure is often a slip that one more pass at the
+same role, handed the failure output, fixes; a second is the evidence that the work needs a
+stronger role.
 
 A reviewer never climbs: when it asks for changes, the step whose work it reviewed is the one that
 failed. What applies in each step:
@@ -238,16 +220,11 @@ refusing it: its narrower follow-up keeps the role of the work it follows up.
 
 ## The Run Log
 
-Historical exception (#710): leave pre-routing entries unchanged. `ledger-check`
-recognizes the old `Pipeline` shape, with no current routing fields, only when git
-blame dates the heading, `Pipeline`, and `Dispatched at` lines before #454 reached
-main (`2026-10-01T02:32:39Z`). Missing routing facts remain unrecorded; an original
-Detail saying "never launched" remains evidence that no launch occurred. Never
-invent roles or agent types. Timestamps, ordering, duplicate numbers, and citations
-are still checked. These entries supply no routing or retry history to new work,
-and a new retry or review cannot name one as its routing source. Every new dispatch
-uses the current fields below, even in an old file; see `node_modules/boardsmith/docs/migration-guide.md`
-"Historical run logs keep their unrecorded routing facts" for the exact conditions.
+An entry written in the older `Pipeline` shape, before the routing fields below existed, is left
+unchanged (`node_modules/boardsmith/docs/migration-guide.md` "Historical run logs keep their
+unrecorded routing facts"). Never invent roles or agent types for it, and never name one as a new
+retry's or review's routing source. Every new dispatch uses the current fields below, even in an
+old file.
 
 Each work package's run log (`design/run-log/<id>.md`, from `templates/RUN-LOG.template.md`)
 records every dispatch made for it, by whoever makes it (in the designer's session, through a
@@ -274,7 +251,7 @@ commit and `passed`, as `review-gate` printed them), the agents dispatched, and 
 reviewers asked for changes. So the number of review rounds per chunk, and what each one started
 from, is on file.
 
-`boardsmith ledger-check` refuses an entry that leaves a field out, names a role that does not
+`npx --no-install boardsmith-pipeline ledger-check` refuses an entry that leaves a field out, names a role that does not
 exist, answers one failure twice, does failed work again without naming the failure, retries a
 first failure at any role but its own, makes a third attempt at one role, moves up by anything but
 one role, dispatches more after a second failure at the top without the designer's answer, reviews a dispatch that did not finish or one a later finished dispatch

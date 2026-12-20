@@ -1,10 +1,5 @@
 # Rulings
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is an append-only ledger of designer decisions: ambiguity resolutions, house rules,
      and deliberate digital adaptations of the printed rulebook. Every entry pairs a decision
      with the exact rulebook citation it interprets or overrides.
@@ -35,11 +30,11 @@
      stands, since it points at the evidence and is not the ruling. The ruling, its rulebook
      citation and its reasons stay as written.
 
-     CHECKED AS CODE: `boardsmith ledger-check` fails on a ruling number used twice (take the next
+     CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails on a ruling number used twice (take the next
      unused number, never reuse one), on a "Supersedes Ruling M" whose Ruling M lacks the
      `- Superseded by:` line, and on either naming a ruling that does not exist. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1, the "## Ledger"
+<!-- PARSE CONTRACT: this file must contain, in order: this H1, the "## Ledger"
      heading, and (once populated) entries each carrying Decision / Citation / Rationale. If
      this file exists but "## Ledger" is missing, a resuming session STOPS and asks the user —
      it never guesses the intended state. See state-machine.md "Cold-Resume Parse Contract". -->

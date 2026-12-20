@@ -55,17 +55,14 @@ import {
   verifyClassifyStatusCommand,
   type ChunkVerdict,
 } from './verify-classify.js';
-import { verifyRepairGateCommand, verifyRepairRoundCommand, verifyRepairStatusCommand } from './verify-repair.js';
+import { verifyRepairCloseCommand, verifyRepairRoundCommand, verifyRepairStatusCommand } from './verify-repair.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { shellArg } from '../lib/replay-command.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const CONTRADICTORY_FIXTURE_ROOT = join(
-  __dirname,
-  '../../../.planning/phases/175-impact-map-repair-gating/175-FIXTURES/174-07-contradictory',
-);
+const CONTRADICTORY_FIXTURE_ROOT = join(__dirname, '__fixtures__/verify-contradictory-staged');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/175-impact-map-repair-gating/175-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { eager: true });
 
 function baseRecord(overrides: Partial<RulesStalenessRecord> = {}): RulesStalenessRecord {
   return {
@@ -174,7 +171,7 @@ describe('marker — renderRulesStalenessSection', () => {
     const section = renderRulesStalenessSection(baseRecord());
     expect(section).toContain(RULES_STALENESS_HEADING);
     expect(section).toContain('MACHINE-OWNED');
-    expect(section).toContain('boardsmith verify-impact-apply');
+    expect(section).toContain('boardsmith-pipeline verify-impact-apply');
     expect(section).toContain(RULES_STALENESS_BEGIN);
     expect(section).toContain(RULES_STALENESS_END);
   });
@@ -449,7 +446,7 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     const rejection = writeRulesStalenessMarker(dir, fixtureRecord());
     await expect(rejection).rejects.toThrow(/boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/);
     await expect(rejection).rejects.toThrow(
-      `re-run \`boardsmith verify-impact-apply --project ${shellArg(dir)} --run-id ${fixtureRecord().runId}\``,
+      `re-run \`npx --no-install boardsmith-pipeline verify-impact-apply --project ${shellArg(dir)} --run-id ${fixtureRecord().runId}\``,
     );
 
     const after = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
@@ -474,7 +471,7 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
 
 async function readRealContradictoryClassification(): Promise<ClassificationRecord> {
   const runMdText = await fs.readFile(
-    join(CONTRADICTORY_FIXTURE_ROOT, 'staged/one-two-punch/RUN.md'),
+    join(CONTRADICTORY_FIXTURE_ROOT, 'one-two-punch/RUN.md'),
     'utf-8',
   );
   const { lines } = parseLedgerBody(runMdText, 'RUN.md');
@@ -1432,21 +1429,6 @@ describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a 
     logSpy.mockRestore();
   });
 
-  it('end-to-end through verifyRepairGateCommand: re-derives the stale chunk\'s gate from post-repair code state, and --json prints exactly one JSON object', async () => {
-    const { project, runId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-
-    const gate = await verifyRepairGateCommand({ project, runId, chunk: 'movement', json: true });
-    expect(gate.disposition).toBe('close-without-replaytest');
-    expect(logSpy).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(logSpy.mock.calls[0][0] as string)).toEqual(gate);
-
-    await expect(verifyRepairGateCommand({ project, runId, chunk: 'no-such-chunk' })).rejects.toThrow(
-      /no-such-chunk/,
-    );
-    logSpy.mockRestore();
-  });
-
   it('repair-gate: the human report string contains "1 of 2" and the stale slug, uncapped', async () => {
     const { project, runId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -1476,7 +1458,7 @@ describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a 
   });
 });
 
-describe('verify-repair-round and verify-repair-gate, keyed to their verify run (#1302)', () => {
+describe('verify-repair-round, keyed to its verify run (#1302)', () => {
   let root: string;
   let logSpy: ReturnType<typeof vi.spyOn>;
 
@@ -1551,35 +1533,126 @@ describe('verify-repair-round and verify-repair-gate, keyed to their verify run 
     expect(status.rows.find((r) => r.slug === 'movement')).toBeUndefined();
     expect(status.warnings.join('\n')).toMatch(/chunks\/movement\/CHUNK\.md has no "## Findings Ledger" section/);
   });
+});
 
-  it("the gate reads the chunk's code as it is after repair, not as it was when the run was mapped", async () => {
+describe('verify-repair-close applies the post-repair gate (#2099)', () => {
+  let root: string;
+  let logSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    root = tempTree('bs-verify-repair-close-');
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  const chunkMd = (project: string) => join(project, DESIGN_DIR, 'chunks', 'movement', 'CHUNK.md');
+  const sketchMd = (project: string) => join(project, DESIGN_DIR, 'SKETCH.md');
+
+  async function markedProject(): Promise<{ project: string; runId: string }> {
     const { project, runId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
-    expect((await verifyRepairGateCommand({ project, runId, chunk: 'movement' })).disposition).toBe('close-without-replaytest');
+    await verifyImpactApplyCommand({ project, runId, json: true });
+    expect(parseRulesStaleness(await fs.readFile(chunkMd(project), 'utf-8')).state).toBe('rules-stale');
+    return { project, runId };
+  }
 
+  async function commitRepair(project: string): Promise<void> {
     await fs.writeFile(join(project, 'src', 'movement.ts'), 'export const movement = 3;\n');
     execSync('git add -A', { cwd: project, stdio: 'ignore' });
     execSync('git -c user.email=t@t -c user.name=t commit -m repair', { cwd: project, stdio: 'ignore' });
+  }
 
-    expect((await verifyRepairGateCommand({ project, runId, chunk: 'movement' })).disposition).toBe('reopen-playtest');
+  it('a repair that left the code alone clears the marker in CHUNK.md and SKETCH.md and keeps Status verified; a second run changes nothing', async () => {
+    const { project, runId } = await markedProject();
+
+    const result = await verifyRepairCloseCommand({ project, runId, chunk: 'movement' });
+
+    expect(result).toMatchObject({ gate: { disposition: 'close-without-replaytest' }, alreadyClosed: false });
+    const chunk = await fs.readFile(chunkMd(project), 'utf-8');
+    const parsed = parseRulesStaleness(chunk);
+    expect(parsed.state).toBe('clear');
+    expect(parsed.record?.runId).toBe(runId);
+    expect(chunk).toMatch(/^Status: verified$/m);
+    const sketch = await fs.readFile(sketchMd(project), 'utf-8');
+    expect(sketch).toContain(`- Rules Staleness (derived from chunks/movement/CHUNK.md): ${RULES_STALENESS_CLEAR}`);
+    expect(sketch).toContain('- Status (derived from chunks/movement/CHUNK.md): verified');
+
+    const before = await sha256OfProject(project);
+    expect((await verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).alreadyClosed).toBe(true);
+    expect(await sha256OfProject(project)).toEqual(before);
   });
 
-  it('the gate refuses a chunk this run did not mark stale', async () => {
-    const { project, runId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
-    await expect(verifyRepairGateCommand({ project, runId, chunk: 'scoring' })).rejects.toThrow(
+  it('a repair that changed the code clears the marker and reopens the playtest gate, moving Status to built in CHUNK.md and SKETCH.md', async () => {
+    const { project, runId } = await markedProject();
+    await commitRepair(project);
+    logSpy.mockClear();
+
+    const result = await verifyRepairCloseCommand({ project, runId, chunk: 'movement', json: true });
+
+    expect(result).toMatchObject({ gate: { disposition: 'reopen-playtest', nextStatus: 'built' }, alreadyClosed: false });
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(logSpy.mock.calls[0][0] as string)).toEqual(result);
+    const chunk = await fs.readFile(chunkMd(project), 'utf-8');
+    expect(parseRulesStaleness(chunk).state).toBe('clear');
+    expect(chunk).toMatch(/^Status: built$/m);
+    expect(chunk).toContain(`Reason: Verify run ${runId}`);
+    const sketch = await fs.readFile(sketchMd(project), 'utf-8');
+    expect(sketch).toContain(`- Rules Staleness (derived from chunks/movement/CHUNK.md): ${RULES_STALENESS_CLEAR}`);
+    expect(sketch).toContain('- Status (derived from chunks/movement/CHUNK.md): built');
+
+    expect((await verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).alreadyClosed).toBe(true);
+  });
+
+  it('a closed repair stays closed: later code changes do not reopen it, and verify-impact-apply for the same run does not mark it again', async () => {
+    const { project, runId } = await markedProject();
+    await verifyRepairCloseCommand({ project, runId, chunk: 'movement' });
+    await commitRepair(project);
+    const before = await sha256OfProject(project);
+
+    expect(await verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).toMatchObject({
+      gate: { disposition: 'reopen-playtest' },
+      alreadyClosed: true,
+    });
+    const applied = await verifyImpactApplyCommand({ project, runId, json: true });
+    expect(applied.alreadyClosed).toEqual(['movement']);
+    expect(applied.marked).toEqual([]);
+    expect(await sha256OfProject(project)).toEqual(before);
+  });
+
+  it("refuses, writing nothing, when the chunk's marker belongs to another run", async () => {
+    const { project, runId } = await markedProject();
+    const text = await fs.readFile(chunkMd(project), 'utf-8');
+    await fs.writeFile(chunkMd(project), text.replace(`Run: ${runId}`, 'Run: other-run'));
+    const before = await sha256OfProject(project);
+
+    await expect(verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).rejects.toThrow(
+      `rules-staleness marker belongs to run other-run, not ${runId}`,
+    );
+    expect(await sha256OfProject(project)).toEqual(before);
+  });
+
+  it('refuses to close, writing nothing, when it cannot say whether the code moved', async () => {
+    const { project, runId } = await markedProject();
+    const text = await fs.readFile(chunkMd(project), 'utf-8');
+    await fs.writeFile(chunkMd(project), text.replace(/## Verified Commit Hash\n\n\S+/, '## Verified Commit Hash\n\nnot-a-hash'));
+    const before = await sha256OfProject(project);
+
+    await expect(verifyRepairCloseCommand({ project, runId, chunk: 'movement' })).rejects.toThrow(
+      /movement was not closed: drift-check could not determine/,
+    );
+    expect(await sha256OfProject(project)).toEqual(before);
+  });
+
+  it('refuses a chunk this run did not mark stale, and one it does not cover', async () => {
+    const { project, runId } = await markedProject();
+    await expect(verifyRepairCloseCommand({ project, runId, chunk: 'scoring' })).rejects.toThrow(
       `Chunk "scoring" is not stale in run ${runId}`,
     );
-  });
-
-  it('the gate prints a warning, not a tick, when it cannot say whether the code moved', async () => {
-    const { project, runId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
-    const text = await fs.readFile(movementMd(project), 'utf-8');
-    await fs.writeFile(movementMd(project), text.replace(/## Verified Commit Hash\n\n\S+/, '## Verified Commit Hash\n\nnot-a-hash'));
-
-    const gate = await verifyRepairGateCommand({ project, runId, chunk: 'movement' });
-    expect(gate.disposition).toBe('unknown-drift');
-    const printed = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
-    expect(printed).toContain('⚠ movement: unknown-drift');
-    expect(printed).not.toContain('✓');
+    await expect(verifyRepairCloseCommand({ project, runId, chunk: 'no-such-chunk' })).rejects.toThrow(
+      `Chunk "no-such-chunk" is not in run ${runId}'s impact map`,
+    );
   });
 });
 
@@ -1683,7 +1756,7 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
     const printed = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     logSpy.mockRestore();
     expect(printed).toContain(
-      `boardsmith verify-classify-record --project ${shellArg(project)} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
+      `npx --no-install boardsmith-pipeline verify-classify-record --project ${shellArg(project)} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
     );
     expect(printed).toContain('A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.');
   });

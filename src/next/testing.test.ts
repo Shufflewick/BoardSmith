@@ -57,6 +57,12 @@ describe('the boardsmith/next test kit', () => {
       `Cribbage's state grew to ${report.largestState} bytes in a random game, and a host keeps at most ${report.largestState - 1}.`,
     );
   });
+
+  it('asks every random game it plays to an end who won, and fails on a result the engine refuses', () => {
+    const schema = defineSchema({ over: value<boolean>() });
+    const game = rulesFor(schema).game({ name: 'Instant', players: { min: 2, max: 2 }, setup: () => ({ over: true }), moves: {}, result: () => ({ winners: [5] }) });
+    expect(() => checkGame(game, { maxStateBytes: 1_000_000, games: 1 })).toThrow("In random game 0 (seed \"check:2:0\") after 0 moves: Instant's result names seat 5 as a winner");
+  });
 });
 
 describe("the engine's checks of a world", () => {

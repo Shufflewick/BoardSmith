@@ -36,7 +36,7 @@ async function installAgent(dir: string, name: string): Promise<void> {
   await fs.writeFile(join(dir, '.claude', 'agents', `${name}.md`), `---\nname: ${name}\n---\n`);
 }
 
-describe('boardsmith agent <role>', () => {
+describe('boardsmith-pipeline agent <role>', () => {
   it('prints the bs- default when the project maps the role to nothing, once it is installed', async () => {
     await config();
     await installAgent(home, 'bs-judgement');
@@ -75,7 +75,7 @@ describe('boardsmith agent <role>', () => {
   });
 });
 
-describe('boardsmith agent <role> --escalate', () => {
+describe('boardsmith-pipeline agent <role> --escalate', () => {
   it('names the next role up and its agent type, for a step that failed twice at that role', async () => {
     await config({ agents: { judgement: 'senior' } });
     await installAgent(home, 'bs-bounded');
@@ -94,7 +94,7 @@ describe('boardsmith agent <role> --escalate', () => {
   it('refuses to climb from review: the step it reviewed is the one that failed', async () => {
     await config();
     await expect(agentCommand('review', { project, escalate: true })).rejects.toThrow(
-      /review role does not climb.*boardsmith agent <that step's role> --escalate/s,
+      /review role does not climb.*boardsmith-pipeline agent <that step's role> --escalate/s,
     );
   });
 });

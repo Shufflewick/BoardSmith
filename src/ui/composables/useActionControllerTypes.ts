@@ -21,7 +21,7 @@ export type { ElementRef, RefWithRole, ChoiceWithRefs };
  * Valid element for element picks, as the UI sees one.
  *
  * The wire shape plus the element's own `gameView` data, which
- * `useGameViewEnrichment` fills in client-side (see docs/element-enrichment.md).
+ * `useGameViewEnrichment` fills in client-side.
  * That enrichment is the only thing this layer adds, and binding it through
  * `TElement` below is what lets it add it without restating a pick field.
  */
@@ -31,8 +31,8 @@ export interface EnrichedValidElement extends WireValidElement {
 }
 
 /**
- * Metadata for a pick (a choice the player must make to complete an action, per
- * nomenclature.md), carrying ENRICHED elements.
+ * Metadata for a pick (a choice the player must make to complete an action),
+ * carrying ENRICHED elements.
  */
 export type EnrichedPickMetadata = WirePickMetadata<EnrichedValidElement>;
 

@@ -77,8 +77,12 @@ A game written with `boardsmith/next` builds to a `rules.js` that exports
 functions over JSON state (set up, the legal moves, the next pick, play, undo,
 derived values, and from version 2 the time limit and work the game waits on,
 one unit of that work, its result and a timed-out seat's idle move, from
-version 3 a bot's move, and from version 4 a persistent world's moves, next
-pick and play over only the partitions the host loaded). The host
+version 3 a bot's move, from version 4 a persistent world's moves, next
+pick and play over only the partitions the host loaded, from version 5
+who won a game that has ended, from version 6 a world move stamped with
+the time the host gives it and a wake the host stored, each returning the
+wakes it set and took back, and from version 7 a world's handler for a seat
+that arrives, departs or leaves, returning the same). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the
 work, so the wire stays small.
 
@@ -183,7 +187,7 @@ a particular revision. It is read in three places:
 - `boardsmith build` stamps it into every manifest as `engineRevision`. It
   moves on releases that leave every wire alone, so a host gates a bundle on
   `platformProtocol` or `realtimeProtocol`, never on this.
-- A chunk's `Verified Against` block records it (`boardsmith chunk-check`).
+- A chunk's `Verified Against` block records it (`npx --no-install boardsmith-pipeline chunk-check`).
 - `boardsmith validate`, when a game's code stops compiling after a BoardSmith
   change, shows the summaries of the revisions recorded since the game was last
   built that name what the failing code uses.

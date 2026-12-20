@@ -341,7 +341,7 @@ async function preSpecProblems(ctx: MergeContext): Promise<string[]> {
 }
 
 async function combinedTreeProblems(ctx: MergeContext, alongside: string[], { runTests, typeCheck }: Runners): Promise<string[]> {
-  const ledgers = await ledgerCheck(ctx.projectDir, 'boardsmith chunk-merge');
+  const ledgers = await ledgerCheck(ctx.projectDir, 'boardsmith-pipeline chunk-merge');
   const problems = [
     ...(await verifiedProblem(ctx)),
     ...(await concurrencyProblems(ctx, alongside)),

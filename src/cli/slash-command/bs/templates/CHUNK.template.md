@@ -1,23 +1,18 @@
 # Chunk: <!-- slug, e.g. movement (stable slug, not an ordinal — reorders in SKETCH.md never rename this) -->
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 Status: proposed
 <!-- Valid values (exact, case-sensitive): proposed | approved | built | verified | verified (user-waived) | stale — re-derive before build -->
 <!-- This line is authoritative for this chunk's status. SKETCH.md's entry for this chunk is DERIVED
      and must match — see state-machine.md ("Authority" + "Write Order" sections). On contradiction,
      THIS file wins; SKETCH.md gets repaired to match, never the other way around. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this Status line, then these
+<!-- PARSE CONTRACT: this file must contain, in order: this Status line, then these
      second-level headings, each once: "ui:", "Ceremony", "Step Checklist", "Interpretation",
      "Visibility Declaration", "Newly Discovered Citations", "Redteam Rounds", "Constraints Review",
      "Findings Ledger", "Revision Rounds", "Spec Manifest", "Build Manifest", "Playtest Test Script",
      "Verified Checklist", "Sign-off", "Verified Commit Hash", "Verified Against", "Rules Staleness".
      No comment in this file writes a heading or checklist line, so an edit that takes the first
-     match lands on the real one; `boardsmith chunk-check` refuses a file where one does, or where a
+     match lands on the real one; `npx --no-install boardsmith-pipeline chunk-check` refuses a file where one does, or where a
      section appears twice. If any required heading is missing, or the Status line doesn't match a recognized enum value above, a
      resuming session STOPS and asks the user — it never guesses the intended state. See
      state-machine.md "Cold-Resume Parse Contract". -->
@@ -96,7 +91,7 @@ full
        Q1. **The question.** Why the sources do not settle it.
           Searched: <file> §"<heading>"
 
-     `boardsmith claim-quote-check <slug>` refuses a claim with no quote, a quote not found at its
+     `npx --no-install boardsmith-pipeline claim-quote-check <slug>` refuses a claim with no quote, a quote not found at its
      Source, and an open question with no Searched line (build/investigate.md). No real path
      appears in this comment because chunk-check reads every slice path written anywhere in this
      file as a citation. -->
@@ -136,7 +131,7 @@ full
 ## Constraints Review
 <!-- Written by audit from the constraints lens (build/audit.md): one line per hard constraint
      in design/CONSTRAINTS.md, "- C<n>: held. <citation>", or "not applicable" or "violated".
-     `boardsmith constraint-check <slug>` and `boardsmith chunk-signoff` refuse a missing
+     `npx --no-install boardsmith-pipeline constraint-check <slug>` and `npx --no-install boardsmith-pipeline chunk-signoff` refuse a missing
      verdict, a verdict with no citation, and any "violated". -->
 
 ## Findings Ledger
@@ -170,14 +165,13 @@ full
      except a guard under tests/guards/, which is never a row (build/test.md "The A11y Floor").
      That holds at any step: a new test file that runs the game's code, written by spec, build (a
      regression test) or repair (a measurement test), is a row, or test-step-check reports it. Never
-     rows: every file under tests/browser/, which only Playwright runs (tests/browser/smoke.spec.ts
-     among them), every sim (*.sim.test.ts), which only boardsmith test --sims runs, the generated tests/examples/<slug>.examples.test.ts, a
+     rows: the generated tests/examples/<slug>.examples.test.ts, a
      measurement harness under design/chunks/<slug>/evidence/, a guard under tests/guards/, and an
      earlier chunk's test file this chunk edits in place (moving one makes a new file, which is a row). A row with no claims
      says so in Claims Covered, e.g. `none (regression)`. An exempt chunk that pins an earlier
-     chunk's behaviour writes its test as such a row, `| <file> | none (regression) | n/a |`: the
-     one row excused from an observed red, since the behaviour already exists, so its RED Observed
-     is `n/a` only. It is still mutation-tested, on the game code its test runs (code under src/
+     chunk's behaviour writes its test as such a row, `| <file> | none (regression) | n/a |`: such a
+     row, like the exemption row below, is excused from an observed red, since the behaviour
+     already exists, so its RED Observed is `n/a` only. It is still mutation-tested, on the game code its test runs (code under src/
      its tests ran, measured with coverage; a mock counts only as far as it lets the real code run),
      at most 100 mutants per row, and a test is credited only for a failure on its own assertion
      (expect, assert, toThrow, snapshot), never for an error the broken game code threw.
@@ -187,7 +181,7 @@ full
 
      A chunk that introduces no new game behavior writes a single exemption row naming the reason
      (build/spec.md "Exemptions") rather than silently leaving the table empty, written exactly
-     `| exempt | <reason> | n/a |`. `boardsmith test-step-check <slug>` (build/test.md item 2(c))
+     `| exempt | <reason> | n/a |`. `npx --no-install boardsmith-pipeline test-step-check <slug>` (build/test.md item 2(c))
      reads this table and fails the test step on a row whose claims have no citing test. -->
 
 | Test File | Claims Covered | RED Observed |
@@ -198,7 +192,7 @@ full
 <!-- Per-file build manifest for build-step crash/resume — file-by-file, not step-by-step, so a
      session that crashes mid-build knows exactly which files were already written vs. still
      pending, without re-deriving that from git status alone. Write each path in backticks
-     (`src/rules/game.ts`), one file per path, never a pattern, with any note in brackets or
+     (`src/rules/index.ts`), one file per path, never a pattern, with any note in brackets or
      after a dash: a backticked path is read whole, so a path with a space or a symbol needs
      them, and a bare path that cannot be read whole is refused. -->
 
@@ -208,7 +202,7 @@ full
 
 ## Playtest Test Script
 <!-- Numbered, click-by-click. Must specify: seat count + per-seat steps; dev-host affordances
-     (seat switcher, Follow-active-seat, etc.) taught once at the top rather than repeated per
+     (seat picker, New game, move list, Save as test, etc.) taught once at the top rather than repeated per
      step; a build stamp (so the human knows which commit they're testing); a one-line
      regression check ("does anything that worked before still work?"); a standing "does
      anything look off?" taste-check line; and — for chunks with hidden information — an
@@ -229,23 +223,23 @@ Second-seat leak check (if hidden info): <!-- steps, or "n/a — no hidden info 
 <!-- Explicit item-by-item checklist confirmed by the human at playtest/close. Every item must
      be individually confirmed by the designer (or the chunk waived by the designer instead; see
      "Sign-off" below) before Status can move to `verified`. Status moves only through
-     `boardsmith chunk-signoff`, which refuses a sign-off that leaves any item unobserved. -->
+     `npx --no-install boardsmith-pipeline chunk-signoff`, which refuses a sign-off that leaves any item unobserved. -->
 
 - [ ] <!-- item 1 -->
 - [ ] <!-- item 2 -->
 
 <!-- If the designer explicitly chooses to skip playtesting, that is a waiver they grant with
-     `boardsmith chunk-waiver`, naming this chunk; the sign-off below cites it and derives
+     `npx --no-install boardsmith-pipeline chunk-waiver`, naming this chunk; the sign-off below cites it and derives
      Status: verified (user-waived). -->
 
 ## Sign-off
-<!-- MACHINE-OWNED. Written by `boardsmith chunk-signoff <slug>` and `boardsmith chunk-reopen
+<!-- MACHINE-OWNED. Written by `npx --no-install boardsmith-pipeline chunk-signoff <slug>` and `npx --no-install boardsmith-pipeline chunk-reopen
      <slug>` and by nothing else. It records who signed this chunk off, when, and on what basis:
      the designer's observed checklist items, a designer waiver that names this chunk, or (only
-     for a chunk with no designer playtest) the automated test and sim pass. It also records a
+     for a chunk with no designer playtest) the automated test pass. It also records a
      hash of each source file the Build Manifest names, so the sign-off covers only the code that
-     was signed. The Status line above is DERIVED from this block, never typed: `boardsmith
-     chunk-check` refuses a verified Status that this block does not back, after `boardsmith
+     was signed. The Status line above is DERIVED from this block, never typed: `npx --no-install boardsmith-pipeline
+     chunk-check` refuses a verified Status that this block does not back, after `npx --no-install boardsmith-pipeline
      chunk-reopen` has voided it, and once one of those files changes in a way nothing accounts
      for. A later chunk's edit to a shared file is accounted for by that chunk: by its later
      sign-off, or while it is being built. -->
@@ -263,25 +257,22 @@ _Not yet signed off._
 <!-- <commit-hash> -->
 
 ## Verified Against
-<!-- MACHINE-OWNED. Written by `boardsmith chunk-check <slug>` and by nothing else — never
+<!-- MACHINE-OWNED. Written by `npx --no-install boardsmith-pipeline chunk-check <slug>` and by nothing else — never
      hand-author anything between the fences below; the next `chunk-check` run overwrites it
-     regardless of what a session puts there. It is fenced rather than merely documented because
-     on 2026-07-28 a session filled a machine-owned section (INDEX.md's Open Rules Gaps) by hand and the
-     result looked entirely healthy while being wrong — prose asking a session not to do this did
-     not stop it; a fence makes hand-authoring detectable, and `chunk-check` makes it fatal. -->
+     regardless of what a session puts there. A hand-filled section looks healthy while being
+     wrong, so it is fenced: the fence makes hand-authoring detectable, and `chunk-check` makes it
+     fatal. -->
 
 <!-- boardsmith:verified-against:begin -->
 _Not yet recorded._
 <!-- boardsmith:verified-against:end -->
 
 ## Rules Staleness
-<!-- MACHINE-OWNED. Written by `boardsmith verify-impact-apply` and by nothing else —
+<!-- MACHINE-OWNED. Set by `npx --no-install boardsmith-pipeline verify-impact-apply` and cleared by
+     `npx --no-install boardsmith-pipeline verify-repair-close` once a repair closes, and by nothing else —
      never hand-author anything between the fences below; the next `verify-impact-apply` run
      overwrites it regardless of what a session puts there. It is fenced for the same reason
-     "Verified Against" above is: on 2026-07-28 a session filled a machine-owned section
-     (INDEX.md's Open Rules Gaps) by hand and the result looked entirely healthy while being wrong —
-     prose asking a session not to do this did not stop it; a fence makes hand-authoring
-     detectable, and `verify-impact-apply` makes it fatal.
+     "Verified Against" above is, and `verify-impact-apply` makes hand-authoring fatal.
 
      Valid marker values (exact, case-sensitive): clear |
      rules-stale — rulebook moved since this chunk was verified

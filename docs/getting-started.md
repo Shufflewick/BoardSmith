@@ -1,656 +1,676 @@
-# Getting Started with BoardSmith
+# Getting started
 
-BoardSmith is a TypeScript framework for building turn-based board and card games with built-in multiplayer support, bot opponents, and automatic UI generation.
+This page takes you from nothing to a published card game: install BoardSmith,
+write the rules of Crazy Eights for two to four seats, test them, play them in
+the browser, give them a board, and publish.
 
 ## The path from an idea to players
 
-BoardSmith is one install and one command away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game` scaffolds the project,
-`npm install` pulls in the whole engine, `boardsmith dev` hosts real
-multiplayer on your own machine with
-no server, database or service to provision, and `boardsmith test` drives the
-same rules headlessly. When the game is ready, `boardsmith publish` sends the
-bundle to ShufflewickPub, where a single account supplies the networking, the
-hosting and the social platform around it. A persistent world takes the same
-path: `boardsmith init <name> --world` scaffolds one, and `boardsmith dev` runs it on
-your laptop with no network at all -- genesis, commands, per-seat views,
-scheduled events and presence, over a durable local store. See
-[Persistent worlds](./persistent-worlds.md) for what a world is and how one is
+BoardSmith is one install and three commands away from a game you can play.
+Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`
+scaffolds the project with the whole game in one rules file, and `npm install`
+pulls in the engine.
+`boardsmith dev` hosts real multiplayer on your own machine with no server,
+database or service to provision, `boardsmith test` drives the same rules
+headlessly and checks them for leaked hidden information, and when the game is
+ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
+account supplies the networking, the hosting and the social platform around it.
+A persistent world is written the same way, with `rules.world` in place of
+`rules.game`, and `boardsmith dev` runs it on your laptop with no network at all.
+See [Persistent worlds](./persistent-worlds.md) for what a world is and how one is
 written.
 
 ## Prerequisites
 
-- Node.js 22.13+ or 24+ (BoardSmith runs its own copy of ESLint 10 for `boardsmith lint` and `boardsmith validate`, and ESLint 10 supports only those versions; Node 23 is not supported)
-- npm, pnpm, or yarn
+- Node.js 22.13 or later in the 22 line, or 24 or later. Node 23 is not supported.
+- npm.
+- git. `boardsmith init` makes each game a git repository, and `boardsmith verify`
+  and `boardsmith publish` work on its commits.
+
+## Install BoardSmith
+
+BoardSmith is not published to npm. Clone it, install its dependencies, and
+link the `boardsmith` command:
+
+```bash
+git clone https://github.com/Shufflewick/BoardSmith.git
+cd BoardSmith
+npm install
+npm run setup
+```
+
+`npm run setup` runs `npm link`, which puts `boardsmith` on your path.
+
+A new game's `package.json` points at the clone that ran `boardsmith init`
+(`"boardsmith": "file:../path/to/BoardSmith"`), so keep the clone where it is,
+and pull in it to update every game that links to it. For the same reason
+`init` refuses to run from npm's `_npx` cache, which npm clears.
 
 ## Portrait, One Thumb: The Phone Quality Bar
 
-Most tabletop players try a new game on a phone first. Design your UI **portrait, one thumb** at 390×844 from day one rather than building a desktop layout and shrinking it down:
+Most players try a new game on a phone first. Design the board **portrait, one
+thumb** at 390×844 from the first day, rather than building a desktop layout
+and shrinking it:
 
-- **Zero horizontal overflow:** run `boardsmith smoke` to check every turn at 390×844 portrait (and 844×390 landscape) for sideways scrolling.
-- **Thumb-sized controls:** size every interactive target to at least `--bsg-tap-min` (44px default, never below 24px) and keep primary actions within thumb reach.
-- **Tap-to-zoom readability:** let players inspect cards and text-heavy components with one tap, never requiring pinching or sideways scrolling to read card text.
-- **5-person silent phone usability gate:** before launching, hand a real phone running your game to 5 unfamiliar players, say nothing, and fix anywhere 2 or more hesitate or quit.
+- **No sideways scrolling:** the board and the Action Panel fit the width of a
+  390×844 portrait screen.
+- **Thumb-sized controls:** size every tap target to at least `--bsg-tap-min`
+  (44px by default, never below 24px) and keep the moves within thumb reach.
+- **Tap-to-zoom readability:** a player reads a card or any text-heavy piece
+  with one tap, never by pinching or scrolling sideways.
+- **The five-person gate:** before launch, hand a real phone running the game
+  to 5 unfamiliar players, say nothing, and fix every place where 2 or more
+  hesitate or give up.
 
-See [Playing on a Phone](./custom-ui-guide.md#playing-on-a-phone) and [Check it on a real phone](./custom-ui-guide.md#check-it-on-a-real-phone) in the Custom UI Guide for the exact patterns and checks.
+[Playing on a Phone](./ui.md#playing-on-a-phone) has the patterns and the checks.
 
-## Quick Start
-
-### 1. Create a New Game Project
-
-Install BoardSmith first, or clone it and run `npm link` in the clone. The
-new game links to the BoardSmith that ran `init`, so `init` refuses to run from
-a one-off download in npm's `_npx` cache, which npm clears.
+## Make the project
 
 ```bash
-boardsmith init my-game
-cd my-game
+boardsmith init crazy-eights --next --without-rulebook
+cd crazy-eights
 npm install
 ```
 
-This creates a new game project with the following structure:
+`--next` makes a game written with `boardsmith/next`. Every `init` also needs a
+rulebook decision: `--without-rulebook` says there is none, and
+`--rulebook <path>` archives one into the project for the `bs-` skills.
+
+`init` writes these files, commits them as the first commit, and makes the empty
+`public/` and `design/` folders:
 
 ```
-my-game/
-├── .agent-policy.json       # The merge's checks (`agent-policy merge`); the scaffold commit is on main
-├── boardsmith.json          # Game configuration
-├── package.json             # Dependencies
-├── tsconfig.json            # TypeScript config
-├── vite.config.ts           # Vite and vitest config: defineGameViteConfig() from boardsmith/vite-config
-├── index.html               # Entry HTML
-├── public/                  # Static assets
-├── src/
-│   ├── main.ts              # App entry point
-│   ├── rules/               # Game logic
-│   │   ├── game.ts          # Main Game class
-│   │   ├── elements.ts      # Custom element classes
-│   │   ├── actions.ts       # Player action definitions
-│   │   ├── flow.ts          # Game flow definition
-│   │   ├── metrics.ts       # What `boardsmith simulate` measures (defineMetrics)
-│   │   ├── data/cards.csv   # Card data, read with parseCsv
-│   │   └── index.ts         # Exports gameDefinition
-│   ├── sim/
-│   │   └── index.ts         # Policies for `boardsmith simulate --policy` (a greedy one)
-│   └── ui/                  # Vue UI components
-│       ├── App.vue          # Main app component
-│       ├── uis.ts           # The game's UIs, and which one ships
-│       ├── components/      # Custom components
-│       │   └── GameTable.vue
-│       └── index.ts         # UI exports
-└── tests/
-    ├── game.test.ts         # Game tests
-    ├── greedy.sim.test.ts   # A sim: plays seeded games with the greedy policy
-    ├── a11y.example.test.ts # GameTable.vue: an axe-core scan, and its action button
-    └── browser/smoke.spec.ts # The in-browser smoke test `boardsmith smoke` runs
+crazy-eights/
+  boardsmith.json     the game's listing: name, description, audience, tags, play time
+  package.json        boardsmith (linked to your clone), vue, vite, vitest, vue-tsc
+  tsconfig.json
+  vite.config.ts
+  .gitignore          includes .boardsmith/, where commands keep their working files
+  .agent-policy.json  the checks a coding agent runs before merging
+  src/rules/index.ts  the whole game: a small take-the-last-stone game to start from
+  tests/game.test.ts  two tests of it
+  public/             files served with the page, named by a relative path: public/x.png is x.png
+  design/             notes for the bs- skills
 ```
 
-Every game starts as a simulator: `boardsmith simulate --policy greedy` plays
-seeded games of the scaffold's rules and reports their balance from the
-metrics in `src/rules/metrics.ts`. See [boardsmith/sim](./api/sim.md), and
-[the balance simulator worked example](./balance-simulator.md) for a game grown
-from a simulator to a playable game one stage at a time.
+There is no `index.html`, `main.ts` or `App.vue`. BoardSmith builds the page
+around your rules, so the game is playable before you write any interface. It
+also installs a git `pre-commit` hook used by the `bs-` skills.
 
-`init` also installs a git `pre-commit` hook that runs the rulebook ingest
-synthesis (`boardsmith ingest-gaps`) on every commit. A fresh clone has no hook,
-and a BoardSmith upgrade can change it, so `boardsmith doctor` reports a missing
-or outdated hook and `boardsmith doctor --fix` writes the current one, along
-with the rest of the project layout it checks. A `pre-commit` hook BoardSmith
-did not write, or one doctor cannot read, is left alone: doctor prints a note
-and its exit code does not change. To use BoardSmith's hook instead, move your
-own commands elsewhere, delete `.git/hooks/pre-commit` and run
-`boardsmith doctor --fix`, or run `boardsmith ingest-gaps` yourself after
-transcription.
+Replace the scaffold's rules and test with the game below. The rest of this page
+builds it a step at a time; the complete files are at the end of each step.
 
-#### Starting as a simulator, with no UI yet
+## Write the rules
 
-To balance the rules before building anything to look at, pass `--sim`:
+Crazy Eights: each seat is dealt five cards and one card is turned up to start
+the pile. On your turn, lay a card that matches the suit to follow or the rank
+of the top card. An eight can always be laid, and you name the suit the next
+seat must follow. If you cannot lay a card, draw one and your turn ends. The
+first seat to lay its last card wins.
+
+### The schema
+
+Everything the game remembers is declared once, in the schema. Each field also
+says who sees it, and the host builds each seat's view from these declarations
+alone:
+
+```ts
+const schema = defineSchema({
+  stock: zone(standardCard, { see: 'nobody' }),
+  hands: perSeat(zone(standardCard), { see: 'owner' }),
+  discard: zone(standardCard),
+  top: value<string>(),
+  suit: value<Suit>(),
+  turn: value<number>(),
+  winner: value<number | null>(),
+});
+```
+
+- `zone(standardCard)` is a keyed collection of cards, `{ [id]: { rank, suit } }`.
+  `standardCard` and the `Suit` type come from the kit.
+- `stock` is seen by nobody: every seat sees only `{ hidden: true, count }`.
+- `hands` holds one zone per seat. With `see: 'owner'` a seat sees its own as
+  `hands.mine` and the others as `hands.others`, each a count.
+- `discard`, `top`, `suit`, `turn` and `winner` are seen by everyone.
+- State is plain JSON. A field that may be empty is `| null`, never optional.
+
+### Setup with a shuffled deck
+
+`setup` returns the whole starting state. Its tools give the seat count, ids,
+and the seeded random source:
+
+```ts
+setup: (tools) => {
+  const stock = standardDeck(tools.newId);
+  const hands = tools.perSeat((): Record<string, StandardCard> => ({}));
+  const order = tools.random.shuffle(Object.keys(stock));
+  order.slice(0, tools.seats * HAND_SIZE).forEach((id, i) => movePiece(stock, handOf(hands, (i % tools.seats) + 1), id));
+  const top = order[tools.seats * HAND_SIZE]!;
+  const discard: Record<string, StandardCard> = {};
+  const { suit } = movePiece(stock, discard, top);
+  return { stock, hands, discard, top, suit, turn: 1, winner: null };
+},
+```
+
+`standardDeck(newId)` makes the 52 cards, `movePiece(from, to, id)` moves one
+card between zones under the same id, and `handOf(hands, seat)` is one seat's
+hand. Use `tools.random` for every random choice: `Math.random`, `Date.now` and
+timers throw inside rules while you develop and test, because the same seed
+must always give the same game.
+
+### Moves and picks
+
+A move says who may make it (`who`), when it is available (`when`, which
+returns `true` or the reason shown beside the greyed move), what the seat picks,
+and what it does (`apply`):
+
+```ts
+const playEight = rules
+  .move({ label: 'Play an eight', who: toPlay, when: ({ state, seat }) => (playable(state, seat, true).length > 0 ? true : 'You hold no eight') })
+  .choose('card', ({ state, seat }) => playable(state, seat, true), 'Choose an eight')
+  .choose('suit', () => SUITS, 'Name the suit the next seat must follow')
+  .apply(({ draft, seat, picks, log }) => {
+    const card = lay(draft, seat, picks.card, picks.suit);
+    log(`Seat ${seat} played ${named(card)} and named ${picks.suit}.`);
+  });
+```
+
+- `who` returns the seat (or seats) offered the move, or `[]` for nobody.
+  `toPlay` offers every move to the seat whose turn it is until there is a winner.
+- Each `choose` is a pick. Its options are worked out from the state and the
+  picks before it, and the engine refuses anything that is not one of them, so
+  `apply` never sees an illegal card. The pick kinds are `choose`, `chooseMany`,
+  `number` and `text`; a card is picked by its id.
+- `apply` writes to a draft of the state. Nothing changes until the move is
+  accepted.
+- Keep each pick's options non-empty whenever the move is available: say why in
+  `when` instead. A pick with nothing to choose is a rules error.
+
+`playCard` is the same with one pick, and `draw` has no picks at all. Because an
+eight is only ever offered by `playEight`, clicking an eight on the board starts
+that move, and clicking any other card starts `playCard`.
+
+### The after hook and the end of the game
+
+`after` runs after setup and after every accepted move, for the steps nobody
+chooses. Here it declares the winner and refills the stock:
+
+```ts
+after: (draft, { log }) => {
+  for (let seat = 1; seat <= seatsAt(draft); seat += 1) {
+    if (draft.winner === null && Object.keys(handOf(draft.hands, seat)).length === 0) {
+      draft.winner = seat;
+      log(`Seat ${seat} played their last card and wins.`);
+    }
+  }
+  if (Object.keys(draft.stock).length > 0 || Object.keys(draft.discard).length === 1) return;
+  for (const id of Object.keys(draft.discard)) if (id !== draft.top) movePiece(draft.discard, draft.stock, id);
+  log('The pile under the top card becomes the new stock.');
+},
+```
+
+The game is over when no seat is offered any move. Once `winner` is set, `who`
+returns `[]` for every move, so the game ends. Keep the outcome in the state, as
+`winner` does here, and show it on your board. To tell the host who won, declare
+`result` on the game (see [How a game ends](./rules.md#how-a-game-ends)). The
+built page says only "The game is over."
+
+### The message log
+
+`log(text)` adds a line to the message log that the page shows under the Action
+Panel. `log(text, { to: [seat] })` addresses a line to some seats only, which is
+how a seat learns the card it drew while the others learn only that it drew:
+
+```ts
+log(`You drew ${named(card)}.`, { to: [seat] });
+log(`Seat ${seat} drew a card.`);
+```
+
+The log is not part of the state. `boardsmith test` fails a game whose log tells
+a seat something that depends on cards it cannot see.
+
+### The whole rules file
+
+<!-- typecheck: game src/rules/index.ts -->
+```ts
+import { defineSchema, handOf, movePiece, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone, type DeepReadonly, type Draft, type StandardCard, type StateOf, type Suit } from 'boardsmith/next';
+
+const HAND_SIZE = 5;
+export const SUITS: Suit[] = ['H', 'D', 'C', 'S'];
+
+const schema = defineSchema({
+  stock: zone(standardCard, { see: 'nobody' }),
+  hands: perSeat(zone(standardCard), { see: 'owner' }),
+  discard: zone(standardCard),
+  top: value<string>(),
+  suit: value<Suit>(),
+  turn: value<number>(),
+  winner: value<number | null>(),
+});
+type State = DeepReadonly<StateOf<typeof schema>>;
+type Table = Draft<StateOf<typeof schema>>;
+
+export function named(card: StandardCard): string {
+  const rank = ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' } as Record<number, string>)[card.rank] ?? String(card.rank);
+  return `${rank}${card.suit}`;
+}
+
+const seatsAt = (state: State | Table): number => Object.keys(state.hands).length;
+
+// The cards a seat may lay now: its eights, or the cards that match the suit to follow or the top card's rank.
+function playable(state: State, seat: number, eights: boolean): string[] {
+  const top = state.discard[state.top]!;
+  return Object.entries(handOf(state.hands, seat))
+    .filter(([, card]) => (card.rank === 8 ? eights : !eights && (card.suit === state.suit || card.rank === top.rank)))
+    .map(([id]) => id);
+}
+
+// Lay a card from the seat's hand on the pile, set the suit to follow, and pass the turn.
+function lay(draft: Table, seat: number, id: string, suit: Suit | null): StandardCard {
+  const card = movePiece(handOf(draft.hands, seat), draft.discard, id);
+  draft.top = id;
+  draft.suit = suit ?? card.suit;
+  draft.turn = nextSeat(seat, seatsAt(draft));
+  return card;
+}
+
+const rules = rulesFor(schema);
+const toPlay = (state: State) => (state.winner === null ? state.turn : []);
+
+const playCard = rules
+  .move({ label: 'Play a card', who: toPlay, when: ({ state, seat }) => (playable(state, seat, false).length > 0 ? true : 'No card in your hand matches the pile') })
+  .choose('card', ({ state, seat }) => playable(state, seat, false), 'Choose a card that matches the suit or the rank')
+  .apply(({ draft, seat, picks, log }) => {
+    const card = lay(draft, seat, picks.card, null);
+    log(`Seat ${seat} played ${named(card)}.`);
+  });
+
+const playEight = rules
+  .move({ label: 'Play an eight', who: toPlay, when: ({ state, seat }) => (playable(state, seat, true).length > 0 ? true : 'You hold no eight') })
+  .choose('card', ({ state, seat }) => playable(state, seat, true), 'Choose an eight')
+  .choose('suit', () => SUITS, 'Name the suit the next seat must follow')
+  .apply(({ draft, seat, picks, log }) => {
+    const card = lay(draft, seat, picks.card, picks.suit);
+    log(`Seat ${seat} played ${named(card)} and named ${picks.suit}.`);
+  });
+
+const draw = rules
+  .move({
+    label: 'Draw a card',
+    who: toPlay,
+    when: ({ state, seat }) => (playable(state, seat, false).length + playable(state, seat, true).length === 0 ? true : 'You have a card you can play'),
+  })
+  .apply(({ draft, seat, random, log }) => {
+    const ids = Object.keys(draft.stock);
+    if (ids.length === 0) {
+      log(`Seat ${seat} cannot draw and passes.`);
+    } else {
+      const card = movePiece(draft.stock, handOf(draft.hands, seat), random.pick(ids));
+      log(`You drew ${named(card)}.`, { to: [seat] });
+      log(`Seat ${seat} drew a card.`);
+    }
+    draft.turn = nextSeat(seat, seatsAt(draft));
+  });
+
+export const game = rules.game({
+  name: 'Crazy Eights',
+  players: { min: 2, max: 4 },
+  setup: (tools) => {
+    const stock = standardDeck(tools.newId);
+    const hands = tools.perSeat((): Record<string, StandardCard> => ({}));
+    const order = tools.random.shuffle(Object.keys(stock));
+    order.slice(0, tools.seats * HAND_SIZE).forEach((id, i) => movePiece(stock, handOf(hands, (i % tools.seats) + 1), id));
+    const top = order[tools.seats * HAND_SIZE]!;
+    const discard: Record<string, StandardCard> = {};
+    const { suit } = movePiece(stock, discard, top);
+    return { stock, hands, discard, top, suit, turn: 1, winner: null };
+  },
+  // After setup and after every move: the seat that emptied its hand wins, and an empty stock is refilled from the pile.
+  after: (draft, { log }) => {
+    for (let seat = 1; seat <= seatsAt(draft); seat += 1) {
+      if (draft.winner === null && Object.keys(handOf(draft.hands, seat)).length === 0) {
+        draft.winner = seat;
+        log(`Seat ${seat} played their last card and wins.`);
+      }
+    }
+    if (Object.keys(draft.stock).length > 0 || Object.keys(draft.discard).length === 1) return;
+    for (const id of Object.keys(draft.discard)) if (id !== draft.top) movePiece(draft.discard, draft.stock, id);
+    log('The pile under the top card becomes the new stock.');
+  },
+  moves: { playCard, playEight, draw },
+});
+```
+
+The rules entry must export the game as `game`, and `boardsmith.json` must say
+`"backend": "table"` for a game made with `rules.game`. The name players see is
+the rules' `name`, and the seat range is the rules' `players`.
+[Rules](./rules.md) covers everything a move and a game can declare, and
+[The standard kit](./kit.md) covers the cards, hands and turn order used here.
+
+## Test it
+
+`table(game, { seats, ... })` from `boardsmith/next/testing` plays the game
+headlessly. Start it from a seed, as a real table does, or from a position
+written out in full with `data`, which skips setup. Move names and picks are
+typed from the rules, so a misspelt move or pick is a type error.
+
+- `play(seat, move, picks)` makes a move and throws with the reason if it is
+  refused.
+- `refusal(seat, move, picks)` returns the reason a move is refused, and throws
+  if it is accepted.
+- `data` is the whole state; `view(seat)` is what that seat sees; `offers(seat)`
+  lists its moves.
+
+<!-- typecheck: game tests/game.test.ts -->
+```ts
+import { describe, expect, it } from 'vitest';
+import { table } from 'boardsmith/next/testing';
+import { game } from '../src/rules/index.js';
+
+// Seat 1 holds 9 of hearts and 8 of clubs, seat 2 holds king of spades and 2 of diamonds; 4 of hearts is on the pile.
+const position = {
+  stock: { s1: { rank: 5, suit: 'C' }, s2: { rank: 6, suit: 'D' } },
+  hands: {
+    1: { a: { rank: 9, suit: 'H' }, b: { rank: 8, suit: 'C' } },
+    2: { c: { rank: 13, suit: 'S' }, d: { rank: 2, suit: 'D' } },
+  },
+  discard: { p: { rank: 4, suit: 'H' } },
+  top: 'p',
+  suit: 'H',
+  turn: 1,
+  winner: null,
+} as const;
+
+describe('Crazy Eights', () => {
+  it('deals five cards to each seat and turns one card up', () => {
+    const played = table(game, { seats: 3, seed: 'deal' });
+    for (const seat of [1, 2, 3]) expect(Object.keys(played.data.hands[seat]!)).toHaveLength(5);
+    expect(Object.keys(played.data.discard)).toHaveLength(1);
+    expect(Object.keys(played.data.stock)).toHaveLength(52 - 15 - 1);
+  });
+
+  it('shows a seat its own hand and only the size of the others', () => {
+    const view = table(game, { seats: 2, data: position }).view(1).data;
+    expect(Object.keys(view.hands.mine)).toEqual(['a', 'b']);
+    expect(view.hands.others['2']).toEqual({ hidden: true, count: 2 });
+    expect(view.stock).toEqual({ hidden: true, count: 2 });
+  });
+
+  it('lays a card that matches the suit and passes the turn', () => {
+    const played = table(game, { seats: 2, data: position });
+    played.play(1, 'playCard', { card: 'a' });
+    expect(played.data.top).toBe('a');
+    expect(played.data.turn).toBe(2);
+  });
+
+  it('refuses a card that matches neither suit nor rank', () => {
+    const played = table(game, { seats: 2, data: { ...position, turn: 2 } });
+    expect(played.refusal(2, 'playCard', { card: 'c' })).toMatch(/./);
+  });
+
+  it('lets an eight name the suit the next seat must follow', () => {
+    const played = table(game, { seats: 2, data: position });
+    played.play(1, 'playEight', { card: 'b', suit: 'S' });
+    expect(played.data.suit).toBe('S');
+    played.play(2, 'playCard', { card: 'c' });
+    expect(played.data.top).toBe('c');
+  });
+
+  it('offers a draw only to a seat with nothing to play', () => {
+    const played = table(game, { seats: 2, data: { ...position, turn: 2 } });
+    expect(played.refusal(1, 'draw')).toMatch(/not yours/);
+    played.play(2, 'draw');
+    expect(Object.keys(played.data.hands[2]!)).toHaveLength(3);
+    expect(played.data.turn).toBe(1);
+  });
+
+  it('ends the game when a seat lays its last card', () => {
+    const played = table(game, { seats: 2, data: { ...position, hands: { ...position.hands, 1: { a: { rank: 9, suit: 'H' } } } } });
+    played.play(1, 'playCard', { card: 'a' });
+    expect(played.data.winner).toBe(1);
+    expect(played.offers(2).moves).toEqual([]);
+  });
+});
+```
+
+Run the tests with `boardsmith test`, never a bare `vitest`:
 
 ```bash
-boardsmith init my-game --sim
-cd my-game
-npm install
-boardsmith simulate --policy greedy
-```
-
-That writes the same project without its UI: no `index.html`, `src/main.ts`,
-`src/ui/`, `tests/a11y.example.test.ts` or `tests/browser/smoke.spec.ts`.
-`boardsmith test`, `lint`, `typecheck`, `validate` and `simulate` work as
-usual (validate's Required Files check asks only for the rules, and like any
-table game it needs a `bot` before it passes). `dev`, `build`,
-`smoke` and `publish` stop with "This project has no UI yet. Run
-`boardsmith add-ui`." `boardsmith verify` runs test, typecheck, validate and
-verbs, and records build as skipped for that reason; its closing
-line and `verify --check` name the skipped checks. A table that loses
-`index.html` but keeps any other UI file is broken, not a simulator: those
-commands stop and name the files, and `verify` fails build. `--sim`
-cannot be combined with `--world`.
-
-When you want to play it, run `boardsmith add-ui` in the project. It writes
-the UI files the table scaffold has, with the smoke spec listing the actions
-your rules register at that moment, and refuses, naming them, if any of those
-files already exists. `package.json` already has every dependency the UI
-needs, so there is nothing to install.
-
-#### Starting a persistent world instead
-
-A **persistent world** is the other backend: named partitions rather than a
-whole resident tree, a checkpoint of what a command dirtied rather than a
-snapshot per action, and a clock that acts on its own rather than a turn order.
-It is what a game IS, not something a run selects, so it is chosen once, when
-the project is created:
-
-```bash
-boardsmith init my-world --world
-cd my-world
-npm install
 boardsmith test
 ```
 
-That scaffolds `"backend": "world"` in `boardsmith.json`, a `src/rules/world.ts`
-whose contract types are imported from `boardsmith/world` (never hand-copied), a
-`world.html` mounting `WorldShell` over your `src/ui/uis.ts` (a world declares
-its boards exactly as a table does), and a `tests/world.test.ts` that drives your
-world through the same library a host runs — genesis, a command, the clock and
-one seat's view, with no host and no network.
+```
+Running game tests...
 
-`boardsmith dev` runs that world in a browser with no network: genesis once into
-a durable local store beside `boardsmith.json`, every command through
-`partitions()` then `run()`, a view per attached seat, and your scheduled events
-on their due time. The dev bar switches seats, fires due events without making
-you wait for them, and wakes the world from parked so the rehydration path is
-exercised rather than assumed. `boardsmith dev --reset` deletes the local world
-and runs genesis again; nothing else deletes it.
-[Persistent worlds](./persistent-worlds.md) is the authoring guide.
+ ✓ tests/game.test.ts (7 tests) 9ms
 
-#### Starting a real-time game instead
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
 
-A **real-time game** has no turns: every player's browser runs the same step
-function many times a second, and a relay keeps them in step. It is chosen once,
-when the project is created:
+  The manifest derives from the rules.
+  Random games reached 324 positions with no hidden information leaked; the largest state was 1660 of 8323072 bytes.
+  No recorded games in tests/recordings/.
 
-```bash
-boardsmith init my-arcade --realtime --without-rulebook
-cd my-arcade
-npm install
-boardsmith test
+All tests passed!
 ```
 
-That scaffolds `"backend": "realtime"`, a rules entry exporting `realtimeGame`,
-a page on `RealtimeShell` whose controls are in the Action Panel, on keys and
-on touch controls, tests of the rules (playing input logs), the controls and
-the board, and a smoke spec. `boardsmith dev` serves the page; each browser tab that opens
-it takes the next seat. [Real-time games](./realtime-games.md) is the guide.
+After your tests pass, `boardsmith test` checks the game on its own:
 
-### 2. Start Development Server
+- `boardsmith.json` and the rules agree, so the game's listing can be built.
+- It plays random games at the fewest and the most seats (here 2 and 4). At
+  every position it changes what each seat cannot see (the stock, the other
+  hands) while keeping that seat's view the same, and fails if the seat would
+  then be offered different moves or picks, or told different log lines. This
+  catches rules that leak hidden information, which types cannot.
+- No state grows past the size a host keeps.
+- Every game saved from `boardsmith dev` with "Save as test" still plays to the
+  same end.
+
+[Testing](./testing.md) covers the test kit and these checks.
+
+## Play it
 
 ```bash
 boardsmith dev
 ```
 
-This starts a Vite dev server (default port 5173) that also hosts the game's
-WebSocket multiplayer host on the same port, and opens one browser tab. Each
-browser tab is a real player — open more tabs to fill more seats (open seats
-play as bot until claimed).
+`boardsmith dev` serves the game at the address it prints and opens one tab per
+seat, at the fewest seats the game takes. `--players 4` seats four, and
+`--no-open` opens no tabs, and `--port <number>` picks the port.
+Each tab plays the seat in its address (`?seat=2`), and the bar at the top
+switches it.
 
-By default the server binds to `127.0.0.1` (local-only). Pass `--lan` to let
-other devices on your network join.
+The page is the one a player gets on ShufflewickPub. With no board of your own
+it lists every field of the seat's view, the Action Panel beside it lists the
+seat's moves as buttons (a greyed move shows its reason), and the message log
+sits under the panel. Choosing "Play an eight" asks for the card and then the
+suit; Back and Cancel step out of a move before it is sent. The panel names a card by its id, and `standardDeck(newId)` gives each card a number, so the panel lists numbers, even once the game has a board. To have it list `QH`, make each card's name its id when you build the deck.
 
-Saving a file under your rules directory reloads the rules on the host too, not
-only in the browser, and the game in progress carries on under them from where
-it was. If an edit to your flow means the saved position no longer fits, the
-host rebuilds the game by replaying its moves on the new rules. If even that
-fails, every page and the terminal say so, and **New game** starts a game on the
-edited rules. A rules file that does not load leaves the game running on the
-rules it had, and the terminal says why. An edit that changes `gameType`,
-`minPlayers` or `maxPlayers` needs `boardsmith dev` restarted.
+The bar above the page:
 
-While an edit is still building, the host holds every move and **New game** you
-send, and each page says "Reloading rules…". They run on the edited rules once
-those are in place, so a click right after a save always tests what you saved.
-If the edit does not load, the held moves are refused with the reason, and the
-game stays on the rules it had.
-The host's own work waits the same way: a step deadline that runs out, a
-bot taking over the seat of a page that closed, the narrated demo's next move,
-or the next move of a run of bot moves already under way when you saved, runs
-on the edited rules once they are in place, or on the rules the game kept if
-the edit does not load. A demo move narrated before the save is chosen again
-on the edited rules. A game carried onto edited rules keeps its open step's
-deadline, so a save gives nobody extra time.
+- **The move list.** Click a move to go back to it. A move made from there
+  replaces the moves after it.
+- **New game** starts again from the same deal. Stop and start `boardsmith dev`
+  for a new deal.
+- **Save as test** writes the moves so far to `tests/recordings/<time>.json`.
+  `boardsmith test` replays every recording and fails, naming the file, when a
+  rules change makes a recorded move refused or ends it somewhere else. Commit
+  the recordings you want to keep.
 
-**Building a persistent world?** `boardsmith dev` plays your project's table
-game. The world half of a game definition is run by the hosting platform, not by
-this CLI, so read [Persistent worlds](./persistent-worlds.md) first — it says
-which half is the engine's and where a world can actually be run.
+Saving a file under `src/rules/` reloads the rules and replays the moves so
+far. The first move that no longer plays, and every move after it, is dropped
+with a notice.
 
-#### Dev Server Options
+The Action Panel has an **Undo** button. A seat takes back its own last move
+while nothing since depends on it. In Crazy Eights every move hands the turn
+on or shows a card, so the panel shows the reason instead, such as "Your last
+move showed hidden information, so it cannot be taken back." [Rules](./rules.md)
+says when undo is allowed.
 
-```bash
-# Specify number of players
-boardsmith dev --players 3
+## Add a board
 
-# Add bot opponents (player positions are 1-indexed)
-boardsmith dev --bot 2              # Player 2 is a bot
-boardsmith dev --bot 1 3            # Players 1 and 3 are bots
+The page uses `src/ui/Board.vue` when it exists. Stop and start `boardsmith dev`
+after adding or deleting the file; dev notices that only when it starts. The board and the Action Panel
+share one seat, from `useSeat`, so a pick made on either shows on both:
 
-# Set bot difficulty
-boardsmith dev --bot 2 --bot-level hard    # easy, medium, hard, or an iteration count
+- `seat.view` is the seat's view, typed from the rules (`null` until the first
+  one arrives).
+- `seat.pick(option)` picks an option. With no move in progress it starts the one
+  move whose first pick offers that option.
+- `seat.isTarget(option)` says whether picking it now does something, for
+  highlighting; `seat.isPicked(option)` says whether it is already picked.
+- `seat.start(move)` starts a move by name, and plays it at once when it has no
+  picks.
+- `seat.making` is the move in progress, with `making.next`, the pick it needs next.
 
-# Custom port
-boardsmith dev --port 3000
+This board shows the stock, the top card, the suit to follow and the other
+hands' sizes. Your cards are buttons: a playable card is highlighted, and a tap
+lays it. A tap on an eight starts "Play an eight", and the board then offers the
+same four suits the Action Panel does. A tap on the stock draws when drawing is
+the seat's move.
 
-# Serve to your whole network so other computers can join
-boardsmith dev --lan               # shorthand for --host 0.0.0.0
+<!-- typecheck: game src/ui/Board.vue -->
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useSeat } from 'boardsmith/next/ui';
+import { named, SUITS, type game } from '../rules/index.js';
 
-# Disable teaching aids (bot-vs-bot demo, tutorial)
-boardsmith dev --lock-teaching
+const seat = useSeat<typeof game>();
+const data = computed(() => seat.view?.data ?? null);
 
-# Play the game's tutorial: every game is created in tutorial mode, with the
-# bot at every seat but the learner's, and ends with the tutorial
-boardsmith dev --tutorial
-# ...or one lesson of a tutorial split into lessons
-boardsmith dev --tutorial <lesson-id>
+const hand = computed(() => Object.entries(data.value?.hands.mine ?? {}).sort(([, a], [, b]) => a.suit.localeCompare(b.suit) || a.rank - b.rank));
+const top = computed(() => (data.value === null ? null : data.value.discard[data.value.top] ?? null));
+const others = computed(() => Object.entries(data.value?.hands.others ?? {}));
+const canDraw = computed(() => seat.moves.some((offer) => offer.move === 'draw' && offer.available));
+// While an eight is being played, the board offers the suits the Action Panel offers.
+const naming = computed(() => SUITS.filter((suit) => seat.making?.next.name === 'suit' && seat.isTarget(suit)));
+</script>
 
-# Keep the Debug panel on with several people seated. Without it, debugging is
-# on only while one browser holds every human seat (solo or hot-seat play).
-# With it, every seated person's Decks tab shows every face-down card and
-# every other player's hand, so use it only at a table you trust.
-boardsmith dev --debug
+<template>
+  <section v-if="data" class="crazy" aria-label="Crazy Eights table">
+    <p class="crazy__others">
+      <span v-for="[other, held] in others" :key="other">Seat {{ other }}: {{ held.count }} cards</span>
+    </p>
+    <div class="crazy__middle">
+      <button type="button" class="crazy__card crazy__card--back" :disabled="!canDraw" @click="seat.start('draw')">
+        Stock ({{ data.stock.count }})
+      </button>
+      <span v-if="top" class="crazy__card">{{ named(top) }}</span>
+      <span class="crazy__suit">Follow: {{ data.suit }}</span>
+    </div>
+    <div v-if="naming.length > 0" class="crazy__naming">
+      <button v-for="suit in naming" :key="suit" type="button" class="crazy__card" @click="seat.pick(suit)">{{ suit }}</button>
+    </div>
+    <div class="crazy__hand" aria-label="Your hand">
+      <button
+        v-for="[id, card] in hand"
+        :key="id"
+        type="button"
+        class="crazy__card"
+        :class="{ 'crazy__card--target': seat.isTarget(id), 'crazy__card--picked': seat.isPicked(id) }"
+        @click="seat.pick(id)"
+      >
+        {{ named(card) }}
+      </button>
+    </div>
+  </section>
+</template>
 
-# Don't auto-launch a browser tab (for scripts/CI driving the dev host,
-# so an uncontrolled tab doesn't claim seat 1)
-boardsmith dev --no-open
+<style scoped>
+.crazy {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.crazy__others,
+.crazy__middle,
+.crazy__naming,
+.crazy__hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+
+.crazy__card {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--bsg-tap-min);
+  min-height: var(--bsg-tap-min);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bsg-line);
+  border-radius: 0.375rem;
+  background: var(--bsg-surface);
+  color: var(--bsg-ink);
+  font: inherit;
+}
+
+.crazy__card--back {
+  font-style: italic;
+}
+
+.crazy__card--target {
+  outline: 3px solid var(--bsg-accent);
+}
+
+.crazy__card--picked {
+  font-weight: 700;
+}
+</style>
 ```
 
-### 3. Run Tests
+The board only offers what the rules offer: it asks the seat what is a target
+and sends picks through it, and the engine checks every pick again. The Action
+Panel stays beside the board, so every move can still be made from the panel.
+`boardsmith typecheck` checks the board against the rules' types, so a renamed
+field or move fails the type check (and `boardsmith verify`), not a game in
+progress.
+[The game page](./ui.md) covers the board in full.
 
-```bash
-boardsmith test           # Run once
-boardsmith test --watch   # Watch mode
-boardsmith test --sims    # Run only the sims
-boardsmith test --changed main   # Run only the unit tests related to your change
-```
+## The game's listing: boardsmith.json
 
-A test file's name sets its class, and the class sets where it runs:
-
-| Class | File name | Merge (`agent-policy merge`) | `boardsmith verify` | Publish | On request |
-|---|---|---|---|---|---|
-| Unit | `*.test.ts` | Yes: the tests the change touches, then a slice of the suite | Yes | Yes (publish needs a passing verify) | `boardsmith test` |
-| Sim | `*.sim.test.ts` | No | No | No | `boardsmith test --sims` |
-| Browser | `tests/browser/*.spec.ts` | No | No | No | `boardsmith smoke` |
-
-A sim is any test that plays whole games: random-game sims, whole matches, bot
-games, and pace or budget runs. Sims never run automatically. The game's
-`vite.config.ts` (`defineGameViteConfig`) leaves them out of every plain vitest
-run, so `boardsmith test`, `boardsmith verify` and a merge skip them, and
-`boardsmith test --sims` runs only them. A test file whose name does not end in
-`.sim.test.ts` and imports a tool that plays whole games (`simulateRandomGames`
-or `replayRandomGame` from `boardsmith/testing`, `playGame` from
-`boardsmith/sim`, or `createBot` or `MCTSBot` from `boardsmith/bot`) fails when it
-loads, with a message telling you to rename it to `.sim.test.ts`.
-
-A measurement named in `design/CONSTRAINTS.md` (a `- Test:` or `- Measured by:`
-line) must be a unit test, because `boardsmith constraint-check` and the
-`chunk-merge` gate run it, and no gate runs a sim. `boardsmith constraint-check`
-refuses a measurement named `*.sim.test.ts`. Keep a whole-match budget run as a
-sim, and measure the cap with a smaller unit test that builds the structure full
-at its cap.
-
-`boardsmith test --changed <base>` runs the unit tests that import something
-changed since the merge base with `<base>`, never sims. When no unit test
-imports anything the change touched, it passes and lists each changed file
-with why no test ran for it, so a change guarded by its types alone or a
-cleanup with no new behaviour needs no filler test. `boardsmith mutate` below
-is what shows the tests of a change can fail, and a mutant it tries in a file no
-test imports fails it. It fails only when nothing changed since `<base>`.
-
-#### Showing the tests of a change can fail: `boardsmith mutate`
-
-```bash
-boardsmith mutate --base main    # 3 small breaks of the code changed since main
-```
-
-A test that cannot fail proves nothing. `boardsmith mutate` makes small changes
-(mutants) to the code lines under `src/` changed since the merge base of HEAD
-with `--base` (committed, staged, unstaged and untracked): it flips a
-comparison, negates a condition, drops a statement or returns `undefined`. It
-tries a sample of 3, picked by what the mutants change, so the same change
-always tries the same ones, whichever commit holds it: the branch tip at
-`agent-policy verify`, the merge commit at `agent-policy merge`, or a retry of
-either. The changed files take turns, so
-up to 3 files each get one. It is meant to run at every merge, on the ticket's
-own change, so it stays small and fast.
-
-It runs only unit tests, and only the test files that import a sampled mutant's
-file, directly or through other files (`vitest related`); a sim never runs.
-So it leaves a bot level's search size alone (a number at
-`levels.<difficulty>.iterations`, `playoutDepth`, `timeout` or `parallel` in
-the bot strategy), since only a sim can tell one size from the next. It
-runs those test files once unchanged first, recording which files each one
-loads, and they must pass; then it runs them against each mutant, all 3 at
-once, stopping a run at the first failing test. A mutant no test notices fails
-the run, named by file and line, and so does one in a file none of those tests
-loads. A mutant that makes its run go past the time limit (an infinite loop,
-or a busy machine), or whose run fails only on vitest time-outs (a test or hook
-time-out, or a worker's message to vitest timing out), counts as timed out, not
-as a survivor, and not as caught:
-when the mutants only time out and none is killed, the run fails, since no test
-was shown to notice a change. When `--base` measures no change (its
-merge base is the current commit on a clean tree), `boardsmith mutate` refuses
-rather than pass on nothing.
-
-```
-FAIL  1 of 3 mutants of the lines changed since main (4f2a9c1e0b3d) survived: every test that loads its file still passed with the code changed.
-        src/rules/trade.ts:42 > -> >=: no test failed
-```
-
-A mutant no test could ever tell from the code (an equivalent mutant) can be
-left out with a mark on the line directly above it, naming that one mutant as
-the output prints it and saying why:
-
-```ts
-// boardsmith-mutate-equivalent: true -> false -- the step before is always a .notUndoable() action, so the undo floor lands here either way
-execute((ctx) => ctx.game.startDay1(), { irreversible: true }),
-```
-
-The mark leaves out only that mutant; the line's other mutants can still be
-sampled, and the sample is filled from them. Marks stacked on the lines above
-one code line all apply to it. When the line has more than one mutant with that
-name (two `<` on one line), add `#n` for the nth, counting left to right:
-`// boardsmith-mutate-equivalent: < -> <= #2 -- <reason>`. Every run names each
-mutant a mark left out, with its reason, under "Left out as equivalent". A mark
-with no reason (nothing after ` -- `), one the line has no such mutant for, and
-one that could name more than one fail the run, so a mark cannot outlive its
-code or leave out more than it says. Marks are read only by `boardsmith mutate`.
-Prefer a test: mark a mutant only when no test could fail on it.
-
-Because only the test files that import the changed files run, a test that
-passes only after another test file has run (shared state under `isolate:
-false`, or the order files run in) fails the unchanged run, and the message
-says so: make each test file set up what it needs itself. Vitest picks those
-test files by their own imports, so a file that a test reaches only through a
-setup file or a global setup, not an import, has no test files of its own and
-counts as imported by no test: add a test that imports it. (When a game has a
-global setup, every test file that does run counts as loading every file,
-since what the global setup hands the tests cannot be traced.)
-
-A game with Vitest projects (`test.projects` in its config, or a workspace:
-`test.workspace`, or `vitest.workspace.ts` beside its config) gets each mutant
-in every project defined inline, such as
-`{ extends: './vitest.browser.config.ts' }`. A project named only by a path or
-glob builds its own config, which `boardsmith mutate` cannot change, so it
-refuses to run, names the project, and says how to write it inline.
-
-By default all 3 mutants run at once and each Vitest run picks its own number
-of workers. To hold them to a budget, set one in `boardsmith.json`:
-
-```json
-"mutation": { "trials": 2, "workers": 8 }
-```
-
-Then `trials` mutants run at once, each with `workers / trials` test workers
-(rounded down), and the unchanged run gets all `workers`. With a budget, a
-Vitest config that would run workers outside it (`poolOptions` worker counts,
-`poolMatchGlobs`, typecheck or browser mode, a different pool per project, a
-custom pool, or under Vitest 4 a `maxWorkers` over the share) is refused,
-naming the setting. Stopping `boardsmith mutate` with Ctrl+C stops every Vitest
-it started before removing its temporary files.
-
-`boardsmith lint` runs BoardSmith's pitfall checks, plus ESLint and Stylelint
-when the project has a config for them. It finds a config wherever the linter
-would: in the project folder, any parent folder, and the folders under `src/`
-the linter reads (any folder but `node_modules` for ESLint, hidden ones
-included; a folder holding a `.vue` file for Stylelint). ESLint is asked directly. Stylelint cannot be asked, so lint
-copies Stylelint 17's search, and stops on any other installed Stylelint major
-with the command to install 17 (`npm install -D stylelint@17`).
-
-### 4. Validate Before Publishing
-
-```bash
-boardsmith validate
-```
-
-This runs:
-- Configuration validation (unknown `boardsmith.json` keys are rejected with did-you-mean suggestions)
-- TypeScript compilation checks (`vue-tsc --noEmit`)
-- Test type coverage: every file `boardsmith test` runs must be in the program
-  that type-check just compiled, so a test file excluded from `tsconfig.json`'s
-  `include` cannot run in one gate while being invisible to the other
-- Security scan for forbidden APIs (network, timers, non-determinism, eval)
-- Asset path check: absolute paths break on the publishing platform, and a
-  remote image URL the bundle uses must be covered by `imageSources` or it is
-  blocked once published
-- Server bundle check: validate builds `rules.js` exactly as `boardsmith build`
-  does, with the engine inside it, and loads it the way the platform does, with
-  nothing to `require`. A table game's `rules.js` is measured against the
-  executor's 2 MiB request cap **as JSON-encoded**, not as it sits on disk
-  (quotes, backslashes and newlines each cost an extra byte); a world's is not,
-  since a world loads rules from the bundle store rather than a request
-- Bundle size limits: the built `dist/` against the publish server's 200 MB
-  compressed-zip gate and its uncompressed ceilings
-- Required files check
-- Bot check: a table game must ship a `bot` in its `gameDefinition`, since every
-  seat no one has taken is played by one. Run `/bs-build-bot` to write it. A
-  persistent world has no bots and is not asked.
-
-To detect infinite loops or game-ending bugs, run `boardsmith simulate` (seeded
-headless batch simulation).
-
-#### Before you call a change done: `boardsmith verify`
-
-```bash
-boardsmith verify                    # every check, recorded for this commit
-boardsmith verify --base v1.2        # say which failing tests are in files changed since v1.2, not main
-boardsmith verify --chunk deal       # a bs- chunk's fast checks: its own tests and typecheck
-boardsmith verify --check            # has this commit passed the full verify? (runs nothing)
-boardsmith verify --check --chunk deal   # ...or chunk deal's fast checks?
-```
-
-`boardsmith verify` runs the full suite, `boardsmith typecheck`, `boardsmith
-build`, `boardsmith validate` and a verbs check side by side, and keeps going after a failure so you see every problem at once.
-Validate starts once build is done, since it measures the bundle build wrote in
-`dist/`. The result lists the checks in that order, whichever finished first.
-The verbs check asks that every verb the game defines
-(`Action.create('<verb>')`, `worldAction('<verb>')` or a wrapper of the
-project's own) is dispatched through the engine by some test file, such as
-`testGame.doAction(seat, '<verb>')` or, for a world game, the world runner's
-`runner.apply({ command: { name: '<verb>' }, ... })`. A helper of your own under
-`tests/` counts too, whether it takes the verb's name or the whole command
-(`apply({ name: '<verb>', args }, player)`). The name can come from data the
-test wrote: an `it.each` row, a `for...of`, `forEach`, `map` or `flatMap` over a
-literal list, a field of an object literal, or either branch of a conditional. A
-test that calls the rules function directly does not count. A failing test is
-named as in a file the change touched since the main branch (or since `--base`), or in one it did not.
-
-The smoke test is your game's `tests/browser/smoke.spec.ts`, which `boardsmith
-init` writes:
-
-<!-- typecheck: game tests/browser/smoke.spec.ts -->
-```ts
-import { defineSmokeTest } from 'boardsmith/testing/browser';
-
-defineSmokeTest({ actions: ['draw', 'play'] });
-```
-
-`boardsmith smoke` copies the project's files into `.boardsmith/smoke/`, starts
-`boardsmith dev` there on a free port (a fresh game, or a world from genesis,
-leaving your own dev world alone), and runs the spec in Chromium. A player takes
-a seat, takes every action the action panel offers, answering each choice (on
-the board when the board shows it), and presses every control on the board once
-(from the keyboard when the control is invisible and takes no pointer). At a table it
-acts for every seat in turn, and starts a new game when one ends with listed
-actions still to take. The check fails on any uncaught page error, any console
-error, any failed request to the dev host, any offered action that fails, an
-offered action `actions` does not list, and a listed action the walk never takes.
-At a table every game is dealt from a seed, `"smoke"` unless the spec's `seed`
-names others, so every run walks the same games; an action only some deals offer
-is reached by choosing a seed whose deal offers it (see
-[Choosing the deal](./browser-testing.md#choosing-the-deal-seed)). A listed
-action no walk from a fresh game can reach whatever the deal is also named in
-`unreachable`, with a sentence saying why; see
-[Browser Testing](./browser-testing.md#actions-no-walk-from-a-fresh-game-can-reach-unreachable).
-A game with no actions yet lists none and still has to load and seat a player
-without an error.
-
-The smoke test runs only under Playwright. The project's `vite.config.ts` builds
-its config with `defineGameViteConfig` from `boardsmith/vite-config`, which
-leaves `'**/tests/browser/**'` out of vitest runs, at any depth, so a copy of the
-spec in a git worktree kept inside the project is left out too. `boardsmith test`
-refuses a config not built with it, and `boardsmith doctor --fix` rewrites one. The run
-stops every process it started, and removes its copy, whether it passed, failed
-or was interrupted. `boardsmith smoke` runs this check alone, on the files as
-they stand, while you work.
-
-The browser is Playwright's own Chromium build, downloaded once per machine with
-`boardsmith install-browser`. It is never downloaded during a check: on a machine
-without it the smoke check fails and says to run that command. It is never
-skipped.
-
-Commit first: a tree with uncommitted changes is refused before any check runs.
-The result is written to `.boardsmith/verify/<commit>.json`, tied to that one
-commit, to the base it measured from, and to whether the tree stayed clean while
-the checks ran, with a fingerprint of the bundle build wrote in `dist/`, which
-is what `boardsmith publish` uploads. The BoardSmith commit it names is the one the run started with.
-What the tests run with must also hold still for the whole run: the BoardSmith
-the command runs and the game loads (its commit and uncommitted changes), the
-installed packages, and the packages linked from outside the repository. If any
-of these changes, for example a linked BoardSmith checkout moves to a new
-commit, the run ends with an error naming what changed. It records no result,
-since checks after the change ran against different code. Run it again in a checkout nothing else
-edits while it runs, such as a separate BoardSmith worktree.
-`boardsmith verify --check` exits 0 only when the current commit,
-on a clean tree, has a passing full result, and otherwise says what to run.
-
-For a chunk the `bs-` skills build, `boardsmith verify --chunk <slug>` runs only
-the fast checks the chunk's gates need: the test files the chunk added or changed
-since the commit before its first `chunk-<slug>/` commit, and typecheck. A chunk
-that added or changed no test file fails it. The full checks above run once,
-before the game is published, not per chunk. `boardsmith verify --check --chunk
-<slug>`, `boardsmith review-gate <slug>` and `boardsmith chunk-signoff <slug>`
-accept only that chunk's passing fast checks, and every other question accepts
-only the full verify, so neither stands in for the other.
-
-#### Who does the work when the `bs-` skills build a game
-
-The `bs-` skills hand work to roles, never to a named model: `mechanical`
-(bulk edits, searches, summaries), `bounded` (implementation where failing tests
-say what done is), `judgement` (spec, investigate, red team, fidelity, anything
-touching a ruling), `review` (once `boardsmith verify --chunk` has passed) and
-`second-opinion` (an independent second reading, which `boardsmith validate`
-keeps on a different agent from `judgement`).
-`boardsmith claude` installs one Claude Code agent per role, `bs-mechanical`,
-`bs-bounded`, `bs-judgement`, `bs-review` and `bs-second-opinion`, with a default model and effort. Run
-from a clone of BoardSmith, it also runs `npm link` there so `boardsmith` works
-anywhere; run from an installed copy, it skips that step and says so, since
-linking would point the global command into one game's `node_modules`. To
-use other agents, map roles in `boardsmith.json`; a role left out stays on its
-`bs-` agent:
-
-```json
-"agents": { "judgement": "senior", "review": "reviewer" }
-```
-
-```bash
-boardsmith agent judgement              # the agent type to dispatch the role as
-boardsmith agent bounded --escalate     # the step failed there twice: the next role up
-boardsmith review-gate deal             # may a model review of chunk deal start?
-```
-
-`boardsmith review-gate <slug>` refuses unless the current commit passed
-`boardsmith verify --chunk <slug>`, and otherwise prints the verify result every
-review prompt carries: that only the chunk's tests and typecheck ran, and that
-the full suite, build, validate and the verbs check run at
-publish, so no reviewer spends its time running checks. It reads what is under
-review from the chunk's run log: the change since the last review round, sized
-as mechanical only when every dispatch logged since was. That round's commit must
-have a passing `verify --chunk <slug>` result in this checkout (`chunk-merge`
-copies a chunk's results out of its worktree); in a fresh clone, check out that
-commit and run `boardsmith verify --chunk <slug>` on it. A
-step that fails its verify, whose work a check such as `claim-quote-check`
-refuses, or whose reviewer asks for changes, is retried once at the same role
-with the failure output. A second failure at that role moves it one role up
-(`mechanical`, then `bounded`, then `judgement`), and a second failure at
-`judgement` comes to you.
-
-### 5. Build for Production
-
-```bash
-boardsmith build
-```
-
-### 6. Publish
-
-Every publish names its platform. There is no default target — the flag is what
-separates a dev deploy from one players will see.
-
-```bash
-boardsmith publish --prod    # the live platform
-boardsmith publish --dev     # a local platform at http://localhost:3006
-```
-
-Publish refuses unless a full `boardsmith verify` passed for the exact commit
-being published, on a clean tree. There is no flag to skip it. The result must
-not be a chunk's fast checks and must not skip a check. Publish then uploads the
-bundle that verify built in `dist/`, so it does not validate, type-check or
-build again. If `dist/` is missing, or is no longer exactly what verify built
-(a later `boardsmith build` or an edit changed it), publish refuses and says to
-run `boardsmith verify` again.
-
-The first publish to a platform needs `--publisher <slug>`, naming the publisher
-that owns the game there. Afterwards `boardsmith publish` saves the ids that
-platform gave the game under its own block in `boardsmith.json`, and later
-publishes to the same platform reuse them:
-
-```json
-  "platforms": {
-    "dev": { "gameId": "...", "publisherId": "..." },
-    "prod": { "gameId": "...", "publisherId": "..." }
-  }
-```
-
-Dev and prod are separate deployments, so a publish reads and writes only its
-own platform's block. If a platform is reset, delete that platform's block and
-publish to it again with `--publisher <slug>`; the other block is untouched.
-
-A game written with `boardsmith/next` keeps no ids and no version. The platform
-finds it by publisher and slug, so `--publisher <slug>` is saved as `publisher`
-in `boardsmith.json` and later publishes reuse it, and a `platforms` block left
-from a copied project is removed. The platform numbers each version it
-publishes (1, 2, 3, ...) and publish prints the number, so `package.json` needs
-no `version`.
-
-## Understanding the Generated Code
-
-### Game Configuration (boardsmith.json)
+`boardsmith.json` holds what the platform lists about the game. Replace the
+scaffold's with Crazy Eights':
 
 ```json
 {
-  "name": "my-game",
+  "name": "crazy-eights",
   "backend": "table",
-  "displayName": "My Game",
-  "description": "A fun game for 2-4 players",
+  "description": "Match the suit or the rank, and play an eight to name a new suit. Empty your hand first to win.",
   "audience": "casual",
-  "tags": ["card-game"],
-  "playtime": { "min": 15, "max": 30 },
+  "tags": ["card-game", "shedding"],
+  "playtime": { "min": 10, "max": 20 },
   "cooperative": false,
-  "complexity": 2
+  "complexity": 1
 }
 ```
 
-The scaffold declares no `thumbnail`, because it creates no thumbnail image.
-Add the key once there is art behind it — `boardsmith validate` fails on a
-declared asset path that resolves to nothing, so a manifest can never name a
-file the bundle does not carry:
+- Required: `name`, `backend`, `description`, `audience`, `tags`, `playtime`,
+  `cooperative`. `complexity` (1 to 5) is optional.
+- `name` is the game's slug. The name players see is the rules' `name`.
+- `"backend"` is `"table"` for `rules.game` and `"world"` for `rules.world`. A
+  mismatch is refused with the fix.
+- Do not write `displayName`, `gameOptions` or `playerCount`: the rules state
+  them (`name`, `options`, `players`), and build refuses the first two.
+  `playerOptions` and `colorPalette` are refused too: a `boardsmith/next` game
+  does not have them.
+- `firstTurnTip` is an optional one-sentence tip for a player's first turn.
+- `thumbnail` is an optional path to a thumbnail image. Add it only once the
+  file exists: `boardsmith validate` fails on a declared asset path that names
+  no file.
 
-```json
-  "thumbnail": "./public/thumbnail.png"
-```
+### Cover art
 
-#### Cover art
-
-Three optional fields give the publishing platform a game's cover art. Each
-is a path relative to the project root; `boardsmith build` copies the file
-into the bundle at that same path, and the platform stores it at publish and
-makes every smaller size itself, so supply one file per field, at full size:
+Three optional fields give the platform the game's cover art. Each is a path
+relative to the project root. `boardsmith build` copies the file into the
+bundle at the same path, and the platform stores it at publish and makes every
+smaller size itself, so supply one file per field at full size:
 
 ```json
   "backdrop": "art/backdrop.jpg",
@@ -667,265 +687,84 @@ makes every smaller size itself, so supply one file per field, at full size:
 `boardsmith validate` reads each file's format and size from its header, not
 its extension, and fails on art outside this table or on a declared file that
 does not exist. A path under `ui/`, `rules/` or `dist/`, or outside the
-project, is refused, because the build would replace or move it. A game with no
-art still builds and publishes, and the platform shows a placeholder.
-ShufflewickPub's `docs/GAME-ART.md` says what makes good art for each field.
+project, is refused, because the build would replace or move it. A game with
+no art still builds and publishes, and the platform shows a placeholder.
 
-#### Game options
+### Artwork that lives outside the bundle
 
-A game's options live here too, and only here: a `gameOptions` list, each entry
-with an `id` and a `default`. The game reads `options.<id>` in its constructor,
-and every host (the lobby, the dev host, `boardsmith simulate`, `createTestGame`)
-starts it with every option at its default unless someone chose another value,
-so the default is never repeated in code. See "Game Options" in
-[core-concepts.md](core-concepts.md).
-
-```json
-  "gameOptions": [
-    { "id": "rounds", "type": "number", "label": "Rounds", "min": 1, "max": 5, "default": 3 }
-  ]
-```
-
-#### Artwork that lives outside the bundle
-
-A published bundle is served under an image allowlist: its own files and
-`data:` URIs, and nothing else. A game whose artwork lives in a separate
-repository therefore shows **no pictures at all** unless it says where they come
-from, and it says so with `imageSources`:
+A published bundle may load images only from its own files and `data:` URIs. A
+game whose artwork lives somewhere else shows no pictures unless it declares
+where they come from, with `imageSources`:
 
 ```json
   "imageSources": ["https://raw.githubusercontent.com/owner/art/abc123/"]
 ```
 
-Each entry is an `https://` origin, or an origin and a path **prefix ending in a
-slash** — which is the one to prefer, because it pins one directory at one
-commit rather than opening a whole host. Images only: scripts, styles, fonts,
-connections and form targets are unaffected.
+Each entry is an `https://` origin, or an origin and a path prefix ending in a
+slash. Prefer the prefix: it opens one folder at one commit, not a whole host.
+It covers images only. `boardsmith validate` scans the built bundle for remote
+image URLs and fails on any that no entry covers, so a picture that shows on
+your machine cannot be blocked once the game is published.
 
-`boardsmith validate` scans the built bundle for remote image URLs and fails on
-any the declaration does not cover, so a picture that renders on your laptop
-cannot be silently blocked once the game is published.
+## Verify and publish
 
-### Game Class (src/rules/game.ts)
-
-The Game class is the heart of your game. It:
-- Extends `Game<YourGame, YourPlayer>`
-- Registers element classes
-- Creates the initial game state (deck, board, etc.)
-- Registers actions players can take
-- Defines the game flow
-
-<!-- typecheck: game src/rules/game.ts -->
-```typescript
-import { Game, Player, type GameOptions } from 'boardsmith';
-import { Card, Hand, Deck } from './elements.js';
-import { createDrawAction, createPlayAction } from './actions.js';
-import { createGameFlow } from './flow.js';
-
-// Declared before MyGame so its static PlayerClass can name it.
-export class MyPlayer extends Player<MyGame, MyPlayer> {
-  hand!: Hand;
-  score = 0;
-}
-
-export class MyGame extends Game<MyGame, MyPlayer> {
-  // Tells the engine to construct each player as a MyPlayer
-  static PlayerClass = MyPlayer;
-
-  deck!: Deck;
-
-  constructor(options: GameOptions) {
-    super(options);
-
-    // Register element classes (required for serialization)
-    this.registerElements([Card, Hand, Deck]);
-
-    // Create game elements: a deck, and a hand only its owner can see
-    this.deck = this.create(Deck, 'deck');
-    for (const suit of ['H', 'D', 'C', 'S'] as const) {
-      for (const rank of ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const) {
-        this.deck.create(Card, `${rank}${suit}`, { suit, rank });
-      }
-    }
-    for (const player of this.players) {
-      player.hand = this.create(Hand, `hand-${player.seat}`);
-      player.hand.player = player;
-      player.hand.contentsVisibleToOwner();
-    }
-
-    // Set up initial state
-    this.deck.shuffle();
-    for (const player of this.players) {
-      for (let i = 0; i < 5; i++) {
-        this.deck.first(Card)?.putInto(player.hand);
-      }
-    }
-
-    // Register player actions
-    this.registerAction(createDrawAction());
-    this.registerAction(createPlayAction());
-
-    // Set up game flow
-    this.setFlow(createGameFlow());
-  }
-
-  // The one place the game's end is declared: the flow stops as soon as
-  // this is true, and getWinners() names who won.
-  override isFinished(): boolean {
-    return this.deck.count(Card) === 0;
-  }
-
-  override getWinners(): MyPlayer[] {
-    if (!this.isFinished()) return [];
-    const best = Math.max(...this.players.map((player) => player.score));
-    return this.players.filter((player) => player.score === best);
-  }
-}
+```bash
+git add src tests boardsmith.json package-lock.json
+git commit -m "Crazy Eights"
+boardsmith verify
 ```
 
-### Element Classes (src/rules/elements.ts)
+`boardsmith verify` is the check before a change is done and before a publish.
+It needs a clean, committed tree. It runs `boardsmith test`,
+`boardsmith typecheck`, `boardsmith build` and `boardsmith validate` side by
+side, checks that a test plays each of the game's moves, and records the result
+for the commit:
 
-Elements are the building blocks of your game state. BoardSmith provides base classes:
-
-- **Space** - Containers that hold other elements
-  - **Deck** - Stackable card pile (can shuffle)
-  - **Hand** - Player's private cards
-  - **Grid** - Square grid (e.g., chess board)
-  - **HexGrid** - Hexagonal grid
-- **Piece** - Physical game pieces
-- **Card** - Playing cards
-
-<!-- typecheck: game src/rules/elements.ts -->
-```typescript
-import { Card as BaseCard, Hand as BaseHand, Deck as BaseDeck } from 'boardsmith';
-
-export type Suit = 'H' | 'D' | 'C' | 'S';
-export type Rank = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K';
-
-export class Card extends BaseCard {
-  suit!: Suit;
-  rank!: Rank;
-}
-
-export class Hand extends BaseHand {}
-export class Deck extends BaseDeck {}
+```
+  pass  test       7 tests passed in 1 file. The engine's checks of the game passed.
+  pass  typecheck  No type errors.
+  pass  build      `boardsmith build` passed.
+  pass  validate   `boardsmith validate` passed.
+  pass  verbs      Every one of the 3 verbs the game defines is dispatched through the engine by a test.
 ```
 
-### Actions (src/rules/actions.ts)
+`boardsmith build` writes the bundle to `dist/`: the rules the host runs
+(`dist/rules/rules.js`), the page (`dist/ui/index.html`, with your board), the
+files in `public/`, and `dist/manifest.json`, which is derived from the rules
+and `boardsmith.json`. `boardsmith validate` checks the listing, the types,
+asset paths, cover art and the bundle's size.
 
-Actions define what players can do. Use the fluent builder API:
+Then publish. Every publish names its platform, and there is no default:
 
-<!-- typecheck: game src/rules/actions.ts -->
-```typescript
-import { Action, type ActionDefinition } from 'boardsmith';
-import type { MyGame } from './game.js';
-import { Card } from './elements.js';
-
-export function createDrawAction(): ActionDefinition {
-  return Action.create<MyGame>('draw')
-    .prompt('Draw a card')
-    .execute((args, ctx) => {
-      ctx.game.deck.first(Card)?.putInto(ctx.player.hand);
-      return { success: true };
-    });
-}
-
-export function createPlayAction(): ActionDefinition {
-  return Action.create<MyGame>('play')
-    .prompt('Play a card from your hand')
-    .chooseFrom('card', {
-      prompt: 'Select a card to play',
-      choices: (ctx) => [...ctx.player.hand.all(Card)],
-    })
-    .execute(({ card }, ctx) => {
-      card.remove();
-      ctx.player.score += 1;
-      return { success: true };
-    });
-}
+```bash
+boardsmith publish --dev --publisher <slug>    # a local ShufflewickPub at http://localhost:3006
+boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players see it
 ```
 
-### Flow (src/rules/flow.ts)
+- Publish refuses unless `boardsmith verify` passed for the exact commit on a
+  clean tree, and it uploads the bundle verify built.
+- `--publisher <slug>` names the publisher that owns the game on the platform.
+  It is saved as `publisher` in `boardsmith.json`, so later publishes leave it out.
+- The first publish to a platform needs its API key: add
+  `--api-key spk_...` once and it is saved for that platform.
+- The platform finds the game by publisher and by the slug of `name` in
+  `boardsmith.json`, and numbers each version it publishes (1, 2, 3, ...).
+  Publish prints the number and the game's address. `package.json` needs no
+  version.
+- `--dry-run` shows what would be published without uploading.
 
-The flow defines turn structure and game phases:
+## Next steps
 
-<!-- typecheck: game src/rules/flow.ts -->
-```typescript
-import { loop, eachPlayer, actionStep, sequence, type FlowDefinition } from 'boardsmith';
-
-export function createGameFlow(): FlowDefinition {
-  return {
-    root: loop({
-      name: 'game-loop',
-      // A safety tripwire: the loop throws at 100 rounds. The game ends first,
-      // when MyGame.isFinished() is true.
-      maxIterations: 100,
-      do: eachPlayer({
-        name: 'player-turns',
-        do: sequence(
-          actionStep({ actions: ['draw'] }),
-          actionStep({ actions: ['play'] }),
-        ),
-      }),
-    }),
-  };
-}
-```
-
-### UI (src/ui/App.vue)
-
-The UI uses Vue 3 and the `boardsmith/ui` package. `src/ui/uis.ts` lists the
-game's boards, and `App.vue` hands that registry to `GameShell`:
-
-```ts
-// src/ui/uis.ts, which imports defineGameUIs and defaultUI from 'boardsmith/ui',
-// and GameTable from './components/GameTable.vue'
-export default defineGameUIs({ GameTable: defaultUI(GameTable) });
-```
-
-```vue
-<!-- src/ui/App.vue, whose <script setup> imports GameShell from 'boardsmith/ui' and uis from './uis.js' -->
-<template>
-  <GameShell :uis="uis" />
-</template>
-```
-
-`GameShell` mounts `GameTable` and passes it `TableBoardProps` (declare them
-with `defineProps<TableBoardProps>()`, importing the type from `boardsmith/ui`;
-see [Board props](./ui-components.md#board-props)). The `actionController` is the recommended way to handle actions from custom UIs. See [UI Components](./ui-components.md#action-controller-api) for the full API.
-
-## Important: Read Before You Start
-
-Before diving into implementation, read [Common Pitfalls](./common-pitfalls.md) to avoid these critical issues:
-
-1. **Object Reference Comparison** - Never use `.includes(element)` or `===` to compare elements. Always use `.some(e => e.id === element.id)` or `element.equals(other)`.
-
-2. **Multi-Step Selection Filters** - When action B depends on selection A, handle `undefined` in your filter for availability checks.
-
-3. **Dead Elements in Collections** - Element queries return all elements including "dead" ones. Filter explicitly with `.filter(e => !e.isDead)`.
-
-These issues cause silent failures that are hard to debug. Five minutes reading the pitfalls guide will save hours of debugging.
-
-## Next Steps
-
-- **Start here**: [Common Pitfalls](./common-pitfalls.md) - Critical issues to avoid
-- Read [Core Concepts](./core-concepts.md) to understand elements, actions, and state mutation
-- Learn about [Actions & Flow](./actions-and-flow.md) for complex game logic
-- Explore [UI Components](./ui-components.md) for building custom UIs
-- Read [Playing on a Phone](./custom-ui-guide.md#playing-on-a-phone) for portrait one-thumb ergonomics and the 5-person usability gate
-- See [Game Examples](./game-examples.md) for real implementations
-- Writing a persistent world? [Persistent worlds](./persistent-worlds.md) says which half is this engine's
-- Reference [Nomenclature](./nomenclature.md) for standard terminology
-
-## Example Games
-
-BoardSmith includes several example games:
-
-| Game | Complexity | Key Features |
-|------|-----------|--------------|
-| **Hex** | Simple | Hex grid, path-finding win condition |
-| **Go Fish** | Medium | Cards, hidden information, player interaction |
-| **Checkers** | Medium | Square grid, multi-step moves, piece promotion |
-| **Cribbage** | Complex | Multi-phase flow, simultaneous actions, scoring |
-
-Study these to learn common patterns and best practices.
+- [Rules](./rules.md): schema and state, moves and picks, the after hook, options,
+  randomness, the message log, hidden information, undo, reactions, timers and
+  platform-run work.
+- [The standard kit](./kit.md): cards and decks, hands, moving pieces, turn order,
+  square and hex grids.
+- [The game page](./ui.md): the Action Panel, `src/ui/Board.vue`, `useSeat`, and
+  playing on a phone.
+- [Testing](./testing.md): the test kit, what `boardsmith test` checks by itself,
+  recordings, `boardsmith verify` and `boardsmith validate`.
+- [Bots](./bots.md): an opponent that plays from what its seat can see.
+- [Tutorials](./tutorials.md): a guided first game, played in the browser.
+- [Persistent worlds](./persistent-worlds.md): one shared world with many seats.
+- [Real-time games](./realtime-games.md): games that run on a clock, a separate model.

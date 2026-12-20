@@ -131,8 +131,8 @@ export function describeSliceSourceProblems(check: SliceSourceCheck): string[] {
     `A slice's first line under its title must be "Source: <document>", naming one of: ${documents}.`,
     `Its p.N citations are pages of that document. Record the document with:`,
     check.recorded.length === 1
-      ? `  npx boardsmith ingest-slice-source ${check.recorded[0]} ${[...check.unattributed, ...check.unrecorded.map((u) => u.slice)].join(' ')}`
-      : `  npx boardsmith ingest-slice-source <document> <slice...>   (once per document)`,
+      ? `  npx --no-install boardsmith-pipeline ingest-slice-source ${check.recorded[0]} ${[...check.unattributed, ...check.unrecorded.map((u) => u.slice)].join(' ')}`
+      : `  npx --no-install boardsmith-pipeline ingest-slice-source <document> <slice...>   (once per document)`,
   );
   return lines;
 }
@@ -177,13 +177,13 @@ async function assertRecordedDocument(projectDir: string, document: string): Pro
       (recorded.length > 0
         ? `Recorded documents: ${recorded.join(', ')}.\n`
         : `This project records no archived document, so its slices have none to name.\n`) +
-      `Archive a further document first with \`npx boardsmith ingest-archive <rulebook> --additional-source <path>\`.`,
+      `Archive a further document first with \`npx --no-install boardsmith-pipeline ingest-archive <rulebook> --additional-source <path>\`.`,
   );
 }
 
 async function readNamedSlices(projectDir: string, slices: string[]): Promise<Map<string, string>> {
   if (slices.length === 0) {
-    throw new Error('Name at least one slice, e.g. `npx boardsmith ingest-slice-source <document> 01-setup.md`.');
+    throw new Error('Name at least one slice, e.g. `npx --no-install boardsmith-pipeline ingest-slice-source <document> 01-setup.md`.');
   }
   const rulebookDir = designRulebookDir(projectDir);
   const texts = new Map<string, string>();

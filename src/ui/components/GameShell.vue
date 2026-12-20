@@ -894,7 +894,7 @@ if (isDevBuild) {
           "This usually means a percentage-width or container-type board is collapsing inside GameShell's " +
           "zoom container ('.game-shell__zoom-container { width: max-content }'). Give your board's root " +
           "element a definite width (not 100%), or pin it to the region with useBoardSize() from " +
-          'boardsmith/ui — see the "Board Sizing" section of docs/custom-ui-guide.md.'
+          'boardsmith/ui.'
         );
       }
     }, SETTLE_MS);

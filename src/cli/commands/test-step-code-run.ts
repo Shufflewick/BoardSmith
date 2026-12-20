@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import { isSameOrInside, mayBeSameOrInside } from '../lib/path-inside.js';
 import { findDispatches, parseSource, resolveScript, walk, type AstNode, type DispatchWrappers } from './test-step-ast.js';
 
-const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/testing']);
+const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/testing', 'boardsmith/next/testing']);
 
 const MOUNTING_HELPERS = new Set(['renderAsSeat']);
 

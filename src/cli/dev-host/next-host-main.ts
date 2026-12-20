@@ -23,11 +23,12 @@ const seatPicker = document.createElement('select');
 seatPicker.setAttribute('aria-label', 'Seat');
 const restart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'New game' });
 const save = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save as test' });
+const leave = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Leave seat', hidden: true });
 const moves = Object.assign(document.createElement('ol'), { className: 'moves' });
 moves.setAttribute('aria-label', 'Moves');
 const notice = Object.assign(document.createElement('p'), { className: 'notice' });
 notice.setAttribute('role', 'status');
-bar.append(seatPicker, restart, save, moves, notice);
+bar.append(seatPicker, restart, save, leave, moves, notice);
 const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
 document.body.append(bar, frame);
 
@@ -59,16 +60,25 @@ function showBar(table: DevTableShown): void {
   seatPicker.replaceChildren(...Array.from({ length: table.seats }, (_, i) => new Option(`Seat ${i + 1}`, String(i + 1), false, i + 1 === seat)));
   moves.replaceChildren(
     moveButton('Start', 0, table.at === 0),
-    ...table.moves.map(({ seat: by, move, picks }, i) => moveButton(`${i + 1}. Seat ${by}: ${move} ${JSON.stringify(picks)}`, i + 1, table.at === i + 1)),
+    ...table.moves.map((step, i) => moveButton(`${i + 1}. ${stepLabel(step)}`, i + 1, table.at === i + 1)),
   );
+  leave.hidden = !table.isWorld;
+}
+
+function stepLabel(step: DevTableShown['moves'][number]): string {
+  if ('wake' in step) return `The clock: ${step.move} ${JSON.stringify(step.args)}`;
+  if ('presence' in step) return `Seat ${step.seat} ${step.presence === 'arrive' ? 'arrives' : step.presence === 'depart' ? 'departs' : 'leaves'}`;
+  return `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`;
 }
 
 seatPicker.addEventListener('change', () => {
   seat = Number(seatPicker.value);
   history.replaceState(null, '', `?seat=${seat}`);
+  send({ type: 'seat', seat });
   frameReady = false;
   frame.src = TABLE_PAGE;
 });
+leave.addEventListener('click', () => send({ type: 'leave', seat }));
 restart.addEventListener('click', () => send({ type: 'restart' }));
 save.addEventListener('click', () => send({ type: 'save' }));
 
@@ -90,8 +100,11 @@ socket.addEventListener('message', (event) => {
     notice.textContent = message.notice;
     return;
   }
+  // The seat is told once the first table has checked it against the seats there are.
+  const first = shown === null;
   shown = message;
   notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
+  if (first) send({ type: 'seat', seat });
   showBar(message);
   showFrame();
 });

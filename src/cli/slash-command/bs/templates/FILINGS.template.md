@@ -1,10 +1,5 @@
 # Filings
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is the FILINGS / LIBRARY-GAP ledger: everything this game's build discovered about
      BoardSmith itself — a bug in the library, or a core capability the game genuinely needs and
      the library does not have.
@@ -18,11 +13,11 @@
      - Any step that hits a library shortfall or a library bug — most often `build`, `test`, or
        `audit` — files it here as it is found, not at the end of the chunk.
      - `build/close.md`'s Bookkeeping Sequence re-touches an existing filing when this chunk's
-       own work resolved or advanced it (SKILLAUTO-08), so the ledger never describes a gap the
+       own work resolved or advanced it, so the ledger never describes a gap the
        library no longer has.
      - `/bs-check-status` reads this ledger; it never writes it. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1 and the "## Ledger"
+<!-- PARSE CONTRACT: this file must contain, in order: this H1 and the "## Ledger"
      heading, and (once populated) entries each carrying Kind / Title / What happened / Blocked /
      Workaround in the game / BoardSmith version / Reported / Issue. If this file exists but
      "## Ledger" is missing, a resuming session STOPS and asks the designer — it never guesses
@@ -41,7 +36,7 @@
      the two fields. `Reported: posted` or `posted-by-designer` always has the issue URL in
      `Issue`; `recorded` or `declined` always has "n/a — not posted".
 
-     CHECKED AS CODE: `boardsmith ledger-check` fails on a filing number used twice, on a
+     CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails on a filing number used twice, on a
      supersession without its in-place pointer, on a missing or unknown `Reported` value, on two
      `Reported` fields that disagree, on `Reported` and `Issue` disagreeing, and on a status banner
      that contradicts `Reported`.
@@ -68,14 +63,14 @@
 
      ### Filing 1
      - Kind: bug
-     - Title: Dragging a card onto a full pile leaves the card mid-flight instead of snapping back
-     - What happened: A drag onto a pile at its capacity limit should be rejected and the card
-       should return to its origin. Instead the card stays where it was dropped and the next
-       render draws it twice. Smallest repro: two-card pile with a max of two, drag a third onto
-       it. Reproduced in the dev host, both seats.
-     - Blocked: discard-pile — worked around
-     - Workaround in the game: the pile hides its drop target once it is full, so the rejected
-       drag cannot start.
+     - Title: The Action Panel's Done stays enabled after unmarking below a pick's minimum
+     - What happened: A `chooseMany` pick of exactly two should enable Done only with two marked.
+       Instead, marking two and unmarking one leaves Done enabled, and pressing it sends one
+       card, which the table refuses. Smallest repro: one move with `chooseMany` min 2, max 2;
+       mark two options, unmark one, press Done. Reproduced in the dev host, both seats.
+     - Blocked: discard-pair — worked around
+     - Workaround in the game: the move's `check` refuses fewer than two cards with "Choose two
+       cards", so the refusal tells the player what to do.
      - BoardSmith version: file:../../BoardSmith (local checkout at commit f2f19c77)
      - Reported: posted
      - Issue: https://github.com/Shufflewick/BoardSmith/issues/123

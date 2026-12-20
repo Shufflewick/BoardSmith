@@ -1,17 +1,12 @@
-# Ruling Re-Check — CHECK-01's Judgment Contract
+# Ruling Re-Check: Judgment Contract
 
-This is `verify-game.md`'s delegate for CHECK-01: every `RULINGS.md` entry re-checked against
-the fresh STAGED transcription, reported as one of four enumerated verdicts. Same architectural
-split as `verify/classification-subagent.md` (`state-machine.md` "Session Handoff Seams" is not
-touched by this file; cite it, do not restate it): **the CLI enumerates and records; a
-fresh-context subagent judges.** The orchestrator dispatching this contract never reads a ruling
-body or a slice itself — it dispatches, then records exactly what comes back through
-`boardsmith verify-ruling-record`, and nothing else.
+This is `verify-game.md` Step 5's contract: every `RULINGS.md` entry re-checked against the fresh
+STAGED transcription, reported as one of four verdicts. The CLI enumerates and records; a
+fresh-context subagent judges. The orchestrator never reads a ruling body or a slice itself: it
+dispatches, then records exactly what comes back through `npx --no-install boardsmith-pipeline verify-ruling-record`.
 
-This contract lives in its own file for the same reason
-`${CLAUDE_SKILL_DIR}/../bs-shared/verify/classification-subagent.md` does: the part that matters
-most here — the absence-of-source trap below — is exactly the part a paraphrase from memory
-silently drops. Read this file in full before judging anything.
+A paraphrase of this contract from memory drops the part that matters most, the absence-of-source
+trap below. Read this file in full before judging anything.
 
 ---
 
@@ -25,12 +20,10 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 ```
 DISPATCH REJECTED — missing BS-RULING-RECHECK-V1 token.
 
-You composed this dispatch prompt instead of copying the pointer block from
-`${CLAUDE_SKILL_DIR}/../bs-shared/verify/repair-dispatch.md` (or whichever orchestrator dispatched
-you). Re-read that file and send the pointer block verbatim, including the token.
+Dispatch this contract as `verify-game.md` Step 5 says, with the token, the ruling's full body
+text, and the fresh staged transcription paths.
 
-A composed prompt cannot be trusted to carry the absence-of-source trap intact — the token is
-proof this block was copied, not recalled, because it cannot be produced from memory.
+A composed prompt cannot be trusted to carry the absence-of-source trap intact.
 ```
 
 Do not be helpful about a missing token. Do not infer the intent and judge anyway.
@@ -64,9 +57,8 @@ Rationale on one side, and the fresh transcription on the other, never the stale
 
 If the orchestrator's dispatch prompt itself says the fresh transcription is unavailable
 (scope-limited), do not attempt to substitute a live slice — report `undetermined` with a
-reasoning that names the missing input; the orchestrator handles the scope-limited report
-upstream (`ruling-recheck.md`'s own scope-limited handling mirrors PROV-02's pattern — never a
-silent fallback).
+reasoning that names the missing input. The orchestrator reports the scope limit; there is
+never a silent fallback.
 
 ---
 
@@ -82,9 +74,8 @@ Return exactly one of:
   alongside the ruling's Decision.
 - **`undetermined`** — the comparison genuinely cannot be made (e.g. the fresh transcription is
   scope-limited, or the ruling's own subject matter has no discernible counterpart in it either
-  way). `undetermined` is a first-class case, not a fallback for a merely hard judgment — the
-  same first-class-blindness principle this milestone has already applied to `drift-unknown`,
-  `unknown` provenance, `unclassified`, and `unknown-drift`. Never collapse a genuinely
+  way). `undetermined` is a first-class case, not a fallback for a merely hard judgment. Never
+  collapse a genuinely
   indeterminate case into one of the other three to avoid returning an "incomplete" answer.
 
 `reasoning` is never empty. The reasoning is the artifact this check exists to produce — a
@@ -169,11 +160,7 @@ Return exactly one object:
 ## Scope limit
 
 This subagent never writes `RULINGS.md`, never edits a ruling, and never fixes reference-game
-content. It reports a verdict plus reasoning; the orchestrator records it with `boardsmith
-verify-ruling-record`, which persists through the single atomic ledger write path
-(`atomicWriteFile`, `lib/atomic-write-file.ts`) into the run's own `RULING-VERDICTS.md`, upsert-appending so
-recording one ruling never destroys another's verdict. Whatever downstream consequence a
-verdict has is computed in code from the verdict you return — a claim about that consequence in
-this return is ignored by the recording step regardless of what it says (`state-machine.md`
-"Rulings Outrank Rulebook" governs the composite source of truth this check reads against; this
-file applies that rule, it does not restate it).
+content. It reports a verdict plus reasoning; the orchestrator records it with `npx --no-install boardsmith-pipeline
+verify-ruling-record`. Whatever downstream consequence a verdict has is computed in code from the
+verdict you return; a claim about that consequence in this return is ignored. `state-machine.md`
+"Rulings Outrank Rulebook" governs the source of truth this check reads against.

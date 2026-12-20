@@ -74,7 +74,7 @@ async function sinceCommit(projectDir: string, slug: string, since: { round: str
       `design/${RUN_LOG_DIR}/${slug}.md: ${since.round} says it reviewed ${since.commit}, but this checkout has no passing ` +
         `\`boardsmith verify --chunk ${slug}\` result for that commit, so review-gate never opened for it.\n${problem}\n` +
         `To record one, with a clean tree run \`git checkout ${short(commit)}\`, run \`npx boardsmith verify --chunk ${slug}\`, ` +
-        `check out your branch again, and run \`boardsmith review-gate ${slug}\` again. chunk-merge copies a chunk's results ` +
+        `check out your branch again, and run \`npx --no-install boardsmith-pipeline review-gate ${slug}\` again. chunk-merge copies a chunk's results ` +
         'from its worktree into the main checkout; a fresh clone has none.',
     );
   }
@@ -125,7 +125,7 @@ export async function reviewGate(options: { projectDir: string; slug: string }):
         `No model review may start for chunk "${options.slug}": the commit under review has no passing \`boardsmith verify --chunk ${options.slug}\` result.`,
         problem,
         `Run \`npx boardsmith verify --chunk ${options.slug}\`, fix what it names and commit until it passes, then run ` +
-          `\`boardsmith review-gate ${options.slug}\` again. A failing verify goes back to the step that made the change, ` +
+          `\`npx --no-install boardsmith-pipeline review-gate ${options.slug}\` again. A failing verify goes back to the step that made the change, ` +
           'with no review round: retried once at the same role, then one role up.',
       ].join('\n'),
     };

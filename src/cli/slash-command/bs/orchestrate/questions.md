@@ -4,14 +4,12 @@ Referenced by `build-game.md` Step 4 (Handling a Gate) and by `build/ask.md`. Th
 answer cache: how a question reaches the designer, how its answer is recorded, and why the same
 question is never put to them twice.
 
-## The Problem This Solves
+## The Ledger
 
-A question lived only in the conversation that asked it. A `/clear`, a crash, or a new day and it
-was gone — so the next session asked it again, and the designer answered the same thing a second
-time. That is not a memory problem to work around with a longer session; it is a missing file.
-`QUESTIONS.md` is that file (`${CLAUDE_SKILL_DIR}/../bs-shared/templates/QUESTIONS.template.md`), and
-under `/bs-build-game` it is load-bearing: the designer's answers must outlive the subagent that
-needed them, because that subagent is gone the moment it returns.
+A question asked only in conversation is lost at a `/clear`, a crash, or a new day, and is then
+asked again. `QUESTIONS.md` (`${CLAUDE_SKILL_DIR}/../bs-shared/templates/QUESTIONS.template.md`)
+keeps it: the designer's answers must outlive the subagent that needed them, which is gone the
+moment it returns.
 
 ## The Two Non-Negotiables
 
@@ -66,8 +64,8 @@ The dispatched subagent has no channel to the designer
 Batching holds unchanged: a question that does not block the chunk it came from is queued and
 surfaced at the next gate rather than interrupting the run
 (`state-machine.md` "Batched-question queue"). Under an orchestrated run the queue **is**
-`QUESTIONS.md`'s set of `pending` entries — durable, not in-conversation, so a batch survives the
-`/clear` that used to lose it.
+`QUESTIONS.md`'s set of `pending` entries — durable, so a batch survives the `/clear` or crash that
+ends a session.
 
 ## What Never Changes
 

@@ -6,7 +6,7 @@ import policy from '../.agent-policy.json';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links this guard to the Markdown and tests it checks, so `--changed` runs it when one changes; nothing loads.
-import.meta.glob(['/**/*.md', '/.planning/**/*.md', '/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
+import.meta.glob(['/**/*.md', '/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { untested = [] } = policy;
@@ -22,9 +22,10 @@ await vitest.getRelevantTestSpecifications();
 const { moduleGraph } = vitest.projects[0].vite;
 // Vite keys its module graph by paths written with /, on Windows too.
 const viteKey = (path) => path.split(sep).join('/');
-const GUARD = viteKey(fileURLToPath(import.meta.url));
+// Guards that link every file they scan without reading it as a test would.
+const SCANNERS = new Set([viteKey(fileURLToPath(import.meta.url)), viteKey(join(ROOT, 'scripts/no-planning-folder.test.mjs'))]);
 const importedByATest = (file) =>
-  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== GUARD));
+  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => !SCANNERS.has(importer.file)));
 const imported = new Set(markdown.filter(importedByATest));
 await vitest.close();
 

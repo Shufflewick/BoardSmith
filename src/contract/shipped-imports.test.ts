@@ -6,13 +6,13 @@ import { build } from 'esbuild';
 import ts from 'typescript';
 import { parse as parseSfc } from 'vue/compiler-sfc';
 
-import { cliBuildOptions, CLI_OUTFILE, VITEST_REPORTER_ENTRY, WORKER_ENTRIES } from '../cli/lib/build-cli.js';
+import { cliBuildOptions, CLI_OUTFILE, PIPELINE_CLI_ENTRY, VITEST_REPORTER_ENTRY, WORKER_ENTRIES } from '../cli/lib/build-cli.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
 import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes (#1504).
-import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs', '/bin/boardsmith.js']);
+import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs', '/bin/boardsmith.js', '/bin/boardsmith-pipeline.js']);
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
 import.meta.glob('../cli/lib/sim-workers.ts');
@@ -34,6 +34,11 @@ const REACHED_ONLY_IN_THIS_CHECKOUT: readonly (UndeclaredImport & { readonly why
     file: 'bin/boardsmith.js',
     specifier: 'tsx',
     why: 'Loaded only when ../.git exists, to run the CLI from source in this repository. An install runs dist/cli.js instead.',
+  },
+  {
+    file: 'bin/boardsmith-pipeline.js',
+    specifier: 'tsx',
+    why: 'Loaded only when ../.git exists, to run the pipeline CLI from source in this repository. An install runs dist/pipeline-cli.js instead.',
   },
 ];
 
@@ -163,6 +168,7 @@ describe('every package-internal import is answered by a file the package ships 
 describe('the published package imports only what an install provides (#380)', () => {
   it('reads the real published file list, CLI and entry points included', () => {
     expect(SHIPPED_SOURCE).toContain('bin/boardsmith.js');
+    expect(SHIPPED_SOURCE).toContain('bin/boardsmith-pipeline.js');
     expect(SHIPPED_SOURCE).toContain('src/cli/cli.ts');
     expect(SHIPPED_SOURCE).toContain('src/engine/index.ts');
     expect(SHIPPED_SOURCE.length).toBeGreaterThan(300);
@@ -207,6 +213,10 @@ describe('the published package carries every worker the CLI starts (#401)', () 
     for (const entry of WORKER_ENTRIES) {
       expect(BUILT).toContain(posix.join(posix.dirname(CLI_OUTFILE), `${basename(entry, extname(entry))}.js`));
     }
+  });
+
+  it('builds the pipeline CLI bin/boardsmith-pipeline.js runs beside the CLI bundle', () => {
+    expect(BUILT).toContain(join(dirname(CLI_OUTFILE), `${basename(PIPELINE_CLI_ENTRY, extname(PIPELINE_CLI_ENTRY))}.js`));
   });
 
   it('builds the vitest reporter `boardsmith test` loads by path beside the CLI bundle (#429)', () => {

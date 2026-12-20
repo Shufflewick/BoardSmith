@@ -136,7 +136,7 @@ describe('chunkMerge: preconditions', () => {
     await buildOnBranch('trading', 100);
     const before = head();
     const { refusals } = await chunkMerge(main, 'trading');
-    expect(refusals).toEqual([expect.stringMatching(/has no vite\.config\.ts[\s\S]*boardsmith doctor --fix/)]);
+    expect(refusals).toEqual([expect.stringMatching(/has no vite\.config\.ts[\s\S]*boardsmith-pipeline doctor --fix/)]);
     expect([head(), status()]).toEqual([before, '']);
   });
 
@@ -499,7 +499,7 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
       await expectMergeRefused(
         'quests',
         configRunner,
-        /chunks\/trading\/CHUNK\.md's sign-off[^\n]*vitest\.config\.ts changed after it[^\n]*boardsmith chunk-signoff trading/,
+        /chunks\/trading\/CHUNK\.md's sign-off[^\n]*vitest\.config\.ts changed after it[^\n]*boardsmith-pipeline chunk-signoff trading/,
       );
     });
   });

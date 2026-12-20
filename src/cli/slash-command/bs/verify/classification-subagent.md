@@ -4,11 +4,9 @@
 directly.** Either way this file is your complete instruction set, and it binds you the same.
 Follow it exactly.
 
-This contract lives in its own file for the same reason
-`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription-subagent.md` does: a paraphrase composed
-from memory silently drops the part that matters most. Here that part is the presentation
-exclusion rule below — omit it and every `Visual` diagram note gets read as a rule change. A summary of this contract is not a substitute for reading it — read this file
-itself, in full, before classifying anything.
+A paraphrase of this contract composed from memory silently drops the part that matters most:
+the presentation exclusion rule below. Omit it and every `Visual` diagram note gets read as a rule
+change. Read this file itself, in full, before classifying anything.
 
 ---
 
@@ -118,8 +116,8 @@ up as the **maximum severity present** among its line-level findings, in this or
 `contradictory` > `sharper` > `cosmetic`. A single `sharper` line among a hundred `cosmetic` ones
 still makes the pair `sharper`.
 
-Retain the line-level findings in your return — a later phase's impact map needs the line detail to
-scope repair to what actually changed, not to the whole page region the pair happens to span.
+Retain the line-level findings in your return: the impact map needs the line detail to scope
+repair to what actually changed, not to the whole page region the pair happens to span.
 
 ---
 
@@ -154,8 +152,8 @@ Return exactly one object:
   content, or a slice could not be meaningfully compared — say so plainly in `evidence` and **omit
   `label` entirely**. The recording step enumerates a missing/invalid label as `unclassified`,
   which is treated conservatively as needing repair. Do not guess `cosmetic` to avoid returning an
-  incomplete answer — a guessed `cosmetic` here is the one failure mode this milestone cannot
-  recover from downstream, because nothing else checks your work.
+  incomplete answer. A guessed `cosmetic` here cannot be recovered downstream, because nothing
+  else checks your work.
 
 ---
 

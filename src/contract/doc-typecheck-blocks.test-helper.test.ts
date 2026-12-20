@@ -19,13 +19,15 @@ describe('the doc typecheck markers (#511)', () => {
 
   it('refuses a kind no gate compiles, naming the doc and the known kinds', () => {
     expect(() => parseMarkedBlocks('docs/a.md', block('<!-- typecheck: gmae src/a.ts -->'), 'game')).toThrow(
-      /docs\/a\.md marks a block "gmae".*"game", "board"/,
+      /docs\/a\.md marks a block "gmae".*"game"/,
     );
   });
 
-  it('refuses a game block that is not a .ts file, pointing a board to its own marker', () => {
-    const blocks = parseMarkedBlocks('docs/a.md', block('<!-- typecheck: game src/Board.vue -->'), 'game');
-    expect(() => gameBlockFiles(blocks)).toThrow(/docs\/a\.md.*src\/Board\.vue.*\.ts.*typecheck: board/);
+  it('compiles a board as game code beside the rules it imports, and refuses any other kind of file', () => {
+    const text = block('<!-- typecheck: game src/ui/Board.vue -->') + block('<!-- typecheck: game src/notes.md -->');
+    const blocks = parseMarkedBlocks('docs/a.md', text, 'game');
+    expect(() => gameBlockFiles(blocks)).toThrow(/docs\/a\.md marks "src\/notes\.md".*\.ts or \.vue/);
+    expect([...gameBlockFiles(blocks.slice(0, 1)).keys()]).toEqual(['docs/a/src/ui/Board.vue']);
   });
 
   it('refuses two game blocks with one path in one doc', () => {
@@ -62,8 +64,6 @@ describe('every doc block that shows its imports is compiled (#1050)', () => {
     const text =
       "<!-- typecheck: game src/a.ts -->\n" +
       fence('typescript', "import { Game } from 'boardsmith';\n") +
-      "<!-- doc-test: file src/rules/game.ts -->\n" +
-      fence('typescript', "import { Game } from 'boardsmith';\n") +
       fence('typescript', 'game.players.length;\n') +
       fence('vue', '<template><div /></template>\n') +
       fence('bash', 'import x\n');
@@ -78,7 +78,7 @@ describe('every doc block that shows its imports is compiled (#1050)', () => {
     expect(
       unmarked,
       'These blocks show their imports, so an author copies them as a file, but nothing compiles them. Mark each ' +
-        'with "<!-- typecheck: game <path> -->" (or "<!-- typecheck: board -->" for a .vue file) on the line ' +
+        'with "<!-- typecheck: game <path> -->" (a .ts or .vue path in the game) on the line ' +
         'above its fence and make it compile, or cut it to a fragment without imports (docs/typecheck.md).',
     ).toEqual([]);
   });

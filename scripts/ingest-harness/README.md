@@ -4,11 +4,9 @@ An automated stand-in for a human `/bs-ingest-rules` ingest gate. It exercises t
 text end-to-end against a real headless agent session and asserts on the artifacts a run
 actually produces, rather than on skill-text strings.
 
-Background: the 2026-07-27 human proof run (`.planning/phases/170-ingest-contract-upgrade/170-PROOF-RUN.md`)
-found that `bs-ingest-rules` does not execute its skill text literally — every contract test for
-INGEST-01..04 stayed green while the real run failed 7 of 9 checklist items. A contract test
-proves an instruction *exists*; it cannot prove an agent *received or followed* it. This harness
-closes that gap by inspecting the produced project directory itself.
+A contract test proves an instruction *exists*; it cannot prove an agent *received or followed*
+it, and an agent does not execute skill text literally. This harness closes that gap by inspecting
+the produced project directory itself.
 
 ## Why this is NOT wired into `boardsmith test` or CI
 
@@ -24,7 +22,7 @@ Three reasons, all load-bearing:
    honestly.
 
 The rule this creates: **a skill-text change is not verified by a green contract test. It is
-verified by `boardsmith harness-ingest` reporting the relevant check green.** Contract tests remain
+verified by `boardsmith-pipeline harness-ingest` reporting the relevant check green.** Contract tests remain
 useful fast regression pins (they catch a reword that deletes a required string), but they are
 explicitly **not** the acceptance bar for this phase — every one of them was green on 2026-07-27
 while all four INGEST requirements failed against a real run.
@@ -47,15 +45,15 @@ reference game repo, but that repo is **read-only** for the entire run:
 
 ```bash
 # Run all three steps in order (the common case):
-npx boardsmith harness-ingest
+npx --no-install boardsmith-pipeline harness-ingest
 
 # Or invoke each step individually. `stage` prints the folder it created; pass it to the others:
-npx boardsmith harness-ingest stage                        # fresh throwaway project + current skill text install
-npx boardsmith harness-ingest drive --work-dir <that dir>  # real headless agent session against it
-npx boardsmith harness-ingest assert --work-dir <that dir> # report the eleven checks, exit 0 only if all pass and the session completed
+npx --no-install boardsmith-pipeline harness-ingest stage                        # fresh throwaway project + current skill text install
+npx --no-install boardsmith-pipeline harness-ingest drive --work-dir <that dir>  # real headless agent session against it
+npx --no-install boardsmith-pipeline harness-ingest assert --work-dir <that dir> # report the twelve checks, exit 0 only if all pass and the session completed
 
 # Options (see --help for the full list and defaults):
-npx boardsmith harness-ingest --work-dir /tmp/my-harness-run --model sonnet
+npx --no-install boardsmith-pipeline harness-ingest --work-dir /tmp/my-harness-run --model sonnet
 ```
 
 Without `--work-dir`, `stage` creates a new folder under the system temp dir
@@ -91,8 +89,9 @@ is written.
 
 Locates the single project directory the run produced, calls `checkIngestArtifacts()` (the
 deterministic checker from `check.mjs`) for the ten produced-artifact checks, re-verifies the
-reference repo's git cleanliness/HEAD as gate item (g), prints an eleven-row table, and exits 0 only
-when all eleven pass and `drive` recorded a completed session. A run that hit the turn cap or whose
+reference repo's git cleanliness/HEAD as gate item (g), runs `ingest-check` and gates on it leaving
+nothing unrepaired as item (h), prints a twelve-row table, and exits 0 only
+when all twelve pass and `drive` recorded a completed session. A run that hit the turn cap or whose
 session exited non-zero prints `OVERALL: FAIL` and exits 1, whatever the checks say (#918).
 
 ## Acceptance bar

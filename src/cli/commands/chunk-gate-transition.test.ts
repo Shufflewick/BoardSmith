@@ -47,7 +47,7 @@ describe('before the transition, the refusals name it', () => {
   it('a verified chunk made before sign-offs existed is refused, naming chunk-gate-transition', async () => {
     const project = await makeProject([{ slug: 'deal', status: 'verified', preGate: true }]);
     const problems = (await checkSignoff(project, 'deal')).join('\n');
-    expect(problems).toContain('boardsmith chunk-gate-transition --by');
+    expect(problems).toContain('boardsmith-pipeline chunk-gate-transition --by');
   });
 
   it('an unquoted claim of a verified chunk is refused, naming chunk-gate-transition', async () => {
@@ -56,7 +56,7 @@ describe('before the transition, the refusals name it', () => {
     ]);
     const { refusals } = await checkClaimQuotes(project, 'deal');
     expect(refusals).toHaveLength(2);
-    expect(refusals.join('\n')).toContain('boardsmith chunk-gate-transition');
+    expect(refusals.join('\n')).toContain('boardsmith-pipeline chunk-gate-transition');
   });
 
   it('a verified chunk scaffolded WITH a sign-off section was verified under the gate: no transition is offered', async () => {
@@ -64,7 +64,7 @@ describe('before the transition, the refusals name it', () => {
     await setStatusByHand(project, 'deal', 'verified');
     const problems = (await checkSignoff(project, 'deal')).join('\n');
     expect(problems).not.toContain('chunk-gate-transition');
-    expect(problems).toContain('boardsmith chunk-signoff deal');
+    expect(problems).toContain('boardsmith-pipeline chunk-signoff deal');
   });
 });
 

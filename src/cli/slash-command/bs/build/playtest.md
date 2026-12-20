@@ -1,19 +1,16 @@
-# Playtest — The Human-Verification Gate (BUILD-09)
+# Playtest — The Human-Verification Gate
 
-Referenced by `build-chunk.md` Step 9 (`playtest`, first of the `{playtest, revise, close}`
-session step group — see `state-machine.md` "Session Handoff Seams"). For a **milestone chunk
-with visible UI**, this is the human-verification boundary: the point where the chunk's actual,
+For a **milestone chunk with visible UI**, this is the human-verification boundary: the point where the chunk's actual,
 running behavior is confirmed by a human playing it, not just described. This step has **no
 subagent** — the orchestrator narrates the numbered test script to the human directly, in the
 main session, and records their answers itself; it never dispatches an agent for this
-step. Mirrors `build/ask.md`'s no-subagent shape exactly, not `build/redteam.md`'s or
-`build/audit.md`'s Dispatch Template pattern — playtest has no dispatch prompt of its own.
+step, and has no dispatch prompt of its own.
 
 ## Who Signs Off
 
 Only the designer answers a rules question or signs off a playtest. An unattended run parks the
 chunk at that question and keeps building the chunks that do not need the answer. A chunk's `Status: verified` is
-never typed: it is derived from a sign-off that `boardsmith chunk-signoff` records (who, when, and
+never typed: it is derived from a sign-off that `npx --no-install boardsmith-pipeline chunk-signoff` records (who, when, and
 which checklist items were observed), and the provenance check at close refuses a verified status
 that no sign-off backs. A designer decision about one chunk is never a precedent for another: a
 "machine playtest" or "skip it" decision is a waiver, it names its chunks one by one, and it expires. A sign-off
@@ -21,17 +18,17 @@ covers only the chunk as it was signed: it records each source file its Build Ma
 later chunk that edits a shared file (one rules module, one test support file) does not cancel it,
 because that chunk's own sign-off will cover the edit: an edit counts as accounted for when a later
 sign-off saw the file as it is now, while another chunk naming the file is being built, or when
-`boardsmith chunk-merge` vouched for the file as two chunks built side by side combined it. An edit
-nothing accounts for, such as a signed chunk reworked without a reopen, voids the sign-off. A verified chunk goes back to `built` for rework only through `boardsmith chunk-reopen <slug>
+`npx --no-install boardsmith-pipeline chunk-merge` vouched for the file as two chunks built side by side combined it. An edit
+nothing accounts for, such as a signed chunk reworked without a reopen, voids the sign-off. A verified chunk goes back to `built` for rework only through `npx --no-install boardsmith-pipeline chunk-reopen <slug>
 --reason "<why>"`, which voids its sign-off, so the reworked chunk needs a fresh `chunk-signoff`.
 
 ### Chunks Verified Before the Gates
 
-A project may hold chunks verified before BoardSmith recorded sign-offs (#291). The sign-off check at close and `chunk-provenance-status` refuse those, and the
+A project may hold chunks verified before BoardSmith recorded sign-offs. The sign-off check at close and `chunk-provenance-status` refuse those, and the
 refusal names the one-time transition the designer records for the whole project:
 
 ```
-npx boardsmith chunk-gate-transition --by "<designer's name>"
+npx --no-install boardsmith-pipeline chunk-gate-transition --by "<designer's name>"
 ```
 
 Like a sign-off, it refuses unless the commit checked out, on a clean tree, passed `boardsmith
@@ -53,7 +50,7 @@ interrupted. It does not cover a chunk whose sign-off section was scaffolded and
 was verified by hand under the gate. A transitioned chunk that is reopened needs a real sign-off,
 like any other.
 
-## Milestone/UI Gate (SKILLAUTO-01)
+## Milestone/UI Gate
 
 The human client-playtest stop below — "The Numbered Click-By-Click Test Script" through "The
 Verified Gate" — runs ONLY when BOTH are true for this chunk:
@@ -64,19 +61,17 @@ Verified Gate" — runs ONLY when BOTH are true for this chunk:
 2. Its `ui:` tag is `touches` or `major` — a chunk with no visible UI (`ui: none`) is never
    routed to a human playtest, milestone or not.
 
-`state-machine.md`'s "Human-input gates that DO stop the session" is the authority for this
-scoping; this file implements it. When either condition is false, this step's human stop is
-skipped entirely — but its content is NOT skipped: `build/test.md`'s random-sim/self-playtest
-pass already exercised the chunk's new behavior at `test`, and that automated result is what
+When either condition is false, this step's human stop is
+skipped entirely — but its content is NOT skipped: `build/test.md`'s tests and the engine's
+checks already exercised the chunk's new behavior at `test`, and that automated result is what
 `Status: built → verified` relies on for a non-milestone or UI-less chunk. Record it with
-`boardsmith chunk-signoff <slug> --automated "<the test/sim pass that stands in, e.g. its test
-file and sim run>"`. When that evidence names a script or a capture, cite it by its committed
-`chunks/<slug>/evidence/` path; close's `boardsmith ledger-check` refuses a cited file that is not
+`npx --no-install boardsmith-pipeline chunk-signoff <slug> --automated "<the test pass that stands in, e.g. its test
+file and the boardsmith test run>"`. When that evidence names a script or a capture, cite it by its committed
+`chunks/<slug>/evidence/` path; close's `npx --no-install boardsmith-pipeline ledger-check` refuses a cited file that is not
 in git (`state-machine.md` "Project Layout"). That command writes the sign-off, derives `Status: verified` in CHUNK.md, and
 mirrors SKETCH.md's pointer (CHUNK.md first, then SKETCH.md second, per "Write Order"). It refuses an
 automated sign-off for a chunk that does need a designer playtest. Then flow straight through to
-`close` (on the light path, to "Light-Path Bookkeeping" below) per
-`state-machine.md` "Session Handoff Seams" — no session stop here. A genuine rules question
+`close` (on the light path, to "Light-Path Bookkeeping" below), with no session stop here. A genuine rules question
 discovered during this chunk's work is the one exception: it parks the chunk regardless of
 milestone/UI status until the designer answers (see `build/ask.md` "Parking the Chunk on a Rules
 Question").
@@ -139,22 +134,25 @@ click):
 
 **Dev-host affordances, taught once.** Teach the dev-host affordances the human needs at the top
 of the script, in one place, not repeated per numbered step. Real-time game (`boardsmith.json`
-`backend` is `"realtime"`): its dev host has no `--bot`, seat selector or Follow-active-seat, so
+`backend` is `"realtime"`): its dev host has no seat picker, and `--bot`
+only when the game defines `botInput`, so
 teach the one-page-per-seat way `realtime.md` "Running the Game" gives instead of what follows.
 The literal commands available:
 
 ```
-npx boardsmith dev                    # opens your browser, seats you as seat 1
-npx boardsmith dev --players <count>  # states the seat count for this chunk; open one more
-                                       # browser tab per additional seat
-npx boardsmith dev --bot 1,2           # bot fills seats 1-2 so one human can solo-test a
-                                       # multi-seat chunk
+npx boardsmith dev                    # opens one browser tab per seat, at the fewest seats
+                                       # the game takes
+npx boardsmith dev --players <count>  # states the seat count for this chunk: one tab per seat
 ```
 
-Also teach, once: the second-tab-as-player-2 technique (open a second browser tab/window at the
-same printed URL, use the dev host's seat selector to join or switch to the next open seat), and
-Follow-active-seat (a toggle that keeps one tab tracking whichever seat currently has the turn,
-useful when solo-testing several human seats across tabs).
+The designer plays every seat themselves, one tab per seat: the address says the seat
+(`/?seat=2`), and the bar's seat picker switches a tab to another seat. There are no bots in the
+dev host, and game options always take their defaults there. Also teach, once, the rest of the
+bar: **New game** starts again from the same deal (stop and start `boardsmith dev` for a new one), the move list goes back to any earlier move when clicked (a move
+made from there replaces the later ones), **Undo** in the Action Panel takes back the seat's own
+last move, and **Save as test** writes the moves so far to `tests/recordings/`, which
+`boardsmith test` replays from then on: a position worth keeping is one click away from being a
+regression test. Saving a rules file replays the moves so far into the new rules.
 
 ## Build-Stamp Freshness (no on-screen indicator — hard reload instead)
 
@@ -163,23 +161,23 @@ build indicator is displayed on screen. Fill the template's `Build stamp:` field
 commit hash the orchestrator captured for this chunk's `build`/`test` completion (a textual
 field the human never has to look up themselves). Because Vite HMR can keep a long-open browser
 tab's JS live-patched against a stale module graph, and a tab left open from a previous session
-can carry a stale WebSocket connection across a dev-server restart, instruct the human directly:
+can carry a stale connection across a dev-server restart, instruct the human directly:
 close any existing `boardsmith dev` browser tab(s) and open a fresh one (a hard reload —
 Cmd+R / Ctrl+R, or closing and reopening the tab) after this chunk's build and test steps have
 completed, before starting the numbered script above. Do not tell the user to "check the build
 stamp on screen" — there is nothing to check there.
 
-**Freshness guard reinforced against a non-exercising run (SKILLAUTO-08).** A stale tab is one
+**Freshness guard reinforced against a non-exercising run.** A stale tab is one
 failure mode this hard-reload instruction already catches; a second, distinct failure mode is a
 human playtest that LOOKS complete but never actually reached this chunk's new behavior — the
 human clicked through the numbered script on a stale build that silently fell back to prior-chunk
-behavior, or a script step was skipped/misread so the new action was never triggered. This is the
-human-playtest analog of `build/test.md`'s fail-loud "sim exercised this chunk" assertion (item 4
-of the Ordered Sequence): the freshness guard above (fresh tab, fresh module graph) plus the
+behavior, or a script step was skipped/misread so the new move was never made. This is the
+human-playtest analog of `npx --no-install boardsmith-pipeline test-step-check`'s rule that a test plays every move
+the chunk adds (`build/test.md` item 2(c)): the freshness guard above (fresh tab, fresh module graph) plus the
 Verified Checklist's item-by-item confirmation (`## The Verified Gate` below — never a whole-script
 "looks good") together are what prevent a quietly-passing playtest that never exercised its
 target. If the human's confirmed script does not include at least one step that exercises this
-chunk's new action, that is itself a script-authoring gap — go back and correct the numbered
+chunk's new move, that is itself a script-authoring gap — go back and correct the numbered
 script before treating any confirmation as valid, rather than accepting a clean run that tested
 nothing new.
 
@@ -197,11 +195,11 @@ Taste check: does anything look off, cramped, or unreadable?
 
 For chunks whose `## Visibility Declaration` is non-empty (hidden information exists — an
 opponent's hand, a face-down card, a secret role), the script includes a second-seat leak
-check (a real-time game uses `realtime.md` "Visibility" instead): open a second browser tab at
-the same dev-host URL, use the seat switcher to view the other seat, and describe the outcome to look for, not a gesture to perform — "you should NOT see
-the other player's hand — only its back/count." This is a plain visual check; there is no
-dedicated leak-inspector panel in the dev host, only the seat switcher plus looking at what
-renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in
+check (a real-time game uses `realtime.md` "Visibility" instead): in the other seat's tab (or
+with the bar's seat picker), describe the outcome to look for, not a gesture to perform — "you
+should NOT see the other player's hand — only its back/count." This is a plain visual check;
+there is no dedicated leak-inspector panel in the dev host, only the seat's tab plus looking at
+what renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in
 this chunk" instead of omitting the line entirely.
 
 ## The Animation Playtest
@@ -209,23 +207,26 @@ this chunk" instead of omitting the line entirely.
 The sketch's animation chunk (`Milestone: animation`) builds the motion intents in `DESIGN.md`'s
 "## Motion Intents" and ends here, with the designer choosing between motions they can see. For
 each key interaction it builds two or three motion variants (for example a quick slide, an arc
-with a settle, a flip), each registered as its own entry in the game's `src/ui/uis.ts`, so the
-dev host's UI switcher swaps between them live on the same game. The numbered script names each
-interaction and the variants to compare, and asks which one the designer wants. A real-time
-game has no `uis.ts` or UI switcher: its page reads the variant from the address's query
-(`?motion=slide`), and the script gives the address for each.
+with a settle, a flip) as CSS transitions on the board, each under its own class, with the one
+shown named by a single exported constant in `src/ui/motion.ts`. The numbered script names each
+interaction and the variants to compare, and asks which one the designer wants to see; the
+orchestrator sets that constant, and the open tabs reload with it while the dev host keeps the
+game, so the designer compares the variants live on the same position. A
+real-time game: its page reads the variant from the address's query (`?motion=slide`), and the
+script gives the address for each.
 
 After the designer chooses, the chosen variant becomes the game's motion, the other variants and
-their `uis.ts` entries are deleted (no dead code), and the choices are recorded in `DESIGN.md`'s
+the constant are deleted (no dead code), and the choices are recorded in `DESIGN.md`'s
 "## Motion Intents" (a design change, under `state-machine.md` "Restyle Rule"). Reduced motion
-still holds for every variant: `build/test.md`'s A11y Floor item 5 pins it by test, so a variant
-that ignores it fails before the designer ever sees it.
+still holds for every variant: `build/test.md`'s A11y Floor item 5 checks every transition sits
+behind `prefers-reduced-motion`, so a variant that ignores it fails before the designer ever sees
+it.
 
 ## 5-Person Silent Phone Usability Gate (Final Acceptance)
 
 For `Milestone: final-acceptance`, the designer's own playthrough is paired with the **5-person
 silent phone usability gate** (`build/final-acceptance.md`,
-`node_modules/boardsmith/docs/custom-ui-guide.md` "Check it on a real phone"): hand a real phone
+`node_modules/boardsmith/docs/ui.md` "Check it on a real phone"): hand a real phone
 running the game to 5 unfamiliar players, say nothing, and watch them play from Turn 1. Any point
 where 2 or more players hesitate or quit routes to `build/revise.md` and is fixed before closing
 final acceptance.
@@ -256,7 +257,7 @@ Only after every `## Verified Checklist` item is individually confirmed by the d
 sign-off:
 
 ```bash
-npx boardsmith chunk-signoff <slug> --by "<designer's name>" --observed 1,2,3
+npx --no-install boardsmith-pipeline chunk-signoff <slug> --by "<designer's name>" --observed 1,2,3
 ```
 
 `--observed` lists every checklist item the designer confirmed. The command refuses when any item is
@@ -272,8 +273,8 @@ the chunk's fast checks: commit what the gate wrote (`QUESTIONS.md`, the rulings
 grant. Record it with the chunks they named and the date it ends:
 
 ```bash
-npx boardsmith chunk-waiver --chunks <slug>[,<slug>...] --by "<designer's name>" --expires YYYY-MM-DD --reason "<what they said>"
-npx boardsmith chunk-signoff <slug> --waiver W<n>
+npx --no-install boardsmith-pipeline chunk-waiver --chunks <slug>[,<slug>...] --by "<designer's name>" --expires YYYY-MM-DD --reason "<what they said>"
+npx --no-install boardsmith-pipeline chunk-signoff <slug> --waiver W<n>
 ```
 
 The second command derives `Status: verified (user-waived)`. It refuses a waiver that does not name
@@ -281,30 +282,22 @@ this chunk or has expired: a waiver the designer gave for one chunk is never str
 next, and a waiver for a chunk not yet built is only valid if the designer named that chunk. A waiver
 is never inferred from silence, from a standing decision, or from an earlier chunk's waiver.
 
-## Light-Path Bookkeeping (cite, never restate)
+## Light-Path Bookkeeping
 
 For a chunk running the light path (`build, test, playtest` — no `close` step of its own), this
 same `playtest` step also performs `close`'s bookkeeping once the Verified Checklist is
-confirmed: see `build/close.md`'s `## Bookkeeping Sequence` by name for the verified-hash
-capture, provenance record, Status write order, decision rollup, ledger reconciliation
-(SKILLAUTO-08), and terminal lock release (`Session Lock: none`) — the exact **six-item**
-sequence `state-machine.md` "Step Names (exact, light path — trivial chunks)" lists — this step
-performs on the light path's behalf. It does **not** detail the sketch tail: tail re-derivation is `close`'s
-user-gated `## Sketch-Tail Delta Gate`, which the light path does not run (`build-chunk.md`
-Step 2's lazy tail-entry detailing covers any undetailed tail entry instead). This file does not
-restate that sequence here — it cites it, exactly the shape `build/close.md` itself specifies for
-reuse. After the sequence, the light path ends exactly as a full close does, with `build/close.md`'s
+confirmed: `build/close.md`'s `## Bookkeeping Sequence` (verified-hash capture, provenance record,
+Status write order, decision rollup, ledger reconciliation, and terminal lock release to
+`Session Lock: none`), the exact **six-item** sequence `state-machine.md` "Step Names (exact,
+light path — trivial chunks)" lists. It does **not** detail the sketch tail: tail re-derivation is
+`close`'s user-gated `## Sketch-Tail Delta Gate`, which the light path does not run
+(`build-chunk.md` Step 2's lazy tail-entry detailing covers any undetailed tail entry instead).
+After the sequence, the light path ends exactly as a full close does, with `build/close.md`'s
 `## The Done Gate`: commit, verify, and `boardsmith verify --check --chunk <slug>` as the last command.
 
 ## If the Human Reports Issues
 
 Any deviation the human reports during the script — something that didn't work as expected,
 looked wrong, or surfaced an idea for later — is not resolved here. It is handed to
-`build/revise.md`'s triage.
-
-## Downstream Shape (cite, never restate)
-
-If the human confirms the entire script clean (full ceremony, no light-path shortcut), this
-chunk proceeds to `build/close.md`. If the human reports any issue, this chunk proceeds to
-`build/revise.md` for triage instead. This file does not restate either downstream file's
-structure.
+`build/revise.md`'s triage. If the human confirms the whole script clean, a full-ceremony chunk
+goes to `build/close.md`.

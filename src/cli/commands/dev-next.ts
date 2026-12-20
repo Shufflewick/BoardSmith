@@ -47,7 +47,7 @@ function devPlugin(game: GameRules<unknown>, devHostDir: string): VitePlugin {
       const main = `/@fs/${toPosix(join(devHostDir, 'next-host-main.ts'))}`;
       const tutorial = game.tutorial === undefined ? null : nextTutorialHtml(title);
       serveDevDocuments(server, (url) => (url === '/' ? nextHostHtml(title, main) : url === TABLE_PAGE ? nextPageHtml(title) : url === `/${NEXT_TUTORIAL}` ? tutorial : null));
-      return devNotFoundMiddleware(server, () => `Game assets live in the project's public/ directory and are served from the site root: public/x.png is /x.png.\n`);
+      return devNotFoundMiddleware(server, () => `Game assets live in the project's public/ directory and are named by a path relative to the page: public/x.png is x.png, never /x.png.\n`);
     },
   };
 }

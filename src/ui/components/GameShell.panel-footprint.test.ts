@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import guide from '../../../docs/custom-ui-guide.md';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob(['./GameShell.vue', './PlayShell.vue', './helpers/AnnotationLayer.vue']);
@@ -146,12 +145,6 @@ describe('#1520: --bsg-panel-overlap, how far the panel reaches above the reserv
     expect(overlap(14, down, lineDrop), 'the line sits in the line the region reserves').toBe(13);
     expect(overlap(114, down), 'a question opening the bar over a put-down preference').toBe(117);
     expect(overlap(0, up), 'before the bar is first measured').toBe(17);
-  });
-
-  it('is documented in the custom UI guide, which the do-not-measure rule points to', () => {
-    expect(guide).toContain('bottom: calc(var(--bsg-panel-overlap) + var(--bsg-s2));');
-    expect(guide).toMatch(/Do \*\*not\*\* try to measure the Action Panel[^]*?\(#keep-an-overlay-above-the-action-panel\)/);
-    expect(guide).toContain('### Keep an overlay above the Action Panel');
   });
 });
 

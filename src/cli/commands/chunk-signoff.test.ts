@@ -57,7 +57,7 @@ async function expectChunkCheckRefuses(project: string, slug: string): Promise<v
 async function verifiedByHandProblems(project: string, slug: string): Promise<string> {
   await setStatusByHand(project, slug, 'verified');
   const problems = (await checkSignoff(project, slug)).join('\n');
-  expect(problems).toContain(`boardsmith chunk-signoff ${slug}`);
+  expect(problems).toContain(`boardsmith-pipeline chunk-signoff ${slug}`);
   return problems;
 }
 
@@ -520,7 +520,7 @@ describe('an edit to a shared file is accounted for by the chunk that made it (#
     for (const slug of ['deal', 'shop']) {
       const problems = (await checkSignoff(project, slug)).join('\n');
       expect(problems).toContain('src/rules.ts');
-      expect(problems).toContain(`boardsmith chunk-signoff ${slug}`);
+      expect(problems).toContain(`boardsmith-pipeline chunk-signoff ${slug}`);
     }
   });
 
@@ -695,7 +695,7 @@ describe('a chunk that edits a file an earlier sign-off names must name it in it
     commitAll(project, 'chunk-shop/step-build');
     const problems = (await checkSignoff(project, 'deal')).join('\n');
     expect(problems).toContain('chunk-shop/step-build');
-    expect(problems).toContain('boardsmith chunk-reopen shop');
+    expect(problems).toContain('boardsmith-pipeline chunk-reopen shop');
     expect(problems).not.toMatch(/add the row/i);
   });
 

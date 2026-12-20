@@ -7,9 +7,11 @@ import { fixtureSandbox } from '../../src/testing/fixture-sandbox.test-helper.ts
 import { CONFORMING_DIR, CONFORMING_SOURCE_HASH } from './conforming-fixture.test-helper.mjs';
 
 const RUN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'run.mjs');
+// Stands in for ingest-check reporting a repair, the outcome a freshly ingested project gives.
+const REPAIRING_INGEST_CHECK = '#!/bin/sh\necho \'{ "repaired": true }\'\nexit 1\n';
 
 function runHarness(sandbox, args) {
-  // The driver shells out to git and node; any node it starts inherits the same write limit.
+  // The driver shells out to git, node and npx; any node it starts inherits the same write limit.
   const env = { ...sandbox.env, NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` };
   return spawnSync(process.execPath, [RUN, ...args], { cwd: sandbox.root, env, encoding: 'utf8' });
 }
@@ -240,12 +242,16 @@ describe('ingest harness work dir', () => {
   });
 });
 
-function assertAfterDrive(drive, extraArgs = []) {
-  const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git'] });
+function assertAfterDrive(drive, extraArgs = [], { pipelineBin = REPAIRING_INGEST_CHECK } = {}) {
+  const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git', 'npx'] });
   const workDir = path.join(sandbox.root, 'run');
   const project = path.join(workDir, 'seven');
   const reference = path.join(sandbox.root, 'reference');
   cpSync(CONFORMING_DIR, project, { recursive: true });
+  if (pipelineBin) {
+    mkdirSync(path.join(project, 'node_modules', '.bin'), { recursive: true });
+    writeFileSync(path.join(project, 'node_modules', '.bin', 'boardsmith-pipeline'), pipelineBin, { mode: 0o755 });
+  }
   git(sandbox, ['init', '-q', project]);
   git(sandbox, ['init', '-q', reference]);
   git(sandbox, ['-C', reference, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'ref']);
@@ -264,16 +270,31 @@ describe('ingest harness overall verdict (#918)', () => {
     expect(res.status).toBe(0);
   });
 
+  it('fails when ingest-check could not run, rather than counting that as a repair (#2059)', () => {
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: null });
+    expect(res.stdout).not.toContain('repaired stale synthesis');
+    expect(res.stderr).toContain('ingest-check');
+    expect(res.status).toBe(1);
+  });
+
+  it('reports what ingest-check left unrepaired in its check table, and fails (#2059)', () => {
+    const leftUnrepaired = '#!/bin/sh\necho \'{ "repaired": true, "unattributedSlices": ["rulebook/01-setup.md"], "unrecordedSliceSources": [{ "slice": "02-play.md", "source": "rules.pdf" }], "unanchoredExamples": [] }\'\nexit 1\n';
+    const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false }, [], { pipelineBin: leftUnrepaired });
+    expect(res.stdout).toMatch(/ingest-check-left-nothing[^\n]*FAIL[^\n]*rulebook\/01-setup\.md \(no source\), 02-play\.md \(source rules\.pdf not recorded\)/);
+    expect(res.stdout).toContain('OVERALL: FAIL');
+    expect(res.status).toBe(1);
+  });
+
   it('fails when the session hit the turn cap, even with every check passing', () => {
     const res = assertAfterDrive({ turnsTaken: 12, maxTurns: 12, stoppedReason: 'turn-cap', hitTurnCap: true });
-    expect(res.stdout, res.stderr).toContain('SUMMARY: 11/11 checks passing.');
+    expect(res.stdout, res.stderr).toContain('SUMMARY: 12/12 checks passing.');
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);
   });
 
   it('fails when the session exited non-zero, even with every check passing', () => {
     const res = assertAfterDrive({ turnsTaken: 3, maxTurns: 12, stoppedReason: 'nonzero-exit', hitTurnCap: false });
-    expect(res.stdout, res.stderr).toContain('SUMMARY: 11/11 checks passing.');
+    expect(res.stdout, res.stderr).toContain('SUMMARY: 12/12 checks passing.');
     expect(res.stdout).toContain('SESSION DID NOT COMPLETE');
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);
@@ -281,7 +302,7 @@ describe('ingest harness overall verdict (#918)', () => {
 
   it('fails when no drive was recorded, and says the session did not complete', () => {
     const res = assertAfterDrive({});
-    expect(res.stdout, res.stderr).toContain('SUMMARY: 11/11 checks passing.');
+    expect(res.stdout, res.stderr).toContain('SUMMARY: 12/12 checks passing.');
     expect(res.stdout).toContain('SESSION DID NOT COMPLETE');
     expect(res.stdout).toContain('OVERALL: FAIL');
     expect(res.status).toBe(1);

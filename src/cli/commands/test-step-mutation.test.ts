@@ -1654,7 +1654,7 @@ describe('resolveVitest (#2074)', () => {
     );
   });
 
-  it('cancels a busy sibling worker over Node IPC and terminates its process tree cleanly on bail', async () => {
+  it('cancels a busy sibling worker over Node IPC and terminates its process tree cleanly on bail, leaving nothing in the temp folder (#2095)', async () => {
     const project = await makeProject({
       'src/rules.ts': 'export const enabled = true;\n',
       'vitest.config.ts': `export default { test: {
@@ -1684,15 +1684,22 @@ it('catches the mutant while the other worker is busy', async () => {
   writeFileSync(new URL('./' + phase + '-release', import.meta.url), 'released');
 });\n`,
     });
-    const result = await runDiffMutationCheck({
-      projectDir: project,
-      added: new Map([['src/rules.ts', lines(1)]]),
-      log: () => {},
-    });
-    expect(result.summary).toEqual({ files: 1, mutants: 1, killed: 1, survived: 0, timedOut: 0, unreached: 0 });
+    const tmp = tempTree('bs-mutation-tmpdir-');
+    for (const key of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(key, tmp);
+    try {
+      const result = await runDiffMutationCheck({
+        projectDir: project,
+        added: new Map([['src/rules.ts', lines(1)]]),
+        log: () => {},
+      });
+      expect(result.summary).toEqual({ files: 1, mutants: 1, killed: 1, survived: 0, timedOut: 0, unreached: 0 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(await fs.readFile(join(project, 'tests/baseline-finished'), 'utf-8')).toBe('finished');
     expect(await fs.readFile(join(project, 'tests/mutant-busy'), 'utf-8')).toBe('started');
     await expect(fs.access(join(project, 'tests/mutant-finished'))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await fs.readdir(join(project, '.boardsmith'))).toEqual([]);
+    expect(await fs.readdir(tmp)).toEqual([]);
   }, 60_000);
 });

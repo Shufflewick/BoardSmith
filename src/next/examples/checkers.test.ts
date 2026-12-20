@@ -115,5 +115,17 @@ describe('checkers on plain-data state', () => {
       game.play(seat, 'endTurn');
     }
     expect(game.data.outcome).toEqual({ kind: 'draw', reason: 'threefold-repetition' });
+    expect(game.result()).toEqual({ draw: true });
+  });
+
+  it('tells the host the seat that took the last piece won', () => {
+    const game = table(checkers, {
+      seats: 2,
+      data: { pieces: { a: { seat: 1, king: false, square: 'c7' }, b: { seat: 2, king: false, square: 'd6' } }, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: {} },
+    });
+    game.play(1, 'move', { piece: 'a', path: ['e5'] });
+    expect(() => game.result()).toThrow('Checkers has not ended, so it has no result yet.');
+    game.play(1, 'endTurn');
+    expect(game.result()).toEqual({ winners: [1] });
   });
 });

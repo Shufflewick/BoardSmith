@@ -1,52 +1,44 @@
-# BoardSmith Documentation
-
-This folder contains documentation for the BoardSmith game framework.
+# BoardSmith documentation
 
 ## The path from an idea to players
 
-BoardSmith is one install and one command away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game` scaffolds the project,
-`npm install` pulls in the whole engine, `boardsmith dev` hosts real
-multiplayer on your own machine with
-no server, database or service to provision, and `boardsmith test` drives the
-same rules headlessly. When the game is ready, `boardsmith publish` sends the
-bundle to ShufflewickPub, where a single account supplies the networking, the
-hosting and the social platform around it. A persistent world takes the same
-path: `boardsmith init <name> --world` scaffolds one, and `boardsmith dev` runs it on
-your laptop with no network at all -- genesis, commands, per-seat views,
-scheduled events and presence, over a durable local store. See
-[Persistent worlds](./persistent-worlds.md) for what a world is and how one is
+BoardSmith is one install and three commands away from a game you can play.
+Install BoardSmith, then `boardsmith init my-game --next --without-rulebook`
+scaffolds the project with the whole game in one rules file, and `npm install`
+pulls in the engine.
+`boardsmith dev` hosts real multiplayer on your own machine with no server,
+database or service to provision, `boardsmith test` drives the same rules
+headlessly and checks them for leaked hidden information, and when the game is
+ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
+account supplies the networking, the hosting and the social platform around it.
+A persistent world is written the same way, with `rules.world` in place of
+`rules.game`, and `boardsmith dev` runs it on your laptop with no network at all.
+See [Persistent worlds](./persistent-worlds.md) for what a world is and how one is
 written.
 
-## Documents
+## The docs
 
-| Document | Description |
-|----------|-------------|
-| [Getting Started](./getting-started.md) | CLI setup, project creation, and basic development |
-| [Core Concepts](./core-concepts.md) | Element tree, visibility, actions vs commands |
-| [Actions & Flow](./actions-and-flow.md) | Action builder API and declarative flow system |
-| [Dice & Scoring](./dice-and-scoring.md) | Dice elements, 3D rendering, abilities, and scoring tracks |
-| [UI Components](./ui-components.md) | Vue components and composables |
-| [Balance Simulator](./balance-simulator.md) | A worked example: a drafting game grown from a simulator with no abilities to a playable game, with `boardsmith simulate` reports and variant comparisons |
-| [Real-time Games](./realtime-games.md) | Games that run in every player's browser in step with a relay: the project, what an upload contains, and the message format a relay follows |
-| [Bot System](./bot-system.md) | MCTS bot and bot integration |
-| [Game Examples](./game-examples.md) | Analysis of example games with patterns |
-| [Teaching & Tutorials](./teaching-and-tutorials.md) | Tutorial authoring, narrated bot demo, action help, and host lockout |
-| [Agent Control](./agent-control.md) | Driving a game headlessly: action-space introspection, move enumeration, undo/checkpoint/time-travel, determinism & seeding, scriptable dev host (WS), structured errors |
-| [Migration Guide](./migration-guide.md) | Breaking changes by version, with before→after upgrade steps |
-| [State Size](./state-size.md) | Why saved state is tree size × action count, the `checkpoints` retention policy, and how to assert your budget in CI |
-| [Nomenclature](./nomenclature.md) | Standard terminology reference |
+| Page | What it covers |
+|---|---|
+| [Getting started](./getting-started.md) | Install BoardSmith, then build, test, play and publish a small card game step by step. Start here. |
+| [Rules](./rules.md) | Writing rules: schema and state, moves and picks, the after hook, game end, seats, options, randomness, the message log, hidden information, undo, reactions, timers and platform-run work. |
+| [The standard kit](./kit.md) | Cards and decks, hands, moving pieces, turn order, square and hex grids. |
+| [The game page](./ui.md) | The page BoardSmith builds, the Action Panel, `src/ui/Board.vue` and `useSeat`, playing on a phone. |
+| [Testing](./testing.md) | The test kit, what `boardsmith test` checks by itself, recordings from `boardsmith dev`, `boardsmith verify` and `boardsmith validate`. |
+| [Bots](./bots.md) | An opponent that searches for its move from what its seat can see. |
+| [Tutorials](./tutorials.md) | A scripted first game that teaches the rules, played in the browser. |
+| [Persistent worlds](./persistent-worlds.md) | One long-running world with many seats, stored in parts so each move loads only what it needs. |
+| [Real-time games](./realtime-games.md) | Games that run on a clock instead of turns, a separate model. |
+| [Type checking](./typecheck.md) | How BoardSmith type-checks its own repository with `boardsmith typecheck`, for contributors to BoardSmith. |
 
-## For LLMs
+## For LLM agents
 
-If you're an AI assistant reading this codebase:
+Read [Getting started](./getting-started.md) first for the project layout and the
+commands. Then read only what the task needs:
 
-1. **Start with** [`core-concepts.md`](./core-concepts.md), then [`agent-control.md`](./agent-control.md) for driving a game headlessly
-2. **Simplest example**: Hex - minimal but complete game
-3. **Complex example**: Cribbage - multi-phase, simultaneous actions
+- Writing or changing rules: [Rules](./rules.md) and [The standard kit](./kit.md).
+- Writing a board (`src/ui/Board.vue`): [The game page](./ui.md).
+- Writing tests: [Testing](./testing.md).
 
-## Quick Links
-
-- **CLI**: `boardsmith init`, `boardsmith dev`, `boardsmith test`, `boardsmith simulate`
-- **Key packages**: `boardsmith`, `boardsmith/ui`, `boardsmith/bot`, `boardsmith/client`
-- **Example games**: Hex, Go Fish, Checkers, Cribbage
+Run `boardsmith test`, `boardsmith typecheck` and, before calling a change done,
+`boardsmith verify`.

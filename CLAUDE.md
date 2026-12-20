@@ -1,6 +1,6 @@
 This app is BoardSmith, a library for designing digital board games.
 
-Have a subagent read the relevant docs in the docs folder to get started.
+Have a subagent read the relevant docs in the docs folder to get started (docs/README.md lists them).
 
 ## Motto: The Pit of Success
 
@@ -37,7 +37,8 @@ Have a subagent read the relevant docs in the docs folder to get started.
 
 # Modules
 
-- **engine** - Core game rules: elements (cards, pieces, dice, grids), flow control, actions, and state-authoritative snapshots/checkpoints (NOT event sourcing — state is restored whole, never replayed). Also carries world mode (r17), an opt-in residency model where only named partitions are resident and the engine reports which a move dirtied — see docs/core-concepts.md.
+- **next** - The engine every new game is written with (`boardsmith/next`): a schema of plain data, moves declared once (who, picks, check, apply) that give the Action Panel, a board and bots what may be chosen, an `after` hook, hidden fields declared in the schema with typed per-seat views, undo by reversing recorded changes, worlds as games with many partitions, the test kit (`boardsmith/next/testing`) and the UI (`boardsmith/next/ui`: the table page, the Action Panel and `useSeat`). The author docs teach only this module.
+- **engine** - Core game rules: elements (cards, pieces, dice, grids), flow control, actions, and state-authoritative snapshots/checkpoints (NOT event sourcing — state is restored whole, never replayed). Also carries world mode (r17), an opt-in residency model where only named partitions are resident and the engine reports which a move dirtied.
 - **session** - Game lifecycle management: player handling, action validation, checkpoints, undo, and storage/broadcast adapters.
 - **ui** - Vue 3 components: GameShell, AutoUI, drag-drop, animations (FLIP, flying elements), action panels, and theming.
 - **types** - Shared protocol types for WebSocket messages, lobby state, and action requests.
@@ -47,7 +48,7 @@ Have a subagent read the relevant docs in the docs folder to get started.
 - **bot-trainer** - Bot tuning: weight evolution of the game's own objectives from `bot.ts`, and benchmarking.
 - **bot** - Bot creation using Monte Carlo Tree Search with configurable difficulty.
 - **eslint-plugin** - ESLint rules enforcing game design constraints (no-network, no-timers, no-nondeterministic, etc).
-- **cli** - Command-line interface for dev server, game creation, testing, and local server setup.
+- **cli** - Two command-line interfaces: `boardsmith` (`src/cli/cli.ts`) for authors and this repo (init, dev, test, build, publish, verify, audit...), and `boardsmith-pipeline` (`src/cli/pipeline-cli.ts`) for the checks and ledgers the bs- skills run while they build a game.
 
 # Related Repositories
 
@@ -66,7 +67,7 @@ The rules every Shufflewick repo shares, and which model and reasoning level eac
 # Hard Rules
 - **No Backward Compatibility**: Always pursue the cleanest implementation. No deprecation cycles—remove the bad thing and add the good thing. We're a library in active development, not a legacy system.
 - **Prove Before Fix**: When fixing a bug, never guess at the cause. Always prove the root cause through investigation before attempting a fix.
-- Every UI interaction must work in the Action Panel. One the Custom UI also offers must share its state with the panel through useBoardInteraction (in a real-time game, through RealtimeShell's one input state of held controls), so the two never show different states
+- Every UI interaction must work in the Action Panel. One the Custom UI also offers must share its state with the panel through the seat (`useSeat` from `boardsmith/next/ui`; in a real-time game, through RealtimeShell's one input state of held controls), so the two never show different states
 - **Stop only the processes you started, by their pid. Never by name** (`pkill -f vitest`, `killall node`): every agent on this machine runs vitest, and a kill by name ends all of their runs and any merge in progress. That is what cut `boardsmith test` short in #429.
 
 # Testing

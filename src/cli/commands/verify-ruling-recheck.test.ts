@@ -18,22 +18,9 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-const FIXTURE_SUPERSEDED_DIR = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  '.planning',
-  'phases',
-  '175-impact-map-repair-gating',
-  '175-FIXTURES',
-  '174-07-contradictory',
-  'staged',
-  'one-two-punch',
-  'slices',
-);
+const FIXTURE_SUPERSEDED_DIR = join(__dirname, '__fixtures__/verify-contradictory-staged/one-two-punch/slices');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/175-impact-map-repair-gating/175-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { eager: true });
 
 let dir: string;
 
@@ -223,7 +210,7 @@ describe('resolveFreshTranscription', () => {
       expectNeverCalledFake(result.reason);
       expect(result.reason).toContain('staged transcription is missing');
       expect(result.reason).toContain(`\`git restore ${slicesRel}\``);
-      expect(result.reason).toContain('`boardsmith verify-run-init`');
+      expect(result.reason).toContain('`npx --no-install boardsmith-pipeline verify-run-init`');
       expect(result.reason).not.toContain('--run-id');
       expect(result.reason).not.toMatch(/move .* aside/i);
 
@@ -367,7 +354,7 @@ describe('resolveFreshTranscription', () => {
   });
 });
 
-describe('recordRulingVerdicts — the one atomic write path (176-CONTEXT.md decision, CR-01)', () => {
+describe('recordRulingVerdicts — the one atomic write path', () => {
   it('keeps every verdict when several record calls run in parallel (#831)', async () => {
     const project = join(dir, 'game');
     const runId = '2026-07-30T10-00-00Z';

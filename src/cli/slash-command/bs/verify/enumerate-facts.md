@@ -1,24 +1,19 @@
-# Fact Enumeration — CHECK-04's Replacement First Judgment Contract
+# Fact Enumeration: First Judgment Contract of the Derived-Line Re-Check
 
-This is CHECK-04's first delegate under the dual-enumeration design that replaced per-line blind
-re-derivation (`177-EXPERIMENTS/README.md` "Direction"). The old design asked one subagent to
-re-derive "the fact here" for a withheld `Derived (p.N):` line — an unanswerable question, because
-you cannot say "re-derive THIS fact" without naming the fact, which is the one thing that had to
-stay hidden. This contract asks a different, answerable question instead: **list every fact this
-passage supports.** Nobody aims at a target, so the targeting problem cannot arise.
+This contract asks one answerable question: **list every fact this passage supports.** It is never
+asked to re-derive a particular fact, because naming the fact would reveal the very line that must
+stay hidden. Nobody aims at a target, so there is no target to leak.
 
-Two independent dispatches of this SAME contract — on genuinely different model families, never two
-framings of one model — each produce one enumeration. Neither enumerator ever sees the other's
-output, and neither ever sees any `Derived`/`Visual`/`Named-but-undefined` line. A third dispatch,
-`verify/reconcile-facts.md`, receives both completed enumerations afterward and matches them. Same
-architectural split as every other CHECK-04/CHECK-0x dispatch pair in this directory
-(`state-machine.md` "Session Handoff Seams" is not touched by this file; cite it, do not restate
-it): **the CLI enumerates and records; a fresh-context subagent judges.**
+Two independent dispatches of this SAME contract, one at the `judgement` role and one at the
+`second-opinion` role, on different agents (`verify-game.md` Step 7), each produce one
+enumeration. Neither enumerator sees the other's output, and neither sees any
+`Derived`/`Visual`/`Named-but-undefined` line. A third dispatch, `verify/reconcile-facts.md`,
+receives both completed enumerations afterward and matches them. The CLI enumerates and records; a
+fresh-context subagent judges.
 
-This contract lives in its own file for the same reason `verify/derive-recheck.md` does: the part
-that matters most here — that you never see, and must never infer, what any `Derived`/`Visual` line
-already claims — is exactly the part a paraphrase from memory silently drops. Read this file in
-full before enumerating anything.
+A paraphrase of this contract from memory drops the part that matters most: you never see, and
+must never infer, what any `Derived`/`Visual` line already claims. Read this file in full before
+enumerating anything.
 
 ---
 
@@ -32,9 +27,9 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 ```
 DISPATCH REJECTED — missing BS-ENUMERATE-V1 token.
 
-You composed this dispatch prompt instead of copying the pointer block from the orchestrator that
-should have dispatched you. Re-read that orchestrator's dispatch section and send the pointer
-block verbatim, including the token.
+This prompt was composed instead of being the `slices[].enumeratorPayload` that
+`npx --no-install boardsmith-pipeline verify-derive-check --json` built. Dispatch that payload unchanged (`verify-game.md`
+Step 7).
 
 A composed prompt cannot be trusted to carry the quote-only / no-arithmetic / approximate-flagging
 rules intact — the token is proof this block was copied, not recalled, because it cannot be
@@ -50,10 +45,9 @@ un-stripped `Derived`/`Visual` line into a prompt that is supposed to never cont
 ## Your inputs
 
 The dispatching prompt gives you exactly one slice's **quote lines only** — the output of
-`buildEnumeratorPayload` (`verify-enumerate.ts`), which reuses the SAME `quoteLinesOnly` filter
-CHECK-04's retired blind-derivation contract used, backstopped against all three annotation
-families (`Derived (p.`, `Visual (p.`, `Named-but-undefined (p.`) at the construction site — the
-orchestrator itself never opens the slice; it dispatches the payload that function already built.
+`buildEnumeratorPayload` (`verify-enumerate.ts`), which strips all three annotation families
+(`Derived (p.`, `Visual (p.`, `Named-but-undefined (p.`) and refuses to build a payload that
+still holds one. The orchestrator never opens the slice; it dispatches the payload unchanged.
 
 **You never see, and are never told anything about:**
 
@@ -89,11 +83,9 @@ need to know to play correctly, or to check whether a specific rule holds. Tag e
 
 When a fact carries a specific number, emit it as a structured value:
 `{ magnitude, unit, approximate }`. **The `approximate` flag is load-bearing — get it right even
-when it feels pedantic.** This is not a formatting nicety; it exists because of a measured failure:
-a reconciler, composing two independently-stated timings of "about 7 minutes" each, multiplied them
-into a confident-sounding "49 minutes" — a false precision neither enumerator ever stated and the
-source never supported. Your `approximate` flag is the ONLY signal downstream code has to refuse
-that composition. If the passage hedges a number at all — "about", "roughly", "approximately",
+when it feels pedantic.** Composing two hedged timings of "about 7 minutes" into a confident
+"49 minutes" is a false precision no enumerator stated and the source never supported. Your
+`approximate` flag is the ONLY signal downstream code has to refuse that composition. If the passage hedges a number at all — "about", "roughly", "approximately",
 "~", "up to", "at least" used loosely, or any wording that is not a bare stated count — set
 `approximate: true`. A bare, unhedged count ("draws 5 cards", "16 Action Cards") is
 `approximate: false`.
@@ -113,12 +105,9 @@ rules never actually treat as such. Enumerate the ingredients; let code do the a
 
 ---
 
-## Worked example, quoted byte-identical from the real archived fixture
+## Worked example
 
-(`177-FIXTURES/seven/live/01-definitions-and-components.md`, the quote lines an enumerator actually
-receives after stripping):
-
-Passage includes (among other lines) something equivalent to: "The deck contains cards numbered 1
+From `seven`'s definitions-and-components slice, after stripping. The passage includes (among other lines) something equivalent to: "The deck contains cards numbered 1
 through 7 in each of four colors (red, green, blue, purple), four copies of each number-color
 combination, plus seven bonus cards worth +1 point each."
 

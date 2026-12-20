@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { fixtureSandbox, stubSandboxEnv } from '../../testing/fixture-sandbox.test-helper.js';
-import { spawnCli } from '../spawn-cli.test-helper.js';
+import { spawnPipelineCli } from '../spawn-cli.test-helper.js';
 import { checkConstraints, constraintCheckCommand, runVitest, testFilesInReport, type TestRunner } from './constraint-check.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from '../lib/test-run-scope.js';
@@ -367,7 +367,7 @@ describe('measured constraints run as code', () => {
   });
 });
 
-describe('boardsmith constraint-check', () => {
+describe('boardsmith-pipeline constraint-check', () => {
   it('exits non-zero on an uncapped structure, and zero on a clean ledger', async () => {
     const bad = await makeProject({ 'design/CONSTRAINTS.md': ledger('', MAIL) });
     await constraintCheckCommand(undefined, { project: bad, json: true });
@@ -385,7 +385,7 @@ describe('constraint-check through the real CLI entry point', () => {
 
   it('is registered and exits 1 on an uncapped structure', async () => {
     const project = await makeProject({ 'design/CONSTRAINTS.md': ledger('', MAIL) });
-    const refused = await spawnCli(['constraint-check', '--project', project]);
+    const refused = await spawnPipelineCli(['constraint-check', '--project', project]);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toMatch(/G1 .* has no cap/);
   });

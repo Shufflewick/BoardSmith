@@ -40,8 +40,7 @@ export interface TestGameOptions {
    * `checkpoints` block a `GameDefinition` declares.
    *
    * Applied to the RUNNER, not passed to the game constructor, so a state-size
-   * budget test runs under the policy the game actually ships (see
-   * `docs/state-size.md`). Without it the runner keeps checkpoints back to the
+   * budget test runs under the policy the game actually ships. Without it the runner keeps checkpoints back to the
    * turn start, as a hosted table does.
    */
   checkpoints?: CheckpointPolicy;

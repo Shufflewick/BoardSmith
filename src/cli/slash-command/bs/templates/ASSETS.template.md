@@ -1,10 +1,5 @@
 # Assets
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is the component/asset ledger: every visual component or media asset this game's UI
      needs, tracked from first mention through delivery.
 
@@ -20,7 +15,7 @@
      "placeholder-in-use" column records that fact so it's visible which components are still
      running on placeholders. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1, the "## Ledger"
+<!-- PARSE CONTRACT: this file must contain, in order: this H1, the "## Ledger"
      heading, and a table whose header row contains exactly these five columns, in this order:
      needed-by-chunk | requested | received | placeholder-in-use | file path
      If this file exists but the table header doesn't match, a resuming session STOPS and asks
@@ -35,4 +30,4 @@
 
 | needed-by-chunk | requested | received | placeholder-in-use | file path |
 |------------------|-----------|----------|---------------------|-----------|
-<!-- | movement | yes | no | yes | src/assets/pawn.png (placeholder) | -->
+<!-- | movement | yes | no | yes | public/pawn.png (placeholder) | -->

@@ -1,15 +1,12 @@
-# Worked-Example Translation — CHECK-06/TEST-01's Second Judgment Contract
+# Worked-Example Translation: Second Judgment Contract
 
-This is the SECOND of the two dispatches 178-CONTEXT.md decision 6 requires: extract, then
-translate, never one combined pass. By the time this contract runs, `verify/extract-example.md`
+This is the SECOND of two dispatches: extract, then translate, never one combined pass. By the time this contract runs, `verify/extract-example.md`
 has already returned a structured `WorkedExampleSpec` for ONE worked example — this contract's job
 is narrower and comes strictly after: **turn that one already-validated spec into runnable test
 code against the generated project's real exported API surface**, or honestly decline with a named
 reason.
 
-This is a SEPARATE file with its own distinct handshake token, different from the extraction
-contract's own token, for the same reason `verify/enumerate-facts.md`'s token is distinct from
-`verify/reconcile-facts.md`'s: identifying a worked example and writing runnable code for it are
+It has its own handshake token, distinct from the extraction contract's, because identifying a worked example and writing runnable code for it are
 different jobs, and collapsing them into one dispatch invites the model to work backward from the
 code it can already picture, producing agreement with itself rather than a real test of the
 example.
@@ -28,9 +25,9 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 ```
 DISPATCH REJECTED — missing BS-EXAMPLE-TRANSLATE-V1 token.
 
-You composed this dispatch prompt instead of copying the pointer block from the orchestrator that
-should have dispatched you. Re-read that orchestrator's dispatch section and send the pointer
-block verbatim, including the token.
+This prompt was composed instead of being a `payloads[].translationPayload` that
+`npx --no-install boardsmith-pipeline verify-example-translate --json` built. Dispatch that payload unchanged
+(`verify-game.md` Step 8, `build/test.md`).
 
 A composed prompt cannot be trusted to carry the sandbox / no-guessing / kind-branch rules intact —
 the token is proof this block was copied, not recalled, because it cannot be produced from memory.
@@ -56,8 +53,8 @@ overload), a const's type (and its value, when its type is that literal value, a
 public members. A second section, `Types those declarations reference`, gives the declarations of
 the types those mention that the game declares under `src/` (interfaces, type aliases, enums,
 classes), then the types those mention, nearest first, each once. Names from a package (such as
-`boardsmith`'s `Game` or `Player`) or the standard library appear in declarations but are not
-declared. None of this is an implementation: no function body, initializer expression, comment,
+`boardsmith/next`'s `GameRules` or `Move`) or the standard library appear in declarations but are
+not declared. None of this is an implementation: no function body, initializer expression, comment,
 or private or protected member is ever printed. Use the declarations to construct real values of
 the right shape and to call each symbol correctly; a declaration is the compiler's own, never a
 guess, so do not second-guess it either.
@@ -73,6 +70,13 @@ Two markers replace a declaration:
 
 The symbol itself is still listed and still importable under either marker; only its declaration
 is missing.
+
+**Reading the game's declaration.** The rules entry `src/rules/index.ts` exports `game`, and its
+declaration is `GameRules<State, Views, ..., Moves>`. The first type argument is the game's state:
+every field, with its type, that a position given to a table must hold. The last lists each move
+by name as `Move<State, Picks>`, where `Picks` names each pick the move takes and its type (`{}`
+for a move with none). Pieces are plain records keyed by an id you choose, such as
+`{ a: { rank: 5 } }`, and a per-seat field is a record keyed by seat number, seats counted from 1.
 
 **You never see, and are never told anything about:**
 
@@ -95,29 +99,44 @@ only the spec and the real API surface.
 
 ## Branch on `kind` — a predicate is not an action
 
-**`transition`:** Translate the example as an action-execution sequence. Construct the starting
-state `setup` describes, execute the action `action` names (`game.doAction(...)` or the project's
-own action-execution entry point — whichever the exported surface actually exposes), and assert
-the resulting state matches `expected`. `one-two-punch`'s Punch Examples are the clean illustration
-of this shape: three Guard cards in a concrete READY/EXHAUSTED/EXHAUSTED arrangement, a Punch, and
-a concrete after-state.
+**`transition`:** Translate the example as a table started at the example's position, the
+example's moves played on it, and the outcome checked:
 
-**`predicate`:** Translate the example as a DIRECT call on an exported symbol from the supplied
-surface — **it is NOT required to be an `Action`, and forcing it through `game.doAction(...)` when
-no such action exists is a guess, not a translation.** State this concretely with `seven`'s real
-shape, verified live against that game's `src/rules/scoring.ts`: it does not
-export free `isSet`/`isRun` functions. The predicate lives as a `check` member on an exported
-`ScoringPattern` constant (e.g. `RUN_OF_SEVEN_PATTERN.check`, `COMBO_SETS_AND_RUNS_PATTERN.check`),
-and `check` takes **constructed card elements, not raw numbers** — `check(numberCards:
-readonly SevenCard[]): boolean`. A `predicate` translation for a card-number example therefore
-constructs real card element values first (the project's own hand-written tests build these as
-plain object literals shaped like the element, e.g. `{ kind: 'numbered', number, color }`, then
-call `.check([...cards])` and assert the boolean result — never a bare numeric-array call, and
-never an invented `isRun([5, 6, 7])`-shaped function that does not appear in the supplied surface.
+1. Import `table` from `boardsmith/next/testing` and `game` from the rules entry.
+2. Start `const played = table(game, { seats, data })`, with `data` a literal holding exactly the
+   position `setup` describes, every field of the game's state present and typed against it. The
+   position is used as it is: the game's setup does not run first, so put in it everything the move
+   reads.
+3. Play the move `action` names with `played.play(seat, '<move>', { <picks> })`, using the move
+   name and pick names from `game`'s declaration (leave the picks out for a move with none).
+4. Assert `expected` with `expect(...)` on `played.data`, the whole state, or on
+   `played.view(seat).data`, what that seat is sent, when the example is about what a player sees.
+   When `expected` is that the move is not allowed, assert on `played.refusal(seat, '<move>',
+   { <picks> })`, which returns the reason the rules give and throws if the move is accepted.
+
+`one-two-punch`'s Punch Examples are the clean illustration of this shape: three Guards in a
+concrete READY/EXHAUSTED/EXHAUSTED arrangement, a Punch, and a concrete after-state.
+
+**`predicate`:** A definition illustration is not a move, so there is no move to play for it.
+Translate it one of two ways, whichever the supplied surface supports:
+
+- **A direct call** on an exported function that decides it (one `src/rules/index.ts` exports or
+  re-exports from a module beside it). Build its arguments as plain values of the declared types
+  (a card is a record such as `{ rank: 5 }`) and assert the result.
+- **Through the table**, when no exported function decides it but a move or the state does: a
+  position where a move is accepted only when the definition holds (`played.play` succeeds, or
+  `played.refusal` gives a reason when it does not), or where the rules record what it decides
+  (a score after the move that scores it).
+
+`seven`'s `"example: 5, 5, 5"` illustrates a Set: translated through the table, it is a position
+whose hand holds three cards numbered 5 and a play of those three as a Set that the rules accept.
+Never invent an `isSet([5, 5, 5])`-shaped function that does not appear in the supplied surface,
+and never call a move's internals directly: a move is played through the table or not at all.
 
 Whichever branch applies, use ONLY symbols that actually appear in the supplied
-`exportedSymbols` listing. The listing is mechanical, not curated for this example — not every
-symbol in it is relevant, but nothing outside it is usable. A type in the referenced-types
+`exportedSymbols` listing, plus `table` from `boardsmith/next/testing`. The listing is mechanical,
+not curated for this example — not every symbol in it is relevant, but nothing outside it is
+usable. A type in the referenced-types
 section may be imported with `import type` from the module it is listed at, under the name it is
 listed with, unless its entry is marked `not exported`: such a type is built by its shape, never
 imported.
@@ -131,16 +150,17 @@ failure mode of this contract — say so plainly to yourself before writing any 
 translation exists, return `unexecutable` with a `unexecutableReason` drawn from this enumerated
 list (state which one applies; do not invent another without naming it as a genuine new case):
 
-- **`no-matching-symbol`** — no symbol in the supplied `exportedSymbols` expresses this example's
-  action or predicate, under any name. Read the declarations before choosing this: a helper whose
-  name does not suggest the example may still be the one its signature fits.
+- **`no-matching-symbol`** — no symbol in the supplied `exportedSymbols`, and no move in `game`'s
+  declaration, expresses this example's action or predicate, under any name. Read the declarations
+  before choosing this: a move or helper whose name does not suggest the example may still be the
+  one its picks or signature fit.
 - **`missing-api-declaration`** — a listed symbol does express the example, but its declaration,
   or the declaration of a type you would need to construct its arguments, is marked
   `declaration unavailable` or `declaration omitted`, so a correct call cannot be written without
   guessing. Never use `no-matching-symbol` for this case: the symbol exists.
-- **`unmodeled-component-state`** — the example depends on component/element state the current
-  chunk's exported surface does not model yet (e.g. a zone, a card kind, a flag that would need to
-  exist for the example to be constructible, but does not appear anywhere in the surface).
+- **`unmodeled-component-state`** — the example depends on state the game's state type does not
+  model yet (e.g. a zone, a card kind, a flag that would need to exist for the example's position
+  to be written, but does not appear anywhere in the surface).
 - **`deferred-to-later-chunk`** — when the payload carries a `Chunk scope (--chunk <slug>)` block,
   the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk listed there
   (or lies outside this chunk's cited sections and exercises unbuilt later-chunk behavior), even
@@ -150,32 +170,26 @@ list (state which one applies; do not invent another without naming it as a genu
   or `Diagram description (` sourced spec) and its content is not determinate enough to assert a
   specific outcome from — `doom-machine`'s panel-7 example is the designed fixture for this case.
 
-`unexecutable` is never a failing test and never a silently dropped example (178-CONTEXT.md
-decision 7) — it is reported and carried forward exactly like every other verdict.
+`unexecutable` is never a failing test and never a silently dropped example: it is reported and carried forward exactly like every other verdict.
 
 ---
 
 ## The generated code must obey `GENERATED_TEST_SANDBOX_RULES`
 
 The emitted code targets the generated project's own idiom: `vitest`'s `describe`/`it`/`expect`,
-importing only from the project's own module paths (nothing outside its dependency tree). Before
-you write any code, know the exact five rules the CLI scans your returned code against
-(`GENERATED_TEST_SANDBOX_RULES`, `example-test-emit.ts` — measured, not assumed, against all three
-reference games' own real hand-written tests):
+importing only from the project's own module paths and `boardsmith/next/testing` (nothing outside
+its dependency tree). Before you write any code, know the exact rules the CLI scans your returned
+code against (`GENERATED_TEST_SANDBOX_RULES`, `example-test-emit.ts`):
 
 - `no-network`
 - `no-timers`
 - `no-eval`
-- `no-element-identity-comparison`
-- `no-element-array-state`
 
-**The CLI scans every returned code snippet against these five rules before writing it, and
+**The CLI scans every returned code snippet against these rules before writing it, and
 REJECTS the whole emission on any violation** (`scanGeneratedTestCode`, `example-test-emit.ts`) —
 there is no partial credit and no second chance within the same dispatch to patch a rejected
-snippet. Write code that obeys all five the first time: no network calls, no `setTimeout`/
-`setInterval`, no `eval`, no comparing two elements by identity (`===`) instead of by their
-gameplay-meaningful attributes, and no storing element references directly in an array as
-persisted state (mirror the surrounding project's own patterns for referencing elements).
+snippet. Write code that obeys all of them the first time: no network calls, no `setTimeout`/
+`setInterval`, and no `eval`. A table test needs none of them: the table plays every move at once.
 
 ---
 
@@ -183,7 +197,7 @@ persisted state (mirror the surrounding project's own patterns for referencing e
 
 Return exactly one JSON object, and nothing else. You never return an id or a line number: the
 orchestrator files your return, unchanged, under the `exampleId` it dispatched you for, and
-`boardsmith verify-example-record --translations` reads it from there. Its shape:
+`npx --no-install boardsmith-pipeline verify-example-record --translations` reads it from there. Its shape:
 
 ```
 {
@@ -225,18 +239,22 @@ orchestrator files your return, unchanged, under the `exampleId` it dispatched y
 
 For the transition example at `rulebook/02-guards.md:2` ("your Guards are READY, EXHAUSTED,
 EXHAUSTED and you are punched"; expected: all three EXHAUSTED), in a project whose surface lists
-`punch (function, src/rules/guards.ts)`, the return is exactly:
+`game (const, src/rules/index.ts)` with a state of `guards: Record<number, Guard[]>; turn: number`
+and a move `punch` with no picks, the return is exactly:
 
 ```json
 {
-  "testCode": "it('a punch exhausts the READY Guard', () => {\n  expect(punch(['READY', 'EXHAUSTED', 'EXHAUSTED'])).toEqual(['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']);\n});",
-  "imports": ["import { punch } from '../../src/rules/guards.js';"],
+  "testCode": "it('a punch exhausts the READY Guard', () => {\n  const played = table(game, { seats: 2, data: { guards: { 1: ['READY', 'READY', 'READY'], 2: ['READY', 'EXHAUSTED', 'EXHAUSTED'] }, turn: 1 } });\n  played.play(1, 'punch');\n  expect(played.data.guards[2]).toEqual(['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']);\n});",
+  "imports": [
+    "import { table } from 'boardsmith/next/testing';",
+    "import { game } from '../../src/rules/index.js';"
+  ],
   "verdictHint": "agrees"
 }
 ```
 
 For the predicate example at `rulebook/02-guards.md:6` ("example: 5, 5, 5" illustrating a Set),
-in the same project, where no exported symbol decides whether cards form a Set:
+in the same project, where no exported function and no move decides whether cards form a Set:
 
 ```json
 {
@@ -258,6 +276,6 @@ This subagent decides no ledger-recorded verdict, writes no file, runs no test, 
 beyond the one spec and API surface it was dispatched with. It never asks to see an existing test
 "for the right idiom," never asks to see another worked example's translation, and never widens its
 own dispatch prompt. Whatever downstream consequence follows from `testCode`/`verdictHint` is
-computed by actually running the emitted test and by the CHECK-06 record/emit commands
+computed by actually running the emitted test and by the worked-example record/emit commands
 (`verify-example-replay.ts`, `example-test-emit.ts`) — a claim about that consequence in this
 return would be ignored regardless of what it says.

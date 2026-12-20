@@ -27,8 +27,8 @@ in a project — fill the placeholders, never restructure the file. If it does n
 run's first pass; create it with `Run Status: active`, `Open Gate: none`, `Stop Reason: none`, and
 no dispatch entries, then continue. Each chunk's dispatches go in that chunk's own run log,
 `design/run-log/<slug>.md`, created from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`
-the first time the chunk is dispatched (#294). One file per chunk is what lets chunks built at the
-same time journal without sharing a field; `boardsmith ledger-check` fails a dispatch entry written
+the first time the chunk is dispatched. One file per chunk is what lets chunks built at the
+same time journal without sharing a field; `npx --no-install boardsmith-pipeline ledger-check` fails a dispatch entry written
 into `RUN.md` itself. A missing `RUN.md` is never a parse failure — an absent
 journal simply means no orchestrated run has happened yet.
 
@@ -47,7 +47,7 @@ has. In this exact order:
    `git worktree list` to see which chunk checkouts are still open
    (`orchestrate/chunk-dispatch.md` "Parallel Dispatch").
 2. **Read `SKETCH.md`'s `## Ordered Chunk List`** and derive the true build position with
-   `npx boardsmith next-chunk`: the first chunk that is not verified, not parked in `Open Gate:`,
+   `npx --no-install boardsmith-pipeline next-chunk`: the first chunk that is not verified, not parked in `Open Gate:`,
    and has everything it depends on verified (`build-game.md` Step 3). Chunk status comes from
    `SKETCH.md`, never from the journal; a parked chunk is built again only once its question is
    answered (step 5).
@@ -81,7 +81,7 @@ Specifically:
 - **Before** each dispatch: append a `### Dispatch N` entry to that chunk's own `design/run-log/<slug>.md`, with `Outcome: pending`,
   `Finished at: pending`, a fresh `date -u +%Y-%m-%dT%H:%M:%SZ` clock read as `Dispatched at`,
   `Work: build-chunk` (or `build-bot`, `insert-chunk`), `Role: judgement`, `Agent:` the type
-  `npx boardsmith agent judgement` printed, and `Retry of: none`, or `Retry of: Dispatch N` when
+  `npx --no-install boardsmith-pipeline agent judgement` printed, and `Retry of: none`, or `Retry of: Dispatch N` when
   it is the one retry of a chunk dispatch that failed, plus `Designer answer:` when it
   re-dispatches a chunk that failed twice after the designer answered (`routing.md` "The Run
   Log"). This is what makes a mid-chunk crash visible on resume as a
@@ -89,11 +89,11 @@ Specifically:
   file by the dispatched subagent.
 - **After** each dispatch returns: the next record runs `date -u +%Y-%m-%dT%H:%M:%SZ` again and
   fills that entry's `Finished at` with what it prints, together with `Outcome` and `Detail`, once. Never copy a time
-  from another entry or type one; `boardsmith ledger-check` compares both times against the
+  from another entry or type one; `npx --no-install boardsmith-pipeline ledger-check` compares both times against the
   commits that recorded them and fails a time that could not have been read from the clock.
 - When a gate opens: set `Open Gate:` to that gate, or add it to the list, separated by `; `,
   when another is already open (a parked rules question, or a parallel batch). Each entry starts
-  with the chunk's slug (`<slug> — <what>`), since `boardsmith next-chunk` reads the slugs to know
+  with the chunk's slug (`<slug> — <what>`), since `npx --no-install boardsmith-pipeline next-chunk` reads the slugs to know
   which chunks wait. When a gate is answered and recorded, remove it; with none left, set the line
   back to `none`. A gate is never left recorded as open after its answer has landed in `QUESTIONS.md`,
   and never cleared before.
@@ -112,7 +112,7 @@ An orchestrated run stops for exactly three reasons, and says which one in the d
 2. **A gate the designer has not answered, and nothing else to build.** A planned blocking
    checkpoint (the design sign-off, a checkpoint playtest) or a rare escalation (a repair round-3
    triage, a step failed twice at the top role) stops the run at once. A parked rules question
-   stops it only when `boardsmith next-chunk` exits non-zero: every remaining chunk waits on the
+   stops it only when `npx --no-install boardsmith-pipeline next-chunk` exits non-zero: every remaining chunk waits on the
    designer. `Stop Reason: gate-open`, with `Open Gate:` naming every open gate. This is the
    ordinary, healthy stop.
 3. **A stuck dispatch.** A subagent returned `stuck` — a gate that keeps failing, a typecheck that
@@ -121,10 +121,7 @@ An orchestrated run stops for exactly three reasons, and says which one in the d
 
 ## No Context Stop
 
-A run never stops because of context. Each chunk is built by a subagent with a **fresh context
-window**, the harness compacts the orchestrator's own context as it goes, and the orchestrator
-reads only state files and structured returns, never rulebook slices, docs, or generated code
-(`build-game.md` "Context-Economics Hard Rule"). A `/clear` or a crash is still possible, and costs
-nothing but the keystrokes: resume is reconstructed entirely from `RUN.md` + `SKETCH.md` +
-`QUESTIONS.md` and each chunk's per-step saves in `CHUNK.md`, so no question is re-answered and no
-chunk is re-built.
+A run never stops because of context (`state-machine.md` "Session Handoff Seams", "There is no
+context stop"). A `/clear` or a crash costs only a re-invocation: resume is reconstructed from
+`RUN.md`, `SKETCH.md`, `QUESTIONS.md` and each chunk's per-step saves in `CHUNK.md`, so no question
+is re-answered and no chunk is re-built.

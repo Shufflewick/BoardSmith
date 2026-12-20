@@ -117,32 +117,6 @@ describe('scanGeneratedTestCode', () => {
     );
     expect(violations.some((v) => v.ruleId === 'boardsmith/no-nondeterministic')).toBe(false);
   });
-
-  it('reports boardsmith/no-element-identity-comparison (a GENERATED_TEST_SANDBOX_RULES member)', () => {
-    expect(GENERATED_TEST_SANDBOX_RULES).toContain('boardsmith/no-element-identity-comparison');
-    const violations = scanGeneratedTestCode(
-      'class Card extends GameElement {}\n' +
-        'function f(card1: Card, card2: Card) {\n' +
-        '  return card1 === card2;\n' +
-        '}\n',
-      'tests/examples/foo.examples.test.ts',
-    );
-    expect(violations.some((v) => v.ruleId === 'boardsmith/no-element-identity-comparison')).toBe(
-      true,
-    );
-  });
-
-  it('reports boardsmith/no-element-array-state (a GENERATED_TEST_SANDBOX_RULES member)', () => {
-    expect(GENERATED_TEST_SANDBOX_RULES).toContain('boardsmith/no-element-array-state');
-    const violations = scanGeneratedTestCode(
-      'class Card extends GameElement {}\n' +
-        'class GameState {\n' +
-        '  hand: Card[] = [];\n' +
-        '}\n',
-      'tests/examples/foo.examples.test.ts',
-    );
-    expect(violations.some((v) => v.ruleId === 'boardsmith/no-element-array-state')).toBe(true);
-  });
 });
 
 describe('verifyExampleEmitCommand', () => {
@@ -568,7 +542,7 @@ describe('verifyExampleEmitCommand', () => {
     await recordExampleReplayVerdicts(project, [translatedRecord(2)]);
 
     await expect(verifyExampleEmitCommand({ project, chunk: 'chunk-moved' })).rejects.toThrow(
-      /rulebook\/02-punch\.md:2.*now on line 4.*npx boardsmith ingest-check/s,
+      /rulebook\/02-punch\.md:2.*now on line 4.*npx --no-install boardsmith-pipeline ingest-check/s,
     );
     await expect(fs.access(generatedTestFilePath(project, 'chunk-moved'))).rejects.toThrow();
   });

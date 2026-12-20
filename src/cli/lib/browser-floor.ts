@@ -29,7 +29,7 @@ const ABOVE_FLOOR_CSS = /light-dark\(|:user-(?:valid|invalid)\b|:popover-open\b|
 const ABOVE_FLOOR_SCRIPT =
   /\\[pP]\{(?:Script|sc|Script_Extensions|scx)=(?:Kawi|Nag_Mundari|Nagm|Garay|Gara|Gurung_Khema|Gukh|Kirat_Rai|Krai|Ol_Onal|Onao|Sunuwar|Sunu|Todhri|Todr|Tulu_Tigalari|Tutg|Beria_Erfe|Berf|Chisoi|Chis|Sidetic|Sidt|Tai_Yo|Tayo|Tolong_Siki|Tols)\}/;
 
-const fix = 'Rewrite it with what those browsers have; docs/custom-ui-guide.md, "Check it on a real phone", states the floor.';
+const fix = 'Rewrite it with what those browsers have; docs/ui.md, "Check it on a real phone", states the floor.';
 
 async function jsProblem(file: string, code: string): Promise<string | undefined> {
   // Output that changes under the floor used something newer; esbuild wrongly lowers every property escape, so ABOVE_FLOOR_SCRIPT checks their names (#1994).

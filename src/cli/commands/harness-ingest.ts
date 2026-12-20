@@ -11,7 +11,7 @@ export async function harnessIngestCommand(args: string[]): Promise<void> {
   const cwd = process.cwd();
 
   if (getProjectContext(cwd) !== 'monorepo') {
-    console.error(styleText('red', 'Error: boardsmith harness-ingest runs in the BoardSmith library repo'));
+    console.error(styleText('red', 'Error: boardsmith-pipeline harness-ingest runs in the BoardSmith library repo'));
     console.error(styleText('dim', 'It drives the repo\'s own bs- skill sources; there is nothing to harness in a game project.'));
     process.exit(1);
   }

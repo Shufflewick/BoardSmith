@@ -27,12 +27,9 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const FIXTURES_ROOT = join(
-  __dirname,
-  '../../../.planning/phases/177-derived-line-re-derivation/177-FIXTURES',
-);
+const FIXTURES_ROOT = join(__dirname, '__fixtures__/verify-enumerate');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/177-derived-line-re-derivation/177-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-enumerate/**/*.md', { eager: true });
 
 async function readFixture(relPath: string): Promise<string> {
   return fs.readFile(join(FIXTURES_ROOT, relPath), 'utf-8');
@@ -876,7 +873,7 @@ beforeEach(async () => {
 });
 
 describe('QuoteVerifiedProvenance', () => {
-  it('is null for the real 177-FIXTURES corpus — neither game has recorded provenance yet', async () => {
+  it('is null for the real fixture corpus — neither game has recorded provenance yet', async () => {
     const seven = await QuoteVerifiedProvenance.obtain(
       join(FIXTURES_ROOT, 'seven', 'live', '..'),
     );
@@ -1057,7 +1054,7 @@ describe('QuoteVerifiedProvenance.covers() — multi-source honesty (177-19, #31
     expect(coverage.covered === false && coverage.why).toMatch(/additional-source-hash-mismatch/);
   });
 
-  it('the loop closes: once the SECOND source is archived via `boardsmith ingest-archive`, a slice naming none is covered again', async () => {
+  it('the loop closes: once the SECOND source is archived via `boardsmith-pipeline ingest-archive`, a slice naming none is covered again', async () => {
     const { project } = await buildProjectWithSources('closes-the-loop', 'rules.pdf', ['cards.pdf']);
     const before = await QuoteVerifiedProvenance.obtain(project);
     expect(before!.unarchivedSources).toEqual(['cards.pdf']);

@@ -174,7 +174,7 @@ export async function resolveFreshTranscription(
         scopeLimited: true,
         reason:
           'No verify run has been staged under rulebook/.verify/ — a fresh transcription has ' +
-          'never been produced for this project. Run `boardsmith verify-run-init` first.',
+          'never been produced for this project. Run `npx --no-install boardsmith-pipeline verify-run-init` first.',
         missingPath: posixRelative(projectDir, join(designRulebookDir(projectDir), '.verify')),
       };
     }
@@ -222,7 +222,7 @@ function slicesUnusableMessage(runId: string, slicesPath: string, err: unknown):
   // Re-init of the same id would only make an empty folder; its records block restaging there.
   const remedies =
     `If the run was committed, run \`git restore ${slicesPath}\` in the project folder; ` +
-    `otherwise start a new run with \`boardsmith verify-run-init\`.`;
+    `otherwise start a new run with \`npx --no-install boardsmith-pipeline verify-run-init\`.`;
   if (code === 'ENOENT') {
     return `${run}'s staged transcription is missing: ${slicesPath} does not exist. ${remedies}`;
   }
@@ -421,7 +421,7 @@ export async function verifyRulingRecordCommand(
     throw new Error(
       `Ruling ${number} is not an entry in this project's RULINGS.md.\n` +
         `Valid ruling numbers for re-check: ${enumerated.map((e) => e.number).join(', ')}.\n` +
-        `Run \`boardsmith verify-ruling-recheck --run-id ${runId}\` to see the dispatch list.`,
+        `Run \`npx --no-install boardsmith-pipeline verify-ruling-recheck --run-id ${runId}\` to see the dispatch list.`,
     );
   }
 

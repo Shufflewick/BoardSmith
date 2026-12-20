@@ -13,6 +13,8 @@ import {
 import {
   DISPATCH_FORMS,
   findDefinedVerbs,
+  findNextMoves,
+  findRulesExports,
   findDispatchWrappers,
   findFixtureWrappers,
   findStartedFixtures,
@@ -20,6 +22,7 @@ import {
   findTestBlocks,
   findUnreachableGuards,
   findVerbWrappers,
+  type RulesExports,
   type SourceFile,
 } from './test-step-ast.js';
 import { runMutationCheck, type MutationSummary } from './test-step-mutation.js';
@@ -27,7 +30,7 @@ import { scriptRegions } from './test-step-sfc.js';
 import { findCodeRun, supportFilesLoaded, type CodeRunContext } from './test-step-code-run.js';
 import { findHandBuiltShellContext } from './test-step-shell-context.js';
 import { findChunkCommits } from '../lib/chunk-commits.js';
-import { blameHeader, gitNames, gitOutput as git } from '../lib/git-output.js';
+import { blameHeader, gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { chunkMdPath, relChunkMdPath } from '../lib/project-paths.js';
 import { assertBareName } from '../lib/user-name.js';
 import { mayBeSameOrInside } from '../lib/path-inside.js';
@@ -318,7 +321,7 @@ function redFinding(manifest: SpecManifest, row: SpecManifestRow): TestStepFindi
       detail:
         `RED Observed is "${row.redObserved || 'blank'}" for ${row.testFile}, a none (regression) row of an exempt ` +
         'chunk. It pins behaviour an earlier chunk built, so there is no failure to observe before a change: set it to ' +
-        'n/a. The mutation check still breaks the game code it runs, so it must be able to fail (build/build.md).',
+        'n/a. The mutation check still breaks the game code it runs, so it must be able to fail (build/spec.md "Persistence").',
     };
   }
   if (/^yes\b/.test(row.redObserved)) return undefined;
@@ -350,7 +353,7 @@ async function manifestRowFindings(
           `The Spec Manifest lists ${row.testFile}, a guard test. A guard reads source as text, so no change to the ` +
           "chunk's code can make it fail, and the mutation check would report every test in it. Remove the row: the " +
           `full suite runs ${GUARD_TEST_DIR} on its own. A test that cites a claim belongs in a chunk test file ` +
-          'outside that folder (build/test.md "The A11y Floor").',
+          'outside that folder (build/spec.md "Tests That Can Fail").',
       });
       continue;
     }
@@ -394,15 +397,63 @@ function uncoveredClaimFindings(manifest: SpecManifest, claims: ChunkClaims): Te
     }));
 }
 
-async function definedVerbs(projectDir: string, added?: ReadonlyMap<string, ReadonlySet<number>>): Promise<string[]> {
+interface ChunkChanges {
+  added: ReadonlyMap<string, ReadonlySet<number>>;
+  commits: ReadonlySet<string>;
+}
+
+async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<string[]> {
   const implementation = await implementationNow(projectDir);
   const wrappers = findVerbWrappers(implementation);
+  const rules = findRulesExports(implementation);
   const verbs = new Set<string>();
   for (const { path, text } of implementation) {
-    const lines = added?.get(path);
-    if ((added === undefined || lines) && wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
+    const lines = chunk?.added.get(path);
+    if (chunk !== undefined && !lines) continue;
+    if (wrappers.involved.has(path)) findDefinedVerbs(text, path, wrappers, lines).forEach((v) => verbs.add(v));
+    const moves = chunk === undefined ? findNextMoves(text, path, rules) : await nextMovesAdded(projectDir, { path, text }, rules, chunk.commits);
+    moves.forEach((v) => verbs.add(v));
   }
   return [...verbs];
+}
+
+function movesIn(text: string, path: string, rules: RulesExports): string[] | undefined {
+  try {
+    return findNextMoves(text, path, rules);
+  } catch {
+    return undefined;
+  }
+}
+
+async function textAt(projectDir: string, revision: string, path: string): Promise<string> {
+  const spec = `${revision}:./${path}`;
+  return (await gitSucceeds(projectDir, ['cat-file', '-e', spec])) ? git(projectDir, ['show', spec]) : '';
+}
+
+// The moves at the newest revision up to this one the check can read, so a commit that left them unreadable does not make old moves look new.
+async function readableMovesAt(projectDir: string, revision: string, path: string, rules: RulesExports): Promise<string[]> {
+  const moves = movesIn(await textAt(projectDir, revision, path), path, rules);
+  if (moves) return moves;
+  const changes = (await git(projectDir, ['rev-list', revision, '--', path])).split('\n').filter(Boolean);
+  for (const at of changes) {
+    const earlier = movesIn(await textAt(projectDir, at, path), path, rules);
+    if (earlier) return earlier;
+  }
+  return [];
+}
+
+// By the move names each chunk commit added, since one `moves: { a, b }` line or an imported move has no line of its own to blame.
+async function nextMovesAdded(projectDir: string, file: SourceFile, rules: RulesExports, commits: ReadonlySet<string>): Promise<string[]> {
+  const now = findNextMoves(file.text, file.path, rules);
+  if (now.length === 0) return [];
+  const added = new Set<string>();
+  const steps: Array<[string, Promise<string>]> = [...commits].map((commit) => [`${commit}^`, textAt(projectDir, commit, file.path)]);
+  steps.push(['HEAD', Promise.resolve(file.text)]);
+  for (const [before, after] of steps) {
+    const was = new Set(await readableMovesAt(projectDir, before, file.path, rules));
+    for (const name of movesIn(await after, file.path, rules) ?? []) if (!was.has(name)) added.add(name);
+  }
+  return now.filter((name) => added.has(name));
 }
 
 async function dispatchedVerbs(projectDir: string, tests: readonly SourceFile[]): Promise<Set<string>> {
@@ -432,7 +483,7 @@ async function verbFindings(projectDir: string, verbs: string[], testFiles: Chun
       subject: verb,
       detail:
         `This chunk adds the verb "${verb}", but none of its test files dispatches it through the engine. ` +
-        `Calling the rules function directly skips the engine's selections, conditions and flow. Add a test that ` +
+        `Calling the rules function directly skips the engine's checks of who may make it and what may be picked. Add a test that ` +
         `runs it with ${DISPATCH_FORMS}.`,
     }));
 }
@@ -561,7 +612,7 @@ function guardRunsCodeFindings(scope: ChunkTestScope): TestStepFinding[] {
           'there that runs the game could pass whatever the code does. The one game module a scan may import is ' +
           'literal constants under src/ui/, such as the theme colours a contrast check needs. Move this test to ' +
           "the chunk's own test file and list that file in the Spec Manifest " +
-          '(build/test.md "The A11y Floor").',
+          '(build/spec.md "Tests That Can Fail").',
       },
     ];
   });
@@ -614,7 +665,7 @@ export async function checkTestStep(
   const chunkCommits = await findChunkCommits(dir, slug);
   const added = await addedImplementationLines(dir, chunkCommits);
   const rows = await manifestRowFindings(dir, manifest, claims);
-  const verbs = await definedVerbs(dir, added);
+  const verbs = await definedVerbs(dir, { added, commits: chunkCommits });
   const findings = [
     ...manifestShapeFindings(manifest, claims.inForce),
     ...rows.findings,
