@@ -1083,7 +1083,7 @@ async function runCounted(
     throw apartError(
       `The chunk test files ${scope.map((f) => f.path).join(', ')} fail when run without the chunk's other test files, though together they pass`,
       red,
-      '`boardsmith-pipeline test-step-check <slug>`',
+      '`npx --no-install boardsmith-pipeline test-step-check <slug>`',
     );
   }
   const result = await run.runner.run(scope, mutant, run.timeoutMs);

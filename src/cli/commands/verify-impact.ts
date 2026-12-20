@@ -122,7 +122,7 @@ export function renderRulesStalenessSection(record: RulesStalenessRecord): strin
 
 <!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
 
-     \`boardsmith-pipeline verify-impact-apply\` computes this block, and \`boardsmith-pipeline verify-repair-close\`
+     \`npx --no-install boardsmith-pipeline verify-impact-apply\` computes this block, and \`npx --no-install boardsmith-pipeline verify-repair-close\`
      clears its Marker once the repair is done: which run flagged this chunk stale,
      the classified rule delta, the specific rulebook slices attributed to this chunk (Phase
      174's quoted-fragment/cited-page attribution ladder), the prior/changed readings verbatim,
@@ -270,9 +270,9 @@ async function writeRulesStaleness(
       throw new Error(
         `${relChunkPath}'s "${RULES_STALENESS_HEADING}" section is missing its machine-owned fences.\n` +
           `Expected ${RULES_STALENESS_BEGIN} ... ${RULES_STALENESS_END}.\n` +
-          `This section is written by \`boardsmith-pipeline verify-impact-apply\`, never by hand. Restore it\n` +
+          `This section is written by \`npx --no-install boardsmith-pipeline verify-impact-apply\`, never by hand. Restore it\n` +
           `by deleting the entire "${RULES_STALENESS_HEADING}" section from ${relChunkPath},\n` +
-          `then re-run \`boardsmith-pipeline verify-impact-apply --project ${shellArg(dir)} --run-id ${shellArg(record.runId)}\`.`,
+          `then re-run \`npx --no-install boardsmith-pipeline verify-impact-apply --project ${shellArg(dir)} --run-id ${shellArg(record.runId)}\`.`,
       );
     }
     const previousBody = chunkText.slice(beginIdx + RULES_STALENESS_BEGIN.length, endIdx);
@@ -625,7 +625,7 @@ export async function verifyImpactAdjudicateCommand(options: {
     if (classifyStatus.outOfDatePairs.includes(pairId)) {
       throw new Error(
         `Pair "${pairId}"'s classification in run ${runId} is out of date: its staged slices changed after ` +
-          `it was classified.\nClassify it again with \`boardsmith-pipeline verify-classify-record --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
+          `it was classified.\nClassify it again with \`npx --no-install boardsmith-pipeline verify-classify-record --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
           `--pair-id ${shellArg(pairId)}\`, then adjudicate it.`,
       );
     }
@@ -633,7 +633,7 @@ export async function verifyImpactAdjudicateCommand(options: {
     if (!classification || classification.ruleDelta !== 'contradictory') {
       throw new Error(
         `Pair "${pairId}" has no recorded "contradictory" classification in run ${runId}.\n` +
-          `Run \`boardsmith-pipeline verify-impact-gate --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\` to list pending contradictions.`,
+          `Run \`npx --no-install boardsmith-pipeline verify-impact-gate --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\` to list pending contradictions.`,
       );
     }
 
@@ -956,7 +956,7 @@ function refuseApply(
         pendingPairs
           .map(
             (p) =>
-              `    boardsmith-pipeline ${remedy.command} --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
+              `    npx --no-install boardsmith-pipeline ${remedy.command} --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
               `--pair-id ${shellArg(p)} ${remedy.flag}\n`,
           )
           .join('') +

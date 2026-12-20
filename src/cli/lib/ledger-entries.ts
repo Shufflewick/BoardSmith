@@ -32,9 +32,9 @@ export function malformedEntryHeadings(text: string, kind: string, sep: string):
 export function allocatedNumber(kind: string, id: string): number {
   if (/^\d+$/.test(id)) return Number(id);
   throw new Error(
-    `${kind} ${id} is a provisional id, which only a chunk branch holds until \`boardsmith-pipeline chunk-merge\` ` +
+    `${kind} ${id} is a provisional id, which only a chunk branch holds until \`npx --no-install boardsmith-pipeline chunk-merge\` ` +
       `gives it a real number. Run this on the game's main checkout after the chunk is merged with ` +
-      `\`boardsmith-pipeline chunk-merge\`.`,
+      `\`npx --no-install boardsmith-pipeline chunk-merge\`.`,
   );
 }
 

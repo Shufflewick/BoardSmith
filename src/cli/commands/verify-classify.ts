@@ -398,7 +398,7 @@ async function resolveRunId(projectDir: string, runId?: string): Promise<string>
       throw new Error(
         `Invalid --run-id "${runId}".\n` +
           `Expected the shape YYYY-MM-DDTHH-MM-SSZ (UTC, colons replaced by "-"), e.g.\n` +
-          `2026-07-28T22-18-00Z — the exact value \`boardsmith-pipeline verify-run-init\` printed.`,
+          `2026-07-28T22-18-00Z — the exact value \`npx --no-install boardsmith-pipeline verify-run-init\` printed.`,
       );
     }
     if (!(await pathExists(ledgerFilePath(projectDir, runId)))) throw new Error(await missingRunMessage(projectDir, runId));
@@ -408,7 +408,7 @@ async function resolveRunId(projectDir: string, runId?: string): Promise<string>
   if (latest === undefined) {
     throw new Error(
       `No verify runs found under rulebook/.verify/ in ${projectDir}.\n` +
-        `Run \`boardsmith-pipeline verify-run-init\` first.`,
+        `Run \`npx --no-install boardsmith-pipeline verify-run-init\` first.`,
     );
   }
   return latest;
@@ -564,7 +564,7 @@ export async function verifyClassifyRecordCommand(
     throw new Error(
       `Unknown --pair-id "${options.pairId}" for run "${runId}".\n` +
         `Valid pair ids: ${pairs.map((p) => p.pairId).join(', ') || '(none)'}.\n` +
-        `Run \`boardsmith-pipeline verify-classify-pairs --run-id ${runId}\` to list them.`,
+        `Run \`npx --no-install boardsmith-pipeline verify-classify-pairs --run-id ${runId}\` to list them.`,
     );
   }
 

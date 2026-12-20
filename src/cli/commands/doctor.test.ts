@@ -478,7 +478,7 @@ describe('boardsmith-pipeline doctor', () => {
 
       await doctorCommand({ project: projectDir });
 
-      expect(printed()).toMatch(/1 to fix\.\nRun boardsmith-pipeline doctor --fix to put them right\./);
+      expect(printed()).toMatch(/1 to fix\.\nRun npx --no-install boardsmith-pipeline doctor --fix to put them right\./);
       expect(printed()).not.toMatch(/hand edit/);
     });
 
@@ -496,7 +496,7 @@ describe('boardsmith-pipeline doctor', () => {
 
       await doctorCommand({ project: projectDir });
 
-      expect(printed()).toMatch(/1 to fix, 1 conflict\(s\)\.\nRun boardsmith-pipeline doctor --fix to put the 1 fixable finding\(s\) right\. The conflict\(s\) need a hand edit; --fix cannot resolve them\. Follow the instructions printed under each one above\./);
+      expect(printed()).toMatch(/1 to fix, 1 conflict\(s\)\.\nRun npx --no-install boardsmith-pipeline doctor --fix to put the 1 fixable finding\(s\) right\. The conflict\(s\) need a hand edit; --fix cannot resolve them\. Follow the instructions printed under each one above\./);
     });
   });
 
@@ -563,7 +563,7 @@ describe('boardsmith-pipeline doctor', () => {
       expect(await read(hookPath(projectDir))).toBe(OWN_HOOK);
       expect(result.notes).toHaveLength(1);
       expect(printed()).toContain(result.notes[0]);
-      expect(result.notes[0]).toMatch(/delete \.git\/hooks\/pre-commit and run boardsmith-pipeline doctor --fix/);
+      expect(result.notes[0]).toMatch(/delete \.git\/hooks\/pre-commit and run npx --no-install boardsmith-pipeline doctor --fix/);
       expect(result.notes[0]).toMatch(/boardsmith-pipeline ingest-gaps/);
     });
 

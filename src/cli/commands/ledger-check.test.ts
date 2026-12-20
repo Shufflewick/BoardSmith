@@ -441,9 +441,9 @@ describe('ledgerCheck — the whole project', () => {
     const cited = result.findings[2];
     expect(describeFinding(cited)).toBe(
       'src/trading.ts, Ruling @trading.3: src/trading.ts cites Ruling @trading.3, a provisional id, which only a ' +
-        "chunk's own worktree may hold; it reached the main checkout without `boardsmith-pipeline chunk-merge`, so it " +
+        "chunk's own worktree may hold; it reached the main checkout without `npx --no-install boardsmith-pipeline chunk-merge`, so it " +
         'names no real entry. Replace it with the real number its entry was given (the merge commit that ' +
-        'allocated it says which), then run `boardsmith-pipeline ledger-check` again.',
+        'allocated it says which), then run `npx --no-install boardsmith-pipeline ledger-check` again.',
     );
     expect(describeFinding(result.findings[0])).toMatch(/^design\/RULINGS\.md, Ruling @trading\.1: /);
   });

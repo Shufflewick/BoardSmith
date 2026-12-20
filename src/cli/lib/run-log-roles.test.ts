@@ -124,7 +124,7 @@ describe('dispatch entries', () => {
       dispatch(2, { Work: 'rename', ...M, Agent: 'senior' }),
     );
     expect(details(text, noVerifyFiles, { agents: { judgement: 'senior' } })).toEqual(matching(
-      /^Dispatch 1: .*has "Role: mechanical" but "Agent: bs-bounded", the agent this project dispatches as the bounded role, not as mechanical\. .*`boardsmith-pipeline agent mechanical`/,
+      /^Dispatch 1: .*has "Role: mechanical" but "Agent: bs-bounded", the agent this project dispatches as the bounded role, not as mechanical\. .*`npx --no-install boardsmith-pipeline agent mechanical`/,
       /^Dispatch 2: .*has "Role: mechanical" but "Agent: senior", the agent this project dispatches as the judgement role/,
     ));
   });
@@ -187,7 +187,7 @@ describe('dispatch entries', () => {
       dispatch(4, { ...J, 'Retry of': 'Dispatch 2' }),
     );
     expect(details(text)).toEqual([
-      expect.stringMatching(/^Dispatch 3: .*retries Dispatch 2 at bounded, but Dispatch 2 failed at bounded\. Its work has now failed twice at bounded.*one role up, judgement.*`boardsmith-pipeline agent bounded --escalate`/),
+      expect.stringMatching(/^Dispatch 3: .*retries Dispatch 2 at bounded, but Dispatch 2 failed at bounded\. Its work has now failed twice at bounded.*one role up, judgement.*`npx --no-install boardsmith-pipeline agent bounded --escalate`/),
     ]);
   });
 
@@ -227,7 +227,7 @@ describe('dispatch entries', () => {
   it('refuse a dispatch one role up that does not name the failure it answers', () => {
     const text = log(dispatch(1, { Outcome: 'failed' }), dispatch(2, { 'Retry of': 'Dispatch 1', Outcome: 'failed' }), dispatch(3, { ...J }));
     expect(details(text)).toEqual([
-      expect.stringMatching(/^Dispatch 3: .*does "build" at judgement after Dispatch 2 failed at bounded, without naming it.*`boardsmith-pipeline agent bounded --escalate`.*"Retry of: Dispatch 2"/),
+      expect.stringMatching(/^Dispatch 3: .*does "build" at judgement after Dispatch 2 failed at bounded, without naming it.*`npx --no-install boardsmith-pipeline agent bounded --escalate`.*"Retry of: Dispatch 2"/),
     ]);
   });
 

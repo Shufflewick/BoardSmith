@@ -20,7 +20,7 @@ import { resolveBase } from './verify.js';
 async function cleanCommit(dir: string): Promise<string> {
   const state = await checkoutState(dir);
   if ('problem' in state) throw new Error(state.problem);
-  if (!state.clean) throw new Error('Commit the uncommitted changes shown by git status before running boardsmith-pipeline fix-signoff.');
+  if (!state.clean) throw new Error('Commit the uncommitted changes shown by git status before running npx --no-install boardsmith-pipeline fix-signoff.');
   return state.commit;
 }
 
@@ -57,7 +57,7 @@ export async function fixSignoffCommand(options: { project?: string; base?: stri
   if (!result.passed) throw new Error([result.message, ...compilerReport].join('\n'));
   const change = await executionContextChange(dir, context);
   if (change || (await cleanCommit(dir)) !== head) {
-    throw new Error(`${change ?? 'HEAD'} changed during checks. Run boardsmith-pipeline fix-signoff again.`);
+    throw new Error(`${change ?? 'HEAD'} changed during checks. Run npx --no-install boardsmith-pipeline fix-signoff again.`);
   }
 
   const path = designPath(dir, MERGE_SIGNOFFS_MD);

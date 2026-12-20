@@ -401,7 +401,7 @@ describe('verifyRulingRecordCommand — the CLI write surface', () => {
     }).catch((e: Error) => e);
 
     expect((err as Error).message).toContain(
-      'No verify runs exist yet. Run `boardsmith-pipeline verify-run-init` first.',
+      'No verify runs exist yet. Run `npx --no-install boardsmith-pipeline verify-run-init` first.',
     );
   });
 

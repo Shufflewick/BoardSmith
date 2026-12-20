@@ -1203,7 +1203,7 @@ describe('a staged slice edited after its pair was classified (#837)', () => {
     expect(ua2Warning).not.toContain('--reset-range');
     expect(ua2Warning).not.toContain('NOT recorded');
     expect(ua2Warning).toContain('cannot be recorded again in this run');
-    expect(ua2Warning).toContain('`boardsmith-pipeline verify-run-init` (no `--run-id`)');
+    expect(ua2Warning).toContain('`npx --no-install boardsmith-pipeline verify-run-init` (no `--run-id`)');
     const pairA = pairs.pairs.find((p) => p.pairId === pairIdA)!;
     expect(pairA.kind).toBe('paired');
     expect(pairA.stagedUnits).toEqual(['ua']);

@@ -225,9 +225,9 @@ function renderReopened(when: string, reason: string): string {
 function renderSignoffSection(body: string): string {
   return `${SIGNOFF_HEADING}
 
-<!-- MACHINE-OWNED. Written by \`boardsmith-pipeline chunk-signoff <slug>\` and \`boardsmith-pipeline chunk-reopen
+<!-- MACHINE-OWNED. Written by \`npx --no-install boardsmith-pipeline chunk-signoff <slug>\` and \`npx --no-install boardsmith-pipeline chunk-reopen
      <slug>\` and by nothing else. The Status line above is derived from this block;
-     \`boardsmith-pipeline chunk-check\` refuses a verified Status that this block does not back. -->
+     \`npx --no-install boardsmith-pipeline chunk-check\` refuses a verified Status that this block does not back. -->
 
 ${SIGNOFF_BEGIN}${body}${SIGNOFF_END}
 `;
@@ -305,9 +305,9 @@ function derivedStatus(record: SignoffBasis): string {
 
 const WAIVERS_HEADER = `# Waivers
 
-<!-- MACHINE-OWNED. Written by \`boardsmith-pipeline chunk-waiver\` and by nothing else. Each waiver is
+<!-- MACHINE-OWNED. Written by \`npx --no-install boardsmith-pipeline chunk-waiver\` and by nothing else. Each waiver is
      the designer's own decision to skip playtesting the chunks it names, until it expires. It
-     covers exactly those chunks: \`boardsmith-pipeline chunk-signoff --waiver\` refuses it for any other
+     covers exactly those chunks: \`npx --no-install boardsmith-pipeline chunk-signoff --waiver\` refuses it for any other
      chunk, and a decision about one chunk is never a precedent for the next. A rules question
      cannot be waived at all. -->
 `;
@@ -403,7 +403,7 @@ function waiverProblems(record: { waiver: string; by: string; when: string }, ct
   if (!waiver) {
     return [
       `Waiver ${record.waiver} is not in design/${WAIVERS_MD}. Only a waiver the designer ` +
-        `granted with \`boardsmith-pipeline chunk-waiver\` can be cited.`,
+        `granted with \`npx --no-install boardsmith-pipeline chunk-waiver\` can be cited.`,
     ];
   }
   const problems: string[] = [];
@@ -435,7 +435,7 @@ function transitionProblems(record: { by: string; when: string; status: string }
   if (!ctx.transition) {
     return [
       `${ctx.slug}'s sign-off cites the gate transition, but design/${GATE_TRANSITION_MD} does not ` +
-        `exist. Only \`boardsmith-pipeline chunk-gate-transition\` writes a transition sign-off.`,
+        `exist. Only \`npx --no-install boardsmith-pipeline chunk-gate-transition\` writes a transition sign-off.`,
     ];
   }
   const entry = ctx.transition.signoffs.find((s) => s.slug === ctx.slug);
@@ -443,7 +443,7 @@ function transitionProblems(record: { by: string; when: string; status: string }
     return [
       `The gate transition (design/${GATE_TRANSITION_MD}) does not name ${ctx.slug}. It covers only ` +
         `the chunks verified before the gates when it was recorded; a chunk verified since is ` +
-        `signed off with \`boardsmith-pipeline chunk-signoff ${ctx.slug}\` and one of ${SIGNOFF_BASES}.`,
+        `signed off with \`npx --no-install boardsmith-pipeline chunk-signoff ${ctx.slug}\` and one of ${SIGNOFF_BASES}.`,
     ];
   }
   const recorded = { By: ctx.transition.by, When: ctx.transition.recorded, Status: entry.status };
@@ -608,7 +608,7 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
     const [hash, label = ''] = line.split('\t');
     const slug = /^chunk-([^/]+)\//.exec(label)?.[1];
     if (slug) {
-      throw new Error(`${commitName({ hash, label })} changed ${path}. Sign off the editing chunk with \`boardsmith-pipeline chunk-signoff ${slug}\`.`);
+      throw new Error(`${commitName({ hash, label })} changed ${path}. Sign off the editing chunk with \`npx --no-install boardsmith-pipeline chunk-signoff ${slug}\`.`);
     }
   }
   const before = await fileAtCommit(dir, base, path);
@@ -670,10 +670,10 @@ function editorRemedy(path: string, editor: { chunk: ChunkState; commit: ChunkCo
     path in code
       ? `${relChunkMdPath(slug)}'s Build Manifest names ${path}, but no sign-off of ${slug} saw the edit. `
       : `${relChunkMdPath(slug)}'s Build Manifest does not name ${path}: add the row "${manifestRow(path)}" to its "## Build Manifest". `;
-  const reopen = status.startsWith(VERIFIED) ? `Reopen ${slug} with \`boardsmith-pipeline chunk-reopen ${slug} --reason "<why>"\`, then s` : 'S';
+  const reopen = status.startsWith(VERIFIED) ? `Reopen ${slug} with \`npx --no-install boardsmith-pipeline chunk-reopen ${slug} --reason "<why>"\`, then s` : 'S';
   return (
     `${commitName(editor.commit)} made that edit. ${name}${reopen}ign ${slug} off with ` +
-    `\`boardsmith-pipeline chunk-signoff ${slug}\` and one of ${SIGNOFF_BASES}: that sign-off accounts for the edit, and this one stands.`
+    `\`npx --no-install boardsmith-pipeline chunk-signoff ${slug}\` and one of ${SIGNOFF_BASES}: that sign-off accounts for the edit, and this one stands.`
   );
 }
 
@@ -711,7 +711,7 @@ async function codeAssessment(dir: string, self: ChunkState, record: SignoffReco
     problems.push(
       `${rel}'s sign-off (${record.when}) was for different code: ${listFiles(unattributed)} ` +
         `changed after it, and no later sign-off, merge or checked fix covers that change. No chunk being built ` +
-        `names the file. For a fix outside a chunk, run \`boardsmith-pipeline fix-signoff --base <before-fix>\`. For chunk work, reopen ${self.slug}. ${resign}`,
+        `names the file. For a fix outside a chunk, run \`npx --no-install boardsmith-pipeline fix-signoff --base <before-fix>\`. For chunk work, reopen ${self.slug}. ${resign}`,
     );
   }
   return { problems, sharedEdits };
@@ -721,7 +721,7 @@ function transitionHint(transitioned: boolean): string {
   if (transitioned) return '';
   return (
     ` If this chunk was verified before BoardSmith recorded sign-offs, the designer records that ` +
-    `once for the whole project with \`boardsmith-pipeline chunk-gate-transition --by "<designer>"\`.`
+    `once for the whole project with \`npx --no-install boardsmith-pipeline chunk-gate-transition --by "<designer>"\`.`
   );
 }
 
@@ -733,7 +733,7 @@ async function assessChunk(dir: string, self: ChunkState, project: ProjectState)
   const rel = relChunkMdPath(slug);
   const resign =
     `Set Status back to built, then record the designer's sign-off with ` +
-    `\`boardsmith-pipeline chunk-signoff ${slug} --by <designer> --observed <items>\`.`;
+    `\`npx --no-install boardsmith-pipeline chunk-signoff ${slug} --by <designer> --observed <items>\`.`;
   const transitioned = (await readGateTransition(dir)) !== undefined;
   if (parsed.reopened) {
     return {
@@ -764,7 +764,7 @@ async function assessChunk(dir: string, self: ChunkState, project: ProjectState)
   if (status !== expected) {
     problems.push(
       `${rel} says "Status: ${status}" but its sign-off (basis: ${record.basis}) derives ` +
-        `"${expected}". Status is written only by \`boardsmith-pipeline chunk-signoff\`.`,
+        `"${expected}". Status is written only by \`npx --no-install boardsmith-pipeline chunk-signoff\`.`,
     );
   }
   return { problems, sharedEdits: code.sharedEdits };

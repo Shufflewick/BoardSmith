@@ -411,7 +411,7 @@ export async function verifyExampleEmitCommand(
     ),
   );
   if (result.emittedCount > 0) {
-    console.log(`  Run boardsmith-pipeline verify-example-run --chunk ${chunkSlug} to record their verdicts.`);
+    console.log(`  Run npx --no-install boardsmith-pipeline verify-example-run --chunk ${chunkSlug} to record their verdicts.`);
   }
   return result;
 }

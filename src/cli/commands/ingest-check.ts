@@ -105,5 +105,5 @@ function reportRepairs({ relabel, gaps, examples }: IngestCheck): void {
   }
   console.error('');
   console.error(styleText('yellow', 'Re-read rulebook/INDEX.md before continuing — the copy you have is stale.'));
-  console.error(styleText('dim', 'Then re-run `boardsmith-pipeline ingest-check`; it will pass once nothing below is left.'));
+  console.error(styleText('dim', 'Then re-run `npx --no-install boardsmith-pipeline ingest-check`; it will pass once nothing below is left.'));
 }

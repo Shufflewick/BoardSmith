@@ -181,7 +181,7 @@ function noFindingsLedger(slug: string): string {
 async function staleEntryOf(projectDir: string, runId: string | undefined, chunk: string): Promise<{ runId: string; entry: ImpactMapEntry }> {
   const impactStatus = await verifyImpactStatusCommand({ project: projectDir, runId, quiet: true });
   const entry = impactStatus.entries.find((e) => e.slug === chunk);
-  const seeStatus = 'run `boardsmith-pipeline verify-impact-status` to see which chunks it covers.';
+  const seeStatus = 'run `npx --no-install boardsmith-pipeline verify-impact-status` to see which chunks it covers.';
   if (entry === undefined) throw new Error(`Chunk "${chunk}" is not in run ${impactStatus.runId}'s impact map — ${seeStatus}`);
   if (!entry.stale) throw new Error(`Chunk "${chunk}" is not stale in run ${impactStatus.runId}, so it has nothing to repair — ${seeStatus}`);
   // A run whose map has entries always has an id.
@@ -237,7 +237,7 @@ export async function verifyRepairCloseCommand(options: {
   const { runId, entry } = await staleEntryOf(projectDir, options.runId, options.chunk);
   const { gate } = entry;
   const { record } = parseRulesStaleness((await readChunkMdIfExists(projectDir, options.chunk)) ?? '');
-  const apply = `\`boardsmith-pipeline verify-impact-apply --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\``;
+  const apply = `\`npx --no-install boardsmith-pipeline verify-impact-apply --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\``;
   if (record === undefined) {
     throw new Error(`${relChunkMdPath(options.chunk)} has no rules-staleness marker to clear. Run ${apply} first, then close the repair again.`);
   }
