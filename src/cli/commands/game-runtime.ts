@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname, extname, sep } from 'node:path';
+import { toPosix } from '../lib/posix-path.js';
 import { build, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
@@ -100,10 +101,6 @@ const rawImportPlugin: EsbuildPlugin = {
     }));
   },
 };
-
-export function toPosix(p: string): string {
-  return p.replace(/\\/g, '/');
-}
 
 // The game's page imports this same export, so what dev, build and validate check is what players run.
 export async function loadRealtimeGame(

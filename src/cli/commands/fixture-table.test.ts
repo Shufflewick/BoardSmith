@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest';
 
 import { withFixtureRealtime } from './fixture-table.test-helper.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
+import { descendants } from '../../testing/processes.test-helper.js';
 
 // The dev server serves its host page by path; this links these tests to it, loading nothing (#1416).
 import.meta.glob('../dev-host/host.html');
@@ -15,17 +17,6 @@ import.meta.glob('../dev-host/host.html');
 const CASE_GUARD_MS = 240_000;
 
 const EXIT_GUARD_MS = 30_000;
-
-function descendants(root: number): number[] {
-  const table = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).stdout;
-  const rows = table.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
-  const found: number[] = [];
-  for (let frontier = [root]; frontier.length > 0; ) {
-    frontier = rows.filter(([, ppid]) => frontier.includes(ppid)).map(([pid]) => pid);
-    found.push(...frontier);
-  }
-  return found;
-}
 
 function alive(pid: number): boolean {
   try {
@@ -70,11 +61,12 @@ describe('withFixtureRealtime (#703)', () => {
   }, CASE_GUARD_MS);
 
   it('stops boardsmith dev and removes the project when its process is sent SIGTERM', async () => {
-    const run = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', SERVE_UNTIL_STOPPED], { cwd: REPO_ROOT });
+    // The IPC channel carries the stop on Windows, where a signal from another process ends the fixture before its handler.
+    const run = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', SERVE_UNTIL_STOPPED], { cwd: REPO_ROOT, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
     let output = '';
-    run.stderr.on('data', (chunk) => (output += chunk));
+    run.stderr!.on('data', (chunk) => (output += chunk));
     const fixture = await new Promise<string>((resolve, reject) => {
-      run.stdout.on('data', (chunk) => {
+      run.stdout!.on('data', (chunk) => {
         output += chunk;
         const serving = /SERVING (\S+)/.exec(output);
         if (serving) resolve(serving[1]);
@@ -85,7 +77,7 @@ describe('withFixtureRealtime (#703)', () => {
     expect(started.length, 'the fixture process started no boardsmith dev').toBeGreaterThan(0);
 
     const exited = once(run, 'exit');
-    run.kill('SIGTERM');
+    requestStop(run, 'SIGTERM');
     await exited;
 
     expect(await stillAlive(started), 'a process the fixture started outlived it').toEqual([]);

@@ -2,7 +2,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync,
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildRuntimeBundle, cliSourceFile, loadNextGame, toPosix } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile, loadNextGame } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const REPO = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'));

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, matchesGlob, relative } from 'node:path';
+import { join, matchesGlob, relative, resolve, sep } from 'node:path';
 
 // Reads every tracked file; vite cannot load all kinds as modules, so a glob over them breaks --changed.
 const UNLINKABLE = new Set(['scripts/check-no-control-bytes.test.mjs']);
@@ -20,6 +20,9 @@ export function setup(project) {
   writeFileSync(log, '');
   project.provide('readsGuard', { root, log });
 
+  // vitest names files with / on Windows too, so paths are compared resolved and reported with /.
+  const slashed = (path) => path.split(sep).join('/');
+  const rel = (path) => slashed(relative(root, path));
   return async () => {
     const reads = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
     rmSync(logDir, { recursive: true, force: true });
@@ -28,20 +31,21 @@ export function setup(project) {
       execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0'),
     );
     const byTest = Map.groupBy(
-      reads.filter(({ test, file }) => files.has(file) && !UNLINKABLE_FILES.has(file) && !UNLINKABLE.has(relative(root, test)) && !rerunsAll(join(root, file), project.config.forceRerunTriggers)),
+      reads.filter(({ test, file }) => files.has(file) && !UNLINKABLE_FILES.has(file) && !UNLINKABLE.has(rel(test)) && !rerunsAll(`${slashed(root)}/${file}`, project.config.forceRerunTriggers)),
       ({ test }) => test,
     );
     const unlinked = new Map();
     for (const [test, read] of byTest) {
       // vitest's own walk for `--changed`: it loads modules no test loaded and drops `?raw` and other query imports.
-      const deps = await project.vitest.specifications.getTestDependencies(project.createSpecification(test)).catch((error) => {
+      const linked = await project.vitest.specifications.getTestDependencies(project.createSpecification(test)).catch((error) => {
         throw new Error(
-          `${relative(root, test)} links a file vite cannot load as a module, so \`vitest run --changed\` fails for every change ` +
-            `(${error.id ? relative(root, error.id) : 'a linked file'}: ${error.message}). Take it out of the test's glob, and if the test ` +
+          `${rel(test)} links a file vite cannot load as a module, so \`vitest run --changed\` fails for every change ` +
+            `(${error.id ? rel(error.id) : 'a linked file'}: ${error.message}). Take it out of the test's glob, and if the test ` +
             'reads it, add it to UNLINKABLE_FILES in scripts/reads-guard/global-setup.mjs.',
         );
       });
-      const missing = read.map(({ file }) => file).filter((file) => join(root, file) !== test && !deps.has(join(root, file)));
+      const deps = new Set([...linked].map((dep) => resolve(dep)));
+      const missing = read.map(({ file }) => file).filter((file) => resolve(root, file) !== resolve(test) && !deps.has(resolve(root, file)));
       if (missing.length > 0) unlinked.set(test, missing);
     }
     if (unlinked.size === 0) return;
@@ -49,7 +53,7 @@ export function setup(project) {
     const lines = [...unlinked].map(([test, read]) => {
       const sorted = read.sort();
       const shown = sorted.length > 5 ? `${sorted.slice(0, 5).join(', ')} and ${sorted.length - 5} more` : sorted.join(', ');
-      return `  ${relative(root, test)} reads ${sorted.length} ${sorted.length === 1 ? 'file' : 'files'} it does not link: ${shown}`;
+      return `  ${rel(test)} reads ${sorted.length} ${sorted.length === 1 ? 'file' : 'files'} it does not link: ${shown}`;
     });
     throw new Error(
       'These tests read repository files they do not import, so `vitest run --changed` (agent-policy verify) does ' +

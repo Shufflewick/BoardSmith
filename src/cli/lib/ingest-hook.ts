@@ -1,5 +1,6 @@
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import { projectGitNames, projectGitOutput } from './git-output.js';
 import { DESIGN_DIR, RULEBOOK_DIR } from './project-paths.js';
 import { readIfExists } from './read-if-exists.js';
@@ -136,7 +137,7 @@ async function hookPlace(
 }
 
 function shown(project: string, absolute: string): string {
-  const rel = relative(project, absolute);
+  const rel = posixRelative(project, absolute);
   return isAbsolute(rel) ? absolute : rel;
 }
 

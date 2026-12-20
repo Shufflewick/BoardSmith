@@ -3,6 +3,7 @@ import { afterAll, beforeAll, vi } from 'vitest';
 import { join } from 'node:path';
 import { installClaudeCommand } from './install-claude-command.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { stubHome } from '../../testing/home.test-helper.js';
 // The installer copies the skill Markdown from disk; importing it links these suites to it (#1370).
 import '../slash-command/skill-markdown.test-helper.js';
 
@@ -45,11 +46,9 @@ export function uninstalledSkillsTree(prefix: string): SkillsTree {
 
 export function globalInstallInTempHome(prefix: string): { home: () => string } {
   let home = '';
-  let realHome: string | undefined;
   beforeAll(async () => {
-    realHome = process.env.HOME;
     home = tempTree(prefix);
-    process.env.HOME = home;
+    stubHome(home);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       await installClaudeCommand({ force: true, skipLink: true });
@@ -58,7 +57,7 @@ export function globalInstallInTempHome(prefix: string): { home: () => string } 
     }
   });
   afterAll(() => {
-    process.env.HOME = realHome;
+    vi.unstubAllEnvs();
   });
   return { home: () => home };
 }

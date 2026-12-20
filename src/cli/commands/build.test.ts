@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { buildOutputDir, deriveRealtimeManifest, readBackend } from './build.js';
 
@@ -69,15 +69,16 @@ describe('command build directories (WR-02, #391)', () => {
 });
 
 describe('buildOutputDir', () => {
+  // On Windows an absolute POSIX path resolves onto the current drive, as C:\tmp\out.
   it('honours an absolute --out-dir', () => {
-    expect(buildOutputDir('/game', '/tmp/out')).toBe('/tmp/out');
+    expect(buildOutputDir('/game', '/tmp/out')).toBe(resolve('/tmp/out'));
   });
 
   it('resolves a relative --out-dir against the project root', () => {
-    expect(buildOutputDir('/game', 'build/web')).toBe('/game/build/web');
+    expect(buildOutputDir('/game', 'build/web')).toBe(resolve('/game/build/web'));
   });
 
   it('defaults to dist under the project root', () => {
-    expect(buildOutputDir('/game', undefined)).toBe('/game/dist');
+    expect(buildOutputDir('/game', undefined)).toBe(resolve('/game/dist'));
   });
 });

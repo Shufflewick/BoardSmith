@@ -6,7 +6,8 @@ import {
 import type { Role } from '../lib/agent-roles.js';
 import { promises as fs } from 'node:fs';
 import { readIfExists } from '../lib/read-if-exists.js';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { styleText } from 'node:util';
 import { withLedgerLock } from '../lib/ledger-lock.js';
 import {
@@ -827,7 +828,7 @@ export async function readSliceArgument(
     isAbsolute(sliceRelToRulebook)
   ) {
     throw new Error(
-      `--slice-path "${slicePath}" resolves outside ${relative(projectDir, rulebookDir)}.\n` +
+      `--slice-path "${slicePath}" resolves outside ${posixRelative(projectDir, rulebookDir)}.\n` +
         `Pass a path of the form "rulebook/<file>.md", relative to ${DESIGN_DIR}/.`,
     );
   }
@@ -835,7 +836,7 @@ export async function readSliceArgument(
   if (text === undefined) {
     throw new Error(`${command} found no --slice-path "${slicePath}" (looked for it at ${sliceAbsPath}).`);
   }
-  return { slicePath: relative(designDir(projectDir), sliceAbsPath).split(sep).join('/'), text };
+  return { slicePath: posixRelative(designDir(projectDir), sliceAbsPath), text };
 }
 
 async function readRequiredJsonFile(

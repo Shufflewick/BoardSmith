@@ -48,6 +48,7 @@ export function defineGameViteConfig(overrides = {}) {
       resolve: { dedupe: ['vue'] },
       test: {
         exclude: [...configDefaults.exclude, ...GAME_EXCLUDES],
+        poolOptions: TEST_POOL_OPTIONS,
       },
     },
     overrides,
@@ -55,6 +56,10 @@ export function defineGameViteConfig(overrides = {}) {
   // After the game's own plugins, so a late plugin of the game's cannot add an include it leaves wide.
   return { ...config, plugins: [...(config.plugins ?? []), simsOnly()] };
 }
+
+// Node 25+ defines a global localStorage that is undefined without --localstorage-file and hides jsdom's.
+const WORKER_EXEC_ARGV = ['--no-experimental-webstorage'];
+export const TEST_POOL_OPTIONS = { forks: { execArgv: WORKER_EXEC_ARGV }, threads: { execArgv: WORKER_EXEC_ARGV } };
 
 /**
  * Files no test imports whose change makes `vitest --changed` run the whole suite: vitest's own

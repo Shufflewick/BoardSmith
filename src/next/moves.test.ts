@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import path from 'node:path';
 import ts from 'typescript';
+import { toPosix } from '../cli/lib/posix-path.js';
 import { fileURLToPath } from 'node:url';
 import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, value, zone, type MovesOf, type PicksOf, type State, type StateOf } from './index.js';
 
@@ -8,7 +9,8 @@ import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, 
 import.meta.glob(['./*.ts', '../types/node-globals.d.ts']);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SNIPPET = path.join(HERE, 'moves.snippet.ts');
+// TypeScript names every file with /, so the snippet is named that way to be recognised when asked for.
+const SNIPPET = toPosix(path.join(HERE, 'moves.snippet.ts'));
 
 function compile(text: string): string[] {
   const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, noEmit: true, skipLibCheck: true };

@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, sep, resolve as resolvePath } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
 import { scanSandboxViolations } from '../lib/sandbox-scan.js';
@@ -40,6 +40,7 @@ import type { GameRules } from '../../next/index.js';
 import { engineChangeHint } from '../lib/engine-changes.js';
 import { isRecord } from '../../utils/is-record.js';
 import { getProjectContext } from '../lib/project-context.js';
+import { posixRelative } from '../lib/posix-path.js';
 import { SIM_MODE } from '../../vite-config/test-files.js';
 
 interface ValidationResult {
@@ -467,7 +468,7 @@ export function findUntypedTestFiles(
   return testFiles
     .map((file) => resolvePath(cwd, file))
     .filter((file) => !compiled.has(file))
-    .map((file) => relative(cwd, file).split(sep).join('/'));
+    .map((file) => posixRelative(cwd, file));
 }
 
 async function validateTestTypeCoverage(
@@ -642,7 +643,7 @@ function findAbsolutePathIssues(cwd: string, files: string[], publicDirs: string
     const content = readFileSync(filePath, 'utf-8');
     const offending = publicDirs.find((dir) => ['"', "'", '`'].some((quote) => content.includes(`${quote}/${dir}/`)));
     if (offending) {
-      issues.push(`${filePath.replace(cwd + '/', '')}: absolute path "/${offending}/..." found`);
+      issues.push(`${posixRelative(cwd, filePath)}: absolute path "/${offending}/..." found`);
     }
   }
   return issues;
@@ -797,8 +798,8 @@ export async function validateRequiredFiles(
   const required = [
     'boardsmith.json',
     'package.json',
-    relative(cwd, join(rulesDir, 'index.ts')),
-    ...(backend === 'realtime' ? [relative(cwd, realtimePagePath(cwd, config))] : []),
+    posixRelative(cwd, join(rulesDir, 'index.ts')),
+    ...(backend === 'realtime' ? [posixRelative(cwd, realtimePagePath(cwd, config))] : []),
   ];
 
   const missing: string[] = [];

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import { Linter } from 'eslint';
 // Namespace import: @typescript-eslint/parser has no default export under native ESM.
 import * as tsParser from '@typescript-eslint/parser';
@@ -104,7 +105,7 @@ export function scanSandboxViolations(cwd: string, realtime: boolean): SandboxVi
     const code = filePath.endsWith('.vue') ? extractVueScript(raw) : raw;
     if (code.trim() === '') continue;
 
-    const relPath = relative(cwd, filePath);
+    const relPath = posixRelative(cwd, filePath);
     violations.push(...scanSourceForSandboxViolations(code, relPath, realtime));
   }
 

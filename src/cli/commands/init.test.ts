@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi, type MockInstance } from 'vitest';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { initCommand, type InitOptions } from './init.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { ingestHookAdvice } from '../lib/ingest-hook.js';
@@ -203,7 +203,8 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
     expect(readdirSync(parentDir)).toEqual([]);
   });
 
-  it('reports a failure as a thrown message, never as a printed Error object', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unwritable.
+  it.skipIf(process.platform === 'win32')('reports a failure as a thrown message, never as a printed Error object', async () => {
     const parentDir = tempTree('bs-init-240-unwritable-');
     process.chdir(parentDir);
     chmodSync(parentDir, 0o500);
@@ -346,7 +347,8 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile()) continue;
       const full = join(entry.parentPath, entry.name);
-      const rel = full.slice(root.length + 1);
+      // With /, the way the test names files on every platform.
+      const rel = full.slice(root.length + 1).split(sep).join('/');
       if (skipGit && rel.split('/')[0] === '.git') continue;
       files.set(rel, readFileSync(full, 'base64'));
     }
@@ -479,7 +481,8 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     expect(existsSync(join(repo, 'boardsmith.json'))).toBe(true);
   });
 
-  it('says a pre-commit hook it cannot read was left alone because it could not be read (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('says a pre-commit hook it cannot read was left alone because it could not be read (#1110)', async () => {
     const repo = researchRepo('bs-init-304-hook-');
     const hook = join(repo, '.git', 'hooks', 'pre-commit');
     writeFileSync(hook, '#!/bin/sh\necho mine\n');
@@ -503,7 +506,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
 
     await initCommand('sample-game', { withoutRulebook: true, intoExisting: true });
 
-    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(`installed the ingest pre-commit hook at ${join('githooks', 'pre-commit')}`);
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain('installed the ingest pre-commit hook at githooks/pre-commit');
     expect(existsSync(join(repo, 'githooks', 'pre-commit'))).toBe(true);
   });
 
@@ -514,8 +517,8 @@ describe('initCommand --into-existing — scaffold into the repository you are i
 
     await initCommand('sample-game', { withoutRulebook: true, intoExisting: true });
 
-    const path = join('.husky', 'pre-commit');
-    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(ingestHookAdvice({ state: 'in-project', path, absolute: join(repo, path) }));
+    const path = '.husky/pre-commit';
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(ingestHookAdvice({ state: 'in-project', path, absolute: join(repo, '.husky', 'pre-commit') }));
     expect(existsSync(join(repo, '.husky', 'pre-commit'))).toBe(false);
   });
 

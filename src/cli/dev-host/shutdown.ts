@@ -1,4 +1,5 @@
 import { styleText } from 'node:util';
+import { onStopSignal } from '../lib/process-tree.js';
 
 export interface HeldResource {
   readonly name: string;
@@ -132,14 +133,7 @@ export function onShutdown(
     io.say(`Stopped without waiting. Still open: ${teardown.stillOpen().join(', ')}.`);
     exit(1);
   };
-  process.on('SIGINT', onSignal);
-  process.on('SIGTERM', onSignal);
-  return {
-    cancel() {
-      process.off('SIGINT', onSignal);
-      process.off('SIGTERM', onSignal);
-    },
-  };
+  return { cancel: onStopSignal(onSignal) };
 }
 
 export function announceHost(args: { hostUrl: string; what: string; join: string; networkUrls: readonly string[] }): void {

@@ -1,5 +1,6 @@
-import { createWriteStream, existsSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -23,6 +24,12 @@ const BOARDSMITH_TOOLS: Readonly<Record<string, string>> = {
 };
 
 // Found through the bin field, since a package's exports need not expose its bin script (eslint's does not).
+function binScript(manifestPath: string, bin: string): string | undefined {
+  const { bin: bins } = JSON.parse(readFileSync(manifestPath, 'utf-8')) as { bin?: string | Record<string, string> };
+  const script = typeof bins === 'string' ? bins : bins?.[bin];
+  return script === undefined ? undefined : join(dirname(manifestPath), script);
+}
+
 function boardsmithToolScript(bin: string, pkg: string): string {
   const require = createRequire(import.meta.url);
   let manifestPath: string;
@@ -34,27 +41,38 @@ function boardsmithToolScript(bin: string, pkg: string): string {
       + 'Reinstall boardsmith\'s dependencies with: npm install',
     );
   }
-  const { bin: bins } = require(manifestPath) as { bin: string | Record<string, string> };
-  return join(dirname(manifestPath), typeof bins === 'string' ? bins : bins[bin]);
+  const script = binScript(manifestPath, bin);
+  if (script === undefined) {
+    throw new Error(`boardsmith's copy of ${pkg} names no ${bin} script.\nReinstall boardsmith's dependencies with: npm install`);
+  }
+  return script;
 }
 
-// Unpinned tools must match the workspace's vue, TypeScript and config, so they run only from its node_modules/.bin, never npx (#595).
-export function toolCommand(bin: string, args: string[], cwd: string): { command: string; commandArgs: string[] } {
-  const pkg = BOARDSMITH_TOOLS[bin];
-  if (pkg !== undefined) {
-    return { command: process.execPath, commandArgs: [boardsmithToolScript(bin, pkg), ...args] };
-  }
-  const localBin = join(cwd, 'node_modules', '.bin', bin);
-  const resolvedBin = process.platform === 'win32' && !existsSync(localBin) ? `${localBin}.cmd` : localBin;
-  if (!existsSync(resolvedBin)) {
+// Unpinned tools match the workspace's own install (#595); its package script runs under node, since a Windows .cmd shim's cmd.exe caps the command line at 8,191 characters (#2098).
+function workspaceToolScript(bin: string, cwd: string): string {
+  const manifestPath = join(cwd, 'node_modules', bin, 'package.json');
+  if (!existsSync(manifestPath)) {
     throw new Error(`${bin} is not installed in this project.\nInstall it with: npm install -D ${bin}`);
   }
-  return { command: resolvedBin, commandArgs: args };
+  const script = binScript(manifestPath, bin);
+  if (script === undefined || !existsSync(script)) {
+    throw new Error(
+      `This project's node_modules/${bin} has no ${bin} script to run, so its install is incomplete.\n`
+      + `Reinstall it with: npm install -D ${bin}`,
+    );
+  }
+  return script;
+}
+
+export function toolCommand(bin: string, args: string[], cwd: string): { command: string; commandArgs: string[] } {
+  const pkg = BOARDSMITH_TOOLS[bin];
+  const script = pkg === undefined ? workspaceToolScript(bin, cwd) : boardsmithToolScript(bin, pkg);
+  return { command: process.execPath, commandArgs: [script, ...args] };
 }
 
 export function fallowCommandLine(args: string[], cwd: string): string {
   const script = boardsmithToolScript('fallow', BOARDSMITH_TOOLS.fallow);
-  return ['node', relative(cwd, script), ...args].join(' ');
+  return ['node', posixRelative(cwd, script), ...args].join(' ');
 }
 
 function spawnTool(
@@ -70,8 +88,6 @@ function spawnTool(
       cwd: options.cwd,
       env: options.env ?? process.env,
       stdio: output === 'inherit' ? 'inherit' : output === 'capture' ? ['inherit', 'pipe', 'inherit'] : ['inherit', 'pipe', 'pipe'],
-      // Windows .bin shims are batch files that need a shell; elsewhere no shell keeps glob arguments for the tool to expand.
-      shell: process.platform === 'win32' && command !== process.execPath,
     });
 
     // Decoded once at the end: a chunk boundary can split a UTF-8 character, and a mangled one changed a dupes baseline key (#241).
@@ -84,12 +100,7 @@ function spawnTool(
     }
 
     child.on('error', (error) => {
-      reject(
-        new Error(
-          `Could not run ${bin}: ${error.message}\n`
-          + `Install it in this project with: npm install -D ${bin}`,
-        ),
-      );
+      reject(new Error(`Could not start ${bin}: ${error.message}`));
     });
 
     child.on('close', (code, signal) => {

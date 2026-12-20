@@ -1478,7 +1478,8 @@ describe('chunk provenance names what it cannot read instead of calling it missi
     await expect(computeVerificationScope(project)).rejects.toThrow(`Could not read ${reference} (EISDIR)`);
   });
 
-  it('a rulebook/ it cannot list when recording provenance, rather than one with no slices', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('a rulebook/ it cannot list when recording provenance, rather than one with no slices', async () => {
     const project = await makeProject('full');
     await writeChunk(project, 'punch', await readChunkTemplate());
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');

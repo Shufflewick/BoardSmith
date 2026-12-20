@@ -6,6 +6,7 @@ import { commitAll, git, writeFiles as write } from '../lib/verify-result.test-h
 import { check } from './verify-cli.test-helper.js';
 import { runVerify } from './verify.js';
 import { FEE_TEST, gameOnBranch, CHECKS, signoff } from './verify-fixture.test-helper.js';
+import { holdableNames } from '../../testing/holdable-names.test-helper.js';
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
 
@@ -182,7 +183,8 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
 
   it('passes a step before spec that wrote a design file whose name git would quote (#1201)', async () => {
     const dir = await gameOnBranch(false);
-    await write(dir, { 'design/notes "draft".md': 'notes\n' });
+    const [notes] = holdableNames(['design/notes "draft".md', 'design/notes \u00e9bauche.md']);
+    await write(dir, { [notes]: 'notes\n' });
     commitAll(dir, 'chunk-combat/step-investigate');
 
     const { result } = await runVerify({ projectDir: dir, chunk: 'combat', log: () => {} });

@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { processesMentioning } from '../../testing/processes.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { commitAll, git, initRepo, writeFiles } from './verify-result.test-helper.js';
 import type { CatalogueRun } from './catalogue-check.js';
@@ -135,11 +135,7 @@ export function statusOf(run: CatalogueRun): Record<string, string> {
 }
 
 export function runningIn(fx: Fixture): string[] {
-  try {
-    return execFileSync('pgrep', ['-f', `${fx.tree}/`], { encoding: 'utf-8' }).split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
+  return processesMentioning(`${fx.tree}/`).map((entry) => String(entry.pid));
 }
 
 export function workFolders(dir: string): string[] {

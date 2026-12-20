@@ -63,7 +63,8 @@ async function withFixtureProject<T>(
     interrupted.catch(() => {});
     return await Promise.race([body({ hostUrl: `${hostUrl}/`, fixture }), interrupted]);
   } finally {
-    await started.finish(async () => rmSync(parent, { recursive: true, force: true }));
+    // Every process the fixture started has exited, yet on Windows a system process outside the run can hold the fresh tree for seconds, as with the smoke copy.
+    await started.finish(async () => rmSync(parent, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }));
   }
 }
 

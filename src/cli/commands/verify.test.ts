@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { fixtureSandbox, stubSandboxEnv } from '../../testing/fixture-sandbox.test-helper.js';
+import { escapeRegExp } from '../../utils/regexp.js';
+import { holdableNames } from '../../testing/holdable-names.test-helper.js';
+import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
 import { readVerifyResult, verifiedProblem } from '../lib/verify-result.js';
 import { commitAll, git, writeFiles as write } from '../lib/verify-result.test-helper.js';
@@ -19,16 +22,18 @@ describe("the test check names vitest's report when it cannot read it (#1174)", 
     await write(dir, {
       'vite.config.ts': GAME_VITE_CONFIG,
       'tests/a.test.ts': "import { it } from 'vitest';\nit('runs', () => {});\n",
-      'node_modules/.bin/vitest':
-        "#!/usr/bin/env node\nconst flag = '--outputFile.json=';\n" +
-        "require('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
     });
-    await fs.chmod(join(dir, 'node_modules/.bin/vitest'), 0o755);
+    writeFakeTool(
+      dir,
+      'vitest',
+      "const flag = '--outputFile.json=';\nrequire('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
+    );
     const report = join(dir, '.boardsmith');
-    for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
+    stubSandboxEnv(sandbox);
+    vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS);
     try {
       await expect(VERIFY_CHECKS.test({ projectDir: dir, changed: { files: [] } } as unknown as Parameters<typeof VERIFY_CHECKS.test>[0])).rejects.toThrow(
-        new RegExp(`Could not read ${report}.*test-report\\.json \\(EISDIR\\)`),
+        new RegExp(`Could not read ${escapeRegExp(report)}.*test-report\\.json \\(EISDIR\\)`),
       );
     } finally {
       vi.unstubAllEnvs();
@@ -109,7 +114,7 @@ describe('changedSince: the files and code lines a change touched', () => {
   });
 
   // git ends a name with a space with a tab and C-quotes one with a quote or non-ASCII letter (#834).
-  const ODD_NAMES = ['src/a b.ts', 'src/say"hi".ts', 'src/café.ts'];
+  const ODD_NAMES = holdableNames(['src/a b.ts', 'src/say"hi".ts', 'src/café.ts']);
 
   it('keeps committed changes to files whose names git would quote', async () => {
     const dir = await repo(Object.fromEntries(ODD_NAMES.map((name) => [name, 'export const a = 1;\nexport const b = 2;\n'])));

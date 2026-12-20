@@ -1,25 +1,20 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { hashSkillsTree, resolveSkillsRoot, SKILLS_TREE_ABSENT } from './skills-tree-hash.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { stubHome } from '../../testing/home.test-helper.js';
 
 // A test asserting no skills root must point $HOME at an empty dir, or it passes on the real install.
 
 let dir: string;
-let originalHome: string | undefined;
 
 beforeEach(async () => {
   dir = tempTree('bs-skills-hash-');
-  originalHome = process.env.HOME;
 });
 
 afterEach(async () => {
-  if (originalHome === undefined) {
-    delete process.env.HOME;
-  } else {
-    process.env.HOME = originalHome;
-  }
+  vi.unstubAllEnvs();
 });
 
 async function writeSkillsTree(
@@ -49,7 +44,7 @@ describe('resolveSkillsRoot', () => {
 
   it('returns null when neither the project-local nor home skills root has a bs- entry', async () => {
     const emptyHome = tempTree('bs-skills-hash-emptyhome-');
-    process.env.HOME = emptyHome;
+    stubHome(emptyHome);
     const emptyProject = join(dir, 'empty-project');
     await fs.mkdir(emptyProject, { recursive: true });
     const root = await resolveSkillsRoot(emptyProject);
@@ -58,7 +53,7 @@ describe('resolveSkillsRoot', () => {
 
   it('falls back to the home skills root when the project has none', async () => {
     const fakeHome = tempTree('bs-skills-hash-home-');
-    process.env.HOME = fakeHome;
+    stubHome(fakeHome);
     await writeSkillsTree(fakeHome, BASE_TREE);
     const emptyProject = join(dir, 'empty-project');
     await fs.mkdir(emptyProject, { recursive: true });
@@ -68,7 +63,7 @@ describe('resolveSkillsRoot', () => {
 
   it('names a project skills root it cannot read rather than falling back to the home one (#1174)', async () => {
     const fakeHome = tempTree('bs-skills-hash-home-');
-    process.env.HOME = fakeHome;
+    stubHome(fakeHome);
     await writeSkillsTree(fakeHome, BASE_TREE);
     const skills = join(dir, '.claude', 'skills');
     await fs.mkdir(join(dir, '.claude'), { recursive: true });
@@ -151,7 +146,7 @@ describe('hashSkillsTree', () => {
 
   it('returns SKILLS_TREE_ABSENT when no skills root can be found', async () => {
     const emptyHome = tempTree('bs-skills-hash-emptyhome2-');
-    process.env.HOME = emptyHome;
+    stubHome(emptyHome);
     const emptyProject = join(dir, 'no-skills-here');
     await fs.mkdir(emptyProject, { recursive: true });
     const hash = await hashSkillsTree(emptyProject);

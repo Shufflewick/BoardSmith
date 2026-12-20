@@ -5,7 +5,8 @@ import {
 } from '../lib/project-paths.js';
 import { promises as fs } from 'node:fs';
 import { pathExists, readIfExists } from '../lib/read-if-exists.js';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { styleText } from 'node:util';
 import { parseRulings } from './build-manifest.js';
 import { allocatedNumber } from '../lib/ledger-entries.js';
@@ -161,7 +162,7 @@ export async function resolveFreshTranscription(
       reason:
         `"--run-id ${runId}" is not a valid verify run id (expected the shape ` +
         `YYYY-MM-DDTHH-MM-SSZ) — no fresh transcription can be resolved from it.`,
-      missingPath: relative(projectDir, join(designRulebookDir(projectDir), '.verify', runId)),
+      missingPath: posixRelative(projectDir, join(designRulebookDir(projectDir), '.verify', runId)),
     };
   }
 
@@ -174,7 +175,7 @@ export async function resolveFreshTranscription(
         reason:
           'No verify run has been staged under rulebook/.verify/ — a fresh transcription has ' +
           'never been produced for this project. Run `npx --no-install boardsmith-pipeline verify-run-init` first.',
-        missingPath: relative(projectDir, join(designRulebookDir(projectDir), '.verify')),
+        missingPath: posixRelative(projectDir, join(designRulebookDir(projectDir), '.verify')),
       };
     }
   }
@@ -183,9 +184,9 @@ export async function resolveFreshTranscription(
   let entryNames: string[];
   try {
     await fs.readdir(stagingDir); // listFiles reads a missing folder as empty; here that has its own message
-    entryNames = listFiles(stagingDir, { sourceTree: false, suffixes: ['.md'] }).map((path) => relative(stagingDir, path));
+    entryNames = listFiles(stagingDir, { sourceTree: false, suffixes: ['.md'] }).map((path) => posixRelative(stagingDir, path));
   } catch (err) {
-    const missingPath = relative(projectDir, stagingDir);
+    const missingPath = posixRelative(projectDir, stagingDir);
     // A real run with no usable slices folder is not a missing run, and must never be called one (#1002).
     if (!(await pathExists(ledgerFilePath(projectDir, resolvedRunId)))) {
       return { scopeLimited: true, reason: await missingRunMessage(projectDir, resolvedRunId), missingPath };
@@ -203,14 +204,14 @@ export async function resolveFreshTranscription(
       reason:
         `The staged slices directory for run "${resolvedRunId}" exists but contains no fresh ` +
         `transcription — nothing to re-check a ruling against.`,
-      missingPath: relative(projectDir, stagingDir),
+      missingPath: posixRelative(projectDir, stagingDir),
     };
   }
 
   return {
     scopeLimited: false,
     runId: resolvedRunId,
-    stagingDir: relative(projectDir, stagingDir),
+    stagingDir: posixRelative(projectDir, stagingDir),
     slicePaths,
   };
 }

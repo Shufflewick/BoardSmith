@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { collectSourceFiles, listFiles } from './source-files.js';
+import { posixRelative } from './posix-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 function tree(files: string[]): string {
@@ -13,7 +14,7 @@ function tree(files: string[]): string {
   return dir;
 }
 
-const rel = (dir: string, files: string[]) => files.map((f) => relative(dir, f)).sort();
+const rel = (dir: string, files: string[]) => files.map((f) => posixRelative(dir, f)).sort();
 
 describe('listFiles', () => {
   const FILES = ['a.ts', 'sub/b.test.ts', 'node_modules/c.ts', '.cache/d.ts', '.env.ts', 'types.d.ts', 'sub/e.d.mts', 'f.css'];
@@ -66,7 +67,8 @@ describe('listFiles', () => {
     expect(() => listFiles(join(dir, 'tests'), { sourceTree: true })).toThrow(`${join(dir, 'tests')} is a file, not a folder.`);
   });
 
-  it('names a folder it has no permission to read', () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('names a folder it has no permission to read', () => {
     const dir = tree(['locked/a.ts']);
     chmodSync(join(dir, 'locked'), 0o000);
     try {

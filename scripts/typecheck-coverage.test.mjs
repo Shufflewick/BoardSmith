@@ -14,7 +14,7 @@ function lines(command, args) {
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed:\n${result.stdout}${result.stderr}`);
   }
-  return result.stdout.split('\n').filter(Boolean);
+  return result.stdout.split(/\r?\n/).filter(Boolean);
 }
 
 describe('boardsmith typecheck covers the whole package (#312)', () => {
@@ -22,7 +22,8 @@ describe('boardsmith typecheck covers the whole package (#312)', () => {
     const tracked = trackedFiles(['src/**.ts', 'src/**.vue', 'docs/**.ts']);
     const compiled = new Set(
       lines(process.execPath, [VUE_TSC, '-p', 'tsconfig.json', '--listFilesOnly']).map((file) =>
-        path.relative(PROJECT_ROOT, file),
+        // git names tracked files with /, on Windows too.
+        path.relative(PROJECT_ROOT, file).split(path.sep).join('/'),
       ),
     );
 

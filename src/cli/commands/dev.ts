@@ -113,10 +113,12 @@ const UNSAFE_PORTS = new Set([
 
 export async function devCommand(options: DevOptions): Promise<void> {
   const holdings = hostHoldings();
-  onShutdown(holdings, { say: (line) => console.log(styleText('dim', line)) });
+  const shutdown = onShutdown(holdings, { say: (line) => console.log(styleText('dim', line)) });
   try {
     await startDev(options, holdings);
   } catch (error) {
+    // A stop handler left listening on an IPC channel would keep the failed process from exiting.
+    shutdown.cancel();
     await holdings.run().catch((stopError: Error) => console.error(styleText('red', stopError.message)));
     throw error;
   }

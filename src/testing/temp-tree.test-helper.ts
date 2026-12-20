@@ -9,7 +9,8 @@ const owned: string[] = [];
 afterAll(() => {
   // Drained rather than iterated, so a second run in the same file cannot remove a path already gone.
   while (owned.length > 0) {
-    rmSync(owned.pop() as string, { recursive: true, force: true });
+    // On Windows a system process outside the run can hold a fresh tree for seconds after the tests that made it are done.
+    rmSync(owned.pop() as string, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
   }
 });
 

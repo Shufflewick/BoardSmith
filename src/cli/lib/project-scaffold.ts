@@ -2,6 +2,7 @@ import { DESIGN_DIR, SCRATCH_DIR } from './project-paths.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from './test-run-scope.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
 import { relative, resolve } from 'node:path';
+import { toPosix } from './posix-path.js';
 
 export interface ProjectConfig {
   name: string;
@@ -21,11 +22,7 @@ export interface GeneratedFile {
 // A relative file: link, never a registry spec (npm's boardsmith is not ours, #849); an absolute path breaks npm install on other machines.
 export function boardsmithDependencySpec(projectPath: string): string {
   const link = relative(resolve(projectPath), boardsmithPackageRoot());
-  return `file:${toPosixPath(link)}`;
-}
-
-function toPosixPath(path: string): string {
-  return path.split('\\').join('/');
+  return `file:${toPosix(link)}`;
 }
 
 export function toDisplayName(str: string): string {

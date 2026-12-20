@@ -6,3 +6,6 @@ export declare function defineGameViteConfig(overrides?: UserConfig): UserConfig
 
 /** The files whose change alone makes `vitest --changed` run the whole suite, anchored at the project root. See `index.js`. */
 export declare function rerunTriggers(): Plugin;
+
+/** The test workers' Node flags, shared by BoardSmith's own vitest config and every game's. See `index.js`. */
+export declare const TEST_POOL_OPTIONS: NonNullable<NonNullable<UserConfig['test']>['poolOptions']>;

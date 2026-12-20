@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { join, win32 } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { designRecordPath, installedBoardSmithPath, resolveDesignRelative } from './project-paths.js';
+import { stubHome } from '../../testing/home.test-helper.js';
 
-const project = join('/work', 'game');
+const project = resolve('/work', 'game');
 
 describe('designRecordPath — the one rule for a path written in a design record', () => {
   afterEach(() => {
@@ -32,7 +33,7 @@ describe('designRecordPath — the one rule for a path written in a design recor
   });
 
   it('reads ~/ as the home directory and an absolute path as itself', () => {
-    vi.stubEnv('HOME', '/work');
+    stubHome(resolve('/work'));
     expect(designRecordPath(project, '~/game/tests/food.test.ts')).toBe('tests/food.test.ts');
     expect(designRecordPath(project, '~/BoardSmith/src/engine/game.ts')).toBeUndefined();
     expect(designRecordPath(project, join(project, 'src', 'a.ts'))).toBe('src/a.ts');

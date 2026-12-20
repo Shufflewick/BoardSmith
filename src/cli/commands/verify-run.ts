@@ -7,6 +7,7 @@ import { withLedgerLock } from '../lib/ledger-lock.js';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { promises as fs } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { styleText } from 'node:util';
 import { parseSliceSource, readRecordedSourcePaths, sliceDocuments } from './rulebook-sources.js';
 import { projectDirOption } from '../lib/user-path.js';
@@ -571,7 +572,7 @@ export async function readRunLedgerState(
 ): Promise<ReturnType<typeof resolveLedgerState>> {
   const ledgerFile = ledgerFilePath(projectDir, runId);
   const ledgerText = await readLedgerOrThrow(ledgerFile, runId, projectDir);
-  return resolveLedgerState(parseLedgerBody(ledgerText, relative(projectDir, ledgerFile)).lines);
+  return resolveLedgerState(parseLedgerBody(ledgerText, posixRelative(projectDir, ledgerFile)).lines);
 }
 
 function sliceMismatchWarning(record: LedgerRecord, completeRanges: Set<string>): string {
@@ -666,8 +667,8 @@ export async function verifyRunInitCommand(
 
   const result: VerifyRunInitResult = {
     runId,
-    stagingDir: relative(projectDir, stagingDir),
-    ledgerPath: relative(projectDir, ledgerFile),
+    stagingDir: posixRelative(projectDir, stagingDir),
+    ledgerPath: posixRelative(projectDir, ledgerFile),
     created,
     ranges,
   };
@@ -717,12 +718,12 @@ export async function missingRunMessage(projectDir: string, runId: string): Prom
   await pathExists(ledgerFilePath(projectDir, runId));
   const runDir = runRootDir(projectDir, runId);
   if (await present(runDir)) {
-    const noRun = `${relative(projectDir, runDir)}/ has no RUN.md, so verify-run-init did not make it.\n`;
+    const noRun = `${posixRelative(projectDir, runDir)}/ has no RUN.md, so verify-run-init did not make it.\n`;
     const verdicts = rulingVerdictsLedgerPath(projectDir, runId);
     if (await present(verdicts)) {
       return (
         noRun +
-        `It holds ${relative(projectDir, verdicts)}: verdicts recorded under the mistyped id "${runId}". ` +
+        `It holds ${posixRelative(projectDir, verdicts)}: verdicts recorded under the mistyped id "${runId}". ` +
         `Use \`npx --no-install boardsmith-pipeline verify-ruling-record --run-id <right run>\` to re-record them against the right run ` +
         `before removing the folder.`
       );
@@ -789,7 +790,7 @@ async function recordRangeMarker(
   assertValidRangeId(rangeId);
 
   const ledgerFile = ledgerFilePath(projectDir, runId);
-  const relLedgerPath = relative(projectDir, ledgerFile);
+  const relLedgerPath = posixRelative(projectDir, ledgerFile);
   const ledgerText = await readLedgerOrThrow(ledgerFile, runId, projectDir);
 
   manifestRangeFor(parseManifest(ledgerText), rangeId, runId);
@@ -898,7 +899,7 @@ async function recordInRun(
   const projectDir = projectDirOption(options.project);
   const stagingDir = stagingSlicesDir(projectDir, runId);
   const ledgerFile = ledgerFilePath(projectDir, runId);
-  const relLedgerPath = relative(projectDir, ledgerFile);
+  const relLedgerPath = posixRelative(projectDir, ledgerFile);
 
   const ledgerText = await readLedgerOrThrow(ledgerFile, runId, projectDir);
 
@@ -933,7 +934,7 @@ async function recordInRun(
   const relToStaging = relative(stagingDir, sliceAbs);
   if (relToStaging === '' || relToStaging.startsWith('..') || isAbsolute(relToStaging)) {
     throw new Error(
-      `--slice "${slice}" resolves outside run "${runId}"'s staging dir (${relative(projectDir, stagingDir)}).\n` +
+      `--slice "${slice}" resolves outside run "${runId}"'s staging dir (${posixRelative(projectDir, stagingDir)}).\n` +
         `Pass a path relative to the staging dir that a subagent actually wrote to.`,
     );
   }
@@ -941,14 +942,14 @@ async function recordInRun(
   const stat = await readIfExists(sliceAbs, (p) => fs.stat(p));
   if (stat === undefined) {
     throw new Error(
-      `Slice not found: ${relative(projectDir, sliceAbs)}.\n` +
+      `Slice not found: ${posixRelative(projectDir, sliceAbs)}.\n` +
         `verify-run-record only records a slice-unit AFTER its file is confirmed written — write\n` +
         `the slice first, then record it.`,
     );
   }
   if (!stat.isFile() || stat.size === 0) {
     throw new Error(
-      `Slice at ${relative(projectDir, sliceAbs)} is empty or not a regular file.\n` +
+      `Slice at ${posixRelative(projectDir, sliceAbs)} is empty or not a regular file.\n` +
         `Refusing to record an empty/partial slice as complete — write ordering must hold: the\n` +
         `slice write is confirmed done before its record is appended.`,
     );
@@ -1016,7 +1017,7 @@ export async function verifyRunStatusCommand(
 
   const stagingDir = stagingSlicesDir(projectDir, runId);
   const ledgerFile = ledgerFilePath(projectDir, runId);
-  const relLedgerPath = relative(projectDir, ledgerFile);
+  const relLedgerPath = posixRelative(projectDir, ledgerFile);
 
   const ledgerText = await readLedgerOrThrow(ledgerFile, runId, projectDir);
 
@@ -1044,7 +1045,7 @@ export async function verifyRunStatusCommand(
 
   const result: VerifyRunStatusResult = {
     runId,
-    stagingDir: relative(projectDir, stagingDir),
+    stagingDir: posixRelative(projectDir, stagingDir),
     recorded,
     count: recorded.length,
     ranges: manifestRanges,

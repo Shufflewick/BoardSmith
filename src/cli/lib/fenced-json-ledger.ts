@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
-import { dirname, relative } from 'node:path';
+import { dirname } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import { atomicWriteFile } from './atomic-write-file.js';
 import { readIfExists } from './read-if-exists.js';
 import { isRecord } from '../../utils/is-record.js';
@@ -21,7 +22,7 @@ export async function writeFencedJsonLedger(
   const body = records.map((r) => `${JSON.stringify(r)}\n`).join('');
   await fs.mkdir(dirname(file.path), { recursive: true });
   await atomicWriteFile(file.path, `${file.heading}\n\n${file.begin}\n${body}${file.end}\n`);
-  return { ledgerPath: relative(file.projectDir, file.path) };
+  return { ledgerPath: posixRelative(file.projectDir, file.path) };
 }
 
 // A field holding a ledger's own fence would end the fenced body early and orphan every record after it.
@@ -42,7 +43,7 @@ export async function readFencedJsonLedger<T>(
 ): Promise<T[]> {
   const text = await readIfExists(file.path, (path) => fs.readFile(path, 'utf-8'));
   if (text === undefined) return [];
-  const where = `Malformed ${file.name} ledger at ${relative(file.projectDir, file.path)}`;
+  const where = `Malformed ${file.name} ledger at ${posixRelative(file.projectDir, file.path)}`;
   const beginIdx = text.indexOf(file.begin);
   const endIdx = text.indexOf(file.end);
   if (beginIdx === -1 || endIdx === -1) {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { basename, dirname, extname, join, relative } from 'node:path';
+import { basename, dirname, extname, join, posix, relative } from 'node:path';
 import { build } from 'esbuild';
 import ts from 'typescript';
 import { parse as parseSfc } from 'vue/compiler-sfc';
@@ -95,6 +95,7 @@ const SHIPPED_SOURCE = SHIPPED.filter(
 const SOURCE_FINDINGS = SHIPPED_SOURCE.flatMap((file) => undeclared(file, specifiersOf(file)));
 
 const bundle = await build({ ...cliBuildOptions(REPO_ROOT), write: false, metafile: true });
+// esbuild and npm both name files with /, on Windows too.
 const BUILT = Object.keys(bundle.metafile.outputs);
 
 // Asked in a copy, because this checkout's dist/ may be missing or stale.
@@ -212,11 +213,11 @@ describe('the published package carries every worker the CLI starts (#401)', () 
   });
 
   it('builds the pipeline CLI bin/boardsmith-pipeline.js runs beside the CLI bundle', () => {
-    expect(BUILT).toContain(join(dirname(CLI_OUTFILE), `${basename(PIPELINE_CLI_ENTRY, extname(PIPELINE_CLI_ENTRY))}.js`));
+    expect(BUILT).toContain(posix.join(posix.dirname(CLI_OUTFILE), `${basename(PIPELINE_CLI_ENTRY, extname(PIPELINE_CLI_ENTRY))}.js`));
   });
 
   it('builds the vitest reporter `boardsmith test` loads by path beside the CLI bundle (#429)', () => {
-    expect(BUILT).toContain(join(dirname(CLI_OUTFILE), `${basename(VITEST_REPORTER_ENTRY, extname(VITEST_REPORTER_ENTRY))}.js`));
+    expect(BUILT).toContain(posix.join(posix.dirname(CLI_OUTFILE), `${basename(VITEST_REPORTER_ENTRY, extname(VITEST_REPORTER_ENTRY))}.js`));
   });
 
   it('publishes every file the CLI build emits', () => {

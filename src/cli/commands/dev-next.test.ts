@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import open from 'open';
 import { describe, expect, it, vi } from 'vitest';
@@ -83,7 +83,9 @@ describe('boardsmith dev --tutorial on a boardsmith/next game', () => {
     try {
       await startNextDevServer({ cwd, rulesPath, game: checkers as unknown as GameRules<unknown>, seats: 2, port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, tutorial: true });
       const url = vi.mocked(open).mock.calls[0]![0];
-      expect((await fetch(new URL(`/@fs${rulesPath}/index.ts`, url))).status).toBe(200);
+      // Vite's /@fs/ takes the path with /, a Windows drive included.
+      const served = `/@fs/${rulesPath.split(sep).join('/').replace(/^\//, '')}/index.ts`;
+      expect((await fetch(new URL(served, url))).status).toBe(200);
     } finally {
       log.mockRestore();
       await holdings.run();

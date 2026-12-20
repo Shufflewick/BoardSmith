@@ -8,7 +8,8 @@ import {
 } from '../lib/project-paths.js';
 import { promises as fs } from 'node:fs';
 import { readIfExists } from '../lib/read-if-exists.js';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { styleText } from 'node:util';
 import { findHeadingIndex, parseRulings } from './build-manifest.js';
 import { allocatedNumber } from '../lib/ledger-entries.js';
@@ -424,7 +425,7 @@ function readClassifyStatus(projectDir: string, runId: string | undefined) {
 
 async function readRunLedger(projectDir: string, runId: string) {
   const ledgerFile = ledgerFilePath(projectDir, runId);
-  const relLedgerPath = relative(projectDir, ledgerFile);
+  const relLedgerPath = posixRelative(projectDir, ledgerFile);
   const ledgerText = await readLedgerOrThrow(ledgerFile, runId, projectDir);
   const { lines } = parseLedgerBody(ledgerText, relLedgerPath);
   const { adjudications } = resolveLedgerState(lines);
@@ -540,7 +541,7 @@ export async function appendRuling(
 ): Promise<{ number: number; path: string }> {
   const dir = resolve(projectDir);
   const rulingsPath = designPath(dir, RULINGS_MD);
-  const relRulingsPath = join(DESIGN_DIR, RULINGS_MD);
+  const relRulingsPath = `${DESIGN_DIR}/${RULINGS_MD}`;
 
   async function readRulings(): Promise<string> {
     const text = await readIfExists(rulingsPath, (p) => fs.readFile(p, 'utf-8'));

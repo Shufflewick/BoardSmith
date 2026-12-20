@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getApiKey, saveApiKey } from './config.js';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { stubHome } from '../../testing/home.test-helper.js';
 
 let home: string;
-let originalHome: string | undefined;
 
 function configFile(): string {
   return join(home, '.boardsmith', 'config.json');
@@ -17,14 +17,12 @@ function writeConfigFile(contents: unknown): void {
 }
 
 beforeEach(() => {
-  originalHome = process.env.HOME;
   home = tempTree('boardsmith-config-');
-  process.env.HOME = home;
+  stubHome(home);
 });
 
 afterEach(() => {
-  if (originalHome === undefined) delete process.env.HOME;
-  else process.env.HOME = originalHome;
+  vi.unstubAllEnvs();
 });
 
 describe('readGlobalConfig / getApiKey', () => {
@@ -71,7 +69,8 @@ describe('readGlobalConfig / getApiKey', () => {
   });
 });
 
-describe('writeGlobalConfig permissions', () => {
+// Windows files carry no POSIX mode bits (stat reports 0o666 for any writable file); the profile folder's ACL keeps them private there.
+describe.skipIf(process.platform === 'win32')('writeGlobalConfig permissions', () => {
   it('creates the config file readable only by its owner, in a folder only its owner can enter', () => {
     saveApiKey('dev', 'spk_dev_key');
     expect(statSync(configFile()).mode & 0o777).toBe(0o600);
