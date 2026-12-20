@@ -8,64 +8,18 @@
     "boardsmith": "./bin/boardsmith.js",
     "boardsmith-pipeline": "./bin/boardsmith-pipeline.js"
   },
-  "imports": {
-    "#testing/project-test-utils": {
-      "types": "./src/testing/project-test-utils.d.ts",
-      "default": "./src/testing/project-test-utils.node.ts"
-    },
-    "#testing/project-game-options": {
-      "types": "./src/testing/project-game-options.d.ts",
-      "default": "./src/testing/project-game-options.node.ts"
-    }
-  },
   "exports": {
-    ".": {
-      "types": "./src/engine/index.ts",
-      "import": "./src/engine/index.ts"
-    },
     "./ui": {
       "types": "./src/ui/index.ts",
       "import": "./src/ui/index.ts"
-    },
-    "./ui/auto-ui": {
-      "types": "./src/ui/components/auto-ui/index.ts",
-      "import": "./src/ui/components/auto-ui/index.ts"
-    },
-    "./ui/dice": {
-      "types": "./src/ui/components/dice/index.ts",
-      "import": "./src/ui/components/dice/index.ts"
-    },
-    "./ui/debug": {
-      "types": "./src/ui/debug.ts",
-      "import": "./src/ui/debug.ts"
-    },
-    "./session": {
-      "types": "./src/session/index.ts",
-      "import": "./src/session/index.ts"
-    },
-    "./view-patch": {
-      "types": "./src/session/view-patch.ts",
-      "import": "./src/session/view-patch.ts"
     },
     "./persistence": {
       "types": "./src/persistence/index.ts",
       "import": "./src/persistence/index.ts"
     },
-    "./testing": {
-      "types": "./src/testing/index.ts",
-      "import": "./src/testing/index.ts"
-    },
-    "./sim": {
-      "types": "./src/sim/index.ts",
-      "import": "./src/sim/index.ts"
-    },
     "./testing/browser": {
-      "types": "./src/testing/browser-smoke.ts",
-      "import": "./src/testing/browser-smoke.ts"
-    },
-    "./asset-scan": {
-      "types": "./src/cli/lib/asset-scan.ts",
-      "import": "./src/cli/lib/asset-scan.ts"
+      "types": "./src/testing/browser-realtime-smoke.ts",
+      "import": "./src/testing/browser-realtime-smoke.ts"
     },
     "./eslint-plugin": {
       "types": "./src/eslint-plugin/index.ts",
@@ -75,21 +29,9 @@
       "types": "./src/vite-config/index.d.ts",
       "import": "./src/vite-config/index.js"
     },
-    "./bot": {
-      "types": "./src/bot/index.ts",
-      "import": "./src/bot/index.ts"
-    },
     "./client": {
       "types": "./src/client/index.ts",
       "import": "./src/client/index.ts"
-    },
-    "./runtime": {
-      "types": "./src/runtime/index.ts",
-      "import": "./src/runtime/index.ts"
-    },
-    "./world": {
-      "types": "./src/world/index.ts",
-      "import": "./src/world/index.ts"
     },
     "./realtime": {
       "types": "./src/realtime/index.ts",
@@ -110,8 +52,7 @@
     "./realtime/protocol": {
       "types": "./src/realtime/protocol.ts",
       "import": "./src/realtime/protocol.ts"
-    },
-    "./ui/animation/drag-drop.css": "./src/ui/animation/drag-drop.css"
+    }
   },
   "scripts": {
     "setup": "npm link"
@@ -129,10 +70,8 @@
   ],
   "dependencies": {
     "@playwright/test": "^1.63.0",
-    "@types/three": "^0.182.0",
     "@types/ws": "^8.5.10",
     "@typescript-eslint/parser": "^8.70.1",
-    "@vue/test-utils": "^2.4.11",
     "commander": "^12.0.0",
     "esbuild": "^0.24.0",
     "eslint": "10.11.0",
@@ -142,7 +81,6 @@
     "open": "^10.0.0",
     "ora": "^8.0.0",
     "picomatch": "4.0.7",
-    "three": "^0.182.0",
     "typescript": "^5.7.0",
     "vite": "^5.4.0",
     "ws": "^8.16.0"
@@ -157,8 +95,9 @@
     "@types/picomatch": "4.0.3",
     "@typescript-eslint/eslint-plugin": "^8.70.1",
     "@vitejs/plugin-vue": "^5.2.4",
-    "axe-core": "^4.14.0",
+    "@vue/test-utils": "^2.4.11",
     "jsdom": "^29.1.1",
+    "postcss": "^8.5.15",
     "postcss-html": "^1.8.1",
     "stylelint": "^17.13.0",
     "tsx": "^4.21.0",

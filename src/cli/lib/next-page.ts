@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import type { InlineConfig, Plugin } from 'vite';
 import { packageSourceFile, toPosix } from '../commands/game-runtime.js';
 import { escapeHtml } from './project-scaffold.js';
-import { WORLD_ENTRY_HTML } from './world-entry.js';
 import type { GameRules } from '../../next/index.js';
 
 // Where a boardsmith/next game keeps its board, if it has one; the page shows the action panel either way.
@@ -20,7 +19,7 @@ export const NEXT_TUTORIAL = 'tutorial.html';
 
 // The file a build ships the page as: the platform loads a world's page from world.html and a table's from index.html.
 export function nextPageFile(game: GameRules<unknown>): string {
-  return game.world === true ? WORLD_ENTRY_HTML : 'index.html';
+  return game.world === true ? 'world.html' : 'index.html';
 }
 
 // The table page's HTML, or with the tutorial's entry the tutorial page's: the one a build ships and dev serves.

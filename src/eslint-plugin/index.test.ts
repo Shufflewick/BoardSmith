@@ -12,10 +12,7 @@ const RULE_NAMES = [
   'no-timers',
   'no-nondeterministic',
   'no-eval',
-  'no-element-identity-comparison',
-  'no-element-array-state',
   'no-silent-dispatch-fallthrough',
-  'no-engine-field-shadow',
   'whole-number-math',
 ];
 const REALTIME_ONLY = ['whole-number-math'];

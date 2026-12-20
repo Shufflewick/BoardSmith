@@ -27,15 +27,15 @@ changes it later. Before transcription or the interview starts:
 - An answer that does not settle it goes back to the designer. Never pick a backend on your own
   guess.
 
-Real-time adds `--realtime` to the `init` command line `ingest/scaffold.md` gives, in place of
-`--next`, and nothing else changes on it (`--rulebook`, `--without-rulebook`,
+Real-time adds `--realtime` to the `init` command line `ingest/scaffold.md` gives, and nothing
+else changes on it (`--rulebook`, `--without-rulebook`,
 `--additional-source` and `--into-existing` work the same):
 
 ```bash
 npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 ```
 
-`init` refuses `--realtime` with `--next`, `--world` or `--sim`. It writes `"backend": "realtime"`, a rules
+`init --realtime` writes `"backend": "realtime"`, a rules
 entry (`src/rules/index.ts`) exporting `realtimeGame` typed with `RealtimeGame`, the page
 (`index.html` and `src/ui/main.ts`, which mounts `RealtimeShell` with the controls in
 `src/ui/controls.ts`, the board `src/ui/PaintBoard.vue`, and `src/ui/TouchControls.vue` with the
@@ -149,9 +149,8 @@ optional `botInput` on `realtimeGame` (`node_modules/boardsmith/docs/realtime-ga
 
 ## Running the Game: Playtest, Design Review, Final Acceptance
 
-Real-time `boardsmith dev` refuses `--bot-level`, `--seed`, `--preset`, `--game-option`,
-`--tutorial`, `--debug`, `--reset` and `--lock-teaching`, and `--bot` unless the game defines
-`botInput` ("Bot"). It seats `seats.min` unless `--players <count>` names a
+Real-time `boardsmith dev` refuses `--tutorial` and `--reset`, and `--bot` unless the game
+defines `botInput` ("Bot"). It seats `seats.min` unless `--players <count>` names a
 count in the game's range. There is no seat picker: each browser page that opens the address
 takes the lowest free seat, and a page past the
 last seat watches. The bar above the game offers New game, from Normal start or one of the

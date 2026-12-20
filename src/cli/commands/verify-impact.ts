@@ -33,7 +33,7 @@ import {
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { escapeRegExp } from '../../utils/regexp.js';
 import { projectDirOption } from '../lib/user-path.js';
-import { shellArg } from '../lib/replay-command.js';
+import { shellArg } from '../lib/shell-arg.js';
 
 export const RULES_STALENESS_HEADING = '## Rules Staleness';
 

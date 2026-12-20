@@ -30,7 +30,7 @@ describe('ControlsMenu focus', () => {
   });
 
   describe('arrow keys (#1458)', () => {
-    const ITEMS = ['Auto end turn', 'Undo last action', '100%', 'Deal', 'Shuffle', 'Reduce motion', 'Show action help', 'Sound', 'Full', 'Slow'];
+    const ITEMS = ['Deal', 'Shuffle', 'Reduce motion', 'Sound', 'Full', 'Slow'];
 
     async function openMenu() {
       localStorage.clear();
@@ -39,7 +39,6 @@ describe('ControlsMenu focus', () => {
       });
       const wrapper = mount(ControlsMenu, {
         props: {
-          play: { autoEndTurn: false, zoom: 1, canUndo: false },
           commands: [{ label: 'Deal', run: () => {} }, { label: 'Shuffle', enabled: false, run: () => {} }],
           preferences,
         },
@@ -93,23 +92,6 @@ describe('ControlsMenu focus', () => {
       expect(focusedLabel()).toContain(ITEMS[0]);
       wrapper.unmount();
     });
-
-    it('leaves the arrow keys to the zoom slider while it has focus', async () => {
-      const { wrapper, menu, press } = await openMenu();
-      const slider = menu.querySelector<HTMLInputElement>('input.zoom-range')!;
-      slider.focus();
-      expect(press('ArrowUp').defaultPrevented).toBe(false);
-      expect(document.activeElement).toBe(slider);
-      wrapper.unmount();
-    });
-
-    it('labels the zoom row as a group, so its slider is not hidden inside a menu item', async () => {
-      const { wrapper, menu } = await openMenu();
-      const slider = menu.querySelector('input.zoom-range')!;
-      expect(slider.closest('[role^="menuitem"]')).toBeNull();
-      expect(slider.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Zoom');
-      wrapper.unmount();
-    });
   });
 
   describe('a disabled item (#1465)', () => {
@@ -117,7 +99,6 @@ describe('ControlsMenu focus', () => {
       const run = vi.fn();
       const wrapper = mount(ControlsMenu, {
         props: {
-          play: { autoEndTurn: false, zoom: 1, canUndo: false },
           commands: [{ label: 'Shuffle', enabled: false, run }],
         },
         attachTo: document.body,
@@ -130,7 +111,7 @@ describe('ControlsMenu focus', () => {
       return { wrapper, run, item };
     }
 
-    it.each(['Undo last action', 'Shuffle'])('"%s" is marked aria-disabled alone, so it keeps focus', async (label) => {
+    it.each(['Shuffle'])('"%s" is marked aria-disabled alone, so it keeps focus', async (label) => {
       const { wrapper, item } = await openMenu();
       expect(item(label).getAttribute('aria-disabled')).toBe('true');
       expect(item(label).hasAttribute('disabled')).toBe(false);
@@ -139,11 +120,10 @@ describe('ControlsMenu focus', () => {
       wrapper.unmount();
     });
 
-    it.each(['Undo last action', 'Shuffle'])('choosing "%s" does nothing and leaves the menu open', async (label) => {
+    it.each(['Shuffle'])('choosing "%s" does nothing and leaves the menu open', async (label) => {
       const { wrapper, run, item } = await openMenu();
       item(label).click();
       await wrapper.vm.$nextTick();
-      expect(wrapper.emitted('undo')).toBeUndefined();
       expect(run).not.toHaveBeenCalled();
       expect(document.querySelector('[role="menu"]')).not.toBeNull();
       wrapper.unmount();

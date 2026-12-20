@@ -1,4 +1,3 @@
-import { firstTurnTipProblem } from '../session/first-turn-tip.js';
 import { checkOptions, type GameOption, type GameOptions } from './options.js';
 
 /** What a boardsmith/next manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
@@ -106,6 +105,17 @@ const flag = (raw: Record<string, unknown>, key: 'bot' | 'carry'): { [K in typeo
   if (found !== undefined && found !== true) refuse(`The manifest's "${key}" must be true or left out, got ${JSON.stringify(found)}.`);
   return found === true ? { [key]: true } : {};
 };
+
+export function firstTurnTipProblem(value: unknown, source: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return `${source} "firstTurnTip" must be a non-empty single-sentence string, got ${JSON.stringify(value)}.`;
+  }
+  if (/[\r\n]/.test(value)) {
+    return `${source} "firstTurnTip" must be a single sentence on one line (no line breaks).`;
+  }
+  return undefined;
+}
 
 // What a manifest may leave out: a first-turn tip, and `bot` and `carry`, written only when the rules define them.
 function optionalFields(raw: Record<string, unknown>): Pick<NextManifest, 'firstTurnTip' | 'bot' | 'carry'> {

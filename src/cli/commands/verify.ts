@@ -1,6 +1,6 @@
 // The in-browser smoke playthrough is left out: it can run for most of an hour, so it runs only on request (#1790).
 import { execFile } from 'node:child_process';
-import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import { join, relative, resolve as pathResolve } from 'node:path';
 import { promisify, styleText } from 'node:util';
 import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
@@ -8,10 +8,10 @@ import { chunkBeforeSpec, chunkVerifyBase, commitName, preSpecCodeChanges } from
 import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { captureExecutionContext, executionContextChange } from '../lib/execution-context.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
-import { projectUiProblem, requireGameProject } from '../lib/game-project.js';
+import { requireGameProject } from '../lib/game-project.js';
 import { chunkMdPath } from '../lib/project-paths.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
-import { projectEngineChecks, projectNextGame } from '../lib/next-game.js';
+import { projectEngineChecks } from '../lib/next-game.js';
 import { keepTestRecord, runVitestRecorded } from '../lib/vitest-run.js';
 import {
   VERIFY_CHECK_NAMES,
@@ -311,8 +311,6 @@ async function typecheckCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
 
 // 3. boardsmith build, in a child process so Vite's changes to the environment stay there (#532).
 async function buildCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
-  const noUi = await noUiOutcome(ctx.projectDir);
-  if (noUi) return noUi;
   try {
     await promisify(execFile)(process.execPath, [join(boardsmithPackageRoot(), 'bin', 'boardsmith.js'), 'build'], {
       cwd: ctx.projectDir,
@@ -350,25 +348,6 @@ async function verbsCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
       "Calling a rules function directly skips the engine's checks of who may make it and what may be picked. For each, add a test that runs it with " +
       `${DISPATCH_FORMS}, then run \`boardsmith verify\` again.`,
   };
-}
-
-// A boardsmith/next game always has a page: build makes it around the game's board, whatever else src/ui holds.
-async function noUiOutcome(projectDir: string): Promise<VerifyCheckOutcome | undefined> {
-  const config = JSON.parse(readFileSync(join(projectDir, 'boardsmith.json'), 'utf-8')) as { backend?: unknown };
-  const ui = projectUiProblem(projectDir, config);
-  if (ui === undefined) return undefined;
-  if ((await projectNextGame(projectDir, 'verify')) !== undefined) return undefined;
-  if (ui.state === 'broken') return { passed: false, summary: ui.problem };
-  return {
-    passed: true,
-    skipped: true,
-    summary: 'Skipped: this project has no UI yet (no index.html); run `boardsmith add-ui`.',
-  };
-}
-
-function skippedClause(result: VerifyResult): string {
-  const skipped = result.checks.filter((c) => c.skipped).map((c) => c.name);
-  return skipped.length === 0 ? '' : `, except ${skipped.join(' and ')}, skipped because this project has no UI yet`;
 }
 
 export const VERIFY_CHECKS: Readonly<Record<VerifyCheckName, CheckRunner>> = Object.freeze({
@@ -504,8 +483,6 @@ function printVerdict(result: VerifyResult): void {
           'The full suite, build, validate and verbs checks run at publish (`boardsmith verify`).',
       ),
     );
-  } else if (result.passed && skippedClause(result) !== '') {
-    console.log(styleText('yellow', `\nPassed for ${short(result.commit)}${skippedClause(result)}.`));
   } else if (result.passed) {
     console.log(styleText('green', `\nEvery check passed for ${short(result.commit)}.`));
   } else {
@@ -515,7 +492,7 @@ function printVerdict(result: VerifyResult): void {
 }
 
 function printCheck(check: VerifyCheckResult): void {
-  const mark = check.skipped ? styleText('yellow', 'skip') : check.passed ? styleText('green', 'pass') : styleText('red', 'FAIL');
+  const mark = check.passed ? styleText('green', 'pass') : styleText('red', 'FAIL');
   console.log(`  ${mark}  ${check.name.padEnd(10)} ${check.summary}`);
   if (!check.passed && check.next) console.log(`          ${check.next}`);
 }
@@ -540,10 +517,8 @@ async function checkVerified(projectDir: string, chunk: string | undefined): Pro
   }
   const state = await checkoutState(projectDir);
   const head = 'commit' in state ? short(state.commit) : 'HEAD';
-  const onFile = 'commit' in state ? await readVerifyResult(projectDir, state.commit) : undefined;
-  const skipped = onFile === undefined || onFile === 'unreadable' ? '' : skippedClause(onFile);
   const ran = chunk === undefined ? '`boardsmith verify`' : `\`boardsmith verify --chunk ${chunk}\` (the chunk's tests and typecheck)`;
-  console.log(styleText('green', `${head} passed ${ran} on a clean tree${skipped}.`));
+  console.log(styleText('green', `${head} passed ${ran} on a clean tree.`));
 }
 
 export async function verifyCommand(

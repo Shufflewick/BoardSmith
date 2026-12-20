@@ -3,19 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 export type BuildingCommand =
-  | 'add-ui'
   | 'dev'
-  | 'simulate'
-  | 'bot-strength'
   | 'build'
   | 'validate'
-  | 'evolve-bot-weights'
   | 'verify'
   | 'mutate'
   | 'test-step-check'
   | 'typecheck'
-  | 'test'
-  | 'publish';
+  | 'test';
 
 export function commandBuildDirPrefix(command: BuildingCommand): string {
   return `${command}-tmp-`;

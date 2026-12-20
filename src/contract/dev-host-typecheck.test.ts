@@ -1,18 +1,19 @@
 // Compiled in a sandbox without our devDependencies, which a typecheck inside this checkout cannot see (#273).
 import { describe, it } from 'vitest';
 
-import { consumerInstall } from './consumer-install.test-helper.js';
+import { consumerInstall, declaredPeers } from './consumer-install.test-helper.js';
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
 const DEV_HOST_ENTRY_POINTS = [
-  'src/cli/dev-host/world-host.ts',
-  'src/cli/dev-host/world-store.ts',
+  'src/cli/commands/next-dev-host.ts',
+  'src/cli/commands/dev-realtime.ts',
   'src/cli/commands/dev-server.ts',
 ] as const;
 
 describe("BoardSmith's development host type-checks from a consumer's install (#273)", () => {
   it('reports zero vue-tsc errors with only the declared dependencies present', () => {
-    const root = consumerInstall({ entryPoints: DEV_HOST_ENTRY_POINTS });
+    // A game installs every peer, and the next page build loads one of them (@vitejs/plugin-vue).
+    const root = consumerInstall({ entryPoints: DEV_HOST_ENTRY_POINTS, alsoInstalled: declaredPeers() });
 
     expectCleanCompile(
       root,

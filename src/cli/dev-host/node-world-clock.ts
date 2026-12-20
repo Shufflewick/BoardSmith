@@ -1,7 +1,7 @@
 // Node rewrites a setTimeout delay past 2^31-1 ms to 1 ms and spins, so a long wait is a chain of bounded sleeps to one deadline.
-import type { WorldHostClock } from '../../world/host/index.js';
-
-export type { WorldHostClock };
+export interface WorldHostClock {
+  arm(delayMs: number | null, fire: () => void): void;
+}
 
 export const NATIVE_TIMER_MAX_MS = 2_147_483_647;
 
@@ -12,9 +12,6 @@ export function createNodeWorldClock(): WorldHostClock {
     timer = null;
   };
   return {
-    now: () => Date.now(),
-    // setImmediate runs before any timer; setTimeout(0) would sit behind pending I/O.
-    yieldTurn: () => new Promise<void>((resolve) => { setImmediate(resolve); }),
     arm(delayMs, fire) {
       disarm();
       if (delayMs === null) return;

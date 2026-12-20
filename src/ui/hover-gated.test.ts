@@ -34,7 +34,7 @@ it('every :hover style in the engine UI sits inside @media (hover: hover)', () =
       .filter(rule => !rule.within.some(at => at.startsWith('@media') && at.includes('(hover: hover)')))
       .map(rule => `${path}: ${rule.selector}`),
   );
-  expect(Object.keys(sources).length).toBeGreaterThan(50);
+  expect(Object.keys(sources).length).toBeGreaterThan(10);
   expect(ungated).toEqual([]);
 });
 

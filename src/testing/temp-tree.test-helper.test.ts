@@ -82,7 +82,7 @@ describe('#236: the temp tree has one owner', () => {
 
   it('finds the test files to check', () => {
     // A derived list: a low count means the globs or the walk changed and every assertion below went quiet.
-    expect(testFiles().length).toBeGreaterThanOrEqual(400);
+    expect(testFiles().length).toBeGreaterThanOrEqual(300);
     expect(filesUsingTempTrees().length).toBeGreaterThanOrEqual(40);
   });
 

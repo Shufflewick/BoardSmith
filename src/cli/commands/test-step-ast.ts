@@ -709,7 +709,7 @@ function localSlots(source: ScopedSource, callee: AstNode, wrappers: DispatchWra
 function namedSlots(callee: AstNode, imported: Import | undefined, wrappers: DispatchWrappers): Slot[] {
   const name = (imported?.name === 'default' ? undefined : imported?.name) ?? calleeName(callee) ?? '';
   const slots = [...(wrappers.byName.get(name) ?? NO_SLOTS).values()];
-  // runner.apply(...) and fn.apply(...) are the runner's and Function's, not a command helper named apply.
+  // x.play(...) is a test table's, not a helper of the project's own that takes the move inside an object.
   const isEntryPoint = callee.type === 'MemberExpression' && ENTRY_POINT_NAMES.includes(name);
   return isEntryPoint ? slots.filter((slot) => slot.path.length === 0) : slots;
 }
@@ -839,45 +839,6 @@ function findWrappers(sources: readonly SourceFile[], carriers: Carriers, seedNa
   return wrappers;
 }
 
-function isVerbFactory(callee: AstNode): boolean {
-  if (identifierName(callee) === 'worldAction') return true;
-  return callee.type === 'MemberExpression' && calleeName(callee) === 'create' && identifierName(callee.object) === 'Action';
-}
-
-const verbFactoryCarriers: Carriers = (source, call, wrappers) =>
-  isVerbFactory(call.callee as AstNode) ? [{ node: argAt(call, 0), path: [] }] : helperCarriers(source, call, wrappers);
-
-const VERB_FACTORY_NAMES = Object.freeze(['Action.create', 'worldAction']);
-
-export function findVerbWrappers(sources: readonly SourceFile[]): DispatchWrappers {
-  return findWrappers(sources, verbFactoryCarriers, VERB_FACTORY_NAMES);
-}
-
-function factoryIndexes(source: ScopedSource, callee: AstNode, wrappers: DispatchWrappers): number[] {
-  if (isVerbFactory(callee)) return [0];
-  if (callee.type !== 'Identifier') return [];
-  return calleeSlots(source, callee, wrappers).flatMap((slot) => (slot.path.length === 0 ? [slot.index] : []));
-}
-
-export function findDefinedVerbs(
-  source: string,
-  file?: string,
-  wrappers: DispatchWrappers = NO_DISPATCH_WRAPPERS,
-  onLines?: ReadonlySet<number>,
-): string[] {
-  const verbs: string[] = [];
-  const scoped = parseScoped(source, file);
-  walk(scoped.ast, (node) => {
-    if (node.type !== 'CallExpression') return;
-    if (onLines && !onLines.has(node.loc.start.line)) return;
-    for (const index of factoryIndexes(scoped, node.callee as AstNode, wrappers)) {
-      const name = literalText(argAt(node, index));
-      if (name !== undefined && !verbs.includes(name)) verbs.push(name);
-    }
-  });
-  return verbs;
-}
-
 // The `name` bindings each rules file exports as `export const name = rulesFor(...)`, so a game file that imports its rules can be read.
 export interface RulesExports {
   files: ReadonlySet<string>;
@@ -985,58 +946,24 @@ export function findNextMoves(source: string, file?: string, rules: RulesExports
   return [...moves];
 }
 
-// assertActionFails and a test table's refusal are deliberately absent: a verb only ever seen failing has not been shown to work.
-const DISPATCH_ENTRY_POINTS: Readonly<Record<string, number>> = Object.freeze({
-  doAction: 1,
-  tryAction: 1,
-  take: 1,
-  play: 1,
-  performAction: 0,
-});
+// A test table's refusal is deliberately absent: a move only ever seen refused has not been shown to work.
+const DISPATCH_ENTRY_POINTS: Readonly<Record<string, number>> = Object.freeze({ play: 1 });
 
 export const DISPATCH_FORMS =
-  "testGame.doAction(seat, 'verb'), testGame.tryAction(seat, 'verb'), " +
-  "testGame.action('verb', seat)...execute(), runner.performAction('verb', seat), " +
-  "session.send(seat, { type: 'action', actionName: 'verb', ... }) on the live session host, " +
-  "world.take(seat, 'verb'), " +
   "table.play(seat, 'move') or world.play(seat, 'move') from boardsmith/next/testing, " +
-  "runner.apply({ command: { name: 'verb', ... }, ... }) on the world runner, " +
-  'or a helper of the project\'s own ' +
-  'under tests/ that passes the verb name, or the whole command, it is given to one of these (or to the world engine\'s applyCommand). ' +
+  "or a helper of the project's own under tests/ that passes the move name it is given to one of these. " +
   'The name may be written at the call, or come from an it.each row, a for...of, forEach, map or flatMap over a literal list, ' +
   'a field of an object literal, or either branch of a conditional';
 
-const ENTRY_POINT_NAMES = Object.freeze([...Object.keys(DISPATCH_ENTRY_POINTS), 'applyCommand', 'apply', 'send', 'execute']);
+const ENTRY_POINT_NAMES = Object.freeze(Object.keys(DISPATCH_ENTRY_POINTS));
 
-function executedBuilder(executeCallee: AstNode): AstNode | undefined {
-  let link = executeCallee.object as AstNode;
-  while (link.type === 'CallExpression') {
-    const linkCallee = link.callee as AstNode;
-    if (linkCallee.type !== 'MemberExpression') return undefined;
-    if (calleeName(linkCallee) === 'action') return link;
-    link = linkCallee.object as AstNode;
-  }
-  return undefined;
-}
-
-function entryPointCarriers(source: ScopedSource, call: AstNode, name: string): Carrier[] {
-  const callee = call.callee as AstNode;
-  if (name in DISPATCH_ENTRY_POINTS) return [{ node: argAt(call, DISPATCH_ENTRY_POINTS[name]), path: [] }];
-  if (name === 'applyCommand') return [{ node: argAt(call, 1), path: ['name'] }];
-  if (name === 'apply') return [{ node: argAt(call, 0), path: ['command', 'name'] }];
-  if (name === 'execute' && callee.type === 'MemberExpression') {
-    const builder = executedBuilder(callee);
-    return builder ? [{ node: argAt(builder, 0), path: [] }] : [];
-  }
-  if (name !== 'send') return [];
-  const isActionOp = (op: Value) =>
-    isNode(op) && op.type === 'ObjectExpression' && valuesOf(source, op, ['type']).some((t) => isNode(t) && literalText(t) === 'action');
-  return valuesOf(source, argAt(call, 1), []).filter(isActionOp).map((op) => ({ node: op, path: ['actionName'] }));
+function entryPointCarriers(call: AstNode, name: string): Carrier[] {
+  return name in DISPATCH_ENTRY_POINTS ? [{ node: argAt(call, DISPATCH_ENTRY_POINTS[name]), path: [] }] : [];
 }
 
 const dispatchCarriers: Carriers = (source, call, wrappers) => {
   const name = calleeName(call.callee as AstNode);
-  return name === undefined ? [] : [...entryPointCarriers(source, call, name), ...helperCarriers(source, call, wrappers)];
+  return name === undefined ? [] : [...entryPointCarriers(call, name), ...helperCarriers(source, call, wrappers)];
 };
 
 export function findDispatchWrappers(sources: readonly SourceFile[]): DispatchWrappers {
@@ -1126,37 +1053,6 @@ export function findTestFileDispatchedVerbs(tests: readonly SourceFile[], source
 
 export function findDispatchedVerbs(source: string, file?: string, wrappers: DispatchWrappers = NO_DISPATCH_WRAPPERS): string[] {
   return [...new Set(findDispatches(source, file, wrappers).map((d) => d.verb))];
-}
-
-export const FIXTURE_FORMS =
-  "createTestWorld({ definition, fixture: 'name' }), runner.fixture('name') on the world runner, " +
-  "or a helper of the project's own under tests/ that passes the name it is given to one of these";
-
-const fixtureCarriers: Carriers = (source, call, wrappers) => {
-  const name = calleeName(call.callee as AstNode);
-  const own =
-    name === 'fixture' && (call.callee as AstNode).type === 'MemberExpression' ? [{ node: argAt(call, 0), path: [] }]
-    : name === 'createTestWorld' ? [{ node: argAt(call, 0), path: ['fixture'] }]
-    : [];
-  return [...own, ...helperCarriers(source, call, wrappers)];
-};
-
-export function findFixtureWrappers(sources: readonly SourceFile[]): DispatchWrappers {
-  return findWrappers(sources, fixtureCarriers, ['fixture', 'createTestWorld']);
-}
-
-export function findStartedFixtures(source: string, file?: string, wrappers: DispatchWrappers = NO_DISPATCH_WRAPPERS): string[] {
-  const scoped = parseScoped(source, file);
-  const inSkipped = skippedTestCheck(scoped);
-  const started = new Set<string>();
-  walk(scoped.ast, (node) => {
-    if (node.type !== 'CallExpression' || inSkipped(node)) return;
-    for (const value of carriedValues(scoped, node, fixtureCarriers, wrappers)) {
-      const name = isNode(value) ? literalText(value) : undefined;
-      if (name !== undefined) started.add(name);
-    }
-  });
-  return [...started];
 }
 
 // A truly unreachable guard is proven by the compiler with never; otherwise whoever reaches it gets a message that tells them nothing.

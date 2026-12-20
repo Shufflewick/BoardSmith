@@ -3,9 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { styleText } from 'node:util';
 
-import { buildFormatFixture, computeFormatHash } from '../../contract/fingerprint.js';
-import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
-import { computeProtocolHash } from '../../contract/protocol-fingerprint.js';
+import type { EngineContract } from '../../contract/index.js';
 import { computeRealtimeHash } from '../../contract/realtime-fingerprint.js';
 import { computeRulesWireMembers } from '../../contract/rules-wire-fingerprint.js';
 import { REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
@@ -14,9 +12,7 @@ import { gitNames, gitOutput } from '../lib/git-output.js';
 export interface ContractOptions {
   update?: boolean;
   summary?: string;
-  regenerateFormat?: boolean;
   since?: string;
-  bumpProtocol?: boolean;
   recordRealtime?: boolean;
   recordRulesWire?: boolean;
 }
@@ -26,83 +22,15 @@ const CONTRACT_PATH = resolve(
   '../../contract/engine-contract.json',
 );
 
-const PROTOCOL_PATH = 'src/contract/platform-protocol.json';
-
-const FORMAT_FIXTURE_PATH = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../contract/format-fixture.json',
-);
-
-const RECORD_FORMAT = 'boardsmith contract --update --summary "<what stored bytes now look like>"';
-
 function readContract(): EngineContract | null {
   // An installed copy runs from dist/cli.js, where this path does not exist; the contract is a repo-development concern.
   if (!existsSync(CONTRACT_PATH)) return null;
   return JSON.parse(readFileSync(CONTRACT_PATH, 'utf8')) as EngineContract;
 }
 
-export function nextContract(
-  current: EngineContract,
-  formatHash: string,
-  options: { summary: string; date: string },
-): EngineContract {
+export function nextContract(current: EngineContract, options: { summary: string; date: string }): EngineContract {
   const revision = current.revision + 1;
-  return {
-    revision,
-    formatHash,
-    history: [...current.history, { revision, date: options.date, formatHash, summary: options.summary }],
-  };
-}
-
-const BUMP_PROTOCOL = 'boardsmith contract --bump-protocol --summary "<what changed on the wire, for the platform team>"';
-
-const sameVersion = (a: PlatformProtocolVersion, b: PlatformProtocolVersion | undefined): boolean =>
-  b !== undefined && a.version === b.version && a.date === b.date && a.protocolHash === b.protocolHash && a.summary === b.summary;
-
-// A recorded version is never rewritten: the platform holds hosts built for it, so moving its shape would let a bundle and a host that disagree both claim it.
-function rewrittenVersions(base: readonly PlatformProtocolVersion[], head: readonly PlatformProtocolVersion[]): string[] {
-  return base
-    .filter((recorded, index) => !sameVersion(recorded, head[index]))
-    .map((recorded) =>
-      `This change rewrites version ${recorded.version} of the platform protocol in ${PROTOCOL_PATH}. `
-      + 'A recorded version never changes; put it back and record a new one with:\n  ' + BUMP_PROTOCOL);
-}
-
-function misnumberedVersions(head: readonly PlatformProtocolVersion[]): string[] {
-  return head.slice(1)
-    .filter((entry, index) => entry.version !== head[index]!.version + 1)
-    .map((entry) => {
-      const previous = head[head.indexOf(entry) - 1]!;
-      return `In ${PROTOCOL_PATH}, version ${entry.version} follows version ${previous.version}. Each version is one more than the last.`;
-    });
-}
-
-function unrecordedShapes(head: readonly PlatformProtocolVersion[], computedHash: string): string[] {
-  const newest = head.at(-1);
-  if (newest === undefined) return [`${PROTOCOL_PATH} records no platform protocol version. Record the first with:\n  ${BUMP_PROTOCOL}`];
-  if (newest.protocolHash === computedHash) return [];
-  return [
-    'A shape that crosses the wire between a game\'s bundle and the platform changed, and platform protocol '
-    + `version ${newest.version} records it as it was. Record a new version so the platform can tell bundles `
-    + 'built before and after it apart:\n  ' + BUMP_PROTOCOL
-    + '\nThe shapes are listed in PlatformProtocol, in src/contract/protocol-fingerprint.ts.',
-  ];
-}
-
-export function protocolProblems(
-  base: readonly PlatformProtocolVersion[],
-  head: readonly PlatformProtocolVersion[],
-  computedHash: string,
-): string[] {
-  return [...rewrittenVersions(base, head), ...misnumberedVersions(head), ...unrecordedShapes(head, computedHash)];
-}
-
-export function nextProtocol(
-  head: readonly PlatformProtocolVersion[],
-  protocolHash: string,
-  options: { summary: string; date: string },
-): PlatformProtocolVersion[] {
-  return [...head, { version: (head.at(-1)?.version ?? 0) + 1, date: options.date, protocolHash, summary: options.summary }];
+  return { revision, history: [...current.history, { revision, date: options.date, summary: options.summary }] };
 }
 
 export type RealtimeRecord = Readonly<Record<string, string>>;
@@ -186,8 +114,8 @@ async function reportRealtime(since: string | undefined): Promise<boolean> {
 }
 
 function recordRealtime(options: ContractOptions): void {
-  if (options.since !== undefined || options.update || options.regenerateFormat || options.bumpProtocol || options.recordRulesWire) {
-    console.error(styleText('red', '\n--record-realtime records the real-time protocol on its own, so it cannot be combined with --since, --update, --regenerate-format, --bump-protocol or --record-rules-wire.\n'));
+  if (options.since !== undefined || options.update || options.recordRulesWire) {
+    console.error(styleText('red', '\n--record-realtime records the real-time protocol on its own, so it cannot be combined with --since, --update or --record-rules-wire.\n'));
     console.error('Run each as its own command.\n');
     process.exitCode = 1;
     return;
@@ -295,7 +223,7 @@ async function reportRulesWire(since: string | undefined): Promise<boolean> {
 }
 
 function recordRulesWire(options: ContractOptions): void {
-  if (options.since !== undefined || options.update || options.regenerateFormat || options.bumpProtocol || options.recordRealtime) {
+  if (options.since !== undefined || options.update || options.recordRealtime) {
     console.error(styleText('red', '\n--record-rules-wire records the rules wire on its own, so it cannot be combined with another option.\n'));
     process.exitCode = 1;
     return;
@@ -317,55 +245,6 @@ function recordRulesWire(options: ContractOptions): void {
   console.log(styleText('dim', `\nCommit ${RULES_WIRE_PATH}.\n`));
 }
 
-const PROTOCOL_FILE = resolve(CONTRACT_PATH, '../platform-protocol.json');
-
-function readProtocol(): PlatformProtocolVersion[] {
-  return (JSON.parse(readFileSync(PROTOCOL_FILE, 'utf8')) as { history: PlatformProtocolVersion[] }).history;
-}
-
-async function protocolAt(repo: string, ref: string): Promise<PlatformProtocolVersion[]> {
-  const listed = await gitNames(repo, ['ls-tree', '--name-only', ref, '--', PROTOCOL_PATH]);
-  if (listed.length === 0) return [];
-  return (JSON.parse(await gitOutput(repo, ['show', `${ref}:${PROTOCOL_PATH}`])) as { history: PlatformProtocolVersion[] }).history;
-}
-
-function reportFormat(contract: EngineContract, formatHash: string): boolean {
-  console.log(styleText('cyan', '\nEngine contract\n'));
-  console.log(`  revision        ${contract.revision}`);
-  console.log(`  formatHash      ${contract.formatHash}`);
-
-  const head = contract.history[contract.history.length - 1];
-  if (head) console.log(styleText('dim', `\n  r${head.revision} (${head.date}) — ${head.summary}`));
-
-  if (formatHash === contract.formatHash) {
-    console.log(styleText('green', '\n✓ The engine stores a world\'s partitions in the recorded format.\n'));
-    return true;
-  }
-  console.error(styleText('red', '\n✗ The stored world format changed.\n'));
-  console.error('This engine reads or writes a world\'s partitions differently from the format recorded in');
-  console.error('src/contract/engine-contract.json. A world bundle built with it declares a new world.formatHash,');
-  console.error('and the platform will not move a world stored in the old format onto it. If that is intended,');
-  console.error('record it:');
-  console.error(styleText('bold', `  ${RECORD_FORMAT}`));
-  console.error(styleText('dim', '\nSee docs/engine-contract.md.\n'));
-  return false;
-}
-
-// The record and the fingerprint are both read from the working tree, so an uncommitted bump checks against the shapes it records.
-async function reportProtocol(since: string | undefined): Promise<boolean> {
-  const repo = resolve(CONTRACT_PATH, '../../..');
-  const base = since === undefined ? [] : await protocolAt(repo, since);
-  const problems = protocolProblems(base, readProtocol(), computeProtocolHash());
-  if (problems.length === 0) {
-    console.log(styleText('green', '✓ The platform protocol matches its newest recorded version.\n'));
-    return true;
-  }
-  console.error(styleText('red', '✗ Platform protocol\n'));
-  for (const problem of problems) console.error(`${problem}\n`);
-  console.error(styleText('dim', 'See docs/engine-contract.md.\n'));
-  return false;
-}
-
 export async function contractCommand(options: ContractOptions): Promise<void> {
   const contract = readContract();
   if (contract === null) {
@@ -377,14 +256,14 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  if (options.since !== undefined && (options.update || options.regenerateFormat || options.bumpProtocol)) {
-    console.error(styleText('red', '\n--since only checks, so it cannot be combined with --update, --regenerate-format or --bump-protocol.\n'));
+  if (options.since !== undefined && options.update) {
+    console.error(styleText('red', '\n--since only checks, so it cannot be combined with --update.\n'));
     console.error('Record the change first, commit it, then run the check on its own.\n');
     process.exitCode = 1;
     return;
   }
-  if (options.summary !== undefined && !options.update && !options.bumpProtocol) {
-    console.error(styleText('red', '\n--summary goes with --update or --bump-protocol, and records nothing on its own.\n'));
+  if (options.summary !== undefined && !options.update) {
+    console.error(styleText('red', '\n--summary goes with --update, and records nothing on its own.\n'));
     console.error('To record an engine revision with it:');
     console.error(styleText('bold', '  boardsmith contract --update --summary "<one sentence for game authors>"\n'));
     process.exitCode = 1;
@@ -398,30 +277,10 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     recordRulesWire(options);
     return;
   }
-  if (options.bumpProtocol === true) {
-    bumpProtocol(options);
-    return;
-  }
-  // Regenerating the corpus strands every world holding the old bytes, so it is its own flag, run before the fingerprint refuses the old corpus.
-  if (options.regenerateFormat === true) {
-    const fixture = await buildFormatFixture();
-    writeFileSync(FORMAT_FIXTURE_PATH, `${JSON.stringify(fixture, null, 2)}\n`);
-    console.log(styleText('yellow', '\n! Regenerated src/contract/format-fixture.json.\n'));
-    console.log('A world whose partitions were written under the OLD corpus cannot be read by this');
-    console.log('engine. On ShufflewickPub such a world cannot move onto a bundle built with it:');
-    console.log('the platform refuses the upgrade, because nothing in the new bundle can read it.');
-    console.log(styleText('dim', '\nRecord the new format:'));
-    console.log(styleText('dim', `  ${RECORD_FORMAT}\n`));
-  }
-
-  const formatHash = await computeFormatHash();
-
   if (!options.update) {
-    const formatHolds = reportFormat(contract, formatHash);
-    const protocolHolds = await reportProtocol(options.since);
     const realtimeHolds = await reportRealtime(options.since);
     const rulesWireHolds = await reportRulesWire(options.since);
-    if (!formatHolds || !protocolHolds || !realtimeHolds || !rulesWireHolds) process.exitCode = 1;
+    if (!realtimeHolds || !rulesWireHolds) process.exitCode = 1;
     return;
   }
 
@@ -430,13 +289,13 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     console.error(styleText('red', '\n--summary is required when recording an engine revision.\n'));
     console.error('`boardsmith validate` shows it to a game author whose code stops compiling');
     console.error('after this change, so write it for them, naming what changed:');
-    console.error(styleText('bold', '  boardsmith contract --update --summary "Deck defaults to count-only; draw piles report size again"'));
+    console.error(styleText('bold', '  boardsmith contract --update --summary "A pick\'s options are typed by its schema field"'));
     console.error('');
     process.exitCode = 1;
     return;
   }
 
-  const updated = nextContract(contract, formatHash, {
+  const updated = nextContract(contract, {
     summary,
     date: new Date().toISOString().slice(0, 10),
   });
@@ -444,44 +303,6 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
   writeFileSync(CONTRACT_PATH, `${JSON.stringify(updated, null, 2)}\n`);
 
   console.log(styleText('green', `\n✓ Engine revision ${contract.revision} → ${updated.revision}`));
-  if (formatHash !== contract.formatHash) {
-    console.log(styleText('yellow', '  The stored world format changed: a world stored in the old format cannot move onto a bundle built with this engine.'));
-  }
   console.log(`  Summary: ${summary}`);
   console.log(styleText('dim', '\nCommit src/contract/engine-contract.json.\n'));
-}
-
-// Prints why the options cannot record a version, or gives the summary to record it with.
-function bumpSummary(options: ContractOptions): string | undefined {
-  if (options.update || options.regenerateFormat) {
-    console.error(styleText('red', '\n--bump-protocol records a platform protocol version on its own, so it cannot be combined with --update or --regenerate-format.\n'));
-    console.error('Run each as its own command.\n');
-    return undefined;
-  }
-  const summary = options.summary?.trim();
-  if (!summary) {
-    console.error(styleText('red', '\n--summary is required when recording a platform protocol version.\n'));
-    console.error('Say what changed on the wire, for the platform team:');
-    console.error(styleText('bold', '  boardsmith contract --bump-protocol --summary "Op results carry the seat that acted"\n'));
-  }
-  return summary;
-}
-
-function bumpProtocol(options: ContractOptions): void {
-  const summary = bumpSummary(options);
-  if (!summary) {
-    process.exitCode = 1;
-    return;
-  }
-  const history = readProtocol();
-  const protocolHash = computeProtocolHash();
-  if (history.at(-1)?.protocolHash === protocolHash) {
-    console.error(styleText('yellow', '\nNothing to record: no shape that crosses the wire between a bundle and the platform changed.\n'));
-    process.exitCode = 1;
-    return;
-  }
-  const next = nextProtocol(history, protocolHash, { summary, date: new Date().toISOString().slice(0, 10) });
-  writeFileSync(PROTOCOL_FILE, `${JSON.stringify({ history: next }, null, 2)}\n`);
-  console.log(styleText('green', `\n✓ Platform protocol version ${next.at(-1)!.version}`));
-  console.log(styleText('dim', `\nCommit ${PROTOCOL_PATH}.\n`));
 }

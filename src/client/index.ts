@@ -1,16 +1,4 @@
-export { createDevHostClient } from './dev-host-client.js';
-export type {
-  DevHostClient,
-  DevHostClientOptions,
-  DevHostSeatInfo,
-  DevHostLobbyReply,
-  DevHostStateReply,
-  DevHostInboundMessage,
-} from './dev-host-client.js';
-
 export { audioService, type AudioServiceOptions } from './audio.js';
-
-export type { PublicFlowState, GameState } from './types.js';
 
 export {
   createTouchActionButton,

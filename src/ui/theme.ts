@@ -55,10 +55,6 @@ const DARK_COLOR_TOKENS = `
   --bsg-ok: #54cf9c;
   --bsg-warn: #e6b450;
   --bsg-away: #959ea6;
-  /* Destructive action button (#268) -- see the note in STATIC_TOKENS for why
-     this is its own pair rather than a reference to --bsg-danger. 6.55:1. */
-  --bsg-destructive-surface: #ef7a5f;
-  --bsg-destructive-ink: #2b0d06;
   --bsg-cell: rgba(255,255,255,.035);
   --bsg-cell-line: rgba(255,255,255,.07);
   --bsg-shadow: 0 8px 30px rgba(0,0,0,.45);
@@ -83,9 +79,6 @@ const LIGHT_COLOR_TOKENS = `
   --bsg-ok: #177550;
   --bsg-warn: #855e17;
   --bsg-away: #616970;
-  /* Destructive action button (#268). 7.34:1. */
-  --bsg-destructive-surface: #a3271a;
-  --bsg-destructive-ink: #ffffff;
   --bsg-cell: rgba(22,27,32,.025);
   --bsg-cell-line: rgba(22,27,32,.10);
   --bsg-shadow: 0 10px 34px rgba(22,27,32,.14);
@@ -166,28 +159,7 @@ const STATIC_TOKENS = `
   --bsg-disabled-surface: var(--bsg-surface-2);
   --bsg-disabled-ink: var(--bsg-ink-2);
 
-  /* Destructive verbs -- a defined ground/ink PAIR of their own, per theme, and
-     deliberately NOT a reference to --bsg-danger or --bsg-warn (#268). Those are
-     general-purpose status tokens a game theme remaps for its own copy; one
-     theme in the wild points --bsg-warn at its accent-hover colour, which would
-     have made this emphasis silently do nothing. A theme that wants a different
-     destructive plate overrides THESE TWO, and overriding a pair cannot leave a
-     label stranded on a ground it does not contrast with. The values live in the
-     per-scheme blocks above; contrast is measured in
-     theme.destructive-contrast.test.ts. */
   --bsg-elevation: var(--bsg-shadow-sm);
-
-  /* Drag / drop tokens — defaults registered here; Phase 99 sweep references them */
-  --bsg-draggable-cursor: grab;
-  --bsg-dragging-cursor: grabbing;
-  --bsg-dragging-opacity: .5;
-  --bsg-dragging-scale: .95;
-  --bsg-droptarget-border: 1px solid color-mix(in srgb, var(--bsg-accent) 40%, transparent);
-  --bsg-droptarget-shadow: 0 0 0 1px color-mix(in srgb, var(--bsg-accent) 20%, transparent);
-  --bsg-droptarget-hover-border: 1px solid var(--bsg-accent);
-  --bsg-droptarget-hover-shadow: 0 0 0 2px color-mix(in srgb, var(--bsg-accent) 30%, transparent);
-  --bsg-droptarget-hover-scale: 1.02;
-  --bsg-drag-transition: all var(--bsg-dur-base) var(--bsg-ease);
 
   /* Card back — composite surface token; consumers apply border separately */
   --bsg-card-back: linear-gradient(180deg, var(--bsg-surface-2), var(--bsg-bg-2));

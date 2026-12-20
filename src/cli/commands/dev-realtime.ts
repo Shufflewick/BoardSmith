@@ -12,7 +12,7 @@ import { createRealtimeDevMatches } from '../dev-host/realtime-dev-matches.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
-import { TABLE_UI_ENTRY } from '../lib/game-project.js';
+import { UI_ENTRY } from '../lib/game-project.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from './game-runtime.js';
 
@@ -133,7 +133,7 @@ export async function startRealtimeDevServer(options: {
     },
     { name: "the relay's socket", close: () => relaySocket.close() },
   ];
-  const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'host-main.ts');
+  const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'realtime-host-main.ts');
   const boardsmithRoot = resolve(devHostDir, '..', '..', '..');
   const served = await options.holdings.acquire(
     () =>
@@ -141,7 +141,7 @@ export async function startRealtimeDevServer(options: {
         config: {
           root: options.uiPath,
           server: { fs: { allow: [options.uiPath, options.cwd, boardsmithRoot] } },
-          plugins: [realtimeDevPlugin(join(options.uiPath, TABLE_UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
+          plugins: [realtimeDevPlugin(join(options.uiPath, UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
           optimizeDeps: { exclude: ['boardsmith', 'boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
         },
         port: options.port,

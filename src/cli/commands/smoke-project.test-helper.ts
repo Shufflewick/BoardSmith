@@ -6,23 +6,12 @@ import { commitAll, writeFiles } from '../lib/verify-result.test-helper.js';
 import { devProject } from './dev-project.test-helper.js';
 import type { InitOptions } from './init.js';
 
-export async function smokeProject(
-  world: boolean,
-  files: Record<string, string> = {},
-  { bot, ...init }: Pick<InitOptions, 'sim' | 'realtime'> & { bot?: true } = {},
-): Promise<string> {
-  const dir = await devProject(world, init);
-  if (bot) {
-    const index = join(dir, 'src/rules/index.ts');
-    const scaffolded = await fs.readFile(index, 'utf-8');
-    const withBot = scaffolded.replace('  metrics,\n} as const;', '  metrics,\n  bot: {},\n} as const;');
-    if (withBot === scaffolded) throw new Error(`smokeProject could not add a bot: ${index} no longer ends its gameDefinition with "metrics,".`);
-    await fs.writeFile(index, withBot);
-  }
+export async function smokeProject(files: Record<string, string> = {}, init: Pick<InitOptions, 'realtime'> = {}): Promise<string> {
+  const dir = await devProject(init);
   const modules = join(dir, 'node_modules');
   await fs.mkdir(join(modules, '.bin'), { recursive: true });
   await fs.mkdir(join(modules, '@vue'), { recursive: true });
-  for (const name of ['typescript', 'vue-tsc', 'vitest', 'jsdom', 'axe-core', '@vue/test-utils']) {
+  for (const name of ['typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils']) {
     await fs.symlink(join(INSTALLED_MODULES, name), join(modules, name), 'dir');
   }
   await fs.symlink('../vue-tsc/bin/vue-tsc.js', join(modules, '.bin', 'vue-tsc'));

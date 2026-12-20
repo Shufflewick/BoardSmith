@@ -77,7 +77,7 @@ describe('a real-time game through build and validate', () => {
   it('validates, playing the game twice from one seed', () => {
     expect(validated.thrown).toBeUndefined();
     expect(validated.printed).toMatch(/Real-time smoke check: PASS/);
-    expect(validated.printed).toMatch(/Rules agree with boardsmith.json: PASS/);
+    expect(validated.printed).toMatch(/Real-time game declaration: PASS/);
   });
 
   it('publishes bots for a game with botInput, and validates it with a bot at every seat', () => {

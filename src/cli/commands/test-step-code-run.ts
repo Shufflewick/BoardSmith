@@ -3,9 +3,7 @@ import { posix } from 'node:path';
 import { isSameOrInside, mayBeSameOrInside } from '../lib/path-inside.js';
 import { findDispatches, parseSource, resolveScript, walk, type AstNode, type DispatchWrappers } from './test-step-ast.js';
 
-const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/testing', 'boardsmith/next/testing']);
-
-const MOUNTING_HELPERS = new Set(['renderAsSeat']);
+const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/next/testing']);
 
 // Scans may import literal constants only from here: a contrast check needs a TS palette, which a WebGL scene cannot read from CSS.
 const THEME_CONSTANTS_DIR = 'src/ui/';
@@ -279,12 +277,9 @@ function codeRunIn(source: string, file: string, context: CodeRunContext, visite
     if (what !== undefined) found.push({ line: node.loc.start.line, what });
     const glob = isImportGlob(node) ? globCodeRun(node, file) : undefined;
     if (glob !== undefined) found.push({ line: node.loc.start.line, what: glob });
-    if (node.type === 'Identifier' && MOUNTING_HELPERS.has(node.name as string)) {
-      found.push({ line: node.loc.start.line, what: `uses ${node.name as string}` });
-    }
   });
   for (const { verb, line } of findDispatches(source, file, context.wrappers)) {
-    found.push({ line, what: `dispatches the action "${verb}"` });
+    found.push({ line, what: `plays the move "${verb}"` });
   }
   return found.sort((a, b) => a.line - b.line)[0];
 }

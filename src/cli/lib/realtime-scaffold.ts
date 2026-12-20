@@ -1,6 +1,5 @@
 import { escapeHtml, type GeneratedFile } from './project-scaffold.js';
-import { TABLE_UI_ENTRY } from './game-project.js';
-import { SMOKE_SPEC_PATH } from '../../testing/browser-smoke-verdict.js';
+import { SMOKE_SPEC_PATH, UI_ENTRY } from './game-project.js';
 
 function generateRulesIndexTs(): string {
   return `import type { RealtimeGame } from 'boardsmith/realtime';
@@ -541,7 +540,7 @@ defineRealtimeSmokeTest({
 export function realtimeScaffoldFiles(displayName: string): GeneratedFile[] {
   return [
     { path: 'src/rules/index.ts', content: generateRulesIndexTs() },
-    { path: TABLE_UI_ENTRY, content: generateIndexHtml(displayName) },
+    { path: UI_ENTRY, content: generateIndexHtml(displayName) },
     { path: 'src/ui/main.ts', content: generateMainTs(displayName) },
     { path: 'src/ui/controls.ts', content: generateControlsTs() },
     { path: 'src/ui/PaintBoard.vue', content: generatePaintBoardVue() },

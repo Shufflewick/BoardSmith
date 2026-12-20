@@ -27,21 +27,15 @@ describe('boardsmith/* resolution is derived from the package exports', () => {
     expect(absent).toEqual([]);
   });
 
-  it('resolves boardsmith/world, the entry whose absence was the trap', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/world')).toBe(
-      resolve(cliMonorepoRoot, 'src/world/index.ts'),
+  it('resolves boardsmith/next', () => {
+    expect(boardsmithSourceEntries().get('boardsmith/next')).toBe(
+      resolve(cliMonorepoRoot, 'src/next/index.ts'),
     );
   });
 
   it('resolves a nested subpath the old layout guess could not reach', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/ui/auto-ui')).toBe(
-      resolve(cliMonorepoRoot, 'src/ui/components/auto-ui/index.ts'),
-    );
-  });
-
-  it('resolves the CSS exports, which are files rather than modules', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/ui/animation/drag-drop.css')).toBe(
-      resolve(cliMonorepoRoot, 'src/ui/animation/drag-drop.css'),
+    expect(boardsmithSourceEntries().get('boardsmith/next/ui')).toBe(
+      resolve(cliMonorepoRoot, 'src/next/ui/index.ts'),
     );
   });
 

@@ -1,16 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { existsSync } from 'node:fs';
 import { createServer, type AddressInfo, type Server } from 'node:net';
-import { join } from 'node:path';
 
-import { loadWorldRuntime, startWorldDevServer } from './dev-world.js';
-import { makeCommandBuildDir } from '../lib/command-build-dir.js';
-import { hostHoldings } from '../dev-host/shutdown.js';
-import { worldStoreDir, worldStorePath } from '../dev-host/world-store.js';
 import { devProject, EXIT_WITHIN_MS, spawnDev } from './dev-project.test-helper.js';
-
-// The bundle runs the rules worker by path; this links these tests to it, loading nothing (#1415).
-import.meta.glob('../dev-host/world-rules-worker.ts');
 
 // Bundling the rules under full-suite load can pass Vitest's default. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 90_000 });
@@ -38,45 +29,7 @@ async function expectRefused(cwd: string): Promise<void> {
 }
 
 describe('boardsmith dev on a taken port (#345)', () => {
-  it('a world project: refuses, exits, and never opens the world', async () => {
-    const cwd = await devProject(true);
-    await expectRefused(cwd);
-    expect(existsSync(worldStoreDir(cwd)), 'the refused run opened the world store').toBe(false);
-  });
-
-  it('a table project: refuses and exits', async () => {
-    await expectRefused(await devProject(false));
-  });
-
-  it('a world host whose own listen fails closes the world it opened', async () => {
-    const cwd = await devProject(true);
-    const tempDir = makeCommandBuildDir(cwd, 'dev');
-    const rulesPath = join(cwd, 'src', 'rules');
-    const runtime = await loadWorldRuntime(rulesPath, tempDir);
-    const held = await holdPort();
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      await expect(
-        startWorldDevServer({
-          cwd,
-          uiPath: cwd,
-          rulesDir: rulesPath,
-          runtime,
-          displayName: 'Port Game',
-          port: held.port,
-          host: '127.0.0.1',
-          holdings: hostHoldings(),
-          openBrowser: false,
-          watch: true,
-          reloadRules: () => loadWorldRuntime(rulesPath, tempDir),
-        }),
-      ).rejects.toThrow(`Port ${held.port} is already in use`);
-    } finally {
-      log.mockRestore();
-      await held.release();
-    }
-    // WAL mode: SQLite removes the -wal file when the last connection closes, so one left means still open.
-    expect(existsSync(worldStorePath(cwd)), 'the world was never opened').toBe(true);
-    expect(existsSync(`${worldStorePath(cwd)}-wal`), 'the world store was left open').toBe(false);
+  it('refuses and exits', async () => {
+    await expectRefused(await devProject());
   });
 });

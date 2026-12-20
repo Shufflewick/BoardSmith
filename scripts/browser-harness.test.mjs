@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, matchesGlob, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { browserScripts, knownFailure, recordWorldFrames, runBrowserRegression, runUntilHung } from './browser-harness.mjs';
+import { browserScripts, recordRealtimeFrames, runBrowserRegression, runUntilHung } from './browser-harness.mjs';
 import { BROWSER_SUITE_CONFIG } from '../src/cli/commands/test.ts';
 // Imported so `vitest run --changed` runs this file, which lists the suite through it, when it changes (#1375).
 import browserConfig from '../vitest.browser.config.ts';
@@ -16,7 +16,7 @@ import policy from '../.agent-policy.json';
 import.meta.glob(['/src/testing/installed-modules.test-helper.ts', '/src/cli/spawn-cli.test-helper.ts']);
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
-import.meta.glob(['../src/cli/commands/dev-world.ts', '../src/cli/commands/fixture-table.test-helper.ts', '../src/cli/commands/fixture-world.test-helper.ts']);
+import.meta.glob(['../src/cli/commands/fixture-table.test-helper.ts']);
 // Links the browser suite's test file, which `vitest list` collects, so `--changed` runs this file (#1409).
 import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
@@ -36,7 +36,7 @@ const listed = spawnSync(process.execPath, [vitest, 'list', '--config', BROWSER_
 });
 const browserSuiteCases = `${listed.stdout}${listed.stderr}`;
 
-describe('#231: the fixture world has one owner', () => {
+describe('#231: the fixture game has one owner', () => {
   it('finds the browser regressions to check', () => {
     // If this ever reads zero, the naming changed and every assertion below went quiet.
     expect(browserScripts().length).toBeGreaterThanOrEqual(3);
@@ -59,9 +59,7 @@ describe('#231: the fixture world has one owner', () => {
 
   it.each(browserScripts())('%s cannot start a host or write a fixture on its own', (name) => {
     const source = read(name);
-    expect(source, `${name} must not start its own world host`).not.toContain('startWorldHost');
-    expect(source, `${name} must not write its own fixture`).not.toContain('writeWorldFixture');
-    for (const lifetime of ['withFixtureWorld', 'withFixtureTable', 'withFixtureRealtime']) {
+    for (const lifetime of ['withFixtureRealtime', 'withBuiltNextTutorials']) {
       expect(source, `${name} must not take the fixture lifetime apart`).not.toContain(lifetime);
     }
   });
@@ -70,7 +68,7 @@ describe('#231: the fixture world has one owner', () => {
 describe('every browser regression launches the one Chromium build the harness picks', () => {
   it.each(browserScripts())('%s launches through the harness, not chromium.launch()', (name) => {
     const source = read(name);
-    expect(source, `${name} must launch with the harness's launch(), directly or through onDesktopTable()`).toMatch(/await launch\((\{ classicScrollbars: true \})?\)|onDesktopTable\(launch,/);
+    expect(source, `${name} must launch with the harness's launch()`).toMatch(/await launch\((\{ classicScrollbars: true \})?\)/);
     expect(source, `${name} must not choose its own browser build`).not.toContain('chromium.launch(');
   });
 
@@ -97,23 +95,10 @@ describe('#1604: a regression that lays a page out at phone size names its brows
   });
 });
 
-describe('#231: the fixture world stops the host before it removes the project', () => {
-  const harness = readFileSync(join(SCRIPTS, 'browser-harness.mjs'), 'utf8');
-  const lifetime = readFileSync(
-    join(REPO, 'src', 'cli', 'commands', 'fixture-world.test-helper.ts'),
-    'utf8',
-  );
-
-  it('exports no piece of the lifetime on its own', () => {
-    expect(lifetime).not.toMatch(/export (async )?function (writeWorldFixture|startWorldHost)\b/);
-    expect(lifetime).toMatch(/export async function withFixtureWorld\b/);
-    expect(harness).not.toMatch(/export (async )?function withFixtureWorld\b/);
-    expect(harness).toMatch(/export async function runBrowserRegression\b/);
-  });
-
+describe('#231: the fixture game stops the host before it removes the project', () => {
   const table = readFileSync(join(REPO, 'src', 'cli', 'commands', 'fixture-table.test-helper.ts'), 'utf8');
 
-  it('withFixtureProject, behind withFixtureTable and withFixtureRealtime, awaits the stop inside the guard that removes the project', () => {
+  it('withFixtureProject, behind withFixtureRealtime, awaits the stop inside the guard that removes the project', () => {
     const body = table.slice(table.indexOf('async function withFixtureProject'));
     const stop = body.indexOf('await started.finish(');
     const remove = body.indexOf('rmSync(parent');
@@ -125,21 +110,11 @@ describe('#231: the fixture world stops the host before it removes the project',
         'the host it never stopped (#231)',
     ).toBeLessThan(remove);
   });
-
-  it('withFixtureWorld holds the project before the host, so its holdings close the host first', () => {
-    const body = lifetime.slice(lifetime.indexOf('async function withFixtureWorld'));
-    const remove = body.indexOf('rmSync(fixture');
-    const host = body.indexOf('startWorldHost(fixture');
-    expect(remove, 'withFixtureWorld must hold the fixture removal').toBeGreaterThan(-1);
-    expect(host, 'withFixtureWorld must start the host').toBeGreaterThan(-1);
-    expect(remove, 'the project must be held BEFORE the host, or it is removed under it (#231)').toBeLessThan(host);
-    expect(body).toContain('await holdings.run()');
-  });
 });
 
 describe('#358: a browser regression finds the packages where Node does', () => {
   it('gets past the install check in any checkout, a worktree included', () => {
-    const run = spawnSync(process.execPath, [join(SCRIPTS, 'world-offers-latch-browser.mjs')], {
+    const run = spawnSync(process.execPath, [join(SCRIPTS, 'realtime-lobby-browser.mjs')], {
       cwd: REPO,
       encoding: 'utf8',
       env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: join(REPO, 'no-browsers-here') },
@@ -185,7 +160,7 @@ function browserSuiteFiles() {
     BROWSER_SUITE_CONFIG, ...include, ...globalSetup, ...setupFiles,
     'scripts/browser-harness.mjs', ...browserScripts().map((name) => `scripts/${name}`),
     'src/cli/commands/test.ts',
-    // The table fixture runs these as child processes, which no import shows.
+    // The fixture runs these as child processes, which no import shows.
     'src/cli/commands/init.ts', 'src/cli/commands/dev.ts',
   ];
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
@@ -199,17 +174,17 @@ function browserSuiteFiles() {
 }
 
 describe('#533: every browser regression runs automatically', () => {
-  it('runs the browser suite at merge when UI, dev host, world or a file the browser suite is built from changes', () => {
+  it('runs the browser suite at merge when UI, dev host or a file the browser suite is built from changes', () => {
     expect(policy.merge?.extraMergeSteps, 'merge.extraMergeSteps in .agent-policy.json').toBeDefined();
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/GameShell.vue', 'src/cli/dev-host/bridge.ts', 'src/world/engine.ts', 'scripts/ordered-list-browser.mjs']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/cli/dev-host/next-host-main.ts', 'scripts/ordered-list-browser.mjs']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));
     expect(missing, `The browser suite runs these files, so add each to the browser step's whenChanged in .agent-policy.json:\n${missing.join('\n')}\n`).toEqual([]);
-    for (const path of ['src/bot/mcts-bot.ts', 'src/cli/commands/verify.ts', 'docs/browser-testing.md', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
+    for (const path of ['src/next/game.ts', 'src/cli/commands/verify.ts', 'docs/browser-testing.md', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
       expect(runsFor(path), path).toBe(false);
     }
   });
@@ -239,26 +214,7 @@ describe('#533: every browser regression runs automatically', () => {
   });
 });
 
-describe('#231: the world dev host hands back an awaitable stop', () => {
-  const source = readFileSync(join(REPO, 'src', 'cli', 'commands', 'dev-world.ts'), 'utf8');
-  const at = (needle) => {
-    const index = source.indexOf(needle);
-    expect(index, `dev-world.ts no longer contains ${JSON.stringify(needle)}`).toBeGreaterThan(-1);
-    return index;
-  };
-
-  it('returns the stop rather than only registering a signal handler', () => {
-    expect(source).toContain('interface WorldDevServer');
-    expect(source).toMatch(/return \{ hostUrl, stop: \(\) => options\.holdings\.run\(\) \}/);
-  });
-
-  it('closes the pages and Vite, then the world, and only then lets the process go', () => {
-    expect(at('(opened) => [closesWorld(opened)]')).toBeLessThan(at('(opened) => [...pages, ...opened.resources]'));
-    expect(source).not.toMatch(/process\.exit\(/);
-  });
-});
-
-describe('#922: one recorder for the world socket\'s frames', () => {
+describe('#922: one recorder for the real-time socket\'s frames', () => {
   function pageWithSocket(page, url) {
     const ws = Object.assign(new EventEmitter(), { url: () => url });
     page.emit('websocket', ws);
@@ -267,16 +223,16 @@ describe('#922: one recorder for the world socket\'s frames', () => {
 
   it('parses the frames each way and keeps one that is not a JSON object as text, rather than crashing', () => {
     const page = new EventEmitter();
-    const frames = recordWorldFrames(page);
-    const world = pageWithSocket(page, 'ws://127.0.0.1:5173/__boardsmith/world');
+    const frames = recordRealtimeFrames(page);
+    const realtime = pageWithSocket(page, 'ws://127.0.0.1:5173/__boardsmith/realtime');
     const vite = pageWithSocket(page, 'ws://127.0.0.1:5173/?token=vite-hmr');
-    world.emit('framesent', { payload: '{"type":"pick","requestId":1}' });
-    world.emit('framesent', { payload: 'ping' });
-    world.emit('framereceived', { payload: 'null' });
-    world.emit('framereceived', { payload: '{"type":"world_pick_result","requestId":1}' });
+    realtime.emit('framesent', { payload: '{"type":"pick","requestId":1}' });
+    realtime.emit('framesent', { payload: 'ping' });
+    realtime.emit('framereceived', { payload: 'null' });
+    realtime.emit('framereceived', { payload: '{"type":"pick_result","requestId":1}' });
     vite.emit('framesent', { payload: '{"type":"vite"}' });
     expect(frames.sent).toEqual([{ type: 'pick', requestId: 1 }, { unparsed: 'ping' }]);
-    expect(frames.received).toEqual([{ unparsed: 'null' }, { type: 'world_pick_result', requestId: 1 }]);
+    expect(frames.received).toEqual([{ unparsed: 'null' }, { type: 'pick_result', requestId: 1 }]);
   });
 
   it.each(browserScripts())('%s records socket frames through the browser harness', (name) => {
@@ -286,51 +242,19 @@ describe('#922: one recorder for the world socket\'s frames', () => {
   });
 });
 
-describe('#1318: a table fixture is `true` or `{ files }`', () => {
-  it.each([[{}], [{ file: {} }], [{ files: null }]])('refuses table: %j before it serves anything', async (table) => {
-    await expect(runBrowserRegression({ script: 'x-browser.mjs', table }, () => 0)).rejects.toThrow(
-      'x-browser.mjs: `table` is `true` or `{ files: { <path in the project>: <text> } }`',
+describe('#1318: a real-time fixture is `true` or `{ devFlags, files }`', () => {
+  it.each([[null], [{ files: null }], [{ devFlags: 'x' }]])('refuses realtime: %j before it serves anything', async (realtime) => {
+    await expect(runBrowserRegression({ script: 'x-browser.mjs', realtime }, () => 0)).rejects.toThrow(
+      'x-browser.mjs: `realtime` is `true` or a configuration with `devFlags` and `files`',
     );
   });
 });
 
 describe('#1604: a script names the browsers it runs in', () => {
   it.each([[[]], [['firefox']], [['chromium', 'safari']]])('refuses engines: %j before it serves anything', async (engines) => {
-    await expect(runBrowserRegression({ script: 'x-browser.mjs', engines, table: true }, () => 0)).rejects.toThrow(
+    await expect(runBrowserRegression({ script: 'x-browser.mjs', engines, realtime: true }, () => 0)).rejects.toThrow(
       "x-browser.mjs: `engines` lists 'chromium' and/or 'webkit'",
     );
-  });
-});
-
-describe('#1604: a known failure passes only while it fails for its reason', () => {
-  async function outcome(body) {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      await knownFailure('a defect', { issue: '#1', because: 'the drag never started' }, body);
-      return log.mock.calls.map((call) => call.join(' ')).join('\n');
-    } finally {
-      log.mockRestore();
-    }
-  }
-
-  it('passes while the body fails with the reason', async () => {
-    const printed = await outcome(() => {
-      throw new Error('the drag never started: no drop target');
-    });
-    expect(printed).toContain('ok    a defect (fails until #1)');
-    expect(printed).toContain('as expected: the drag never started: no drop target');
-  });
-
-  it('fails once the body passes, saying to make it a plain check', async () => {
-    expect(await outcome(() => {})).toContain('it passes now, so #1 has fixed it: make it a plain check().');
-  });
-
-  it('fails when the body fails for another reason', async () => {
-    const printed = await outcome(() => {
-      throw new Error('locator.tap: Timeout');
-    });
-    expect(printed).toContain('FAIL  a defect (fails until #1)');
-    expect(printed).toContain('it failed, but not because the drag never started: locator.tap: Timeout');
   });
 });
 

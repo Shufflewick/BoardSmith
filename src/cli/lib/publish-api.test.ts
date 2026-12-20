@@ -249,12 +249,6 @@ describe('initiatePublish manifest payload', () => {
       .toBe('world');
   });
 
-  it('threads a roundDeadline block through to the initiate body', async () => {
-    const roundDeadline = { defaultHours: 72, minHours: 6, maxHours: 336, mindingSafe: true };
-    expect((await sentManifest({ displayName: 'Fixture', roundDeadline })).roundDeadline)
-      .toEqual(roundDeadline);
-  });
-
   it('threads a derived world block through, and omits it for a table', async () => {
     const world = { maxPlayers: 40, ui: true };
     expect((await sentManifest({ displayName: 'Fixture', world })).world).toEqual(world);

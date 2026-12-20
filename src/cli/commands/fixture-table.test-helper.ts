@@ -38,14 +38,6 @@ function writeFixture(parent: string, name: string, flags: readonly string[], fi
   return dir;
 }
 
-export function withFixtureTable<T>(
-  body: (served: ServedTable) => Promise<T>,
-  files: TableFiles = {},
-  devFlags: readonly string[] = [],
-): Promise<T> {
-  return withFixtureProject('table-fixture', [], files, body, devFlags);
-}
-
 export function withFixtureRealtime<T>(body: (served: ServedTable) => Promise<T>, devFlags: readonly string[] = [], files: TableFiles = {}): Promise<T> {
   return withFixtureProject('realtime-fixture', ['--realtime'], files, body, devFlags);
 }

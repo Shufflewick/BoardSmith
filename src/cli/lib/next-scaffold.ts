@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { GeneratedFile } from './project-scaffold.js';
 
-// A whole game in one rules file, with the test kit's test beside it: what `boardsmith init --next` writes.
+// A whole game in one rules file, with the test kit's test beside it: what `boardsmith init` writes.
 export function nextScaffoldFiles(displayName: string): GeneratedFile[] {
   return [
     { path: join('src', 'rules', 'index.ts'), content: rulesIndex(displayName) },
@@ -40,18 +40,42 @@ export const game = rules.game({
 `;
 
 const GAME_TEST = `import { describe, expect, it } from 'vitest';
+import { play, start } from 'boardsmith/next';
 import { table } from 'boardsmith/next/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the game', () => {
+  it('is played by two players', () => {
+    expect(() => table(game, { seats: 3 })).toThrow(/played by 2 players/);
+  });
+
+  it('starts with fifteen stones and seat 1 to move', () => {
+    expect(table(game, { seats: 2 }).data).toEqual({ stones: 15, turn: 1, winner: null });
+  });
+
+  it('passes the turn back and forth', () => {
+    const played = table(game, { seats: 2 });
+    played.play(1, 'take', { count: 1 });
+    expect(played.data).toEqual({ stones: 14, turn: 2, winner: null });
+    played.play(2, 'take', { count: 3 });
+    expect(played.data).toEqual({ stones: 11, turn: 1, winner: null });
+  });
+
+  it('tells everyone how many stones a seat took', () => {
+    const { state } = start(game, { seed: 'log', seats: 2 });
+    const taken = play(game, state, { seat: 1, move: 'take', picks: { count: 2 }, step: 0 });
+    expect(taken.ok && taken.log).toEqual([{ what: 'Seat 1 took 2.' }]);
+  });
+
   it('lets the seat that takes the last stone win', () => {
     const played = table(game, { seats: 2, data: { stones: 2, turn: 1, winner: null } });
     played.play(1, 'take', { count: 2 });
     expect(played.data.winner).toBe(1);
   });
 
-  it('refuses taking more than three stones', () => {
+  it('refuses taking no stones, or more than three', () => {
     const played = table(game, { seats: 2 });
+    expect(played.refusal(1, 'take', { count: 0 })).toMatch(/./);
     expect(played.refusal(1, 'take', { count: 4 })).toMatch(/./);
   });
 });

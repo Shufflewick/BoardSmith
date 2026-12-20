@@ -4,10 +4,7 @@ import noFilesystem from './rules/no-filesystem.js';
 import noTimers from './rules/no-timers.js';
 import noNondeterministic from './rules/no-nondeterministic.js';
 import noEval from './rules/no-eval.js';
-import noElementIdentityComparison from './rules/no-element-identity-comparison.js';
-import noElementArrayState from './rules/no-element-array-state.js';
 import noSilentDispatchFallthrough from './rules/no-silent-dispatch-fallthrough.js';
-import noEngineFieldShadow from './rules/no-engine-field-shadow.js';
 import wholeNumberMath from './rules/whole-number-math.js';
 
 const base = {
@@ -22,10 +19,7 @@ const base = {
     'no-timers': noTimers,
     'no-nondeterministic': noNondeterministic,
     'no-eval': noEval,
-    'no-element-identity-comparison': noElementIdentityComparison,
-    'no-element-array-state': noElementArrayState,
     'no-silent-dispatch-fallthrough': noSilentDispatchFallthrough,
-    'no-engine-field-shadow': noEngineFieldShadow,
     'whole-number-math': wholeNumberMath,
   },
 };
@@ -46,34 +40,20 @@ export const ruleGroups = {
    */
   security: ['no-network', 'no-filesystem', 'no-eval'],
   /**
-   * Enforced only for code that runs inside the executor sandbox: the rules
-   * bundle and any shared modules it imports. The executor must be deterministic
-   * and synchronous so a restored state plays on exactly as it did, for undo and
-   * for the bot's search. Not applied to the UI, which runs in the browser and
+   * Enforced only for the rules and any shared modules they import, which must be
+   * deterministic and synchronous so a restored state plays on exactly as it did.
+   * Not applied to the UI, which runs in the browser and
    * cannot affect game state, so timers and randomness there are legitimate.
    */
   determinism: ['no-timers', 'no-nondeterministic'],
-  /**
-   * Two anti-patterns that corrupt undo, restore and MCTS exploration without tripping the rules
-   * above: comparing `GameElement` instances by `===` (identity is not stable across
-   * clone/restore) and persisting a raw element array as game state (a second copy of the element
-   * tree that drifts from it).
-   */
-  identity: ['no-element-identity-comparison', 'no-element-array-state'],
   /**
    * A per-item dispatch written as a chain of `if (...) { ...; continue; }` with nothing after it
    * resolves an unmatched item to nothing: no outcome, no refusal, no record.
    */
   silence: ['no-silent-dispatch-fallthrough'],
   /**
-   * The names the engine owns on every Game. A zone called `pile` works until the first
-   * restore, then silently reads the engine's container instead.
-   */
-  ownership: ['no-engine-field-shadow'],
-  /**
    * Enforced only by `configs.realtime`, for real-time game rules (`boardsmith/realtime`):
    * whole numbers only, so every browser running the same steps computes the same state.
-   * Table games use fractions legitimately (`game.random() * 6`).
    */
   wholeNumber: ['whole-number-math'],
 } as const satisfies Record<string, readonly RuleName[]>;

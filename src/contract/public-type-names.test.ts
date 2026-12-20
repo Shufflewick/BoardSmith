@@ -9,24 +9,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 // Links package.json and every entry point, so `vitest run --changed` runs this file when anything they export changes; nothing loads (#1931).
 const LINKED = import.meta.glob([
   '/package.json',
-  '/src/engine/index.ts',
   '/src/ui/index.ts',
-  '/src/ui/components/auto-ui/index.ts',
-  '/src/ui/components/dice/index.ts',
-  '/src/ui/debug.ts',
-  '/src/session/index.ts',
-  '/src/session/view-patch.ts',
   '/src/persistence/index.ts',
-  '/src/testing/index.ts',
-  '/src/sim/index.ts',
-  '/src/testing/browser-smoke.ts',
-  '/src/cli/lib/asset-scan.ts',
+  '/src/testing/browser-realtime-smoke.ts',
   '/src/eslint-plugin/index.ts',
   '/src/vite-config/index.d.ts',
-  '/src/bot/index.ts',
   '/src/client/index.ts',
-  '/src/runtime/index.ts',
-  '/src/world/index.ts',
   '/src/realtime/index.ts',
   '/src/next/index.ts',
   '/src/next/testing.ts',
@@ -134,25 +122,7 @@ const PROGRAM = ts.createProgram(Object.values(ENTRIES), parsed.options);
 const COLLISIONS = typeNameCollisions(PROGRAM, ENTRIES, ROOT);
 const SURFACE = surfaceProblems(PROGRAM, ENTRIES, ROOT);
 
-const SHARED_ACCEPTED: readonly string[] = [
-  'src/engine/element/game.ts:GameClass',
-  'src/engine/action/types.ts:PickTrace',
-  'src/engine/utils/snapshot.ts:CheckpointPolicy',
-  'src/engine/utils/snapshot.ts:UndoPolicy',
-  'src/types/protocol.ts:PickFilter',
-  'src/engine/element/hex-grid.ts:HexOrientation',
-  'src/engine/element/game.ts:AnimationEvent',
-  'src/types/protocol.ts:ElementRef',
-  'src/world/contract.ts:WorldActionOffer',
-  'src/engine/flow/public-flow-state.ts:PublicFlowState',
-  'src/session/colors.ts:ColorChoice',
-  'src/ui/components/auto-ui/ActionPanel.vue:default',
-  'src/ui/types.ts:GameViewElement',
-  'src/ui/types.ts:BoardPlayer',
-  'src/ui/components/auto-ui/renderer-registry.ts:registerRenderer',
-  'src/ui/composables/useActionControllerTypes.ts:EnrichedPickMetadata',
-  'src/ui/composables/useActionControllerTypes.ts:EnrichedActionMetadata',
-];
+const SHARED_ACCEPTED: readonly string[] = [];
 
 function describeCollision(name: string, declarations: Map<string, string[]>): string {
   const lines = [...declarations].map(([id, entries]) => `    ${id}  (exported by ${entries.join(', ')})`);

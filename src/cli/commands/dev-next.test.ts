@@ -64,10 +64,9 @@ const checkersProject = (): string => {
 };
 
 describe('boardsmith dev --tutorial on a boardsmith/next game', () => {
-  it('takes --tutorial alone, for a game with a tutorial', () => {
+  it('takes --tutorial for a game with a tutorial, alone', () => {
     expect(nextDevTutorial({}, checkers)).toBe(false);
     expect(nextDevTutorial({ tutorial: true }, checkers)).toBe(true);
-    expect(() => nextDevTutorial({ tutorial: 'basics' }, checkers)).toThrow('--tutorial basics names a lesson, but a tutorial written with boardsmith/next has no lessons. Pass --tutorial alone.');
     expect(() => nextDevTutorial({ tutorial: true, players: '2' }, checkers)).toThrow('--tutorial starts with the fewest seats the game takes, so it takes no --players. Leave --players out.');
     expect(() => nextDevTutorial({ tutorial: true }, cribbage)).toThrow('--tutorial plays the game’s tutorial, but Cribbage has none. Give its rules.game a tutorial, or leave --tutorial out.');
     expect(() => nextDevTutorial({ tutorial: true }, hall)).toThrow('--tutorial plays a game’s tutorial, but The Hall is a world, which has none. Leave --tutorial out.');

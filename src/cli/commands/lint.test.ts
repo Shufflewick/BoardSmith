@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { lintCommand, lintFile } from './lint.js';
+import { lintCommand } from './lint.js';
 import { runTool } from '../lib/run-tool.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
@@ -25,45 +25,6 @@ const stylelintGlobalDir = (home: string): string => (process.platform === 'darw
 let fakeHome: string;
 beforeEach(() => { fakeHome = isolateHome(); });
 afterEach(() => { vi.unstubAllEnvs(); });
-
-const rulesFor = (code: string): string[] =>
-  lintFile('game.ts', code, []).map((issue) => issue.rule);
-
-describe('element identity comparison is left to the AST rule (#34)', () => {
-  it.each([
-    'const same = c.id === card.id;',
-    'const same = p.pieceId === pieceId;',
-    'const same = a.id === piece.id;',
-    'const found = hands.find((h) => h.id === hand.id);',
-  ])('does not flag the .id comparison it recommends: %s', (code) => {
-    expect(rulesFor(code)).not.toContain('element-equality');
-  });
-
-  it('leaves no element-equality rule behind to false-positive with', () => {
-    expect(rulesFor('const same = cardA === cardB;')).not.toContain('element-equality');
-  });
-});
-
-describe('element-indexof stays narrow', () => {
-  it('flags indexOf on what is plainly an element', () => {
-    expect(rulesFor('const i = hand.indexOf(card);')).toContain('element-indexof');
-  });
-
-  it('does not flag indexOf on an id, which is a value comparison', () => {
-    expect(rulesFor('const i = ids.indexOf(cardId);')).not.toContain('element-indexof');
-    expect(rulesFor('const i = ids.indexOf(pieceId);')).not.toContain('element-indexof');
-  });
-});
-
-describe('the rules that were never the problem still fire', () => {
-  it('still flags .includes() on a collection of elements', () => {
-    expect(rulesFor('const has = hand.includes(card);')).toContain('element-includes');
-  });
-
-  it('leaves ordinary game code alone', () => {
-    expect(rulesFor('const total = game.all(Card).length + 1;')).toEqual([]);
-  });
-});
 
 describe('lint reads a Stylelint config from package.json (#1014)', () => {
   const originalCwd = process.cwd();
@@ -308,7 +269,7 @@ describe('lint refuses a Stylelint install whose config search it does not copy 
   });
 });
 
-describe('the pitfall hints read every game source file the sandbox scan reads (#1005)', () => {
+describe('the pitfall check reads every game source file (#1005)', () => {
   const originalCwd = process.cwd();
   afterEach(() => {
     vi.restoreAllMocks();
@@ -318,7 +279,7 @@ describe('the pitfall hints read every game source file the sandbox scan reads (
   it('fires in .tsx and .mts files, and skips node_modules and dot folders', async () => {
     const dir = tempTree('boardsmith-lint-sources-');
     writeFileSync(join(dir, 'boardsmith.json'), '{}');
-    const game = 'export class G extends Game {\n}\n';
+    const game = "export const page = fetch('https://example.com');\n";
     for (const rel of ['src/rules/a.tsx', 'src/rules/b.mts', 'src/node_modules/c.ts', 'src/.cache/d.ts']) {
       mkdirSync(join(dir, dirname(rel)), { recursive: true });
       writeFileSync(join(dir, rel), game);
@@ -326,6 +287,7 @@ describe('the pitfall hints read every game source file the sandbox scan reads (
     process.chdir(dir);
     const out: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((...args) => { out.push(args.join(' ')); });
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
     await lintCommand({});
 
@@ -334,94 +296,6 @@ describe('the pitfall hints read every game source file the sandbox scan reads (
     expect(text).toContain(join('src', 'rules', 'b.mts'));
     expect(text).not.toContain('c.ts');
     expect(text).not.toContain('d.ts');
-  });
-});
-
-describe('element-indexof and player-element-ref know the game\'s own element classes (#1617)', () => {
-  const originalCwd = process.cwd();
-  afterEach(() => {
-    vi.restoreAllMocks();
-    process.chdir(originalCwd);
-  });
-
-  async function pitfallsFor(files: Record<string, string>): Promise<string> {
-    const dir = tempTree('boardsmith-lint-classes-');
-    writeFileSync(join(dir, 'boardsmith.json'), '{}');
-    for (const [rel, code] of Object.entries(files)) {
-      mkdirSync(join(dir, dirname(rel)), { recursive: true });
-      writeFileSync(join(dir, rel), code);
-    }
-    process.chdir(dir);
-    const out: string[] = [];
-    vi.spyOn(console, 'log').mockImplementation((...args) => { out.push(args.join(' ')); });
-    await lintCommand({});
-    return out.join('\n');
-  }
-
-  const elements = 'export class Sector extends Space<MyGame> {}\nexport class HomeSector<G extends MyGame = MyGame> extends Sector {}\n';
-
-  it('flags indexOf on an element of a class the game declares in another file', async () => {
-    const text = await pitfallsFor({
-      'src/rules/elements.ts': elements,
-      'src/rules/moves.ts': 'const i = sectors.indexOf(sector);\nconst j = homes.indexOf(homeSector);\n',
-    });
-    expect(text.match(/\(element-indexof\)/g)).toHaveLength(2);
-  });
-
-  it('flags a Player field typed as a class the game declares, through a subclass', async () => {
-    const text = await pitfallsFor({
-      'src/rules/elements.ts': elements,
-      'src/rules/player.ts': 'export class FooPlayer extends Player {\n  home: HomeSector;\n}\n',
-    });
-    expect(text).toContain('(player-element-ref)');
-  });
-
-  it('leaves an id of a game element class alone', async () => {
-    const text = await pitfallsFor({
-      'src/rules/elements.ts': elements,
-      'src/rules/moves.ts': 'const i = ids.indexOf(sectorId);\n',
-    });
-    expect(text).not.toContain('(element-indexof)');
-  });
-
-  it('flags a name ending in the class, not one that only starts with it', async () => {
-    const text = await pitfallsFor({
-      'src/rules/elements.ts': 'export class Location extends Space {}\n',
-      'src/rules/moves.ts': 'const i = names.indexOf(locationName);\nconst j = places.indexOf(startLocation);\n',
-    });
-    expect(text.match(/\(element-indexof\)/g)).toHaveLength(1);
-    expect(text).toMatch(/moves\.ts\n\s+2:/);
-  });
-
-  it('follows a parent named through a namespace import', async () => {
-    const text = await pitfallsFor({
-      'src/rules/elements.ts': 'export class Sector extends bs.Space {}\n',
-      'src/rules/moves.ts': 'const i = sectors.indexOf(sector);\n',
-    });
-    expect(text).toContain('(element-indexof)');
-  });
-
-  it('counts a class as an element when any file declares it as one, whatever order the files are read in', async () => {
-    for (const [first, second] of [['a', 'b'], ['b', 'a']]) {
-      const text = await pitfallsFor({
-        [`src/${first}.ts`]: 'export class Marker extends Piece {}\n',
-        [`src/${second}.ts`]: 'export class Marker extends Base {}\nconst i = markers.indexOf(marker);\n',
-      });
-      expect(text).toContain('(element-indexof)');
-    }
-  });
-
-  it('suggests registering every element class the game declares, and only those', async () => {
-    const text = await pitfallsFor({
-      'src/rules/sector.ts': 'export class Sector extends Space {}\n',
-      'src/rules/game.ts': [
-        'export class HomeSector<G extends MyGame = MyGame> extends Sector {}',
-        'export class MoveHandler extends HandlerBase {}',
-        'export class MyGame extends Game {',
-        '}',
-      ].join('\n'),
-    });
-    expect(text).toContain('Add: this.registerElements([HomeSector])');
   });
 });
 

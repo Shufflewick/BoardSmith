@@ -1,34 +1,28 @@
 import { execFile } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { realtimeProject } from './realtime-project.test-helper.js';
 import { CLI_BIN } from '../spawn-cli.test-helper.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
 // The builds read these by path, and the CLI loads its command tree; this links them, loading nothing (#1415).
-import.meta.glob(['./simulate.fixture.ts', '/src/vite-config/index.js', '/src/cli/**/*.ts', '!**/*.test.ts']);
+import.meta.glob(['/src/vite-config/index.js', '/src/cli/**/*.ts', '!**/*.test.ts']);
 
+// A real-time game's page and vite config are its own, so the comment must be dropped by the config it brings.
 function game(viteConfig: string): string {
-  const dir = tempTree('boardsmith-build-template-comments-');
-  mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
+  const dir = realtimeProject();
   const files: Record<string, string> = {
-    'boardsmith.json': JSON.stringify({ name: 'fixture', displayName: 'Fixture', backend: 'table' }),
-    'package.json': JSON.stringify({ name: 'fixture', version: '1.0.0' }),
     'index.html': '<!doctype html><html><body><div id="app"></div><script type="module" src="/src/main.ts"></script></body></html>\n',
     'vite.config.mjs': viteConfig,
-    'src/rules/index.ts':
-      `import { DeadEndGame } from ${JSON.stringify(join(here, 'simulate.fixture.ts'))};\n` +
-      "export const gameDefinition = { gameClass: DeadEndGame, gameType: 'fixture', minPlayers: 3, maxPlayers: 4 };\n",
     'src/Panel.vue': '<template>\n  <!-- the panel comment -->\n  <div class="panel">actions</div>\n</template>\n',
     'src/main.ts': "import { createApp, h } from 'vue';\nimport Panel from './Panel.vue';\ncreateApp({ render: () => h(Panel, { 'data-testid': 'bs-action-panel' }) }).mount('#app');\n",
   };
   for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
-  symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'));
   return dir;
 }
 

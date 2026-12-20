@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join } from 'node:path';
 import { CLI_BIN, spawnCli } from '../spawn-cli.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
+import { nextScaffoldFiles } from '../lib/next-scaffold.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 
@@ -15,10 +16,11 @@ async function gameProject(files: Record<string, string>): Promise<string> {
   const tree = tempTree('bs-test-cmd-');
   const project = join(tree, 'game');
   const all: Record<string, string> = {
-    'boardsmith.json': '{"name":"game"}\n',
+    'boardsmith.json': '{"name":"game","backend":"table"}\n',
     // An ES module package, as `boardsmith init` writes it, so its config can import boardsmith.
     'package.json': '{ "type": "module" }\n',
     'vite.config.ts': GAME_VITE_CONFIG,
+    'src/rules/index.ts': nextScaffoldFiles('Game')[0].content,
     'tests/ok.test.ts': "import { it } from 'vitest';\nit('holds', () => {});\n",
     '.boardsmith/worktrees/x/tests/wip.test.ts':
       "import { it, expect } from 'vitest';\nit('is still being built', () => { expect(1).toBe(2); });\n",

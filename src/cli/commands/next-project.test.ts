@@ -84,7 +84,7 @@ writeFileSync(join(worldProject, 'boardsmith.json'), JSON.stringify({ ...JSON.pa
 const worldBuilt = await quietly(() => buildProject(worldProject, {}));
 const worldValidated = await quietly(() => validateProject(worldProject, 'boardsmith validate'));
 
-describe('the game `boardsmith init --next` writes', () => {
+describe('the game `boardsmith init` writes', () => {
   it('builds rules and a table page, with a manifest the platform reads as the new engine', () => {
     expect(built.thrown).toBeUndefined();
     const manifest = JSON.parse(readFileSync(join(project, 'dist', 'manifest.json'), 'utf8'));
@@ -105,11 +105,10 @@ describe('the game `boardsmith init --next` writes', () => {
     expect(printed).not.toMatch(/displayName|game\.ts/);
   });
 
-  it("passes verify's build check with a module of its own under src/ui, which an old-engine page would need index.html for", async () => {
+  it("passes verify's build check with a module of its own under src/ui", async () => {
     const withHelper = nextProject({ 'src/ui/index.ts': 'export const squares = 9;\n' });
     const outcome = await VERIFY_CHECKS.build({ projectDir: withHelper } as Parameters<typeof VERIFY_CHECKS.build>[0]);
     expect(outcome).toMatchObject({ passed: true });
-    expect(outcome.skipped).toBeUndefined();
   });
 
   it("passes the engine's checks of every game", () => {

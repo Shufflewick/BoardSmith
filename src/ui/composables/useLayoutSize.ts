@@ -1,9 +1,8 @@
 import { computed, onScopeDispose, readonly, ref, type Ref } from 'vue';
 import { BREAKPOINTS } from '../theme.js';
 
-/** The viewport's size tier. */
 export type FormFactor = 'compact' | 'medium' | 'wide';
-/** The viewport's shape: portrait when it is at least as tall as it is wide. */
+// Portrait when the viewport is at least as tall as it is wide.
 export type Orientation = 'portrait' | 'landscape';
 
 export interface LayoutSize {

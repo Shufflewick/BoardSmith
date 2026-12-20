@@ -152,7 +152,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
 
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
-  await requireProjectPage(cwd, config, 'publish');
+  requireProjectPage(cwd, config);
   const verified = await publishGate(cwd);
   if ('problem' in verified) {
     console.error(styleText('red', verified.problem));

@@ -53,11 +53,11 @@ describe('the real-time route through the bs- skills (#1922)', () => {
     expect(flat(ROUTE)).toContain('`boardsmith.json` `backend` is the one record: `"realtime"` takes this route');
   });
 
-  it('gives an init line the CLI takes, with --realtime in place of the table game\'s --next', () => {
+  it('gives an init line the CLI takes, adding --realtime', () => {
     const init = createProgram().commands.find((command) => command.name() === 'init')!;
-    expect(init.options.map((option) => option.long)).toEqual(expect.arrayContaining(['--realtime', '--next']));
+    expect(init.options.map((option) => option.long)).toEqual(expect.arrayContaining(['--realtime']));
     expect(ROUTE).toContain('npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>');
-    expect(flat(ROUTE)).toContain('in place of `--next`');
+    expect(flat(ROUTE)).toContain('Real-time adds `--realtime` to the `init` command line');
   });
 
   it('names the smoke call the scaffold writes', () => {

@@ -12,7 +12,7 @@ import {
 import { composite, contrastRatio } from './utils/color-contrast.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-import.meta.glob('/src/ui/components/{ControlsMenu,GameHistory,GameShell,auto-ui/ActionPanel,auto-ui/DoneButton,debug/DebugButton,debug/DecksTab,debug/HistoryTab,helpers/Button}.vue');
+import.meta.glob('/src/ui/components/ControlsMenu.vue');
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -26,87 +26,10 @@ interface Control {
 
 const CONTROLS: Control[] = [
   {
-    label: 'ActionPanel action button',
-    file: resolvePath(__dir, 'components/auto-ui/ActionPanel.vue'),
-    base: '.action-btn',
-    disabled: ".action-btn[aria-disabled='true']",
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'ActionPanel choice button',
-    file: resolvePath(__dir, 'components/auto-ui/ActionPanel.vue'),
-    base: '.choice-btn',
-    disabled: ".choice-btn[aria-disabled='true']",
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'ActionPanel multi-select choice',
-    file: resolvePath(__dir, 'components/auto-ui/ActionPanel.vue'),
-    base: '.multi-select-choice',
-    disabled: ".multi-select-choice[aria-disabled='true']",
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'AutoUI Done button',
-    file: resolvePath(__dir, 'components/auto-ui/DoneButton.vue'),
-    base: '.done-button',
-    disabled: ".done-button[aria-disabled='true']",
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'shared Button helper',
-    file: resolvePath(__dir, 'components/helpers/Button.vue'),
-    base: '.btn',
-    disabled: ".btn[aria-disabled='true']",
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
     label: 'ControlsMenu item',
     file: resolvePath(__dir, 'components/ControlsMenu.vue'),
     base: '.menu :deep(.mi)',
     disabled: ".menu :deep(.mi[aria-disabled='true'])",
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'GameShell demo control',
-    file: resolvePath(__dir, 'components/GameShell.vue'),
-    base: '.bsg-demo-btn',
-    disabled: '.bsg-demo-btn:disabled',
-    backdrop: 'var(--bsg-surface-2)',
-  },
-  {
-    label: 'GameHistory copy button',
-    file: resolvePath(__dir, 'components/GameHistory.vue'),
-    base: '.history-copy',
-    disabled: '.history-copy:disabled',
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'Debug rewind button',
-    file: resolvePath(__dir, 'components/debug/HistoryTab.vue'),
-    base: '.rewind-btn',
-    disabled: '.rewind-btn:disabled',
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'Debug deck action button',
-    file: resolvePath(__dir, 'components/debug/DecksTab.vue'),
-    base: '.deck-action-btn',
-    disabled: '.deck-action-btn:disabled',
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'Debug card action button',
-    file: resolvePath(__dir, 'components/debug/DecksTab.vue'),
-    base: '.card-action-btn',
-    disabled: '.card-action-btn:disabled',
-    backdrop: 'var(--bsg-surface)',
-  },
-  {
-    label: 'Debug primary button',
-    file: resolvePath(__dir, 'components/debug/DebugButton.vue'),
-    base: '.debug-btn.primary',
-    disabled: '.debug-btn.primary:disabled',
     backdrop: 'var(--bsg-surface)',
   },
 ];
@@ -190,32 +113,6 @@ describe('Disabled controls keep a measurable ground/ink pair (#259)', () => {
           ).toBeGreaterThanOrEqual(4.5);
         });
       }
-    });
-  }
-});
-
-describe('Disabled multi-select checkbox (#259)', () => {
-  const css = styleOf(resolvePath(__dir, 'components/auto-ui/ActionPanel.vue'));
-  const BOX = '.multi-select-choice input[type="checkbox"][aria-disabled=\'true\']';
-  const CHECK = `${BOX}:checked::after`;
-
-  it('is not dimmed by an opacity multiplier', () => {
-    const decls = ruleBody(css, BOX);
-    expect(
-      decls.opacity,
-      `The disabled checkbox sets opacity: ${decls.opacity}. Use --bsg-disabled-surface and --bsg-disabled-ink so the indicator stays measurable.`,
-    ).toBeUndefined();
-  });
-
-  for (const { name, palette } of PALETTES) {
-    it(`check mark clears 3:1 against the disabled box — ${name}`, () => {
-      const ground = parseSolidColor(resolve(ruleBody(css, BOX).background, palette));
-      const mark = parseSolidColor(resolve(ruleBody(css, CHECK).color, palette));
-      const ratio = contrastRatio(ground, mark);
-      expect(
-        ratio,
-        `${name}: disabled check mark = ${ratio.toFixed(2)}:1 against its box (need >= 3:1)`,
-      ).toBeGreaterThanOrEqual(3);
     });
   }
 });

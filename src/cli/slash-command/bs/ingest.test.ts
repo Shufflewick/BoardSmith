@@ -638,7 +638,7 @@ describe('v4.9 INGEST-01 — command ownership of the mechanical contract', () =
 
   it('the archive is a --rulebook flag on the init command line, not a separate step', () => {
     const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain('npx boardsmith init <name> --next --rulebook');
+    expect(scaffold).toContain('npx boardsmith init <name> --rulebook');
     expect(scaffold).not.toContain('4. **Archive the source rulebook');
     expect(flat(scaffold)).toMatch(/all three steps have completed/);
   });
@@ -748,7 +748,7 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     const cli = readFileSync(join(__dirname, '../../cli.ts'), 'utf-8');
     expect(cli).toContain("'--into-existing'");
     const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain('npx boardsmith init <name> --next --rulebook <absolute-rulebookPath> --into-existing');
+    expect(scaffold).toContain('npx boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing');
     expect(scaffold).not.toContain('There is no in-place mode');
     expect(read('ingest-rules.md')).toContain('init --into-existing');
     const initSrc = readFileSync(join(__dirname, '../../commands/init.ts'), 'utf-8');
@@ -764,13 +764,12 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     expect(scaffold).toContain('`<name>` is a NAME and never a path');
   });
 
-  it('scaffolds a boardsmith/next game: every init line carries --next, with flags the CLI takes', () => {
+  it('gives init lines with only flags the CLI takes', () => {
     const init = createProgram().commands.find((command) => command.name() === 'init')!;
     const known = new Set(init.options.map((option) => option.long));
     const lines = [...read('ingest/scaffold.md').matchAll(/npx boardsmith init <name>[^`\n#]*/g)].map((match) => match[0].trim());
     expect(lines.length).toBeGreaterThan(3);
     for (const line of lines) {
-      expect(line, line).toContain(' --next');
       for (const flag of line.match(/--[a-z-]+/g) ?? []) expect(known.has(flag), `${line}: ${flag}`).toBe(true);
     }
   });

@@ -3,11 +3,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { themeCSS } from './theme.js';
-import { paintedOver, parseSolidColor, resolve as resolveToken, styleOf, PALETTES } from './theme-contrast.test-helper.js';
-import { contrastRatio as rgbContrastRatio } from './utils/color-contrast.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-const VUE_FILES = Object.keys(import.meta.glob('/src/**/*.vue'));
+import.meta.glob('/src/ui/realtime/RealtimeShell.vue');
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -143,72 +141,11 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
   });
 });
 
-describe('Labels drawn on a tinted background clear 4.5:1 on every ground', () => {
-  const STATUS_TEXT = /^var\(--bsg-(?:ok|warn|danger|away)\)$/;
-  // Only status labels are matched to a parent's tint: selectors cannot show a solid panel between, such as UnsupportedTopologyPanel's dev aside.
-  const rules = VUE_FILES.flatMap((file) => {
-    const css = styleOf(resolve(__dir, '../..', `.${file}`));
-    // A component-local property such as DecksTab's --deck-notice is checked with every value the file gives it.
-    const local = [...css.matchAll(/(--(?!bsg-)[\w-]+)\s*:\s*([^;]+);/g)];
-    const parsed = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
-      selectors: selector.split(',').map((one) => one.trim().replace(/\s+/g, ' ')),
-      tint: /background(?:-color)?\s*:\s*(color-mix\([^;]*,\s*transparent\s*\))/.exec(body)?.[1],
-      color: /(?:^|[;\s])color\s*:\s*([^;]+?)\s*(?:!important\s*)?;/.exec(body)?.[1],
-    }));
-    return parsed.flatMap(({ selectors: grounds, tint }) =>
-      !tint ? [] : grounds.flatMap((ground) =>
-        parsed.flatMap(({ selectors: labels, color }) =>
-          !color ? [] : labels
-            .filter((label) => label === ground || (STATUS_TEXT.test(color) && (label.startsWith(`${ground} `) || label.startsWith(`${ground}__`))))
-            .flatMap((label) => {
-              const where = `${file.slice(1)} ${label === ground ? label : `${label} on ${ground}`}`;
-              const variants = local.filter(([, name]) => tint.includes(`var(${name})`));
-              return variants.length === 0
-                ? [{ where, background: tint, color }]
-                : variants.map(([, name, value]) => ({ where: `${where} (${name}: ${value.trim()})`, background: tint.replace(`var(${name})`, value.trim()), color }));
-            }),
-        ),
-      ),
-    );
-  });
-
-  it('finds the tinted labels it checks', () => {
-    expect(rules.length).toBeGreaterThan(0);
-  });
-
-  for (const { where, background, color } of rules) {
-    for (const { name, palette } of PALETTES) {
-      it(`${where} — ${name}`, () => {
-        const ink = parseSolidColor(resolveToken(color, palette));
-        for (const ground of GROUNDS) {
-          const ratio = rgbContrastRatio(ink, paintedOver(background, parseSolidColor(resolveToken(`var(--bsg-${ground})`, palette)), palette));
-          expect(
-            ratio,
-            `${where} (${name}): its ${color} label draws ${ratio.toFixed(2)}:1 on ${background} over --bsg-${ground} (need >= 4.5:1 for small text). Draw it in --bsg-ink and let the tint and border show the status.`,
-          ).toBeGreaterThanOrEqual(4.5);
-        }
-      });
-    }
-  }
-});
-
 describe('Atomic-pairing source guard — key-surface components', () => {
   const KEY_SURFACES = [
     {
-      label: 'ActionPanel.vue (Action Panel)',
-      file: resolve(__dir, 'components/auto-ui/ActionPanel.vue'),
-    },
-    {
-      label: 'GameHistory.vue (sidebar log)',
-      file: resolve(__dir, 'components/GameHistory.vue'),
-    },
-    {
-      label: 'GridBoardRenderer.vue (board)',
-      file: resolve(__dir, 'components/auto-ui/renderers/GridBoardRenderer.vue'),
-    },
-    {
-      label: 'DevHost.vue (dev chrome)',
-      file: resolve(__dir, '../cli/dev-host/DevHost.vue'),
+      label: 'RealtimeShell.vue (real-time game shell)',
+      file: resolve(__dir, 'realtime/RealtimeShell.vue'),
     },
   ] as const;
 
@@ -235,27 +172,6 @@ describe('Atomic-pairing source guard — key-surface components', () => {
       it('references at least one surface/bg/accent background token', () => {
         expect(content).toMatch(/var\(--bsg-(bg|surface|accent)\b/);
       });
-    });
-  }
-});
-
-describe('Selected-state label legibility — solid-accent-fill renderers', () => {
-  const SELECTED_FILL_RENDERERS = [
-    { label: 'DeckRenderer.vue', file: resolve(__dir, 'components/auto-ui/renderers/DeckRenderer.vue') },
-    { label: 'DieRenderer.vue', file: resolve(__dir, 'components/auto-ui/renderers/DieRenderer.vue') },
-    { label: 'SpaceRenderer.vue', file: resolve(__dir, 'components/auto-ui/renderers/SpaceRenderer.vue') },
-  ] as const;
-
-  for (const { label, file } of SELECTED_FILL_RENDERERS) {
-    it(`${label} pins its selected-state label ink to --bsg-accent-ink`, () => {
-      const content = readFileSync(file, 'utf-8');
-      const styleMatch = content.match(/<style[^>]*>([\s\S]*?)<\/style>/);
-      const styleContent = styleMatch ? styleMatch[1] : '';
-      const re = /is-(?:board-)?selected\s+\.[\w-]*(?:label|count)[\s\S]*?color:\s*var\(--bsg-accent-ink\)/;
-      expect(
-        re.test(styleContent),
-        `${label}: expected a "...is-[board-]selected .*-label { color: var(--bsg-accent-ink) }" rule so the label stays legible on the solid accent fill`,
-      ).toBe(true);
     });
   }
 });

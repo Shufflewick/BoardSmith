@@ -10,7 +10,8 @@ import { gameBlockFiles, markedDocBlocks } from './doc-typecheck-blocks.test-hel
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
 const blocks = markedDocBlocks('game');
-const root = consumerInstall({ entryPoints: [], alsoInstalled: declaredPeers() });
+// A new project installs @vue/test-utils for its board tests, which the docs teach.
+const root = consumerInstall({ entryPoints: [], alsoInstalled: [...declaredPeers(), '@vue/test-utils'] });
 for (const [path, code] of gameBlockFiles(blocks)) {
   const file = join(root, path);
   mkdirSync(dirname(file), { recursive: true });

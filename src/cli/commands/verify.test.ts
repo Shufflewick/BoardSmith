@@ -171,7 +171,7 @@ describe('boardsmith verify: a claim of green is refused when a test outside the
     const test = check(result, 'test');
     expect(test.summary).toBe('1 test failed in the full suite, in a file you did not change: tests/bid.test.ts.');
     expect(test.next).toBe('Run `boardsmith test` to see it.');
-    expect(test.counts).toEqual({ files: 2, tests: 3, passed: 2, failed: 1, skipped: 0 });
+    expect(test.counts).toEqual({ files: 3, tests: 9, passed: 8, failed: 1, skipped: 0 });
     expect((await fs.readdir(join(dir, '.boardsmith'))).filter((name) => name.includes('test-run'))).toEqual([]);
 
     const problem = await verifiedProblem(dir);
@@ -190,7 +190,7 @@ describe('boardsmith verify: a claim of green is refused when a test outside the
     expectOtherRunsKept();
     expect(result.checks.filter((c) => !c.passed)).toEqual([]);
     expect(result.passed).toBe(true);
-    expect(check(result, 'test').counts).toEqual({ files: 2, tests: 3, passed: 3, failed: 0, skipped: 0 });
+    expect(check(result, 'test').counts).toEqual({ files: 3, tests: 9, passed: 9, failed: 0, skipped: 0 });
     expect(await verifiedProblem(dir)).toBeUndefined();
   });
 
@@ -208,20 +208,11 @@ describe('boardsmith verify: a claim of green is refused when a test outside the
 
 describe('the verbs check: every verb the game defines is dispatched through the engine by a test (#1486)', () => {
   const verbs = (projectDir: string) => VERIFY_CHECKS.verbs({ projectDir } as Parameters<typeof VERIFY_CHECKS.verbs>[0]);
-
-  it('names a verb no test dispatches, wherever the game defines it, and passes once one does', async () => {
-    const dir = await repo({
-      'src/actions.ts': "export const draw = Action.create('draw');\nexport const pass = Action.create('pass');\n",
-      'tests/draw.test.ts': "it('draws', () => { testGame.doAction(0, 'draw'); });\n",
-    });
-    const missing = await verbs(dir);
-    expect(missing.passed).toBe(false);
-    expect(missing.summary).toBe('1 of 2 verbs the game defines is not dispatched through the engine by any test: pass.');
-    expect(missing.next).toContain("testGame.doAction(seat, 'verb')");
-
-    await write(dir, { 'src/pass.test.ts': "it('passes', () => { testGame.doAction(0, 'pass'); });\n" });
-    expect(await verbs(dir)).toEqual({ passed: true, summary: 'Every one of the 2 verbs the game defines is dispatched through the engine by a test.' });
-  });
+  const rulesWith = (moves: readonly string[]) => `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const rules = rulesFor(defineSchema({ n: value<number>() }));
+${moves.map((move) => `const ${move} = rules.move({ who: () => 1 }).apply(() => {});`).join('\n')}
+export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves: { ${moves.join(', ')} } });
+`;
 
   it('names a boardsmith/next move no test plays, and counts a refused one as not played (#2059)', async () => {
     const dir = await repo({
@@ -325,23 +316,17 @@ export const game = defineGame({ name: 'x', players: { min: 2, max: 2 }, setup: 
 
   it('counts a verb a test dispatches from data: a table row, a loop, a conditional or an order object (#1792)', async () => {
     const dir = await repo({
-      'src/rules/game.ts': [
-        "import { worldAction } from 'boardsmith/world';",
-        'export const actions = [',
-        ...['literal', 'eachRow', 'forOf', 'ternaryA', 'ternaryB', 'fromOrder'].map((verb) => `  worldAction('${verb}'),`),
-        '];',
-        '',
-      ].join('\n'),
+      'src/rules/index.ts': rulesWith(['literal', 'eachRow', 'forOf', 'ternaryA', 'ternaryB', 'fromOrder']),
       'tests/game.test.ts': `import { it } from 'vitest';
-declare const world: { take(seat: number, name: string, args?: object): Promise<unknown> };
-it('literal', async () => { await world.take(1, 'literal'); });
-it.each([{ name: 'eachRow' }] as const)('$name', async ({ name }) => { await world.take(1, name); });
-it('for-of', async () => { for (const name of ['forOf'] as const) await world.take(1, name); });
-it.each([true, false])('ternary %s', async (a) => { await world.take(1, a ? 'ternaryA' : 'ternaryB'); });
-it('from an order', async () => {
+declare const table: { play(seat: number, name: string, picks?: object): void };
+it('literal', () => { table.play(1, 'literal'); });
+it.each([{ name: 'eachRow' }] as const)('$name', ({ name }) => { table.play(1, name); });
+it('for-of', () => { for (const name of ['forOf'] as const) table.play(1, name); });
+it.each([true, false])('ternary %s', (a) => { table.play(1, a ? 'ternaryA' : 'ternaryB'); });
+it('from an order', () => {
   const order = { kind: 'fromOrder', planet: 'p' } as const;
-  const { kind, ...args } = order;
-  await world.take(1, kind, args);
+  const { kind, ...picks } = order;
+  table.play(1, kind, picks);
 });
 `,
     });
@@ -351,12 +336,8 @@ it('from an order', async () => {
   it('counts a verb dispatched in tests a helper registers when a test file calls it, and not when one only imports it (#1845)', async () => {
     const defined = ['repair', 'viewPage', 'hooked', 'shared', 'nested', 'viaNamespace', 'asSuite', 'skipped', 'uncalled'];
     const dir = await repo({
-      'src/rules/game.ts': [
-        "import { worldAction } from 'boardsmith/world';",
-        ...defined.map((verb) => `export const ${verb} = worldAction('${verb}');`),
-        '',
-      ].join('\n'),
-      'tests/helpers/world.ts': 'export async function run(name: string) { await runner.apply({ command: { name, args: {} } }); }\n',
+      'src/rules/index.ts': rulesWith(defined),
+      'tests/helpers/world.ts': 'declare const table: { play(seat: number, name: string): void };\nexport async function run(name: string) { table.play(1, name); }\n',
       'tests/helpers/repair-batch.ts': `import { beforeEach, it } from 'vitest';
 import { run } from './world.js';
 import { nestedTests } from './nested.js';

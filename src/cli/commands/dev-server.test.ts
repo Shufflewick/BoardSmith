@@ -1,20 +1,22 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { EventEmitter } from 'node:events';
+import { describe, it, expect, afterEach } from 'vitest';
 import { createConnection } from 'node:net';
-import type { Server } from 'node:http';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { createServer as createViteServer, type InlineConfig, type ViteDevServer } from 'vite';
+import { type InlineConfig, type ViteDevServer } from 'vite';
 import { WebSocket as WsClient } from 'ws';
 
-import { answerAlive, claimWebSocketPath, reloadOnRulesEdit, serveVite } from './dev-server.js';
+import { answerAlive, claimWebSocketPath, serveVite } from './dev-server.js';
+import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
+import { startRulesWorker } from '../dev-host/rules-worker.js';
+import { nextProject } from './next-project.test-helper.js';
 import { DEV_HOST_ALIVE_PATH } from '../../testing/browser-smoke-clock.js';
 import { freePort } from '../lib/free-port.js';
 import { teardownInOrder } from '../dev-host/shutdown.js';
-import { createRulesReloadQueue } from '../dev-host/rules-reload-queue.js';
-import { bundledTable } from '../dev-host/table-host.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+
+// The worker bundles boardsmith/next and the dev host's table by path; this links the tests to them, loading nothing (#1415).
+import.meta.glob(['../../next/*.ts', '../dev-host/next-*.ts']);
 
 const TEST_WS_PATH = '/__boardsmith/test-ws';
 
@@ -262,13 +264,12 @@ async function servedAlive(): Promise<number> {
 }
 
 // Rules that keep their worker busy while loading, as a loaded machine does (#885).
-const RULES_BUSY_LOADING = [
-  "import { Game, Player } from 'boardsmith';",
-  'const until = Date.now() + 1_000;',
-  'while (Date.now() < until) { /* busy */ }',
-  'class Idle extends Game<Idle, Player> {}',
-  "export const gameDefinition = { gameClass: Idle, gameType: 'alive-busy', minPlayers: 1, maxPlayers: 1 };",
-].join('\n');
+const RULES_BUSY_LOADING = `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const until = Date.now() + 1_000;
+while (Date.now() < until) { /* busy */ }
+const rules = rulesFor(defineSchema({ turn: value<number>() }));
+export const game = rules.game({ name: 'Idle', players: { min: 1, max: 1 }, setup: () => ({ turn: 1 }), moves: {} });
+`;
 
 describe('the dev host says it is answering (#609)', () => {
   it(`answers ${DEV_HOST_ALIVE_PATH} with nothing, and leaves every other path to the rest of the dev host`, async () => {
@@ -283,193 +284,29 @@ describe('the dev host says it is answering (#609)', () => {
   }, 30000);
 
   it('answers only once rules busy in their worker have answered, since the rules run in it (#885)', async () => {
-    const start = await bundledTable('bs-dev-alive-busy-', RULES_BUSY_LOADING);
+    const cwd = nextProject({ 'src/rules/index.ts': RULES_BUSY_LOADING });
+    const bundle = await buildRuntimeBundle({
+      rulesPath: join(cwd, 'src', 'rules'),
+      tempDir: tempTree('bs-dev-alive-busy-'),
+      name: 'next-table',
+      context: 'standalone',
+      exports: [`import { serveNextTable } from ${JSON.stringify(toPosix(cliSourceFile('dev-host/next-table-worker.ts')))};`, 'serveNextTable(rules.game, "src/rules/index.ts");'],
+    });
     const port = await servedAlive();
     const order: string[] = [];
 
-    const loading = start().then((runtime) => {
+    const loading = startRulesWorker(bundle, { seats: 1, seed: 'alive', moves: [], carried: null }).then(({ worker }) => {
       order.push('rules loaded');
-      return runtime;
+      return worker;
     });
     const alive = fetch(`http://127.0.0.1:${port}${DEV_HOST_ALIVE_PATH}`).then((answer) => {
       order.push('alive answered');
       return answer;
     });
-    const [runtime, answer] = await Promise.all([loading, alive]);
-    await runtime.close();
+    const [worker, answer] = await Promise.all([loading, alive]);
+    await worker.close();
 
     expect(answer.status).toBe(204);
     expect(order).toEqual(['rules loaded', 'alive answered']);
   }, 60_000);
-});
-
-describe('a rules edit reloads the rules on the server (#201, #343)', () => {
-  async function watchedProject() {
-    dir = tempTree('bs-dev-rules-watch-');
-    const rulesDir = join(dir, 'src', 'rules');
-    mkdirSync(rulesDir, { recursive: true });
-    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
-    writeFileSync(join(rulesDir, 'index.ts'), 'export const version = 1;');
-    vite = await createViteServer({
-      root: dir,
-      configFile: false,
-      logLevel: 'silent',
-      // Polled: native file events can start late on a loaded machine and drop the one write a test makes.
-      server: { port: 0, host: '127.0.0.1', open: false, watch: { usePolling: true, interval: 50 } },
-    });
-    await vite.listen();
-    return { root: dir, rulesDir, server: vite };
-  }
-
-  // Touch until the watcher reports one: a write before its first stat is never reported (#625).
-  function polled(server: ViteDevServer, file: string): Promise<void> {
-    const past = new Date(2000, 0, 1);
-    return new Promise((resolve) => {
-      const touch = setInterval(() => utimesSync(file, new Date(), past), 50);
-      const heard = (_event: string, path: string) => {
-        if (path !== file) return;
-        clearInterval(touch);
-        server.watcher.off('raw', heard);
-        resolve();
-      };
-      server.watcher.on('raw', heard);
-    });
-  }
-
-  function watch(
-    server: ViteDevServer,
-    rulesDir: string,
-    root: string,
-    reload: Omit<Parameters<typeof createRulesReloadQueue<number>>[0], 'tell'>,
-  ): void {
-    reloadOnRulesEdit({ vite: server, rulesDir, cwd: root, queue: createRulesReloadQueue({ ...reload, tell: () => {} }) });
-  }
-
-  function nextCall<T>() {
-    let settle: (value: T) => void = () => {};
-    const called = new Promise<T>((resolve) => (settle = resolve));
-    return { called, fn: (value: T) => settle(value) };
-  }
-
-  it('loads the edited rules and hands them to the host', async () => {
-    const { root, rulesDir, server } = await watchedProject();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const adopted = nextCall<number>();
-    let loads = 0;
-    watch(server, rulesDir, root, {
-      what: 'table',
-      load: async () => ++loads,
-      adopt: async (rules) => adopted.fn(rules),
-    });
-
-    await polled(server, join(rulesDir, 'index.ts'));
-    writeFileSync(join(rulesDir, 'index.ts'), 'export const version = 2;');
-
-    expect(await adopted.called).toBe(1);
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(join('src', 'rules', 'index.ts')));
-    vi.restoreAllMocks();
-  }, 30000);
-
-  it('keeps the rules it had when the edited ones do not load, and says why', async () => {
-    const { root, rulesDir, server } = await watchedProject();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const printed = nextCall<string>();
-    vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => printed.fn(parts.join(' ')));
-    const adopt = vi.fn(async () => {});
-    watch(server, rulesDir, root, {
-      what: 'table',
-      load: async () => {
-        throw new Error('Expected ";" but found "}"');
-      },
-      adopt,
-    });
-
-    await polled(server, join(rulesDir, 'index.ts'));
-    writeFileSync(join(rulesDir, 'index.ts'), 'export const version = ;');
-
-    const said = await printed.called;
-    expect(said).toContain('this table is still running the ones it had');
-    expect(said).toContain('Expected ";" but found "}"');
-    expect(adopt).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
-  }, 30000);
-
-  it('reloads one save at a time, in order, so a save-all never overlaps itself', async () => {
-    const { root, rulesDir, server } = await watchedProject();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    writeFileSync(join(rulesDir, 'other.ts'), 'export const other = 1;');
-    const events: string[] = [];
-    const first = nextCall<void>();
-    const second = nextCall<void>();
-    const otherQueued = nextCall<void>();
-    let release: () => void = () => {};
-    const firstHeld = new Promise<void>((resolve) => (release = resolve));
-    let loads = 0;
-    const queue = createRulesReloadQueue({
-      what: 'table',
-      tell: () => {},
-      load: async () => {
-        events.push(`load ${++loads}`);
-        return loads;
-      },
-      adopt: async (rules) => {
-        events.push(`start ${rules}`);
-        if (rules === 1) {
-          first.fn();
-          await firstHeld;
-        }
-        events.push(`end ${rules}`);
-        if (rules === 2) second.fn();
-      },
-    });
-    const other = join('src', 'rules', 'other.ts');
-    reloadOnRulesEdit({
-      vite: server,
-      rulesDir,
-      cwd: root,
-      queue: {
-        saved: (file) => {
-          const reloaded = queue.saved(file);
-          if (file === other) otherQueued.fn();
-          return reloaded;
-        },
-      },
-    });
-
-    await polled(server, join(rulesDir, 'index.ts'));
-    await polled(server, join(rulesDir, 'other.ts'));
-    writeFileSync(join(rulesDir, 'index.ts'), 'export const version = 2;');
-    await first.called;
-    writeFileSync(join(rulesDir, 'other.ts'), 'export const other = 2;');
-    await otherQueued.called;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(loads).toBe(1);
-    expect(events).toEqual(['load 1', 'start 1']);
-    release();
-
-    await second.called;
-    expect(events).toEqual(['load 1', 'start 1', 'end 1', 'load 2', 'start 2', 'end 2']);
-    vi.restoreAllMocks();
-  }, 30000);
-});
-
-describe('only a change inside the rules folder reloads the rules (#1053)', () => {
-  function savedFor(rulesDir: string, changes: string[]): string[] {
-    const watcher = Object.assign(new EventEmitter(), { add: () => watcher });
-    const saved: string[] = [];
-    reloadOnRulesEdit({
-      vite: { watcher } as unknown as Pick<ViteDevServer, 'watcher'>,
-      rulesDir,
-      cwd: '/game',
-      queue: { saved: async (file) => void saved.push(file) },
-    });
-    for (const change of changes) watcher.emit('change', change);
-    return saved;
-  }
-
-  it('ignores a sibling folder whose name starts with the rules folder\'s', () => {
-    expect(savedFor('/game/src/rules', ['/game/src/rules-old/index.ts', '/game/src/rules/index.ts'])).toEqual([
-      join('src', 'rules', 'index.ts'),
-    ]);
-  });
 });

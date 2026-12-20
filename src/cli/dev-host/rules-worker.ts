@@ -36,7 +36,7 @@ export class RulesError extends Error {
 export type RulesHandlers = Record<string, (payload: any) => unknown>;
 
 export function serveRules<D>(
-  gameDefinition: D | undefined,
+  rules: D,
   start: (definition: D, data: unknown, emit: (event: unknown) => void) => { ready: unknown; handlers: RulesHandlers },
 ): void {
   const port = parentPort;
@@ -44,8 +44,7 @@ export function serveRules<D>(
   const post = (message: FromWorker): void => port.postMessage(message);
   let handlers: RulesHandlers;
   try {
-    if (!gameDefinition) throw new Error('Rules module must export a gameDefinition');
-    const served = start(gameDefinition, workerData, (event) => post({ event }));
+    const served = start(rules, workerData, (event) => post({ event }));
     handlers = served.handlers;
     post({ ready: toWireJson(served.ready) });
   } catch (error) {

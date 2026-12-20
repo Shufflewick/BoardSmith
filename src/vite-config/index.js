@@ -1,9 +1,8 @@
 import { readdirSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
+import { resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
-import { parseAst } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
-import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, SIM_NAME, TEST_FILE } from './test-files.js';
+import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
 
 /**
  * A game's whole vite and vitest config. A game's `vite.config.ts` is
@@ -80,12 +79,6 @@ export function rerunTriggers() {
     },
   };
 }
-
-const SIM_TOOLS = {
-  'boardsmith/testing': ['simulateRandomGames', 'replayRandomGame'],
-  'boardsmith/sim': ['playGame'],
-  'boardsmith/bot': ['createBot', 'MCTSBot'],
-};
 
 const WORKSPACE_FILE = /^vitest\.(workspace|projects)\.([cm]?[jt]s|json)$/;
 
@@ -179,15 +172,9 @@ function lastTopLevelSlash(pattern) {
  * agent-policy's `vitest run --changed` and suite slices) leaves them out, and `vitest --mode sims`
  * (`boardsmith test --sims`) runs only them, in every inline test project, each keeping its own include.
  *
- * A test file outside `*.sim.test.ts` that imports a sim tool (`SIM_TOOLS`) fails as vitest loads
- * it, naming the file and its new name, so a slow test cannot drift back into the automated suite.
- * The check lives here because this config is the one thing every run of a game's tests loads.
- * shortcut: it reads the test file's own imports only, so a helper module that wraps a sim tool passes; follow the imports if that happens.
- *
  * @returns {import('vite').Plugin}
  */
 function testClasses() {
-  let root = process.cwd();
   return {
     name: 'boardsmith:test-classes',
     config(config, { mode }) {
@@ -200,24 +187,6 @@ function testClasses() {
       }
       if (config.test?.projects) config.test.projects = config.test.projects.map((project) => classedProject(project, mode));
       return { test: { exclude: classExclude(mode) } };
-    },
-    configResolved(config) {
-      root = config.root;
-    },
-    transform(code, id) {
-      if (!TEST_FILE.test(id) || SIM_FILE.test(id)) return undefined;
-      const used = parseAst(code).body.flatMap((node) => {
-        const tools = node.type === 'ImportDeclaration' ? SIM_TOOLS[node.source.value] : undefined;
-        if (tools === undefined) return [];
-        const names = node.specifiers.flatMap((s) => (s.type === 'ImportSpecifier' && tools.includes(s.imported.name) ? [s.imported.name] : []));
-        return names.length === 0 ? [] : [`${names.join(' and ')} from ${node.source.value}`];
-      });
-      if (used.length === 0) return undefined;
-      const file = relative(root, id).split(sep).join('/');
-      throw new Error(
-        `${file} uses ${used.join(', ')}, which plays whole games. A test that does is a sim, and sims run only on request: ` +
-          `rename it to ${file.replace(TEST_FILE, (suffix) => `.sim${suffix}`)} and run it with \`boardsmith test --sims\`.`,
-      );
     },
   };
 }

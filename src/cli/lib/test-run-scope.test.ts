@@ -31,18 +31,17 @@ const TABLE: ProjectConfig = {
   displayName: 'Scope Table',
   description: 'A table game.',
   backend: 'table',
-  playerCount: { min: 2, max: 2 },
 };
 
-const WORLD: ProjectConfig = {
-  name: 'scope-world',
-  displayName: 'Scope World',
-  description: 'A persistent world.',
-  backend: 'world',
+const REALTIME: ProjectConfig = {
+  name: 'scope-realtime',
+  displayName: 'Scope Realtime',
+  description: 'A real-time game.',
+  backend: 'realtime',
 };
 
 describe('a scaffolded project leaves chunk worktrees and the browser smoke test out of its default test run', () => {
-  for (const config of [TABLE, WORLD]) {
+  for (const config of [TABLE, REALTIME]) {
     it(`${config.backend}: plain vitest run passes with a failing test under .boardsmith/worktrees/x and tests/browser/`, async () => {
       const project = await scaffold(config);
       for (const example of await fs.readdir(join(project, 'tests')).catch(() => [])) {

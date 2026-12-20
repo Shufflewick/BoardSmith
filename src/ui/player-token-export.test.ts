@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { PlayerToken, PlayersPanel } from './index.js';
+import { PlayerToken } from './index.js';
+import PlayersPanel from './components/PlayersPanel.vue';
 
 describe('PlayerToken from boardsmith/ui', () => {
   it("draws the shape the players panel draws for that seat, with the board's own glyph and size", () => {
     const panelShape = mount(PlayersPanel, {
-      props: { players: [{ seat: 1, name: 'Alice' }, { seat: 2, name: 'Bob' }], playerSeat: 1, dueSeats: [] },
+      props: { players: [{ seat: 1, name: 'Alice' }, { seat: 2, name: 'Bob' }], playerSeat: 1 },
     }).findAll('.player-card')[1].find('.tok').classes().find(c => c.startsWith('sh-'));
 
     const tok = mount(PlayerToken, { props: { name: 'Bob', seat: 2, glyph: '2', size: 12 } }).find('.tok');

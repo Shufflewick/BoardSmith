@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { smokeProject } from './smoke-project.test-helper.js';
 import { smokeIn } from './smoke-walk.test-helper.js';
-import { spawnCli } from '../spawn-cli.test-helper.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -16,7 +15,7 @@ function scaffoldWith(path: string, ...edits: readonly (readonly [from: string, 
     if (!content.includes(from)) throw new Error(`smoke-realtime.test could not edit ${path}: the scaffold no longer has ${from}.`);
     content = content.replace(from, to);
   }
-  return smokeProject(false, { [path]: content }, { realtime: true });
+  return smokeProject({ [path]: content }, { realtime: true });
 }
 
 describe('boardsmith smoke on a real-time game (#1922)', () => {
@@ -50,12 +49,5 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     const { outcome } = await smokeIn(dir);
     expect(outcome.summary).not.toContain('is not shown');
     expect(outcome.passed).toBe(true);
-  });
-
-  it('refuses the table deal flags', async () => {
-    const dir = await smokeProject(false, {}, { realtime: true });
-    const refused = await spawnCli(['smoke', '--players', '3'], dir);
-    expect(refused.stderr).toContain('this is a real-time game, which `boardsmith dev` seeds itself');
-    expect(refused.code).not.toBe(0);
   });
 });

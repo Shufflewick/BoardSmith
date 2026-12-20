@@ -9,11 +9,8 @@ import { unreadFor, type ActionsState, type HostBarItem } from './shellBar.js';
 const props = defineProps<{
   players: Player[];
   playerSeat: number;
-  dueSeats?: readonly number[];
-  presentSeats?: readonly number[] | null;
   extraBeside: boolean;
   drawerName: string;
-  unreadLogCount: number;
   connection: { readonly tone: string } | null;
   hostChrome: HostChrome | null;
   hasControls: boolean;
@@ -33,7 +30,7 @@ defineSlots<{
   controls?(): unknown;
 }>();
 
-const unread = computed(() => props.unreadLogCount + unreadFor('chat', props.hostChrome) + unreadFor('messages', props.hostChrome));
+const unread = computed(() => unreadFor('chat', props.hostChrome) + unreadFor('messages', props.hostChrome));
 const badge = computed(() => (expanded.value || unread.value === 0 ? null : String(Math.min(unread.value, 99)) + (unread.value > 99 ? '+' : '')));
 const label = computed(() => {
   if (expanded.value) return 'Close menu';
@@ -52,7 +49,7 @@ defineExpose({ focusToggle: () => toggleEl.value?.focus() });
     <PhoneMenuBar v-if="expanded" :chrome="hostChrome" :has-controls="hasControls" :actions="actions" @choose="emit('choose', $event)" @toggle-actions="emit('toggle-actions')" @controls-closed="emit('controls-closed')">
       <template #controls><slot name="controls"></slot></template>
     </PhoneMenuBar>
-    <PlayersPanel v-else class="mobile-strip__players" :players="players" :player-seat="playerSeat" :due-seats="dueSeats" :present-seats="presentSeats" seat-strip>
+    <PlayersPanel v-else class="mobile-strip__players" :players="players" :player-seat="playerSeat" seat-strip>
       <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
         <slot name="player-strip-extra" :player="player"></slot>
       </template>

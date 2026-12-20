@@ -322,15 +322,6 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     expect(await problemOf(dir)).toMatch(/uncommitted changes/);
   });
 
-  it('refuses a result with a skipped check', async () => {
-    const { dir, head } = await game();
-    await verified(dir, head, {
-      checks: VERIFY_CHECK_NAMES.map((name) =>
-        name === 'build' ? { name, passed: true, skipped: true, summary: 'no UI yet' } : passed(dir)(name)),
-    });
-    expect(await problemOf(dir)).toMatch(/skipped its build check/);
-  });
-
   it('accepts a passing full result on a clean tree, handing over the bundle verify built in dist/ (#1495)', async () => {
     const { dir, head } = await game();
     await verified(dir, head);

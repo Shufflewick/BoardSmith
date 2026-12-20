@@ -1,6 +1,6 @@
 import { createCipheriv, createHash } from 'node:crypto';
-import { afterEach, describe, it, expect, vi } from 'vitest';
-import { SeededRandom, createSeededRandom, mintSeed } from './random.js';
+import { describe, it, expect } from 'vitest';
+import { SeededRandom } from './random.js';
 
 const draws = (rng: SeededRandom, count: number): number[] => Array.from({ length: count }, () => rng.next());
 
@@ -314,43 +314,5 @@ describe('SeededRandom', () => {
       };
       expect(drawViaHelpers()).toBe(drawRaw());
     });
-  });
-});
-
-describe('createSeededRandom', () => {
-  it('matches SeededRandom for the same seed', () => {
-    const fn = createSeededRandom('parity');
-    const cls = new SeededRandom('parity');
-    expect(Array.from({ length: 20 }, () => fn()))
-      .toEqual(Array.from({ length: 20 }, () => cls.next()));
-  });
-
-  it('each returned function owns its own independent state', () => {
-    const a = createSeededRandom('independent');
-    const b = createSeededRandom('independent');
-    a();
-    a();
-    expect(b()).toBe(createSeededRandom('independent')());
-  });
-});
-
-describe('mintSeed (#483)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it('gives 128 bits as 32 hex digits', () => {
-    expect(mintSeed()).toMatch(/^[0-9a-f]{32}$/);
-  });
-
-  it('comes from the cryptographic source, not Math.random', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    expect(mintSeed()).not.toBe(mintSeed());
-  });
-
-  it('refuses, naming the fix, when the runtime has no crypto.getRandomValues', () => {
-    vi.stubGlobal('crypto', undefined);
-    expect(() => mintSeed()).toThrow(/crypto\.getRandomValues to mint a game's random seed.*pass a seed/s);
   });
 });

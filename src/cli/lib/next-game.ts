@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkGame, checkHostedWorld, playTutorial, replay, type Recording } from '../../next/testing.js';
 import type { GameRules } from '../../next/index.js';
@@ -6,26 +6,32 @@ import { deriveNextManifest } from '../commands/build.js';
 import { loadNextGame } from '../commands/game-runtime.js';
 import { MAX_STATE_BYTES } from './bundle-limits.js';
 import { withCommandBuildDir, type BuildingCommand } from './command-build-dir.js';
-import { projectUiProblem, requireGameProjectManifests, requireProjectUi, resolveRulesDir } from './game-project.js';
+import { requireGameProjectManifests, requireProjectUi, requireRulesIndex, resolveRulesDir } from './game-project.js';
+import { resolveRealtimeMode } from './realtime-mode.js';
 import { getProjectContext } from './project-context.js';
 
 export const RECORDINGS_DIR = join('tests', 'recordings');
 
-// The project's game when it is written with boardsmith/next, read from its rules; undefined for any other game, or rules not there to read, which build and validate refuse.
+// The project's game, read from its rules; undefined for a real-time game, which has none.
 export async function projectNextGame(cwd: string, command: BuildingCommand): Promise<GameRules<unknown> | undefined> {
-  return configuredNextGame(cwd, requireGameProjectManifests(cwd).config, command);
+  const { config } = requireGameProjectManifests(cwd);
+  return resolveRealtimeMode(config) ? undefined : configuredNextGame(cwd, config, command);
 }
 
-export async function configuredNextGame(cwd: string, config: { backend?: unknown; paths?: { rules?: string } }, command: BuildingCommand): Promise<GameRules<unknown> | undefined> {
+export async function configuredNextGame(cwd: string, config: { paths?: { rules?: string } }, command: BuildingCommand): Promise<GameRules<unknown>> {
+  return withCommandBuildDir(cwd, command, (tempDir) => nextGameIn(cwd, config, tempDir));
+}
+
+// For a caller that owns tempDir's removal, as dev does through its holdings.
+export async function nextGameIn(cwd: string, config: { paths?: { rules?: string } }, tempDir: string): Promise<GameRules<unknown>> {
   const rulesPath = resolveRulesDir(cwd, config);
-  if ((config.backend !== 'table' && config.backend !== 'world') || !existsSync(join(rulesPath, 'index.ts'))) return undefined;
-  return withCommandBuildDir(cwd, command, (tempDir) => loadNextGame(rulesPath, tempDir, getProjectContext(cwd)));
+  requireRulesIndex(rulesPath);
+  return loadNextGame(rulesPath, tempDir, getProjectContext(cwd));
 }
 
-// requireProjectUi, except for a boardsmith/next game, whose page build makes around its board.
-export async function requireProjectPage(cwd: string, config: { backend?: unknown; paths?: { rules?: string; ui?: string } }, command: BuildingCommand): Promise<void> {
-  if (projectUiProblem(cwd, config) === undefined) return;
-  if ((await configuredNextGame(cwd, config, command)) === undefined) requireProjectUi(cwd, config);
+// A real-time game's page is the project's own; a table or world game's page is built around its board.
+export function requireProjectPage(cwd: string, config: { backend?: unknown; paths?: { rules?: string; ui?: string } }): void {
+  if (resolveRealtimeMode(config)) requireProjectUi(cwd, config);
 }
 
 function recordings(cwd: string): string[] {

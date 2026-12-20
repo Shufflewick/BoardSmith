@@ -1,39 +1,28 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { buildCommand, buildProject, outDirRefusal } from './build.js';
+import { nextProject } from './next-project.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-const fixtureGame = resolve(dirname(fileURLToPath(import.meta.url)), 'simulate.fixture.ts');
-// These tests run the fixture by its path; this links them to it, loading nothing (#1415).
-import.meta.glob('./simulate.fixture.ts');
-
 function rulesSource(maxPlayers: number): string {
-  return [
-    `import { DeadEndGame } from ${JSON.stringify(fixtureGame)};`,
-    `export const gameDefinition = { gameClass: DeadEndGame, gameType: 'fixture', minPlayers: 3, maxPlayers: ${maxPlayers} };`,
-    '',
-  ].join('\n');
+  return `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const rules = rulesFor(defineSchema({ turn: value<number>() }));
+export const game = rules.game({ name: 'Fixture', players: { min: 3, max: ${maxPlayers} }, setup: () => ({ turn: 1 }), moves: {} });
+`;
 }
 
 function customRulesProject(decoy: boolean): string {
   // One level down, so a test can hand build a folder holding the project that is still its own.
   const tree = tempTree('boardsmith-build-rules-path-');
   const dir = join(tree, 'game');
-  mkdirSync(dir);
-  writeFileSync(
-    join(dir, 'boardsmith.json'),
-    JSON.stringify({ name: 'fixture', displayName: 'Fixture', backend: 'table', paths: { rules: 'custom/rules' } }),
-  );
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
-  writeFileSync(join(dir, 'index.html'), '<!doctype html><html><body></body></html>\n');
+  renameSync(nextProject(), dir);
+  const config = JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf-8')) as Record<string, unknown>;
+  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ ...config, paths: { rules: 'custom/rules' } }));
   mkdirSync(join(dir, 'custom', 'rules'), { recursive: true });
   writeFileSync(join(dir, 'custom', 'rules', 'index.ts'), rulesSource(5));
-  if (decoy) {
-    mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-    writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rulesSource(9));
-  }
+  if (decoy) writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rulesSource(9));
+  else rmSync(join(dir, 'src', 'rules'), { recursive: true });
   return dir;
 }
 
@@ -81,17 +70,11 @@ describe('boardsmith build honours paths.rules (#531)', () => {
   it('builds the rules paths.rules names, not an old src/rules beside them', () => {
     expect(withDecoyError).toBeUndefined();
     expect(builtManifest(withDecoy).playerCount).toEqual({ min: 3, max: 5 });
-    expect(builtRules(withDecoy)).not.toMatch(/maxPlayers:\s*9/);
+    expect(builtRules(withDecoy)).not.toMatch(/max:\s*9/);
   });
 });
 
 describe('boardsmith build stops by throwing, so a command running it stops too (#532)', () => {
-  it('rejects, naming the file and key, when package.json states no version', async () => {
-    const dir = customRulesProject(false);
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture' }));
-    await expect(buildProject(dir, {})).rejects.toThrow(/package\.json[\s\S]*version/);
-  });
-
   it('rejects naming the rules entry it looked for when paths.rules points nowhere', async () => {
     const dir = customRulesProject(false);
     writeFileSync(

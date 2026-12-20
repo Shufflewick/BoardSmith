@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { withFixtureTable } from './fixture-table.test-helper.js';
+import { withFixtureRealtime } from './fixture-table.test-helper.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 
 // The dev server serves its host page by path; this links these tests to it, loading nothing (#1416).
@@ -44,16 +44,16 @@ async function stillAlive(pids: number[]): Promise<number[]> {
 }
 
 const SERVE_UNTIL_STOPPED = `
-const { withFixtureTable } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, 'src/cli/commands/fixture-table.test-helper.ts')).href)});
-await withFixtureTable(async ({ fixture }) => {
+const { withFixtureRealtime } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, 'src/cli/commands/fixture-table.test-helper.ts')).href)});
+await withFixtureRealtime(async ({ fixture }) => {
   console.log('SERVING ' + fixture);
   await new Promise(() => {});
 });
 `;
 
-describe('withFixtureTable (#703)', () => {
-  it('serves the table sample through boardsmith dev, then stops it and removes the project', async () => {
-    const seen = await withFixtureTable(async ({ hostUrl, fixture }) => ({
+describe('withFixtureRealtime (#703)', () => {
+  it('serves the real-time scaffold through boardsmith dev, then stops it and removes the project', async () => {
+    const seen = await withFixtureRealtime(async ({ hostUrl, fixture }) => ({
       hostUrl,
       fixture,
       status: (await fetch(hostUrl)).status,
@@ -63,9 +63,9 @@ describe('withFixtureTable (#703)', () => {
     expect(existsSync(seen.fixture), 'the fixture outlived its host').toBe(false);
   }, CASE_GUARD_MS);
 
-  it('writes the files it is given over the sample before it serves it (#1318)', async () => {
+  it('writes the files it is given over the scaffold before it serves it (#1318)', async () => {
     const files = { 'src/ui/components/Edges.vue': '<template><div /></template>\n' };
-    const written = await withFixtureTable(async ({ fixture }) => Object.keys(files).map((path) => readFileSync(join(fixture, path), 'utf8')), files);
+    const written = await withFixtureRealtime(async ({ fixture }) => Object.keys(files).map((path) => readFileSync(join(fixture, path), 'utf8')), [], files);
     expect(written).toEqual(Object.values(files));
   }, CASE_GUARD_MS);
 
