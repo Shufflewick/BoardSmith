@@ -42,6 +42,8 @@
       :action-bar-opens-for-actions="props.actionBarOpensForActions"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
+      :host-chrome="host.hostChrome.value"
+      @host-action="host.hostAction"
     >
       <template v-if="host.phase.value === 'lost' || host.recovering.value" #board-notice>
         <p v-if="host.phase.value === 'lost'" class="world-shell__lost" role="alert">

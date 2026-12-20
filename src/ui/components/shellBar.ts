@@ -19,7 +19,7 @@ const PRIORITY: readonly BarItem[] = ['help', 'actions', 'home', 'chat', 'messag
 // Left to right, home anchored at the start and the destructive Leave last before the gear.
 const DISPLAY: readonly BarItem[] = ['home', 'actions', 'help', 'chat', 'messages', 'copy_lesson_link', 'report_bug', 'leave', 'controls'];
 
-const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
+export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
   home: 'Back to Shufflewick',
   help: 'Rules and tutorials',
   chat: 'Table chat',

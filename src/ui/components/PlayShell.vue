@@ -103,7 +103,7 @@ const props = withDefaults(defineProps<{
    */
   platformActionPanelEscapeHatch?: boolean;
 
-  /** What the adapter has to say about its connection, or null for nothing. */
+  /** What the adapter has to say about its connection, or null for nothing. A slow or lost connection in `hostChrome` shows over it. */
   connection?: PlayConnection | null;
   /** The board's zoom factor. */
   zoomLevel?: number;
@@ -443,6 +443,16 @@ function toggleActionsFromMenu(): void {
 
 // The theme reads this to give the host no corner while the shell draws the host's bar.
 const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
+
+const HOST_CONNECTIONS: Readonly<Record<'slow' | 'lost', PlayConnection>> = {
+  slow: { tone: 'slow', title: 'Your connection is slow.' },
+  lost: { tone: 'lost', title: 'Your connection was lost. Reconnecting...' },
+};
+// The host carries this frame's traffic, so its trouble outranks whatever the adapter can see from inside.
+const shownConnection = computed(() => {
+  const host = props.hostChrome?.connection;
+  return host === 'slow' || host === 'lost' ? HOST_CONNECTIONS[host] : props.connection;
+});
 const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || props.hostChrome?.items.includes('reload_update') === true);
 </script>
 
@@ -485,7 +495,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
           :extra-beside="phoneStripExtra === 'beside'"
           :drawer-name="drawerName"
           :unread-log-count="unreadLogCount"
-          :connection="connection"
+          :connection="shownConnection"
           :host-chrome="hostChrome"
           :has-controls="!!$slots.controls"
           :actions="actionsState"
@@ -546,10 +556,10 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 
       <div ref="boardViewportEl" class="board-viewport" :style="{ '--bsg-bar-clearance': `${barClearance}px`, '--bsg-board-tail': `${boardTail}px`, '--bsg-board-visible-height': `${boardVisibleHeight}px` }">
         <span
-          v-if="connection"
+          v-if="shownConnection"
           class="conn-dot"
-          :class="connection.tone"
-          :title="connection.title"
+          :class="shownConnection.tone"
+          :title="shownConnection.title"
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
@@ -788,6 +798,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 .conn-dot.connected { background: var(--bsg-ok); }
 .conn-dot.stale     { background: var(--bsg-warn); }
 .conn-dot.connecting { background: var(--bsg-away); }
+.conn-dot.slow      { background: var(--bsg-warn); }
+.conn-dot.lost      { background: var(--bsg-danger); }
 
 .board-viewport {
   flex: 1;

@@ -13,9 +13,13 @@ import {
   type ControlCommand,
   type GameOver,
   type HeldState,
+  type HostAction,
+  type HostBridgeMessage,
   type MatchIdentity,
   type PageMessage,
   type RelayAddressAnswer,
+  type RealtimeHostAction,
+  type RealtimeReady,
   type RelayAddressRequest,
   type RelayMessage,
   type RelayStatus,
@@ -136,6 +140,43 @@ function hostRelay(running: () => boolean, named: (names: SeatNames | null) => v
     const request: RelayAddressRequest = { source: REALTIME_BRIDGE_SOURCE, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId };
     host.postMessage(request, '*');
   });
+}
+
+/** What a host sends its page besides relay answers: its safe areas, its look and its bar. */
+export type RealtimeHostNews = Exclude<HostBridgeMessage, RelayAddressAnswer>;
+
+export interface RealtimeHost {
+  /** Tell the host the player chose one of its bar items. */
+  action(action: HostAction): void;
+  stop(): void;
+}
+
+/**
+ * On a page whose address has `REALTIME_HOST_PARAM`, tell the host that frames it that the page draws the host's bar,
+ * and hand `heard` each safe area, look and bar the host sends. Null on any other page, which has no host to hear.
+ */
+export function joinRealtimeHost(heard: (news: RealtimeHostNews) => void): RealtimeHost | null {
+  const host = window.parent;
+  if (host === window || !new URL(location.href).searchParams.has(REALTIME_HOST_PARAM)) return null;
+  const listener = (event: MessageEvent) => {
+    if (event.source !== host) return;
+    try {
+      const message = parseHostBridgeMessage(event.data);
+      if (message !== null && message.type !== 'relay-address' && message.type !== 'relay-refused') heard(message);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+    }
+  };
+  window.addEventListener('message', listener);
+  const ready: RealtimeReady = { source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true };
+  host.postMessage(ready, '*');
+  return {
+    action(action) {
+      const chosen: RealtimeHostAction = { source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action };
+      host.postMessage(chosen, '*');
+    },
+    stop: () => window.removeEventListener('message', listener),
+  };
 }
 
 const heldOf = (match: Match<unknown, InputValue>): HeldState | null =>

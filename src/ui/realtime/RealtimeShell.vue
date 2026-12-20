@@ -1,6 +1,9 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
+import { joinRealtimeHost, type RealtimeHost, type RealtimeHostNews } from '../../realtime/client.js';
+import type { HostAction, HostChrome } from '../hostChrome.js';
+import { applySafeAreaInsets } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
 import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
@@ -220,9 +223,22 @@ const blurred = () => state.value.releaseAll();
 
 syncReducedMotionClass();
 
+const hostChrome = shallowRef<HostChrome | null>(null);
+function hearHost(news: RealtimeHostNews): void {
+  if (news.type === 'safe_area') applySafeAreaInsets(news);
+  else if (news.type === 'realtime_theme') applyTheme(news.theme, news.scheme === undefined ? undefined : { scheme: news.scheme });
+  else {
+    const { source: _source, type: _type, ...chrome } = news;
+    hostChrome.value = chrome;
+  }
+}
+let host: RealtimeHost | null = null;
+const sendHostAction = (action: HostAction) => host?.action(action);
+
 let client: RealtimeClient | null = null;
 onMounted(() => {
   applyTheme();
+  host = joinRealtimeHost(hearHost);
   window.addEventListener('keydown', keyDown);
   window.addEventListener('keyup', keyUp);
   window.addEventListener('blur', blurred);
@@ -255,6 +271,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   client?.stop();
+  host?.stop();
   window.removeEventListener('keydown', keyDown);
   window.removeEventListener('keyup', keyUp);
   window.removeEventListener('blur', blurred);
@@ -289,6 +306,8 @@ onUnmounted(() => {
       :is-compact="layout.isCompact.value"
       drawer-leaves-controls
       :phone-strip-extra="phoneStripExtra"
+      :host-chrome="hostChrome"
+      @host-action="sendHostAction"
     >
       <template #board-notice>
         <p v-if="stopped !== null" class="realtime-shell__notice realtime-shell__notice--stopped" role="alert">The game stopped: {{ stopped }}</p>

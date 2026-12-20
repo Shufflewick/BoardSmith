@@ -9,6 +9,8 @@ import {
   type TutorialPageMessage,
 } from '../../ui/tableProtocol.js';
 import { createElement, createSurfaceBridge } from '../browser-host/page-bridge.js';
+import { HOST_ITEM_LABELS, hostBarItems, unreadFor, type HostBarItem } from '../../ui/components/shellBar.js';
+import type { HostChrome } from '../../ui/hostChrome.js';
 import type { TutorialWorkerCommand, TutorialWorkerMessage } from './worker.js';
 
 export interface TutorialWorkerLike {
@@ -76,6 +78,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     onLookChange: (look) => {
       if (attempt?.init !== undefined) bridge.toGame({ ...attempt.init, ...look });
     },
+    onChromeChange: drawHostBar,
   });
   const courseComplete = () => (lessons ?? []).every((lesson) => completed.has(lesson.id));
   const recommended = () => lessons?.find((lesson) => !completed.has(lesson.id));
@@ -90,8 +93,36 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     return made;
   }
 
+  // The page's own views carry the host's bar; during a lesson the game draws it.
+  const hostBar = element('nav');
+  hostBar.className = 'tutorial-host-bar';
+  hostBar.setAttribute('aria-label', 'Shufflewick');
+  hostBar.hidden = true;
+
+  function drawHostBar(chrome: HostChrome): void {
+    root.dataset.bsHostBar = '';
+    const items = hostBarItems(chrome);
+    hostBar.hidden = items.length === 0;
+    hostBar.replaceChildren(...items.map((item) => hostItem(item, chrome)));
+  }
+
+  function hostItem(item: HostBarItem, chrome: HostChrome): HTMLElement {
+    const label = HOST_ITEM_LABELS[item];
+    if (item === 'help' && chrome.helpUrl !== undefined) {
+      const link = element('a', label);
+      link.href = chrome.helpUrl;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      return link;
+    }
+    const made = action(label, 'secondary', () => toHost({ source: TABLE_PAGE_SOURCE, type: 'host_action', action: item }));
+    const unread = unreadFor(item, chrome);
+    if (unread > 0) made.setAttribute('aria-label', `${label}, ${unread} unread`);
+    return made;
+  }
+
   function show(...children: HTMLElement[]): void {
-    root.replaceChildren(...children);
+    root.replaceChildren(hostBar, ...children);
     root.querySelector<HTMLElement>('h1')?.focus();
   }
 
@@ -270,8 +301,8 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     current.worker.postMessage(message);
     if (message.type === 'game_ready') {
       bridge.greetGame();
-      // The host hears the tutorial is ready once; each attempt's game is this page's business, and so is hostBar, since the lesson list draws no host bar.
-      if (!readyTold) toHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
+      // The host hears the tutorial is ready once; each attempt's game is this page's business. The page draws the host's bar over its own views and its games draw it during lessons.
+      if (!readyTold) toHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, hostBar: true });
       readyTold = true;
     } else if (message.type === 'game_over_shown') {
       current.playedBack = true;
@@ -319,7 +350,7 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     if (data.type !== 'tutorial-course') return;
     lessons = data.lessons;
     if (lessons === null) return play(null, first, pendingResume?.snapshot);
-    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons });
+    toHost({ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons, hostBar: true });
     if (pendingResume !== undefined) {
       first.terminate();
       return resume(pendingResume.lesson, pendingResume.snapshot);

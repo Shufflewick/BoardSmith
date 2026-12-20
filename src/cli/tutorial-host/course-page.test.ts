@@ -106,7 +106,7 @@ describe('the browser tutorial page for a course of lessons (#1997)', () => {
     expect([...root.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Moving', 'Winning']);
     expect(badge('basics')).toBe('Recommended');
     expect(button('Start from the beginning')).toBeDefined();
-    expect(sentToHost('tutorial_course')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons: COURSE }]);
+    expect(sentToHost('tutorial_course')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'tutorial_course', lessons: COURSE, hostBar: true }]);
   });
 
   it('starts the lesson a link names, ahead of the progress the host restores', async () => {
@@ -528,13 +528,13 @@ describe('the browser tutorial page passes the host\'s bar down and its games\' 
     ]);
   });
 
-  it('passes a game\'s bar action up to the host, but not its hostBar, since the lesson list and results draw no host bar (#2083 review F3)', async () => {
+  it('passes a game\'s bar action up to the host, and says it draws the bar itself, since the lessons and results draw it too (#2085)', async () => {
     await mount({ search: '?lesson=basics' });
 
     gameSays({ type: 'game_ready', revealsGameOver: true, hostBar: true, extra: 'x' });
     gameSays({ type: 'host_action', action: 'copy_lesson_link' });
 
-    expect(sentToHost('game_ready')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true }]);
+    expect(sentToHost('game_ready')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, hostBar: true }]);
     expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'copy_lesson_link' }]);
   });
 
@@ -547,5 +547,44 @@ describe('the browser tutorial page passes the host\'s bar down and its games\' 
 
     expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'leave' }]);
     expect(error).toHaveBeenCalledWith(expect.stringContaining('A host_action message was not passed to the host'));
+  });
+});
+
+describe('the browser tutorial page draws the host\'s bar over its lessons and results (#2085)', () => {
+  const hostBar = () => root.querySelector<HTMLElement>('nav.tutorial-host-bar');
+  const hostItems = () => [...(hostBar()?.querySelectorAll('button, a') ?? [])].map((item) => item.getAttribute('aria-label') ?? item.textContent);
+
+  it('draws no host items until the host offers some', async () => {
+    await mount();
+    expect(hostItems()).toEqual([]);
+    expect(root.hasAttribute('data-bs-host-bar')).toBe(false);
+  });
+
+  it('lists the host\'s items over the lessons, redrawn as they change, and sends the one picked to the host', async () => {
+    await mount();
+    fromHost({ type: 'host_chrome', items: ['home', 'copy_lesson_link', 'leave'] });
+    expect(hostItems()).toEqual(['Back to Shufflewick', 'Copy lesson link', 'Leave table']);
+    expect(root.hasAttribute('data-bs-host-bar')).toBe(true);
+
+    fromHost({ type: 'host_chrome', items: ['home', 'chat'], unread: { chat: 2 } });
+    expect(hostItems()).toEqual(['Back to Shufflewick', 'Table chat, 2 unread']);
+    hostBar()!.querySelector<HTMLButtonElement>('[aria-label="Table chat, 2 unread"]')!.click();
+    expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'chat' }]);
+  });
+
+  it('opens Help at the host\'s helpUrl in a new tab instead of asking the host', async () => {
+    await mount();
+    fromHost({ type: 'host_chrome', items: ['help'], helpUrl: 'https://shufflewick.pub/games/hex' });
+    const help = hostBar()!.querySelector('a')!;
+    expect([help.textContent, help.href, help.target, help.rel]).toEqual(['Rules and tutorials', 'https://shufflewick.pub/games/hex', '_blank', 'noopener']);
+  });
+
+  it('leaves the bar to the game during a lesson, and draws it again over the result', async () => {
+    await mount();
+    fromHost({ type: 'host_chrome', items: ['home'] });
+    button('Start from the beginning').click();
+    expect(hostBar()).toBeNull();
+    await finishLesson('defeated');
+    expect(hostItems()).toEqual(['Back to Shufflewick']);
   });
 });

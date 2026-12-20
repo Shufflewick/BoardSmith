@@ -623,11 +623,18 @@ describe('RealtimeShell names the seats bots play (#1995)', () => {
   });
 });
 
-describe('RealtimeShell names each seat as its host does (#2012)', () => {
-  const host = { postMessage: (request: { requestId: string }) => requests.push(request.requestId) };
+describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', () => {
+  const host = {
+    postMessage: (message: { type: string; requestId: string }) => {
+      posted.push(message);
+      if (message.type === 'relay-request') requests.push(message.requestId);
+    },
+  };
   let requests: string[] = [];
+  let posted: unknown[] = [];
   beforeEach(() => {
     requests = [];
+    posted = [];
     vi.stubGlobal('location', { href: `https://games.example/g/index.html?${REALTIME_HOST_PARAM}` });
     Object.defineProperty(window, 'parent', { value: host, configurable: true });
   });
@@ -662,6 +669,24 @@ describe('RealtimeShell names each seat as its host does (#2012)', () => {
   ])('names the winners %j once the game ends', async (winners, said) => {
     const shell = await hosted(['Ada', 'Grace'], { game: { ...shove, outcome: () => ({ winners }) } });
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
+  });
+
+  it('draws the host\'s bar, sends the item picked back, and keeps the top strip clear of the host\'s notch (#2085)', async () => {
+    const shell = await hosted(['Ada', 'Grace']);
+    expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true });
+    const fromHost = (data: Record<string, unknown>) => window.dispatchEvent(Object.assign(new Event('message'), { data: { source: REALTIME_BRIDGE_SOURCE, ...data }, source: host }));
+
+    fromHost({ type: 'host_chrome', items: ['home', 'leave'] });
+    fromHost({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
+    fromHost({ type: 'realtime_theme', scheme: 'dark' });
+    await nextTick();
+    await shell.get('.side-footer [aria-label="Leave table"]').trigger('click');
+
+    expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' });
+    expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.removeProperty(`--bsg-safe-${side}`);
+    document.documentElement.removeAttribute('data-theme');
   });
 });
 

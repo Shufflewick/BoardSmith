@@ -14,12 +14,12 @@ function mountShell() {
 afterEach(leaveIframe);
 
 describe('GameShell platform boot announcement (#486)', () => {
-  it('says hello to the host on mount, so a host can tell a dead surface from a quiet one', async () => {
+  it('says hello to the host on mount, so a host can tell a dead surface from a quiet one, and that it draws the host\'s bar (#2085)', async () => {
     const posted = enterIframe();
     const wrapper = mountShell();
     await nextTick();
 
-    expect(posted).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', revealsGameOver: true });
+    expect(posted).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', revealsGameOver: true, hostBar: true });
     wrapper.unmount();
   });
 

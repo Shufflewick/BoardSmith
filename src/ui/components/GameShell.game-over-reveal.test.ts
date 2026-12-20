@@ -209,7 +209,7 @@ describe('telling the host page the ending is on screen (#1507)', () => {
   it('game_ready says this shell sends game_over_shown, so the host waits for it', async () => {
     const shell = await mountShell(PlainBoard);
 
-    expect(shell.posted).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', revealsGameOver: true });
+    expect(shell.posted).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', revealsGameOver: true, hostBar: true });
   });
 
   it('posts game_over_shown at once on completion when no board holds the ending', async () => {

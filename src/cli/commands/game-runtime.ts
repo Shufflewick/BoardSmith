@@ -442,6 +442,11 @@ const tutorialHtml = (gameTheme: string | undefined) => browserSurfaceHtml({
     // The bar's right padding keeps its controls out of the host's top-right corner, as the game shell does (#1548).
     '.tutorial-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bsg-s2) var(--bsg-s3);padding:calc(6px + var(--safe-top,0px)) calc(var(--bsg-s3) + var(--safe-right,0px) + var(--bsg-host-corner-width)) 6px calc(var(--bsg-s3) + var(--safe-left,0px));background:var(--bsg-surface);border-bottom:1px solid var(--bsg-line);font-size:var(--bsg-text-sm);color:var(--bsg-ink-2)}',
     '.tutorial-bar>span{flex:1;min-width:0}',
+    // The host's bar over the lessons and results takes the top safe area, so the view below it does not again (#2085).
+    '.tutorial-host-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bsg-s2);padding:calc(6px + var(--safe-top,0px)) calc(var(--bsg-s3) + var(--safe-right,0px)) 6px calc(var(--bsg-s3) + var(--safe-left,0px));background:var(--bsg-surface);border-bottom:1px solid var(--bsg-line)}',
+    '.tutorial-host-bar[hidden]{display:none}',
+    '.tutorial-host-bar>a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--bsg-s4);font-weight:600;color:var(--bsg-ink)}',
+    '.tutorial-host-bar:not([hidden])+.tutorial-view{padding-top:var(--bsg-s6)}',
     // The view scrolls at the screen edge; its inline padding centers a 42rem column inside it.
     '.tutorial-view{box-sizing:border-box;flex:1;min-height:0;width:100%;overflow:auto;counter-reset:lesson;padding:calc(var(--bsg-s6) + var(--safe-top,0px)) max(calc(var(--bsg-s4) + var(--safe-right,0px)),calc((100% - 42rem) / 2)) calc(var(--bsg-s6) + var(--safe-bottom,0px)) max(calc(var(--bsg-s4) + var(--safe-left,0px)),calc((100% - 42rem) / 2))}',
     'h1{margin:0 0 var(--bsg-s5);font:700 var(--bsg-text-2xl)/var(--bsg-line-tight) var(--bsg-display);letter-spacing:-.01em}',

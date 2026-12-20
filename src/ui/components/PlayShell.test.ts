@@ -341,6 +341,21 @@ describe('what is the adapter\'s and not the shell\'s', () => {
     expect(mountShell().find('[data-testid="bs-connection"]').exists()).toBe(false);
   });
 
+  it.each([
+    ['slow', null, 'Your connection is slow.'],
+    ['lost', { tone: 'connected', title: 'Connected.' }, 'Your connection was lost. Reconnecting...'],
+  ] as const)('shows the host\'s %s connection over the adapter\'s own, on the board and the phone strip (#2085)', (connection, own, title) => {
+    const wrapper = mountShell({ connection: own, hostChrome: { items: [], connection } });
+    const dot = wrapper.get('[data-testid="bs-connection"]');
+    expect([dot.attributes('title'), dot.classes()]).toEqual([title, expect.arrayContaining([connection])]);
+    expect(wrapper.get('.mobile-strip__conn').classes()).toContain(connection);
+  });
+
+  it('leaves the adapter\'s indicator alone while the host says its connection is good (#2085)', () => {
+    const wrapper = mountShell({ connection: { tone: 'stale', title: 'Connection lost' }, hostChrome: { items: [], connection: 'good' } });
+    expect(wrapper.get('[data-testid="bs-connection"]').attributes('title')).toBe('Connection lost');
+  });
+
   it('hosts the adapter\'s debug surface in one place, with the tab set the adapter owns', () => {
     const wrapper = mountShell({}, { debug: () => h('div', { class: 'table-debug' }) });
     expect(wrapper.find('[data-testid="bs-debug"] .table-debug').exists()).toBe(true);
