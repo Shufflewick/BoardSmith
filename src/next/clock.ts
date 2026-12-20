@@ -112,10 +112,7 @@ export function runsAt(wake: SetWake, until: number): number {
   return wake.at + skipped(wake, until) * (wake.every ?? 0);
 }
 
-/**
- * The pending wake a host runs next on its way to `until`, or undefined when none is due by then: the earliest to run, and of those
- * that run at the same time, a repeating wake woken late after the rest, then those set first ahead.
- */
+// On a tie, a repeating wake woken late runs after the rest, as its next run was set after them.
 export function nextDue(pending: readonly SetWake[], until: number): SetWake | undefined {
   const order = (wake: SetWake): readonly [number, number] => [runsAt(wake, until), skipped(wake, until) > 0 ? 1 : 0];
   const first = pending.reduce<SetWake | undefined>((earliest, wake) => {
