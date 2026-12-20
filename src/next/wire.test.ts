@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, type GameResult, type Json, type State } from './index.js';
 import { hall } from './examples/hall.js';
+import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
@@ -85,6 +86,43 @@ describe('the rules wire', () => {
   it('tells the host who won a game that has ended, and refuses to before it has', () => {
     const { state } = sent(wire.setup({ seed: 'wire', seats: 2, options: {} }));
     expect(() => wire.result(state)).toThrow('Checkers has not ended, so it has no result yet.');
+  });
+});
+
+describe("a world's clock on the wire", () => {
+  const wire = rulesWire(campfire);
+  const schema = schemaFromJson(sent(wire.schema));
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 4, options: {} })).state;
+  const stored = partitionsOf(schema, data as Record<string, Json>);
+  const everything = { state: residentState(schema, engine, stored), absent: [] };
+  const kindle = { seat: 1, move: 'kindle', picks: { logs: 2 }, step: 0 };
+
+  it('stamps a world move with the time the host gives it, and hands back the wakes it set', () => {
+    const moved = sent(wire.worldMove(everything, { ...kindle, now: 5000 }));
+    expect(moved.ok && moved.wakes).toEqual({ set: [{ key: 'burn:1', at: 5000 + 2 * MS_PER_LOG, move: 'settleBurn', args: { seat: 1 } }], unset: [] });
+  });
+
+  it('runs a stored wake at its due time, loading what it reaches', () => {
+    const moved = sent(wire.worldMove(everything, { ...kindle, now: 0 }));
+    if (!moved.ok) throw new Error('missing' in moved ? moved.missing.join() : moved.reason);
+    const after = { state: moved.state, absent: [] };
+    const run = { key: 'burn:1', move: 'settleBurn', args: { seat: 1 }, now: 2 * MS_PER_LOG };
+    expect(sent(wire.worldWake({ state: residentState(schema, engine, { hearth: 0 }), absent: [] }, run))).toEqual({ ok: false, missing: ['holdings/1'] });
+    const woken = sent(wire.worldWake(after, run));
+    expect(woken.ok && woken.log).toEqual([{ what: "Seat 1's slow burn reaches the fire and makes 6 embers." }]);
+    expect(woken.ok && woken.wakes).toEqual({ set: [], unset: [] });
+  });
+
+  it("refuses a stored wake whose args its move's parser rejects, or which names no wake move", () => {
+    expect(sent(wire.worldWake(everything, { key: 'burn:9', move: 'settleBurn', args: { seat: 9 }, now: 1 }))).toEqual({
+      ok: false,
+      reason: 'The wake burn:9\'s stored args do not fit settleBurn: A burn names the seat whose logs burn, from 1 to 4; this one gives {"seat":9}.',
+    });
+    expect(sent(wire.worldWake(everything, { key: 'old', move: 'smoulder', args: null, now: 1 }))).toEqual({ ok: false, reason: "The wake old names smoulder, which is not one of Campfire's wakes now." });
+  });
+
+  it('throws when a host built for an earlier wire plays a move that reads the time', () => {
+    expect(() => wire.worldPlay(everything, kindle)).toThrow('The host gave this world move no time. A host built for rules wire 6 runs a world move with worldMove, which gives it the time; worldPlay and play give none.');
   });
 });
 

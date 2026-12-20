@@ -5,6 +5,7 @@ import { applyChanges, createState, edit, type Change, type DeepReadonly, type D
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
+import { clocked, joined, type AnyClock, type ClockOf, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
 declare const PICKS: unique symbol;
@@ -58,26 +59,26 @@ type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key exten
 // The message is written inline, not as a named type, so the compiler prints it rather than a name.
 type Stage<V, Built> = [V] extends [never] ? { 'This pick stage can never offer an option: its options are an empty list. Return the items to pick from, with their type (for example `[] as string[]`).': never } : Built;
 
-/** A move being declared: its picks in order, then what it does. */
-export interface MoveBuilder<T, P, E = never> {
+/** A move being declared: its picks in order, then what it does. `A` is the world's wake moves, when its rules declared them. */
+export interface MoveBuilder<T, P, E = never, A = never> {
   /** Pick one of the options. */
-  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string): Stage<V, MoveBuilder<T, Picked<P, K, V>, E>>;
+  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string): Stage<V, MoveBuilder<T, Picked<P, K, V>, E, A>>;
   /** Pick from `min` to `max` different options. */
   chooseMany<K extends string, V extends Json>(
     name: K,
     options: (context: PickContext<T, P>) => { readonly from: readonly V[]; readonly min: number; readonly max: number },
     prompt?: string,
-  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E>>;
+  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E, A>>;
   /** Pick a whole number from `min` to `max`. */
-  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E>;
+  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E, A>;
   /** Write text from `minLength` to `maxLength` characters long. */
-  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E>;
+  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E, A>;
   /** In a world: the partitions this move goes on to reach, loaded together instead of one run of the move at a time. A table holds every partition, so there it does nothing. */
-  hint(loads: (context: PickContext<T, P>) => Loads<T>): MoveBuilder<T, P, E>;
+  hint(loads: (context: PickContext<T, P>) => Loads<T>): MoveBuilder<T, P, E, A>;
   /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
-  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E>;
-  /** What the move does. Nothing changes until it is submitted. */
-  apply(effect: (context: ApplyContext<T, P, E>) => void): Move<T, P>;
+  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E, A>;
+  /** What the move does. Nothing changes until it is submitted. In a world with wake moves it is also given the time and the clock. */
+  apply(effect: (context: ApplyContext<T, P, E> & ClockOf<A>) => void): Move<T, P>;
 }
 
 /** Partitions of a world to load together: a part of the state by name, or the keys of a part kept as one partition per key or per seat. */
@@ -223,6 +224,8 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly tutorial?: Tutorial<T, M>;
   /** Who won a game that has ended, for the host to record. A game with no result, or no winners, is a loss for every seat. */
   readonly result?: (state: DeepReadonly<T>) => GameResult;
+  /** A world's wake moves by name, which its clock runs with no seat when a wake a move asked for falls due. */
+  readonly wakes?: Readonly<Record<string, unknown>>;
 }
 
 /** Who won an ended game: the winning seats, or a draw. */
@@ -274,7 +277,7 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
@@ -282,23 +285,29 @@ type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, 
 };
 
 /** What an author writes for a persistent world: a game whose seats are its wanderers, played with no end. */
-type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'after' | 'moves' | 'derived'> & {
+type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'moves' | 'derived'> & {
   /** How many seats the world holds, numbered from 1. */
   readonly seats: number;
   readonly setup: (tools: SetupTools) => DeepReadonly<T>;
-};
+  /** Runs after every move and wake, for the steps nobody chooses. Given the time too where the rules declared wake moves, except after setup, before the clock starts. */
+  readonly after?: (draft: Draft<T>, tools: Tools & Effects<E> & ClockOf<A>) => void;
+} & ([A] extends [never] ? { readonly wakes?: undefined } : { readonly wakes: { readonly [K in keyof A]: Wake<T, A[K]> } });
 
-export interface Rules<T, Phase, W extends Views, E> {
+export interface Rules<T, Phase, W extends Views, E, A = never> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
-  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E>;
-  /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. */
-  game<Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>>(definition: GameDefinition<T, W, Shared, Mine, E, O, M>): GameRules<T, W, Shared, Mine, E, M>;
+  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E, A>;
+  /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. Rules declared with wake moves are a world's, and have none. */
+  game: [A] extends [never]
+    ? <Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>>(definition: GameDefinition<T, W, Shared, Mine, E, O, M>) => GameRules<T, W, Shared, Mine, E, M>
+    : never;
   /**
    * A persistent world: the same schema and moves as a game, with each top-level field kept as its own
    * partitions. A zone is one partition per piece, seen by the seats in each piece's `seenBy`; a
    * per-seat field is one partition per seat; any other field is one partition, seen by everyone.
    */
-  world<Shared = {}, Mine = {}, M extends Moves<T> = Moves<T>>(definition: WorldDefinition<T, W, Shared, Mine, E, M>): GameRules<T, W, Shared, Mine, E, M>;
+  world<Shared = {}, Mine = {}, M extends Moves<T> = Moves<T>>(definition: WorldDefinition<T, W, Shared, Mine, E, M, A>): GameRules<T, W, Shared, Mine, E, M>;
+  /** Declare a move a world's clock runs when a wake a move asked for falls due: no seat, no picks, and args its parser reads back from the host's store. */
+  wake<Args>(options: WakeOptions<T, Args, E, A>): Wake<T, Args>;
   /** Declare a reaction: seats asked out of turn, whose answers are its moves. While it asks, every other move waits, and play returns to where it was once nobody is asked. */
   reaction(options: ReactionOptions<T>): Reaction<T, E>;
   /** Declare long work, such as a battle simulation, that the platform runs while every move waits and applies as a move no seat can make. */
@@ -318,10 +327,10 @@ export type GameEvent<G> = G extends GameRules<infer _T, infer _W, infer _Shared
  * The way to declare a game for this schema. Name the state field that holds the phase, when
  * the game has phases, so each move can say which it belongs to, and the events it emits, if any.
  */
-export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never, E = never>(
+export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never, E = never, A = never>(
   schema: S,
-  options?: { readonly phase?: K; readonly events?: EventTypes<E> },
-): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>, E> {
+  options?: { readonly phase?: K; readonly events?: EventTypes<E>; readonly wakes?: WakeTypes<A> },
+): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>, E, A> {
   return {
     move: (move) => builder({ options: move as MoveDefinition['options'], stages: [], checks: [], hints: [] }) as never,
     reaction: (reaction) => ({
@@ -331,16 +340,17 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
       },
     }),
     work: (work) => work as unknown as Work<never>,
+    wake: (wake) => wake as never,
     world: (definition) => {
       checkWorld(schema as Schema<unknown>);
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
-      return { ...rest, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
+      return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
-    game: (definition) => {
+    game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, Moves<StateOf<S>>>) => {
       checkGame(definition);
       return { ...definition, options: definition.options ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
-    },
+    }) as never,
   };
 }
 
@@ -642,11 +652,11 @@ export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<S
 }
 
 /** Make a move: refused unless it is one of the seat's legal moves now, then applied and followed by `after`. */
-export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission): Played<T, E> {
-  return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission));
+export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, clock?: AnyClock): Played<T, E> {
+  return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission, clock));
 }
 
-function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission): Played<T, E> {
+function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, clock?: AnyClock): Played<T, E> {
   const { seat } = submission;
   if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
   if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
@@ -654,9 +664,13 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
   if (!walked.ok) return walked;
   if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
   const { effect } = walked.definition;
-  return made(game, state, { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) }, (draft, tools) => {
-    effect({ draft: draft as Draft<unknown>, seat, picks: walked.picks, ...tools });
-  });
+  return made(
+    game,
+    state,
+    { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) },
+    (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
+    clock ?? (game.world === true ? clocked(game, undefined).tools : undefined),
+  );
 }
 
 const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };
@@ -675,11 +689,13 @@ export function made<T, E>(
   state: State<T>,
   row: Pick<UndoRow, 'seat' | 'move' | 'picks' | 'irreversible'>,
   effect: (draft: Draft<T>, tools: Tools & Effects<E>) => void,
+  clock?: AnyClock,
 ): Extract<Played<T, E>, { ok: true }> {
   const { effects, told } = telling<E>(state as State<unknown>);
   const moved = edit(state, (draft, tools) => {
-    effect(draft, { ...tools, ...effects });
-    goOn(game, draft, { ...tools, ...effects });
+    const lent = joined({ ...tools, ...effects }, clock ?? {});
+    effect(draft, lent);
+    goOn(game, draft, lent);
   });
   const { raised, ...settled } = settle(game, state, moved.state, moved.changes, row.seat);
   return { ok: true, ...settled, ...told, undo: { ...row, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...fenceOf(game, state, settled, raised, row.seat) } };

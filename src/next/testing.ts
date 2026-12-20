@@ -7,7 +7,8 @@ import { createState, type DeepReadonly, type Json, type State } from './state.j
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { worldNextPick, worldOffers, worldPlay, type Missing, type Resident, type WorldPlayed } from './world.js';
+import { worldMove, worldNextPick, worldOffers, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
+import type { SetWake, WakeRun } from './clock.js';
 import { SeededRandom } from '../utils/random.js';
 
 type DataOf<G> = G extends GameRules<infer T> ? T : never;
@@ -188,6 +189,9 @@ export function checkGame<T>(game: GameRules<T>, options: { readonly maxStateByt
 /** What a move in a test world told the seats, and how many times the host ran it before every partition it reached was loaded. */
 export type WorldMove = Told<unknown> & { readonly runs: number };
 
+/** A wake the test world's clock ran: the row, the time it was due, and what its move told the seats. */
+export type WokenMove = WakeRun & WorldMove;
+
 /** A world for a test, held as a host holds one: each partition stored on its own, a seat shown only what it sees, and a move run on only the partitions it reaches. */
 export interface HostedWorld<G> {
   /** Make a move by name, with picks typed from the rules; throws the world's reason when it is refused. */
@@ -200,13 +204,22 @@ export interface HostedWorld<G> {
   view(seat: number): SeatView<G>;
   /** Every partition stored, by name. */
   readonly partitions: Readonly<Record<string, Json>>;
+  /** The time on the world's clock, which only `advance` moves: each move is stamped with it. */
+  readonly now: number;
+  /** The wakes pending, in the order they fall due. */
+  readonly wakes: readonly SetWake[];
+  /** Move the clock forward, running every wake that falls due on the way, in due order, each at its own due time. No real time passes. */
+  advance(ms: number): readonly WokenMove[];
 }
 
 // A world held as a host holds one: each partition stored apart, a seat shown what it sees, and each call run again with what it reached loaded.
-function hosting(rules: GameRules<unknown>, seed: string) {
+function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
   const { schema } = rules;
   const { data, ...first } = start(rules, { seed, seats: rules.players.max }).state;
   let engine: Omit<State<unknown>, 'data'> = first;
+  let now = startAt;
+  // Kept in due order; wakes due together stay in the order they were set.
+  let pending: SetWake[] = [];
   const stored = new Map(Object.entries(partitionsOf(schema, data as Readonly<Record<string, Json>>)));
   const seenBy = (seat: number): Set<string> =>
     new Set([...stored].filter(([name, value]) => {
@@ -217,9 +230,9 @@ function hosting(rules: GameRules<unknown>, seed: string) {
     state: residentState(schema, engine, Object.fromEntries([...names].map((name) => [name, stored.get(name)!]))),
     absent: [...absent],
   });
-  // As a host does: start from what the seat sees, and load what each run reaches until the call runs through.
-  const loading = <R extends object>(seat: number, call: (resident: Resident) => R | Missing): { readonly answer: Exclude<R, Missing>; readonly runs: number } => {
-    const loaded = seenBy(seat);
+  // As a host does: start from what the seat sees (a wake, from nothing), and load what each run reaches until the call runs through.
+  const loading = <R extends object>(seat: number | null, call: (resident: Resident) => R | Missing): { readonly answer: Exclude<R, Missing>; readonly runs: number } => {
+    const loaded = seat === null ? new Set<string>() : seenBy(seat);
     const absent = new Set<string>();
     for (let runs = 1; ; runs += 1) {
       const answer = call(resident(loaded, absent));
@@ -233,16 +246,41 @@ function hosting(rules: GameRules<unknown>, seed: string) {
   return {
     seats: rules.players.max,
     attempt: (seat: number, move: string, picks: unknown = {}) => {
-      const { answer, runs } = loading(seat, (given) => worldPlay(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: engine.steps[seat] ?? 0 }));
+      const { answer, runs } = loading(seat, (given) => worldMove(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: engine.steps[seat] ?? 0, now }));
       return { played: answer, runs };
     },
     nextPick: (partial: Omit<Submission, 'step'>) => loading(partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
-    keep: (played: Extract<WorldPlayed<unknown>, { readonly ok: true }>) => {
+    keep(played: Extract<WorldMoved<unknown>, { readonly ok: true }>) {
       const { written, deleted } = changedPartitions(schema, played.state, played.changes);
       for (const [name, value] of Object.entries(written)) stored.set(name, value);
       for (const name of deleted) stored.delete(name);
       const { data: _, ...after } = played.state;
       engine = after;
+      const changed = new Set([...played.wakes.unset, ...played.wakes.set.map(({ key }) => key)]);
+      pending = [...pending.filter(({ key }) => !changed.has(key)), ...played.wakes.set].sort((a, b) => a.at - b.at);
+    },
+    advance(ms: number): WokenMove[] {
+      if (!Number.isFinite(ms) || ms < 0) throw new Error(`advance(${ms}) would move the clock by no finite time forward. Give it the milliseconds to move on, 0 or more.`);
+      const until = now + ms;
+      const woken: WokenMove[] = [];
+      for (let due = pending[0]; due !== undefined && due.at <= until; due = pending[0]) {
+        // A wake is used up when it runs: one its move sets again under the same key is a new wake.
+        pending = pending.slice(1);
+        now = due.at;
+        const run: WakeRun = { key: due.key, move: due.move, args: due.args, now };
+        const { answer, runs } = loading(null, (given) => worldWake(rules, given, run));
+        if (!answer.ok) throw new Error(`The wake ${due.key} was refused: ${answer.reason}`);
+        this.keep(answer);
+        woken.push({ ...run, runs, log: answer.log, events: answer.events });
+      }
+      now = until;
+      return woken;
+    },
+    get now() {
+      return now;
+    },
+    get pending() {
+      return pending;
     },
     offers: (seat: number) => worldOffers(rules, resident(seenBy(seat), new Set()), seat),
     view: (seat: number) => view(rules, resident(seenBy(seat), new Set()).state, seat),
@@ -250,9 +288,9 @@ function hosting(rules: GameRules<unknown>, seed: string) {
   };
 }
 
-/** Start a world for a test, from its setup, with every seat it holds. */
-export function world<G>(game: G, setup: { readonly seed?: string } = {}): HostedWorld<G> {
-  const host = hosting(game as unknown as GameRules<unknown>, setup.seed ?? DEFAULT_SEED);
+/** Start a world for a test, from its setup, with every seat it holds, and its clock at `now` (0 when left out). */
+export function world<G>(game: G, setup: { readonly seed?: string; readonly now?: number } = {}): HostedWorld<G> {
+  const host = hosting(game as unknown as GameRules<unknown>, setup.seed ?? DEFAULT_SEED, setup.now ?? 0);
   return {
     play(seat, move, ...[picks]) {
       const { played, runs } = host.attempt(seat, move, picks);
@@ -270,6 +308,13 @@ export function world<G>(game: G, setup: { readonly seed?: string } = {}): Hoste
     get partitions() {
       return Object.fromEntries(host.stored);
     },
+    get now() {
+      return host.now;
+    },
+    get wakes() {
+      return host.pending;
+    },
+    advance: (ms) => host.advance(ms),
   };
 }
 
@@ -280,13 +325,14 @@ export function world<G>(game: G, setup: { readonly seed?: string } = {}): Hoste
  */
 export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly games?: number; readonly moves?: number } = {}): { readonly positions: number } {
   const rules = game as unknown as GameRules<unknown>;
-  const host = hosting(rules, 'check:world');
+  const host = hosting(rules, 'check:world', 0);
   const random = new SeededRandom('check:world:moves');
   const everySeat = Array.from({ length: host.seats }, (_, i) => i + 1);
   const moves = options.moves ?? 200;
   let made = 0;
   try {
     for (; made < moves; made += 1) {
+      host.advance(random.nextInt(CLOCK_STEP_MS));
       const next = pickRandomMove({ offers: () => Object.fromEntries(everySeat.map((seat) => [seat, host.offers(seat)])), nextPick: host.nextPick }, random);
       if (next === null) break;
       const { played } = host.attempt(next.seat, next.move, next.picks);
@@ -299,6 +345,9 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   const hidden = checkHiddenInformation(game, { seats: host.seats, games: options.games ?? 5, seed: 'check:world', watched: WATCHED_SEATS });
   return { positions: made + 1 + hidden.positions };
 }
+
+// Up to a minute between moves, so wakes set for seconds or minutes ahead fall due during the check.
+const CLOCK_STEP_MS = 60_000;
 
 // A world may hold hundreds of seats; checking each at every position is slow and finds what a few find.
 const WATCHED_SEATS = 4;
