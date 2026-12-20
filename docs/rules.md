@@ -149,6 +149,7 @@ export const game = rules.game({
     shared: (seen) => ({ cardsLeft: seen.deck.count }),
     mine: (seen) => ({ handTotal: Object.values(seen.hands.mine).reduce((total, card) => total + card.rank, 0) }),
   },
+  result: (state) => ({ winners: state.winners }),
 });
 ```
 
@@ -362,7 +363,15 @@ after?: (draft: Draft<T>, tools: { random; newId; emit; log }) => void;
 
 A move that is offered but greyed out by `when` still counts as offered. A game where every seat has only greyed-out moves is stuck, not over.
 
-**The engine has no notion of winners.** Record the outcome in your own state (`winners` above, or `outcome` in a game with draws) and show it to players in the log or the board. The table page's ending banner reads "The game is over." without naming a winner, in `boardsmith dev` and on the platform.
+Record the outcome in your own state (`winners` above, or `outcome` in a game with draws) and show it to players in the log or the board. To tell the host who won, so the platform can record it, declare `result`, a pure function of an ended game's data:
+
+```ts
+result?: (state: DeepReadonly<T>) => { winners: readonly number[] } | { draw: true };
+```
+
+Card Race returns `{ winners: state.winners }`. The host asks once the game has ended, whatever ended it: a move, the platform's work or a time-out. A game with no `result`, or one that returns no winners, is a loss for every seat. A result that names a seat the table does not have, names a seat twice, or gives both winners and a draw throws, naming the mistake; `boardsmith test`'s random games ask every game they play to an end. In a test, `table(...).result()` gives the result (see [Testing](./testing.md)).
+
+The table page's ending banner reads "The game is over." without naming a winner, in `boardsmith dev` and on the platform.
 
 ## Game options
 

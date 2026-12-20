@@ -1,4 +1,4 @@
-import { key, made, offers, play, waitingOn, type Advanced, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
+import { ended, key, made, offers, play, waitingOn, type Advanced, type GameResult, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
 import type { Json, State } from './state.js';
@@ -68,4 +68,21 @@ export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   if (idle === undefined) return { ok: false, reason: `Seat ${seat} has no ${(game.moves[timer.idle] as unknown as { options: { label: string } }).options.label} to make now, so its time running out changes nothing.` };
   const played = play(game, state, { seat, move: timer.idle, picks: {}, step: state.steps[seat]! });
   return played.ok ? { ...played, undo: { ...played.undo, fence: 'Your time ran out, so your moves before it cannot be taken back.' } } : played;
+}
+
+/** Who won a game that has ended, whatever ended it. A game that declares no result ends with no winners. */
+export function result<T>(game: GameRules<T>, state: State<T>): GameResult {
+  if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it has no result yet.`);
+  if (game.result === undefined) return { winners: [] };
+  const { winners, draw }: { winners?: unknown; draw?: unknown } = pure('The result', () => game.result!(state.data));
+  const name = `${game.name}'s result`;
+  if (winners !== undefined && draw !== undefined) throw new Error(`${name} gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.`);
+  if (draw === true) return { draw: true };
+  if (!Array.isArray(winners)) throw new Error(`${name} gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.`);
+  const seats = Object.keys(state.steps).map(Number);
+  for (const [index, seat] of winners.entries()) {
+    if (!seats.includes(seat)) throw new Error(`${name} names seat ${String(seat)} as a winner, but this game's seats are ${seats.join(', ')}. Name only seats at the table.`);
+    if (winners.indexOf(seat) !== index) throw new Error(`${name} names seat ${seat} as a winner twice. Name each winning seat once.`);
+  }
+  return { winners: [...(winners as number[])] };
 }

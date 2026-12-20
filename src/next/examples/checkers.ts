@@ -140,6 +140,11 @@ export const checkers = rules.game({
     return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
   },
   moves: { move, endTurn },
+  // The game ends only once an outcome is set.
+  result: (state) => {
+    const outcome = state.outcome!;
+    return outcome.kind === 'win' ? { winners: [outcome.winner] } : { draw: true };
+  },
   tutorial: {
     learner: 1,
     // The learner's man at b6 can take c5 and then c3; the spare at g3 leaves seat 2 a move once the turn ends.

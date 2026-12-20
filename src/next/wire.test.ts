@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audienceOf, changedPartitions, partitionsOf, residentState, schemaFromJson, start, view, viewOf, type Json, type State } from './index.js';
+import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, type GameResult, type Json, type State } from './index.js';
 import { hall } from './examples/hall.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
@@ -80,5 +80,40 @@ describe('the rules wire', () => {
     const moved = sent(hallWire.worldPlay(resident([...seen, 'rooms/garden']), submission));
     if (!moved.ok) throw new Error('missing' in moved ? moved.missing.join() : moved.reason);
     expect(Object.keys(changedPartitions(schema, moved.state, moved.changes).written).sort()).toEqual(['rooms/garden', 'rooms/hall', 'standing']);
+  });
+
+  it('tells the host who won a game that has ended, and refuses to before it has', () => {
+    const { state } = sent(wire.setup({ seed: 'wire', seats: 2, options: {} }));
+    expect(() => wire.result(state)).toThrow('Checkers has not ended, so it has no result yet.');
+  });
+});
+
+describe("a game's result", () => {
+  const schema = defineSchema({ over: value<boolean>() });
+  // A game with no moves has ended as soon as it starts.
+  const over = (result?: () => GameResult) => {
+    const game = rulesFor(schema).game({ name: 'Instant', players: { min: 2, max: 2 }, setup: () => ({ over: true }), moves: {}, ...(result === undefined ? {} : { result }) });
+    const wire = rulesWire(game);
+    return () => wire.result(sent(wire.setup({ seed: 'result', seats: 2, options: {} })).state);
+  };
+
+  it('is a loss for every seat when the game declares none', () => {
+    expect(over()()).toEqual({ winners: [] });
+  });
+
+  it('gives the winners or the draw the game declares', () => {
+    expect(over(() => ({ winners: [2, 1] }))()).toEqual({ winners: [2, 1] });
+    expect(over(() => ({ draw: true }))()).toEqual({ draw: true });
+  });
+
+  it("refuses a result naming a seat the game does not have, or one seat twice, as the author's mistake", () => {
+    expect(over(() => ({ winners: [3] }))).toThrow("Instant's result names seat 3 as a winner, but this game's seats are 1, 2. Name only seats at the table.");
+    expect(over(() => ({ winners: [1, 1] }))).toThrow("Instant's result names seat 1 as a winner twice. Name each winning seat once.");
+  });
+
+  it('refuses a result that gives both winners and a draw, or neither', () => {
+    // @ts-expect-error a result is winners or a draw, never both
+    expect(over(() => ({ winners: [1], draw: true }))).toThrow("Instant's result gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.");
+    expect(over(() => ({}) as never)).toThrow("Instant's result gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.");
   });
 });

@@ -1,7 +1,8 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { begin, nextPick, offers, play, setUp, type GameRules } from './moves.js';
+import { begin, ended, nextPick, offers, play, setUp, type GameRules } from './moves.js';
+import { result } from './platform.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
 import { view } from './views.js';
@@ -198,7 +199,10 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
     const unseenBy = new Map(watched().map((seat) => [seat, checkSeat(game, state, seat, run(where))] as const));
     for (const variants of unseenBy.values()) counts.comparisons += variants.length;
     const next = ply < plies ? randomMove(game, state, random) : null;
-    if (!next) return;
+    if (!next) {
+      if (ended(game, state)) checkResult(game, state, where);
+      return;
+    }
     const result = play(game, state, { ...next, step: state.steps[next.seat]! });
     if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
     // A world keeps no undo, so a move may show what it reads.
@@ -209,6 +213,14 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
     };
     counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });
     state = result.state;
+  }
+}
+
+function checkResult<T>(game: GameRules<T>, state: State<T>, where: string): void {
+  try {
+    result(game, state);
+  } catch (error) {
+    throw new Error(`${where}: ${(error as Error).message}`);
   }
 }
 

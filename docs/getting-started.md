@@ -210,9 +210,10 @@ after: (draft, { log }) => {
 ```
 
 The game is over when no seat is offered any move. Once `winner` is set, `who`
-returns `[]` for every move, so the game ends. The engine has no winners field
-of its own: keep the outcome in the state, as `winner` does here, and show it on
-your board. The built page says only "The game is over."
+returns `[]` for every move, so the game ends. Keep the outcome in the state, as
+`winner` does here, and show it on your board. To tell the host who won, declare
+`result` on the game (see [How a game ends](./rules.md#how-a-game-ends)). The
+built page says only "The game is over."
 
 ### The message log
 
