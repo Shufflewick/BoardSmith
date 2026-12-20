@@ -23,11 +23,12 @@ const seatPicker = document.createElement('select');
 seatPicker.setAttribute('aria-label', 'Seat');
 const restart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'New game' });
 const save = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save as test' });
+const leave = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Leave seat', hidden: true });
 const moves = Object.assign(document.createElement('ol'), { className: 'moves' });
 moves.setAttribute('aria-label', 'Moves');
 const notice = Object.assign(document.createElement('p'), { className: 'notice' });
 notice.setAttribute('role', 'status');
-bar.append(seatPicker, restart, save, moves, notice);
+bar.append(seatPicker, restart, save, leave, moves, notice);
 const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
 document.body.append(bar, frame);
 
@@ -59,16 +60,26 @@ function showBar(table: DevTableShown): void {
   seatPicker.replaceChildren(...Array.from({ length: table.seats }, (_, i) => new Option(`Seat ${i + 1}`, String(i + 1), false, i + 1 === seat)));
   moves.replaceChildren(
     moveButton('Start', 0, table.at === 0),
-    ...table.moves.map((step, i) => moveButton(`${i + 1}. ${'wake' in step ? `The clock: ${step.move} ${JSON.stringify(step.args)}` : `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`}`, i + 1, table.at === i + 1)),
+    ...table.moves.map((step, i) => moveButton(`${i + 1}. ${stepLabel(step)}`, i + 1, table.at === i + 1)),
   );
+  leave.hidden = !table.leaves;
+}
+
+function stepLabel(step: DevTableShown['moves'][number]): string {
+  if ('wake' in step) return `The clock: ${step.move} ${JSON.stringify(step.args)}`;
+  if ('presence' in step) return `Seat ${step.seat} ${step.presence === 'arrive' ? 'arrives' : step.presence === 'depart' ? 'departs' : 'leaves'}`;
+  return `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`;
 }
 
 seatPicker.addEventListener('change', () => {
   seat = Number(seatPicker.value);
   history.replaceState(null, '', `?seat=${seat}`);
+  send({ type: 'seat', seat });
   frameReady = false;
   frame.src = TABLE_PAGE;
 });
+leave.addEventListener('click', () => send({ type: 'leave', seat }));
+socket.addEventListener('open', () => send({ type: 'seat', seat }));
 restart.addEventListener('click', () => send({ type: 'restart' }));
 save.addEventListener('click', () => send({ type: 'save' }));
 
@@ -77,6 +88,7 @@ function seatProblem(table: DevTableShown): string | undefined {
   if (Number.isInteger(seat) && seat >= 1 && seat <= table.seats) return undefined;
   seat = 1;
   history.replaceState(null, '', '?seat=1');
+  send({ type: 'seat', seat });
   return `There is no seat ${asked} at this table of ${table.seats}, so this tab plays seat 1.`;
 }
 

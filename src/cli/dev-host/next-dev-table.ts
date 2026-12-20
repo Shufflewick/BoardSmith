@@ -1,4 +1,4 @@
-import { addressedTo, due, type Addressed, nextPick, offers, start, undo, view, type GameRules, type Json, type PickOffer, type SetWake, type State, type UndoRow } from '../../next/index.js';
+import { addressedTo, due, type Addressed, nextPick, offers, start, undo, view, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type UndoRow } from '../../next/index.js';
 import type { Answer, TableView } from '../../next/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../next/testing.js';
 import { pendingAfter } from '../../next/clock.js';
@@ -19,6 +19,8 @@ export interface DevTableShown {
   readonly frames: Readonly<Record<number, SeatFrame>>;
   // What went wrong since the table was last shown, such as a wake the rules refused.
   readonly notice?: string;
+  // Whether the world has a leave handler, for the page to offer giving the seat up.
+  readonly leaves: boolean;
 }
 
 interface Position {
@@ -129,7 +131,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position)]));
       const notice = droppedWakes.join(' ');
       droppedWakes = [];
-      return { seats: options.seats, moves, at, frames, ...(notice === '' ? {} : { notice }) };
+      return { seats: options.seats, moves, at, frames, leaves: game.presence?.leave !== undefined, ...(notice === '' ? {} : { notice }) };
     },
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
       return nextPick(game, positions[at]!.state, { seat, ...partial });
@@ -142,6 +144,12 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       if (clocked) wakeUntil(now);
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
       return record({ seat, move: submission.move, picks: submission.picks, ...(clocked ? { now } : {}) });
+    },
+    // A change the world has no handler for, or one while the table stands back in time, is not recorded.
+    presence(seat: number, change: PresenceChange, now: number): Answer {
+      if (game.presence?.[change] === undefined || at !== moves.length) return { ok: true };
+      if (clocked) wakeUntil(now);
+      return record({ presence: change, seat, now });
     },
     // When the next wake falls due, or null when none is pending or the table stands back in time, where the clock waits.
     due(): number | null {

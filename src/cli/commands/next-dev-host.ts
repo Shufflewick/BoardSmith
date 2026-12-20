@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { styleText } from 'node:util';
+import type { PresenceChange } from '../../next/index.js';
 import type { RecordedStep } from '../../next/testing.js';
 import type { DevTableShown } from '../dev-host/next-dev-table.js';
 import type { NextTableCalls, NextTableStart } from '../dev-host/next-table-worker.js';
@@ -20,7 +21,10 @@ export type FromPage =
   | Asked<'undo'>
   | { readonly type: 'travel'; readonly to: number }
   | { readonly type: 'restart' }
-  | { readonly type: 'save' };
+  | { readonly type: 'save' }
+  // The seat this page shows, sent when it opens and when it changes seat.
+  | { readonly type: 'seat'; readonly seat: number }
+  | { readonly type: 'leave'; readonly seat: number };
 
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: NextTableCalls['play' | 'nextPick' | 'undo'][1] }
@@ -33,6 +37,9 @@ export interface NextDevHost {
   reload(file: string): Promise<void>;
   close(): Promise<void>;
 }
+
+// Short, so a page reloaded or switched to another seat in a moment does not depart.
+const DEPART_GRACE_MS = 2000;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -63,7 +70,11 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
   let current = (await startNextTable(cwd, rulesPath, { seats, seed, moves: [] })).worker;
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
-  const pages = new Set<(message: ToPage) => void>();
+  // Each open page, with the seat it shows once it has said.
+  const pages = new Map<(message: ToPage) => void, number | null>();
+  // The seats that arrived and have not departed or left since.
+  const present = new Set<number>();
+  const departing = new Map<number, ReturnType<typeof setTimeout>>();
   const call = <K extends keyof NextTableCalls>(type: K, ...callArgs: NextTableCalls[K][0]) => current.call<NextTableCalls[K][1]>(type, callArgs);
 
   let turn: Promise<void> = Promise.resolve();
@@ -84,7 +95,36 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
       }
     });
 
-  const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages): Promise<void> => {
+  const showing = (seat: number) => [...pages.values()].includes(seat);
+
+  const changePresence = async (seat: number, change: PresenceChange): Promise<void> => {
+    if (change === 'arrive') present.add(seat);
+    else present.delete(seat);
+    const result = await call('presence', seat, change, Date.now());
+    await show(result.ok ? undefined : `Seat ${seat}'s ${change} was refused: ${result.reason}`);
+  };
+
+  const arriveIfShown = async (seat: number): Promise<void> => {
+    clearTimeout(departing.get(seat));
+    departing.delete(seat);
+    if (showing(seat) && !present.has(seat)) await changePresence(seat, 'arrive');
+  };
+
+  // Departing waits out the grace, then runs in turn, unless a page has opened on the seat since.
+  const departLater = (seat: number): void => {
+    if (showing(seat) || !present.has(seat) || departing.has(seat)) return;
+    departing.set(
+      seat,
+      setTimeout(() => {
+        departing.delete(seat);
+        void inTurn(async () => {
+          if (!showing(seat) && present.has(seat)) await changePresence(seat, 'depart');
+        });
+      }, DEPART_GRACE_MS),
+    );
+  };
+
+  const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys()): Promise<void> => {
     let message: ToPage;
     try {
       const shown = await call('shown');
@@ -116,16 +156,37 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     return page({ type: 'answer', requestId, result });
   };
 
+  // Which seat a page shows, or the seat it gives up: a page still on a seat given up is somebody sitting down in the chair.
+  const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' }>, page: (message: ToPage) => void): Promise<void> => {
+    const { seat } = message;
+    if (!(Number.isInteger(seat) && seat >= 1 && seat <= seats)) throw new Error(`There is no seat ${seat} at this table of ${seats}.`);
+    if (message.type === 'leave') await changePresence(seat, 'leave');
+    else {
+      const was = pages.get(page) ?? null;
+      pages.set(page, seat);
+      if (was !== null && was !== seat) departLater(was);
+    }
+    return arriveIfShown(seat);
+  };
+
+  // A new game has seen nobody arrive, so every seat with a page open arrives again.
+  const restartTable = async (): Promise<void> => {
+    await call('restart');
+    present.clear();
+    for (const seat of new Set(pages.values())) if (seat !== null) await changePresence(seat, 'arrive');
+  };
+
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
+    if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'travel') await call('travel', message.to);
-    if (message.type === 'restart') await call('restart');
+    if (message.type === 'restart') await restartTable();
     await show(message.type === 'save' ? `Saved ${await save()}; \`boardsmith test\` replays it.` : undefined);
   };
 
   return {
     async join(page) {
-      pages.add(page);
+      pages.set(page, null);
       await inTurn(() => show(undefined, [page]));
       return {
         receive: (message) =>
@@ -137,7 +198,11 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
               await show(messageOf(error));
             }
           }),
-        leave: () => pages.delete(page),
+        leave: () => {
+          const seat = pages.get(page) ?? null;
+          pages.delete(page);
+          if (seat !== null) departLater(seat);
+        },
       };
     },
     reload(file) {
@@ -157,6 +222,7 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     },
     close: () => {
       clock.arm(null, () => {});
+      for (const timer of departing.values()) clearTimeout(timer);
       return current.close();
     },
   };

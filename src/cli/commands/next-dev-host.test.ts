@@ -133,3 +133,57 @@ describe("boardsmith dev's table for a boardsmith/next world with a clock", () =
     expect(await rung).toMatchObject({ moves: [{ seat: 1, move: 'strike' }, { wake: 'bell', move: 'ring', args: null }], frames: { 1: { view: { data: { rung: 1 } } } } });
   });
 });
+
+// A porch that notes who comes and goes, run by the host as pages open and close.
+const porchSource = `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+const schema = defineSchema({ comings: value<string[]>() });
+const rules = rulesFor(schema);
+export const game = rules.world({
+  name: 'Porch',
+  seats: 2,
+  setup: () => ({ comings: [] }),
+  moves: { wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(() => {}) },
+  presence: {
+    arrive: ({ draft, seat }) => { draft.comings = [...draft.comings, 'arrive ' + seat]; },
+    depart: ({ draft, seat }) => { draft.comings = [...draft.comings, 'depart ' + seat]; },
+    leave: ({ draft, seat }) => { draft.comings = [...draft.comings, 'leave ' + seat]; },
+  },
+});
+`;
+
+describe("boardsmith dev's table for a boardsmith/next world with presence handlers", () => {
+  it("runs arrive when a seat's first page opens, depart once its last has stayed closed, and leave when it is given up", async () => {
+    const cwd = nextProject({ 'src/rules/index.ts': porchSource });
+    const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test' });
+    hosts.push(host);
+    const shown: ToPage[] = [];
+    let waiting: { readonly until: number; readonly resolve: () => void } | null = null;
+    const comings = () => {
+      const table = shown.filter((message) => message.type === 'table').at(-1);
+      return table === undefined ? [] : (table.frames[1]!.view.data as { comings: string[] }).comings;
+    };
+    const told = (count: number) =>
+      new Promise<void>((resolve) => {
+        waiting = { until: count, resolve };
+        if (comings().length >= count) resolve();
+      });
+    const watch = (message: ToPage) => {
+      shown.push(message);
+      if (waiting !== null && comings().length >= waiting.until) waiting.resolve();
+    };
+    const first = await host.join(watch);
+    await first.receive({ type: 'seat', seat: 1 });
+    const second = await host.join(() => {});
+    await second.receive({ type: 'seat', seat: 1 });
+    await second.receive({ type: 'seat', seat: 2 });
+    expect(comings()).toEqual(['arrive 1', 'arrive 2']);
+
+    await first.receive({ type: 'leave', seat: 1 });
+    expect(comings()).toEqual(['arrive 1', 'arrive 2', 'leave 1', 'arrive 1']);
+
+    second.leave();
+    await told(5);
+    expect(comings()).toEqual(['arrive 1', 'arrive 2', 'leave 1', 'arrive 1', 'depart 2']);
+    expect(shown.at(-1)).toMatchObject({ type: 'table', leaves: true });
+  });
+});
