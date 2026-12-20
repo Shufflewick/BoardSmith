@@ -57,6 +57,8 @@ const clock = rules.world({
     never: beating(0),
     // A one-shot beat that falls due between two of the repeating one's.
     between: rules.move({ label: 'Between', who: () => [1] }).apply(({ now, wake }) => wake('once', { at: now + 1500, move: 'beat', args: { upTo: null } })),
+    // A one-shot beat due when the repeating one, woken late, runs.
+    onTheBeat: rules.move({ label: 'On the beat', who: () => [1] }).apply(({ now, wake }) => wake('once', { at: now + 3000, move: 'beat', args: { upTo: null } })),
     stray: asking('Stray', (now, wake) => wake('stray', { at: now + 1, move: 'chime' as 'tick', args: { every: 1 } })),
   },
   after: (draft, { now }) => {
@@ -112,6 +114,13 @@ describe('a world clock', () => {
     beats.play(1, 'pulse');
     beats.play(1, 'between');
     expect(beats.advance(3500).map(({ key, now }) => [key, now])).toEqual([['once', 1500], ['beat', 3000]]);
+  });
+
+  it('runs a repeating wake woken late after the other wakes due at the time it runs', () => {
+    const beats = world(clock);
+    beats.play(1, 'onTheBeat');
+    beats.play(1, 'pulse');
+    expect(beats.advance(3000).map(({ key, now }) => [key, now])).toEqual([['once', 3000], ['beat', 3000]]);
   });
 
   it('stops repeating once its move takes its own key back', () => {

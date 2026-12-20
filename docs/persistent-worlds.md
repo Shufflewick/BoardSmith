@@ -268,7 +268,8 @@ export const campfire = rules.world({
 - **`wake(key, { at, move, args })`** asks for `move` to run at `at`, which must be later than
   `now`: `now + 30_000` is 30 seconds from now. Setting a key that is pending replaces it.
   **`unwake(key)`** takes a pending wake back. A wake is used up when it runs. Wakes due at the
-  same time run in the order they were set.
+  same time run in the order they were set, except that a repeating wake woken late runs after
+  the others due at that time.
 - **Repeat a wake with `every`**: `wake('tick', { at: now + 60_000, every: 60_000, move, args })`
   runs `move` once a minute until something takes `tick` back (its own move included) or sets it
   again. When the platform wakes the world late, as it does after a world has gone quiet, a

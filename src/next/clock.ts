@@ -104,14 +104,26 @@ export interface Wakes {
 /** A wake the host runs: the row it stored, and the time the host is running the world's clock up to, which the wake must be due by. */
 export type WakeRun = SetWake & { readonly until: number };
 
+// How many times a repeating wake fell due after `at` by `until`, which it skips to run once at the last.
+const skipped = (wake: SetWake, until: number): number => (wake.every === undefined || wake.at >= until ? 0 : Math.floor((until - wake.at) / wake.every));
+
 /** When a wake runs if the host runs the clock up to `until`: a repeating wake woken late runs once, at the last time it fell due by then. */
 export function runsAt(wake: SetWake, until: number): number {
-  return wake.every === undefined || wake.at >= until ? wake.at : wake.at + Math.floor((until - wake.at) / wake.every) * wake.every;
+  return wake.at + skipped(wake, until) * (wake.every ?? 0);
 }
 
-/** The pending wake a host runs next on its way to `until`, the earliest to run with those set first ahead, or undefined when none is due by then. */
+/**
+ * The pending wake a host runs next on its way to `until`, or undefined when none is due by then: the earliest to run, and of those
+ * that run at the same time, a repeating wake woken late after the rest, then those set first ahead.
+ */
 export function nextDue(pending: readonly SetWake[], until: number): SetWake | undefined {
-  const first = pending.reduce<SetWake | undefined>((earliest, wake) => (earliest === undefined || runsAt(wake, until) < runsAt(earliest, until) ? wake : earliest), undefined);
+  const order = (wake: SetWake): readonly [number, number] => [runsAt(wake, until), skipped(wake, until) > 0 ? 1 : 0];
+  const first = pending.reduce<SetWake | undefined>((earliest, wake) => {
+    if (earliest === undefined) return wake;
+    const [time, late] = order(wake);
+    const [earliestTime, earliestLate] = order(earliest);
+    return time < earliestTime || (time === earliestTime && late < earliestLate) ? wake : earliest;
+  }, undefined);
   return first !== undefined && runsAt(first, until) <= until ? first : undefined;
 }
 
@@ -182,8 +194,8 @@ export function clocked(game: { readonly name: string; readonly wakes?: Readonly
 // A stored row outlives the rules that wrote it, so its move and args are checked again.
 export function wakeToRun(game: { readonly name: string; readonly wakes?: Readonly<Record<string, unknown>> }, run: WakeRun): { readonly ok: true; readonly wake: AnyWake; readonly args: unknown; readonly now: number; readonly missed: number } | { readonly ok: false; readonly reason: string } {
   if (run.at > run.until) return { ok: false, reason: `The wake ${run.key} is due at ${run.at}, later than the time the host ran the clock to (${run.until}). Run a wake once it is due.` };
+  const missed = skipped(run, run.until);
   const now = runsAt(run, run.until);
-  const missed = run.every === undefined ? 0 : (now - run.at) / run.every;
   const wake = wakeNamed(game, run.move);
   if (wake === undefined) return { ok: false, reason: `The wake ${run.key} names ${run.move}, which is not one of ${game.name}'s wakes now.` };
   try {

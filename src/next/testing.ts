@@ -44,6 +44,8 @@ export type RecordedStep = RecordedMove | RecordedWake | RecordedPresence;
 /** Play one recorded step on the whole state: a move, at its time when it has one, a wake or a presence handler. */
 export function playStep(rules: GameRules<unknown>, state: State<unknown>, step: RecordedStep): Played<unknown> & { readonly wakes?: Wakes } {
   if ('wake' in step) {
+    // A recording is a file, kept beside the rules that may have changed since.
+    if (typeof step.at !== 'number' || typeof step.until !== 'number') return { ok: false, reason: 'It gives no "at" and "until", the time the wake was due and the time the clock ran to, as a recording made before wakes could repeat does. Record the game again.' };
     const { wake: key, ...run } = step;
     return wakeAt(rules, state, { key, ...run });
   }
