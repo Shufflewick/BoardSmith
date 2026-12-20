@@ -182,6 +182,11 @@ async function keepsTimeoutVerdict(): Promise<void> {
   }
 }
 
+// Windows has no process groups, so nothing can signal a group or watch one disappear there.
+function needsProcessGroups(target: string, holdGroup: boolean | string): boolean {
+  return windows && (target === 'group' || holdGroup !== false);
+}
+
 describe('mutation verification cancellation (#712)', () => {
   for (const { kind, phase, signal, target, nested, holdGroup } of [
     { kind: 'diff', phase: 'mutant', signal: 'SIGINT', target: 'parent', holdGroup: false },
@@ -193,8 +198,7 @@ describe('mutation verification cancellation (#712)', () => {
     { kind: 'diff', phase: 'mutant', signal: 'SIGINT', target: 'parent', nested: true, holdGroup: 'unreadable' },
     { kind: 'diff', phase: 'mutant', signal: 'SIGINT', target: 'parent', holdGroup: 'EPERM' },
   ] as const) {
-    // Windows has no process groups, so nothing can signal a group or watch one disappear there.
-    it.skipIf(windows && (target === 'group' || holdGroup !== false))(`stops the ${kind} ${phase} group on ${signal} to the ${target}${nested ? ' with an outer scope' : ''}${holdGroup === 'unreadable' ? ' retaining files when group observation fails' : holdGroup ? ' after group disappearance' : ''}${holdGroup === 'EPERM' ? ' with EPERM' : ''}`, async () => {
+    it.skipIf(needsProcessGroups(target, holdGroup))(`stops the ${kind} ${phase} group on ${signal} to the ${target}${nested ? ' with an outer scope' : ''}${holdGroup === 'unreadable' ? ' retaining files when group observation fails' : holdGroup ? ' after group disappearance' : ''}${holdGroup === 'EPERM' ? ' with EPERM' : ''}`, async () => {
       const { sandbox, project } = await mutationProject();
       const child = spawn(process.execPath, ['driver.mjs'], {
         cwd: project, env: {
