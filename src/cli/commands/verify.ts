@@ -12,7 +12,7 @@ import { projectUiProblem, requireGameProject } from '../lib/game-project.js';
 import { chunkMdPath } from '../lib/project-paths.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
 import { projectEngineChecks, projectNextGame } from '../lib/next-game.js';
-import { discardRecord, runVitestRecorded, testRunVerdict } from '../lib/vitest-run.js';
+import { keepTestRecord, runVitestRecorded } from '../lib/vitest-run.js';
 import {
   VERIFY_CHECK_NAMES,
   CHUNK_VERIFY_CHECK_NAMES,
@@ -195,9 +195,13 @@ function failedSuite(report: VitestJsonReport, failing: string[], changed: Reado
 function runSuite(dir: string, files: string[]) {
   return withCommandBuildDir(dir, 'verify', async (workDir) => {
     const reportPath = join(workDir, 'test-report.json');
-    const run = await runVitestRecorded(['--reporter=json', `--outputFile.json=${reportPath}`, ...files], dir);
-    const verdict = testRunVerdict(run, run.progress, { cwd: dir, logPath: run.logPath });
-    return { run, verdict, report: await readJsonReport(reportPath) };
+    const recordDir = join(workDir, 'record');
+    await fs.mkdir(recordDir);
+    const { verdict } = await runVitestRecorded(['--reporter=json', `--outputFile.json=${reportPath}`, ...files], dir, recordDir);
+    const report = await readJsonReport(reportPath);
+    // When a test file failed, unpassedSuite sends the reader to `boardsmith test` rather than to the log.
+    if (verdict !== undefined && !report?.testResults.some((f) => f.status === 'failed')) keepTestRecord(recordDir, dir);
+    return { verdict, report };
   });
 }
 
@@ -280,9 +284,8 @@ async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   const suite = ctx.chunk === undefined ? 'the full suite' : "the chunk's tests";
   // Real absolute paths, as vitest names test files, so its filename filter matches only these.
   const root = await fs.realpath(ctx.projectDir);
-  const { run, verdict, report } = await runSuite(ctx.projectDir, files.map((path) => join(root, path)));
+  const { verdict, report } = await runSuite(ctx.projectDir, files.map((path) => join(root, path)));
   if (verdict !== undefined || !report) return unpassedSuite(ctx.projectDir, verdict, report, new Set(ctx.changed.files), suite);
-  discardRecord(run);
   const counts = suiteCounts(report);
   if (ctx.chunk !== undefined) return { passed: true, summary: `${plural(counts.passed, 'test')} passed in ${plural(counts.files, 'file')} the chunk added or changed.`, counts };
   const passed = `${plural(counts.passed, 'test')} passed in ${plural(counts.files, 'file')}.`;

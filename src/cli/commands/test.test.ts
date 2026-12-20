@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { promises as fs } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { existsSync, promises as fs } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join } from 'node:path';
-import { spawnCli } from '../spawn-cli.test-helper.js';
+import { CLI_BIN, spawnCli } from '../spawn-cli.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
@@ -231,16 +233,32 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     expect(await logNamedIn(run.stderr)).toContain('Error: Channel closed');
   });
 
-  it('names the failing file of an ordinary failure', async () => {
+  it("names the failing file of an ordinary failure, keeping only the last failed run's record, in the project (#2095)", async () => {
     const project = await gameProject({
       'tests/fails.test.ts': "import { it, expect } from 'vitest';\nit('fails', () => { expect(1).toBe(2); });\n",
     });
+    const records = join(await fs.realpath(project), '.boardsmith');
 
+    await spawnCli(['test'], project);
     const run = await spawnCli(['test'], project);
 
     expect(run.code).toBe(1);
     expect(run.stderr).toContain('Tests failed in 1 file:\n  tests/fails.test.ts');
+    expect(run.stderr).toContain(`Full output: ${join(records, 'last-test-run', 'output.log')}`);
+    expect((await fs.readdir(records)).filter((name) => name.includes('test-run'))).toEqual(['last-test-run']);
     expect(await logNamedIn(run.stderr)).toContain('fails.test.ts');
+  });
+
+  it('leaves no record behind when the run is interrupted (#2095)', async () => {
+    const project = await gameProject({ 'tests/slow.test.ts': SLOW_TEST });
+    const { FORCE_TTY: _workerTty, ...env } = process.env;
+    const cli = spawn(process.execPath, [CLI_BIN, 'test'], { cwd: project, env, stdio: 'ignore' });
+    const exited = once(cli, 'exit');
+    while (!existsSync(join(project, 'slow-started'))) await delay(50);
+    cli.kill('SIGINT');
+    await exited;
+
+    expect((await fs.readdir(join(project, '.boardsmith'))).filter((name) => name !== 'worktrees')).toEqual([]);
   });
 
   it('leaves no record behind when the run passes', async () => {
@@ -250,5 +268,6 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
 
     expect(run.code).toBe(0);
     expect(run.stdout + run.stderr).not.toContain('Full output:');
+    expect((await fs.readdir(join(project, '.boardsmith'))).filter((name) => name.includes('test-run'))).toEqual([]);
   });
 });

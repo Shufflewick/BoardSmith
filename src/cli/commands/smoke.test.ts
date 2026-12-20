@@ -1,6 +1,6 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, promises as fsPromises, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, promises as fsPromises, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { writeFiles } from '../lib/verify-result.test-helper.js';
 import { browserProblem, playwrightChromium, playwrightConfig, readPlaywrightReport, runSmoke } from './smoke.js';
 import { chromium as boardsmithChromium } from '@playwright/test';
 import { smokeProject } from './smoke-project.test-helper.js';
-import { quiet, smokeOf } from './smoke-walk.test-helper.js';
+import { quiet, smokeIn, smokeOf } from './smoke-walk.test-helper.js';
 import { boardWithAPointerlessControl, PLAYERS_GET_THE_TABLE, smokeSpec } from './smoke-fixtures.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
@@ -31,8 +31,12 @@ onMounted(() => console.error('the table lost its deck'));
 `;
 
 describe('boardsmith smoke', () => {
-  it('walks the table scaffold: a seated player takes both of its actions, with no error, and nothing is left running', async () => {
-    const { dir, outcome, pids } = await smokeOf(false);
+  it("walks the table scaffold: a seated player takes both of its actions, with no error, and nothing is left running or in Playwright's cache (#2095)", async () => {
+    const dir = await smokeProject(false);
+    const tmp = tempTree('bs-smoke-tmpdir-');
+    for (const key of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(key, tmp);
+    const { outcome, pids } = await smokeIn(dir).finally(() => vi.unstubAllEnvs());
+    expect(readdirSync(tmp).filter((name) => name.startsWith('playwright'))).toEqual([]);
 
     expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start and dealt from seed "smoke", a seated player took "draw", "play"/);
     expect(outcome.passed).toBe(true);

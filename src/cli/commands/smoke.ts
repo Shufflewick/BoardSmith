@@ -251,7 +251,11 @@ async function runWalk(
   const configPath = join(work, 'playwright.config.mjs');
   await fs.writeFile(configPath, playwrightConfig(work, baseURL));
   // The walk reads its seeds only from this variable, so a run with none must not inherit another run's.
-  const env = { [SMOKE_SEEDS_ENV]: seeds === undefined ? undefined : JSON.stringify(seeds) };
+  const env = {
+    [SMOKE_SEEDS_ENV]: seeds === undefined ? undefined : JSON.stringify(seeds),
+    // Playwright keys its transform cache by file path and never evicts it, so each run's copy holds its own (#2095).
+    PWTEST_CACHE_DIR: join(work, 'playwright-cache'),
+  };
   // Its own group: Playwright's runner dies at once on SIGTERM while its workers ignore it and go on writing into the copy (#1648).
   const walk = started.spawn([join(playwrightTestDir(), 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
   logLines(walk.child.stdout!, log);

@@ -95,7 +95,8 @@ function spawnTool(
     child.on('close', (code, signal) => {
       const end = { code, signal, stdout: Buffer.concat(stdoutChunks).toString('utf-8') };
       if (logged === undefined) resolve(end);
-      else logged.end(() => resolve(end));
+      // 'close', not 'finish': Windows will not move a folder whose log file is still open.
+      else logged.end().once('close', () => resolve(end));
     });
   });
 }
