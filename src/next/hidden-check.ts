@@ -223,19 +223,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
       if (ended(game, state)) checkResult(game, state, where);
       return;
     }
-    const made = (from: State<T>): Played<T> & { readonly wakes?: Wakes } => {
-      const submission = { ...next, step: from.steps[next.seat]! };
-      return clock ? playAt(game, from, submission, clock.now) : play(game, from, submission);
-    };
-    const result = made(state);
-    if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
-    // A world keeps no undo, so a move may show what it reads.
-    const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
-    const again = (variant: State<T>) => {
-      const replayed = made(variant);
-      return replayed.ok ? replayed : null;
-    };
-    counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });
+    const result = playChecked(game, state, next, clock?.now, unseenBy, where, counts);
     state = result.state;
     moves += 1;
     where = after(moves);
@@ -244,6 +232,26 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
       ({ state, where } = runDueWakes(game, clock, clock.now + clock.random.nextInt(CLOCK_STEP_MS), { state, where }, checkPosition, counts));
     }
   }
+}
+
+type Moved<T> = Extract<Played<T>, { readonly ok: true }> & { readonly wakes?: Wakes };
+
+// Play the move, at `now` in a world, and replay it where each watched seat cannot see the same things.
+function playChecked<T>(game: GameRules<T>, state: State<T>, next: RandomMove, now: number | undefined, unseenBy: Variants<T>, where: string, counts: Counts): Moved<T> {
+  const made = (from: State<T>): Played<T> & { readonly wakes?: Wakes } => {
+    const submission = { ...next, step: from.steps[next.seat]! };
+    return now === undefined ? play(game, from, submission) : playAt(game, from, submission, now);
+  };
+  const result = made(state);
+  if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
+  // A world keeps no undo, so a move may show what it reads.
+  const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
+  const again = (variant: State<T>) => {
+    const replayed = made(variant);
+    return replayed.ok ? replayed : null;
+  };
+  counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });
+  return result;
 }
 
 interface Clock {
