@@ -361,6 +361,7 @@ function tableOrWorldServer(run) {
 
 // Most scripts read the Action Panel, so their player has turned it ON (#2086). A script about turning it on and off
 // passes \`actionPanel: 'never chosen'\`, and its player starts where a new player does.
+// Playwright's browser.newPage makes its context through browser.newContext, so wrapping that one covers both.
 function withTheActionPanelOn(launch) {
   return async (...args) => {
     const browser = await launch(...args);
@@ -375,12 +376,6 @@ function withTheActionPanelOn(launch) {
         }
       });
       return context;
-    };
-    browser.newPage = async (options) => {
-      const context = await browser.newContext(options);
-      const page = await context.newPage();
-      page.once('close', () => void context.close());
-      return page;
     };
     return browser;
   };
