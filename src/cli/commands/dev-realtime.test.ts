@@ -44,7 +44,7 @@ async function startedDev(cwd: string, flags: string[]) {
 
 type HeldMatch = Pick<Extract<PageMessage<null>, { type: 'hello' }>, 'match' | 'seat' | 'held'>;
 
-// Resolves once the relay answers the page's hello, so pages opened one after another are seated in that order.
+// Resolves on the relay's first message (snapshot or refusal), so pages opened one after another are seated in that order.
 async function page(port: number, player?: string, holding?: HeldMatch) {
   const url = new URL(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}`);
   if (player !== undefined) url.searchParams.set('play', player);
