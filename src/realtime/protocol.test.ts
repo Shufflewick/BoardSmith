@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   parsePageMessage,
-  parseRelayAddressAnswer,
+  parseHostBridgeMessage,
   parsePageBridgeMessage,
   parseRelayMessage,
   REALTIME_BRIDGE_SOURCE,
@@ -14,7 +14,7 @@ import {
   type InputValue,
   type PageBridgeMessage,
   type PageMessage,
-  type RelayAddressAnswer,
+  type HostBridgeMessage,
   type RelayAddressRequest,
   type RelayMessage,
   type StepRecord,
@@ -86,7 +86,19 @@ const gameOvers: PageBridgeMessage[] = [
   { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [] },
   { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, draw: true },
 ];
-const addressAnswers: RelayAddressAnswer[] = [
+const hostBarMessages: PageBridgeMessage[] = [
+  { source, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION },
+  { source, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true },
+  { source, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' },
+];
+const hostLooks: HostBridgeMessage[] = [
+  { source, type: 'safe_area', top: 47, right: 0, bottom: 34.5, left: 0 },
+  { source, type: 'realtime_theme', theme: { '--bsg-accent': '#00d9ff' }, scheme: 'dark' },
+  { source, type: 'realtime_theme' },
+  { source, type: 'host_chrome', items: [] },
+  { source, type: 'host_chrome', items: ['home', 'chat', 'leave'], unread: { chat: 3 }, connection: 'lost', notice: 'Waiting for Ada' },
+];
+const addressAnswers: HostBridgeMessage[] = [
   { source, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/t-1?code=abc' },
   { source, type: 'relay-address', requestId: 'relay-1', url: 'ws://localhost:8787/relay' },
   { source, type: 'relay-address', requestId: 'relay-3', url: 'wss://relay.example/t-1', names: ['Ada', null, 'Grace'] },
@@ -167,22 +179,48 @@ describe('the real-time message format', () => {
 describe('the host bridge messages', () => {
   it('reads back a page\'s request for the relay address and its game over, as its host receives them, and every answer, as the page receives it', () => {
     expect([addressRequest, ...gameOvers].map(parsePageBridgeMessage)).toEqual([addressRequest, ...gameOvers]);
-    expect(addressAnswers.map(parseRelayAddressAnswer)).toEqual(addressAnswers);
+    expect(addressAnswers.map(parseHostBridgeMessage)).toEqual(addressAnswers);
+  });
+
+  it('reads back a page\'s ready and bar actions, and the host\'s safe area, look and bar (#2083)', () => {
+    expect(hostBarMessages.map(parsePageBridgeMessage)).toEqual(hostBarMessages);
+    expect(hostLooks.map(parseHostBridgeMessage)).toEqual(hostLooks);
+  });
+
+  it('refuses a bar action, safe area, look or bar it cannot read, naming what it takes (#2083)', () => {
+    const refusedByHost = [
+      { ...hostBarMessages[1], hostBar: false },
+      { ...hostBarMessages[2], action: 'https://evil.example' },
+      { ...hostBarMessages[2], action: undefined },
+    ];
+    for (const message of refusedByHost) expect(() => parsePageBridgeMessage(message), json(message)).toThrow(/^A real-time page's host takes \{ "source"/);
+    expect(() => parsePageBridgeMessage({ ...hostBarMessages[0], version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow('got a "realtime_ready" message for version');
+    const refusedByPage = [
+      { ...hostLooks[0], top: -1 },
+      { ...hostLooks[0], left: undefined },
+      { ...hostLooks[0], right: Number.POSITIVE_INFINITY },
+      { ...hostLooks[1], scheme: 'sepia' },
+      { ...hostLooks[1], theme: { accent: 'red' } },
+      { source, type: 'host_chrome' },
+      { ...hostLooks[4], items: ['navigate'] },
+      { ...hostLooks[4], connection: 'offline' },
+    ];
+    for (const message of refusedByPage) expect(() => parseHostBridgeMessage(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
   });
 
   it('passes over a message that is not part of the bridge, since a window hears messages from many senders', () => {
     for (const other of [null, 'relay-request', [source], { source: 'shufflewick-game', type: 'server_request' }, { type: 'relay-address' }]) {
       expect(parsePageBridgeMessage(other), json(other)).toBeNull();
-      expect(parseRelayAddressAnswer(other), json(other)).toBeNull();
+      expect(parseHostBridgeMessage(other), json(other)).toBeNull();
     }
   });
 
   it('refuses a bridge message of the wrong kind or shape, naming what it takes', () => {
     expect(() => parsePageBridgeMessage(addressAnswers[0])).toThrow(
-      `A real-time page's host takes "relay-request" and "game-over" messages, got ${json(addressAnswers[0])}.`,
+      `A real-time page's host takes "relay-request", "game-over", "realtime_ready" and "host_action" messages, got ${json(addressAnswers[0])}.`,
     );
-    expect(() => parseRelayAddressAnswer(addressRequest)).toThrow(
-      `A real-time page takes "relay-address" and "relay-refused" messages, got ${json(addressRequest)}.`,
+    expect(() => parseHostBridgeMessage(addressRequest)).toThrow(
+      `A real-time page takes "relay-address", "relay-refused", "safe_area", "realtime_theme" and "host_chrome" messages, got ${json(addressRequest)}.`,
     );
     const refusedByPage = [
       { ...addressAnswers[0], url: 'https://relay.example/t-1' },
@@ -192,7 +230,7 @@ describe('the host bridge messages', () => {
       { source, type: 'relay-refused', requestId: 'relay-2' },
       ...[[], [''], ['  '], [1], 'Ada', null].map((names) => ({ ...addressAnswers[0], names })),
     ];
-    for (const message of refusedByPage) expect(() => parseRelayAddressAnswer(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
+    for (const message of refusedByPage) expect(() => parseHostBridgeMessage(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
     const refusedEnds = [
       ...[[0], [1.5], ['1'], [2, 2], 2, null].map((winners) => ({ ...gameOvers[0], winners })),
       { ...gameOvers[0], draw: true },
@@ -212,10 +250,10 @@ describe('the host bridge messages', () => {
 
   it('reads a message that cannot be written as JSON, since postMessage carries any value a structured clone can', () => {
     const extra = { ...addressAnswers[0], sentAt: 1n };
-    expect(parseRelayAddressAnswer(extra)).toEqual(extra);
+    expect(parseHostBridgeMessage(extra)).toEqual(extra);
     const looped: Record<string, unknown> = { source, type: 'relay-address', requestId: 'relay-0' };
     looped.self = looped;
-    expect(() => parseRelayAddressAnswer(looped)).toThrow(/^A real-time page takes \{ "source".*, got a message that cannot be shown as JSON\.$/);
+    expect(() => parseHostBridgeMessage(looped)).toThrow(/^A real-time page takes \{ "source".*, got a message that cannot be shown as JSON\.$/);
   });
 
   it('refuses a request from a page of another protocol version, saying what to do', () => {
@@ -245,6 +283,6 @@ describe('snapshotStateProblem', () => {
 
 describe('docs/realtime-games.md', () => {
   it('describes every message kind of the format, for a platform relay to follow', () => {
-    for (const { type } of [...pageMessages, ...relayMessages, addressRequest, ...gameOvers, ...addressAnswers]) expect(guide).toContain(`- \`${type}\`:`);
+    for (const { type } of [...pageMessages, ...relayMessages, addressRequest, ...gameOvers, ...addressAnswers, ...hostBarMessages, ...hostLooks]) expect(guide).toContain(`- \`${type}\`:`);
   });
 });

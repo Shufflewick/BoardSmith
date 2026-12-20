@@ -6,6 +6,7 @@ import {
   type TablePageMessage,
   type Unchecked,
 } from '../../ui/tableProtocol.js';
+import { readHostAction, readHostChrome, type HostChrome } from '../../ui/hostChrome.js';
 import { applyTheme } from '../../ui/theme.js';
 import { readSafeAreaInsets, type SafeAreaInsets } from '../../ui/safe-area.js';
 
@@ -59,17 +60,19 @@ export interface SurfaceBridge {
   takeLook: (message: Unchecked<TableLook>, messageType: string) => void;
 }
 
-// Shared postMessage, safe-area, theme, and heartbeat plumbing for browser-hosted game surfaces (tutorial.html and solo.html).
+// Shared postMessage, safe-area, theme, host bar and heartbeat plumbing for browser-hosted game surfaces (tutorial.html and solo.html).
 export function createSurfaceBridge<HostMsg>(options: SurfaceBridgeOptions<HostMsg>): SurfaceBridge {
   const { root, window, host, topInsetTaken = false, gameFrame } = options;
   let insets: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   let currentLook: TableLook = {};
+  let chrome: HostChrome | null = null;
 
   const toGame = (message: TableHostMessage) => gameFrame()?.contentWindow?.postMessage(message, window.location.origin);
   const insetsForGame = (): SafeAreaInsets => (topInsetTaken ? { ...insets, top: 0 } : { ...insets });
   const greetGame = (): void => {
     toGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' });
     toGame({ source: TABLE_HOST_SOURCE, type: 'safe_area', ...insetsForGame() });
+    if (chrome !== null) toGame({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...chrome });
   };
 
   function takeInsets(message: Partial<TableHostMessage>): void {
@@ -88,6 +91,20 @@ export function createSurfaceBridge<HostMsg>(options: SurfaceBridgeOptions<HostM
     options.onLookChange(currentLook);
   }
 
+  function takeChrome(message: Record<string, unknown>): void {
+    const read = readHostChrome(message);
+    if (typeof read === 'string') return console.error(read);
+    chrome = read;
+    toGame({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...chrome });
+  }
+
+  // Rebuilt from the one field read, so nothing else a game puts on the message reaches the host.
+  function passAction(message: Record<string, unknown>): void {
+    const read = readHostAction(message);
+    if (typeof read === 'string') return console.error(read);
+    host?.postMessage({ source: TABLE_PAGE_SOURCE, type: 'host_action', action: read.action } satisfies TablePageMessage, '*');
+  }
+
   const isFromGame = (event: MessageEvent<Posted>) => {
     const frame = gameFrame();
     return frame !== null && event.source === frame.contentWindow && event.origin === window.location.origin && event.data?.source === TABLE_PAGE_SOURCE;
@@ -95,8 +112,13 @@ export function createSurfaceBridge<HostMsg>(options: SurfaceBridgeOptions<HostM
   const isFromHost = (event: MessageEvent<Posted>) => host !== null && event.source === host && event.data?.source === TABLE_HOST_SOURCE;
 
   window.addEventListener('message', (event: MessageEvent<Posted>) => {
-    if (isFromGame(event)) options.onGameMessage(event.data as TablePageMessage);
-    else if (isFromHost(event)) options.onHostMessage(event.data as HostMsg);
+    if (isFromGame(event)) {
+      if (event.data?.type === 'host_action') passAction(event.data);
+      else options.onGameMessage(event.data as TablePageMessage);
+    } else if (isFromHost(event)) {
+      if (event.data?.type === 'host_chrome') takeChrome(event.data);
+      else options.onHostMessage(event.data as HostMsg);
+    }
   });
 
   window.setInterval(() => toGame({ source: TABLE_HOST_SOURCE, type: 'heartbeat' }), HEARTBEAT_MS);

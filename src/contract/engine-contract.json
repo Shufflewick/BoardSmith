@@ -1,5 +1,5 @@
 {
-  "revision": 694,
+  "revision": 695,
   "formatHash": "4690a2fafb3edb3f",
   "history": [
     {
@@ -4105,6 +4105,12 @@
       "date": "2026-12-18",
       "formatHash": "4690a2fafb3edb3f",
       "summary": "Real-time protocol version 8: realtimeGame.scenarios names start positions, each built from setup's context and used in its place; MatchIdentity and InputLog carry the scenario a match starts from, left out for setup, and playRealtime starts there; an unknown name is refused, naming the known ones (#2068)."
+    },
+    {
+      "revision": 695,
+      "date": "2026-12-20",
+      "formatHash": "4690a2fafb3edb3f",
+      "summary": "Real-time protocol version 9: boardsmith/realtime/protocol replaces parseRelayAddressAnswer with parseHostBridgeMessage, which also reads the host's safe_area, realtime_theme and host_chrome, and parsePageBridgeMessage also reads a page's realtime_ready { hostBar? } and host_action { action }; HOST_ACTIONS, HostAction and HostChrome describe the host bar every frame protocol shares (#2083)."
     }
   ]
 }

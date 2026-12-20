@@ -98,6 +98,15 @@ describe('useWorldHost', () => {
     for (const side of ['top', 'right', 'bottom', 'left']) root.removeProperty(`--bsg-safe-${side}`);
   });
 
+  it("leaves the world as it was when the host sends its bar, which is not a state (#2083)", () => {
+    const host = make();
+    deliver(host, stateFrame());
+    deliver(host, { source: WORLD_HOST_SOURCE, type: 'host_chrome', items: ['home', 'leave'] });
+    expect(host.phase.value).toBe('watching');
+    expect(host.seat.value).toBe(3);
+    expect(host.worldName.value).toBe('Gloamhall Rooms');
+  });
+
   it('takes a state frame whole', () => {
     const host = make();
     deliver(host, stateFrame());
