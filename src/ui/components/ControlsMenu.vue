@@ -25,7 +25,6 @@ const props = withDefaults(defineProps<{
   handedness?: boolean;
   teachingDisabled?: boolean;
   preferences?: PlayerPreferences;
-  panelPreference?: PlayerPreferences | null;
   commands?: readonly MenuCommand[];
 }>(), {
   hasActionHelp: true,
@@ -244,7 +243,6 @@ function runCommand(command: MenuCommand) {
       <div class="grouplabel">Preferences</div>
       <PlayerPreferenceItems v-for="(builtIn, index) in builtInPreferences" :key="index" :preferences="builtIn" />
       <SoundMenuItems />
-      <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
 
       <template v-if="showDemo && !teachingDisabled">

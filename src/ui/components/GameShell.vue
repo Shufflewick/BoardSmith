@@ -56,7 +56,6 @@ import { hostRefusal, readHostReply, usePlatformTransport } from '../composables
 import { ErrorCode } from '../../types/protocol.js';
 import { seatDisplay } from '../seat-display.js';
 import { actionHelpPreference, hasActionHelp } from '../composables/actionHelp.js';
-import { useActionBarStart } from '../composables/actionBarStart.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 import FirstTurnTipBanner from './FirstTurnTipBanner.vue';
 import { safeHelpUrl, useFirstTurnTip } from '../composables/useFirstTurnTip.js';
@@ -148,23 +147,6 @@ interface GameShellProps {
    */
   formatTurnDeadline?: (remainingMs: number) => string;
   /**
-   * Start with the action bar collapsed to its thin line. Set it only
-   * when the board offers every action, on the phone layout too: a closed bar
-   * hides the actions the board leaves out. Each player may prefer Open in the
-   * controls menu, saved under the game's `preferences`, which this needs; a host
-   * may seed that pick. The automatic UI always starts open. Default:
-   * false (open).
-   */
-  actionBarStartsCollapsed?: boolean;
-  /**
-   * Whether the action bar opens itself when an action starts while the player
-   * has it down. Default: true. Set `false` only for a board that answers
-   * every question, confirmation and Cancel itself, by keyboard and screen reader
-   * too; the bar then stays where the player put it, and the toggle's mark still
-   * says when it is their move.
-   */
-  actionBarOpensForActions?: boolean;
-  /**
    * Start with the player sidebar collapsed to its rail. Only the
    * starting state: the player can still open it. Phones show their one-line
    * strip either way. Default: false (open).
@@ -198,7 +180,6 @@ const props = withDefaults(defineProps<GameShellProps>(), {
   providesOwnGameOverUi: false,
   playerOrder: 'turn',
   showTurnStatus: true,
-  actionBarOpensForActions: true,
 });
 
 // A game runs only inside a host's iframe; opened top-level there is no host, so the shell only says how to run it (#515).
@@ -267,7 +248,7 @@ const historyPanel = computed(() => playShell.value?.historyPanel ?? null);
 const autoEndTurn = ref(true);
 
 const sidebarRail = ref(props.sidebarStartsCollapsed);
-const { actionBarMinimized, panelPreference, seed: seedActionPanel } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
+const actionPanelSeed = ref<'open' | 'closed'>();
 const mobileExpanded = ref<boolean>(false);
 
 const boardregionEl = computed(() => playShell.value?.boardRegionEl ?? null);
@@ -536,13 +517,6 @@ const currentPlayerColor = computed((): string | undefined => {
   return seatDisplay(players.value, currentPos).color;
 });
 
-const boardPrompt = ref<string | null>(null);
-
-function setBoardPrompt(prompt: string | null): void {
-  boardPrompt.value = prompt;
-}
-watch(selectedUiComponent, () => setBoardPrompt(null));
-
 async function handleUndo(): Promise<void> {
   // can-undo is only advisory to custom UIs, so undo refuses here or a custom UI could undo the live game during history (F-15).
   if (isViewingHistory.value) {
@@ -561,7 +535,6 @@ const boardProps = computed(() =>
     playerSeat: playerSeat.value,
     isViewingHistory: isViewingHistory.value,
     undo: handleUndo,
-    setBoardPrompt,
   }),
 );
 
@@ -713,7 +686,7 @@ if (inHost) {
       hostFirstTurnTip.value = typeof data.firstTurnTip === 'string' ? data.firstTurnTip : null;
       hostHelpUrl.value = typeof data.helpUrl === 'string' ? data.helpUrl : null;
       hostHelpAction.value = data.helpAction === true;
-      seedActionPanel(data.actionPanel);
+      actionPanelSeed.value = data.actionPanel;
       consumeInitMessage(data, { applyTheme });
     }
 
@@ -940,7 +913,7 @@ defineExpose({
 
     <LiveRegions :polite="politeMessage" :assertive="assertiveMessage" />
     <!-- Always mounted: assistive tech registers a live region only if it exists before its text arrives. -->
-    <span class="vh" aria-live="polite">{{ (isMyTurn || awaitingPlayerNames.length) ? (boardPrompt ?? actionController.currentPick.value?.prompt) : '' }}</span>
+    <span class="vh" aria-live="polite">{{ (isMyTurn || awaitingPlayerNames.length) ? actionController.currentPick.value?.prompt : '' }}</span>
 
     <PlayShell
       ref="playShell"
@@ -959,7 +932,7 @@ defineExpose({
       :disabled-actions="gatedDisabledActions"
       :is-action-help-visible="isActionHelpVisible"
       :panel-token="panelToken"
-      :prompt="boardPrompt ?? actionController.currentPick.value?.prompt"
+      :prompt="actionController.currentPick.value?.prompt"
       :awaiting-players="awaitingPlayerNames"
       :current-player-name="currentPlayerName"
       :current-player-color="currentPlayerColor"
@@ -969,9 +942,8 @@ defineExpose({
       :connection="connectionIndicator"
       :zoom-level="zoomLevel"
       v-model:sidebar-rail="sidebarRail"
-      v-model:action-bar-minimized="actionBarMinimized"
+      :action-panel-seed="actionPanelSeed"
       :chrome-hidden="hideChrome.hidden.value && !isViewingHistory"
-      :action-bar-opens-for-actions="props.actionBarOpensForActions"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
       :phone-strip-extra="props.phoneStripExtra"
@@ -1137,7 +1109,6 @@ defineExpose({
           :has-action-help="hasHelpToShow"
           :teaching-disabled="teachingDisabledProp"
           :preferences="preferences"
-          :panel-preference="panelPreference"
           :commands="menuCommands.commands.value"
           @undo="handleUndo"
           @demo-toggle="toggleDemo"

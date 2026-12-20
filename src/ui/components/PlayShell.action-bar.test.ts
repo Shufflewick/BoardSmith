@@ -1,19 +1,24 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import { h, nextTick, ref, type Ref } from 'vue';
+import { defineComponent, h, inject, nextTick, ref, type Ref } from 'vue';
 import PlayShell from './PlayShell.vue';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { useActionController } from '../composables/useActionController.js';
 import type { EnrichedActionMetadata } from '../composables/useActionControllerTypes.js';
 import type { UseActionControllerReturn } from '../composables/useActionControllerTypes.js';
+import { BOARD_INTERACTION_KEY, createBoardInteraction, pickSurfaceAttrs, type BoardInteraction } from '../composables/useBoardInteraction.js';
+import { AUTO_UI_ON_SCREEN } from '../composables/actionPanel.js';
 
 class PanelResizeObserver {
   disconnect = vi.fn();
   observe = vi.fn();
   unobserve = vi.fn();
 }
-beforeEach(() => vi.stubGlobal('ResizeObserver', PanelResizeObserver));
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', PanelResizeObserver);
+  localStorage.clear();
+});
 
 // Torn down between tests: focus tests live in the real document, where a leftover shell answers activeElement.
 const mounted: VueWrapper[] = [];
@@ -68,10 +73,11 @@ interface Mounted {
   wrapper: VueWrapper;
   controller: UseActionControllerReturn;
   enumerated: Ref<string[]>;
-  minimized: () => boolean;
 }
 
-function mountDock(props: Record<string, unknown> = {}, attach = false): Mounted {
+function mountDock(
+  options: { props?: Record<string, unknown>; attach?: boolean; board?: BoardInteraction; boardSlot?: () => unknown } = {},
+): Mounted {
   const enumerated = ref([...ACTIONS]);
   const controller = useActionController({
     sendAction: async () => ({ success: true }),
@@ -89,230 +95,193 @@ function mountDock(props: Record<string, unknown> = {}, attach = false): Mounted
       availableActions: ACTIONS,
       actionMetadata: METADATA,
       panelToken: { name: 'Ivy', seat: 0 },
-      actionBarMinimized: false,
-      'onUpdate:actionBarMinimized': (value: boolean) => wrapper.setProps({ actionBarMinimized: value }),
-      ...props,
+      ...options.props,
     },
     slots: {
-      board: () => h('div', { class: 'my-board' }, 'board'),
+      board: options.boardSlot ?? (() => h('div', { class: 'my-board' }, 'board')),
       controls: () => h('button', { class: 'my-controls' }, 'More'),
     },
-    ...(attach ? { attachTo: document.body } : {}),
-    global: { provide: { [GAME_CONTEXT_KEYS.actionController as symbol]: controller } },
+    ...(options.attach ? { attachTo: document.body } : {}),
+    global: {
+      provide: {
+        [GAME_CONTEXT_KEYS.actionController as symbol]: controller,
+        ...(options.board ? { [BOARD_INTERACTION_KEY as symbol]: options.board } : {}),
+      },
+    },
   });
   mounted.push(wrapper);
-  return {
-    wrapper,
-    controller,
-    enumerated,
-    minimized: () => wrapper.props('actionBarMinimized') as boolean,
-  };
+  return { wrapper, controller, enumerated };
 }
 
-const toggle = (wrapper: VueWrapper) => wrapper.get('[data-testid="bs-actionbar-toggle"]');
-const collapsed = (wrapper: VueWrapper) =>
-  wrapper.get('[data-testid="bs-actionbar"]').classes().includes('collapsed');
+const actionsControl = (wrapper: VueWrapper) => wrapper.get('.sidebar [aria-controls="bs-actionbar"]');
+const closeButton = (wrapper: VueWrapper) => wrapper.find('[data-testid="bs-actionbar-close"]');
+const shown = (wrapper: VueWrapper) => wrapper.find('#bs-actionbar').exists();
 const offered = (wrapper: VueWrapper) =>
   wrapper.findAll('[data-bs-action]').map((button) => button.attributes('data-bs-action'));
+const saved = () => localStorage.getItem('boardsmith-preference:boardsmith:actionPanel');
 
-describe('the bar carries the sidebar rail\'s own gesture', () => {
-  it('offers one toggle, on the bar, saying the bar is open', () => {
-    const { wrapper } = mountDock();
-    expect(wrapper.findAll('[data-testid="bs-actionbar-toggle"]')).toHaveLength(1);
-    expect(toggle(wrapper).attributes('aria-expanded')).toBe('true');
-    expect(toggle(wrapper).attributes('aria-label')).toBe('Collapse action bar');
-  });
-
-  it('hands the preference to the adapter rather than keeping it', async () => {
-    const { wrapper } = mountDock();
-    await toggle(wrapper).trigger('click');
-    expect(wrapper.emitted('update:actionBarMinimized')).toEqual([[true]]);
-  });
-
-  it('collapses the bar when the adapter says the player minimized it', async () => {
-    const { wrapper } = mountDock({ actionBarMinimized: true });
-    await flush();
-    expect(collapsed(wrapper)).toBe(true);
-    expect(wrapper.classes()).toContain('action-bar-collapsed');
-    expect(toggle(wrapper).attributes('aria-expanded')).toBe('false');
-    expect(toggle(wrapper).attributes('aria-label')).toBe('Show actions, your move');
-  });
-
-  it('takes the panel away when collapsed and puts it back when expanded', async () => {
-    const { wrapper } = mountDock({ actionBarMinimized: true });
-    await flush();
-    expect(wrapper.find('[data-testid="bs-action-panel"]').exists()).toBe(false);
-    await wrapper.setProps({ actionBarMinimized: false });
-    await flush();
-    expect(wrapper.find('[data-testid="bs-action-panel"]').exists()).toBe(true);
-  });
-
-  it('keeps the controls menu and nothing else on the thin line (#1439)', async () => {
-    const { wrapper } = mountDock({ actionBarMinimized: true, prompt: 'Walk one sector' });
-    await flush();
-    expect(wrapper.find('.my-controls').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="bs-actionbar"] .turn-token').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="bs-actionbar"]').text()).not.toContain('Walk one sector');
-  });
-
-  it('marks the toggle when the game is waiting on this seat, and not otherwise', async () => {
-    const waiting = mountDock({ actionBarMinimized: true });
-    await flush();
-    expect(waiting.wrapper.find('[data-testid="bs-actionbar-attention"]').exists()).toBe(true);
-
-    const idle = mountDock({ actionBarMinimized: true, mayAct: false });
-    await flush();
-    expect(idle.wrapper.find('[data-testid="bs-actionbar-attention"]').exists()).toBe(false);
-    expect(toggle(idle.wrapper).attributes('aria-label')).toBe('Show actions');
-  });
-
-  it('marks nothing while the bar is open', async () => {
+describe('the Action Panel is ON or OFF, and OFF to start on a custom board', () => {
+  it('starts OFF: the bar is not in the page and the board takes no bottom chrome', async () => {
     const { wrapper } = mountDock();
     await flush();
-    expect(wrapper.find('[data-testid="bs-actionbar-attention"]').exists()).toBe(false);
+    expect(shown(wrapper)).toBe(false);
+    expect(wrapper.classes()).toContain('action-panel-off');
+    expect(actionsControl(wrapper).attributes('aria-expanded')).toBe('false');
+  });
+
+  it('opens from Actions and stays ON across turns until closed with X', async () => {
+    const { wrapper } = mountDock();
+    await flush();
+    await actionsControl(wrapper).trigger('click');
+    await flush();
+    expect(shown(wrapper)).toBe(true);
+    expect(wrapper.classes()).not.toContain('action-panel-off');
+    expect(actionsControl(wrapper).attributes('aria-expanded')).toBe('true');
+    expect(offered(wrapper)).toEqual(ACTIONS);
+
+    await wrapper.setProps({ mayAct: false });
+    await wrapper.setProps({ mayAct: true });
+    await flush();
+    expect(shown(wrapper), 'a new turn put the panel away').toBe(true);
+
+    await closeButton(wrapper).trigger('click');
+    await flush();
+    expect(shown(wrapper)).toBe(false);
+  });
+
+  it('turns OFF from Actions as well', async () => {
+    const { wrapper } = mountDock();
+    await actionsControl(wrapper).trigger('click');
+    await flush();
+    await actionsControl(wrapper).trigger('click');
+    await flush();
+    expect(shown(wrapper)).toBe(false);
+  });
+
+  it('saves the choice for every game, so the next shell starts as the player left it', async () => {
+    const first = mountDock();
+    await actionsControl(first.wrapper).trigger('click');
+    await flush();
+    expect(saved()).toBe('"open"');
+    first.wrapper.unmount();
+    mounted.length = 0;
+
+    const next = mountDock();
+    await flush();
+    expect(shown(next.wrapper)).toBe(true);
+  });
+
+  it('starts as the host seeds it while the player has never chosen, and as the player chose after that', async () => {
+    const seeded = mountDock({ props: { actionPanelSeed: 'open' } });
+    await flush();
+    expect(shown(seeded.wrapper)).toBe(true);
+    await closeButton(seeded.wrapper).trigger('click');
+    await flush();
+    seeded.wrapper.unmount();
+    mounted.length = 0;
+
+    const chosen = mountDock({ props: { actionPanelSeed: 'open' } });
+    await flush();
+    expect(shown(chosen.wrapper), 'the host seed overrode the player\'s own OFF').toBe(false);
+  });
+
+  it('marks Actions when the game waits on this seat while the panel is OFF, and not once it is ON', async () => {
+    const { wrapper } = mountDock();
+    await flush();
+    expect(actionsControl(wrapper).attributes('aria-label')).toBe('Actions, your move');
+    await wrapper.setProps({ mayAct: false });
+    expect(actionsControl(wrapper).attributes('aria-label')).toBe('Actions');
+    await wrapper.setProps({ mayAct: true });
+    await actionsControl(wrapper).trigger('click');
+    await flush();
+    expect(actionsControl(wrapper).attributes('aria-label')).toBe('Actions');
   });
 });
 
-describe('a minimized bar never strands the player', () => {
-  async function asked(): Promise<Mounted> {
-    const shell = mountDock({ actionBarMinimized: true });
+describe('the shell shows the panel by itself when only the panel can answer, without changing the saved OFF', () => {
+  it('while the board shows its error message', async () => {
+    const { wrapper } = mountDock({ props: { boardFailed: true } });
     await flush();
-    expect(collapsed(shell.wrapper), 'the bar did not start down').toBe(true);
-    await shell.controller.start('move');
+    expect(shown(wrapper)).toBe(true);
+    expect(closeButton(wrapper).exists(), 'X offered on a panel it cannot close').toBe(false);
+    await wrapper.setProps({ boardFailed: false });
     await flush();
-    expect(collapsed(shell.wrapper), 'the bar stayed down while a question was open').toBe(false);
-    return shell;
-  }
-
-  it('opens itself when an action starts, without forgetting the preference', async () => {
-    const { wrapper, minimized } = await asked();
-    expect(wrapper.find('[data-testid="bs-action-panel"]').exists()).toBe(true);
-    expect(minimized()).toBe(true);
+    expect(shown(wrapper)).toBe(false);
+    expect(saved()).toBeNull();
   });
 
-  it('goes back down of its own accord when the action resolves', async () => {
-    const { wrapper, controller } = await asked();
-    controller.cancel();
+  it('while the automatic UI is on screen', async () => {
+    const AutoBoard = defineComponent({
+      setup() {
+        const onScreen = inject(AUTO_UI_ON_SCREEN)!;
+        onScreen.value++;
+        return () => h('div', 'auto');
+      },
+    });
+    const { wrapper } = mountDock({ boardSlot: () => h(AutoBoard) });
     await flush();
-    expect(collapsed(wrapper)).toBe(true);
+    expect(shown(wrapper)).toBe(true);
+    expect(wrapper.attributes('data-bs-custom-board')).toBeUndefined();
+    expect(closeButton(wrapper).exists()).toBe(false);
   });
 
-  async function pushDownAgain(wrapper: VueWrapper): Promise<void> {
-    await toggle(wrapper).trigger('click');
+  it('while a pick is open that the board does not take, and closes again when it resolves', async () => {
+    const { wrapper, controller } = mountDock();
     await flush();
-    expect(collapsed(wrapper), 'the toggle was dead while a question was open').toBe(true);
-  }
-
-  it('keeps the toggle live mid-action, so the control is never dead', async () => {
-    const { wrapper, controller } = await asked();
-    await pushDownAgain(wrapper);
-    expect(controller.currentAction.value).toBe('move');
-  });
-
-  it('opens again for the NEXT question, not just the first', async () => {
-    const { wrapper, controller } = await asked();
-    await pushDownAgain(wrapper);
+    expect(wrapper.attributes('data-bs-custom-board')).toBe('true');
+    await controller.start('move');
+    await flush();
+    expect(shown(wrapper)).toBe(true);
+    expect(closeButton(wrapper).exists()).toBe(false);
 
     controller.cancel();
     await flush();
-    await controller.start('rest');
-    await flush();
-    expect(collapsed(wrapper)).toBe(false);
+    expect(shown(wrapper)).toBe(false);
+    expect(saved()).toBeNull();
   });
 
-  it('opens again when the SAME action starts again inside one flush (#384)', async () => {
-    const { wrapper, controller } = await asked();
-    await pushDownAgain(wrapper);
+  it('not while the board takes the open pick itself', async () => {
+    const { wrapper, controller } = mountDock({
+      board: createBoardInteraction(),
+      boardSlot: () => h('div', { class: 'my-board', ...pickSurfaceAttrs('direction') }),
+    });
+    await flush();
+    await controller.start('move');
+    await flush();
+    expect(shown(wrapper)).toBe(false);
+  });
 
-    // The finished move clears and restarts before Vue flushes, so the watcher never sees the name change.
+  it('keeps an ON panel ON after the pick resolves, and hides X only while it is held open', async () => {
+    const { wrapper, controller } = mountDock();
+    await actionsControl(wrapper).trigger('click');
+    await flush();
+    expect(closeButton(wrapper).exists()).toBe(true);
+    await controller.start('move');
+    await flush();
+    expect(closeButton(wrapper).exists()).toBe(false);
     controller.cancel();
-    await controller.start('move');
     await flush();
-    expect(collapsed(wrapper)).toBe(false);
-  });
-
-  it('leaves the bar alone when the player never minimized it', async () => {
-    const { wrapper, controller, minimized } = mountDock();
-    await flush();
-    await controller.start('move');
-    await flush();
-    expect(collapsed(wrapper)).toBe(false);
-    controller.cancel();
-    await flush();
-    expect(collapsed(wrapper)).toBe(false);
-    expect(minimized()).toBe(false);
-  });
-});
-
-describe('a game may keep a put-down bar down when an action starts (#1519)', () => {
-  it('leaves the bar down for a question, with the mark saying it is this seat\'s move', async () => {
-    const { wrapper, controller } = mountDock({ actionBarMinimized: true, actionBarOpensForActions: false });
-    await flush();
-    await controller.start('move');
-    await flush();
-    expect(collapsed(wrapper), 'the bar opened itself over the game\'s opt-out').toBe(true);
-    expect(wrapper.find('[data-testid="bs-actionbar-attention"]').exists()).toBe(true);
-    expect(controller.currentAction.value).toBe('move');
-  });
-
-  it('follows the game changing its mind with a question already open', async () => {
-    const { wrapper, controller } = mountDock({ actionBarMinimized: true, actionBarOpensForActions: false });
-    await flush();
-    await controller.start('move');
-    await flush();
-    await wrapper.setProps({ actionBarOpensForActions: true });
-    await flush();
-    expect(collapsed(wrapper), 'the open question stayed hidden after the game let the bar open').toBe(false);
-    await wrapper.setProps({ actionBarOpensForActions: false });
-    await flush();
-    expect(collapsed(wrapper), 'the bar stayed up after the game asked it to stay down').toBe(true);
-  });
-
-  it('opens when the player opens it, and stays down once they put it down again', async () => {
-    const { wrapper, controller } = mountDock({ actionBarMinimized: true, actionBarOpensForActions: false });
-    await flush();
-    await controller.start('move');
-    await flush();
-    await toggle(wrapper).trigger('click');
-    await flush();
-    expect(wrapper.find('[data-testid="bs-action-panel"]').exists()).toBe(true);
-    await toggle(wrapper).trigger('click');
-    controller.cancel();
-    await controller.start('rest');
-    await flush();
-    expect(collapsed(wrapper)).toBe(true);
+    expect(shown(wrapper)).toBe(true);
+    expect(closeButton(wrapper).exists()).toBe(true);
   });
 });
 
 describe('the keyboard keeps its place', () => {
-  it('is a real button, so it is tabbable and answers Enter and Space itself', () => {
-    const { wrapper } = mountDock();
-    const el = toggle(wrapper).element as HTMLButtonElement;
-    expect(el.tagName).toBe('BUTTON');
-    expect(el.type).toBe('button');
-    expect(el.hasAttribute('tabindex')).toBe(false);
-    expect(el.getAttribute('aria-controls')).toBe('bs-actionbar');
-    expect(wrapper.get('[data-testid="bs-actionbar"]').attributes('id')).toBe('bs-actionbar');
-  });
-
-  it('lands focus on the toggle when the bar closes under a focused control', async () => {
-    const { wrapper, controller } = mountDock({ actionBarMinimized: true }, true);
+  it('lands focus on Actions when the panel closes under a focused control', async () => {
+    const { wrapper } = mountDock({ attach: true });
+    await actionsControl(wrapper).trigger('click');
     await flush();
-    await controller.start('move');
-    await flush();
-
     const inside = wrapper.get('[data-testid="bs-action-panel"] button').element as HTMLElement;
     inside.focus();
-    expect(document.activeElement).toBe(inside);
 
-    controller.cancel();
+    await closeButton(wrapper).trigger('click');
     await flush();
-    expect(collapsed(wrapper)).toBe(true);
-    expect(document.activeElement).toBe(toggle(wrapper).element);
+    expect(shown(wrapper)).toBe(false);
+    expect(document.activeElement).toBe(actionsControl(wrapper).element);
   });
 
-  it('leaves focus where it is when the bar opens itself', async () => {
-    const { wrapper, controller } = mountDock({ actionBarMinimized: true }, true);
+  it('leaves focus where it is when the panel opens by itself', async () => {
+    const { wrapper, controller } = mountDock({ attach: true });
     await flush();
     const board = wrapper.get('.my-board').element as HTMLElement;
     board.tabIndex = -1;
@@ -320,44 +289,7 @@ describe('the keyboard keeps its place', () => {
 
     await controller.start('move');
     await flush();
-    expect(collapsed(wrapper)).toBe(false);
+    expect(shown(wrapper)).toBe(true);
     expect(document.activeElement).toBe(board);
-  });
-});
-
-describe('the board region reserves the line only for the player\'s own toggle (#1518)', () => {
-  it('follows the preference, not a question opening the bar over it', async () => {
-    const { wrapper, controller } = mountDock({ actionBarMinimized: true });
-    await flush();
-    expect(wrapper.classes()).toContain('action-bar-minimized');
-    await controller.start('move');
-    await flush();
-    expect(collapsed(wrapper)).toBe(false);
-    expect(wrapper.classes(), 'a question opening the bar changed the reserve, which refits the board').toContain('action-bar-minimized');
-    await toggle(wrapper).trigger('click');
-    await flush();
-    expect(collapsed(wrapper)).toBe(true);
-    expect(wrapper.classes(), 'pushing down a bar opened for a question lost the preference').toContain('action-bar-minimized');
-    await toggle(wrapper).trigger('click');
-    await flush();
-    expect(wrapper.classes()).not.toContain('action-bar-minimized');
-  });
-});
-
-describe('minimizing is a view preference and nothing more', () => {
-  it('changes neither the enumerated actions nor the action in progress', async () => {
-    const { wrapper, controller, enumerated } = mountDock();
-    await flush();
-    const before = offered(wrapper);
-    expect(before).toEqual(ACTIONS);
-
-    await toggle(wrapper).trigger('click');
-    await flush();
-    expect(enumerated.value).toEqual(ACTIONS);
-    expect(controller.currentAction.value).toBeNull();
-
-    await toggle(wrapper).trigger('click');
-    await flush();
-    expect(offered(wrapper)).toEqual(before);
   });
 });

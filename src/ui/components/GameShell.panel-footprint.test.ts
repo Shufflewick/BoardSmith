@@ -65,10 +65,6 @@ function tokensFor(tier: 'base' | 'landscape-short'): Record<string, string> {
     '--bsg-panel-max': declaration('.game-shell__game', '--bsg-panel-max'),
     '--bsg-panel-reserved': declaration('.game-shell__game', '--bsg-panel-reserved'),
     '--bsg-panel-menu-max': declaration('.game-shell__game', '--bsg-panel-menu-max'),
-    '--bsg-action-bar-collapsed': declaration('.game-shell__game', '--bsg-action-bar-collapsed'),
-    '--bsg-action-bar-line': declaration('.game-shell__game', '--bsg-action-bar-line'),
-    '--bsg-bar-edge': declaration('.game-shell__game', '--bsg-bar-edge'),
-    '--bsg-bar-edge-drop': declaration('.game-shell__game', '--bsg-bar-edge-drop'),
   };
   if (tier === 'base') return base;
   const overrides = Array.from(landscapeTokens().matchAll(/(--bsg-panel-[\w-]+)\s*:\s*([\s\S]*?);/g));
@@ -98,16 +94,17 @@ describe('#1514, #1517: the board region reserves one constant row and the rest 
     expect(px('var(--bsg-panel-reserved)', tokens, env)).toBe(row + 2 * pad + env.safeArea);
   });
 
-  it('reserves only the thin line while the player has the bar put down (#1518)', () => {
-    // Keyed on the player's preference, not on what shows, so a question opening the bar never refits the board.
-    expect(declaration('.game-shell__game.action-bar-minimized', '--bsg-panel-reserved')).toBe('var(--bsg-action-bar-collapsed)');
-    expect(block('.game-shell__game.action-bar-collapsed')).not.toContain('--bsg-panel-reserved');
+  it('reserves nothing while the Action Panel is OFF, leaving the board only the device\'s safe area (#2086)', () => {
+    expect(declaration('.game-shell__game.action-panel-off', '--bsg-panel-reserved')).toBe('0px');
+    expect(declaration('.action-panel-off .board-viewport', '--bsg-panel-overlap')).toBe('0px');
+    expect(declaration('.action-panel-off .boardregion', 'padding-bottom')).toBe('var(--bsg-safe-bottom)');
+    expect(declaration('.action-panel-off .boardregion', 'scroll-padding-bottom')).toBe('calc(var(--bsg-safe-bottom) + var(--bsg-touch-clearance))');
   });
 
-  it.each(ENVIRONMENTS)('keeps the bar\'s cap when the reserve drops to the line (safe-area $safeArea)', (env) => {
+  it.each(ENVIRONMENTS)('keeps the bar\'s cap when the reserve drops to nothing (safe-area $safeArea)', (env) => {
     for (const tier of ['base', 'landscape-short'] as const) {
       const up = tokensFor(tier);
-      const down = { ...up, '--bsg-panel-reserved': 'var(--bsg-action-bar-collapsed)' };
+      const down = { ...up, '--bsg-panel-reserved': '0px' };
       expect(px('var(--bsg-panel-max)', down, env), `${tier}: the cap followed the reserve`).toBe(px('var(--bsg-panel-max)', up, env));
     }
   });
@@ -132,19 +129,13 @@ describe('#1514, #1517: the board region reserves one constant row and the rest 
 });
 
 describe('#1520: --bsg-panel-overlap, how far the panel reaches above the reserved row', () => {
-  const overlap = (bar: number, reserved: string, drop = declaration('.game-shell__game', '--bsg-bar-edge-drop')) =>
-    px(declaration('.board-viewport', '--bsg-panel-overlap'),
-      { ...tokensFor('base'), '--bsg-bar-clearance': `${bar}px`, '--bsg-panel-reserved': reserved, '--bsg-bar-edge-drop': drop }, { safeArea: 0 });
+  const overlap = (bar: number) =>
+    px(declaration('.board-viewport', '--bsg-panel-overlap'), { ...tokensFor('base'), '--bsg-bar-clearance': `${bar}px` }, { safeArea: 0 });
 
-  it('is the bar\'s height above the reserve, plus how far its edge toggle rises above the bar (#1520 review F1, #1969)', () => {
-    const up = declaration('.game-shell__game', '--bsg-panel-reserved');
-    const down = declaration('.game-shell__game.action-bar-minimized', '--bsg-panel-reserved');
-    const lineDrop = declaration('.game-shell__game.action-bar-collapsed', '--bsg-bar-edge-drop');
-    expect(overlap(62, up), 'a one-row bar sits in the reserved row').toBe(17);
-    expect(overlap(114, up), 'a two-row bar covers one row and its gap').toBe(69);
-    expect(overlap(14, down, lineDrop), 'the line sits in the line the region reserves').toBe(13);
-    expect(overlap(114, down), 'a question opening the bar over a put-down preference').toBe(117);
-    expect(overlap(0, up), 'before the bar is first measured').toBe(17);
+  it('is the bar\'s height above the reserve (#1520 review F1)', () => {
+    expect(overlap(62), 'a one-row bar sits in the reserved row').toBe(0);
+    expect(overlap(114), 'a two-row bar covers one row and its gap').toBe(52);
+    expect(overlap(0), 'before the bar is first measured').toBe(0);
   });
 });
 
@@ -227,27 +218,13 @@ describe('the Action Panel\'s own height cap', () => {
   });
 });
 
-describe('#230, #1439: the bar put down is a thin line', () => {
-  it.each(ENVIRONMENTS)('is thinner than #1439\'s 28px, and still holds the toggle (#1444, safe-area $safeArea)', (env) => {
+describe('the open bar\'s close button (#2086)', () => {
+  it('keeps a full control row\'s hit area, in room the bar keeps clear of its own controls (#1969, WCAG 2.5.8)', () => {
     const tokens = tokensFor('base');
-    const line = px('var(--bsg-action-bar-collapsed)', tokens, env) - env.safeArea;
-    expect(line).toBeLessThan(28);
-    expect(line).toBeGreaterThanOrEqual(px(declaration('.game-shell__game.action-bar-collapsed', '--bsg-bar-edge-drop'), tokens, env));
-  });
-
-  it('draws the toggle\'s focus ring inside it, where the screen edge cannot cut it off (#1444)', () => {
-    expect(declaration('.action-bar-collapsed .bar-edge:focus-visible', 'box-shadow')).toBe('inset 0 0 0 2px var(--bsg-accent)');
-  });
-
-  it('keeps a 24px hit area on the line in its toggle (#1444, WCAG 2.5.8)', () => {
-    expect(declaration('.actionbar.collapsed', 'overflow')).toBe('visible');
-    const tokens = tokensFor('base');
-    expect(px(declaration('.side-edge,\n.bar-edge', 'width'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(24);
-    expect(px(declaration('.side-edge,\n.bar-edge', 'height'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(24);
-  });
-
-  it('keeps the collapsed bar to a single un-wrapping row', () => {
-    expect(declaration('.actionbar.collapsed', 'flex-wrap')).toBe('nowrap');
+    expect(px(declaration('.bar-close', 'width'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(44);
+    expect(px(declaration('.bar-close', 'height'), tokens, { safeArea: 0 })).toBeGreaterThanOrEqual(44);
+    expect(px(declaration('.actionbar.closable', 'padding-right'), { ...tokens, '--bsg-s2': '8px' }, { safeArea: 0 }))
+      .toBeGreaterThanOrEqual(px(declaration('.bar-close', 'width'), tokens, { safeArea: 0 }));
   });
 });
 
@@ -267,11 +244,5 @@ describe('#1341, #1346: how the bubbles, the action bar, game modals and the dem
     expect(z('.game-shell__game-modal-host')).toBeGreaterThan(annotations);
     expect(overModal).toBeGreaterThan(z('.game-shell__game-modal-host'));
     expect(z('.bsg-demo-controls')).toBeGreaterThan(overModal);
-  });
-
-  it('keeps the bar\'s edge toggle, which overhangs the board, above a game modal', () => {
-    // Equal is enough: the toggle comes later in the page, so it wins a tie.
-    expect(z('.bar-edge')).toBeGreaterThanOrEqual(z('.game-shell__game-modal-host'));
-    expect(block('.actionbar-frame'), 'a z-index on the frame would trap the toggle under the modal').not.toMatch(/z-index/);
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, onUnmounted } from 'vue';
 import AutoRenderer from './AutoRenderer.vue';
-import { AUTO_UI_ON_SCREEN } from '../../composables/actionBarStart.js';
+import { AUTO_UI_ON_SCREEN } from '../../composables/actionPanel.js';
 import type { GameViewElement } from './index';
 import type { PresentationOverlay } from './presentation.js';
 

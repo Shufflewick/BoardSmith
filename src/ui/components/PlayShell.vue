@@ -14,6 +14,8 @@ import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { tryUseBoardInteraction } from '../composables/useBoardInteraction.js';
 import { useDrawnBoardElements } from '../composables/useDrawnBoardElements.js';
+import { useActionPanel } from '../composables/actionPanel.js';
+import { boardTakesPick } from './auto-ui/action-panel-helpers.js';
 import { holdInert } from '../composables/inertHold.js';
 import type { EnrichedActionMetadata } from '../composables/useActionControllerTypes.js';
 
@@ -109,16 +111,8 @@ const props = withDefaults(defineProps<{
   zoomLevel?: number;
   /** Whether the sidebar is collapsed to its rail. `v-model`. */
   sidebarRail?: boolean;
-  /**
-   * Whether the player has put the action bar down. `v-model`.
-   *
-   * The preference, not the rendered state: the bar opens itself over this
-   * whenever an action is in progress, and comes back down after. So the flag
-   * says what the player asked for and survives every interruption.
-   */
-  actionBarMinimized?: boolean;
-  /** Whether an action starting opens a put-down bar over the preference. */
-  actionBarOpensForActions?: boolean;
+  /** The host's pick for the Action Panel, used while the player has never chosen ON or OFF themselves. */
+  actionPanelSeed?: 'open' | 'closed';
   /** Whether the mobile seat strip is expanded into the full overlay. `v-model`. */
   mobileExpanded?: boolean;
   /** Whether the viewport is at the compact tier. */
@@ -146,14 +140,11 @@ const props = withDefaults(defineProps<{
   zoomLevel: 1,
   sidebarRail: false,
   mobileExpanded: false,
-  actionBarMinimized: false,
-  actionBarOpensForActions: true,
 });
 
 const emit = defineEmits<{
   'update:sidebarRail': [value: boolean];
   'update:mobileExpanded': [value: boolean];
-  'update:actionBarMinimized': [value: boolean];
   undo: [];
   'host-action': [action: HostAction];
 }>();
@@ -233,56 +224,41 @@ if (!slots['action-panel'] && (!actionController || !props.availableActions || !
   );
 }
 
-// Keyed on the start too: the action that just finished can start again inside one flush, and that is a new question (#384).
-const barOpenedForAction = ref(false);
-if (actionController) {
-  watch([actionController.currentAction, actionController.actionStartTick], ([action]) => {
-    barOpenedForAction.value = action !== null;
-  });
-}
-
-const actionBarCollapsed = computed(() =>
-  props.actionBarMinimized && !(props.actionBarOpensForActions && barOpenedForAction.value));
+const boardInteraction = tryUseBoardInteraction();
+// Any candidate the board does not offer is reachable only from the panel, so the panel shows for that pick.
+const pickNeedsPanel = computed(() => {
+  const pick = actionController?.currentPick.value;
+  if (!actionController || !pick) return false;
+  if (!boardInteraction) return true;
+  if (boardInteraction.isPickSurface(pick.name)) return false;
+  return !boardTakesPick(pick, actionController, boardInteraction, 0);
+});
+const actionPanel = useActionPanel(() => props.boardFailed || pickNeedsPanel.value);
+const panelShown = actionPanel.shown;
+const panelForced = actionPanel.forced;
+watch(() => props.actionPanelSeed, (seed) => actionPanel.seed(seed), { immediate: true });
 
 const barWaitsOnMe = computed(() => props.mayAct && !props.completed);
 
 const containerZoom = computed(() => (props.boardFailed ? 1 : props.zoomLevel));
 
-const barToggleLabel = computed(() => {
-  if (!actionBarCollapsed.value) return 'Collapse action bar';
-  return barWaitsOnMe.value ? 'Show actions, your move' : 'Show actions';
-});
-const actionsAttention = computed(() => actionBarCollapsed.value && barWaitsOnMe.value);
+const actionsAttention = computed(() => !panelShown.value && barWaitsOnMe.value);
 const actionsState = computed<ActionsState>(() => ({
   name: actionsAttention.value ? 'Actions, your move' : 'Actions',
   attention: actionsAttention.value,
-  expanded: !actionBarCollapsed.value,
+  expanded: panelShown.value,
 }));
-
-function toggleActionBar(): void {
-  // Read what the player sees before releasing the override, or a bar held open over the preference reports itself as down.
-  const goingDown = !actionBarCollapsed.value;
-  barOpenedForAction.value = false;
-  emit('update:actionBarMinimized', goingDown);
-}
-
-// Collapsing removes focused controls and drops focus to body, so it goes to the toggle; expanding never pulls focus off the board.
-const barToggleEl = ref<HTMLElement | null>(null);
-watch(actionBarCollapsed, async (down) => {
-  if (!down) return;
-  const focused = document.activeElement;
-  const wasInDock = focused instanceof HTMLElement && actionBarEl.value?.contains(focused) === true;
-  if (!wasInDock) return;
-  await nextTick();
-  barToggleEl.value?.focus();
-});
 
 const actionBarEl = ref<HTMLElement | null>(null);
 const barClearance = ref(0);
 const barHasMoreBelow = ref(false);
-const showBarMore = computed(() => barHasMoreBelow.value && !actionBarCollapsed.value);
 watch(actionBarEl, (bar, _previous, onCleanup) => {
-  if (!bar) return;
+  if (!bar) {
+    barClearance.value = 0;
+    barHasMoreBelow.value = false;
+    fitBoardRoom();
+    return;
+  }
   const measure = () => {
     barClearance.value = bar.getBoundingClientRect().height;
     fitBoardRoom();
@@ -314,7 +290,7 @@ const boardTail = ref(0);
 function fitBoardRoom(): void {
   const region = boardRegionEl.value;
   if (!region) return;
-  const covered = actionBarCollapsed.value ? 0 : barClearance.value;
+  const covered = barClearance.value;
   const tail = Math.max(boardTail.value, parseFloat(getComputedStyle(region).paddingBottom));
   const held = region.scrollTop > 0 ? region.scrollTop + region.clientHeight - (region.scrollHeight - tail) : 0;
   boardTail.value = Math.max(covered, Math.min(boardTail.value, held));
@@ -324,9 +300,21 @@ watch(boardRegionEl, (region, _previous, onCleanup) => {
   region.addEventListener('scroll', fitBoardRoom, { passive: true });
   onCleanup(() => region.removeEventListener('scroll', fitBoardRoom));
 });
-watch(actionBarCollapsed, () => nextTick(fitBoardRoom));
 const sidebarEl = ref<HTMLElement | null>(null);
 const actionBarFrameEl = ref<HTMLElement | null>(null);
+// Closing removes focused controls and drops focus to body, so it goes to the Actions control; opening never pulls focus off the board.
+watch(panelShown, async (shown) => {
+  const focused = document.activeElement;
+  if (shown || !(focused instanceof HTMLElement) || actionBarFrameEl.value?.contains(focused) !== true) return;
+  await nextTick();
+  focusActionsControl();
+});
+function focusActionsControl(): void {
+  const controls = sidebarEl.value?.querySelectorAll<HTMLElement>('[aria-controls="bs-actionbar"]') ?? [];
+  const control = [...controls].find((el) => el.closest('[inert]') === null);
+  if (control) control.focus();
+  else phoneStrip.value?.focusToggle();
+}
 watch(() => props.chromeHidden, async (hidden) => {
   const focused = document.activeElement;
   if (!hidden || !(focused instanceof HTMLElement)) return;
@@ -352,7 +340,7 @@ const zoomFrameStyle = computed(() => containerZoom.value === 1 ? {} : {
   height: `${boardSize.value.height * containerZoom.value}px`,
 });
 const boardViewportEl = ref<HTMLElement | null>(null);
-useDrawnBoardElements(tryUseBoardInteraction(), boardViewportEl);
+useDrawnBoardElements(boardInteraction, boardViewportEl);
 
 // The space between the drawer's top and the controls, the controls' height above the bar, and the board's height above them.
 const touchControlsEl = ref<HTMLElement | null>(null);
@@ -374,7 +362,7 @@ function measureBoardVisibleHeight(): void {
   if (!region) return;
   const box = region.getBoundingClientRect();
   const contentTop = box.top + region.clientTop + parseFloat(getComputedStyle(region).paddingTop);
-  const covers = [touchControlsEl, actionBarEl, barToggleEl].flatMap((el) => {
+  const covers = [touchControlsEl, actionBarEl].flatMap((el) => {
     const cover = el.value?.getBoundingClientRect();
     return cover && cover.height > 0 ? [cover.top] : [];
   });
@@ -382,7 +370,7 @@ function measureBoardVisibleHeight(): void {
 }
 // The notice row can move a board region held at its least height without resizing it.
 const boardNoticeEl = ref<HTMLElement | null>(null);
-watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, barToggleEl], (elements, _previous, onCleanup) => {
+watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
   for (const el of elements) if (el) observer.observe(el, { box: 'border-box' });
   onCleanup(() => observer.disconnect());
@@ -437,7 +425,7 @@ function chooseHostItem(item: HostBarItem): void {
 }
 
 function toggleActionsFromMenu(): void {
-  toggleActionBar();
+  actionPanel.toggle();
   if (expanded.value) closeDrawer();
 }
 
@@ -452,7 +440,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 <template>
   <div
     class="game-shell__game"
-    :class="{ 'chrome-hidden': chromeHidden, 'action-bar-collapsed': actionBarCollapsed, 'action-bar-minimized': actionBarMinimized, 'drawer-leaves-controls': drawerLeavesControls }"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'drawer-leaves-controls': drawerLeavesControls }"
+    :data-bs-custom-board="actionPanel.customBoard.value || undefined"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
   >
@@ -541,7 +530,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
           :rail="railDrawn"
           :actions="actionsState"
           @choose="chooseHostItem"
-          @toggle-actions="toggleActionBar"
+          @toggle-actions="actionPanel.toggle"
         >
           <template #controls><slot name="controls"></slot></template>
         </SidebarFooter>
@@ -580,10 +569,10 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
         <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls"><slot name="touch-controls"></slot></div>
         <div ref="modalHostEl" class="game-shell__game-modal-host" id="bs-game-modal"></div>
 
-        <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084); the toggle is the bar's sibling because the bar's scroller would clip it. -->
-        <div ref="actionBarFrameEl" class="actionbar-frame">
-          <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ collapsed: actionBarCollapsed }" role="region" aria-label="Actions" data-testid="bs-actionbar">
-            <template v-if="!actionBarCollapsed && (mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0)">
+        <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084). -->
+        <div v-if="panelShown" ref="actionBarFrameEl" class="actionbar-frame">
+          <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ closable: !panelForced }" role="region" aria-label="Actions" data-testid="bs-actionbar">
+            <template v-if="mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0">
               <PlayerToken
                 v-if="panelToken"
                 class="turn-token"
@@ -620,32 +609,15 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
             </template>
           </div>
 
-          <div v-if="showBarMore" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
+          <div v-if="barHasMoreBelow" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
             <span class="bar-more__label">More
               <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
           </div>
 
-          <button
-            ref="barToggleEl"
-            class="bar-edge"
-            type="button"
-            :aria-label="barToggleLabel"
-            :aria-expanded="!actionBarCollapsed"
-            aria-controls="bs-actionbar"
-            data-testid="bs-actionbar-toggle"
-            @click="toggleActionBar"
-          >
-            <span v-if="actionBarCollapsed" class="bar-edge__label">Actions</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span
-              v-if="actionBarCollapsed && barWaitsOnMe"
-              class="bar-edge__attention"
-              data-testid="bs-actionbar-attention"
-              aria-hidden="true"
-            ></span>
+          <!-- The bar's sibling, because the bar's scroller would clip it. -->
+          <button v-if="!panelForced" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
           </button>
         </div>
       </div>
@@ -689,26 +661,26 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   --bsg-editor-text-rest: calc(6 * 1.4 * 0.9rem + 18px);
   --bsg-panel-editor-max: min(calc(var(--bsg-editor-chrome) + var(--bsg-editor-text-rest)), 60dvh);
 
-  --bsg-action-bar-line: 14px;
-  --bsg-action-bar-collapsed: calc(var(--bsg-action-bar-line) + var(--bsg-safe-bottom));
-  --bsg-bar-edge: 26px;
-  /* No deeper into the bar than its top padding, so the toggle never covers the first row's last control (#1969). */
-  --bsg-bar-edge-drop: var(--bsg-panel-pad);
+  --bsg-side-edge: 26px;
 
-  --bsg-rail-toggle-reach: calc(var(--bsg-bar-edge) / 2);
+  --bsg-rail-toggle-reach: calc(var(--bsg-side-edge) / 2);
 }
 @media (pointer: coarse) {
   .game-shell__game {
-    --bsg-bar-edge: 44px;
+    --bsg-side-edge: 44px;
   }
 }
 
-.game-shell__game.action-bar-minimized {
-  --bsg-panel-reserved: var(--bsg-action-bar-collapsed);
+/* No bar, so no bottom chrome: the board keeps only the device's own safe area. */
+.game-shell__game.action-panel-off {
+  --bsg-panel-reserved: 0px;
 }
-
-.game-shell__game.action-bar-collapsed {
-  --bsg-bar-edge-drop: 13px;
+.action-panel-off .board-viewport {
+  --bsg-panel-overlap: 0px;
+}
+.action-panel-off .boardregion {
+  padding-bottom: var(--bsg-safe-bottom);
+  scroll-padding-bottom: calc(var(--bsg-safe-bottom) + var(--bsg-touch-clearance));
 }
 
 .stage {
@@ -801,7 +773,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   position: relative;
   display: flex;
   flex-direction: column;
-  --bsg-panel-overlap: calc(max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved)) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
+  --bsg-panel-overlap: max(0px, var(--bsg-bar-clearance) - var(--bsg-panel-reserved));
 }
 
 .boardregion {
@@ -833,7 +805,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + var(--bsg-touch-clearance));
 }
 
-/* No z-index here: the toggle must out-rank a game modal and the game-over scrim (z-32) that the bar itself sits under (#1346). */
+/* No z-index here: the bar sits under a game modal and the game-over scrim (z-32) (#1346). */
 .actionbar-frame {
   position: absolute;
   bottom: 0;
@@ -873,13 +845,9 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   max-height: max(var(--bsg-panel-max), 60dvh);
 }
 
-/* Must not wrap: a wrapped collapsed bar would cover the board again while every DOM assertion still passed. */
-.actionbar.collapsed {
-  flex-wrap: nowrap;
-  height: var(--bsg-action-bar-collapsed);
-  padding-top: 0;
-  padding-bottom: 0;
-  overflow: visible;
+/* Room for the close button, so it never covers the first row's last control (#1969). */
+.actionbar.closable {
+  padding-right: calc(var(--bsg-s2) + var(--bsg-panel-row));
 }
 
 .bar-more {
@@ -916,17 +884,32 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   stroke-width: 2;
 }
 
-.bar-edge {
+.bar-close {
   position: absolute;
-  top: 0;
-  right: 12px;
-  transform: translateY(calc(var(--bsg-bar-edge-drop) - 100%));
-  z-index: 32;
+  top: var(--bsg-panel-pad);
+  right: var(--bsg-s2);
+  z-index: 31;
+  width: var(--bsg-panel-row);
+  height: var(--bsg-panel-row);
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--bsg-r-sm);
+  background: transparent;
+  color: var(--bsg-ink-2);
+  cursor: pointer;
 }
-.side-edge,
-.bar-edge {
-  width: var(--bsg-bar-edge);
-  height: var(--bsg-bar-edge);
+.bar-close svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+}
+
+.side-edge {
+  width: var(--bsg-side-edge);
+  height: var(--bsg-side-edge);
   border-radius: 50%;
   background: var(--bsg-surface);
   border: 1px solid var(--bsg-line);
@@ -936,45 +919,16 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   cursor: pointer;
 }
 /* Resting only: a scoped shadow outranks GameShell's global focus ring and would hide it (#1969). */
-.side-edge:not(:focus-visible),
-.bar-edge:not(:focus-visible) {
+.side-edge:not(:focus-visible) {
   box-shadow: var(--bsg-shadow-sm);
 }
-.side-edge svg,
-.bar-edge svg {
+.side-edge svg {
   width: 15px;
   height: 15px;
   stroke: currentColor;
   fill: none;
   stroke-width: 2;
   transition: transform var(--bsg-dur-fast);
-}
-.action-bar-collapsed .bar-edge {
-  width: auto;
-  grid-auto-flow: column;
-  gap: 4px;
-  padding: 0 10px 0 12px;
-  border-radius: 999px;
-  font-size: var(--bsg-text-sm);
-  font-weight: 600;
-}
-.action-bar-collapsed .bar-edge svg {
-  transform: rotate(180deg);
-}
-.action-bar-collapsed .bar-edge:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--bsg-accent);
-}
-
-.bar-edge__attention {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--bsg-accent);
-  border: 1px solid var(--bsg-surface);
-  pointer-events: none;
 }
 
 .turn-token {
@@ -1115,12 +1069,12 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   pointer-events: auto;
 }
 
-/* Clear of the bar's toggle, which reaches up out of the bar. */
+/* The bar's own height includes the bottom safe area; with no bar, the safe area alone. */
 .touch-controls {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--bsg-bar-clearance) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
+  bottom: max(var(--bsg-bar-clearance), var(--bsg-safe-bottom));
   z-index: 29;
   pointer-events: none;
 }
