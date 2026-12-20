@@ -154,7 +154,7 @@ describe('end-to-end through ESLint', () => {
 
   it('reports a real, non-empty message for a violation', () => {
     const [message] = lint(`const r = Math.random();`);
-    expect(message.message).toContain('game.random');
+    expect(message.message).toContain('Use the `random` the engine passes your rules');
   });
 
   it('reports every violation in a file, not just the first', () => {

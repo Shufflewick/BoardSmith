@@ -11,7 +11,7 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-nondeterministic', rule, {
   valid: [
-    { code: `const roll = Math.floor(game.random() * 6) + 1;` },
+    { code: `const roll = random.nextInt(6) + 1;` },
     { code: `const total = Math.max(a, b) + Math.floor(c);` },
     { code: `const start = new Date(0);` },
     { code: `const parsed = new Date('2020-01-01T00:00:00Z');` },
@@ -61,7 +61,7 @@ ruleTester.run('no-nondeterministic', rule, {
     },
     {
       code: `const roll = Math.random();`,
-      errors: [{ message: /game\.random/ }],
+      errors: [{ message: /the `random` the engine passes your rules/ }],
     },
     {
       code: `

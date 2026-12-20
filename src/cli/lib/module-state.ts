@@ -97,7 +97,7 @@ function writesThrough(parent: Node, target: Node): boolean {
   return parent.type === 'UpdateExpression' || (parent.type === 'UnaryExpression' && parent.operator === 'delete');
 }
 
-// Its entries are reached only through their keys, so keyed by a game or an element each table's entries are its own.
+// Its entries are reached only through their keys, so keyed by an object one table owns, each table's entries are its own.
 function isWeakCollection(variable: Scope.Variable): boolean {
   const def = variable.defs[0];
   if (variable.defs.length !== 1 || def?.type !== 'Variable' || def.parent.kind !== 'const') return false;
@@ -121,12 +121,11 @@ export const moduleStateRule: Rule.RuleModule = {
     messages: {
       reassigned:
         `\`{{name}}\` is declared at module level and reassigned after the bundle loads. ${WHY} `
-        + 'Keep per-game state in the game state (a field of the schema, or in a table game a property of your Game class), or compute the value where it is used.',
+        + 'Keep per-game state in a field of the schema, or compute the value where it is used.',
       mutated:
         `\`{{name}}\` is declared at module level and changed here, after the bundle loads. ${WHY} `
-        + 'Keep per-game state in the game state (a field of the schema, or in a table game a property of your Game class), build a lookup table once at load into a '
-        + 'const that nothing changes afterwards, cache in a module-level const WeakMap keyed by the game or an element, '
-        + 'or compute the value where it is used.',
+        + 'Keep per-game state in a field of the schema, build a lookup table once at load into a '
+        + 'const that nothing changes afterwards, or compute the value where it is used.',
     },
     schema: [{
       type: 'object',
