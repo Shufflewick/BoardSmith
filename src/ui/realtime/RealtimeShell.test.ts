@@ -368,7 +368,7 @@ describe('RealtimeShell draws the game\'s touch controls only while the viewer m
   });
 });
 
-describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
+describe('RealtimeShell takes the shared shell options (#1933)', () => {
   type SeatSlot = { player: { seat: number }; playerSeat: number | null; current: ShoveState };
   const at = ({ player, current }: SeatSlot) => `${player.seat}@${current.pawns[player.seat - 1].x}`;
   const seatSlots = {

@@ -211,7 +211,7 @@ export function applyTheme(
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = themeCSS;
-    // First in <head>, so a game's own theme.css, loaded before GameShell mounts, overrides Slate.
+    // First in <head>, so a game's own theme.css, loaded before the shell mounts, overrides Slate.
     document.head.prepend(style);
   }
 

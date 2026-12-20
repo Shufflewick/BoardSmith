@@ -40,9 +40,9 @@ const props = withDefaults(defineProps<{
    * agree. Default: BoardSmith's seat palette.
    */
   seatColors?: readonly string[];
-  /** Marks each seat card with its colour; see GameShell's prop of the same name. Default: none. */
+  /** How each seat card shows its colour: a `'stripe'` down its edge, its `'name'` in that colour, or both. Default: none. */
   playerColorMarks?: readonly PlayerColorMark[];
-  /** Where the phone strip puts `#player-strip-extra`; see GameShell's prop of the same name. Default `'beside'`. */
+  /** Where the phone strip puts `#player-strip-extra`: `'beside'` each token, or `'below'` it so more seats fit. Default `'beside'`. */
   phoneStripExtra?: PhoneStripExtra;
   /**
    * How the players panel orders seats: `'seat'`, or an explicit seat list, seats left out following in seat order.

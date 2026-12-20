@@ -40,7 +40,7 @@ Have a subagent read the relevant docs in the docs folder to get started (docs/R
 - **next** - The engine every new game is written with (`boardsmith/next`): a schema of plain data, moves declared once (who, picks, check, apply) that give the Action Panel, a board and bots what may be chosen, an `after` hook, hidden fields declared in the schema with typed per-seat views, undo by reversing recorded changes, worlds as games with many partitions, the test kit (`boardsmith/next/testing`) and the UI (`boardsmith/next/ui`: the table page, the Action Panel and `useSeat`). The author docs teach this module for table games and worlds.
 - **realtime** - Real-time games (`boardsmith/realtime`): a deterministic simulation every player's browser runs over the same input log, its wire (`boardsmith/realtime/protocol`) and the relay a host runs.
 - **ui** - Vue 3 shell for real-time games: RealtimeShell, the shared chrome in PlayShell, PlayerToken, ControlsMenu, and theming.
-- **client** - TypeScript SDK for connecting to game servers with matchmaking and state management.
+- **client** - Browser helpers a game's page uses (`boardsmith/client`): audio, touch controls and handedness.
 - **persistence** - What a host stores for a game between sittings.
 - **testing** - The real-time browser smoke test (`boardsmith/testing/browser`) and this repo's test helpers. A table game's test kit is `boardsmith/next/testing`.
 - **contract** - The records a bundle and the platform agree on: the rules wire, the real-time protocol and the engine revision (`docs/engine-contract.md`).
@@ -69,7 +69,7 @@ The rules every Shufflewick repo shares, and which model and reasoning level eac
 
 # Testing
 - Verify behavior by running the application, not just reviewing code structure. Confirm features work end-to-end in the browser before marking work complete.
-- Enumerate all code paths a change affects (e.g. lobby mode, `--bot` mode, presets) and verify each one — not just the primary happy path.
+- Enumerate all code paths a change affects (e.g. lobby mode, `--bot` mode) and verify each one — not just the primary happy path.
 - Trace at least one real value through the full stack (config → rules → host → UI) to confirm data survives every layer boundary.
 - Write at least one integration test per cross-layer boundary the change touches.
 - A fixture program that writes to a path it is handed (an argument, an environment variable) runs in `fixtureSandbox` (`src/testing/fixture-sandbox.test-helper.ts`), where it can write only inside its own temp tree. A merge-script stub handed the wrong path once overwrote the machine's `node` (#430); `scripts/fixture-writes-sandboxed.test.mjs` refuses such a fixture outside a sandbox.
