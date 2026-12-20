@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { vi } from 'vitest';
 import { tempTree } from './temp-tree.test-helper.js';
 
 interface FixtureSandbox {
@@ -9,6 +10,9 @@ interface FixtureSandbox {
 }
 
 const WINDOWS = process.platform === 'win32';
+
+// The variables a sandbox points into its tree: Windows reads its home and temp folders from its own names.
+const REDIRECTED = WINDOWS ? ['HOME', 'USERPROFILE', 'TMPDIR', 'TEMP', 'TMP', 'PATH'] : ['HOME', 'TMPDIR', 'PATH'];
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
@@ -37,6 +41,17 @@ function resolveWindowsTool(tool: string): string {
   throw missingTool(tool);
 }
 
+// The sandbox confines writes; Node 25 also denies the network under --permission, and vite looks up localhost.
+const ALLOW_NET = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ' --allow-net' : '';
+
+// What a fixture running vitest adds: it starts workers, and Node 25 also denies the inspector its coverage uses.
+export const VITEST_PERMISSIONS = ` --allow-child-process --allow-worker --allow-addons${process.allowedNodeEnvironmentFlags.has('--allow-inspector') ? ' --allow-inspector' : ''}`;
+
+function nodeOptions(root: string): string {
+  // Node 26 warns on stderr whenever a fixture adds --allow-child-process, and fixtures assert their stderr.
+  return `--permission --allow-fs-read=* --allow-fs-write=${root}${ALLOW_NET} --disable-warning=SecurityWarning`;
+}
+
 function windowsSandbox(root: string, bin: string, home: string, tmp: string, tools: string[]): NodeJS.ProcessEnv {
   // spawn finds only .exe and .com on PATH, so a script wrapper in bin would never run: the tools' own folders go on PATH instead.
   const dirs = [bin, dirname(process.execPath), ...tools.map((tool) => dirname(resolveWindowsTool(tool)))];
@@ -49,7 +64,7 @@ function windowsSandbox(root: string, bin: string, home: string, tmp: string, to
     TEMP: tmp,
     TMP: tmp,
     PATH: [...new Set([...dirs, system])].join(delimiter),
-    NODE_OPTIONS: `--permission --allow-fs-read=* --allow-fs-write=${root} --disable-warning=SecurityWarning`,
+    NODE_OPTIONS: nodeOptions(root),
   };
 }
 
@@ -76,8 +91,12 @@ export function fixtureSandbox(prefix: string, options: { tools?: string[] } = {
       HOME: home,
       TMPDIR: tmp,
       PATH: `${bin}:/usr/bin:/bin`,
-      // Node 26 warns on stderr whenever a fixture adds --allow-child-process, and fixtures assert their stderr.
-      NODE_OPTIONS: `--permission --allow-fs-read=* --allow-fs-write=${root} --disable-warning=SecurityWarning`,
+      NODE_OPTIONS: nodeOptions(root),
     },
   };
+}
+
+// For a fixture run in this process rather than spawned with sandbox.env; vi.unstubAllEnvs() restores them.
+export function stubSandboxEnv(sandbox: FixtureSandbox): void {
+  for (const key of REDIRECTED) vi.stubEnv(key, sandbox.env[key]);
 }

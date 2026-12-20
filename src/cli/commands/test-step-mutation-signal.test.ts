@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { build } from 'esbuild';
 import { describe, expect, it, vi } from 'vitest';
-import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { fixtureSandbox, stubSandboxEnv, VITEST_PERMISSIONS } from '../../testing/fixture-sandbox.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { runDiffMutationCheck } from './test-step-mutation.js';
 
@@ -141,8 +141,8 @@ async function waitForWorker(project: string, child: ChildProcess, output: () =>
 
 async function keepsTimeoutVerdict(): Promise<void> {
   const { sandbox, project } = await mutationProject();
-  for (const key of ['HOME', 'TMPDIR', 'PATH'] as const) vi.stubEnv(key, sandbox.env[key]!);
-  vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + ' --allow-child-process --allow-worker --allow-addons');
+  stubSandboxEnv(sandbox);
+  vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS);
   vi.stubEnv('CANCEL_PHASE', 'mutant');
   const guard = setTimeout(() => vi.runAllTimers(), 90_000);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -189,7 +189,7 @@ describe('mutation verification cancellation (#712)', () => {
           ...sandbox.env,
           CHECK_KIND: kind, CANCEL_PHASE: phase, NESTED: nested ? 'yes' : '',
           HOLD_GROUP: holdGroup ? String(holdGroup) : '',
-          NODE_OPTIONS: sandbox.env.NODE_OPTIONS + ' --allow-child-process --allow-worker --allow-addons',
+          NODE_OPTIONS: sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS,
         }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], detached: true,
       });
       let output = '';
@@ -252,7 +252,7 @@ it('holds each trial worker open', async () => {
     const child = spawn(process.execPath, ['driver.mjs'], {
       cwd: project, env: {
         ...sandbox.env, BUDGET: 'yes',
-        NODE_OPTIONS: sandbox.env.NODE_OPTIONS + ' --allow-child-process --allow-worker --allow-addons',
+        NODE_OPTIONS: sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS,
       }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], detached: true,
     });
     let output = '';

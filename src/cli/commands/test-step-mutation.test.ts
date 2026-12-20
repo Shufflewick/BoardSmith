@@ -21,7 +21,7 @@ import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { designProjectFixtures } from './design-project.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { plantOtherRuns } from '../lib/command-build-dirs.test-helper.js';
-import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { fixtureSandbox, stubSandboxEnv, VITEST_PERMISSIONS } from '../../testing/fixture-sandbox.test-helper.js';
 
 const lines = (...n: number[]) => new Set(n);
 
@@ -1130,8 +1130,8 @@ it('catches the changed value after the other worker starts', async () => {
 });\n`,
     });
 
-    for (const key of ['HOME', 'TMPDIR', 'PATH'] as const) vi.stubEnv(key, sandbox.env[key]!);
-    vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + ' --allow-child-process --allow-worker --allow-addons');
+    stubSandboxEnv(sandbox);
+    vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS);
     try {
       const result = await runDiffMutationCheck({
         projectDir: project, added: new Map([['src/rules.ts', lines(1)]]), log: () => {},
@@ -1174,8 +1174,8 @@ it.fails('expects its assertion to fail', () => { expect(enabled).toBe(!enabled)
 afterAll(() => writeFileSync(new URL('./' + (process.env.BOARDSMITH_MUTANT ? 'mutant' : 'baseline') + '-completed', import.meta.url), JSON.stringify({ attempts, repetitions })));
 `,
     });
-    for (const key of ['HOME', 'TMPDIR', 'PATH'] as const) vi.stubEnv(key, sandbox.env[key]!);
-    vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + ' --allow-child-process --allow-worker --allow-addons');
+    stubSandboxEnv(sandbox);
+    vi.stubEnv('NODE_OPTIONS', sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS);
     try {
       const result = await runDiffMutationCheck({
         projectDir: project, added: new Map([['src/rules.ts', lines(1)]]), log: () => {},
