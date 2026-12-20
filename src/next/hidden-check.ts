@@ -1,8 +1,7 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { clocked } from './clock.js';
-import { begin, ended, nextPick, offers, play, setUp, type GameRules } from './moves.js';
+import { begin, ended, nextPick, offers, play, playAt, setUp, type GameRules } from './moves.js';
 import { gameResult } from './platform.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
@@ -206,13 +205,16 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
       return;
     }
     // A world's moves are given a time, a second a move; the wakes they set are not run here.
-    const clock = () => (game.world === true ? clocked(game, ply * 1000).tools : undefined);
-    const result = play(game, state, { ...next, step: state.steps[next.seat]! }, clock());
+    const made = (from: State<T>) => {
+      const submission = { ...next, step: from.steps[next.seat]! };
+      return game.world === true ? playAt(game, from, submission, ply * 1000) : play(game, from, submission);
+    };
+    const result = made(state);
     if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
     // A world keeps no undo, so a move may show what it reads.
     const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
     const again = (variant: State<T>) => {
-      const replayed = play(game, variant, { ...next, step: variant.steps[next.seat]! }, clock());
+      const replayed = made(variant);
       return replayed.ok ? replayed : null;
     };
     counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });

@@ -1,4 +1,4 @@
-import { nextPick, offers, play, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
+import { nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
 import { gameResult } from './platform.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
@@ -7,7 +7,7 @@ import { createState, type DeepReadonly, type Json, type State } from './state.j
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { playAt, wakeAt, worldMove, worldNextPick, worldOffers, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
+import { wakeAt, worldMove, worldNextPick, worldOffers, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
 import { pendingAfter, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { SeededRandom } from '../utils/random.js';
 
@@ -285,12 +285,12 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       const until = now + ms;
       const woken: WokenMove[] = [];
       for (let due = pending[0]; due !== undefined && due.at <= until; due = pending[0]) {
+        const run: WakeRun = { key: due.key, move: due.move, args: due.args, now: due.at };
+        const { answer, runs } = loading(null, (given) => worldWake(rules, given, run));
+        if (!answer.ok) throw new Error(`The wake ${due.key} was refused, so the clock stands at ${now}, before it: ${answer.reason}`);
         // A wake is used up when it runs: one its move sets again under the same key is a new wake.
         pending = pending.slice(1);
         now = due.at;
-        const run: WakeRun = { key: due.key, move: due.move, args: due.args, now };
-        const { answer, runs } = loading(null, (given) => worldWake(rules, given, run));
-        if (!answer.ok) throw new Error(`The wake ${due.key} was refused: ${answer.reason}`);
         this.keep(answer);
         woken.push({ ...run, runs, log: answer.log, events: answer.events });
       }
@@ -348,12 +348,14 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   const rules = game as unknown as GameRules<unknown>;
   const host = hosting(rules, 'check:world', 0);
   const random = new SeededRandom('check:world:moves');
+  // Its own draws, so the moves a world without wakes is checked with stay as they were.
+  const clock = new SeededRandom('check:world:clock');
   const everySeat = Array.from({ length: host.seats }, (_, i) => i + 1);
   const moves = options.moves ?? 200;
   let made = 0;
   try {
     for (; made < moves; made += 1) {
-      host.advance(random.nextInt(CLOCK_STEP_MS));
+      host.advance(clock.nextInt(CLOCK_STEP_MS));
       const next = pickRandomMove({ offers: () => Object.fromEntries(everySeat.map((seat) => [seat, host.offers(seat)])), nextPick: host.nextPick }, random);
       if (next === null) break;
       const { played } = host.attempt(next.seat, next.move, next.picks);

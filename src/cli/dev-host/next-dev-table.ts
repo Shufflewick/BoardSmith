@@ -17,6 +17,8 @@ export interface DevTableShown {
   // How many of the moves the table stands after: fewer than all while it has travelled back.
   readonly at: number;
   readonly frames: Readonly<Record<number, SeatFrame>>;
+  // What went wrong since the table was last shown, such as a wake the rules refused.
+  readonly notice?: string;
 }
 
 interface Position {
@@ -89,6 +91,28 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     return { ok: true };
   };
 
+  // Wakes dropped since the table was last shown, for the next showing to tell.
+  let droppedWakes: string[] = [];
+
+  // Each wake due by `now` where the table stands runs at its own due time, as a step that replaces any after it.
+  // One the rules refuse or throw at is dropped and told, so the wakes behind it still run.
+  const wakeUntil = (now: number): void => {
+    for (let next = positions[at]!.wakes[0]; next !== undefined && next.at <= now; next = positions[at]!.wakes[0]) {
+      let reason: string;
+      try {
+        const ran = record({ wake: next.key, move: next.move, args: next.args, now: next.at });
+        if (ran.ok) continue;
+        reason = ran.reason;
+      } catch (error) {
+        reason = `the rules threw: ${error instanceof Error ? error.message : String(error)}`;
+      }
+      moves = moves.slice(0, at);
+      rows = rows.slice(0, at);
+      positions = [...positions.slice(0, at), { ...positions[at]!, wakes: positions[at]!.wakes.slice(1) }];
+      droppedWakes = [...droppedWakes, `The wake ${next.key} (${next.move}) was dropped: ${reason}`];
+    }
+  };
+
   const frame = (seat: number, { state, log }: Position): SeatFrame => {
     const seatOffers = offers(game, state);
     const isComplete = due(game, state).work === null && Object.values(seatOffers).every(({ moves: offered }) => offered.length === 0);
@@ -104,28 +128,29 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     shown(): DevTableShown {
       const position = positions[at]!;
       const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position)]));
-      return { seats: options.seats, moves, at, frames };
+      const notice = droppedWakes.join(' ');
+      droppedWakes = [];
+      return { seats: options.seats, moves, at, frames, ...(notice === '' ? {} : { notice }) };
     },
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
       return nextPick(game, positions[at]!.state, { seat, ...partial });
     },
     // A move made while the table stands back in time replaces the moves after it. A world with wake moves records the time it was made.
+    // The wakes already due where the table stands run first, so the move list's times never go back.
     play(seat: number, submission: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number }, now: number): Answer {
-      const standing = positions[at]!.state.steps[seat];
-      if (submission.step !== standing) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
+      const stale: Answer = { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
+      if (!Object.hasOwn(positions[at]!.state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
+      if (submission.step !== positions[at]!.state.steps[seat]) return stale;
+      if (clocked) wakeUntil(now);
+      if (submission.step !== positions[at]!.state.steps[seat]) return stale;
       return record({ seat, move: submission.move, picks: submission.picks, ...(clocked ? { now } : {}) });
     },
     // When the next wake falls due, or null when none is pending or the table stands back in time, where the clock waits.
     due(): number | null {
       return at === moves.length ? (positions[at]!.wakes[0]?.at ?? null) : null;
     },
-    // Each wake due by `now` runs at its own due time, as a step in the move list.
     runDue(now: number): void {
-      for (let next = this.due(); next !== null && next <= now; next = this.due()) {
-        const { key, move, args, at: dueAt } = positions[at]!.wakes[0]!;
-        const ran = record({ wake: key, move, args, now: dueAt });
-        if (!ran.ok) throw new Error(`The wake ${key} was refused: ${ran.reason}`);
-      }
+      if (this.due() !== null) wakeUntil(now);
     },
     // The moves after the one taken back are played again without it, each with the ids it first had, as the engine's undo checked them.
     undo(seat: number, request: { readonly step: number }): Answer {

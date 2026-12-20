@@ -76,8 +76,12 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
   // A world's clock runs on real time: the next wake runs when it falls due, then the table is shown again.
   const runWakes = (): Promise<void> =>
     inTurn(async () => {
-      await call('runDue', Date.now());
-      await show();
+      try {
+        await call('runDue', Date.now());
+        await show();
+      } catch (error) {
+        await show(`The world's clock stopped: ${messageOf(error)}`);
+      }
     });
 
   const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages): Promise<void> => {
@@ -85,7 +89,8 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     try {
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
-      message = { type: 'table', ...shown, ...(notice === undefined ? {} : { notice }) };
+      const told = [shown.notice, notice].filter((said) => said !== undefined).join(' ');
+      message = { type: 'table', ...shown, ...(told === '' ? {} : { notice: told }) };
       const due = await call('due');
       clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
     } catch (error) {

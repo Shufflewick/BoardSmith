@@ -19,6 +19,7 @@ const tick = rules.wake({
   },
 });
 
+let runs = 0;
 const asking = (name: string, ask: (now: number, wake: (key: string, options: { at: number; move: 'tick'; args: Tick }) => void) => void) =>
   rules.move({ label: name, who: () => [1] }).apply(({ now, wake }) => ask(now, wake));
 
@@ -35,10 +36,13 @@ const clock = rules.world({
     many: asking('Many', (now, wake) => {
       for (let i = 0; i < 33; i += 1) wake(`w${i}`, { at: now + 1, move: 'tick', args: { every: 1 } });
     }),
+    unreadable: asking('Unreadable', (now, wake) => wake('tick', { at: now + 10, move: 'tick', args: { every: 'often' } as unknown as Tick })),
+    // Rules must not remember anything outside the state; this one counts its runs.
+    impure: asking('Impure', (now, wake) => wake(`k${(runs += 1)}`, { at: now + 1, move: 'tick', args: { every: 1 } })),
     stray: asking('Stray', (now, wake) => wake('stray', { at: now + 1, move: 'chime' as 'tick', args: { every: 1 } })),
   },
   after: (draft, { now }) => {
-    draft.note = `after ran at ${now}`;
+    draft.note = now === undefined ? 'set up' : `after ran at ${now}`;
   },
   wakes: { tick },
 });
@@ -52,8 +56,9 @@ describe('a world clock', () => {
     expect(ticking.wakes).toEqual([{ key: 'tick', at: 4000, move: 'tick', args: { every: 1000 } }]);
   });
 
-  it("gives after the move's time, or the wake's", () => {
+  it("gives after the move's time, or the wake's, and none after setup", () => {
     const ticking = world(clock);
+    expect(ticking.partitions['note']).toBe('set up');
     ticking.advance(250);
     ticking.play(1, 'start');
     expect(ticking.partitions['note']).toBe('after ran at 250');
@@ -73,6 +78,18 @@ describe('a world clock', () => {
     expect(ticking.refusal(1, 'longKey')).toBe(`The wake key ${'k'.repeat(16)}... is 513 bytes long, and a wake key may be at most 512.`);
     expect(ticking.refusal(1, 'bigArgs')).toMatch(/^The wake big's args are 41\d\d bytes of JSON, and a wake's args may be at most 4096\.$/);
     expect(ticking.refusal(1, 'many')).toBe('This move sets 33 wakes, and one move may set at most 32.');
+  });
+
+  it('leaves the clock and the wakes as they were when a wake is refused', () => {
+    const ticking = world(clock);
+    ticking.play(1, 'unreadable');
+    expect(() => ticking.advance(100)).toThrow('The wake tick was refused, so the clock stands at 0, before it: The wake tick\'s stored args do not fit tick: A tick names how often it comes, in ms; this one gives {"every":"often"}.');
+    expect(ticking.now).toBe(0);
+    expect(ticking.wakes).toEqual([{ key: 'tick', at: 10, move: 'tick', args: { every: 'often' } }]);
+  });
+
+  it('catches a move that sets different wakes each time it runs from the same state', () => {
+    expect(() => world(clock).play(1, 'impure')).toThrow('gave a different result when run twice from the same state');
   });
 
   it('throws on a wake naming a move the world does not declare, as the author\'s mistake', () => {

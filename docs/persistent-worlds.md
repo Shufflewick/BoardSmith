@@ -278,7 +278,8 @@ export const campfire = rules.world({
 - **Limits**, checked on each move: a key of at most 512 bytes, args of at most 4096 bytes of JSON,
   at most 32 wakes set by one move, and `at` a finite time later than `now`. A move over a limit is
   refused, naming the limit. How many wakes a world may hold pending is the platform's limit.
-- `setup`, and the `after` that follows it, run before the clock starts: reading `now` there throws.
+- `setup`, and the `after` that follows it, run before the clock starts: there `after`'s `now` is
+  `undefined` and it has no `wake`, so check `now !== undefined` before using either.
 
 ## What each seat sees
 

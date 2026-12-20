@@ -29,6 +29,9 @@ export type AnyClock = WorldClock<Record<string, Json>>;
 /** The clock's tools where rules declared wake moves, and nothing where they did not. */
 export type ClockOf<A> = [A] extends [never] ? {} : WorldClock<A>;
 
+/** What a world's `after` is lent: the clock, except after setup, before the clock starts, where `now` is undefined and there is no wake to set. */
+export type AfterClockOf<A> = [A] extends [never] ? {} : WorldClock<A> | { readonly now: undefined; readonly wake?: undefined; readonly unwake?: undefined };
+
 /** What a wake move's apply is handed: the draft, its args as its parser read them, the time it was due, and the engine's tools. */
 export interface WakeContext<T, Args, E, A> extends Tools, Effects<E>, WorldClock<A> {
   readonly draft: Draft<T>;

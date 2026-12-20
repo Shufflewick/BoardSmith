@@ -5,7 +5,7 @@ import { applyChanges, createState, edit, type Change, type DeepReadonly, type D
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
-import { clocked, joined, WakeRefused, type AnyClock, type ClockOf, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
+import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
 declare const PICKS: unique symbol;
@@ -289,8 +289,8 @@ type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A>
   /** How many seats the world holds, numbered from 1. */
   readonly seats: number;
   readonly setup: (tools: SetupTools) => DeepReadonly<T>;
-  /** Runs after every move and wake, for the steps nobody chooses. Given the time too where the rules declared wake moves, except after setup, before the clock starts. */
-  readonly after?: (draft: Draft<T>, tools: Tools & Effects<E> & ClockOf<A>) => void;
+  /** Runs after setup and every move and wake, for the steps nobody chooses. Where the rules declared wake moves it is lent the clock, whose `now` is undefined after setup. */
+  readonly after?: (draft: Draft<T>, tools: Tools & Effects<E> & AfterClockOf<A>) => void;
 } & ([A] extends [never] ? { readonly wakes?: undefined } : { readonly wakes: { readonly [K in keyof A]: Wake<T, A[K]> } });
 
 export interface Rules<T, Phase, W extends Views, E, A = never> {
@@ -397,7 +397,9 @@ export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
 
 export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {
   const { effects, told } = telling<E>(first as State<unknown>);
-  return { state: edit(first, (draft, tools) => goOn(game, draft, { ...tools, ...effects })).state, ...told };
+  // A world's clock has not started at setup.
+  const clock = game.world === true ? { now: undefined } : {};
+  return { state: edit(first, (draft, tools) => goOn(game, draft, { ...tools, ...effects, ...clock })).state, ...told };
 }
 
 // The steps nobody chooses run only while nothing waits: a reaction or work holds the game where it is.
@@ -652,11 +654,19 @@ export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<S
 }
 
 /** Make a move: refused unless it is one of the seat's legal moves now, then applied and followed by `after`. */
-export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, clock?: AnyClock): Played<T, E> {
-  return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission, clock));
+export function play<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission): Played<T, E> {
+  return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission, undefined));
 }
 
-function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, clock?: AnyClock): Played<T, E> {
+/** A move made with the time given, and the wakes it set and took back; or the reason it was refused. */
+export type Timed<T, E> = (Extract<Played<T, E>, { readonly ok: true }> & { readonly wakes: Wakes }) | { readonly ok: false; readonly reason: string };
+
+/** Make a move in a world held whole at the time given, as play does, with the wakes it set and took back. */
+export function playAt<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, now: number): Timed<T, E> {
+  return pure(`Move "${submission.move}"`, () => playOnce(game, state, submission, now) as Timed<T, E>);
+}
+
+function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, now: number | undefined): Played<T, E> | Timed<T, E> {
   const { seat } = submission;
   if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
   if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
@@ -664,16 +674,25 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
   if (!walked.ok) return walked;
   if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
   const { effect } = walked.definition;
-  try {
-    return made(
+  return timing(game, now, (clock) =>
+    made(
       game,
       state,
       { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) },
       (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
-      clock ?? (game.world === true ? clocked(game, undefined).tools : undefined),
-    );
+      clock,
+    ),
+  );
+}
+
+// A world's clock is made inside each run, so the purity check compares the wakes too. Without a time, a world's clock refuses to be read.
+function timing<R extends object>(game: GameRules<unknown>, now: number | undefined, run: (clock: AnyClock | undefined) => R): R | (R & { readonly wakes: Wakes }) | Refusal {
+  const clock = now !== undefined || game.world === true ? clocked(game, now) : undefined;
+  try {
+    const done = run(clock?.tools);
+    return now === undefined ? done : { ...done, wakes: clock!.wakes() };
   } catch (error) {
-    if (error instanceof WakeRefused) return { ok: false, reason: error.message };
+    if (error instanceof WakeRefused) return refuse(error.message);
     throw error;
   }
 }

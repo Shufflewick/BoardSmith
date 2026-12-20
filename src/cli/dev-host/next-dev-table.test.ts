@@ -200,6 +200,36 @@ describe("the dev host's table for a world with a clock", () => {
     expect((replay(camp, table.recording()).data as { hearth: number }).hearth).toBe(2 * EMBERS_PER_LOG);
   });
 
+  it('runs the wakes already due before a move made back in time, so the times in the move list never go back', () => {
+    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    kindle(table, 1, 1, 0);
+    table.play(2, { move: 'gather', picks: {}, step: 0 }, 10);
+    table.travel(1);
+    expect(table.play(3, { move: 'gather', picks: {}, step: 0 }, 2 * MS_PER_LOG)).toEqual({ ok: true });
+    expect(table.shown().moves.map((step) => step.now)).toEqual([0, MS_PER_LOG, 2 * MS_PER_LOG]);
+    expect(hearth(table)).toBe(EMBERS_PER_LOG);
+  });
+
+  it('refuses a move from a seat the world does not have, naming it', () => {
+    expect(createDevTable(camp, { seats: 4, seed: 'dev' }).play(9, { move: 'gather', picks: {}, step: 0 }, 0)).toEqual({ ok: false, reason: 'There is no seat 9 in this game.' });
+  });
+
+  it('drops a wake the rules refuse, tells the next showing, and runs the wakes behind it', () => {
+    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    kindle(table, 1, 1, 0);
+    kindle(table, 2, 2, 0);
+    const reject = (): never => {
+      throw new Error('burns are off');
+    };
+    const broken = { ...camp, wakes: { settleBurn: { ...(campfire.wakes!['settleBurn'] as object), args: reject } } } as GameRules<unknown>;
+    const resumed = createDevTable(broken, { seats: 4, seed: 'dev' });
+    expect(resumed.resume(table.recording().moves)).toBeUndefined();
+    resumed.runDue(3 * MS_PER_LOG);
+    expect(resumed.shown().notice).toBe("The wake burn:1 (settleBurn) was dropped: The wake burn:1's stored args do not fit settleBurn: burns are off The wake burn:2 (settleBurn) was dropped: The wake burn:2's stored args do not fit settleBurn: burns are off");
+    expect(resumed.shown().notice).toBeUndefined();
+    expect(resumed.due()).toBeNull();
+  });
+
   it('refuses undo, as a world on the platform has none', () => {
     const table = createDevTable(camp, { seats: 4, seed: 'dev' });
     kindle(table, 1, 1, 0);
