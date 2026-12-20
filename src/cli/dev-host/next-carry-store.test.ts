@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { readCarried, writeCarried } from './next-carry-store.js';
 
-const store = (): string => join(tempTree('boardsmith-carry-store-'), '.boardsmith-dev-store.json');
+const store = (): string => {
+  const dir = tempTree('boardsmith-carry-store-');
+  return join(dir, '.boardsmith-dev-store.json');
+};
 
 describe("boardsmith dev's store of what a campaign carried", () => {
   it('reads back what it wrote, and nothing from a campaign not yet carried', async () => {
