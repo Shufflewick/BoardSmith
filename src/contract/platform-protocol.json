@@ -143,6 +143,12 @@
       "date": "2026-12-18",
       "protocolHash": "76a4106f12f1bfa01b2527425a62c6e2925625d4efb9e6268f95084c4cea68e8",
       "summary": "Move hints and the move heatmap are gone (#2039): the hint and heatmapToggle ops and their results are removed, and a player view's state no longer carries hint or heatmap. A host that sent either op or read either field drops that code."
+    },
+    {
+      "version": 25,
+      "date": "2026-12-20",
+      "protocolHash": "dba5e8a9367ca0faced80b6531837a835d3ed4cd635f4235d1e12a093eeac389",
+      "summary": "Add the host bar: TableHostMessage and WorldHostMessage gain host_chrome (items from home, help, chat, messages, report_bug, leave, copy_lesson_link and reload_update, each once; unread { chat?, messages? }; connection good, slow or lost; helpUrl; notice; bar theme tokens), and tutorial.html and solo.html take it too and pass it to their games. TablePageMessage and WorldUiMessage gain host_action { action }, which names one of those actions and never a URL, and game_ready, world_ready and tutorial_course gain optional hostBar: true for a frame that draws the host's bar itself (#2083). Additive to version 24: a frame that hears no host_chrome offers no host items, and one that leaves hostBar out draws no host bar."
     }
   ]
 }

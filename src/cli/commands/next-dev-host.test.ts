@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRulesWorkers } from '../dev-host/rules-worker.js';
@@ -40,7 +40,7 @@ afterEach(async () => {
 
 async function hosted(throwsAt?: number) {
   const cwd = nextProject({ 'src/rules/index.ts': rulesSource(throwsAt) });
-  const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test' });
+  const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null });
   hosts.push(host);
   const told: ToPage[] = [];
   const page = await host.join((message) => told.push(message));
@@ -122,7 +122,7 @@ export const game = rules.world({
 describe("boardsmith dev's table for a boardsmith/next world with a clock", () => {
   it('runs a wake on real time once it falls due, and shows it in the move list', async () => {
     const cwd = nextProject({ 'src/rules/index.ts': bellSource });
-    const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test' });
+    const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: null });
     hosts.push(host);
     let rang: (shown: ToPage) => void = () => {};
     const rung = new Promise<ToPage>((resolve) => (rang = resolve));
@@ -154,7 +154,7 @@ export const game = rules.world({
 describe("boardsmith dev's table for a boardsmith/next world with presence handlers", () => {
   it("runs arrive when a seat's first page opens, depart once its last has stayed closed, and leave when it is given up", async () => {
     const cwd = nextProject({ 'src/rules/index.ts': porchSource });
-    const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test' });
+    const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null });
     hosts.push(host);
     const shown: ToPage[] = [];
     let waiting: { readonly until: number; readonly resolve: () => void } | null = null;
@@ -209,9 +209,57 @@ describe("boardsmith dev's table for a boardsmith/next world with presence handl
   });
 });
 
+// A campaign of one take: each sitting carries on the count of sittings played.
+const campaignSource = `import { defineSchema, rulesFor, value, type Json } from 'boardsmith/next';
+const schema = defineSchema({ sittings: value<number>(), done: value<boolean>() });
+const rules = rulesFor(schema);
+function count(stored: Json): number {
+  if (typeof stored !== 'number') throw new Error('The count of sittings is a number.');
+  return stored;
+}
+export const game = rules.game({
+  name: 'Sittings',
+  players: { min: 1, max: 1 },
+  carry: { shared: count, of: (state) => ({ shared: state.sittings }) },
+  setup: ({ carried }) => ({ sittings: (carried?.shared ?? 0) + 1, done: false }),
+  moves: {
+    finish: rules.move({ label: 'Finish', who: (state) => (state.done ? [] : 1) }).apply(({ draft }) => {
+      draft.done = true;
+    }),
+  },
+});
+`;
+
+describe("boardsmith dev's campaign", () => {
+  it('carries what an ended sitting leaves into the next, kept in the project folder for the next run of the host', async () => {
+    const cwd = nextProject({ 'src/rules/index.ts': campaignSource });
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    const open = async () => {
+      const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store });
+      hosts.push(host);
+      const told: ToPage[] = [];
+      const page = await host.join((message) => told.push(message));
+      const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+      return { page, table, sittings: () => (table().frames[1]!.view.data as { sittings: number }).sittings };
+    };
+    const first = await open();
+    expect(first.sittings()).toBe(1);
+    await first.page.receive({ type: 'restart' });
+    expect(first.table().notice).toBeUndefined();
+    await first.page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: first.table().frames[1]!.view.offers!.step } });
+    await first.page.receive({ type: 'restart' });
+    expect(first.table()).toMatchObject({ notice: 'Started the next sitting with what the last one carried, kept in .boardsmith-dev-store.json.', moves: [] });
+    expect(first.sittings()).toBe(2);
+    expect(JSON.parse(readFileSync(store, 'utf8'))).toEqual({ carried: { shared: 1, seats: { 1: null } } });
+
+    const again = await open();
+    expect(again.sittings()).toBe(2);
+  });
+});
+
 async function porch() {
   const cwd = nextProject({ 'src/rules/index.ts': porchSource });
-  const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test' });
+  const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null });
   hosts.push(host);
   const shown: ToPage[] = [];
   await host.join((message) => shown.push(message));

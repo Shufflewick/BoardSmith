@@ -1,15 +1,16 @@
 import { stateChecksum } from './checksum.js';
 import { REVEAL_LIMIT, type InputValue, type RealtimeOutcome, type StepRecord } from './game.js';
+import { HOST_ACTIONS, isThemeTokens, readHostAction, readHostChrome, type HostAction, type HostChrome } from '../ui/hostChrome.js';
 
-export { stateChecksum };
-export type { InputValue, StepRecord };
+export { stateChecksum, HOST_ACTIONS };
+export type { InputValue, StepRecord, HostAction, HostChrome };
 
 /**
  * The version of the messages below. A page sends it in its `hello` and a relay in its `snapshot`; a side that
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  * `boardsmith build` stamps it into a real-time manifest as `realtimeProtocol`, so a host can refuse a bundle at upload.
  */
-export const REALTIME_PROTOCOL_VERSION = 8;
+export const REALTIME_PROTOCOL_VERSION = 9;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -122,8 +123,24 @@ export type GameOver = {
   readonly version: typeof REALTIME_PROTOCOL_VERSION;
 } & RealtimeOutcome;
 
+/** What a page under a host posts once it is mounted; `hostBar` when it draws the host's bar itself, so the host can drop its own. */
+export interface RealtimeReady {
+  readonly source: typeof REALTIME_BRIDGE_SOURCE;
+  readonly type: 'realtime_ready';
+  readonly version: typeof REALTIME_PROTOCOL_VERSION;
+  readonly hostBar?: true;
+}
+
+/** One of the host's bar items, chosen. The page names the action and the host decides what it does. */
+export interface RealtimeHostAction {
+  readonly source: typeof REALTIME_BRIDGE_SOURCE;
+  readonly type: 'host_action';
+  readonly version: typeof REALTIME_PROTOCOL_VERSION;
+  readonly action: HostAction;
+}
+
 /** What a page under a host posts the window that frames it. */
-export type PageBridgeMessage = RelayAddressRequest | GameOver;
+export type PageBridgeMessage = RelayAddressRequest | GameOver | RealtimeReady | RealtimeHostAction;
 
 /** Each seat's player name, seat 1 first, one for every seat of the match; null for a seat the host does not name. */
 export type SeatNames = readonly (string | null)[];
@@ -139,6 +156,25 @@ export type RelayAddressAnswer =
       readonly names?: SeatNames;
     }
   | { readonly source: typeof REALTIME_BRIDGE_SOURCE; readonly type: 'relay-refused'; readonly requestId: string; readonly reason: string };
+
+/** What a host posts a real-time page it frames: answers to its requests, the frame's safe areas in CSS pixels, its look, and the bar it offers. */
+export type HostBridgeMessage =
+  | RelayAddressAnswer
+  | {
+      readonly source: typeof REALTIME_BRIDGE_SOURCE;
+      readonly type: 'safe_area';
+      readonly top: number;
+      readonly right: number;
+      readonly bottom: number;
+      readonly left: number;
+    }
+  | {
+      readonly source: typeof REALTIME_BRIDGE_SOURCE;
+      readonly type: 'realtime_theme';
+      readonly theme?: Readonly<Record<string, string>>;
+      readonly scheme?: 'light' | 'dark' | 'auto';
+    }
+  | ({ readonly source: typeof REALTIME_BRIDGE_SOURCE; readonly type: 'host_chrome' } & HostChrome);
 
 type Fields = Record<string, unknown>;
 type Check = (value: unknown) => boolean;
@@ -158,6 +194,7 @@ const isId = (value: unknown) => isText(value) && value !== '';
 const isRelayUrl = (value: unknown) => isText(value) && /^wss?:\/\/[^\s/?#]+[^\s#]*$/.test(value);
 const isName = (value: unknown) => isText(value) && value.trim() !== '';
 const isNames = (value: unknown) => value === undefined || (Array.isArray(value) && value.length > 0 && value.every(orNull(isName)));
+const isInset = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const shaped = (checks: Record<string, Check>): Check => (value) => isFields(value) && Object.entries(checks).every(([key, check]) => check(value[key]));
 
 const isMatch = (value: unknown) => shaped({ id: isText, seed: isText, seats: isSeat, scenario: (scenario) => scenario === undefined || isId(scenario) })(value);
@@ -248,6 +285,8 @@ const PAGE_KINDS: Readonly<Record<PageMessage<InputValue>['type'], Kind>> = {
 
 const BRIDGE = `"source": "${REALTIME_BRIDGE_SOURCE}"`;
 
+const HOST_ACTION_NAMES = HOST_ACTIONS.map((action) => `"${action}"`).join(', ');
+
 const PAGE_BRIDGE_KINDS: Readonly<Record<PageBridgeMessage['type'], Kind>> = {
   'relay-request': {
     versioned: true,
@@ -262,9 +301,19 @@ const PAGE_BRIDGE_KINDS: Readonly<Record<PageBridgeMessage['type'], Kind>> = {
     valid: ({ winners, draw }) =>
       draw === undefined ? Array.isArray(winners) && winners.every(isSeat) && new Set(winners).size === winners.length : draw === true && winners === undefined,
   },
+  realtime_ready: {
+    versioned: true,
+    shape: `{ ${BRIDGE}, "type": "realtime_ready", "version": ${REALTIME_PROTOCOL_VERSION}, "hostBar": true, left out when the page draws no host bar }`,
+    valid: ({ hostBar }) => hostBar === undefined || hostBar === true,
+  },
+  host_action: {
+    versioned: true,
+    shape: `{ ${BRIDGE}, "type": "host_action", "version": ${REALTIME_PROTOCOL_VERSION}, "action": one of ${HOST_ACTION_NAMES} }`,
+    valid: (fields) => typeof readHostAction(fields) !== 'string',
+  },
 };
 
-const ANSWER_KINDS: Readonly<Record<RelayAddressAnswer['type'], Kind>> = {
+const HOST_KINDS: Readonly<Record<HostBridgeMessage['type'], Kind>> = {
   'relay-address': {
     shape:
       `{ ${BRIDGE}, "type": "relay-address", "requestId": <text>, "url": <ws:// or wss:// address with no #fragment>, ` +
@@ -274,6 +323,21 @@ const ANSWER_KINDS: Readonly<Record<RelayAddressAnswer['type'], Kind>> = {
   'relay-refused': {
     shape: `{ ${BRIDGE}, "type": "relay-refused", "requestId": <text>, "reason": <text> }`,
     valid: ({ requestId, reason }) => isId(requestId) && isText(reason),
+  },
+  safe_area: {
+    shape: `{ ${BRIDGE}, "type": "safe_area", "top", "right", "bottom", "left": each a number of CSS pixels, 0 or more }`,
+    valid: shaped({ top: isInset, right: isInset, bottom: isInset, left: isInset }),
+  },
+  realtime_theme: {
+    shape: `{ ${BRIDGE}, "type": "realtime_theme", "theme": { <--bsg-* token>: <text>, ... }, "scheme": "light", "dark" or "auto" }, each left out to keep what the page has`,
+    valid: ({ theme, scheme }) => (theme === undefined || isThemeTokens(theme)) && (scheme === undefined || scheme === 'light' || scheme === 'dark' || scheme === 'auto'),
+  },
+  host_chrome: {
+    shape:
+      `{ ${BRIDGE}, "type": "host_chrome", "items": [each of ${HOST_ACTION_NAMES} at most once], "unread": { "chat", "messages": whole numbers of 0 or more }, ` +
+      '"connection": "good", "slow" or "lost", "helpUrl": <http:// or https:// address, with "help" among the items>, "notice": <text that is not blank>, ' +
+      '"theme": { <--bsg-* token>: <text>, ... }, each but items left out for none }',
+    valid: (fields) => typeof readHostChrome(fields) !== 'string',
   },
 };
 
@@ -339,16 +403,16 @@ export function parseRelayMessage(data: string): RelayMessage<InputValue> {
 
 /**
  * Read a message a host's window receives, as the host of a real-time page does: a page's request for its relay's
- * address, its game's end, or null for a message that is not part of the bridge. The host answers each request from
+ * address, its game's end, its ready, a bar action, or null for a message that is not part of the bridge. The host answers each request from
  * the page's frame with a freshly authorised address or a refusal, posted to that frame with the same `requestId`.
  */
 export function parsePageBridgeMessage(message: unknown): PageBridgeMessage | null {
   return bridged(message, { kinds: PAGE_BRIDGE_KINDS, takes: "A real-time page's host takes", peer: 'its host' }) as PageBridgeMessage | null;
 }
 
-/** Read a message a real-time page's window receives from its host: an answer to its request, or null for a message that is not part of the bridge. */
-export function parseRelayAddressAnswer(message: unknown): RelayAddressAnswer | null {
-  return bridged(message, { kinds: ANSWER_KINDS, takes: 'A real-time page takes', peer: 'its host' }) as RelayAddressAnswer | null;
+/** Read a message a real-time page's window receives from its host: an answer to its request, its safe areas, look or bar, or null for a message that is not part of the bridge. */
+export function parseHostBridgeMessage(message: unknown): HostBridgeMessage | null {
+  return bridged(message, { kinds: HOST_KINDS, takes: 'A real-time page takes', peer: 'its host' }) as HostBridgeMessage | null;
 }
 
 /**

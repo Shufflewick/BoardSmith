@@ -484,3 +484,68 @@ describe('the browser tutorial page wears the host\'s theme and colour scheme (#
     expect(error).toHaveBeenCalledWith(expect.stringContaining('theme must be an object of --bsg-* tokens'));
   });
 });
+
+describe('the browser tutorial page passes the host\'s bar down and its games\' bar actions up (#2083)', () => {
+  const CHROME = { items: ['home', 'help', 'copy_lesson_link'], helpUrl: 'https://shufflewick.pub/games/hex', connection: 'good' };
+  const gameSays = (data: Record<string, unknown>) =>
+    window.dispatchEvent(new MessageEvent('message', { data: { source: TABLE_PAGE_SOURCE, ...data }, origin: window.location.origin, source: frame().contentWindow }));
+
+  it('passes the host\'s bar to the running game, and to each later game once it is ready', async () => {
+    await mount({ search: '?lesson=basics' });
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromHost({ type: 'host_chrome', ...CHROME });
+
+    expect(toGame).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...CHROME }, window.location.origin);
+    await finishLesson('defeated');
+    button('Retry').click();
+    const retried = vi.spyOn(frame().contentWindow!, 'postMessage');
+    fromGame('game_ready');
+    expect(retried).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...CHROME }, window.location.origin);
+  });
+
+  it('sends a game no bar when the host has sent none, as when tutorial.html is opened on its own', async () => {
+    await mount({ search: '?lesson=basics', framed: false });
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromGame('game_ready');
+
+    expect(toGame.mock.calls.map(([message]) => (message as { type: string }).type)).not.toContain('host_chrome');
+  });
+
+  it('keeps the bar it had when the host sends one it cannot read, and says why', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount({ search: '?lesson=basics' });
+    fromHost({ type: 'host_chrome', ...CHROME });
+    const toGame = vi.spyOn(frame().contentWindow!, 'postMessage');
+
+    fromHost({ type: 'host_chrome', items: ['navigate'] });
+    fromGame('game_ready');
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
+    expect(toGame.mock.calls.filter(([message]) => (message as { type: string }).type === 'host_chrome')).toEqual([
+      [{ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...CHROME }, window.location.origin],
+    ]);
+  });
+
+  it('passes a game\'s bar action up to the host, but not its hostBar, since the lesson list and results draw no host bar (#2083 review F3)', async () => {
+    await mount({ search: '?lesson=basics' });
+
+    gameSays({ type: 'game_ready', revealsGameOver: true, hostBar: true, extra: 'x' });
+    gameSays({ type: 'host_action', action: 'copy_lesson_link' });
+
+    expect(sentToHost('game_ready')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true }]);
+    expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'copy_lesson_link' }]);
+  });
+
+  it('passes no action up that is not one of the host\'s, and says why', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount({ search: '?lesson=basics' });
+
+    gameSays({ type: 'host_action', action: 'https://evil.example' });
+    gameSays({ type: 'host_action', action: 'leave', url: 'https://evil.example' });
+
+    expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'leave' }]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('A host_action message was not passed to the host'));
+  });
+});

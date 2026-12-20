@@ -437,7 +437,7 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
     else if (data.type === 'init') actionPanelSeed.value = data.actionPanel;
     else if (data.type === 'world_events') takeNarration(data.events);
     else if (data.type === 'world_offers') takeOffers(data);
-    else takeState(data);
+    else if (data.type === 'world_state') takeState(data);
   }
 
   // A timeout leaves the order in the book for a reload to ask about; only an answer, taken or refused, strikes it out (#195).

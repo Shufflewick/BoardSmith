@@ -1,12 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
-import type { PresenceChange } from '../../next/index.js';
+import type { Carried, PresenceChange } from '../../next/index.js';
 import type { RecordedStep } from '../../next/testing.js';
 import type { DevTableShown } from '../dev-host/next-dev-table.js';
 import type { NextTableCalls, NextTableStart } from '../dev-host/next-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
+import { readCarried, writeCarried } from '../dev-host/next-carry-store.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -65,10 +66,11 @@ async function startNextTable(cwd: string, rulesPath: string, start: NextTableSt
   return { worker, dropped: (ready as { readonly dropped: string | null }).dropped };
 }
 
-// The table `boardsmith dev` hosts for a boardsmith/next game. Pages, reloads and saves take turns, so each runs on the rules the one before it left.
-export async function startNextDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string }): Promise<NextDevHost> {
-  const { cwd, rulesPath, seats, seed } = args;
-  let current = (await startNextTable(cwd, rulesPath, { seats, seed, moves: [] })).worker;
+// The table `boardsmith dev` hosts for a boardsmith/next game, with the file a campaign keeps what it carried in (null for none). Pages, reloads and saves take turns, so each runs on the rules the one before it left.
+export async function startNextDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null }): Promise<NextDevHost> {
+  const { cwd, rulesPath, seats, seed, carryStore } = args;
+  let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, seats);
+  let current = (await startNextTable(cwd, rulesPath, { seats, seed, moves: [], carried })).worker;
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
   // Each open page, with the seat it shows once it has said.
@@ -159,6 +161,20 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     return path;
   };
 
+  // A game that has ended carries what it leaves into the next sitting, kept in the project folder; one that has not starts its sitting again.
+  const newSitting = async (): Promise<string | undefined> => {
+    const next = carryStore === null ? null : await call('carry');
+    if (carryStore !== null && next !== null) {
+      // Kept only once the next sitting has started from it, so a setup that throws on it leaves the store as it was.
+      await call('restart', next);
+      await writeCarried(carryStore, next);
+      carried = next;
+      return `Started the next sitting with what the last one carried, kept in ${relative(cwd, carryStore)}.`;
+    }
+    await call('restart', carried);
+    return carried === null ? undefined : 'The game had not ended, so this sitting starts again from what the last one carried.';
+  };
+
   const answer = async ({ requestId, seat, op, payload }: Extract<FromPage, { type: 'request' }>, page: (message: ToPage) => void): Promise<void> => {
     if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
     if (op !== 'play' && op !== 'undo') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick, play and undo, not ${String(op)}.` } });
@@ -182,7 +198,7 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'travel') await call('travel', message.to);
-    if (message.type === 'restart') await call('restart');
+    if (message.type === 'restart') return show(await newSitting());
     await show(message.type === 'save' ? `Saved ${await save()}; \`boardsmith test\` replays it.` : undefined);
   };
 
@@ -212,7 +228,7 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
       return inTurn(async () => {
         let next: Awaited<ReturnType<typeof startNextTable>>;
         try {
-          next = await startNextTable(cwd, rulesPath, { seats, seed, moves: standing });
+          next = await startNextTable(cwd, rulesPath, { seats, seed, moves: standing, carried });
         } catch (error) {
           await show(`The rules did not reload: ${messageOf(error)}`);
           return;

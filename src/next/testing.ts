@@ -1,8 +1,9 @@
 import { nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
-import { gameResult } from './platform.js';
+import { carryOf, gameResult } from './platform.js';
+import type { Carried } from './carry.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
-import { checkHiddenInformation } from './hidden-check.js';
+import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
@@ -60,15 +61,17 @@ export interface Recording {
   readonly seats: number;
   readonly seed: string;
   readonly options?: Readonly<Record<string, Json>>;
+  /** What the last sitting of a campaign carried, when this sitting started from it. */
+  readonly carried?: Carried;
   /** The position it started from, when it did not start as a table starts. */
   readonly position?: Json;
   readonly moves: readonly RecordedStep[];
   readonly data: Json;
 }
 
-/** How a test table starts: as a table does, from a seed and options, or at a position written out as one literal. */
+/** How a test table starts: as a table does, from a seed, options and what the last sitting of a campaign carried, or at a position written out as one literal. */
 export type TableStart<G> = { readonly seats: number; readonly seed?: string } & (
-  | { readonly options?: Readonly<Record<string, Json>>; readonly data?: undefined }
+  | { readonly options?: Readonly<Record<string, Json>>; readonly carried?: Carried; readonly data?: undefined }
   | { readonly data: DeepReadonly<DataOf<G>> }
 );
 
@@ -85,6 +88,8 @@ export interface TestTable<G> {
   view(seat: number): SeatView<G>;
   /** Who won, as the host records it; throws while the game has not ended. */
   result(): GameResult;
+  /** What the game leaves the next sitting of its campaign, as the host stores it: start the next table with it as `carried`. Throws while the game has not ended. */
+  carry(): Carried;
   /** What this table played, to keep in a file and replay. */
   recording(): Recording;
 }
@@ -95,9 +100,15 @@ type Options = Readonly<Record<string, Json>>;
 
 const optionsOf = <G>(setup: TableStart<G>): Options => (setup as { readonly options?: Options }).options ?? {};
 
+// Left out of a recording when nothing was carried, as a table that is no campaign has none.
+const carriedOf = <G>(setup: TableStart<G>): { readonly carried?: Carried } => {
+  const { carried } = setup as { readonly carried?: Carried };
+  return carried === undefined ? {} : { carried };
+};
+
 function firstState<G>(game: GameRules<unknown>, setup: TableStart<G>): State<unknown> {
   const seed = setup.seed ?? DEFAULT_SEED;
-  if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: optionsOf(setup) }).state;
+  if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: optionsOf(setup), ...carriedOf(setup) }).state;
   return createState({ schema: game.schema, seed, seats: setup.seats, setup: () => setup.data as never });
 }
 
@@ -110,7 +121,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
   const began: Omit<Recording, 'moves' | 'data'> = {
     seats: setup.seats,
     seed: setup.seed ?? DEFAULT_SEED,
-    ...(setup.data === undefined ? { options: optionsOf(setup) } : { position: state.data as Json }),
+    ...(setup.data === undefined ? { options: optionsOf(setup), ...carriedOf(setup) } : { position: state.data as Json }),
   };
   return {
     get state() {
@@ -138,6 +149,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
     },
     view: (seat) => view(rules, state, seat) as SeatView<G>,
     result: () => gameResult(rules, state),
+    carry: () => carryOf(rules, state),
     recording: () => ({ ...began, moves: [...moves], data: state.data as Json }),
   };
 }
@@ -147,7 +159,7 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   const rules = game as unknown as GameRules<unknown>;
   const { seats, seed, position } = recording;
   let state = position === undefined
-    ? start(rules, { seed, seats, options: recording.options ?? {} }).state
+    ? start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null }).state
     : createState({ schema: rules.schema, seed, seats, setup: () => position as never });
   for (const [index, step] of recording.moves.entries()) {
     const played = playStep(rules, state, step);
@@ -392,9 +404,6 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   const hidden = checkHiddenInformation(game, { seats: host.seats, games: options.games ?? 5, seed: 'check:world', watched: WATCHED_SEATS });
   return { positions: made + 1 + hidden.positions };
 }
-
-// Up to a minute between moves, so wakes set for seconds or minutes ahead fall due during the check.
-const CLOCK_STEP_MS = 60_000;
 
 // A world may hold hundreds of seats; checking each at every position is slow and finds what a few find.
 const WATCHED_SEATS = 4;

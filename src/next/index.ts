@@ -7,7 +7,9 @@ export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions
 export { startTutorial, followTutorial } from './tutorial.js';
 export { searchMove } from './bot.js';
 export type { BotAnswer, BotLevel, BotRequest } from './bot.js';
-export { due, advance, finish, expire } from './platform.js';
+export { due, advance, finish, expire, carryOf } from './platform.js';
+export { CARRY_MAX_PART_BYTES } from './carry.js';
+export type { Carried, Carry, CarryOut } from './carry.js';
 export type { Due } from './platform.js';
 export { undo, canUndo } from './undo.js';
 export type { Undone } from './undo.js';

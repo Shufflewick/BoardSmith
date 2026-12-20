@@ -4,6 +4,7 @@ import type { RunOutcome } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/snapshot.js';
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
+import type { HostAction, HostChrome } from './hostChrome.js';
 
 export const TABLE_HOST_SOURCE = 'shufflewick';
 
@@ -41,10 +42,14 @@ export type TableHostMessage =
       // Stamped by the parent page on its own clock when the frame came off the socket; the rest are host-clock epoch ms.
       receivedAt?: number;
     } & GameStateView)
-  | { source: typeof TABLE_HOST_SOURCE; type: 'heartbeat' };
+  | { source: typeof TABLE_HOST_SOURCE; type: 'heartbeat' }
+  // What the host offers in the bar the frame draws; a frame that never hears one offers no host items.
+  | ({ source: typeof TABLE_HOST_SOURCE; type: 'host_chrome' } & HostChrome);
 
+// A page sets hostBar when it draws the host's bar itself, so the host can drop its own.
 export type TablePageMessage =
-  | { source: typeof TABLE_PAGE_SOURCE; type: 'game_ready'; revealsGameOver: true }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'game_ready'; revealsGameOver: true; hostBar?: true }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'host_action'; action: HostAction }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'request-state' }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'game_over_shown' }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'help_requested' }
@@ -62,7 +67,7 @@ export type TutorialLessonEntry = { id: string; title: string; chapter?: string 
 // How one attempt at a lesson ended. Only 'completed' earns the lesson.
 export type TutorialEnding = 'completed' | 'defeated' | 'exited';
 
-// What a host may send tutorial.html besides safe_area: a lesson to start or resume, the lessons its learner completed before, and how the page and its games look.
+// What a host may send tutorial.html besides safe_area and host_chrome: a lesson to start or resume, the lessons its learner completed before, and how the page and its games look.
 export type TutorialHostMessage =
   | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_select'; lesson: string }
   // `snapshot` is one the page sent in tutorial_snapshot; `lesson` is left out for a single tutorial.
@@ -70,15 +75,15 @@ export type TutorialHostMessage =
   | { source: typeof TABLE_HOST_SOURCE; type: 'tutorial_progress'; completed: string[] }
   | ({ source: typeof TABLE_HOST_SOURCE; type: 'tutorial_theme' } & TableLook);
 
-// What tutorial.html tells its host besides game_ready. Its game_over_shown means the whole course is done, never one lesson's game.
+// What tutorial.html tells its host besides game_ready and host_action. Its game_over_shown means the whole course is done, never one lesson's game.
 export type TutorialPageMessage =
-  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_course'; lessons: TutorialLessonEntry[] }
+  | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_course'; lessons: TutorialLessonEntry[]; hostBar?: true }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_started'; attempt: number; lesson?: string }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_ended'; attempt: number; lesson?: string; outcome: TutorialEnding }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_snapshot'; attempt: number; lesson?: string; actionCount: number; snapshot: GameStateSnapshot }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'tutorial_play_requested' };
 
-// What a host may send solo.html besides safe_area: start or resume a browser-only solo run, and how the page and its game look.
+// What a host may send solo.html besides safe_area and host_chrome: start or resume a browser-only solo run, and how the page and its game look.
 export type SoloHostMessage =
   | ({
       source: typeof TABLE_HOST_SOURCE;
@@ -92,7 +97,7 @@ export type SoloHostMessage =
     } & TableLook)
   | ({ source: typeof TABLE_HOST_SOURCE; type: 'solo_theme' } & TableLook);
 
-// What solo.html tells its host besides game_ready, game_over_shown and help_requested.
+// What solo.html tells its host besides game_ready, game_over_shown, help_requested and host_action.
 export type SoloPageMessage =
   | { source: typeof TABLE_PAGE_SOURCE; type: 'solo_ready' }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'solo_started'; seed: string; restored: boolean }

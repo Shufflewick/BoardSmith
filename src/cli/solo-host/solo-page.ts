@@ -140,7 +140,7 @@ export function mountSoloPage(env: SoloPageEnv): void {
     current.worker.postMessage(message);
     if (message.type === 'game_ready') {
       bridge.greetGame();
-      toHost(message);
+      toHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, ...(message.hostBar === true && { hostBar: true }) });
     } else if (message.type === 'game_over_shown' || message.type === 'help_requested') {
       toHost(message);
     }

@@ -4,6 +4,7 @@ import { replay } from '../../next/testing.js';
 import { createDevTable } from './next-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../next/examples/campfire.js';
 import { notes, REMIND_MS, WANDERERS } from '../../next/examples/notes.js';
+import { caravan, FIRST_SUPPLIES, RESUPPLY } from '../../next/examples/caravan.js';
 
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
@@ -33,7 +34,7 @@ const take = (table: ReturnType<typeof createDevTable>, seat: number, count: num
 
 describe("the dev host's table for a boardsmith/next game", () => {
   it('shows each seat its frame and the move list as moves are made', () => {
-    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null });
     take(table, 1, 3);
     take(table, 2, 2);
     const shown = table.shown();
@@ -44,7 +45,7 @@ describe("the dev host's table for a boardsmith/next game", () => {
   });
 
   it('travels back to a move, and a move made there replaces the ones after it', () => {
-    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null });
     take(table, 1, 3);
     take(table, 2, 2);
     table.travel(1);
@@ -56,19 +57,19 @@ describe("the dev host's table for a boardsmith/next game", () => {
   });
 
   it('resumes the moves into changed rules, and stops at the first one they refuse', () => {
-    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null });
     take(table, 1, 1);
     take(table, 2, 3);
-    const same = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const same = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null });
     expect(same.resume(table.recording().moves)).toBeUndefined();
     expect(same.shown().frames[1]!.view.data).toEqual({ stones: 3, turn: 1 });
-    const fewer = createDevTable(stones(2), { seats: 2, seed: 'dev' });
+    const fewer = createDevTable(stones(2), { seats: 2, seed: 'dev', carried: null });
     expect(fewer.resume(table.recording().moves)).toMatch(/^Move 2 no longer plays under the changed rules, so the table stands after move 1: .+/);
     expect(fewer.shown()).toMatchObject({ at: 1, moves: [{ picks: { count: 1 } }] });
   });
 
   it('stops at a move the changed rules throw at, and still shows the table', () => {
-    const table = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null });
     take(table, 1, 1);
     take(table, 2, 3);
     const throwing = rules.game({
@@ -86,7 +87,7 @@ describe("the dev host's table for a boardsmith/next game", () => {
           }),
       },
     }) as unknown as GameRules<unknown>;
-    const resumed = createDevTable(throwing, { seats: 2, seed: 'dev' });
+    const resumed = createDevTable(throwing, { seats: 2, seed: 'dev', carried: null });
     expect(resumed.resume(table.recording().moves)).toMatch(/Move 2 no longer plays .*: the rules threw: three is broken$/);
     expect(resumed.shown()).toMatchObject({ at: 1, frames: { 1: { view: { data: { stones: 6, turn: 2 } } } } });
   });
@@ -106,7 +107,7 @@ describe("the dev host's table for a boardsmith/next game", () => {
           }),
       },
     }) as unknown as GameRules<unknown>;
-    const table = createDevTable(game, { seats: 3, seed: 'dev' });
+    const table = createDevTable(game, { seats: 3, seed: 'dev', carried: null });
     const bid = (seat: number, amount: number) => table.play(seat, { move: 'bid', picks: { amount }, step: table.shown().frames[seat]!.view.offers!.step }, 0);
     bid(1, 3);
     bid(2, 5);
@@ -137,7 +138,7 @@ describe("the dev host's table for a boardsmith/next game", () => {
           }),
       },
     }) as unknown as GameRules<unknown>;
-    const table = createDevTable(game, { seats: 3, seed: 'dev' });
+    const table = createDevTable(game, { seats: 3, seed: 'dev', carried: null });
     const step = (seat: number) => table.shown().frames[seat]!.view.offers!.step;
     table.play(1, { move: 'make', picks: {}, step: step(1) }, 0);
     table.play(2, { move: 'make', picks: {}, step: step(2) }, 0);
@@ -152,9 +153,28 @@ describe("the dev host's table for a boardsmith/next game", () => {
 
   it('saves what it played as a recording the test kit replays', () => {
     const game = stones(3);
-    const table = createDevTable(game, { seats: 2, seed: 'dev' });
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null });
     take(table, 1, 2);
     expect(replay(game, table.recording()).data).toEqual({ stones: 5, turn: 2 });
+  });
+
+  it('starts a new sitting of a campaign from what the last carried, and saves a recording of it that replays', () => {
+    const game = caravan as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 1, seed: 'dev', carried: null });
+    const travel = (spend: number) => {
+      const answer = table.play(1, { move: 'travel', picks: { spend }, step: table.shown().frames[1]!.view.offers!.step }, 0);
+      if (!answer.ok) throw new Error(answer.reason);
+    };
+    travel(1);
+    expect(table.carry()).toBeNull();
+    travel(1);
+    travel(1);
+    const carried = table.carry()!;
+    expect(carried).toEqual({ shared: FIRST_SUPPLIES - 3, seats: { 1: 3 } });
+    table.restart(carried);
+    expect(table.shown()).toMatchObject({ moves: [], frames: { 1: { view: { data: { supplies: FIRST_SUPPLIES - 3 + RESUPPLY, renown: { 1: 3 } } } } } });
+    travel(2);
+    expect(replay(game, table.recording()).data).toMatchObject({ supplies: FIRST_SUPPLIES - 3 + RESUPPLY - 2 });
   });
 });
 
@@ -168,7 +188,7 @@ describe("the dev host's table for a world with a clock", () => {
   const hearth = (table: ReturnType<typeof createDevTable>) => (table.shown().frames[1]!.view.data as { hearth: number }).hearth;
 
   it('stamps each move with its time, and runs each wake once it falls due, in the move list', () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     kindle(table, 1, 1, 1000);
     expect(table.due()).toBe(1000 + MS_PER_LOG);
     table.runDue(1000 + MS_PER_LOG - 1);
@@ -183,7 +203,7 @@ describe("the dev host's table for a world with a clock", () => {
   });
 
   it('runs no wake while the table stands back in time', () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     kindle(table, 1, 1, 0);
     table.play(2, { move: 'gather', picks: {}, step: 0 }, 10);
     table.travel(1);
@@ -193,17 +213,17 @@ describe("the dev host's table for a world with a clock", () => {
   });
 
   it('resumes into reloaded rules and saves a recording the test kit replays, wakes and all', () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     kindle(table, 1, 2, 0);
     table.runDue(2 * MS_PER_LOG);
-    const resumed = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const resumed = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     expect(resumed.resume(table.recording().moves)).toBeUndefined();
     expect(hearth(resumed)).toBe(2 * EMBERS_PER_LOG);
     expect((replay(camp, table.recording()).data as { hearth: number }).hearth).toBe(2 * EMBERS_PER_LOG);
   });
 
   it('runs the wakes already due before a move made back in time, so the times in the move list never go back', () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     kindle(table, 1, 1, 0);
     table.play(2, { move: 'gather', picks: {}, step: 0 }, 10);
     table.travel(1);
@@ -213,18 +233,18 @@ describe("the dev host's table for a world with a clock", () => {
   });
 
   it('refuses a move from a seat the world does not have, naming it', () => {
-    expect(createDevTable(camp, { seats: 4, seed: 'dev' }).play(9, { move: 'gather', picks: {}, step: 0 }, 0)).toEqual({ ok: false, reason: 'There is no seat 9 in this game.' });
+    expect(createDevTable(camp, { seats: 4, seed: 'dev', carried: null }).play(9, { move: 'gather', picks: {}, step: 0 }, 0)).toEqual({ ok: false, reason: 'There is no seat 9 in this game.' });
   });
 
   it('drops a wake the rules refuse, tells the next showing, and runs the wakes behind it', () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     kindle(table, 1, 1, 0);
     kindle(table, 2, 2, 0);
     const reject = (): never => {
       throw new Error('burns are off');
     };
     const broken = { ...camp, wakes: { settleBurn: { ...(campfire.wakes!['settleBurn'] as object), args: reject } } } as GameRules<unknown>;
-    const resumed = createDevTable(broken, { seats: 4, seed: 'dev' });
+    const resumed = createDevTable(broken, { seats: 4, seed: 'dev', carried: null });
     expect(resumed.resume(table.recording().moves)).toBeUndefined();
     resumed.runDue(3 * MS_PER_LOG);
     expect(resumed.shown().notice).toBe("The wake burn:1 (settleBurn) was dropped: The wake burn:1's stored args do not fit settleBurn: burns are off The wake burn:2 (settleBurn) was dropped: The wake burn:2's stored args do not fit settleBurn: burns are off");
@@ -233,7 +253,7 @@ describe("the dev host's table for a world with a clock", () => {
   });
 
   it('refuses undo, as a world on the platform has none', () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     kindle(table, 1, 1, 0);
     expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({
       ok: false,
@@ -247,7 +267,7 @@ describe("the dev host's table for a world with presence handlers", () => {
   const log = (table: ReturnType<typeof createDevTable>, seat: number) => table.shown().frames[seat]!.log;
 
   it("runs a seat's arrive, depart and leave into the move list, with the wakes due before them first, and saves a recording the test kit replays", () => {
-    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev' });
+    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev', carried: null });
     expect(table.play(1, { move: 'note', picks: { to: 2, text: 'hello' }, step: 0 }, 0)).toEqual({ ok: true });
     expect(table.play(2, { move: 'remind', picks: {}, step: 0 }, 0)).toEqual({ ok: true });
     expect(table.presence(2, 'arrive', REMIND_MS)).toEqual({ ok: true });
@@ -264,10 +284,10 @@ describe("the dev host's table for a world with presence handlers", () => {
   });
 
   it("records a world's presence change even with no handler for it, as `after` runs either way, but none at a table game or while the table stands back in time", () => {
-    const table = createDevTable(camp, { seats: 4, seed: 'dev' });
+    const table = createDevTable(camp, { seats: 4, seed: 'dev', carried: null });
     expect(table.presence(1, 'arrive', 0)).toEqual({ ok: true });
     expect(table.shown().moves).toEqual([{ presence: 'arrive', seat: 1, now: 0 }]);
-    const game = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    const game = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null });
     game.presence(1, 'arrive', 0);
     expect(game.shown()).toMatchObject({ moves: [], isWorld: false });
     table.travel(0);
@@ -276,7 +296,7 @@ describe("the dev host's table for a world with presence handlers", () => {
   });
 
   it('counts a seat present from its last presence step in the moves the table stands after', () => {
-    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev' });
+    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev', carried: null });
     table.presence(1, 'arrive', 0);
     table.presence(2, 'arrive', 0);
     table.presence(2, 'depart', 1);
