@@ -528,13 +528,13 @@ describe('the browser tutorial page passes the host\'s bar down and its games\' 
     ]);
   });
 
-  it('passes a game\'s bar action up to the host, and its hostBar with the first game_ready', async () => {
+  it('passes a game\'s bar action up to the host, but not its hostBar, since the lesson list and results draw no host bar (#2083 review F3)', async () => {
     await mount({ search: '?lesson=basics' });
 
-    gameSays({ type: 'game_ready', revealsGameOver: true, hostBar: true });
+    gameSays({ type: 'game_ready', revealsGameOver: true, hostBar: true, extra: 'x' });
     gameSays({ type: 'host_action', action: 'copy_lesson_link' });
 
-    expect(sentToHost('game_ready')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, hostBar: true }]);
+    expect(sentToHost('game_ready')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true }]);
     expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'copy_lesson_link' }]);
   });
 

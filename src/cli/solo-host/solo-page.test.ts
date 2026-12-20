@@ -232,6 +232,25 @@ describe('the browser solo page passes the host\'s bar down and its game\'s bar 
     expect(toGame).toHaveBeenCalledWith({ source: TABLE_HOST_SOURCE, type: 'host_chrome', ...CHROME }, window.location.origin);
   });
 
+  it('tells the host the game draws its bar only when the game says hostBar: true, and passes nothing else it adds (#2083 review F4)', () => {
+    mount();
+    fromHost({ type: 'solo_start', seed: 'pint-1' });
+    const ready = (extra: Record<string, unknown>) =>
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, ...extra },
+        origin: window.location.origin,
+        source: frame().contentWindow,
+      }));
+
+    ready({ hostBar: 'yes', url: 'https://evil.example' });
+    ready({ hostBar: true });
+
+    expect(sentToHost('game_ready')).toEqual([
+      { source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true },
+      { source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true, hostBar: true },
+    ]);
+  });
+
   it('passes a game\'s bar action up to the host, built from the action alone', () => {
     mount();
     fromHost({ type: 'solo_start', seed: 'pint-1' });

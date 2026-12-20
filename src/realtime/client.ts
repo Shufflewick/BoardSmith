@@ -93,6 +93,11 @@ function sameOriginRelay(): WebSocket {
 
 let relayRequests = 0;
 
+const isRelayAnswer = (data: unknown): boolean => {
+  const type = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined;
+  return type === 'relay-address' || type === 'relay-refused';
+};
+
 // Resolves null when the host does not answer in time, which counts as a failed try, or answers once the page has stopped.
 function hostRelay(running: () => boolean, named: (names: SeatNames | null) => void): Promise<WebSocket | null> {
   const host = window.parent;
@@ -112,6 +117,8 @@ function hostRelay(running: () => boolean, named: (names: SeatNames | null) => v
     const timer = setTimeout(() => settle(() => resolve(null)), RELAY_ADDRESS_TIMEOUT_MS);
     const heard = (event: MessageEvent) => {
       if (event.source !== host) return;
+      // Only an answer settles a request; the host's bar and look are the shell's to read, so a bad one cannot fail the connection.
+      if (!isRelayAnswer(event.data)) return;
       try {
         const answer = parseHostBridgeMessage(event.data);
         if ((answer?.type !== 'relay-address' && answer?.type !== 'relay-refused') || answer.requestId !== requestId) return;
