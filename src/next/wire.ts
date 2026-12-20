@@ -1,6 +1,7 @@
 import { nextPick, offers, play, start, type Advanced, type GameResult, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
 import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
-import { advance, due, expire, finish, gameResult, type Due } from './platform.js';
+import { advance, carryOf, due, expire, finish, gameResult, type Due } from './platform.js';
+import type { Carried } from './carry.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
 import type { Json, State } from './state.js';
 import type { Told } from './events.js';
@@ -55,16 +56,22 @@ export interface RulesWire {
   worldWake(resident: Resident, run: WakeRun): WorldMoved;
   /** Run the world's handler for a seat that arrives, departs or leaves, at the time the host stamped on it, or name the partitions to load before running it again. */
   worldPresence(resident: Resident, run: PresenceRun): WorldMoved;
+  /** setup, for a sitting of a campaign: from what the last sitting carried, or null on its first. Throws the game's reason when a stored value does not fit. */
+  setupCarried(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>>; readonly carried: Carried | null }): Started;
+  /** What a game that has ended leaves the next sitting, for the host to call once: each part JSON its parsers read back, within the cap, null where nothing is carried. Throws when a part does not fit. */
+  carry(state: State<WireData>): Carried;
 }
 
 export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>): RulesWire {
   const game = rules as unknown as GameRules<WireData, Views, unknown, unknown, Json>;
+  const setupFrom = (input: Parameters<RulesWire['setupCarried']>[0]): Started => {
+    const started = start(game, input);
+    return { ...started, offers: offers(game, started.state) };
+  };
   return {
     schema: schemaJson(rules.schema),
-    setup: ({ seed, seats, options }) => {
-      const started = start(game, { seed, seats, options });
-      return { ...started, offers: offers(game, started.state) };
-    },
+    setup: ({ seed, seats, options }) => setupFrom({ seed, seats, options, carried: null }),
+    setupCarried: (input) => setupFrom(input),
     offers: (state) => offers(game, state),
     nextPick: (state, partial) => nextPick(game, state, partial),
     play: (state, submission) => play(game, state, submission),
@@ -83,5 +90,6 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     worldMove: (resident, move) => worldMove(game, resident, move),
     worldWake: (resident, run) => worldWake(game, resident, run),
     worldPresence: (resident, run) => worldPresence(game, resident, run),
+    carry: (state) => carryOf(game, state),
   };
 }

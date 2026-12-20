@@ -104,6 +104,7 @@ export const game = rules.game({
 | `moves` | Every move played so far, in order: `{ seat, move, picks }`. |
 | `state` | The whole engine state (`data` plus each seat's step, the random state and the next id), for the lower-level calls below. |
 | `result()` | Who won, as the host records it: `{ winners: [seats] }` or `{ draw: true }` (see [How a game ends](./rules.md#how-a-game-ends)). Throws while the game has not ended. |
+| `carry()` | What the game leaves the next sitting of its campaign, as the host stores it: `{ shared, seats }` (see [Campaigns](./rules.md#campaigns-state-carried-between-sittings)). Throws while the game has not ended, or when a part does not fit. |
 | `recording()` | What this table played, as a [recording](#recordings) to keep or replay. |
 
 Move names and picks are typed from the rules: a misspelled move, a pick the move does not have, or a value of the wrong type is a type error, caught by `boardsmith typecheck` before any test runs.
@@ -112,7 +113,7 @@ Move names and picks are typed from the rules: a misspelled move, a pick the mov
 
 A table starts one of two ways:
 
-- **From setup**: `table(game, { seats: 2 })`, with an optional `seed` and `options`. It runs the game's `setup`, then `after`, exactly as a real table starts. Options you leave out take their defaults.
+- **From setup**: `table(game, { seats: 2 })`, with an optional `seed`, `options` and, for a campaign, `carried`, what the last sitting left. It runs the game's `setup`, then `after`, exactly as a real table starts. Options you leave out take their defaults. To prove what a campaign carries, play one sitting to its end and start the next from it: `table(game, { seats: 2, carried: first.carry() })`. A recording of a sitting started this way keeps what it was given, so it replays.
 - **From a position**: `table(game, { seats: 2, data: { ... } })`. The data is used as it is: `setup` and `after` do not run first (`after` does run after each move you play). The position is type-checked against the schema, so a test cannot build a position the game could not hold. This is the way to test a rule in the middle of a game without playing up to it.
 
 <!-- typecheck: game tests/game.test.ts -->

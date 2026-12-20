@@ -1,4 +1,5 @@
 import { ended, key, made, offers, play, waitingOn, type Advanced, type GameResult, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
+import { carriedOut, type Carried, type Carry } from './carry.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
 import type { Json, State } from './state.js';
@@ -75,6 +76,15 @@ export function gameResult<T>(game: GameRules<T>, state: State<T>): GameResult {
   if (game.result === undefined) return { winners: [] };
   const declared: unknown = pure('The result', () => game.result!(state.data));
   return checkedResult(`${game.name}'s result`, declared, Object.keys(state.steps).map(Number));
+}
+
+/** What an ended game leaves the next sitting of its campaign, checked as the host will store it. */
+export function carryOf<T>(game: GameRules<T>, state: State<T>): Carried {
+  if (game.carry === undefined) throw new Error(`${game.name} carries nothing from one sitting to the next. Give its rules.game a carry to make it a campaign.`);
+  if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it carries nothing yet.`);
+  const carry = game.carry as Carry<unknown, unknown, unknown>;
+  const out: unknown = pure('The carry', () => carry.of(state.data));
+  return carriedOut(game.name, carry, out, Object.keys(state.steps).length);
 }
 
 function checkedResult(name: string, declared: unknown, seats: readonly number[]): GameResult {

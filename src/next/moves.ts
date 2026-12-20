@@ -5,6 +5,7 @@ import { applyChanges, createState, edit, type Change, type DeepReadonly, type D
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
+import { carriedIn, checkCarry, type Carried, type CarriedTools, type Carry } from './carry.js';
 import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Presence, type PresenceChange, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
@@ -208,7 +209,9 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly name: string;
   readonly players: Players;
   readonly options: GameOptions;
-  readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>> }) => DeepReadonly<T>;
+  readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>>; readonly carried?: Carried<unknown, unknown> | null }) => DeepReadonly<T>;
+  /** What a table game carries from one sitting of a campaign to the next, read by setup and produced once the game ends. */
+  readonly carry?: Carry<T, unknown, unknown>;
   /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
   readonly after?: (draft: Draft<T>, tools: Tools & Effects<E>) => void;
   readonly moves: M;
@@ -279,11 +282,13 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes' | 'presence'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes' | 'presence' | 'carry'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
-  readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> }) => DeepReadonly<T>;
+  /** What the game carries from one sitting of a campaign to the next: setup reads it as `carried`. */
+  readonly carry?: Carry<T, CS, CP>;
+  readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
 };
 
 /** What an author writes for a persistent world: a game whose seats are its wanderers, played with no end. */
@@ -302,7 +307,7 @@ export interface Rules<T, Phase, W extends Views, E, A = never> {
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E, A>;
   /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. Rules declared with wake moves are a world's, and have none. */
   game: [A] extends [never]
-    ? <Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>>(definition: GameDefinition<T, W, Shared, Mine, E, O, M>) => GameRules<T, W, Shared, Mine, E, M>
+    ? <Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>, CS = never, CP = never>(definition: GameDefinition<T, W, Shared, Mine, E, O, M, CS, CP>) => GameRules<T, W, Shared, Mine, E, M>
     : never;
   /**
    * A persistent world: the same schema and moves as a game, with each top-level field kept as its own
@@ -351,8 +356,9 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
       checkGame({ ...rest, players: { min: seats, max: seats } });
       return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
-    game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, Moves<StateOf<S>>>) => {
+    game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, Moves<StateOf<S>>, unknown, unknown>) => {
       checkGame(definition);
+      checkCarry(definition.name, definition.carry as Carry<unknown, unknown, unknown> | undefined);
       return { ...definition, options: definition.options ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     }) as never,
   };
@@ -388,6 +394,8 @@ interface StartOptions {
   readonly seats: number;
   /** The options the table chose; each one left out plays at its default. */
   readonly options?: Readonly<Record<string, Json>>;
+  /** What the last sitting of a campaign carried, for a game that declares carry; null or left out on its first sitting. */
+  readonly carried?: Carried | null;
 }
 
 export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
@@ -396,7 +404,9 @@ export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
     throw new Error(`${name} is played by ${players.min === players.max ? players.min : `${players.min} to ${players.max}`} players, so it cannot start with ${table.seats} seats.`);
   }
   const options = chooseOptions(name, game.options, table.options ?? {});
-  return createState({ schema: game.schema, seed: table.seed, seats: table.seats, setup: (tools) => game.setup({ ...tools, options }) }) as State<T>;
+  const carried = carriedIn(name, game.carry as Carry<unknown, unknown, unknown> | undefined, table.carried, table.seats);
+  const lent = game.carry === undefined ? { options } : { options, carried };
+  return createState({ schema: game.schema, seed: table.seed, seats: table.seats, setup: (tools) => game.setup({ ...tools, ...lent }) }) as State<T>;
 }
 
 export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {

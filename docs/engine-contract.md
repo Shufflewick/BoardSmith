@@ -81,13 +81,17 @@ version 3 a bot's move, from version 4 a persistent world's moves, next
 pick and play over only the partitions the host loaded, from version 5
 who won a game that has ended, from version 6 a world move stamped with
 the time the host gives it and a wake the host stored, each returning the
-wakes it set and took back, and from version 7 a world's handler for a seat
-that arrives, departs or leaves, returning the same). The host
+wakes it set and took back, from version 7 a world's handler for a seat
+that arrives, departs or leaves, returning the same, and from version 8 a
+campaign's setup from what the last sitting carried and what an ended game
+carries to the next). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the
 work, so the wire stays small.
 
 It only grows. `src/contract/rules-wire.json` records, for each version, a
-fingerprint of every member. `boardsmith contract` fails when a recorded member
+fingerprint of every member. It also holds `carryMaxPartBytes`, the most bytes each
+part of a campaign's carried value may hold, so host and engine read one
+number. `boardsmith contract` fails when a recorded member
 changed or is gone, since a host built for that version calls it, and when a
 member was added without recording a version. To change a member, add one
 with a new name; then record the next version with:
