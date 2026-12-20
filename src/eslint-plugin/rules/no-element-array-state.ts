@@ -9,7 +9,7 @@ import { ENGINE_ELEMENT_CLASS_NAMES, annotatedTypeName, collectSubclassNames, is
  * A stored element array goes stale the moment an element moves in the
  * element tree. Query the tree at point of use, or store element `.id`s and
  * resolve them when needed. An element class keeps elements as children in
- * the tree instead (docs/common-pitfalls.md §9).
+ * the tree instead.
  *
  * Syntactic only, with no type information: it flags a class field typed as
  * an array of an element class known in the same file (one that extends an

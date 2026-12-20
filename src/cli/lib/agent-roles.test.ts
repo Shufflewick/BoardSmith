@@ -89,14 +89,14 @@ describe('the "agents" block of boardsmith.json (#454)', () => {
 });
 
 describe('readProjectConfig (#1302)', () => {
-  const reader = { command: 'boardsmith agent', purpose: 'tell which agent each role is dispatched as' };
+  const reader = { command: 'boardsmith-pipeline agent', purpose: 'tell which agent each role is dispatched as' };
 
   it('refuses a boardsmith.json that holds anything but an object, saying what it holds and why it was read', async () => {
     for (const [text, holds] of [['null', 'null'], ['[]', 'a list'], ['"x"', 'a string'], ['3', 'a number']]) {
       const dir = tempTree('bs-project-config-');
       await fs.writeFile(join(dir, 'boardsmith.json'), text);
       await expect(readProjectConfig(dir, reader), text).rejects.toThrow(
-        `boardsmith.json in ${dir} holds ${holds}, not an object, so boardsmith agent cannot tell which agent each role is dispatched as. Fix it, then run boardsmith agent again.`,
+        `boardsmith.json in ${dir} holds ${holds}, not an object, so boardsmith-pipeline agent cannot tell which agent each role is dispatched as. Fix it, then run boardsmith-pipeline agent again.`,
       );
     }
   });

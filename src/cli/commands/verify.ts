@@ -344,7 +344,7 @@ async function verbsCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
       `${undispatched.length} of ${plural(defined, 'verb')} the game defines ${undispatched.length === 1 ? 'is' : 'are'} not dispatched ` +
       `through the engine by any test: ${undispatched.join(', ')}.`,
     next:
-      "Calling a rules function directly skips the engine's selections, conditions and flow. For each, add a test that runs it with " +
+      "Calling a rules function directly skips the engine's checks of who may make it and what may be picked. For each, add a test that runs it with " +
       `${DISPATCH_FORMS}, then run \`boardsmith verify\` again.`,
   };
 }

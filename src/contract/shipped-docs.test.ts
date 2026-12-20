@@ -40,7 +40,7 @@ const SOURCE_DOCS = [...SHIPPED]
 describe('shipped docs (#996)', () => {
   it('the skills name the docs investigation reads', () => {
     expect([...NAMED_DOCS]).toEqual(
-      expect.arrayContaining(['docs/core-concepts.md', 'docs/common-pitfalls.md', 'docs/actions-and-flow.md', 'docs/custom-ui-guide.md', 'docs/ui-components.md']),
+      expect.arrayContaining(['docs/getting-started.md', 'docs/rules.md', 'docs/kit.md', 'docs/ui.md', 'docs/testing.md']),
     );
   });
 
@@ -57,8 +57,8 @@ describe('shipped docs (#996)', () => {
     expect(bare, 'An agent in a game has no docs/ folder of its own; write each as node_modules/boardsmith/docs/<name>.md.').toEqual([]);
   });
 
-  it('the API reference the docs link to is in the pack, and no docs test file is', () => {
-    expect(SHIPPED.has('docs/api/index.md')).toBe(true);
+  it('the docs index is in the pack, and no docs test file is', () => {
+    expect(SHIPPED.has('docs/README.md')).toBe(true);
     expect([...SHIPPED].filter((path) => path.startsWith('docs/') && !path.endsWith('.md'))).toEqual([]);
   });
 

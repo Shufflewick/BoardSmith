@@ -71,7 +71,7 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
      Milestone-flag grammar: every chunk entry — detailed or tail — carries a
      `Milestone:` line with exactly one of
      `none | core-loop | mid-build | scoring | animation | final-acceptance`. This flag is what
-     state-machine.md's human-gate list, build/playtest.md's Verified Gate and `boardsmith
+     state-machine.md's human-gate list, build/playtest.md's Verified Gate and `npx --no-install boardsmith-pipeline
      chunk-signoff` read to decide whether a chunk gets the human client-playtest stop — it is set
      explicitly HERE, at sketch-derivation time (see ingest/sketch-derivation.md), and approved by
      the designer with the sketch, never inferred at runtime. Only the checkpoints named in
@@ -79,8 +79,8 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
      `Milestone: none`.
 
      Depends-on grammar: every chunk entry — detailed or tail — carries a `Depends on:` line
-     naming, comma-separated, the chunks whose work it builds on (their state, verbs, or rules), or
-     `none`. This is the sketch's dependency graph. `boardsmith parallel-check` reads it to decide
+     naming, comma-separated, the chunks whose work it builds on (their state, moves, or rules), or
+     `none`. This is the sketch's dependency graph. `npx --no-install boardsmith-pipeline parallel-check` reads it to decide
      whether chunks may be built at the same time; an entry without the line is treated as depending
      on every chunk before it, so it is only ever built in order.
 
@@ -88,7 +88,7 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
      `rulebook/<file>.md §"<section>"` (repeat `§"<section>"` after one path for several), where a
      section is a heading's text or a citation prefix without its page (`p.2, Designer Decisions >
      Economy:` is `§"Designer Decisions > Economy"`), or `rulebook/<file>.md:N-M` for lines. A bare
-     `rulebook/<file>.md`, with or without a note after it, cites the whole page. `boardsmith
+     `rulebook/<file>.md`, with or without a note after it, cites the whole page. `npx --no-install boardsmith-pipeline
      parallel-check` builds two chunks together only when they cite no section in common, so a
      whole-page citation of a page other chunks also cite keeps this chunk from running beside them. -->
 
@@ -149,5 +149,5 @@ quarter of the chunk list), game-end/scoring (`Milestone: scoring`), animation
 (`Milestone: animation`), and final acceptance (`Milestone: final-acceptance`). They are the ONLY
 chunks that ever carry a non-`none` `Milestone:` value. Every other chunk entry's `Milestone:` line
 MUST be `none`. These are the only chunks where a human client-playtest stop occurs by default, and
-`boardsmith chunk-signoff` refuses an automated sign-off for any of them that has visible UI — see
+`npx --no-install boardsmith-pipeline chunk-signoff` refuses an automated sign-off for any of them that has visible UI — see
 state-machine.md's human-gate list and build/playtest.md's Verified Gate.

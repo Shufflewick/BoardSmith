@@ -2,7 +2,7 @@
 
 This is `verify-game.md` Step 6's delegate. By the time it runs, Step 4's
 `verify/adjudication-gate.md` has written the rules-staleness marker and the impact map
-(`boardsmith verify-impact-status --json`); this file takes that map's `stale === true` entries and
+(`npx --no-install boardsmith-pipeline verify-impact-status --json`); this file takes that map's `stale === true` entries and
 routes each, in turn, into `build/audit.md`'s four lenses and `build/repair.md`'s bounded loop:
 **the SAME lenses and the SAME loop the build pipeline uses, reused by reference, never forked.**
 
@@ -27,7 +27,7 @@ re-check the code against the very text this pass just called into question. If 
 transcription is unavailable for a chunk, report it SCOPE-LIMITED; there is no fallback to live
 slices, silent or otherwise.
 
-Run `boardsmith verify-repair --project <dir> --run-id <runId> --json` once at the start of this
+Run `npx --no-install boardsmith-pipeline verify-repair --project <dir> --run-id <runId> --json` once at the start of this
 step. Each row is one stale chunk: its `slicePaths` (or `scopeLimitedReason`), and in `roundPlan`
 this run's next round for that chunk. The run id is what Steps 4 to 6 pass on; CHUNK.md records
 each round under it, so a resumed session counts the rounds this run already opened.
@@ -63,7 +63,7 @@ Starts" exactly: append this round's `### Audit Round N` entry before repair beg
 its cold-resume rule for a partial or missing current-round entry.
 
 Open every round of this verify run with
-`boardsmith verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json`, using the
+`npx --no-install boardsmith-pipeline verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json`, using the
 same run id each time,
 including each round `build/repair.md` loops back to `build/audit.md` for
 (its "Loop Back to Audit"). The command writes the round's heading into the Findings
@@ -92,7 +92,7 @@ heading names its run id, so a reader of CHUNK.md can tell which rounds belong t
 ## 6. Close the repair with the gate re-derived now, never Step 4's snapshot
 
 Once every finding across this chunk's rounds for this run has a disposition and no round remains
-open, run `boardsmith verify-repair-close --project <dir> --run-id <runId> --chunk <slug> --json`.
+open, run `npx --no-install boardsmith-pipeline verify-repair-close --project <dir> --run-id <runId> --chunk <slug> --json`.
 It re-checks the chunk's code now, never reusing the pre-repair `ImpactMapEntry.gate` Step 4
 computed, and applies the answer. **Repair MAY change code, and that changes the gate's answer:**
 a chunk whose code changed during repair re-opens the human playtest gate (`reopen-playtest`,

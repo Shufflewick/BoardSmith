@@ -108,7 +108,7 @@ function assertValidRunId(runId: string): void {
       `Invalid --run-id "${runId}".\n` +
         `Expected the shape YYYY-MM-DDTHH-MM-SSZ (UTC, colons replaced by "-"), e.g.\n` +
         `2026-07-28T22-18-00Z. Omit --run-id to mint a fresh one, or pass the exact value\n` +
-        `\`boardsmith verify-run-init\` printed for the run you want to resume.`,
+        `\`npx --no-install boardsmith-pipeline verify-run-init\` printed for the run you want to resume.`,
     );
   }
 }
@@ -177,8 +177,8 @@ function renderEmptyRunMd(runId: string, ranges: ManifestRange[]): string {
   return (
     `# Verify Run Ledger — ${runId}\n\n` +
     `<!-- MACHINE-OWNED. Do not write between the fences below by hand, and do not move or\n` +
-    `     delete them. This file is written by \`boardsmith verify-run-init\`/\`verify-run-record\`\n` +
-    `     and read by \`boardsmith verify-run-status\`. -->\n\n` +
+    `     delete them. This file is written by \`npx --no-install boardsmith-pipeline verify-run-init\`/\`verify-run-record\`\n` +
+    `     and read by \`npx --no-install boardsmith-pipeline verify-run-status\`. -->\n\n` +
     `<!-- The manifest below is the page-range dispatch plan, decided ONCE at verify-run-init\n` +
     `     time and never rewritten — resume reads it rather than re-deriving the range\n` +
     `     decomposition. -->\n\n` +
@@ -200,13 +200,13 @@ export function locateFences(
     throw new Error(
       `${relLedgerPath} is missing its machine-owned fences.\n` +
         `Expected ${RUN_LEDGER_BEGIN} ... ${RUN_LEDGER_END}.\n` +
-        `This file is written by \`boardsmith verify-run-init\`/\`verify-run-record\`, never by\n` +
+        `This file is written by \`npx --no-install boardsmith-pipeline verify-run-init\`/\`verify-run-record\`, never by\n` +
         `hand, and re-running verify-run-init with this run's id leaves it as it is.\n` +
         `From the project directory, restore the committed copy with \`git restore ${relLedgerPath}\`,\n` +
         `then re-run this command. The restore drops every slice recorded since that commit:\n` +
-        `\`boardsmith verify-run-status\` no longer lists those units as recorded, and lists any range\n` +
-        `completed since then as pending, so record them again with \`boardsmith verify-run-record\`.\n` +
-        `If it was never committed, start a new run with \`boardsmith verify-run-init\` (no --run-id)\n` +
+        `\`npx --no-install boardsmith-pipeline verify-run-status\` no longer lists those units as recorded, and lists any range\n` +
+        `completed since then as pending, so record them again with \`npx --no-install boardsmith-pipeline verify-run-record\`.\n` +
+        `If it was never committed, start a new run with \`npx --no-install boardsmith-pipeline verify-run-init\` (no --run-id)\n` +
         `and stage its slices again.`,
     );
   }
@@ -587,7 +587,7 @@ function sliceMismatchWarning(record: LedgerRecord, completeRanges: Set<string>)
   return (
     `${mismatch} — leaving its slice out. ${final}, so it cannot be recorded ` +
     `again in this run. Restore the slice's recorded text, or, if that text is lost, start a new run ` +
-    `with \`boardsmith verify-run-init\` (no \`--run-id\`).`
+    `with \`npx --no-install boardsmith-pipeline verify-run-init\` (no \`--run-id\`).`
   );
 }
 
@@ -639,7 +639,7 @@ export async function verifyRunInitCommand(
   if ((await readIfExists(rulebookDir, (p) => fs.stat(p))) === undefined) {
     throw new Error(
       `No rulebook/ directory in ${projectDir}.\n` +
-        `A verify run re-transcribes an existing rulebook — run \`boardsmith ingest-archive\`\n` +
+        `A verify run re-transcribes an existing rulebook — run \`npx --no-install boardsmith-pipeline ingest-archive\`\n` +
         `first, or pass --project <dir> to target a different project.`,
     );
   }
@@ -723,7 +723,7 @@ export async function missingRunMessage(projectDir: string, runId: string): Prom
       return (
         noRun +
         `It holds ${relative(projectDir, verdicts)}: verdicts recorded under the mistyped id "${runId}". ` +
-        `Use \`boardsmith verify-ruling-record --run-id <right run>\` to re-record them against the right run ` +
+        `Use \`npx --no-install boardsmith-pipeline verify-ruling-record --run-id <right run>\` to re-record them against the right run ` +
         `before removing the folder.`
       );
     }
@@ -734,7 +734,7 @@ export async function missingRunMessage(projectDir: string, runId: string): Prom
     `No verify run "${runId}" found in ${projectDir}.\n` +
     (existing.length > 0
       ? `Runs that do exist: ${existing.join(', ')}.`
-      : `No verify runs exist yet. Run \`boardsmith verify-run-init\` first.`)
+      : `No verify runs exist yet. Run \`npx --no-install boardsmith-pipeline verify-run-init\` first.`)
   );
 }
 
@@ -1009,7 +1009,7 @@ export async function verifyRunStatusCommand(
     if (runId === undefined) {
       throw new Error(
         `No verify runs found under rulebook/.verify/ in ${projectDir}.\n` +
-          `Run \`boardsmith verify-run-init\` first.`,
+          `Run \`npx --no-install boardsmith-pipeline verify-run-init\` first.`,
       );
     }
   }

@@ -35,7 +35,7 @@ always pages of one document, and every dispatch names that one document. The to
 the ranges comes from the user or from file metadata (a file listing for page images, PDF
 metadata for a PDF) — never from opening the rulebook content itself. Dispatch one subagent per
 page range, in parallel where the harness allows it,
-each as the agent `npx boardsmith agent judgement` names (`routing.md`), with `Work package:
+each as the agent `npx --no-install boardsmith-pipeline agent judgement` names (`routing.md`), with `Work package:
 ingest-rules` as its prompt's first line and a `### Dispatch N` entry (`Work: transcribe <document> pp. <N>-<M>`) in
 `design/run-log/ingest-rules.md`. **The subagent writes the slice files itself** — the transcribed text never flows
 back through the orchestrator's context.

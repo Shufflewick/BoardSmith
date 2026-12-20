@@ -149,7 +149,7 @@ describe('boardsmith init --sim (#556)', () => {
     expect(noUi.dev.code).not.toBe(0);
   });
 
-  it('is a healthy project to boardsmith doctor', async () => {
+  it('is a healthy project to boardsmith-pipeline doctor', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       expect((await doctorCommand({ project: simDir })).findings).toEqual([]);

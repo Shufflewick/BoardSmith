@@ -319,7 +319,7 @@ describe('#184 check 4: every boardsmith.json a doc prints is one `boardsmith va
         return [];
       }
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
-      if (!('displayName' in parsed)) return [];
+      if (!('backend' in parsed)) return [];
       return [[`${doc.where} sample ${index}`, parsed as Record<string, unknown>] as const];
     }),
   );
@@ -329,8 +329,10 @@ describe('#184 check 4: every boardsmith.json a doc prints is one `boardsmith va
     expect(REQUIRED_KEYS).toContain('backend');
   });
 
+  // A boardsmith/next game takes its display name from its rules, so its sample names no displayName.
   it.each(samples)('%s declares every required key and no unknown one', (_where, sample) => {
-    const missing = REQUIRED_KEYS.filter((key) => !(key in sample));
+    const required = 'displayName' in sample ? REQUIRED_KEYS : REQUIRED_KEYS.filter((key) => key !== 'displayName');
+    const missing = required.filter((key) => !(key in sample));
     const unknown = Object.keys(sample).filter((key) => !AUTHORABLE_KEYS.has(key));
     expect(
       { missing, unknown },

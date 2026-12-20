@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { createProgram } from './cli.js';
+import { createPipelineProgram } from './pipeline-cli.js';
 import { SKILL_NAMES } from './commands/install-claude-command.js';
 import { globalInstallInTempHome, installedSkillsTree } from './commands/installed-skills.test-helper.js';
 
@@ -21,7 +22,18 @@ describe('the command tree (#348)', () => {
 
 describe('commands that are steps of another command (#534)', () => {
   it('has no ingest-relabel: ingest-gaps relabels first, so a separate command is one to forget', () => {
-    expect(createProgram().commands.map((c) => c.name())).not.toContain('ingest-relabel');
+    expect(createPipelineProgram().commands.map((c) => c.name())).not.toContain('ingest-relabel');
+  });
+});
+
+describe('the author CLI and the pipeline CLI (#2059)', () => {
+  it('share no command, so each command has one home', () => {
+    const author = createProgram().commands.map((c) => c.name());
+    expect(createPipelineProgram().commands.map((c) => c.name()).filter((name) => author.includes(name))).toEqual([]);
+  });
+
+  it('nests no pipeline command', () => {
+    expect(subcommandPaths(createPipelineProgram())).toEqual([]);
   });
 });
 
@@ -39,9 +51,9 @@ describe('boardsmith test writes no verdict file (#1741)', () => {
   });
 });
 
-function flagsOf(name: string): string[] {
-  const command = createProgram().commands.find((c) => c.name() === name);
-  if (!command) throw new Error(`boardsmith has no "${name}" command`);
+function flagsOf(name: string, program: Command = createProgram()): string[] {
+  const command = program.commands.find((c) => c.name() === name);
+  if (!command) throw new Error(`${program.name()} has no "${name}" command`);
   return command.options.map((o) => o.flags);
 }
 
@@ -61,7 +73,7 @@ describe('ledger commands take exactly their own options, so none grows a bypass
     ['verify-impact-apply', ['--project <dir>', '--run-id <id>', '--json']],
     ['verify-impact-status', ['--project <dir>', '--run-id <id>', '--json']],
   ])('%s', (name, flags) => {
-    expect(flagsOf(name)).toEqual(flags);
+    expect(flagsOf(name, createPipelineProgram())).toEqual(flags);
   });
 });
 

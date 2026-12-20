@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyTheme, themeCSS, SEAT_PALETTE } from './theme.js';
-import docs from '../../docs/ui-components.md';
 
 // A test reads the stylesheet by its path; this links it to the stylesheet, loading nothing (#1416).
 import.meta.glob('./animation/drag-drop.css');
@@ -191,25 +190,3 @@ describe('applyTheme — base injection idempotence', () => {
   });
 });
 
-describe('docs/ui-components.md "Theming" example matches the real contract', () => {
-  beforeEach(cleanup);
-
-  it('never imports or annotates with a ThemeConfig type (it does not exist in src/)', () => {
-    expect(docs).not.toMatch(/type ThemeConfig|:\s*ThemeConfig|ThemeConfig\s*[=<]/);
-  });
-
-  it('every --bsg-* key in the Theming example is actually applied by applyTheme', () => {
-    const section = docs.slice(docs.indexOf('## Theming'), docs.indexOf('## Animation Events'));
-    const keys = [...section.matchAll(/'(--bsg-[a-z0-9-]+)'/g)].map((m) => m[1]!);
-    expect(keys.length).toBeGreaterThan(0);
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    applyTheme(Object.fromEntries(keys.map((k) => [k, '#010203'])));
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
-
-    for (const key of keys) {
-      expect(document.documentElement.style.getPropertyValue(key), `${key} must apply`).toBe('#010203');
-    }
-  });
-});

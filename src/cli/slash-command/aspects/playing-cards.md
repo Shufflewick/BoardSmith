@@ -1,335 +1,221 @@
 # Playing Cards Aspect
 
-**Documentation:** Read `node_modules/boardsmith/docs/core-concepts.md` (Deck, Hand, Card sections) and `node_modules/boardsmith/docs/ui-components.md` (Card display helpers) before using this template.
+**Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Cards", "Hands and moving pieces"), `node_modules/boardsmith/docs/rules.md` ("Hidden information") and `node_modules/boardsmith/docs/ui.md` ("A seat sees only its view") before using this recipe.
 
-## Element Setup (game.ts)
+This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
-<!-- typecheck: game src/rules/game.ts -->
-```typescript
-import { Game, type GameOptions } from 'boardsmith';
-import { Card, Hand, DrawPile, MyPlayer } from './elements.js';
+## Rules (src/rules/index.ts)
 
-export class MyGame extends Game<MyGame, MyPlayer> {
-  // Tells the engine to construct each player as a MyPlayer
-  static PlayerClass = MyPlayer;
+Match for two to four seats: each seat is dealt five cards and one card starts the discard pile. Play a card matching the top card's rank or suit, or draw when none matches. The first seat to empty its hand wins.
 
-  deck!: DrawPile;
+<!-- typecheck: game src/rules/index.ts -->
+```ts
+import {
+  defineSchema,
+  handOf,
+  movePiece,
+  nextSeat,
+  perSeat,
+  rulesFor,
+  standardCard,
+  value,
+  zone,
+  type DeepReadonly,
+  type StandardCard,
+  type StateOf,
+  type Suit,
+} from 'boardsmith/next';
 
-  constructor(options: GameOptions) {
-    super(options);
+const SUITS: readonly Suit[] = ['H', 'D', 'C', 'S'];
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const;
+const HAND = 5;
 
-    this.registerElements([Card, Hand, DrawPile]);
+// A card's id is its name ("QH"), so the Action Panel and the log read as cards, not numbers.
+export const cardName = (card: StandardCard): string => `${RANKS[card.rank - 1]}${card.suit}`;
 
-    // Create deck with standard 52 cards
-    this.deck = this.create(DrawPile, 'deck');
-    this.deck.contentsHidden();
+const schema = defineSchema({
+  deck: zone(standardCard, { see: 'nobody' }),
+  hands: perSeat(zone(standardCard), { see: 'owner' }),
+  discard: zone(standardCard),
+  // The id of the face-up card on the discard pile.
+  top: value<string>(),
+  turn: value<number>(),
+  winner: value<number | null>(),
+});
+type Match = DeepReadonly<StateOf<typeof schema>>;
 
-    const suits = ['H', 'D', 'C', 'S'] as const;
-    const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const seatCount = (state: Match): number => Object.keys(state.hands).length;
+const mover = (state: Match): number | number[] => (state.winner === null ? state.turn : []);
 
-    for (const suit of suits) {
-      for (const rank of ranks) {
-        this.deck.create(Card, `${rank}${suit}`, { suit, rank });
-      }
-    }
-
-    this.deck.shuffle();
-
-    // Create player hands and deal
-    for (const player of this.players) {
-      player.hand = this.create(Hand, `hand-${player.seat}`);
-      player.hand.player = player;
-      player.hand.contentsVisibleToOwner();
-    }
-
-    // Deal 5 cards to each player
-    for (let i = 0; i < 5; i++) {
-      for (const player of this.players) {
-        const card = this.deck.first(Card);
-        if (card) card.putInto(player.hand);
-      }
-    }
-  }
+// A card matches the top of the discard pile by rank or by suit.
+function playable(state: Match, seat: number): string[] {
+  const top = state.discard[state.top]!;
+  const hand = handOf(state.hands, seat);
+  return Object.keys(hand).filter((id) => hand[id]!.rank === top.rank || hand[id]!.suit === top.suit);
 }
+
+const rules = rulesFor(schema);
+
+const play = rules
+  .move({ label: 'Play a card', who: mover, when: ({ state, seat }) => (playable(state, seat).length > 0 ? true : 'No card in your hand matches') })
+  .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card that matches the rank or suit')
+  .apply(({ draft, seat, picks, log }) => {
+    const card = movePiece(handOf(draft.hands, seat), draft.discard, picks.card);
+    draft.top = picks.card;
+    log(`Seat ${seat} played ${cardName(card)}.`);
+    if (Object.keys(handOf(draft.hands, seat)).length === 0) draft.winner = seat;
+    else draft.turn = nextSeat(seat, seatCount(draft));
+  });
+
+const draw = rules
+  .move({ label: 'Draw a card', who: mover, when: ({ state, seat }) => (playable(state, seat).length === 0 ? true : 'You have a card you can play') })
+  .apply(({ draft, seat, random, log }) => {
+    // An empty deck is refilled from the discard pile, all but its top card, shuffled.
+    if (Object.keys(draft.deck).length === 0) {
+      for (const id of random.shuffle(Object.keys(draft.discard).filter((id) => id !== draft.top))) movePiece(draft.discard, draft.deck, id);
+    }
+    const [next] = random.shuffle(Object.keys(draft.deck));
+    if (next !== undefined) movePiece(draft.deck, handOf(draft.hands, seat), next);
+    log(next === undefined ? `Seat ${seat} could not draw and passes.` : `Seat ${seat} drew a card.`);
+    if (next !== undefined) log(`You drew ${cardName(handOf(draft.hands, seat)[next]!)}.`, { to: [seat] });
+    draft.turn = nextSeat(seat, seatCount(draft));
+  });
+
+export const game = rules.game({
+  name: 'Match',
+  players: { min: 2, max: 4 },
+  setup: ({ random, perSeat: eachSeat, seats }) => {
+    const deck: Record<string, StandardCard> = {};
+    for (const suit of SUITS) for (let rank = 1; rank <= 13; rank += 1) deck[cardName({ rank, suit })] = { rank, suit };
+    const order = random.shuffle(Object.keys(deck));
+    const hands = eachSeat((seat) => Object.fromEntries(order.slice((seat - 1) * HAND, seat * HAND).map((id) => [id, deck[id]!])));
+    const top = order[seats * HAND]!;
+    const discard = { [top]: deck[top]! };
+    for (const id of order.slice(0, seats * HAND + 1)) delete deck[id];
+    return { deck, hands, discard, top, turn: 1, winner: null };
+  },
+  moves: { play, draw },
+});
 ```
 
-## Elements (elements.ts)
+## Board (src/ui/Board.vue)
 
-<!-- typecheck: game src/rules/elements.ts -->
-```typescript
-import { Card as BaseCard, Hand as BaseHand, Deck, Player } from 'boardsmith';
-import type { MyGame } from './game.js';
+The board shows the other seats' card counts, the deck and the top of the discard pile, and this seat's hand. A card the seat may play is highlighted, and a press plays it; the deck draws. Every move stays in the Action Panel, which shares the move in progress with the board through `useSeat`.
 
-export class Card extends BaseCard<MyGame, MyPlayer> {
-  suit!: 'H' | 'D' | 'C' | 'S';
-  rank!: string;
-
-  get value(): number {
-    const values: Record<string, number> = { 'A': 1, 'J': 11, 'Q': 12, 'K': 13 };
-    return values[this.rank] ?? parseInt(this.rank);
-  }
-}
-
-export class Hand extends BaseHand<MyGame, MyPlayer> {}
-
-export class DrawPile extends Deck<MyGame, MyPlayer> {}
-
-export class MyPlayer extends Player {
-  hand!: Hand;
-  score: number = 0;
-}
-```
-
-## Action Patterns (actions.ts)
-
-<!-- typecheck: game src/rules/actions.ts -->
-```typescript
-import { Action, type ActionDefinition } from 'boardsmith';
-import { Card } from './elements.js';
-import type { MyGame } from './game.js';
-
-// Draw a card
-export function createDrawAction(): ActionDefinition {
-  return Action.create<MyGame>('draw')
-    .prompt('Draw a card')
-    .execute((args, ctx) => {
-      const card = ctx.game.deck.first(Card);
-      if (!card) {
-        return { success: false, error: 'The deck is empty.' };
-      }
-      card.putInto(ctx.player.hand);
-      ctx.game.message(`${ctx.player.name} drew a card`);
-      return { success: true };
-    });
-}
-
-// Play a card from hand
-export function createPlayAction(): ActionDefinition {
-  return Action.create<MyGame>('play')
-    .prompt('Play a card')
-    .chooseElement('card', {
-      prompt: 'Select a card to play',
-      elementClass: Card,
-      from: (ctx) => ctx.player.hand,
-    })
-    .execute(({ card }, ctx) => {
-      card.remove();
-      ctx.game.message(`${ctx.player.name} played ${card.rank}${card.suit}`);
-      return { success: true };
-    });
-}
-```
-
-## Custom UI Component (GameTable.vue)
-
+<!-- typecheck: game src/ui/Board.vue -->
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { findElements, getSuitSymbol, type TableBoardProps } from 'boardsmith/ui';
+import { useSeat } from 'boardsmith/next/ui';
+import { cardName, type game } from '../rules/index.js';
 
-const props = defineProps<TableBoardProps>();
+const seat = useSeat<typeof game>();
 
-// Find my hand - search for Hand element owned by this player
-const myHand = computed(() => {
-  if (!props.gameView) return [];
-  const hands = findElements(props.gameView, { className: 'Hand' });
-  const myHandElement = hands.find(h => h.attributes?.player?.seat === props.playerSeat);
-  return myHandElement?.children ?? [];
-});
+const data = computed(() => seat.view?.data ?? null);
+// This seat's own cards; another seat's hand is only { hidden: true, count }.
+const hand = computed(() => Object.keys(data.value?.hands.mine ?? {}));
+const others = computed(() => Object.entries(data.value?.hands.others ?? {}));
+const top = computed(() => (data.value ? data.value.discard[data.value.top] : undefined));
+const draw = computed(() => seat.moves.find((one) => one.move === 'draw'));
 
-// Find deck for card count display
-const deck = computed(() => {
-  if (!props.gameView) return null;
-  const decks = findElements(props.gameView, { className: 'DrawPile' });
-  return decks[0] ?? null;
-});
-
-const deckCount = computed(() => deck.value?.children?.length ?? 0);
-
-// The game is over when the flow completes. GameShell then draws its game-over
-// card, with the winners, over this board; to draw your own ending instead, see
-// "The End of the Game" in node_modules/boardsmith/docs/custom-ui-guide.md. During time travel
-// flowState is null, so this is false.
-const isGameOver = computed(() => props.state?.flowState?.complete === true);
-
-// Action availability
-const canDraw = computed(() => props.availableActions.includes('draw'));
-const canPlay = computed(() => props.availableActions.includes('play'));
-
-function suitClass(suit: string) {
-  return suit === 'H' || suit === 'D' ? 'red-suit' : 'black-suit';
-}
-
-function handleDraw() {
-  props.actionController.start('draw');
-}
-
-function handlePlayCard(cardId: number) {
-  // Use start() then fill() for chooseElement actions
-  props.actionController.start('play');
-  props.actionController.fill('card', cardId);
-}
+const SYMBOL = { H: '♥', D: '♦', C: '♣', S: '♠' } as const;
+const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D';
 </script>
 
 <template>
-  <div class="game-board">
-    <!-- Deck area -->
-    <div class="deck-area">
-      <div class="deck-pile" @click="canDraw && isMyTurn && handleDraw()">
-        <div class="card-back">
-          <span class="deck-count">{{ deckCount }}</span>
-        </div>
-      </div>
+  <div v-if="data" class="cards">
+    <ul class="cards__others">
+      <li v-for="[who, held] in others" :key="who">Seat {{ who }}: {{ held.count }} cards</li>
+    </ul>
+
+    <div class="cards__middle">
       <button
-        v-if="canDraw && isMyTurn"
-        @click="handleDraw"
-        class="action-button"
+        type="button"
+        class="cards__deck"
+        :aria-disabled="!draw?.available"
+        :aria-label="`Deck, ${data.deck.count} cards. ${draw?.available ? 'Draw a card' : ''}`"
+        @click="draw && seat.start('draw')"
       >
-        Draw Card
+        {{ data.deck.count }}
+      </button>
+      <div v-if="top" class="cards__card" :class="{ 'cards__card--red': red(top.suit) }" :aria-label="`Discard: ${cardName(top)}`">
+        {{ cardName(top).slice(0, -1) }}{{ SYMBOL[top.suit] }}
+      </div>
+    </div>
+
+    <div class="cards__hand">
+      <button
+        v-for="id in hand"
+        :key="id"
+        type="button"
+        class="cards__card"
+        :class="{ 'cards__card--red': red(data.hands.mine[id]!.suit), 'cards__card--target': seat.isTarget(id) }"
+        :aria-label="cardName(data.hands.mine[id]!)"
+        @click="seat.pick(id)"
+      >
+        {{ cardName(data.hands.mine[id]!).slice(0, -1) }}{{ SYMBOL[data.hands.mine[id]!.suit] }}
       </button>
     </div>
-
-    <!-- My hand -->
-    <div class="hand-area">
-      <h3>Your Hand</h3>
-      <div class="hand">
-        <div
-          v-for="card in myHand"
-          :key="card.id"
-          class="card"
-          :class="{ playable: canPlay && isMyTurn }"
-          @click="canPlay && isMyTurn && handlePlayCard(card.id)"
-        >
-          <!-- A card whose face this player may not see arrives without its suit -->
-          <template v-if="card.attributes?.suit">
-            <span class="rank" :class="suitClass(card.attributes.suit)">{{ card.attributes.rank }}</span>
-            <span class="suit" :class="suitClass(card.attributes.suit)">{{ getSuitSymbol(card.attributes.suit) }}</span>
-          </template>
-          <div v-else class="card-back" />
-        </div>
-      </div>
-    </div>
-
-    <p v-if="!isMyTurn && !isGameOver" class="waiting">Waiting for other player...</p>
   </div>
 </template>
 
 <style scoped>
-.game-board {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px;
-  gap: 24px;
-}
-
-.deck-area {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.deck-pile {
-  cursor: pointer;
-}
-
-.card-back {
-  width: 60px;
-  height: 84px;
-  background: var(--bsg-surface-3);
-  border: 2px solid var(--bsg-line-2);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.deck-count {
-  background: var(--bsg-surface);
-  padding: 4px 8px;
-  border-radius: 4px;
+.cards {
+  display: grid;
+  gap: var(--bsg-s4);
+  width: min(100%, 40rem);
+  font-family: var(--bsg-font);
   color: var(--bsg-ink);
-  font-weight: bold;
 }
 
-.hand-area {
-  width: 100%;
-  max-width: 600px;
-}
-
-.hand-area h3 {
-  margin-bottom: 12px;
-  color: var(--bsg-ink-2);
-}
-
-.hand {
+.cards__others {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
-  justify-content: center;
+  gap: var(--bsg-s3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
-.card {
-  width: 60px;
-  height: 84px;
-  background: var(--bsg-surface);
-  border: 2px solid var(--bsg-line-2);
-  border-radius: 8px;
+.cards__middle,
+.cards__hand {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  transition: transform 0.2s, box-shadow 0.2s;
+  flex-wrap: wrap;
+  gap: var(--bsg-s2);
 }
 
-.card.playable {
-  cursor: pointer;
-  border-color: var(--bsg-accent);
+.cards__card,
+.cards__deck {
+  display: grid;
+  place-items: center;
+  width: max(var(--bsg-tap-min), 3.5rem);
+  aspect-ratio: 5 / 7;
+  font-size: var(--bsg-text-lg);
+  color: var(--bsg-ink);
+  background: var(--bsg-surface);
+  border: 1px solid var(--bsg-line);
+  border-radius: var(--bsg-r-md);
 }
 
-.card.playable:hover {
-  transform: translateY(-12px);
-  box-shadow: 0 8px 16px color-mix(in srgb, var(--bsg-accent) 30%, transparent);
+.cards__deck {
+  background: var(--bsg-surface-3);
 }
 
-.rank {
-  font-size: 1.4rem;
-}
-
-.suit {
-  font-size: 1.2rem;
-}
-
-.red-suit {
+.cards__card--red {
   color: var(--bsg-danger);
 }
 
-.black-suit {
-  color: var(--bsg-ink);
-}
-
-.action-button {
-  background: var(--bsg-accent);
-  color: var(--bsg-accent-ink);
-  border: none;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-.waiting {
-  color: var(--bsg-ink-2);
+.cards__card--target {
+  box-shadow: 0 0 0 3px var(--bsg-accent);
 }
 </style>
 ```
 
 ## Key Rules
 
-1. **Use `findElements()`** - Searches entire tree recursively to find nested elements.
-2. **Use `getSuitSymbol()`** - From `boardsmith/ui` for card display; colour suits with theme tokens, so they read in both themes.
-3. **Visibility** - Use `contentsHidden()` for deck, `contentsVisibleToOwner()` for hands.
-4. **Card movement** - Use `card.putInto(destination)` to move cards.
-5. **chooseElement actions** - Use `start()` then `fill()` for user selections.
+1. **Cards are `standardCard` pieces in zones.** Rank 1 is the ace, 13 the king. A game that needs more fields spreads `cardFields` into its own `piece` kind (`node_modules/boardsmith/docs/kit.md`).
+2. **Visibility is in the schema.** The deck is `see: 'nobody'` (a count), hands are `perSeat(..., { see: 'owner' })`, the discard pile is open. The board reads `hands.mine` and `hands.others[seat].count`; it cannot read another seat's cards.
+3. **Move cards with `movePiece`.** It keeps the card's id, so a card that moves from a hidden hand to the open pile is shown by the move itself. There is no reveal call.
+4. **Readable ids.** The Action Panel shows a pick by its value, so a card's id is its name (`QH`). With `standardDeck(newId)` the panel would show numbers.
+5. **Shuffle with `random.shuffle`** in `setup`, `apply` or `after`. A draw cannot be taken back.
+6. **A private line goes `to` its seat.** What a seat is told must not depend on what it cannot see; `boardsmith test` checks this.

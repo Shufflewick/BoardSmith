@@ -23,8 +23,8 @@ shortcut; it is the only honest option.
 
 In order:
 
-1. `boardsmith trace-check --json`.
-2. `boardsmith drift-check --json`.
+1. `npx --no-install boardsmith-pipeline trace-check --json`.
+2. `npx --no-install boardsmith-pipeline drift-check --json`.
 3. `verify-game.md` Step 7 (Derived-Line Re-Check), dispatched exactly as written there.
 4. `verify-game.md` Step 8 (Worked-Example Replay), dispatched exactly as written there.
 5. Close (below).
@@ -41,7 +41,7 @@ mismatch, but it is reported as a question about the quote, never an accusation 
 
 ## The unchecked-classes report: formatted, never computed
 
-Run `boardsmith verify-source-free-check --json` and format its `uncheckedDefectClasses[]`, one
+Run `npx --no-install boardsmith-pipeline verify-source-free-check --json` and format its `uncheckedDefectClasses[]`, one
 line per entry, naming the class and the check that would have caught it (`defectClass` and
 `wouldHaveBeenCaughtBy` from the command's JSON).
 
@@ -63,7 +63,7 @@ honest, reportable fact about the project, not a defect in the pass.
 The Close DISPATCHES:
 
 ```
-boardsmith verify-close-record --project <dir>
+npx --no-install boardsmith-pipeline verify-close-record --project <dir>
 ```
 
 **With no `--run`.** Source-free mode never allocated a staging run, so there is no run ledger to

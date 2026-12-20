@@ -53,7 +53,7 @@ In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs
 
 Each chunk is dispatched as the `judgement` role's agent (`orchestrate/chunk-dispatch.md`). No
 review step starts until `npx boardsmith verify --chunk <slug>` has passed and
-`npx boardsmith review-gate <slug>` opens, in any chunk the run dispatches and for the cross-chunk
+`npx --no-install boardsmith-pipeline review-gate <slug>` opens, in any chunk the run dispatches and for the cross-chunk
 lens the run itself sends after a merge (`routing.md` "No Review Before Verify"). A `closed` return
 is checked as Step 4 says.
 
@@ -97,11 +97,11 @@ reviews them in one batch at the next blocking playtest. The orchestrator relays
 ruling or an archive override as "reversible" and so safe to settle alone, and never writes a
 sign-off. A designer decision about one chunk is never a precedent for another: an answer covers the
 question it answered, and a playtest waiver covers only the chunks it names, until it expires
-(`build/playtest.md` "The Verified Gate"). Code holds this line: `boardsmith chunk-signoff` is the
-only writer of a verified status, and `boardsmith chunk-check` refuses one it did not produce.
+(`build/playtest.md` "The Verified Gate"). Code holds this line: `npx --no-install boardsmith-pipeline chunk-signoff` is the
+only writer of a verified status, and `npx --no-install boardsmith-pipeline chunk-check` refuses one it did not produce.
 
 A project whose chunks were verified before those gates existed is refused until the designer
-records the one-time `boardsmith chunk-gate-transition --by "<designer>"` (`build/playtest.md`
+records the one-time `npx --no-install boardsmith-pipeline chunk-gate-transition --by "<designer>"` (`build/playtest.md`
 "Chunks Verified Before the Gates"). That is the designer's statement about their own chunks, so it
 is a gate like any other: put it to the designer, and never run it under the run's own name.
 
@@ -110,15 +110,15 @@ is a gate like any other: put it to the designer, and never run it under the run
 Before anything in this step or the next records or commits, if `main` is checked out, make the
 branch of the piece of work the run does next (`state-machine.md` "Branches and Landing"):
 `design-session` when `DESIGN.md` does not exist, otherwise `chunk-<slug>` for the chunk
-`npx boardsmith next-chunk` names, or, when it names none, the first chunk `RUN.md`'s
+`npx --no-install boardsmith-pipeline next-chunk` names, or, when it names none, the first chunk `RUN.md`'s
 `Open Gate:` names. Step 3 renames it `batch-<slug>` (`git branch -m`) when that chunk is built in
 a batch.
 
 Then run the checks `/bs-build-chunk` Step 0 owns, handling each as it says:
 
 ```bash
-npx boardsmith doctor
-npx boardsmith ingest-check
+npx --no-install boardsmith-pipeline doctor
+npx --no-install boardsmith-pipeline ingest-check
 ```
 
 On a non-zero `ingest-check` exit, re-read only `rulebook/INDEX.md` (never a slice, per the
@@ -194,7 +194,7 @@ still dispatched, never built here: this session writes no file.
 Loop until there is nothing left to build or a stop condition fires
 (`orchestrate/run-state.md` "Stop Conditions"). Each pass:
 
-1. **Derive the target chunk** with `npx boardsmith next-chunk`: the first chunk in `SKETCH.md`
+1. **Derive the target chunk** with `npx --no-install boardsmith-pipeline next-chunk`: the first chunk in `SKETCH.md`
    that is not verified, is not parked in `RUN.md`'s `Open Gate:`, and has everything it depends on
    verified. With nothing parked that is the first entry whose derived status is neither
    `verified` nor `verified (user-waived)`, exactly as `/bs-build-chunk` Step 2 routes. A non-zero
@@ -208,7 +208,7 @@ Loop until there is nothing left to build or a stop condition fires
      steps within a chunk.
 3. **Look for chunks that can be built beside it.** Take the target plus the next chunks
    `next-chunk` lists as buildable, in its order, that have citations and a `- Depends on:` line, and run
-   `npx boardsmith parallel-check <target> <next> [...]`, dropping the last chunk until it passes
+   `npx --no-install boardsmith-pipeline parallel-check <target> <next> [...]`, dropping the last chunk until it passes
    or only the target is left. A pass means the batch is independent in the sketch's dependency
    graph and shares no rulebook section; build it as `orchestrate/chunk-dispatch.md` "Parallel
    Dispatch" says, each chunk in its own worktree, every chunk in one message. Anything else is
@@ -224,14 +224,14 @@ Loop until there is nothing left to build or a stop condition fires
    `orchestrate/chunk-dispatch.md` "How a Parallel Batch Runs" gives: the lock in the main
    checkout before the worktrees exist, then each chunk's entry in its own worktree. Once they
    return, dispatch one fresh subagent per chunk, as the agent
-   `npx boardsmith agent judgement` names, per
+   `npx --no-install boardsmith-pipeline agent judgement` names, per
    `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/chunk-dispatch.md` — its seven-field brief, its
    no-designer rule, and its return shape.
 5. **Consume each return by field name.** For a `closed` return, Step 4's
    `npx boardsmith verify --check --chunk <slug>` runs first, before anything is written. Route on
    `outcome` per Step 4; the next record (the gate's, or the next `record dispatch`) fills that
    entry's `Outcome`/`Detail`. A chunk built in
-   its own worktree reaches the main checkout only through `npx boardsmith chunk-merge <slug>`, one
+   its own worktree reaches the main checkout only through `npx --no-install boardsmith-pipeline chunk-merge <slug>`, one
    merge at a time, once it has closed (`orchestrate/chunk-dispatch.md` "How a Parallel Batch
    Runs" step 5); when that merge records cross-chunk references, the audit's cross-chunk lens runs
    before anything else. A refused merge is fixed on the chunk's branch.
@@ -252,8 +252,8 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   brief (`Retry of:` naming the failed dispatch); on a second, stop and put it to the designer
   with the check's message, and re-dispatch only with their answer in the brief and
   `Designer answer:` in the re-dispatch's run log entry (`orchestrate/chunk-dispatch.md`
-  "The Return Shape", `routing.md`). Then run `npx boardsmith chunk-check <slug>` (with `--project` set to the chunk's
-  worktree when it was built in one, then `npx boardsmith chunk-merge <slug>` from the main checkout). A non-zero exit that names the
+  "The Return Shape", `routing.md`). Then run `npx --no-install boardsmith-pipeline chunk-check <slug>` (with `--project` set to the chunk's
+  worktree when it was built in one, then `npx --no-install boardsmith-pipeline chunk-merge <slug>` from the main checkout). A non-zero exit that names the
   sign-off means the chunk's verified status is not backed by the designer (or by a waiver naming
   it): treat the chunk as still at its playtest gate, never as closed. Otherwise relay the
   subagent's `designerSummary`, and dispatch the record that fills its run log entry and records
@@ -282,8 +282,8 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   `DECISIONS.md` entry it earns, then clears `RUN.md`'s `Open Gate:`
   (`orchestrate/questions.md` "The Two Non-Negotiables"). The answer is the designer's, given in this
   conversation; if the designer is not here to give it, the gate stays open (see "Who Answers a
-  Gate"). A `playtest` gate's sign-off is recorded with `boardsmith chunk-signoff`, and a waiver
-  with `boardsmith chunk-waiver`, only from what the designer said. First, with the record
+  Gate"). A `playtest` gate's sign-off is recorded with `npx --no-install boardsmith-pipeline chunk-signoff`, and a waiver
+  with `npx --no-install boardsmith-pipeline chunk-waiver`, only from what the designer said. First, with the record
   committed, run `npx boardsmith verify --chunk <slug>` (`state-machine.md` "Git Protocol") in the
   chunk's checkout: `chunk-signoff` refuses a commit with no passing `verify --chunk <slug>`
   result. Then **re-dispatch the same chunk** with
@@ -321,15 +321,16 @@ bot chunk below, without asking: it is a mandated chunk.
 shape). It belongs late — after game-end/scoring is verified, since an opponent needs real terminal
 states to evaluate against. If the sketch has **no** bot-opponent chunk and the game is a table
 (not a persistent world) of more than one seat, insert one before final acceptance without asking:
-`boardsmith validate` refuses such a game with no bot, since every seat no one has taken is played by
-one. A solo game (`maxPlayers: 1`) needs no bot-opponent chunk: its one seat is the player's. Dispatch the
-`judgement` role's agent (`npx boardsmith agent judgement`) against
+a player must be able to play it against the computer, and the game's `bot` in `rules.game` is what
+plays those seats (`node_modules/boardsmith/docs/bots.md`). A solo game (`players: { max: 1 }` in
+`rules.game`) needs no bot-opponent chunk: its one seat is the player's. Dispatch the
+`judgement` role's agent (`npx --no-install boardsmith-pipeline agent judgement`) against
 `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md`, on the `insert-chunk-<slug>` branch made from
 `main` first (`state-machine.md` "Branches and Landing"), with the bot chunk's slug as the work package
 and a `### Dispatch N` entry (`Work: insert-chunk`) in that chunk's run log, to insert it ahead of final acceptance (which
 re-validates dependency order and bumps the sketch version — never edit the ordered chunk list by
 hand), then continue the loop. A persistent world has no bots: it needs no bot-opponent chunk, and
-one its sketch carries is a sketch error to remove the same way, since the world backend refuses a
+one its sketch carries is a sketch error to remove the same way, since a world cannot have a
 `bot`. A real-time game (`boardsmith.json` `backend` is `"realtime"`) gets no bot-opponent chunk either
 (`realtime.md` "Bot"), and one its sketch carries is removed the same way.
 

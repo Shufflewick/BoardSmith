@@ -128,7 +128,7 @@ describe('boardsmith test', () => {
     const run = await spawnCli(['test'], project);
     expect(run.code).toBe(1);
     expect(run.stderr).toMatch(/vite\.config\.ts does not build its config with defineGameViteConfig/);
-    expect(run.stderr).toMatch(/boardsmith doctor --fix/);
+    expect(run.stderr).toMatch(/boardsmith-pipeline doctor --fix/);
     expect(run.stdout + run.stderr).not.toContain('wip.test.ts');
   });
 

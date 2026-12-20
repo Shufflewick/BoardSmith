@@ -129,9 +129,9 @@ describe('PROV-03 — check-status.md item 8: verification provenance and drift'
     expect(checkStatus).toMatch(/\*\*8\.\s+Verification provenance and drift\.\*\*/);
   });
 
-  it('runs `boardsmith chunk-provenance-status --json` and formats it, never computes', () => {
+  it('runs `boardsmith-pipeline chunk-provenance-status --json` and formats it, never computes', () => {
     const checkStatus = read('check-status.md');
-    expect(checkStatus).toContain('boardsmith chunk-provenance-status --json');
+    expect(checkStatus).toContain('boardsmith-pipeline chunk-provenance-status --json');
     expect(checkStatus).toMatch(/FORMAT its output|do not compute/i);
   });
 
@@ -159,11 +159,11 @@ describe('PROV-03 — check-status.md item 8: verification provenance and drift'
     expect(matches.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('item 12 runs `boardsmith ledger-check` and reports its findings rather than re-deriving them (#293)', () => {
+  it('item 12 runs `boardsmith-pipeline ledger-check` and reports its findings rather than re-deriving them (#293)', () => {
     const checkStatus = read('check-status.md');
     const item12 = checkStatus.slice(checkStatus.indexOf('**12. Ledger integrity.**'));
     expect(checkStatus).toContain('**12. Ledger integrity.**');
-    expect(item12).toContain('boardsmith ledger-check --json');
+    expect(item12).toContain('boardsmith-pipeline ledger-check --json');
     expect(item12).toMatch(/read-only/);
   });
 });
@@ -174,9 +174,9 @@ describe('decision 19 — item 9 reports rules staleness', () => {
     expect(checkStatus).toMatch(/^\*\*9\. /m);
   });
 
-  it('runs `boardsmith verify-impact-status --json` and formats it, never computes', () => {
+  it('runs `boardsmith-pipeline verify-impact-status --json` and formats it, never computes', () => {
     const checkStatus = read('check-status.md');
-    expect(checkStatus).toContain('boardsmith verify-impact-status --json');
+    expect(checkStatus).toContain('boardsmith-pipeline verify-impact-status --json');
   });
 
   it('names the uncapped staleFraction, staleSlugs, dispositionCounts, and contradictionsPending fields', () => {

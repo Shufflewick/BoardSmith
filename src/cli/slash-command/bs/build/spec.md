@@ -44,23 +44,42 @@ this step does not check off until every numbered claim is either covered or car
 named exemption (see "Exemptions" below). Silently covering nine of ten claims is exactly the
 failure this per-claim rule exists to make impossible.
 
+## Driving the Game in a Test
+
+Tests drive the game the way a host does, through `table(game, start)` from
+`boardsmith/next/testing` (`node_modules/boardsmith/docs/testing.md`), importing `game` from
+`src/rules/index.ts`:
+
+- **Start** with `table(game, { seats, seed })` (and `options` for a game option) to run the game's
+  setup, or with `table(game, { seats, data })` to start from a position. A worked position is
+  written as literal `data`, the whole state as the schema declares it, so the type check refuses
+  a position the game could not hold. Prefer a position to hunting for a seed: a position says what
+  the deal is, a seed only reproduces one.
+- **Act** with `play(seat, 'move', picks)`, which throws the rules' reason when they refuse.
+- **Read** what the claim is about: `refusal(seat, 'move', picks)` for the reason a move is
+  refused (it throws when the move is accepted), `data` for the whole state, `view(seat)` for what
+  that seat is sent, and `offers(seat)` for the moves the seat has now, each with `available` and
+  its `reason` when not. A claim about who sees what asserts on `view(seat)`, never on `data`.
+
+A board test (a `ui: touches|major` chunk) mounts `src/ui/Board.vue` with a seat the way
+`node_modules/boardsmith/docs/testing.md` "Testing a board" does: the board beside the real
+`ActionPanel`, both under one seat from `createSeat` and `provideSeat` (`boardsmith/next/ui`), the
+seat's table link answering from the rules (`build/test.md` "The A11y Floor" says how). It presses
+the board as a player does and asserts the move's outcome in the rules' data, and that the panel
+offers what the board marks.
+
 ## Tests That Can Fail (checked as code at `test`)
 
-`build/test.md` item 2(c) runs `boardsmith test-step-check <slug>` against what this step writes,
+`build/test.md` item 2(c) runs `npx --no-install boardsmith-pipeline test-step-check <slug>` against what this step writes,
 and it fails the chunk on each of these, so write the tests to meet them now:
 
 - **A claim listed in the Spec Manifest has a test that cites it.** A row's Claims Covered is a
   promise that a test in that file, not skipped, names each of those claims. List only what the
   file really covers.
-- **Every verb this chunk adds is dispatched through the engine** in at least one test:
-  `testGame.doAction(seat, 'verb', args)`, `tryAction`, `action(...).execute()`,
-  `runner.performAction`, an `action` op sent to the live session host
-  (`session.send(seat, { type: 'action', actionName: 'verb', ... })`), or a world's `take`. The
-  verb's name must be a literal the check can trace to the call: written there, or read from an
-  `it.each` row, a `for...of`, `forEach`, `map` or `flatMap` over a literal list, a field of an
-  object literal (one handed to a helper too), or either branch of a conditional. A test that
-  calls the rules function directly never exercises the engine's selections, conditions or flow,
-  and a verb only ever dispatched through `assertActionFails` does not count.
+- **Every move this chunk adds is dispatched through the engine** in at least one test —
+  `table.play(seat, 'move', picks)`, with the move's name a literal the check can trace to the call
+  (`build/test.md` says how far it traces). A test that calls a move's `apply` or a rules function
+  directly never exercises the engine's `who`, `when`, picks or `check`.
 - **Each test must be able to fail.** A test that asserts a value it just set up, a mock's own
   return, or a constant passes whatever the implementation does. The mutation check breaks the
   implementation in small ways and requires every test, and at least one test per claim, to fail
@@ -71,43 +90,21 @@ and it fails the chunk on each of these, so write the tests to meet them now:
 - **Nothing is called unreachable.** If a claim needs a guard, the guard's error is written for
   the person who hits it and a test reaches it. A case only the compiler can rule out is an
   exhaustive `never` check, not a comment saying it cannot happen.
-- **No test hand-builds a shell's context.** A board test mounts with `renderAsSeat`,
-  `tableShellContext` or `worldShellContext` (boardsmith/testing), never with game-context keys
-  provided by hand: a board reading a key only one of the two shells provides passes the test and
-  throws in the other shell.
+- **A board test mounts the real seat.** It mounts the board beside the real `ActionPanel` under
+  one seat made with `createSeat` and `provideSeat` (`boardsmith/next/ui`;
+  `node_modules/boardsmith/docs/testing.md` "Testing a board"), never a hand-built view: a board
+  that reads something the real seat does not give passes the test and fails on the page.
 - **A scan is a guard, and a guard runs nothing.** A test that only reads source as text (with
   `readFileSync`, an import ending `?raw`, or `import.meta.glob` with `query: '?raw'`) goes under
   `tests/guards/`, never in a Spec Manifest row, since no break in the code can make it fail. A
   guard never runs the game's code: no `.vue` component import (`?raw` is fine), no
-  `@vue/test-utils` or `boardsmith/testing`, no dispatched action, and no other import from the
+  `@vue/test-utils` or `boardsmith/next/testing`, no dispatched move, and no other import from the
   game's `src/`, directly or through a support file under `tests/`. The one exception is a module
   under `src/ui/` that runs nothing when it loads (a palette a contrast check reads): a guard may
   import its literal constants and types, never its functions.
 
-Real-time game (`boardsmith.json` `backend` is `"realtime"`): tests play input logs, there are no
-verbs to dispatch, and the smoke spec lists controls, not actions, all as `realtime.md` "Tests"
-says; the rest of this section applies.
-
-**Required output: the smoke test, for any chunk that adds an action or a UI control.** Such a
-chunk adds each new action's name to `actions` in the game's `tests/browser/smoke.spec.ts` (which
-`boardsmith init` writes), in the same change that adds the action. `npx boardsmith smoke`, which
-runs only on request because it plays whole seeded games, serves the game with `boardsmith dev` and walks it in Chromium: a seated player takes every action the panel
-offers and presses every control on the board, and the check fails on any page or console error,
-any offered action that fails, an offered action the spec does not list, and a listed one the walk
-never takes. At a table the walk acts for every seat in turn, and starts a new game when one ends
-with listed actions still to take. The walk deals every table game from a seed ("smoke" unless the
-spec's `seed` names others), so every run walks the same games and `npx boardsmith smoke` walks a
-failure again exactly. An action only some deals offer (offered only to a player dealt the right
-cards, say) is not unreachable: the chunk finds a seed whose deal offers it and lists it in `seed`,
-which takes one seed or a list walked in turn: `seed: ['smoke', '17']`. An action no walk from a
-fresh game can reach whatever the deal (offered only in a position play does not get to, such as a
-draw by threefold repetition) stays in `actions`, and the chunk names it in `unreachable` as well,
-with a sentence saying why: `unreachable: { claimDraw: 'Offered only after a threefold repetition,
-which a walk never plays.' }`. An action that ends the
-game, or that needs another seat to act first, is not one: the walk reaches both. Once the walk
-sees a declared action enabled, it must take it like any other, so a declaration never hides an
-offered action that does nothing; when it takes a declared action anyway, its summary says so:
-remove the declaration.
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): tests play input logs and there are no
+moves to dispatch, as `realtime.md` "Tests" says; the rest of this section applies.
 
 Tests belong to the chunk's own test files in the GENERATED game project — never BoardSmith's repo,
 and never appended to an earlier chunk's test file. Extending an earlier chunk's file is how a
@@ -121,24 +118,33 @@ meaningful. So `spec` may create **signature-only stubs** — and only signature
 exports its tests reference:
 
 ```typescript
-export function scoreHand(_hand: Card[]): number {
+export function scoreHand(_hand: readonly Card[]): number {
   throw new Error('not implemented — chunk scoring, spec step');
 }
+
+// A new move the tests play, offered to nobody until build writes it.
+const bid = rules
+  .move({ label: 'Bid', who: () => [] })
+  .apply(() => {
+    throw new Error('not implemented — chunk auction, spec step');
+  });
 ```
 
 The rules on stubs are absolute, because a stub is the one thing this step writes that lives in
 implementation files:
 
 1. **A stub's body is exactly one `throw`.** Never a `return 0`, never a `return []`, never a
-   `return null`. A stub that returns a value can accidentally satisfy an assertion and turn RED
+   `return null`. A stubbed move is listed in the game's `moves` with its label, `who: () => []`
+   and an `apply` that throws, and nothing else: its picks, `when` and `check` are behaviour. A stub that returns a value can accidentally satisfy an assertion and turn RED
    into a false GREEN — a `throw` structurally cannot.
 2. **The `throw` message names the chunk and this step**, so a stub that survives into `build`'s
    output is immediately identifiable as unfinished work rather than an obscure runtime error.
 3. **Stubs are the ONLY implementation-file writes `spec` makes.** No logic, no branches, no
    partial behavior "while I'm in here." Writing real behavior at `spec` time collapses RED and
    GREEN into one commit and destroys the evidence this step exists to produce.
-4. Types, interfaces, and enum members the tests reference may be declared in full — a type
-   declaration asserts no behavior and cannot make a test pass on its own.
+4. Types, interfaces, and the schema fields the tests' positions use may be declared in full — a
+   declaration asserts no behavior and cannot make a test pass on its own. Setup and `after` are
+   implementation.
 
 ## Run the Tests. Observe the Failure. Record It.
 
@@ -174,8 +180,8 @@ which of the two cases it is and act on that.
   Restructures" applies verbatim to this step: renaming an existing export or changing an existing
   signature to make a new test convenient is a restructuring change and needs explicit approval.
 - **Never patches the platform.** `build/build.md` "## Boundaries" applies in full —
-  `node_modules/boardsmith` is READ-ONLY, a library shortfall is FILED not patched, and built-in
-  BoardSmith UI is never suppressed. A test that can only pass by editing the library is a library
+  `node_modules/boardsmith` is READ-ONLY, a library shortfall is FILED not patched, and the Action
+  Panel is never hidden. A test that can only pass by editing the library is a library
   gap to file, not a test to work around.
 - **Never generates the worked-example tests.** Those are `build/test.md` item 3's, run at the
   `test` step against the finished code. `spec` covers the `## Interpretation` claims; the
@@ -192,7 +198,7 @@ end, and never ahead of the run. A guard under `tests/guards/` (above) is never 
 
 The table is not only this step's, and this section is its one statement of the rules. Every new
 test file this chunk writes that runs the game's code is a row, at any step, because only Spec
-Manifest files are mutation-tested and `boardsmith test-step-check` reports a new test file left
+Manifest files are mutation-tested and `npx --no-install boardsmith-pipeline test-step-check` reports a new test file left
 outside the table, wherever in the project it is:
 
 - **A test you can see fail** (a regression test `build` writes before its fix, run red against
@@ -218,16 +224,14 @@ own assertions fail (an
 `expect` or `assert` on an outcome, an `expect(() => ...).toThrow`, `.not.toThrow` or `rejects`, or
 a snapshot mismatch). A test that fails only because the broken game code threw, or only on an
 `expect.assertions(n)` count, is not credited. `.not.toThrow` earns credit only when it wraps the
-pinned action or behaviour. Wrapping the game's setup in it is still a setup-only test, not a pin.
+pinned move or behaviour. Wrapping the game's setup in it is still a setup-only test, not a pin.
 
 Moving an earlier chunk's test file (or deleting it and writing a similar one) counts as creating a
-new file, so the moved file needs a row here. Six kinds of file are never rows: every file under
-`tests/browser/`, which only Playwright runs and vitest never collects (the browser smoke test
-`tests/browser/smoke.spec.ts` among them), every sim (`*.sim.test.ts`, `build/test.md` item 4),
-which only `boardsmith test --sims` runs, the generated `tests/examples/<slug>.examples.test.ts`, a
-measurement harness under `design/chunks/<slug>/evidence/` (`state-machine.md` "Project Layout"), a
-guard under `tests/guards/`, and an earlier chunk's test file this chunk edits in place (which is
-that chunk's row).
+new file, so the moved file needs a row here. Four kinds of file are never rows: the generated
+`tests/examples/<slug>.examples.test.ts`, a measurement harness under
+`design/chunks/<slug>/evidence/` (`state-machine.md` "Project Layout"), a guard under
+`tests/guards/`, and an earlier chunk's test file this chunk edits in place (which is that chunk's
+row).
 
 A session that crashes mid-spec resumes by reading this table: a row with `RED Observed: pending`
 is unfinished work, a row with `yes` is done and must not be rewritten. This is the file-by-file
@@ -244,7 +248,7 @@ leave a completed `spec` unchecked (`build-chunk.md` "Every step persists before
 A chunk that introduces no new game behavior — a pure asset swap, a restyle, a refactor with no
 rules change — has no claims to pin and writes no behavioral tests. Name that exemption explicitly
 as the one row in `## Spec Manifest`, written exactly `| exempt | <reason> | n/a |` so
-`boardsmith test-step-check` can read it (an exempt row on a chunk that has claims is a finding).
+`npx --no-install boardsmith-pipeline test-step-check` can read it (an exempt row on a chunk that has claims is a finding).
 The reason cell must not be empty, and the only other rows allowed beside it are `none (regression)`
 rows; anything else is refused. The row is written that way
 so `boardsmith verify --chunk <slug>` can read it too: an exempt chunk that adds or changes no test file

@@ -6,7 +6,7 @@ import { boardsmithInstallKind, readBoardsmithVersion } from './boardsmith-versi
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 // Links the files this test reads by path, so --changed runs it when one alone changes (#1418).
-import.meta.glob('../cli.ts');
+import.meta.glob(['../cli.ts', '../pipeline-cli.ts']);
 
 const denyNextRead = vi.hoisted(() => ({ on: false }));
 vi.mock('node:fs', async (importOriginal) => {
@@ -33,8 +33,8 @@ describe('readBoardsmithVersion', () => {
     expect(readBoardsmithVersion()).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  it('src/cli/cli.ts contains no hardcoded quoted semver literal passed to .version()', async () => {
-    const cliSource = await fs.readFile(join(REPO_ROOT, 'src', 'cli', 'cli.ts'), 'utf-8');
+  it.each(['cli.ts', 'pipeline-cli.ts'])('src/cli/%s contains no hardcoded quoted semver literal passed to .version()', async (file) => {
+    const cliSource = await fs.readFile(join(REPO_ROOT, 'src', 'cli', file), 'utf-8');
     expect(cliSource).not.toMatch(/\.version\(['"]\d/);
   });
 

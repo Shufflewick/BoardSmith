@@ -421,7 +421,7 @@ export type TreeChanges = Record<string, ElementRecord | null>;
  *
  * Only the newest checkpoint (`head`) holds a whole tree. Each older one
  * holds the change from the tree after it, so a saved game is one tree plus
- * what each retained action changed (see `docs/state-size.md`).
+ * what each retained action changed.
  *
  * By default only the current turn is kept, and a game's `checkpoints: { max }`
  * caps it further. `baseIndex` keeps a range pruned by policy distinguishable
@@ -737,7 +737,7 @@ function currentState(snapshot: GameStateSnapshot): { state: SnapshotTree; flowS
  * Captures only the per-action state; the snapshot-wide fields and the
  * action history are read from the enclosing snapshot by
  * `GameRunner.fromCheckpoint`. Once a newer checkpoint is captured, the window
- * keeps only what changed (`OlderCheckpoint`); see `docs/state-size.md`.
+ * keeps only what changed (`OlderCheckpoint`).
  */
 export function createActionCheckpoint(game: Game): HeadCheckpoint {
   const flowState = game.getFlowState();

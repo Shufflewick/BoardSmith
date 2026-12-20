@@ -342,7 +342,7 @@ function renderVerifiedAgainstSection(record: VerifiedAgainstRecord): string {
 
 <!-- MACHINE-OWNED. Do not write between the fences below, and do not move or delete them.
 
-     \`boardsmith chunk-check <slug>\` computes this block from disk state: the SHA-256 of each
+     \`npx --no-install boardsmith-pipeline chunk-check <slug>\` computes this block from disk state: the SHA-256 of each
      rulebook slice this chunk cites, the rulebook index's own \`Source hash:\` line as the
      edition anchor, the installed engine's contract revision, and the verification scope
      \`computeVerificationScope()\` derives from disk. Any of those changing makes the block stale.
@@ -353,7 +353,7 @@ function renderVerifiedAgainstSection(record: VerifiedAgainstRecord): string {
      It is fenced rather than requested politely because a hand-authored provenance block is
      indistinguishable from a correct one by reading it, so it is made structurally impossible
      instead —
-     \`boardsmith chunk-check\` refuses to write, rather than silently re-fencing, when these
+     \`npx --no-install boardsmith-pipeline chunk-check\` refuses to write, rather than silently re-fencing, when these
      markers are gone. -->
 
 ${VERIFIED_AGAINST_BEGIN}${renderVerifiedAgainst(record)}${VERIFIED_AGAINST_END}
@@ -435,14 +435,14 @@ async function planVerifiedAgainst(
   if (chunkText === undefined) {
     throw new Error(
       `No chunk found at ${relChunkPath} in ${projectDir}.\n` +
-        `Check the slug, or run \`boardsmith chunk-provenance-status\` to list known chunks.`,
+        `Check the slug, or run \`npx --no-install boardsmith-pipeline chunk-provenance-status\` to list known chunks.`,
     );
   }
   const structureProblems = chunkStructureProblems(chunkText);
   if (structureProblems.length) {
     throw new Error(
       `${relChunkPath} has more than one place an edit to a heading or checklist line could land, so ` +
-        `an edit can miss the real one. Fix these, then run \`boardsmith chunk-check\` again:\n` +
+        `an edit can miss the real one. Fix these, then run \`npx --no-install boardsmith-pipeline chunk-check\` again:\n` +
         structureProblems.map((p) => `  • ${p}`).join('\n') +
         '\nA CHUNK.md made from an older CHUNK.template.md has such lines in its guidance comments; ' +
         'delete them from the comments, since the template no longer writes them.',
@@ -491,9 +491,9 @@ async function planVerifiedAgainst(
       throw new Error(
         `${relChunkPath}'s "${VERIFIED_AGAINST_HEADING}" section is missing its machine-owned fences.\n` +
           `Expected ${VERIFIED_AGAINST_BEGIN} ... ${VERIFIED_AGAINST_END}.\n` +
-          `This section is written by \`boardsmith chunk-check\`, never by hand. Restore it by\n` +
+          `This section is written by \`npx --no-install boardsmith-pipeline chunk-check\`, never by hand. Restore it by\n` +
           `deleting the entire "${VERIFIED_AGAINST_HEADING}" section from ${relChunkPath},\n` +
-          `then re-run \`boardsmith chunk-check ${slug}\`.`,
+          `then re-run \`npx --no-install boardsmith-pipeline chunk-check ${slug}\`.`,
       );
     }
     previousBody = chunkText.slice(fenced.start, fenced.end);
@@ -558,7 +558,7 @@ export async function chunkCheckCommand(
     slug,
     'Pass the slug of a chunk in this project, which is the name of a directory under ' +
       'design/chunks/ holding a CHUNK.md.\n' +
-      '`boardsmith chunk-provenance-status` lists them; `--project <dir>` picks a different ' +
+      '`npx --no-install boardsmith-pipeline chunk-provenance-status` lists them; `--project <dir>` picks a different ' +
       'project.',
   );
 
@@ -632,7 +632,7 @@ export async function chunkCheckCommand(
     }
     console.error('');
     console.error(styleText('yellow', `Re-read ${relChunkPath} before continuing — the copy you have is stale.`));
-    console.error(styleText('dim', `Then re-run \`boardsmith chunk-check ${slug}\`; it will pass.`));
+    console.error(styleText('dim', `Then re-run \`npx --no-install boardsmith-pipeline chunk-check ${slug}\`; it will pass.`));
   }
 
   process.exitCode = 1;
@@ -906,7 +906,7 @@ export async function chunkProvenanceStatusCommand(
           `NO RECORDED PROVENANCE YET — this project's verifications predate provenance ` +
             `recording, so all ${verifiedWithoutProvenance.length} verified chunk(s) lack a ` +
             `"${VERIFIED_AGAINST_HEADING}" block. This is expected for a project built before ` +
-            `this phase, not a fault. Run \`boardsmith chunk-check <slug>\` per chunk to record ` +
+            `this phase, not a fault. Run \`npx --no-install boardsmith-pipeline chunk-check <slug>\` per chunk to record ` +
             `provenance from here on.`,
         ),
       );
@@ -916,7 +916,7 @@ export async function chunkProvenanceStatusCommand(
           `VERIFIED WITHOUT PROVENANCE — this project DOES record provenance elsewhere, yet ` +
             `these chunks' Status claims verification with no valid ` +
             `"${VERIFIED_AGAINST_HEADING}" block behind it. That is the signature of a skipped ` +
-            `\`chunk-check\` at close. Run \`boardsmith chunk-check <slug>\` on each:`,
+            `\`chunk-check\` at close. Run \`npx --no-install boardsmith-pipeline chunk-check <slug>\` on each:`,
         ),
       );
     }
@@ -931,9 +931,9 @@ export async function chunkProvenanceStatusCommand(
       styleText('red',
         `VERIFIED WITHOUT SIGN-OFF: these chunks' Status claims verification that no valid ` +
           `designer sign-off backs. Where another chunk's commit made the edit that voided it, that ` +
-          `chunk names the file and signs off again. For a fix outside a chunk, run \`boardsmith fix-signoff\`. ` +
+          `chunk names the file and signs off again. For a fix outside a chunk, run \`npx --no-install boardsmith-pipeline fix-signoff\`. ` +
           `Otherwise, reopen the chunk and have the ` +
-          `designer sign it off with \`boardsmith chunk-signoff <slug>\`:`,
+          `designer sign it off with \`npx --no-install boardsmith-pipeline chunk-signoff <slug>\`:`,
       ),
     );
     for (const { slug, problems } of verifiedWithoutSignoff) {

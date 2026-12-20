@@ -1008,14 +1008,16 @@ export function buildExampleTranslationPayload(
 
   const targetGuidance =
     spec.kind === 'predicate'
-      ? 'This is a PREDICATE example. A direct function call against the project\'s exported API ' +
-        'surface below is a legitimate translation target — it does not need to route through ' +
-        'game.doAction(...). Construct the real element/argument values the predicate expects ' +
-        'from Setup, call the matching exported symbol, and assert against Expected.'
-      : 'This is a TRANSITION example. Translate it as an action-execution sequence: construct ' +
-        'the starting state described in Setup, execute the action target this example names ' +
-        '(e.g. game.doAction(...) or the project\'s own action-execution entry point), and assert ' +
-        'the resulting state matches Expected.';
+      ? 'This is a PREDICATE example. Translate it as a direct call on an exported function below ' +
+        'that decides it, with plain argument values of its declared types built from Setup, or, ' +
+        'when no function decides it, through a table: start table(game, { seats, data }) from ' +
+        "'boardsmith/next/testing' at a position where a move is accepted (played.play) or refused " +
+        '(played.refusal) only as the definition holds, and assert against Expected.'
+      : 'This is a TRANSITION example. Translate it as a table test: start ' +
+        "table(game, { seats, data }) from 'boardsmith/next/testing' with data a literal holding the " +
+        "position Setup describes (every field of the game's state), play the move this example " +
+        "names with played.play(seat, '<move>', { <picks> }) using the move and pick names in game's " +
+        'declaration, and assert Expected on played.data or played.view(seat).data.';
 
   const lines = [
     EXAMPLE_TRANSLATION_TOKEN,
@@ -1049,12 +1051,12 @@ export function buildExampleTranslationPayload(
       `"unexecutable" with unexecutableReason "missing-api-declaration" — never guess a signature.`,
     '',
     'Import paths: every module above is given relative to the project root (e.g. ' +
-      '"src/rules/game.ts"). Your `imports` will be hoisted into a generated file that always ' +
+      '"src/rules/index.ts"). Your `imports` will be hoisted into a generated file that always ' +
       'lives two nested directories below the project root — under the project\'s own test ' +
       'directory, inside its "examples" subdirectory — one level deeper than a hand-written ' +
       'single-directory test file. Write each import relative to THAT depth: a module at ' +
-      '"src/rules/game.ts" imports as "../../src/rules/game.js" from the generated file, never ' +
-      '"../src/rules/game.js" (the shallower depth a sibling hand-written test would use). ' +
+      '"src/rules/index.ts" imports as "../../src/rules/index.js" from the generated file, never ' +
+      '"../src/rules/index.js" (the shallower depth a sibling hand-written test would use). ' +
       'Getting this prefix wrong is the single most common way an otherwise-correct translation ' +
       'fails to even load.',
     '',

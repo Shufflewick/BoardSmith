@@ -10,22 +10,13 @@ const isDev = import.meta.env.DEV;
     </h3>
     <p class="unsupported-topology-panel__body">
       This game uses a layout that is outside the auto-UI's supported set
-      (grid, hex, stack, hand). Build a custom UI component for this game
-      — see the custom UI guide.
+      (grid, hex, stack, hand). Build a custom UI component for this game.
     </p>
 
     <aside v-if="isDev" class="unsupported-topology-panel__dev-aside">
       <p class="unsupported-topology-panel__dev-text">
         Dev: this topology has no auto-UI archetype — open the Debug panel
         (Ctrl/Cmd+D) to inspect the element tree, then implement a custom UI.
-        See the
-        <a
-          class="unsupported-topology-panel__dev-link"
-          href="/docs/custom-ui-guide.md"
-          target="_blank"
-          rel="noopener noreferrer"
-        >custom UI guide</a>
-        to get started.
       </p>
     </aside>
   </div>
@@ -72,14 +63,4 @@ const isDev = import.meta.env.DEV;
   margin: 0;
 }
 
-.unsupported-topology-panel__dev-link {
-  color: var(--bsg-accent);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  .unsupported-topology-panel__dev-link:hover {
-    color: var(--bsg-ink);
-  }
-}
 </style>

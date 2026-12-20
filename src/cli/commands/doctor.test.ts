@@ -66,7 +66,7 @@ const exists = (p: string) =>
     () => false,
   );
 
-describe('boardsmith doctor', () => {
+describe('boardsmith-pipeline doctor', () => {
   it('rejects a directory that is not a game project', async () => {
     await expect(doctorCommand({ project: dir })).rejects.toThrow(/No boardsmith\.json/);
   });
@@ -478,7 +478,7 @@ describe('boardsmith doctor', () => {
 
       await doctorCommand({ project: projectDir });
 
-      expect(printed()).toMatch(/1 to fix\.\nRun boardsmith doctor --fix to put them right\./);
+      expect(printed()).toMatch(/1 to fix\.\nRun npx --no-install boardsmith-pipeline doctor --fix to put them right\./);
       expect(printed()).not.toMatch(/hand edit/);
     });
 
@@ -496,7 +496,7 @@ describe('boardsmith doctor', () => {
 
       await doctorCommand({ project: projectDir });
 
-      expect(printed()).toMatch(/1 to fix, 1 conflict\(s\)\.\nRun boardsmith doctor --fix to put the 1 fixable finding\(s\) right\. The conflict\(s\) need a hand edit; --fix cannot resolve them\. Follow the instructions printed under each one above\./);
+      expect(printed()).toMatch(/1 to fix, 1 conflict\(s\)\.\nRun npx --no-install boardsmith-pipeline doctor --fix to put the 1 fixable finding\(s\) right\. The conflict\(s\) need a hand edit; --fix cannot resolve them\. Follow the instructions printed under each one above\./);
     });
   });
 
@@ -563,8 +563,8 @@ describe('boardsmith doctor', () => {
       expect(await read(hookPath(projectDir))).toBe(OWN_HOOK);
       expect(result.notes).toHaveLength(1);
       expect(printed()).toContain(result.notes[0]);
-      expect(result.notes[0]).toMatch(/delete \.git\/hooks\/pre-commit and run boardsmith doctor --fix/);
-      expect(result.notes[0]).toMatch(/boardsmith ingest-gaps/);
+      expect(result.notes[0]).toMatch(/delete \.git\/hooks\/pre-commit and run npx --no-install boardsmith-pipeline doctor --fix/);
+      expect(result.notes[0]).toMatch(/boardsmith-pipeline ingest-gaps/);
     });
 
     it('writes nothing into a hooks folder outside the project, with a note naming it (#1186)', async () => {
@@ -580,7 +580,7 @@ describe('boardsmith doctor', () => {
       expect(await fs.readdir(shared)).toEqual([]);
       expect(result.notes).toHaveLength(1);
       expect(result.notes[0]).toContain(`Left ${join(realpathSync(shared), 'pre-commit')} alone`);
-      expect(result.notes[0]).toMatch(/boardsmith ingest-gaps/);
+      expect(result.notes[0]).toMatch(/boardsmith-pipeline ingest-gaps/);
     });
 
     it('leaves a hook it cannot read alone, with a note that does not change the exit code (#1110)', async () => {
@@ -654,7 +654,7 @@ describe('boardsmith doctor', () => {
       expect(result.findings.filter((f) => f.kind === 'ingest-hook-not-current')).toEqual([]);
       expect(result.notes).toHaveLength(1);
       expect(result.notes[0]).toMatch(/^Left \.husky\/pre-commit alone: .*would be committed/);
-      expect(result.notes[0]).toMatch(/boardsmith ingest-gaps/);
+      expect(result.notes[0]).toMatch(/boardsmith-pipeline ingest-gaps/);
     });
 
     it('says git could not name the hooks folder, in git\'s words, rather than nothing (#1301)', async () => {

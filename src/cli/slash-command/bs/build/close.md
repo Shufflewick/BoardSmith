@@ -53,7 +53,7 @@ release) and no tail detailing.
    since the human last said yes" — and for the `chunk-<slug>/step-<name>` commit convention this
    hash sits alongside.
 
-3. **Record what this chunk was verified against.** Run `boardsmith chunk-check <slug>`. It
+3. **Record what this chunk was verified against.** Run `npx --no-install boardsmith-pipeline chunk-check <slug>`. It
    writes the machine-owned `## Verified Against` block. A NON-ZERO exit means it had to write or
    repair the block: re-read `chunks/<slug>/CHUNK.md` (the copy in context is stale) and re-run
    the command, which will then pass. Do not hand-author anything between the block's fences —
@@ -93,7 +93,7 @@ release) and no tail detailing.
    omitting the step — a reconciliation that never appears is indistinguishable from one that
    never ran.
 
-   Then run `boardsmith ledger-check`. A non-zero exit means the ledgers are wrong: fix every
+   Then run `npx --no-install boardsmith-pipeline ledger-check`. A non-zero exit means the ledgers are wrong: fix every
    entry it names, following the fix its message states, and run it again. This step
    is not done, and the lock is not released, until it exits zero. Never edit around a finding
    by renumbering a citation you have not traced, or by deleting an entry.

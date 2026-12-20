@@ -878,11 +878,119 @@ export function findDefinedVerbs(
   return verbs;
 }
 
-// assertActionFails is deliberately absent: a verb only ever seen failing has not been shown to work.
+// The `name` bindings each rules file exports as `export const name = rulesFor(...)`, so a game file that imports its rules can be read.
+export interface RulesExports {
+  files: ReadonlySet<string>;
+  bindings: ReadonlySet<string>;
+}
+
+const NO_RULES_EXPORTS: RulesExports = { files: new Set(), bindings: new Set() };
+
+const isRulesForCall = (node: unknown): boolean =>
+  isNode(node) && node.type === 'CallExpression' && calleeName(node.callee as AstNode) === 'rulesFor';
+
+export function findRulesExports(sources: readonly SourceFile[]): RulesExports {
+  const bindings = new Set<string>();
+  for (const { path, text } of sources) {
+    if (!text.includes('rulesFor')) continue;
+    walk(parseScoped(text, path).ast, (node) => {
+      if (node.type !== 'ExportNamedDeclaration' || (node.declaration as AstNode | null)?.type !== 'VariableDeclaration') return;
+      for (const declarator of (node.declaration as AstNode).declarations as AstNode[]) {
+        const id = declarator.id as AstNode;
+        if (id.type === 'Identifier' && isRulesForCall(declarator.init)) bindings.add(`${path}#${id.name as string}`);
+      }
+    });
+  }
+  return { files: new Set(sources.map((source) => source.path)), bindings };
+}
+
+function isRules(scoped: ScopedSource, node: AstNode, rules: RulesExports): boolean {
+  if (isRulesForCall(node)) return true;
+  if (node.type !== 'Identifier') return false;
+  const imported = importOf(scoped, node);
+  if (imported) return rules.bindings.has(`${resolveImport(scoped.file, imported.specifier, rules.files)}#${imported.name}`);
+  const def = scoped.references.get(node)?.resolved?.defs[0];
+  return def?.type === 'Variable' && isRulesForCall((def.node as unknown as AstNode).init);
+}
+
+// `const { game: defineGame } = rules` makes `defineGame(...)` a game call too.
+function isTakenFromRules(scoped: ScopedSource, callee: AstNode, rules: RulesExports): boolean {
+  const def = scoped.references.get(callee)?.resolved?.defs[0];
+  const declarator = def?.node as unknown as AstNode | undefined;
+  if (def?.type !== 'Variable' || (declarator!.id as AstNode).type !== 'ObjectPattern' || !isNode(declarator!.init)) return false;
+  const property = ((declarator!.id as AstNode).properties as AstNode[]).find(
+    (p) => p.type === 'Property' && (p.value as AstNode).type === 'Identifier' && (p.value as AstNode).name === callee.name,
+  );
+  return property !== undefined && ['game', 'world'].includes(staticKey(property.key, property.computed) ?? '') && isRules(scoped, declarator!.init, rules);
+}
+
+// A boardsmith/next game names its moves as the keys of `moves` in `rules.game({ ... })` or `rules.world({ ... })`.
+function isRulesGameCall(scoped: ScopedSource, node: AstNode, rules: RulesExports): boolean {
+  if (node.type !== 'CallExpression') return false;
+  const callee = node.callee as AstNode;
+  if (callee.type === 'Identifier') return isTakenFromRules(scoped, callee, rules);
+  return callee.type === 'MemberExpression' && ['game', 'world'].includes(calleeName(callee) ?? '') && isRules(scoped, callee.object as AstNode, rules);
+}
+
+// Any other `.game({ moves })` or `.game({ ...config })` is read too, since a rules object the check cannot trace must not hide its moves.
+function isOtherGameCall(scoped: ScopedSource, node: AstNode): boolean {
+  if (!['game', 'world'].includes(calleeName(node.callee as AstNode) ?? '')) return false;
+  return valuesOf(scoped, argAt(node, 0), []).some((config) => namesMoves(config) || spreads(config));
+}
+
+const namesMoves = (config: Value): boolean =>
+  isObjectLiteral(config) &&
+  (config.properties as AstNode[]).some((property) => property.type === 'Property' && staticKey(property.key, property.computed) === 'moves');
+
+// A spread may carry `moves` the check cannot see.
+const spreads = (config: Value): boolean =>
+  isObjectLiteral(config) && (config.properties as AstNode[]).some((property) => property.type === 'SpreadElement');
+
+function unreadableMoves(file: string | undefined): Error {
+  return new Error(
+    `${file ?? 'A rules file'}: the verbs check reads a game's moves only from an object written where rules.game is called ` +
+      '(spreads of objects in the same file are fine), so it cannot tell which moves this game has. ' +
+      'Write `rules.game({ ..., moves: { ... } })` in that file, listing each move by name; the moves themselves may be imported.',
+  );
+}
+
+function moveKeys(scoped: ScopedSource, value: Value, file: string | undefined): string[] {
+  if (!isObjectLiteral(value)) throw unreadableMoves(file);
+  return (value.properties as AstNode[]).flatMap((property) => {
+    if (property.type === 'SpreadElement') {
+      const spread = valuesOf(scoped, property.argument, []);
+      if (spread.length === 0) throw unreadableMoves(file);
+      return spread.flatMap((inner) => moveKeys(scoped, inner, file));
+    }
+    const name = staticKey(property.key, property.computed);
+    if (name === undefined) throw unreadableMoves(file);
+    return [name];
+  });
+}
+
+// The names of the moves a boardsmith/next game in this file declares; throws when the file builds a game whose moves it cannot read.
+export function findNextMoves(source: string, file?: string, rules: RulesExports = NO_RULES_EXPORTS): string[] {
+  if (!/\b(game|world)\b/.test(source)) return [];
+  const moves = new Set<string>();
+  const scoped = parseScoped(source, file);
+  walk(scoped.ast, (node) => {
+    if (node.type !== 'CallExpression' || argAt(node, 0) === undefined) return;
+    if (!isRulesGameCall(scoped, node, rules) && !isOtherGameCall(scoped, node)) return;
+    const configs = valuesOf(scoped, argAt(node, 0), []);
+    if (!configs.some(isObjectLiteral)) throw unreadableMoves(file);
+    const declared = valuesOf(scoped, argAt(node, 0), ['moves']);
+    if (declared.length === 0 && configs.some((config) => namesMoves(config) || spreads(config))) throw unreadableMoves(file);
+    for (const value of declared) moveKeys(scoped, value, file).forEach((name) => moves.add(name));
+  });
+  return [...moves];
+}
+
+// assertActionFails and a test table's refusal are deliberately absent: a verb only ever seen failing has not been shown to work.
 const DISPATCH_ENTRY_POINTS: Readonly<Record<string, number>> = Object.freeze({
   doAction: 1,
   tryAction: 1,
   take: 1,
+  play: 1,
   performAction: 0,
 });
 
@@ -891,6 +999,7 @@ export const DISPATCH_FORMS =
   "testGame.action('verb', seat)...execute(), runner.performAction('verb', seat), " +
   "session.send(seat, { type: 'action', actionName: 'verb', ... }) on the live session host, " +
   "world.take(seat, 'verb'), " +
+  "table.play(seat, 'move') or world.play(seat, 'move') from boardsmith/next/testing, " +
   "runner.apply({ command: { name: 'verb', ... }, ... }) on the world runner, " +
   'or a helper of the project\'s own ' +
   'under tests/ that passes the verb name, or the whole command, it is given to one of these (or to the world engine\'s applyCommand). ' +

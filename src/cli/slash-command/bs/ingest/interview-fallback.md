@@ -180,7 +180,7 @@ though there is no source file to archive on this path:
 - `Transcribed:` is the ISO date of the interview session.
 
 Leave `## Open Rules Gaps` and its fences exactly as the template has them: only
-`boardsmith ingest-gaps` writes that section, run by the `pre-commit` hook on the record agent's
+`npx --no-install boardsmith-pipeline ingest-gaps` writes that section, run by the `pre-commit` hook on the record agent's
 commit. A rule the designer named but could not define goes into its slice as a
 `Named-but-undefined (designer statement, ingest session, Q{n}): <rule name>` line, which the sweep copies into the section.
 

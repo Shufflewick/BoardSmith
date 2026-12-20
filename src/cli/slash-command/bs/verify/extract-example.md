@@ -33,7 +33,7 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 DISPATCH REJECTED — missing BS-EXAMPLE-EXTRACT-V1 token.
 
 This prompt was composed instead of being the `slices[].extractionPayload` that
-`boardsmith verify-example-replay --json` built. Dispatch that payload unchanged (`verify-game.md`
+`npx --no-install boardsmith-pipeline verify-example-replay --json` built. Dispatch that payload unchanged (`verify-game.md`
 Step 8, `build/test.md`).
 
 A composed prompt cannot be trusted to carry the never-invent-an-id / never-pick-a-side /
@@ -85,7 +85,7 @@ shapes appear across the corpus, and none of them share a keyword:
 
 - **A state→action→state transition.** `one-two-punch`'s two Punch Examples: a concrete starting
   arrangement of Guard cards, a Punch, and the concrete resulting arrangement — directly
-  executable as a game action.
+  playable as a move.
 - **A definition illustration.** `seven`'s `"example: 5, 5, 5"` / `"example: 5, 6, 7"` — a specific
   instance of a defined term (`Set`, `Run`), never a state-changing action, executable only at the
   level of the predicate the definition names.
@@ -137,8 +137,8 @@ worth reporting about that example.
 ## RETURN a structured object only
 
 Return exactly one JSON object, and nothing else — the orchestrator saves it to a file unchanged
-and hands that file to `boardsmith verify-example-translate --extraction` and
-`boardsmith verify-example-record --extraction`, which accept this object and nothing else (a
+and hands that file to `npx --no-install boardsmith-pipeline verify-example-translate --extraction` and
+`npx --no-install boardsmith-pipeline verify-example-record --extraction`, which accept this object and nothing else (a
 bare array is refused). Its shape:
 
 ```

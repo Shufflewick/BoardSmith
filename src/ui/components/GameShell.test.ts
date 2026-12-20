@@ -249,7 +249,7 @@ describe('GameShell — dev-mode board sizing 0x0 console.error (UIX-03)', () =>
   it('reports once when the board measures 0x0 after game state arrived', async () => {
     const reports = await collapseReports(Board, 1);
     expect(reports).toHaveLength(1);
-    expect(reports[0]![0]).toContain('Board Sizing');
+    expect(reports[0]![0]).toContain('useBoardSize()');
   });
 
   it('says nothing before game state arrives (the startup transient)', async () => {

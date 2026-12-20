@@ -260,7 +260,7 @@ export function applyTheme(
       console.warn(
         `[boardsmith] applyTheme ignored ${rejected.length} override(s): ${rejected.join(', ')}. ` +
           `Only --bsg-* custom properties with string values are applied ` +
-          `(e.g. { '--bsg-accent': '#00d9ff' }). See docs/ui-components.md "Theming" for the token list.`,
+          `(e.g. { '--bsg-accent': '#00d9ff' }).`,
       );
     }
   }

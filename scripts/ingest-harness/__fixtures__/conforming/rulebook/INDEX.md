@@ -7,7 +7,7 @@ Transcribed: 2026-07-27, checker fixture (hand-built, not a live ingest run)
 
 ## Open Rules Gaps
 
-<!-- MACHINE-OWNED. Written by `boardsmith ingest-gaps` from the slices' `Named-but-undefined`
+<!-- MACHINE-OWNED. Written by `boardsmith-pipeline ingest-gaps` from the slices' `Named-but-undefined`
      markers, never by hand. This fixture reproduces the exact shape that command emits — the
      markers verbatim, one per line, undeduplicated, between the fences and nothing else. -->
 

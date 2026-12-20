@@ -32,7 +32,7 @@ Its dispatches use the work package `ingest-rules`: reading and transcribing the
 `judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded before
 it is launched, by the `record` dispatch that precedes it (one record for a whole fan-out), as a
 `### Dispatch N` entry in `design/run-log/ingest-rules.md`, created from
-`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `boardsmith ledger-check`
+`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `npx --no-install boardsmith-pipeline ledger-check`
 checks that log exactly as it checks a chunk's.
 
 ## Invocation
@@ -75,9 +75,9 @@ Throwaway scripts (a probe, a conversion one-off) go in `.boardsmith/scratch/`, 
 gitignored. Never the project root. A script or capture a later step will cite as evidence goes in
 the committed `chunks/<slug>/evidence/` instead (`state-machine.md` "Project Layout").
 
-This skill does not run the `boardsmith doctor` layout gate the other `bs-` skills open with;
+This skill does not run the `npx --no-install boardsmith-pipeline doctor` layout gate the other `bs-` skills open with;
 `init` produces the current layout. If you are resuming into a project that predates `design/`
-(case 2 or 3 below), run `npx boardsmith doctor --fix` first.
+(case 2 or 3 below), run `npx --no-install boardsmith-pipeline doctor --fix` first.
 
 ## Step 0: State Detection
 
@@ -108,7 +108,7 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    there is no `source/`, and the record deletes `INDEX.md` too: Step 2's record writes it again.
    When the designer supplies a replacement document, the record deletes `source/` and
    `INDEX.md` as well, and the session archives the new one with
-   `npx boardsmith ingest-archive <path>` (`ingest/scaffold.md` says which flags it takes). Then
+   `npx --no-install boardsmith-pipeline ingest-archive <path>` (`ingest/scaffold.md` says which flags it takes). Then
    run `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` "Verification Sequence" from inside
    the project, skipping `init`, which already ran, and the `cd <name>` line, and continue at
    Step 2, with any archived rulebook as `{rulebookPath}`.
@@ -125,12 +125,13 @@ under; never scaffold inside it.
 ## Step 1: Scaffold + Verify
 
 First choose the backend, before anything is scaffolded, transcribed or asked in the interview:
-`${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "Choosing the Backend" says how. A real-time game
-adds `--realtime` to the `init` line; `init` records it as `boardsmith.json` `backend`, which every
+`${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "Choosing the Backend" says how. A table game is
+scaffolded with `--next` (written with `boardsmith/next`); a real-time game uses `--realtime` in
+its place on the `init` line; `init` records it as `boardsmith.json` `backend`, which every
 later step reads.
 
 Delegate the entire scaffold-and-verify sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`: deriving
-display/project/class names, running `boardsmith init`, verifying the empty skeleton compiles
+the display and project names, running `boardsmith init`, verifying the empty skeleton compiles
 (`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
 must start from a known-good, verified-compiling baseline.
 
@@ -195,12 +196,12 @@ it from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` (`intervi
 "Output Re-Target"). The record agent's job is to fill those sections, not to create the file.
 
 1. **Synthesis runs itself — you do not need to invoke it.** `init` installed a `pre-commit`
-   hook that runs `npx boardsmith ingest-gaps` on the first commit after slices exist, which the
+   hook that runs the project's `npx --no-install boardsmith-pipeline ingest-gaps` on the first commit after slices exist, which the
    record agent's commit is. Run it manually only if no commit will come before the approval
    gate:
 
    ```
-   npx boardsmith ingest-gaps
+   npx --no-install boardsmith-pipeline ingest-gaps
    ```
 
    It relabels presentation-only `Derived (p.N):` lines as `Visual (p.N):` and fills
@@ -221,7 +222,7 @@ it from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/INDEX.template.md` (`intervi
    `Source hash:`, and `Transcribed:` untouched — those are the provenance record a later verify
    pass reads, and they describe the archive Step 1 made. The same goes for
    `## Additional Sources`, when Step 1 archived more than one document: it is machine-owned,
-   written only by `boardsmith ingest-archive`.
+   written only by `npx --no-install boardsmith-pipeline ingest-archive`.
 
 4. **Component inventory + aspect ratio(s)** — every component mentioned, with citations and
    approximate aspect ratios (cards, tiles, board proportions), accumulated from the transcription
@@ -296,8 +297,8 @@ No File"). The agent does the following, commits, and returns the paths and the 
   chunks only (tail entries get no directory and no stub — see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`).
 - Seed `CONSTRAINTS.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md`, adding a
   `### C<n>` entry that quotes each bullet of the project `CLAUDE.md`'s "Hard constraints"
-  section, if it has one. `boardsmith constraint-check` refuses a project without this file,
-  and `boardsmith chunk-signoff` will not sign a chunk off until it holds.
+  section, if it has one. `npx --no-install boardsmith-pipeline constraint-check` refuses a project without this file,
+  and `npx --no-install boardsmith-pipeline chunk-signoff` will not sign a chunk off until it holds.
 - Seed `RULINGS.md` and `DECISIONS.md` as empty ledgers from their templates, so the later gates
   that first write them append to an existing ledger.
 - Do **NOT** create `DESIGN.md`. Per `${CLAUDE_SKILL_DIR}/../bs-shared/templates/DESIGN.template.md`'s own header, it is written
@@ -306,12 +307,12 @@ No File"). The agent does the following, commits, and returns the paths and the 
 - `ASSETS.md` and `rulebook/00-visual-survey.md` were already written at Step 3 — do not re-copy
   or re-write them here.
 
-- Run `npx boardsmith ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
+- Run `npx --no-install boardsmith-pipeline ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
   every dispatch this skill made, and fix what it names. Then it lands the `ingest-rules` branch
   on `main` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing") and
   returns the merge commit too.
 
-When it returns, run `npx boardsmith ledger-check` again; a refusal goes to a record with what it
+When it returns, run `npx --no-install boardsmith-pipeline ledger-check` again; a refusal goes to a record with what it
 names, on the next piece of work's branch, and is fixed before anything else.
 
 Fill each template's placeholders; never restate or reinvent its structure.

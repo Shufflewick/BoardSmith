@@ -77,7 +77,7 @@ In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs
 "The Designer's Session Writes No File".
 
 No review step starts until `npx boardsmith verify --chunk <slug>` has passed for the commit under
-review and `npx boardsmith review-gate <slug>` has opened: the red team, every audit round and the
+review and `npx --no-install boardsmith-pipeline review-gate <slug>` has opened: the red team, every audit round and the
 final-acceptance pass (`routing.md` "No Review Before Verify"). A step that fails is retried as `routing.md` "When a Step Fails" says. Every dispatch and review round is
 recorded in the chunk's run log.
 
@@ -125,21 +125,21 @@ Dispatch".
 On entry, before any other work, run:
 
 ```bash
-npx boardsmith doctor
+npx --no-install boardsmith-pipeline doctor
 ```
 
 **This is the layout gate and it is not optional.** Every design artifact lives under the
 project's `design/` directory, and every path named in this skill is relative to it
 (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Project Layout", which also says that
 throwaway scripts go in `.boardsmith/scratch/` and anything cited as evidence in the committed
-`chunks/<slug>/evidence/`). On a non-zero exit run `npx boardsmith doctor --fix`,
+`chunks/<slug>/evidence/`). On a non-zero exit run `npx --no-install boardsmith-pipeline doctor --fix`,
 which moves everything into place with `git mv` and deletes nothing, then continue. Do not
 hand-move these files and do not proceed against a project that failed this gate.
 
 Then run:
 
 ```bash
-npx boardsmith ingest-check
+npx --no-install boardsmith-pipeline ingest-check
 ```
 
 **This is not optional.** The pre-commit hook that performs ingest synthesis runs only when a
@@ -148,7 +148,7 @@ leave `rulebook/` out of step with its slices, and investigate reads `INDEX.md`.
 non-zero it has already repaired `rulebook/` on disk, and the copy of `rulebook/INDEX.md` in your
 context is stale: re-read `rulebook/INDEX.md` and any slice it names, then re-run the command until
 it passes. Where it prints a remedy instead of repairing, follow it. For a slice that does not say
-which document it was transcribed from, it prints an `npx boardsmith ingest-slice-source` line: in
+which document it was transcribed from, it prints an `npx --no-install boardsmith-pipeline ingest-slice-source` line: in
 a project with one document that line is complete; with several, ask the designer which document
 each listed slice came from (never infer it from the file name), then run it once per document,
 and re-run `ingest-check`.
@@ -186,7 +186,7 @@ designer's session (`/bs-build-game` Step 1b, before any dispatch). Return `outc
 `stuckDetail` saying the design session has not been signed off, so the run skipped it.
 
 The resume target is the chunk the brief names, never another: `/bs-build-game` derived it with
-`npx boardsmith next-chunk`. A brief naming a `verified` or `verified (user-waived)` chunk returns
+`npx --no-install boardsmith-pipeline next-chunk`. A brief naming a `verified` or `verified (user-waived)` chunk returns
 `outcome: stuck` rather than resuming it. Read that chunk's `chunks/<slug>/CHUNK.md` → route to the
 **first incomplete step** on its Step Checklist (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Step Names"). A chunk whose
 Status line reads `stale — re-derive before build` stops routing instead — see "Status Enum and
@@ -366,7 +366,7 @@ checkpoints) gets the human-verification gate — returned as a `playtest` gate 
 numbered click-by-click test script, which `/bs-build-game` puts to the designer, and a later
 dispatch records their item-by-item confirmation. Any other chunk skips the human stop entirely:
 `playtest.md` writes
-`Status: verified` off `build/test.md`'s automated test/sim pass and this group flows straight
+`Status: verified` off `build/test.md`'s automated test pass and this group flows straight
 through to `close`. If the designer's answer confirms the whole script clean, this group proceeds
 to `close`; if it reports any issue, to `revise`. A rules question surfaced during this chunk's
 work always stops it, milestone or not.

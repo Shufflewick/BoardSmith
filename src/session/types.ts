@@ -74,8 +74,7 @@ export interface GameDefinition {
    * per-seat view and presence hooks, typed by `boardsmith/world`, the module
    * that also runs them.
    *
-   * The engine's own share of a world is only `GameOptions.worldMode`
-   * (docs/core-concepts.md, "Snapshot Mode and World Mode"), which unlocks the
+   * The engine's own share of a world is only `GameOptions.worldMode`, which unlocks the
    * partition APIs and changes nothing else.
    *
    * docs/persistent-worlds.md is the authoring guide.
@@ -119,8 +118,6 @@ export interface GameDefinition {
    * checkpoints: { enabled: false }   // no undo, no time-travel
    * checkpoints: { actionHistory: 'undo' }   // keep only the action history undo reads
    * ```
-   *
-   * See `docs/state-size.md`.
    */
   checkpoints?: CheckpointPolicy;
   /**

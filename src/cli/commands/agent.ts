@@ -24,7 +24,7 @@ function escalatedRole(role: Role): Role {
   if (!(ESCALATION_LADDER as readonly string[]).includes(role)) {
     throw new Error(
       `The ${role} role does not climb: it checks another step's work, and when it finds a problem, the step whose work ` +
-        "it checked is the one that failed. Run `boardsmith agent <that step's role> --escalate`.",
+        "it checked is the one that failed. Run `npx --no-install boardsmith-pipeline agent <that step's role> --escalate`.",
     );
   }
   const next = nextRole(role as WorkRole);
@@ -42,6 +42,6 @@ export async function agentCommand(roleName: string, options: { project?: string
   const projectDir = projectDirOption(options.project);
   const asked = parseRole(roleName);
   const role = options.escalate ? escalatedRole(asked) : asked;
-  const config = await readProjectConfig(projectDir, { command: 'boardsmith agent', purpose: 'tell which agent each role is dispatched as' });
+  const config = await readProjectConfig(projectDir, { command: 'boardsmith-pipeline agent', purpose: 'tell which agent each role is dispatched as' });
   console.log(`${role}: ${dispatchableAgent(projectDir, config, role)}`);
 }

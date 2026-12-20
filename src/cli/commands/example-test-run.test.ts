@@ -115,7 +115,7 @@ describe('verifyExampleRunCommand', () => {
 
   it('refuses to run before the file is emitted, naming the command to run first', async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
-    await expectRunRefused(project, /missing.*boardsmith verify-example-emit --chunk punch/s);
+    await expectRunRefused(project, /missing.*boardsmith-pipeline verify-example-emit --chunk punch/s);
   });
 
   it('refuses to run when it cannot read the emitted file, rather than calling it missing', async () => {

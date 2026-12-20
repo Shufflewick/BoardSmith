@@ -5,6 +5,10 @@
      approved and before any chunk is built. It does not exist before then, and no chunk is built
      until it does.
 
+     The game starts as the Action Panel alone, the page BoardSmith builds when a game has no
+     board. A later chunk adds the board as `src/ui/Board.vue`, beside the Action Panel, and that
+     board is what this file designs (node_modules/boardsmith/docs/ui.md).
+
      CHANGING THIS FILE IS ITSELF A CHUNK: any edit here, or to the theme file it names, that
      re-styles or re-lays-out a previously verified surface flips those chunks back to `built`
      (see state-machine.md "Restyle Rule"). There is no silent "we'll re-verify later" — the flip
@@ -45,9 +49,11 @@
 ## Theme File
 
 <!-- The ONLY place color literals may appear in this game's UI: `src/ui/theme.css`, written at
-     sign-off from the chosen design and imported by the game's UI entry (`src/ui/index.ts`). It
-     holds the `--bsg-*` overrides for both schemes, in the four selectors node_modules/boardsmith/docs/ui-components.md
-     "Theming" gives, and the game's own `--game-*` tokens. The CSS lives there, not here, so the
+     sign-off from the chosen design and imported by the board (`src/ui/Board.vue`) once a chunk
+     adds it. It holds custom properties only: the `--bsg-*` values (node_modules/boardsmith/docs/ui.md
+     "Styling and layout" lists them) and the game's own `--game-*` tokens, for both schemes, in the
+     four selectors the page's light and dark follow (`:root` (dark, the default); `:root:not([data-theme])` inside
+     `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`). The CSS lives there, not here, so the
      signed-off design is carried into code as-is rather than re-interpreted. List here what each
      `--game-*` token is for. -->
 
@@ -95,8 +101,9 @@
   every component.
 - Don't: hardcode a literal color (hex/rgb/hsl) anywhere outside the theme file —
   color literals live only in the theme file, everything else references tokens.
-- Do: keep the Action Panel visible on every screen (beside the board at `medium`/`wide`, and
-  within one-thumb reach at `compact` 390×844 portrait); every action is in it.
+- Do: keep the Action Panel visible on every screen (beside the board on a wide window, and below
+  it within one-thumb reach at 390×844 portrait, with the board sized so both fit); every move is
+  in it. Never hide or cover it.
 - Do: design portrait one-thumb first (390×844), size interactive targets to `--bsg-tap-min`,
   keep zero horizontal overflow, and give cards/components tap-to-zoom inspection so text reads
   without pinching or sideways scrolling.

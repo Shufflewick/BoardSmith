@@ -210,7 +210,7 @@ describe('resolveFreshTranscription', () => {
       expectNeverCalledFake(result.reason);
       expect(result.reason).toContain('staged transcription is missing');
       expect(result.reason).toContain(`\`git restore ${slicesRel}\``);
-      expect(result.reason).toContain('`boardsmith verify-run-init`');
+      expect(result.reason).toContain('`npx --no-install boardsmith-pipeline verify-run-init`');
       expect(result.reason).not.toContain('--run-id');
       expect(result.reason).not.toMatch(/move .* aside/i);
 

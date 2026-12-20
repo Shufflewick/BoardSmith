@@ -75,8 +75,8 @@ Subcommands:
            pins a session id and invokes /bs-ingest-rules, then each subsequent turn resumes that
            same session with a scripted designer answer, reproducing accumulated interactive
            context instead of one single-shot auto-answer instruction.
-  assert   Report the ten produced-artifact checks plus gate item (g), print a summary and the
-           turn-count diagnostic, exit 0 only if all eleven pass.
+  assert   Report the ten produced-artifact checks plus gate items (g) and (h), print a summary and the
+           turn-count diagnostic, exit 0 only if all twelve pass.
 
 Options:
   --work-dir <dir>         Throwaway project root. 'stage' refuses an existing folder it did not
@@ -101,6 +101,18 @@ Options:
 
 function sha256File(filePath) {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+}
+
+// ingest-check --json's report, or undefined when it did not run far enough to print one.
+function readIngestCheck(stdout) {
+  try {
+    const report = JSON.parse(stdout ?? '');
+    return typeof report.repaired === 'boolean'
+      ? { unattributedSlices: [], unrecordedSliceSources: [], unanchoredExamples: [], ...report }
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function fail(message) {
@@ -350,6 +362,47 @@ function sessionCompleted(state) {
   return state.stoppedReason === 'completed';
 }
 
+// A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
+function runIngestCheck(projectDir) {
+  let ingestOutput;
+  try {
+    ingestOutput = { stdout: execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
+      cwd: projectDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }) };
+  } catch (error) {
+    ingestOutput = { stdout: error.stdout, failure: error.stderr || error.message };
+  }
+  const ingestCheck = readIngestCheck(ingestOutput.stdout);
+  if (!ingestCheck) {
+    fail(
+      `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
+        `${ingestOutput.failure ?? ingestOutput.stdout}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
+    );
+  }
+  return {
+    repaired: ingestCheck.repaired,
+    leftUnrepaired: [
+      ...ingestCheck.unattributedSlices.map((slice) => `${slice} (no source)`),
+      ...ingestCheck.unrecordedSliceSources.map(({ slice, source }) => `${slice} (source ${source} not recorded)`),
+      ...ingestCheck.unanchoredExamples.map((example) => `worked example ${JSON.stringify(example)}`),
+    ],
+  };
+}
+
+function referenceRepoCheck(referenceRepo, recordedHead) {
+  const refStatusNow = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
+  const refHeadNow = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const gClean = refStatusNow.trim() === '';
+  const gHeadMatches = refHeadNow === recordedHead;
+  const gPass = gClean && gHeadMatches;
+  const gDetail = gPass
+    ? `reference repo unchanged: clean, HEAD ${refHeadNow} matches recorded ${recordedHead}`
+    : `reference repo CHANGED: clean=${gClean} (status: ${refStatusNow.trim() || '(none)'}), head-matches=${gHeadMatches} (now ${refHeadNow} vs recorded ${recordedHead})`;
+  return { id: 'reference-repo-unmodified', letter: 'g', label: '~/BoardSmithGames/seven unmodified', pass: gPass, detail: gDetail };
+}
+
 function assertCmd(opts) {
   const { workDir, referenceRepo } = opts;
   const state = readStageState('assert', workDir);
@@ -379,25 +432,20 @@ function assertCmd(opts) {
     console.log(`[assert] as-left (pre-synthesis): ${c.id} ${c.pass ? 'PASS' : 'FAIL'} — ${c.detail}`);
   }
 
-  // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
-  let checkRepaired = false;
-  try {
-    execFileSync('npx', ['--no-install', 'boardsmith', 'ingest-check'], {
-      cwd: projectDir,
-      stdio: 'ignore',
-    });
-    console.log('[assert] `boardsmith ingest-check` exited 0 — synthesis was already current');
-  } catch {
-    checkRepaired = true;
-    console.log('[assert] `boardsmith ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
-  }
-
   if (!existsSync(path.join(projectDir, '.git'))) {
     fail(
       `the project ${projectDir} has no .git of its own, so a commit there would land in whatever repository ` +
         `encloses it. The driven session should have run git init in the project; refusing to commit.`,
     );
   }
+
+  const { repaired: checkRepaired, leftUnrepaired } = runIngestCheck(projectDir);
+  console.log(
+    checkRepaired
+      ? '[assert] `boardsmith-pipeline ingest-check` repaired stale synthesis (expected after ingest)'
+      : '[assert] `boardsmith-pipeline ingest-check` found the synthesis already current',
+  );
+
   try {
     execFileSync('git', ['-C', projectDir, 'add', '-A'], { stdio: 'ignore' });
     execFileSync(
@@ -421,15 +469,8 @@ function assertCmd(opts) {
     expectedSourceHash: state.expectHash,
   });
 
-  const refStatusNow = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
-  const refHeadNow = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const gClean = refStatusNow.trim() === '';
-  const gHeadMatches = refHeadNow === state.refHead;
-  const gPass = gClean && gHeadMatches;
-  const gDetail = gPass
-    ? `reference repo unchanged: clean, HEAD ${refHeadNow} matches recorded ${state.refHead}`
-    : `reference repo CHANGED: clean=${gClean} (status: ${refStatusNow.trim() || '(none)'}), head-matches=${gHeadMatches} (now ${refHeadNow} vs recorded ${state.refHead})`;
-  const gCheck = { id: 'reference-repo-unmodified', letter: 'g', label: '~/BoardSmithGames/seven unmodified', pass: gPass, detail: gDetail };
+  const gCheck = referenceRepoCheck(referenceRepo, state.refHead);
+  const gPass = gCheck.pass;
 
   const checksGating = checks.map((c) => {
     const asLeftCheck = asLeftChecks.find((a) => a.id === c.id);
@@ -437,8 +478,15 @@ function assertCmd(opts) {
       ? { ...asLeftCheck, detail: `${asLeftCheck.detail} [asserted on the as-left tree]` }
       : c;
   });
-  const allChecks = [...checksGating, gCheck];
-  const overallPass = checksGating.every((c) => c.pass) && gPass && sessionCompleted(state);
+  const ingestCheckClean = {
+    id: 'ingest-check-left-nothing',
+    letter: 'h',
+    label: 'ingest-check left nothing unrepaired',
+    pass: leftUnrepaired.length === 0,
+    detail: leftUnrepaired.length === 0 ? 'nothing left unrepaired' : `left unrepaired: ${leftUnrepaired.join(', ')}`,
+  };
+  const allChecks = [...checksGating, gCheck, ingestCheckClean];
+  const overallPass = checksGating.every((c) => c.pass) && gPass && ingestCheckClean.pass && sessionCompleted(state);
   const passCount = allChecks.filter((c) => c.pass).length;
 
   console.log('');
@@ -452,7 +500,7 @@ function assertCmd(opts) {
   });
   console.log('');
   console.log(
-    `Synthesis at end of ingest: ${checkRepaired ? 'STALE — repaired by `boardsmith ingest-check` (as /bs-build-chunk Step 0 does)' : 'already current'}`,
+    `Synthesis at end of ingest: ${checkRepaired ? 'STALE — repaired by `boardsmith-pipeline ingest-check` (as /bs-build-chunk Step 0 does)' : 'already current'}`,
   );
   console.log(`SUMMARY: ${passCount}/${allChecks.length} checks passing.`);
   console.log(overallPass ? 'OVERALL: PASS' : 'OVERALL: FAIL');

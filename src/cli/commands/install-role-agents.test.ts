@@ -58,7 +58,7 @@ describe('the role agents a global install writes into the home directory', () =
       expect(readFileSync(join(agentsDir(), `bs-${role}.md`), 'utf-8')).toContain('Your prompt starts with `Work package: <id>`');
     }
     const refusal =
-      'review nothing and reply only: `REVIEW REFUSED: no verify result in the prompt. Run npx boardsmith review-gate <slug> and put its brief in the review prompt.`';
+      'review nothing and reply only: `REVIEW REFUSED: no verify result in the prompt. Run npx --no-install boardsmith-pipeline review-gate <slug> and put its brief in the review prompt.`';
     for (const role of ['review', 'judgement']) {
       const text = readFileSync(join(agentsDir(), `bs-${role}.md`), 'utf-8').split(/\s+/).join(' ');
       expect(text, `bs-${role}`).toContain('Fast checks: done.');

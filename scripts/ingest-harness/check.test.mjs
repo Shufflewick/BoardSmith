@@ -282,11 +282,11 @@ describe('stated check counts', () => {
   it.each([
     ['README.md', README],
     ['run.mjs', fs.readFileSync(path.join(__dirname, 'run.mjs'), 'utf8')],
-  ])('%s states CHECK_IDS.length produced-artifact checks, plus one for gate item (g)', (_file, text) => {
+  ])('%s states CHECK_IDS.length produced-artifact checks, plus gate items (g) and (h)', (_file, text) => {
     const stated = [...text.matchAll(COUNT)].map(([phrase, word, kind]) => ({
       phrase: phrase.replace(/\s+/g, ' '),
       count: WORDS.indexOf(word),
-      expected: kind === 'produced-artifact checks' ? CHECK_IDS.length : CHECK_IDS.length + 1,
+      expected: kind === 'produced-artifact checks' ? CHECK_IDS.length : CHECK_IDS.length + 2,
     }));
     expect(stated.length).toBeGreaterThan(0);
     expect(stated.filter((s) => s.count !== s.expected).map((s) => s.phrase)).toEqual([]);

@@ -160,13 +160,13 @@ implementation terms. This is a total ban, not a style preference.
 The record must never use BoardSmith API or engine vocabulary to describe the design. Forbidden
 words (non-exhaustive; the spirit is "designer language only", these are the recurring offenders):
 
-- `action` — describe what the player does ("you pay rent"), never "the rent action fires."
-- `flow` — describe what happens next ("then the next player takes their turn"), never
-  "control returns to the flow."
+- `move` — describe what the player does ("you pay rent"), never "the payRent move applies."
+- `after` — describe what happens next ("then the next player takes their turn"), never
+  "the after hook passes the turn."
 - `state` — describe the game situation ("the property is now mortgaged"), never "state
   updates" or "game state."
-- `element` — describe the physical/visual thing ("the property card", "the token"), never
-  "element" or "GameElement."
+- `piece` / `zone` — describe the physical/visual thing ("the property card", "the token", "the
+  draw pile"), never "the card piece" or "the deck zone."
 
 If a claim from CHUNK.md's `## Interpretation` was written using engine vocabulary internally,
 translate it into designer language for this record — the citation carries forward, the

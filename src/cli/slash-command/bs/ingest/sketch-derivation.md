@@ -28,7 +28,7 @@ is a screen, not a turn. Pair that first render with the single simplest real ac
 that is cheapest to make correct) so the result is a genuine, observable core-loop turn — render
 **plus one simple action**, never render-plus-every-action. Every new game's core-loop chunk also
 authors a one-sentence `firstTurnTip` (telling a brand-new player the goal and first move on Turn
-1, set as `firstTurnTip` in `boardsmith.json` or `gameDefinition`; a table game only: `realtime.md` "Running the Game") and builds its UI portrait
+1, set as `firstTurnTip` in `boardsmith.json`; a table game only: `realtime.md` "Running the Game") and builds its UI portrait
 one-thumb first at 390×844 per `DESIGN.md`.
 
 **Milestone flag:** set the milestone flag on this chunk — SKETCH.template.md's
@@ -149,9 +149,9 @@ usually means the surface should have been introduced once, up front, and reused
 
 Every chunk entry, detailed or tail, also records a `- Depends on:` line: the chunks whose work it
 builds on, comma-separated, or `none`. A chunk depends on another when it uses that chunk's state,
-verbs, or rules; the core-loop chunk is `none`, and nearly everything else depends on it. Name
+moves, or rules; the core-loop chunk is `none`, and nearly everything else depends on it. Name
 direct dependencies only; the chain is followed by code. This line is the sketch's dependency
-graph: `boardsmith parallel-check` reads it to decide which chunks may be built at the same time
+graph: `npx --no-install boardsmith-pipeline parallel-check` reads it to decide which chunks may be built at the same time
 (`orchestrate/chunk-dispatch.md` "Parallel Dispatch"), and an entry without it is only ever built in
 order. When unsure whether two chunks touch the same state, list the dependency: a missing one lets
 two chunks be built blind to each other, while an extra one only costs a little time.
@@ -200,7 +200,7 @@ decision to bring one in scope.
 
 When the designer proposes a different chunk ordering than this heuristic would derive, the
 user's ordering wins unless a named hard dependency is violated — e.g. a scoring chunk that
-genuinely cannot function without a prerequisite chunk's element already existing. When a hard
+genuinely cannot function without a prerequisite chunk's pieces already existing. When a hard
 dependency blocks the requested ordering, name it concretely and propose the minimal prerequisite
 chunk needed to unblock it; do not silently reorder without explanation, and do not block the
 designer's ordering on a soft preference dressed up as a dependency.

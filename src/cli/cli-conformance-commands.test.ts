@@ -5,7 +5,7 @@ import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
-import { REPO_ROOT, spawnCli } from './spawn-cli.test-helper.js';
+import { REPO_ROOT, spawnPipelineCli } from './spawn-cli.test-helper.js';
 
 // A spawn can exceed vitest's 5s default under load; a hang guard, not a budget (spawn-cli.test-helper.ts).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -107,7 +107,7 @@ describe('trace-check — real CLI entry point', () => {
     const project = await makeTraceCheckFixtureWithFindings();
     const before = await hashProject(project);
 
-    const result = await spawnCli(['trace-check', '--project', project, '--json']);
+    const result = await spawnPipelineCli(['trace-check', '--project', project, '--json']);
 
     expect(result.code).toBe(0);
     const parsed = JSON.parse(result.stdout);
@@ -123,7 +123,7 @@ describe('trace-check — real CLI entry point', () => {
     const notBsProject = join(dir, 'not-a-bs-project');
     await fs.mkdir(notBsProject, { recursive: true });
 
-    const result = await spawnCli(['trace-check', '--project', notBsProject, '--json']);
+    const result = await spawnPipelineCli(['trace-check', '--project', notBsProject, '--json']);
 
     expect(result.code).toBe(1);
     const stderrLines = result.stderr.trim().split('\n').filter(Boolean);
@@ -141,7 +141,7 @@ describe('drift-check — real CLI entry point', () => {
     const repoDir = await makeDriftCheckFixtureWithDrift();
     const before = await hashProject(repoDir);
 
-    const result = await spawnCli(['drift-check', '--project', repoDir, '--json']);
+    const result = await spawnPipelineCli(['drift-check', '--project', repoDir, '--json']);
 
     expect(result.code).toBe(0);
     const parsed = JSON.parse(result.stdout);
@@ -156,7 +156,7 @@ describe('drift-check — real CLI entry point', () => {
     const notGitProject = join(dir, 'not-a-git-repo');
     await fs.mkdir(join(notGitProject, DESIGN_DIR, 'chunks'), { recursive: true });
 
-    const result = await spawnCli(['drift-check', '--project', notGitProject, '--json']);
+    const result = await spawnPipelineCli(['drift-check', '--project', notGitProject, '--json']);
 
     expect(result.code).toBe(1);
     const stderrLines = result.stderr.trim().split('\n').filter(Boolean);

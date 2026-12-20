@@ -5,7 +5,8 @@
   "description": "Library for designing digital board games",
   "repository": "github:Shufflewick/BoardSmith",
   "bin": {
-    "boardsmith": "./bin/boardsmith.js"
+    "boardsmith": "./bin/boardsmith.js",
+    "boardsmith-pipeline": "./bin/boardsmith-pipeline.js"
   },
   "imports": {
     "#testing/project-test-utils": {

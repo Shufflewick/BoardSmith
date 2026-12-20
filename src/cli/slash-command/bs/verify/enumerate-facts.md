@@ -28,7 +28,7 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 DISPATCH REJECTED — missing BS-ENUMERATE-V1 token.
 
 This prompt was composed instead of being the `slices[].enumeratorPayload` that
-`boardsmith verify-derive-check --json` built. Dispatch that payload unchanged (`verify-game.md`
+`npx --no-install boardsmith-pipeline verify-derive-check --json` built. Dispatch that payload unchanged (`verify-game.md`
 Step 7).
 
 A composed prompt cannot be trusted to carry the quote-only / no-arithmetic / approximate-flagging

@@ -24,10 +24,10 @@ non-variant slice.
 In canonical enumeration order:
 
 1. **Screen-reader playthrough — HUMAN-narrated.** The user runs VoiceOver themselves and plays
-   through the game. This exercises the `useAnnouncer()` floor — every `announce()` call
-   the game's chunks made along the way is the a11y surface this playthrough is verifying reaches
-   the screen reader correctly. This step is never dispatched to an agent; a screen reader session
-   requires a human ear.
+   through the game. The Action Panel, its refusal messages (`role="alert"`) and the message log
+   are BoardSmith's; this playthrough verifies that the game's own log lines, move labels and
+   prompts, and the board's `aria-label`s, read as a game a player can follow and finish by ear.
+   This step is never dispatched to an agent; a screen reader session requires a human ear.
 
 2. **200% zoom.** Confirm the UI remains usable and nothing clips, overlaps, or becomes
    unreachable at 200% browser zoom.
@@ -36,47 +36,46 @@ In canonical enumeration order:
    every interactive control meets `--bsg-tap-min` (44px default, never below 24px), is reachable
    for portrait one-thumb play, and nothing is too small or too close to a neighboring control to
    hit reliably on a real touch screen.
-   Measure in a browser context with `hasTouch: true, isMobile: true` (Playwright), not a
-   shrunken iframe: the shell sizes its own controls to 44px only under `(pointer: coarse)`, so a
-   mouse shows their smaller sizes. Save the first context's `storageState`, close that
-   context so the host frees seat 1, open the touch context with it, and take seat 1 if the seat
-   picker shows. Measure what a tap hits, not the box.
+   Measure in a browser context with `hasTouch: true, isMobile: true` (Playwright), so a board
+   that sizes its targets under `(pointer: coarse)` shows its touch sizes. Measure what a tap hits,
+   not the box. An Action Panel button under the floor is BoardSmith's: a `FILINGS.md` entry, not
+   this game's defect.
 
 4. **Colorblind pass on game-added colors.** Any color this game's chunks introduced beyond the
-   Slate token system (piece colors, player colors, custom status indicators) is checked under a
+   `--bsg-*` token system (piece colors, player colors, custom status indicators) is checked under a
    colorblind simulation for cues that colorblind players would miss.
 
-5. **Both Slate themes.** Confirm the UI holds up in both light and dark Slate themes — no
-   invisible text, no lost contrast, no theme-only regression.
+5. **Both themes.** Confirm the UI holds up in both the light and the dark theme, set by the
+   browser's colour scheme — no invisible text, no lost contrast, no theme-only regression.
 
-6. **Drag-drop keyboard alternates end-to-end.** Verify every drag-drop action in the game has a
-   working keyboard alternate, completable start to finish with no pointer/drag gesture at all.
-   This reuses `build/test.md` item 1's ActionPanel keyboard-only completion pattern (see
-   `build/test.md` "The A11y Floor — All Five Items", item 1) rather than re-deriving a new
-   keyboard-testing approach here: the same keyboard-only completion run that per-chunk `test`
-   already exercises for that chunk's own actions is run here end-to-end across every drag-drop
-   action the finished game contains, confirming none of them regressed to pointer-only across
-   the whole build.
+6. **Keyboard alternates end-to-end.** Verify every move the board offers by a tap has a
+   working keyboard alternate, completable start to finish with no pointer gesture at
+   all. The alternate is the Action Panel: every move is in it (`build/build.md` "The Action Panel
+   is complete, and the board never disagrees with it"), and per-chunk `test` already proves the
+   board and the panel agree on each chunk's moves (`build/test.md` "The A11y Floor — All Five
+   Items", item 1). Here, play each such move of the finished game through the panel with the
+   keyboard alone (Tab to it, Enter or Space to press), end to end, confirming none of them became
+   board-only across the whole build.
 
 7. **Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1 tip.**
-   Resize the GameShell iframe to 390×844 portrait via JS iframe-shrink in the page context (not
-   the whole browser window), and confirm:
+   Narrow the window, or the table iframe of the `boardsmith dev` page (iframe-shrink), to 390×844
+   portrait, and confirm:
    - the board is designed portrait one-thumb first (not a shrunken desktop layout) and plays
-     cleanly with one thumb at 390×844;
-   - **zero horizontal overflow** — after killing the dev host from the capture loop (since
-     `boardsmith smoke` starts its own dev server), run `npx boardsmith smoke` as part of final
-     acceptance, which runs `sidewaysScrolls()` at 390×844 portrait (and 844×390 landscape) with
-     touch enabled and fails on any sideways-scrolling page or box;
+     cleanly with one thumb at 390×844, the board and the first moves of the Action Panel on one
+     screen;
+   - **zero horizontal overflow** — at 390×844 portrait and 844×390 landscape, in a touch context,
+     the table page's document is no wider than the window (`scrollWidth` not above
+     `clientWidth`) and no box on the board scrolls sideways;
    - **tap-to-zoom card/component inspection** — interactively tap a card or text-heavy component
      during the 390×844 portrait pass and confirm an enlarged readable view appears with no
      pinching or sideways scrolling required to read text;
    - **one-sentence `firstTurnTip`** — confirm a clear one-sentence `firstTurnTip` is authored in
-     `boardsmith.json` or on `gameDefinition` and fits cleanly on Turn 1 at 390×844 portrait (a table game only: `realtime.md` "Running the Game").
+     `boardsmith.json` (a table game only: `realtime.md` "Running the Game").
 
 ## 5-Person Silent Phone Usability Gate
 
 Before this final-acceptance chunk closes, run the **5-person silent phone usability gate**
-(`node_modules/boardsmith/docs/custom-ui-guide.md` "Check it on a real phone", also wired into
+(`node_modules/boardsmith/docs/ui.md` "Check it on a real phone", also wired into
 `build/playtest.md` for `Milestone: final-acceptance`):
 
 1. Hand a real phone running the game to **5 unfamiliar players**, one at a time.
@@ -91,17 +90,16 @@ Like VoiceOver and colorblind review, this gate is human-run and never dispatche
 Split the seven checks across an agent-dispatched portion and a human-narrated portion:
 
 - **Agent-dispatched (checks 2, 3, 5, 6, 7):** a single fresh-context dispatch of the `review`
-  role's agent (`npx boardsmith agent review`, `routing.md`) handles
+  role's agent (`npx --no-install boardsmith-pipeline agent review`, `routing.md`) handles
   every check that is a screenshot, measurement, or scripted-completion check — 200% zoom, compact
-  `--bsg-tap-min` touch targets, both themes, drag-drop keyboard alternates end-to-end, and
-  390×844 portrait one-thumb mobile layout via iframe-shrink plus `npx boardsmith smoke`'s
-  `sidewaysScrolls()` zero-horizontal-overflow check, tap-to-zoom inspection, and `firstTurnTip`
-  check. This reuses `build/design-review.md`'s "Single Fresh-Context Adversarial
+  `--bsg-tap-min` touch targets, both themes, keyboard alternates end-to-end, and
+  390×844 portrait one-thumb mobile layout via iframe-shrink with its zero-horizontal-overflow
+  measurement, tap-to-zoom inspection, and `firstTurnTip` check. This reuses `build/design-review.md`'s "Single Fresh-Context Adversarial
   Dispatch" and "Dev-Host Lifecycle: Serve → Capture → Kill" verbatim — same independence
   discipline (a SEPARATE dispatch with no inherited conversation, and it NEVER reads CHUNK.md's
   `## Interpretation` or any prior framing, even though this is the "final" pass; being last in
   the pipeline is not a reason to relax that discipline), same serve/capture/kill sequence, same
-  breakpoint table.
+  tier table.
 - **Human-narrated (checks 1, 4, plus the 5-person silent phone usability gate):** the
   screen-reader playthrough (VoiceOver), the colorblind judgment, and the 5-person silent phone
   usability gate stay outside the dispatch template, performed and reported by the human directly —
@@ -112,7 +110,7 @@ Split the seven checks across an agent-dispatched portion and a human-narrated p
 
 This is a review, so it waits for verify like every other (`routing.md` "No Review Before
 Verify"): commit, run `npx boardsmith verify --chunk <slug>` for this final-acceptance chunk, then
-`npx boardsmith review-gate <slug>`. A refusal means nothing is dispatched; fix what verify names
+`npx --no-install boardsmith-pipeline review-gate <slug>`. A refusal means nothing is dispatched; fix what verify names
 first. When this chunk has added or changed no test file, its `## Spec Manifest` carries the one
 `| exempt | <reason> | n/a |` row (`build/spec.md` "Exemptions"), so its fast checks pass on
 typecheck alone; without that row they fail. Open, its brief fills `{verifyResult}` below, and the round is recorded as a
@@ -139,9 +137,10 @@ Read fresh: DESIGN.md (its "## Chosen Design", "## Theme File", "## Component Re
 "## Do / Don't" sections), the theme file `src/ui/theme.css`, and the finished game's UI code.
 
 Serve → capture → kill: start the dev host with `npx boardsmith dev --no-open`, wait for the
-exact string `Ready! Press Ctrl+C to stop.` (never `networkidle` — the dev host holds an open
-WebSocket connection and never reaches network idle), then make these five checks, and kill the
-dev server as an explicit numbered step before returning.
+exact string `Ready! Press Ctrl+C to stop.` (never `networkidle` — the dev host holds a live
+connection open and never reaches network idle), open `/?seat=1`, whose iframe is the real table
+page, then make these five checks, and kill the dev server as an explicit numbered step before
+returning.
 
 Judgement checks (the only ones you make):
 
@@ -153,26 +152,24 @@ its focused Action Panel button, and check 5 uses a phone viewport instead of sh
 1. 200% zoom — usable, nothing clips or becomes unreachable.
 2. Compact touch targets (`--bsg-tap-min`) — at 390×844 portrait, every interactive control meets
    `--bsg-tap-min` (44px default, never below 24px) and is reachable for one-thumb play.
-3. Both Slate themes — set `iframe.contentDocument.documentElement.dataset.theme` to `'light'`
-   then `'dark'` and confirm no invisible text or lost contrast in either.
-4. Drag-drop keyboard alternates end-to-end — using `build/test.md` item 1's ActionPanel
-   keyboard-only completion pattern (keyboard events only, no pointer/click simulation), complete
-   every drag-drop action in the finished game and confirm each has a working keyboard alternate.
+3. Both themes — capture in browser contexts set to the light and then the dark colour scheme
+   (Playwright `colorScheme`), which the table page's `--bsg-*` tokens follow, and confirm no
+   invisible text or lost contrast in either.
+4. Keyboard alternates end-to-end: for every move the board offers by a tap,
+   complete it start to finish in the Action Panel with the keyboard alone (Tab, then Enter or
+   Space; no pointer or click), and confirm each works.
 5. Portrait one-thumb mobile layout (390×844), zero horizontal overflow, tap-to-zoom, and Turn 1
-   tip — resize the GameShell iframe to 390×844 portrait via JS iframe-shrink in the page context
-   (never the whole browser window), confirm portrait one-thumb playability (not a shrunken
-   desktop layout), interactively tap a card/component with text to confirm tap-to-zoom inspection
-   reads text without pinching or sideways scrolling, confirm a one-sentence `firstTurnTip` is
-   authored in `boardsmith.json` or on `gameDefinition` and fits on Turn 1 (a table game only:
-   `realtime.md` "Running the Game"), and after killing the
-   dev host run
-   `npx boardsmith smoke` so its `sidewaysScrolls()` check verifies zero horizontal overflow at
-   390×844 portrait.
+   tip — narrow the window or the table iframe (iframe-shrink) to 390×844 portrait, confirm
+   portrait one-thumb playability (not a shrunken desktop layout) with the board and the first
+   moves of the Action Panel on one screen, interactively tap a card/component with text to
+   confirm tap-to-zoom inspection reads text without pinching or sideways scrolling, measure zero
+   horizontal overflow (the table page's `scrollWidth` not above its `clientWidth`, and no board
+   box scrolling sideways) at 390×844 and 844×390 in a touch context, and confirm a one-sentence
+   `firstTurnTip` is authored in `boardsmith.json` (a table game only: `realtime.md` "Running the
+   Game").
 
-Capture at representative widths inside each of the 3 tiers, citing BoardSmith's BREAKPOINTS
-(node_modules/boardsmith/src/ui/theme.ts) by name and value (compact: 640, medium: 1024, wide: 1440) — capture at 390×844
-portrait (compact), 800 (medium), and 1440 (wide), per `build/design-review.md`'s existing tier
-table.
+Capture at the 3 tiers of `build/design-review.md`'s tier table: 390×844 portrait (compact), 800
+(medium), and 1440 (wide).
 
 Return exactly: a list of { findingId, lens: 'final-acceptance', description, citation, severity }
 — one entry per defect found (empty array if none), same stable-ID shape (F1, F2, ...) the other
@@ -201,7 +198,7 @@ track.
 
 The `final-acceptance` content step above (coverage check + 7-point design-QA pass) is by far the
 heaviest single step in the skill — a coverage check, a fresh-context agent dispatch (serve →
-capture → kill across 3 breakpoints × 2 themes + end-to-end keyboard drag-drop), two human-narrated
+capture → kill across 3 tiers × 2 themes + end-to-end keyboard alternates), two human-narrated
 checks (VoiceOver + colorblind), and a fix-or-refute repair loop. The final-acceptance chunk
 therefore carries an **extra** handoff seam that ordinary chunks do not, between `final-acceptance`
 and `playtest`. That seam is a **resume checkpoint, not a mandatory stop**: the same session flows from
@@ -252,8 +249,8 @@ still reported, e.g. "Deferred: none"):
 - **Shipped** — the ordered list of chunks/behaviors that reached `verified` (or
   `verified (user-waived)`), read from SKETCH.md's `## Ordered Chunk List`.
 - **Test count** — the accumulated automated-suite total across every chunk, as last reported by
-  `build/test.md`'s own run. The sims (`*.sim.test.ts`), which run only under
-  `boardsmith test --sims`, are not in it.
+  `build/test.md`'s own run of `boardsmith test`. The engine's own checks it prints after the
+  suite are not in it.
 - **Deferred** — every item any chunk's `## Revision Rounds` disposed as "future scope," every
   `## Findings Ledger` entry disposed as "deferred," and every waived
   (`verified (user-waived)`) chunk, named by slug — the ideas-backlog the human still owns.

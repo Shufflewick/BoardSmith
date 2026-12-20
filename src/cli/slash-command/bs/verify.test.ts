@@ -12,7 +12,7 @@ import { installedSkillsTree } from '../../commands/installed-skills.test-helper
 import { flat, SKILL_FILES, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob('../../cli.ts');
+import.meta.glob(['../../cli.ts', '../../pipeline-cli.ts']);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -136,7 +136,7 @@ describe('verify/source-resolution.md — gated adoption flow (decision 1)', () 
   it('requires designer confirmation before ingest-archive runs', () => {
     const doc = flat(read('verify/source-resolution.md'));
     const stopIdx = doc.indexOf('STOP AND ASK the designer once');
-    const archiveIdx = doc.indexOf('boardsmith ingest-archive');
+    const archiveIdx = doc.indexOf('boardsmith-pipeline ingest-archive');
     expect(stopIdx).toBeGreaterThan(-1);
     expect(archiveIdx).toBeGreaterThan(stopIdx);
   });
@@ -599,7 +599,7 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
       skill.indexOf('## Step 7: Derived-Line Re-Check'),
       skill.indexOf('## Step 8: Worked-Example Replay'),
     );
-    expect(step7).toContain('boardsmith verify-derive-check --json');
+    expect(step7).toContain('boardsmith-pipeline verify-derive-check --json');
   });
 
   it('verify-game.md Step 7 dispatches the enumerators by role, never by model (#454)', () => {
@@ -608,8 +608,8 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
       skill.indexOf('## Step 7: Derived-Line Re-Check'),
       skill.indexOf('## Step 9: Close'),
     );
-    expect(step7).toContain('`npx boardsmith agent judgement`');
-    expect(step7).toContain('`npx boardsmith agent second-opinion`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent judgement`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent second-opinion`');
     expect(step7).not.toMatch(/\b(opus|sonnet|haiku)\b/i);
   });
 
@@ -696,13 +696,14 @@ describe('translate-example.md — CHECK-06/TEST-01\'s second judgment contract 
     expect(doc).toContain(EXAMPLE_TRANSLATION_TOKEN);
   });
 
-  it('has separately-headed transition and predicate branches; predicate names ScoringPattern, check, and the card-element input shape', () => {
+  it('has separately-headed transition and predicate branches; a transition starts a table at a position and plays the move', () => {
     const doc = read('verify/translate-example.md');
     expect(doc).toMatch(/\*\*`transition`:\*\*/);
     expect(doc).toMatch(/\*\*`predicate`:\*\*/);
-    expect(doc).toContain('ScoringPattern');
-    expect(doc).toContain('.check');
-    expect(doc).toMatch(/constructed card elements, not raw numbers/);
+    expect(doc).toContain('table(game, { seats, data })');
+    expect(doc).toContain("played.play(seat, '<move>'");
+    expect(doc).toContain('played.refusal');
+    expect(doc).not.toContain('doAction');
   });
 
   it('enumerates at least three named unexecutable reasons and forbids guessing at an absent API', () => {
@@ -782,8 +783,8 @@ describe('verify-game.md — CHECK-04 routing', () => {
     const skill = read('verify-game.md');
     expect(skill).toContain('BS-ENUMERATE-V1');
     expect(skill).toContain('BS-RECONCILE-V1');
-    expect(skill).toContain('boardsmith verify-derive-check --json');
-    expect(skill).toContain('boardsmith verify-derive-record');
+    expect(skill).toContain('boardsmith-pipeline verify-derive-check --json');
+    expect(skill).toContain('boardsmith-pipeline verify-derive-record');
   });
 
   it('Step 7 names the two enumerators\' roles, which validate keeps on different agents (#454)', () => {
@@ -792,8 +793,8 @@ describe('verify-game.md — CHECK-04 routing', () => {
       skill.indexOf('## Step 7: Derived-Line Re-Check'),
       skill.indexOf('## Step 8: Worked-Example Replay'),
     );
-    expect(step7).toContain('`npx boardsmith agent judgement`');
-    expect(step7).toContain('`npx boardsmith agent second-opinion`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent judgement`');
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline agent second-opinion`');
     expect(step7).not.toMatch(/\b(opus|sonnet|haiku)\b/i);
   });
 
@@ -842,11 +843,11 @@ describe('verify-game.md — CHECK-06 routing', () => {
     );
     expect(step8).toContain('BS-EXAMPLE-EXTRACT-V1');
     expect(step8).toContain('BS-EXAMPLE-TRANSLATE-V1');
-    expect(step8).toContain('boardsmith verify-example-replay --json');
-    expect(step8).toContain('boardsmith verify-example-translate');
-    expect(step8).toContain('boardsmith verify-example-record');
-    expect(step8).toContain('boardsmith verify-example-emit');
-    expect(step8).toContain('boardsmith verify-example-run');
+    expect(step8).toContain('boardsmith-pipeline verify-example-replay --json');
+    expect(step8).toContain('boardsmith-pipeline verify-example-translate');
+    expect(step8).toContain('boardsmith-pipeline verify-example-record');
+    expect(step8).toContain('boardsmith-pipeline verify-example-emit');
+    expect(step8).toContain('boardsmith-pipeline verify-example-run');
   });
 
   it('Step 8 states exit 0 and never-gates-the-Close, deliberately asymmetric with build/test.md\'s build-blocking step', () => {
@@ -944,9 +945,9 @@ describe('CHECK-02 no-fork guard — lens/repair prose sourced from build/*.md a
 
   it('repair-dispatch.md drives the repair steps through the verify-repair commands (#838)', () => {
     const doc = read('verify/repair-dispatch.md');
-    expect(doc).toContain('boardsmith verify-repair --project <dir> --run-id <runId> --json');
-    expect(doc).toContain('boardsmith verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json');
-    expect(doc).toContain('boardsmith verify-repair-close --project <dir> --run-id <runId> --chunk <slug> --json');
+    expect(doc).toContain('boardsmith-pipeline verify-repair --project <dir> --run-id <runId> --json');
+    expect(doc).toContain('boardsmith-pipeline verify-repair-round --project <dir> --run-id <runId> --chunk <slug> --json');
+    expect(doc).toContain('boardsmith-pipeline verify-repair-close --project <dir> --run-id <runId> --chunk <slug> --json');
   });
 
   it('repair-dispatch.md opens EVERY round of the run with verify-repair-round, including each loop-back to audit, carries on with a round still open, and sends triage to round-3 triage (#838, #1302)', () => {
@@ -1016,12 +1017,12 @@ describe('verify-game.md — repair/ruling-recheck routing and swept boundary cl
   });
 });
 
-describe('drift guard — every named boardsmith verify-* command actually exists in cli.ts (177-10, closing CR-05\'s failure mode)', () => {
-  const CMD_MENTION_RE = /`(?:boardsmith )?(verify-[a-z][a-z-]*)(?:\s[^`]*)?`/g;
+describe('drift guard — every named boardsmith-pipeline verify-* command actually exists in pipeline-cli.ts (177-10, closing CR-05\'s failure mode)', () => {
+  const CMD_MENTION_RE = /`(?:boardsmith-pipeline )?(verify-[a-z][a-z-]*)(?:\s[^`]*)?`/g;
 
   function registeredCliCommands(): Set<string> {
     const cliSource = readFileSync(
-      join(__dirname, '..', '..', 'cli.ts'),
+      join(__dirname, '..', '..', 'pipeline-cli.ts'),
       'utf-8',
     );
     const names = new Set<string>();
@@ -1039,7 +1040,7 @@ describe('drift guard — every named boardsmith verify-* command actually exist
     return names;
   }
 
-  it('every verify-* command mentioned in verify-game.md and bs/verify/*.md is registered in cli.ts', () => {
+  it('every verify-* command mentioned in verify-game.md and bs/verify/*.md is registered in pipeline-cli.ts', () => {
     const registered = registeredCliCommands();
     expect(registered.size).toBeGreaterThan(0);
 
@@ -1073,7 +1074,7 @@ describe('verify/source-free-mode.md — the reduced pass (decisions 1-8) (179-0
 
   it('source-free-mode.md formats the unchecked report from verify-source-free-check, never composing it itself', () => {
     const doc = read('verify/source-free-mode.md');
-    expect(doc).toContain('boardsmith verify-source-free-check --json');
+    expect(doc).toContain('boardsmith-pipeline verify-source-free-check --json');
     expect(doc).toMatch(/format(?:ted|s)? its `uncheckedDefectClasses/);
     expect(doc).toMatch(/MUST NOT contain a hand-authored list/);
   });
@@ -1121,7 +1122,7 @@ describe('the durable Close write — both Closes dispatch it (179-04)', () => {
 
   it('verify-game.md Step 9\'s Close section (extracted, not the whole file) dispatches verify-close-record with --run, before the commit bullet', () => {
     const step9 = verifyGameStep9Close();
-    expect(step9).toContain('boardsmith verify-close-record --project <project> --run <run-id>');
+    expect(step9).toContain('boardsmith-pipeline verify-close-record --project <project> --run <run-id>');
     const dispatchIdx = step9.indexOf('verify-close-record');
     const commitIdx = step9.indexOf('Commit per');
     expect(dispatchIdx).toBeGreaterThan(-1);
@@ -1131,7 +1132,7 @@ describe('the durable Close write — both Closes dispatch it (179-04)', () => {
 
   it('source-free-mode.md\'s Close section (extracted) dispatches verify-close-record WITHOUT --run', () => {
     const close = sourceFreeModeClose();
-    expect(close).toContain('boardsmith verify-close-record --project <dir>');
+    expect(close).toContain('boardsmith-pipeline verify-close-record --project <dir>');
     expect(close).not.toMatch(/verify-close-record[^\n]*--run/);
   });
 

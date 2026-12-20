@@ -89,6 +89,6 @@ export function assertStateBudget(measurement: SnapshotSizeMeasurement, budgetBy
       `  message log:    ${bytes(measurement.messageLogBytes)}\n` +
       'Shrink the game state (an uncapped message log and named-key objects are the usual causes), ' +
       'make each action change less of it, or cap a long turn\'s checkpoints with `checkpoints: { max }` ' +
-      'on the game definition. See docs/state-size.md.',
+      'on the game definition.',
   );
 }

@@ -19,15 +19,16 @@ designer.
 
 Every investigate dispatch names, by exact filename, the docs relevant to this chunk:
 
-- `node_modules/boardsmith/docs/core-concepts.md` — always.
-- `node_modules/boardsmith/docs/common-pitfalls.md` — always.
-- `node_modules/boardsmith/docs/actions-and-flow.md` — when the chunk involves actions.
-- `node_modules/boardsmith/docs/custom-ui-guide.md` and `node_modules/boardsmith/docs/ui-components.md` — for `ui: touches` or `ui: major`
-  chunks (this chunk's CHUNK.md `## ui:` tag).
-- `node_modules/boardsmith/docs/dice-and-scoring.md` — for dice-mechanic chunks.
-- For a real-time game (`boardsmith.json` `backend` is `"realtime"`), the docs `realtime.md`
-  "Choosing the Backend" lists, in place of `core-concepts.md`, `actions-and-flow.md`,
-  `custom-ui-guide.md` and `ui-components.md`.
+- `node_modules/boardsmith/docs/getting-started.md`, `node_modules/boardsmith/docs/rules.md`,
+  `node_modules/boardsmith/docs/kit.md`, `node_modules/boardsmith/docs/ui.md` and
+  `node_modules/boardsmith/docs/testing.md` — always. The game is written with `boardsmith/next`:
+  rules in `src/rules/index.ts`, the board in `src/ui/Board.vue`, tests through `table(...)`.
+- `node_modules/boardsmith/docs/bots.md` — when the chunk gives the game a bot.
+- `node_modules/boardsmith/docs/tutorials.md` — when the chunk writes the game's tutorial.
+- `node_modules/boardsmith/docs/persistent-worlds.md` — when the game is a persistent world
+  (`boardsmith.json` `backend` is `"world"`).
+- For a real-time game (`boardsmith.json` `backend` is `"realtime"`, chosen as `realtime.md`
+  "Choosing the Backend" says), `node_modules/boardsmith/docs/realtime-games.md` in place of `rules.md`, `kit.md` and `ui.md`.
 - `DESIGN.md` and the theme file it names — for `ui: touches` or `ui: major` chunks.
 
 Also carry `build/build.md`'s "## Boundaries" rule forward into this chunk's interpretation:
@@ -50,7 +51,7 @@ A fresh-context subagent of the `judgement` role (`routing.md`) reads, for this 
 
 ## Fan-Out Dispatch
 
-Dispatch one fresh subagent as the `judgement` role's agent (`npx boardsmith agent judgement`),
+Dispatch one fresh subagent as the `judgement` role's agent (`npx --no-install boardsmith-pipeline agent judgement`),
 recorded as a `### Dispatch N` entry in the chunk's run log. Fill `{gameName}`, `{slug}`, the
 resolved slice paths, and the resolved doc list from above; a fresh-context subagent has no
 inherited knowledge of where this chunk's sources live:
@@ -66,9 +67,9 @@ the reads together rather than one after another (none depends on another):
   - RULINGS.md (rulings outrank the rulebook — read it as the composite source of truth
     together with the slices above)
   - DECISIONS.md
-  - {resolvedDocList} (e.g. node_modules/boardsmith/docs/core-concepts.md, node_modules/boardsmith/docs/common-pitfalls.md, and any of
-    node_modules/boardsmith/docs/actions-and-flow.md / node_modules/boardsmith/docs/custom-ui-guide.md / node_modules/boardsmith/docs/ui-components.md /
-    node_modules/boardsmith/docs/dice-and-scoring.md that apply to this chunk)
+  - {resolvedDocList} (node_modules/boardsmith/docs/getting-started.md, rules.md, kit.md, ui.md
+    and testing.md, and any of node_modules/boardsmith/docs/bots.md / tutorials.md /
+    persistent-worlds.md that apply to this chunk)
   - DESIGN.md (only if this chunk's `## ui:` tag is touches or major)
 
 WRITE directly into this chunk's CHUNK.md — do not return this content, write it yourself:
@@ -89,7 +90,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      rulebook slice, RULINGS.md, DECISIONS.md) by its heading, `§"<heading text>"`, or by line
      range. Cite code by file and line: `Source: ../old/lib/combat.pm:101-135`. Cite BoardSmith's
      own source or docs from the installed package, the version this project runs:
-     `Source: ../node_modules/boardsmith/src/engine/flow/engine.ts:1309-1312`, never
+     `Source: ../node_modules/boardsmith/src/next/undo.ts:40-52`, never
      `BoardSmith:src/...`, which names no file this project has. A claim about code this chunk
      replaces ("the draw path returns a loss today") stays quoted as it was: once build has
      changed the line, pin the location to a commit of this chunk that still has it, with
@@ -111,7 +112,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      Never write that the source is missing without those `Searched:` lines: a gap you did not
      show is a gap nobody can check. Append new claims after any already present — never
      renumber existing claims (CHUNK.template.md's parse contract). When you are done, run
-     `boardsmith claim-quote-check {slug}` and fix every claim it refuses before you return.
+     `npx --no-install boardsmith-pipeline claim-quote-check {slug}` and fix every claim it refuses before you return.
   2. `## Visibility Declaration` — what is hidden from whom, keyed to the claim numbers above
      (e.g. "claim 3: the drawn card is hidden from all other seats until played"). If this chunk
      has no hidden information, write that explicitly ("none — no hidden information in this
@@ -119,7 +120,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
   3. `## Newly Discovered Citations` — append any INDEX-discovered slice not already cited by
      the chunk, so the record shows what search surfaced beyond the original citations. Cite it
      by section or by line (`rulebook/<file>.md §"<section>"`, `rulebook/<file>.md:N-M`): a bare
-     slice path claims the whole page, and `boardsmith parallel-check` then keeps this chunk from
+     slice path claims the whole page, and `npx --no-install boardsmith-pipeline parallel-check` then keeps this chunk from
      running beside any chunk that cites another part of that page.
 
 Do not restructure CHUNK.md's other sections. Fill only the three named above.
@@ -140,12 +141,12 @@ slice paths plus the embedded claims list: they never open CHUNK.md.
 
 Every rule claim carries its exact quote and location, and a claim the sources do not back is an
 open question (`Q<N>.`) that shows where it looked (the shape is in the dispatch prompt above).
-`boardsmith claim-quote-check <slug>` enforces this: it re-opens every cited location and refuses
+`npx --no-install boardsmith-pipeline claim-quote-check <slug>` enforces this: it re-opens every cited location and refuses
 a claim with no quote, a quote that is not at its citation, a location that does not exist, and an
 open question with no `Searched:` line. It works the same for a rulebook-sourced project (cite a
 heading) and a code-sourced one (cite file and lines).
 
-The orchestrator runs `boardsmith claim-quote-check <slug>` itself once the investigate subagent
+The orchestrator runs `npx --no-install boardsmith-pipeline claim-quote-check <slug>` itself once the investigate subagent
 returns, before checking off `investigate`, and before it fills that dispatch's run log Outcome.
 A non-zero exit means the claims are not done, and the investigate (or re-investigate) dispatch
 has failed at `judgement`: record its Outcome `failed` with the refusals in its Detail. The claims
@@ -160,7 +161,7 @@ non-zero. Open questions go to `build/ask.md` as part
 
 ### Chunks Verified Before Claims Carried Quotes
 
-A chunk verified before claims carried quotes has claims with no quotes. The one-time `boardsmith
+A chunk verified before claims carried quotes has claims with no quotes. The one-time `npx --no-install boardsmith-pipeline
 chunk-gate-transition` (`build/playtest.md` "Chunks Verified Before the Gates") records each such
 claim with a hash of its text in `design/GATE-TRANSITION.md`, and from then on `claim-quote-check`
 accepts it, reported `preGate`, while its text is unchanged. A repair or re-audit of such a chunk

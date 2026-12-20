@@ -142,7 +142,6 @@ describe('a search that throws away its steps', () => {
     expect(warnings[0]).toContain('"rank" on Card');
     expect(warnings[0]).toContain('is not known here');
     expect(warnings[0]).toContain('determinize');
-    expect(warnings[0]).toContain('docs/bot-system.md');
     expect(warnings[0]).not.toContain('at random');
   });
 

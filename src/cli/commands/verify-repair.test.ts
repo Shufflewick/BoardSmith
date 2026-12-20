@@ -13,7 +13,7 @@ import {
   verifyRepairRoundCommand,
   VERIFY_RUN_ROUND_BUDGET,
 } from './verify-repair.js';
-import { createProgram } from '../cli.js';
+import { createPipelineProgram } from '../pipeline-cli.js';
 import { DESIGN_DIR, chunkMdPath } from '../lib/project-paths.js';
 import {
   readLedgerOrThrow,
@@ -400,7 +400,7 @@ describe('verify-repair-round — refuses a path before it reads anything', () =
 
 describe('cli — the post-repair commands are registered', () => {
   it('registers verify-repair-round and verify-repair-close, each requiring --chunk and taking --run-id', () => {
-    const program = createProgram();
+    const program = createPipelineProgram();
     for (const name of ['verify-repair-round', 'verify-repair-close']) {
       const command = program.commands.find((c) => c.name() === name);
       expect(command, `${name} is not registered`).toBeDefined();

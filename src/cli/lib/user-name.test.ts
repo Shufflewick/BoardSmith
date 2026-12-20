@@ -6,7 +6,11 @@ import { describe, it, expect } from 'vitest';
 import { assertBareName, assertGameName } from './user-name.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob('../cli.ts');
+import.meta.glob([
+  '../cli.ts',
+  '../pipeline-cli.ts',
+  '../commands/{init,chunk-provenance,claim-quotes,chunk-signoff,constraint-check,test-step-check,parallel-check,chunk-merge,review-gate}.ts',
+]);
 
 describe('assertGameName', () => {
   it('accepts the kebab-case names the catalogue actually uses', () => {
@@ -108,7 +112,7 @@ describe('assertBareName', () => {
 
 describe('every positional CLI argument is decided to be a name or a path', () => {
   const cliDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const cliText = readFileSync(join(cliDir, 'cli.ts'), 'utf-8');
+  const cliText = ['cli.ts', 'pipeline-cli.ts'].map((file) => readFileSync(join(cliDir, file), 'utf-8')).join('\n');
 
   const PATH_ARGUMENTS = ['ingest-archive <rulebook>', 'test [patterns...]', 'run-op <request>'];
 

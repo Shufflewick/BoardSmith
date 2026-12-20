@@ -16,7 +16,7 @@ subagent of the `judgement` role (`routing.md`), or escalate to the designer.
 
 Redteam runs 3 independent fresh-context agents — 2 refuters plus 1 coverage adversary — on the
 claims list produced by `build/investigate.md`. Each of the 3 agents is a SEPARATE dispatch of
-the `judgement` role's agent (`npx boardsmith agent judgement`, `routing.md`), and all 3 are
+the `judgement` role's agent (`npx --no-install boardsmith-pipeline agent judgement`, `routing.md`), and all 3 are
 dispatched in one message, so they run at the same time: none reads
 another's verdict, so waiting for one before starting the next buys nothing
 (`build-chunk.md` "Concurrency Within a Chunk"). The dispatch prompt for every agent contains ONLY the raw slice path(s) and the
@@ -34,7 +34,7 @@ to grade the investigator's confidence.
 
 ## Three Dispatch Templates
 
-Fill the slots: `{verifyResult}` is the brief `npx boardsmith review-gate <slug>` printed, word for
+Fill the slots: `{verifyResult}` is the brief `npx --no-install boardsmith-pipeline review-gate <slug>` printed, word for
 word (see "Gate Before Dispatch" below); `{numberedClaimsList}` is the claims text.
 
 **Refuter × 2 (identical prompt, independent dispatch):**
@@ -103,7 +103,7 @@ verify brief, slice paths + the numbered claims list, and no investigator ration
 No review step starts until the chunk's fast checks, `boardsmith verify --chunk <slug>`, have
 passed for the commit under review (`routing.md` "No Review Before Verify"). Before the round's dispatch the orchestrator commits
 the chunk's work (`chunk-<slug>/step-investigate`), runs `npx boardsmith verify --chunk <slug>`,
-then `npx boardsmith review-gate <slug>`. The chunk has no tests yet (`spec` writes them), and
+then `npx --no-install boardsmith-pipeline review-gate <slug>`. The chunk has no tests yet (`spec` writes them), and
 verify asks for none while its commits are only investigate, redteam and ask steps
 (`state-machine.md` "Git Protocol"). A refusal means no reviewer is dispatched: fix what
 verify names and run both again. Open, the brief it prints fills `{verifyResult}` in all three
@@ -111,7 +111,7 @@ prompts, and the round is recorded as a `### Review Round N` entry (`Step: redte
 `Reviewed: Dispatch M` for the `investigate` or `re-investigate` dispatch that last wrote the
 claims) in the chunk's run log (`templates/RUN-LOG.template.md`) before the agents are dispatched.
 
-Before that, the orchestrator runs `boardsmith claim-quote-check <slug>`. It
+Before that, the orchestrator runs `npx --no-install boardsmith-pipeline claim-quote-check <slug>`. It
 re-opens every claim's cited location and refuses a claim with no quote, a quote that is not at
 its citation, or an open question that does not show where it looked (see `build/investigate.md`
 "Quoted Claims, Checked as Code"). A non-zero exit is a failure of the dispatch that wrote the
@@ -144,7 +144,7 @@ pass.
   the refutation goes to the designer instead. Its run log entry is `Work: re-investigate`,
   `Retry of: Review Round N` naming this round. Round 2 is a review
   like round 1: commit the re-investigation (`chunk-<slug>/step-investigate`), and it waits for `npx boardsmith verify --chunk
-  <slug>` and `npx boardsmith review-gate <slug>` exactly as "Gate Before Dispatch" says, and is
+  <slug>` and `npx --no-install boardsmith-pipeline review-gate <slug>` exactly as "Gate Before Dispatch" says, and is
   recorded as its own `### Review Round N` entry in the run log. Re-investigation appends a superseding claim; it never
   renumbers or edits the original (see `build/investigate.md` "Re-Investigate Round Behavior").
 - **Refuted twice** (both refuters agree a claim is refuted, or a refuter and the coverage

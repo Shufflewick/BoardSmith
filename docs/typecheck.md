@@ -104,22 +104,19 @@ option is added in `src/cli/lib/vue-tsc.ts`, not read from
   global by its bare name, never as a property of `globalThis`.
 - **The code blocks in `docs/*.md` and `docs/api/*.md`.** A Markdown file is not compiled. A
   block an author copies into a game is marked with a
-  `<!-- typecheck: game <path> -->` line directly above its fence, and
+  `<!-- typecheck: game <path> -->` line directly above its fence, where
+  `<path>` is the `.ts` or `.vue` file it is in the game, and
   `src/contract/docs-game-typecheck.test.ts` writes each marked block to
-  `<path>` in a sandbox game, one game per doc, and compiles them under the
-  tsconfig `boardsmith init` writes (#511). It also builds the getting-started
-  game and plays a turn, because a type check cannot see a `loop()` that throws
-  when it is built. A board is marked `<!-- typecheck: board -->` instead, and
-  `src/contract/aspect-boards-typecheck.test.ts` compiles it as a game's
-  `.vue` board (#570). A block that shows its imports (a ```ts block with
-  an `import` line, or a ```vue block with a `<script>` line, anywhere in
-  it) is a file, so it must be marked (or carry the
-  `<!-- doc-test: file <path> -->` marker of `docs/balance-simulator.test.ts`,
-  which compiles and runs that page):
-  `src/contract/doc-typecheck-blocks.test-helper.test.ts` fails on one that is
-  not (#1050). A deliberately partial block is written without import lines; a
-  `//` comment can say where its names come from. The
-  aspect templates `/design-game` copies game code from
+  `<path>` in a sandbox game, one game per doc, and compiles them together
+  under the tsconfig `boardsmith init` writes (#511), so a board compiles
+  against the rules it imports. It also plays the getting-started game,
+  because a type check cannot see rules that throw when they run. A block
+  that shows its imports (a ```ts block with an `import` line, or a ```vue
+  block with a `<script>` line, anywhere in it) is a file, so it must be
+  marked: `src/contract/doc-typecheck-blocks.test-helper.test.ts` fails on one
+  that is not (#1050). A deliberately partial block is written without import
+  lines; a `//` comment can say where its names come from. The aspect
+  templates the bs- skills copy game code from
   (`src/cli/slash-command/aspects/*.md`) are read the same way (#645).
 - **Anything at runtime.** Types say nothing about a shape crossing a boundary
   the types do not describe.

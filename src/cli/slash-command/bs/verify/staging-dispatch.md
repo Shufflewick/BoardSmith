@@ -22,7 +22,7 @@ opening the document's content). Then run, keying each document's ranges by its 
 `rulebook/INDEX.md` records it:
 
 ```
-boardsmith verify-run-init --project <dir> --ranges '{"rulebook/source/<rulebook>": ["1-8", ...], "rulebook/source/<companion>": ["1-4", ...]}' --json
+npx --no-install boardsmith-pipeline verify-run-init --project <dir> --ranges '{"rulebook/source/<rulebook>": ["1-8", ...], "rulebook/source/<companion>": ["1-4", ...]}' --json
 ```
 
 The command refuses a document `INDEX.md` does not record, and a manifest that leaves out one it
@@ -48,7 +48,7 @@ split by hand on resume; read it from this command's `ranges` field.
 Before dispatching anything, run:
 
 ```
-boardsmith verify-run-status --project <dir> --run-id <runId> --json
+npx --no-install boardsmith-pipeline verify-run-status --project <dir> --run-id <runId> --json
 ```
 
 Dispatch decisions are made at RANGE granularity, against `rangesPending`. **Do not decide what is
@@ -67,7 +67,7 @@ For each range in `rangesPending`:
   First supersede the stale units:
 
   ```
-  boardsmith verify-run-record --run-id <runId> --reset-range <rangeId> --project <dir> --json
+  npx --no-install boardsmith-pipeline verify-run-record --run-id <runId> --reset-range <rangeId> --project <dir> --json
   ```
 
   This appends a tombstone marker (never rewrites or deletes the stale lines — the ledger stays
@@ -93,7 +93,7 @@ content-driven call, unchanged from ingest's fan-out.
 
 ## Dispatch
 
-For each pending range (per Resume above), dispatch one subagent, as the agent `npx boardsmith
+For each pending range (per Resume above), dispatch one subagent, as the agent `npx --no-install boardsmith-pipeline
 agent judgement` names (`routing.md`), with `Work package: verify-game` as its prompt's first line
 and a `### Dispatch N` entry (`Work: transcribe <range>`) in `design/run-log/verify-game.md`. **Do not compose, restate, or
 summarize the transcription contract in the dispatch prompt.** The contract lives in
@@ -131,7 +131,7 @@ After each subagent returns its structured summary, record EVERY unit its return
 each with the range you just dispatched:
 
 ```
-boardsmith verify-run-record --run-id <runId> --unit <unitId> --slice <slicePath> --range <rangeId> --project <dir> --json
+npx --no-install boardsmith-pipeline verify-run-record --run-id <runId> --unit <unitId> --slice <slicePath> --range <rangeId> --project <dir> --json
 ```
 
 using the `slicePath` field the subagent's return carries — the orchestrator records from that
@@ -149,7 +149,7 @@ for that range until they answer.
 **Once every unit the subagent's return named has been recorded, mark the range complete:**
 
 ```
-boardsmith verify-run-record --run-id <runId> --complete-range <rangeId> --project <dir> --json
+npx --no-install boardsmith-pipeline verify-run-record --run-id <runId> --complete-range <rangeId> --project <dir> --json
 ```
 
 Do this immediately, in the same turn — before dispatching the next range. A range with recorded
@@ -160,7 +160,7 @@ short.
 ### Orchestrator Records (never writes slices, never re-reads them)
 
 The subagents write every staged slice; the orchestrator only records the completed units and the
-range-complete marker via `boardsmith verify-run-record`. It does not accumulate `citedTerms[]`,
+range-complete marker via `npx --no-install boardsmith-pipeline verify-run-record`. It does not accumulate `citedTerms[]`,
 does not build an INDEX, and does not synthesize anything from the subagent's return beyond the
 `slicePath` needed to record it — that synthesis is `/bs-ingest-rules` Step 3's job for a *live*
 ingest, and this pass performs none of it. A verify pass's only durable output per unit is: the
@@ -168,7 +168,7 @@ staged file the subagent wrote, and the ledger record naming it.
 
 ## Close
 
-When `boardsmith verify-run-status --run-id <runId> --json` reports `rangesPending` empty (every
+When `npx --no-install boardsmith-pipeline verify-run-status --run-id <runId> --json` reports `rangesPending` empty (every
 manifest range is in `rangesRecorded`), this step is done and `verify-game.md` Step 3
 (Classification) takes over. Staging is KEPT — nothing here deletes `rulebook/.verify/<runId>/slices/`, and there is
 no comparison, no classification, and no promotion of a staged slice over a live one at this or

@@ -50,8 +50,9 @@ Unless the designer asked for it, or must type it themselves:
   - `undetermined` → "couldn't tell either way"
   - `rules-stale` → "needs re-testing, because the rules underneath it changed"
   - `verified (user-waived)` → "you chose to skip testing this one"
-- **Engine vocabulary** — `action`, `flow`, `state`, `element` and their kin, per `build/ask.md`
-  "Prohibited Vocabulary". Describe what a player does and sees.
+- **Engine vocabulary** — `move`, `pick`, `seat`, `piece` and their kin used as the engine's
+  terms, per `build/ask.md` "Prohibited Vocabulary". Describe what a player does and sees: "you
+  play a card", not "the play move applies"; "the second player", not "seat 2".
 
 Naming a file the designer supplied (their rulebook, their artwork) is fine. Naming a file the
 pipeline keeps for itself is not.

@@ -7,7 +7,7 @@ interface MarkedDocBlock {
 const MARKER = /<!-- typecheck: ([a-z-]+)(?: (\S+))? -->\r?\n```[a-z]*\r?\n([\s\S]*?)```/g;
 const ANY_MARKER = /^<!-- typecheck:/gm;
 
-const KNOWN_KINDS = ['game', 'board'] as const;
+const KNOWN_KINDS = ['game'] as const;
 
 export function parseMarkedBlocks(file: string, text: string, kind: string): MarkedDocBlock[] {
   const blocks = [...text.matchAll(MARKER)];
@@ -52,8 +52,7 @@ export function unmarkedFileBlocks(text: string): number[] {
 const IMPORT_LINE = /^\s*import\s/;
 const FILE_START: Record<string, RegExp> = { ts: IMPORT_LINE, typescript: IMPORT_LINE, vue: /^\s*<script\b/ };
 
-// A `doc-test: file` block is compiled by the doc's own test (docs/balance-simulator.test.ts, #556).
-const COMPILED_MARKER = /^<!-- (typecheck:|doc-test: file )/;
+const COMPILED_MARKER = /^<!-- typecheck:/;
 
 const MARKED_DOCS = import.meta.glob<string>(['/docs/*.md', '/docs/api/*.md', '/src/cli/slash-command/aspects/*.md'], {
   eager: true,
@@ -73,10 +72,10 @@ export function gameBlockFiles(blocks: readonly MarkedDocBlock[]): Map<string, s
           'is, e.g. "<!-- typecheck: game src/rules/actions.ts -->", so the blocks it imports resolve.',
       );
     }
-    if (!block.path.endsWith('.ts')) {
+    if (!/\.(ts|vue)$/.test(block.path)) {
       throw new Error(
-        `${block.doc}.md marks "${block.path}" as game code, but only .ts game files are compiled. ` +
-          'Name a .ts path, or mark a .vue board with "<!-- typecheck: board -->" instead.',
+        `${block.doc}.md marks "${block.path}" as game code, but only .ts or .vue game files are compiled. ` +
+          'Name the file the block is in the game, e.g. src/rules/index.ts or src/ui/Board.vue.',
       );
     }
     const file = `${block.doc}/${block.path}`;

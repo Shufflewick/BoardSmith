@@ -1,6 +1,6 @@
 # Bot speed baseline
 
-Written by `node scripts/bench-bot/run.mjs` (#630). See docs/bot-system.md, "Measuring bot speed".
+Written by `node scripts/bench-bot/run.mjs` (#630).
 
 - Date: 2026-10-22T16:42:50.316Z
 - BoardSmith commit: `f41135dc1`

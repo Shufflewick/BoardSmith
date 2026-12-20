@@ -23,11 +23,11 @@ const CLAIMS = '## Claims Without Quotes';
 
 const HEADER = `${TITLE}
 
-<!-- MACHINE-OWNED. Written once by \`boardsmith chunk-gate-transition\` and by nothing else. The
+<!-- MACHINE-OWNED. Written once by \`npx --no-install boardsmith-pipeline chunk-gate-transition\` and by nothing else. The
      designer named below recorded that the chunks listed here were verified before BoardSmith
      required a recorded sign-off (#291) and a quoted source under every claim (#289).
-     \`boardsmith chunk-check\` accepts a \`transition\` sign-off only for a chunk under
-     "${SIGNOFFS}", and \`boardsmith claim-quote-check\` accepts a claim under "${CLAIMS}" without a
+     \`npx --no-install boardsmith-pipeline chunk-check\` accepts a \`transition\` sign-off only for a chunk under
+     "${SIGNOFFS}", and \`npx --no-install boardsmith-pipeline claim-quote-check\` accepts a claim under "${CLAIMS}" without a
      quote only while its text is unchanged. A claim added or changed since needs its quote. -->
 `;
 
@@ -71,7 +71,7 @@ function parseGateTransition(text: string): GateTransition {
     throw new Error(
       `design/${GATE_TRANSITION_MD} has no "- Recorded:" and "- By:" lines, so the transition it ` +
         `records cannot be read. Restore it from git; it is written only by ` +
-        `\`boardsmith chunk-gate-transition\`.`,
+        `\`npx --no-install boardsmith-pipeline chunk-gate-transition\`.`,
     );
   }
   return {

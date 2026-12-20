@@ -4,9 +4,10 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { createProgram } from '../../cli.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
+import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev-next.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -417,14 +418,14 @@ describe('v4.9 PROC-01 — synthesis runs via a pre-commit hook, not an instruct
   it('Step 3 states synthesis runs itself and keeps the manual escape hatch', () => {
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).toMatch(/Synthesis runs itself — you do not need to invoke it/);
-    expect(read('ingest-rules.md')).toContain('npx boardsmith ingest-gaps');
+    expect(read('ingest-rules.md')).toContain('npx --no-install boardsmith-pipeline ingest-gaps');
   });
 });
 
 describe('v4.9 INGEST-02 — relabel command and shared lexicon', () => {
   it('synthesis is ONE command — relabel is folded into ingest-gaps', () => {
     const ingestRules = read('ingest-rules.md');
-    expect(ingestRules).toContain('npx boardsmith ingest-gaps');
+    expect(ingestRules).toContain('npx --no-install boardsmith-pipeline ingest-gaps');
     expect(ingestRules).not.toContain('npx boardsmith ingest-relabel');
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
     expect(cmd).toMatch(/if \(!options\.skipRelabel\) \{[\s\S]{0,120}?relabelDerivedLines\(/);
@@ -544,7 +545,7 @@ describe('#311 — every slice records the document it was transcribed from', ()
 
   it('build-chunk tells a session how to record a missing Source line, and never to guess it', () => {
     const buildChunk = flat(read('build-chunk.md'));
-    expect(buildChunk).toContain('npx boardsmith ingest-slice-source');
+    expect(buildChunk).toContain('npx --no-install boardsmith-pipeline ingest-slice-source');
     expect(buildChunk).toMatch(/never infer it from the file name/);
   });
 });
@@ -637,7 +638,7 @@ describe('v4.9 INGEST-01 — command ownership of the mechanical contract', () =
 
   it('the archive is a --rulebook flag on the init command line, not a separate step', () => {
     const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain('npx boardsmith init <name> --rulebook');
+    expect(scaffold).toContain('npx boardsmith init <name> --next --rulebook');
     expect(scaffold).not.toContain('4. **Archive the source rulebook');
     expect(flat(scaffold)).toMatch(/all three steps have completed/);
   });
@@ -699,7 +700,7 @@ describe('v4.9 INGEST-03 — ## Open Rules Gaps section (template fill)', () => 
 
   it('the gaps section is filled by a command that sweeps the slices, not from openGaps[] by hand', () => {
     const ingestRules = read('ingest-rules.md');
-    expect(ingestRules).toContain('npx boardsmith ingest-gaps');
+    expect(ingestRules).toContain('npx --no-install boardsmith-pipeline ingest-gaps');
     expect(flat(ingestRules)).toMatch(/Synthesis runs itself/);
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
     expect(cmd).toContain('Named-but-undefined');
@@ -747,7 +748,7 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     const cli = readFileSync(join(__dirname, '../../cli.ts'), 'utf-8');
     expect(cli).toContain("'--into-existing'");
     const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain('npx boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing');
+    expect(scaffold).toContain('npx boardsmith init <name> --next --rulebook <absolute-rulebookPath> --into-existing');
     expect(scaffold).not.toContain('There is no in-place mode');
     expect(read('ingest-rules.md')).toContain('init --into-existing');
     const initSrc = readFileSync(join(__dirname, '../../commands/init.ts'), 'utf-8');
@@ -763,16 +764,33 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     expect(scaffold).toContain('`<name>` is a NAME and never a path');
   });
 
-  it('dev.ts still emits the --no-open skip message scaffold.md quotes', () => {
-    const devSrc = readFileSync(join(__dirname, '../../commands/dev.ts'), 'utf-8');
-    const skipMessage = 'Skipping auto-open (--no-open): connect a client to claim seat 1 yourself.';
-    expect(devSrc).toContain(skipMessage);
-    const scaffold = read('ingest/scaffold.md');
-    expect(scaffold).toContain(skipMessage);
+  it('scaffolds a boardsmith/next game: every init line carries --next, with flags the CLI takes', () => {
+    const init = createProgram().commands.find((command) => command.name() === 'init')!;
+    const known = new Set(init.options.map((option) => option.long));
+    const lines = [...read('ingest/scaffold.md').matchAll(/npx boardsmith init <name>[^`\n#]*/g)].map((match) => match[0].trim());
+    expect(lines.length).toBeGreaterThan(3);
+    for (const line of lines) {
+      expect(line, line).toContain(' --next');
+      for (const flag of line.match(/--[a-z-]+/g) ?? []) expect(known.has(flag), `${line}: ${flag}`).toBe(true);
+    }
   });
 
-  it('dev.ts still emits the load-bearing ready line scaffold.md waits for verbatim', () => {
-    const devSrc = readFileSync(join(__dirname, '../../commands/dev.ts'), 'utf-8');
+  it('keeps a table game display name in the rules, a real-time game one in boardsmith.json, and corrects it on the ingest branch', () => {
+    const scaffold = flat(read('ingest/scaffold.md'));
+    expect(scaffold).toContain('the `name` given to `rules.game({ name })` in `src/rules/index.ts`, and never `displayName` in `boardsmith.json`');
+    expect(scaffold).toContain('For a real-time game (`--realtime`) it is `displayName` in `boardsmith.json`');
+    expect(scaffold).toContain('Once the verification sequence has passed and the `ingest-rules` branch exists');
+  });
+
+  it('points code-writing sessions at the boardsmith/next docs', () => {
+    const scaffold = read('ingest/scaffold.md');
+    for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing']) {
+      expect(scaffold).toContain(`node_modules/boardsmith/docs/${doc}.md`);
+    }
+  });
+
+  it('dev-next.ts still emits the load-bearing ready line scaffold.md waits for verbatim', () => {
+    const devSrc = readFileSync(join(__dirname, '../../commands/dev-next.ts'), 'utf-8');
     const readyLine = 'Ready! Press Ctrl+C to stop.';
     expect(devSrc).toContain(readyLine);
     const scaffold = read('ingest/scaffold.md');

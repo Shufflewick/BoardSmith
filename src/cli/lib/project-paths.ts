@@ -38,7 +38,7 @@ export async function requireChunkSlugs(projectDir: string): Promise<string[]> {
       `No ${DESIGN_DIR}/${CHUNKS_DIR}/ directory in ${projectDir}.\n` +
         `This command looks for ${DESIGN_DIR}/${CHUNKS_DIR}/<slug>/${CHUNK_MD} files — run it from a\n` +
         `BoardSmith game project directory, or pass --project <dir>.\n` +
-        `If this project still uses the old flat layout, run: boardsmith doctor --fix`,
+        `If this project still uses the old flat layout, run: npx --no-install boardsmith-pipeline doctor --fix`,
     );
   }
   return chunkSlugs(projectDir);

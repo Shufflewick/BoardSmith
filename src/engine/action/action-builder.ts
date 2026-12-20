@@ -314,9 +314,8 @@ export class Action<
 
   /**
    * Declare the args this action is started with as a follow-up: the
-   * `followUp.args` another action returns to chain into this one
-   * (docs/common-pitfalls.md section 15). Type-only; nothing changes at run
-   * time.
+   * `followUp.args` another action returns to chain into this one.
+   * Type-only; nothing changes at run time.
    *
    * `ctx.args` is typed from the chain, so a key nothing declared is an error.
    * This is how a follow-up arg becomes a declared key: `args` and `ctx.args`
@@ -475,7 +474,7 @@ export class Action<
    * When executed, undo is disabled for the rest of the turn.
    * Each use is still recorded in the action history; a game whose seats may
    * repeat one without limit keeps only what undo reads with
-   * `checkpoints: { actionHistory: 'undo' }` (docs/state-size.md).
+   * `checkpoints: { actionHistory: 'undo' }`.
    */
   notUndoable(): this {
     this.refuseIfFinished('notUndoable');
@@ -608,7 +607,7 @@ export class Action<
    * states. A custom board control is *in addition to* the panel, never instead
    * of it: the panel is the keyboard path, the screen-reader path, and the path
    * that still works when a board control is off-screen, mid-animation, or not
-   * built yet. See docs/actions-and-flow.md.
+   * built yet.
    *
    * @param path - One label per level, outermost first
    * @returns The builder for chaining
@@ -928,8 +927,8 @@ export class Action<
    * Add a text input selection for free-form string input.
    *
    * **Every text selection is length-bounded.** Player-authored text is copied
-   * into every retained undo checkpoint and every per-seat player view (see
-   * `docs/state-size.md`). If you do not set `maxLength`,
+   * into every retained undo checkpoint and every per-seat player view. If
+   * you do not set `maxLength`,
    * {@link DEFAULT_TEXT_MAX_LENGTH} is applied; set your own, lower, bound
    * whenever you know the real one.
    *
