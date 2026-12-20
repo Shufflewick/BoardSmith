@@ -27,7 +27,6 @@ const props = withDefaults(defineProps<{
   playerSeat: number;
   playerColorMarks?: readonly PlayerColorMark[];
 
-  // Not `isMyTurn`: see the header.
   mayAct: boolean;
   // Never absent while the bar is up: an anchor that comes and goes between phases reads as broken.
   panelToken?: Player | null;
@@ -58,7 +57,6 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-  // One render path, reached through the registry: there is deliberately no second way to name it.
   board(): unknown;
   // Outside the board's scroll, taking no room while it draws nothing.
   'board-notice'(): unknown;

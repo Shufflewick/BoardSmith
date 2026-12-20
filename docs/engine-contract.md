@@ -122,7 +122,7 @@ telling game authors about, such as an API they call that changed, so
 `boardsmith validate` can point them at it:
 
 ```bash
-boardsmith contract --update --summary "walkDeclaration takes a fourth reader and returns WorldWalkAnswers"
+boardsmith contract --update --summary "wake takes every, so a world can repeat a wake"
 ```
 
 `--summary` is required, and a summary that names the changed API is the one

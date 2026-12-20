@@ -96,11 +96,11 @@ export function staleIdsHint(target: PlatformTarget): string {
 
 interface Release {
   request: InitiateRequest;
-  // The package's version for a table-engine game; a boardsmith/next game's is numbered by the platform.
+  // The package's version for a real-time game; a boardsmith/next game's is numbered by the platform.
   version?: string;
 }
 
-function tableRelease(
+function realtimeRelease(
   displayName: string,
   publisher: string | undefined,
   saved: PlatformIds,
@@ -185,7 +185,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const next = manifest.rulesWire !== undefined;
   const release = next
     ? nextRelease(displayName, options.publisher ?? config.publisher, gameSlug, manifest)
-    : tableRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
+    : realtimeRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
   const { request, version } = release;
   const effectiveSlug = request.publisherSlug ?? config.publisher ?? request.publisherId ?? '(unknown)';
 
