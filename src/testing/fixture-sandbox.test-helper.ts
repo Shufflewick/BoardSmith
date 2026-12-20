@@ -55,8 +55,7 @@ function windowsSandbox(root: string, bin: string, home: string, tmp: string, to
   // spawn finds only .exe and .com on PATH, so a script wrapper in bin would never run: the tools' own folders go on PATH instead.
   const dirs = [bin, dirname(process.execPath), ...tools.map((tool) => dirname(resolveWindowsTool(tool)))];
   const system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
-  return {
-    ...process.env,
+  return withEnv(process.env, {
     HOME: home,
     USERPROFILE: home,
     TMPDIR: tmp,
@@ -64,7 +63,14 @@ function windowsSandbox(root: string, bin: string, home: string, tmp: string, to
     TMP: tmp,
     PATH: [...new Set([...dirs, system])].join(delimiter),
     NODE_OPTIONS: nodeOptions(root),
-  };
+  });
+}
+
+// Windows names are case-blind and a child sees the upper-case spelling of a duplicate, so an override first drops every spelling of its name.
+export function withEnv(base: NodeJS.ProcessEnv, overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const names = new Set(Object.keys(overrides).map((name) => (WINDOWS ? name.toUpperCase() : name)));
+  const kept = Object.entries(base).filter(([name]) => !names.has(WINDOWS ? name.toUpperCase() : name));
+  return { ...Object.fromEntries(kept), ...overrides };
 }
 
 export function fixtureSandbox(prefix: string, options: { tools?: string[] } = {}): FixtureSandbox {

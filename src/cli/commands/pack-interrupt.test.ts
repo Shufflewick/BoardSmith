@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { build } from 'esbuild';
 import { describe, expect, it, vi } from 'vitest';
-import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
+import { fixtureSandbox, withEnv } from '../../testing/fixture-sandbox.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { endedBy } from '../../testing/processes.test-helper.js';
 import { requestStop } from '../lib/process-tree.js';
@@ -42,7 +42,7 @@ function heldPackage() {
   symlinkSync(INSTALLED_MODULES, join(sandbox.root, 'node_modules'), 'dir');
   writeFileSync(join(sandbox.root, 'driver.mjs'), driver.outputFiles[0].text);
   // npm's cache and logs default outside the sandbox, and under npx the environment names them.
-  const env = { ...sandbox.env, npm_config_cache: join(sandbox.root, 'npm-cache'), NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` };
+  const env = withEnv(sandbox.env, { npm_config_cache: join(sandbox.root, 'npm-cache'), NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` });
   const run = (out: string) => {
     // The IPC channel carries the stop on Windows, where a signal from another process ends the pack before its handler.
     const child = spawn(process.execPath, ['driver.mjs', pkgDir, join(sandbox.root, out)], { cwd: sandbox.root, env, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
