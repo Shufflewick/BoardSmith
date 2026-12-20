@@ -58,7 +58,9 @@
     "setup": "npm link"
   },
   "files": [
-    "dist",
+    "dist/cli.js",
+    "dist/pipeline-cli.js",
+    "dist/test-progress-reporter.js",
     "bin",
     "docs/*.md",
     "docs/api",

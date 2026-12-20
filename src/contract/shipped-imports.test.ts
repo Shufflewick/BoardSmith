@@ -106,6 +106,9 @@ for (const output of bundle.outputFiles) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, output.contents);
 }
+// Left by an older build, as dist/ is never cleaned: an install must not get it.
+const STALE_OUTPUT = posix.join(posix.dirname(CLI_OUTFILE), 'stale-output.js');
+writeFileSync(join(builtPackage, STALE_OUTPUT), 'export {};\n');
 const PUBLISHED_BUILD = npmPackedFiles(builtPackage);
 
 const workerStarts = (source: string) => ({
@@ -226,6 +229,11 @@ describe('the published package carries every worker the CLI starts (#401)', () 
       unpublished,
       `package.json "files" leaves out files the CLI build emits, so an install cannot run them:\n${unpublished.join('\n')}`,
     ).toEqual([]);
+  });
+
+  it('publishes nothing else from dist/, so an output an older build left behind never ships', () => {
+    const extra = PUBLISHED_BUILD.filter((path) => path.startsWith(`${posix.dirname(CLI_OUTFILE)}/`) && !BUILT.includes(path));
+    expect(extra, `package.json "files" publishes files the CLI build no longer emits:\n${extra.join('\n')}\nName each output in "files" instead of all of dist/.`).toEqual([]);
   });
 
   it('starts every worker thread from inline code, since the build emits no worker file', () => {
