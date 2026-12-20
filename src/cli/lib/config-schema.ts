@@ -138,8 +138,8 @@ const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
     "Unknown key 'scoreboard': nothing in BoardSmith or the platform ever read it. "
     + 'Remove this key from boardsmith.json.',
   playerCount:
-    "Unknown key 'playerCount': the player count is the `players` your game declares in src/rules/index.ts. "
-    + 'Remove this key from boardsmith.json.',
+    "Unknown key 'playerCount': the rules hold the player count. A table game declares `players` and a world or "
+    + 'real-time game declares `seats`, in src/rules/index.ts. Remove this key from boardsmith.json.',
   world:
     "Unknown key 'world': a project says it is a persistent world with \"backend\": \"world\", and declares "
     + 'the world in src/rules/index.ts with `rulesFor(schema).world({ ... })`. Remove this key from boardsmith.json.',

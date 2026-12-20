@@ -163,16 +163,10 @@ describe('validate.ts checkMetadataIssues', () => {
     expect(issues.some((i) => i.includes('playtim') && i.includes('playtime'))).toBe(true);
   });
 
-  it('fails on a leftover playerCount key with a pointed migration message', () => {
-    const issues = checkMetadataIssues({
-      name: 'x',
-      displayName: 'X',
-      description: 'desc',
-      playerCount: { min: 2, max: 4 },
-    });
-    expect(
-      issues.some((i) => i.includes('playerCount') && i.includes('src/rules/index.ts')),
-    ).toBe(true);
+  it('fails on a leftover playerCount key and says which rules key holds the count for each backend', () => {
+    const issues = checkMetadataIssues({ ...validConfig(), playerCount: { min: 2, max: 4 } });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(/table game declares `players`.*world or real-time game declares `seats`.*src\/rules\/index\.ts/);
   });
 
   it('does not require playerCount as a top-level key', () => {
