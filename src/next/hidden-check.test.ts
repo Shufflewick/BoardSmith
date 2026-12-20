@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, zone, type Move, type StateOf } from './index.js';
+import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, wakes, zone, type Move, type StateOf } from './index.js';
 import { cribbage } from './examples/cribbage.js';
 import { checkers } from './examples/checkers.js';
 
@@ -184,6 +184,23 @@ describe('the hidden-information check', () => {
     expect(checkHiddenInformation(rooms, { seats: 2, games: 3, plies: 4 }).comparisons).toBeGreaterThan(0);
   });
 
+  it("catches a world's wake move that logs a hidden value to everyone, naming the wake, and passes it addressed to the seat that sees it", () => {
+    const paying = (to: (seat: number) => { to: number[] } | undefined) =>
+      purseWorld(({ draft, args, random, log }) => {
+        draft.purse[args.seat] = draft.purse[args.seat]! + 1 + random.nextInt(9);
+        log(`Seat ${args.seat} now holds ${draft.purse[args.seat]}.`, to(args.seat));
+      }, (seat) => seat);
+    expect(() => checkHiddenInformation(paying(() => undefined), { seats: 2, games: 2, plies: 20 })).toThrow(/the wake "pay" \(payday\) at \d+ told seat 2 something hidden/);
+    expect(checkHiddenInformation(paying((seat) => ({ to: [seat] })), { seats: 2, games: 2, plies: 20 }).comparisons).toBeGreaterThan(0);
+  });
+
+  it("catches a world's wake move that leaves a seat's offers depending on what it cannot see, naming the wake", () => {
+    const paid = purseWorld(({ draft, args }) => {
+      draft.purse[args.seat] = 100;
+    }, () => 1);
+    expect(() => checkHiddenInformation(paid, { seats: 2, games: 2, plies: 20 })).toThrow(/Seat 2 is offered something that depends on what it cannot see\. .* and the wake "pay" \(payday\) at \d+, /);
+  });
+
   it('checks only as many seats at each position as it is asked to watch', () => {
     const all = checkHiddenInformation(withMoves({}), { seats: 4, games: 2, plies: 10 });
     const watched = checkHiddenInformation(withMoves({}), { seats: 4, games: 2, plies: 10, watched: 1 });
@@ -191,3 +208,20 @@ describe('the hidden-information check', () => {
     expect(watched.comparisons).toBeLessThan(all.comparisons);
   });
 });
+
+// A world where seat 1 works and the clock then pays it into a purse only it sees; seat 2 may spend once the purse it is given is full.
+function purseWorld(payday: (context: { draft: { purse: Record<number, number> }; args: { seat: number }; random: { nextInt(max: number): number }; log: (text: string, options?: { to: number[] }) => void }) => void, spentFrom: (seat: number) => number) {
+  const purseSchema = defineSchema({ purse: perSeat(value<number>(), { see: 'owner' }) });
+  const purseRules = rulesFor(purseSchema, { wakes: wakes<{ payday: { seat: number } }>() });
+  const work = purseRules.move({ label: 'Work', who: () => [1] }).apply(({ seat, now, wake }) => {
+    wake('pay', { at: now + 1, move: 'payday', args: { seat } });
+  });
+  const spend = purseRules.move({ label: 'Spend', who: () => [2], when: ({ state, seat }) => (state.purse[spentFrom(seat)]! >= 100 ? true : 'Not yet') }).apply(() => {});
+  return purseRules.world({
+    name: 'Purses',
+    seats: 2,
+    setup: ({ perSeat: eachSeat }) => ({ purse: eachSeat(() => 0) }),
+    moves: { work, spend },
+    wakes: { payday: purseRules.wake({ args: (stored) => stored as { seat: number }, apply: payday }) },
+  });
+}

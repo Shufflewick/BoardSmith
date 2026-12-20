@@ -3,7 +3,7 @@ import { candidates, pickRandomMove } from './picking.js';
 import { carryOf, gameResult } from './platform.js';
 import type { Carried } from './carry.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
-import { checkHiddenInformation } from './hidden-check.js';
+import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
@@ -404,9 +404,6 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   const hidden = checkHiddenInformation(game, { seats: host.seats, games: options.games ?? 5, seed: 'check:world', watched: WATCHED_SEATS });
   return { positions: made + 1 + hidden.positions };
 }
-
-// Up to a minute between moves, so wakes set for seconds or minutes ahead fall due during the check.
-const CLOCK_STEP_MS = 60_000;
 
 // A world may hold hundreds of seats; checking each at every position is slow and finds what a few find.
 const WATCHED_SEATS = 4;
