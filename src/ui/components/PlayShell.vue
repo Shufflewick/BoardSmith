@@ -432,13 +432,6 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   --bsg-panel-max: calc(2 * var(--bsg-panel-row) + var(--bsg-panel-gap)
                              + 2 * var(--bsg-panel-pad) + var(--bsg-safe-bottom));
 
-  --bsg-panel-menu-max: var(--bsg-panel-max);
-
-  --bsg-editor-chrome: calc(2 * var(--bsg-panel-row) + var(--bsg-panel-gap) + 1.5rem
-                            + 2 * var(--bsg-panel-pad) + var(--bsg-safe-bottom));
-  --bsg-editor-text-rest: calc(6 * 1.4 * 0.9rem + 18px);
-  --bsg-panel-editor-max: min(calc(var(--bsg-editor-chrome) + var(--bsg-editor-text-rest)), 60dvh);
-
   --bsg-side-edge: 26px;
   --bsg-close-tab: 32px;
   --bsg-close-rise: 0px;
@@ -618,18 +611,6 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   overflow-y: auto;
 }
 
-.actionbar:has([data-bs-menu-level]) {
-  max-height: var(--bsg-panel-menu-max);
-}
-
-.actionbar:has([data-bs-grows-panel="box"]) {
-  max-height: max(var(--bsg-panel-max), var(--bsg-panel-editor-max));
-}
-
-.actionbar:has([data-bs-grows-panel="field"], [data-bs-grows-panel="choices"]) {
-  max-height: max(var(--bsg-panel-max), 60dvh);
-}
-
 .bar-more {
   position: absolute;
   left: 0;
@@ -764,9 +745,6 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
     /* Never less than a seat card: on a very short screen a usable list beats a clear D-pad. */
     max-height: min(60dvh, max(var(--bsg-drawer-room), 6rem));
   }
-  .game-shell__game {
-    --bsg-panel-menu-max: max(var(--bsg-panel-max), 50dvh);
-  }
 }
 
 /* Half-open ranges, so a fractional width such as 639.5px still falls in exactly one tier (#1621). */
@@ -795,8 +773,6 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
     --bsg-panel-max: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
                           + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
     --bsg-panel-reserved: var(--bsg-panel-max);
-    --bsg-panel-menu-max: calc(2 * var(--bsg-panel-row) + var(--bsg-panel-gap) + var(--bsg-panel-pad)
-                               + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
   }
 
   .actionbar {
