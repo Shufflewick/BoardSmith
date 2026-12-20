@@ -678,7 +678,7 @@ describe('boardsmith-pipeline doctor', () => {
       const result = await doctorCommand({ project: projectDir });
       expect(result.findings.filter((f) => f.kind === 'ingest-hook-not-current')).toEqual([]);
       expect(result.notes).toHaveLength(1);
-      expect(result.notes[0]).toBe(`Could not check the ingest pre-commit hook: ${gitSays(projectDir)}. Fix what git reports, then run boardsmith doctor --fix, or run boardsmith ingest-gaps yourself after transcription.`);
+      expect(result.notes[0]).toBe(`Could not check the ingest pre-commit hook: ${gitSays(projectDir)}. Fix what git reports, then run npx --no-install boardsmith-pipeline doctor --fix, or run npx --no-install boardsmith-pipeline ingest-gaps yourself after transcription.`);
     });
 
     it.skipIf(process.platform === 'win32')('--fix says the execute bit did not stick, rather than that it was restored, on a filesystem that drops it (#1301)', async () => {

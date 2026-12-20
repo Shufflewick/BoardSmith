@@ -216,7 +216,7 @@ describe('the published package carries every worker the CLI starts (#401)', () 
   });
 
   it('builds the pipeline CLI bin/boardsmith-pipeline.js runs beside the CLI bundle', () => {
-    expect(BUILT).toContain(join(dirname(CLI_OUTFILE), `${basename(PIPELINE_CLI_ENTRY, extname(PIPELINE_CLI_ENTRY))}.js`));
+    expect(BUILT).toContain(posix.join(posix.dirname(CLI_OUTFILE), `${basename(PIPELINE_CLI_ENTRY, extname(PIPELINE_CLI_ENTRY))}.js`));
   });
 
   it('builds the vitest reporter `boardsmith test` loads by path beside the CLI bundle (#429)', () => {
