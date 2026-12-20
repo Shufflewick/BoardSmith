@@ -206,11 +206,19 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
   counts.comparisons += checkReplays(game, begun, (variant) => begin(game, variant), opening, { where: `In ${options.name} (seed "${seed}"), the start of the game`, undoable: false });
   // Its own draws, so the moves a world without wakes is checked with stay as they were.
   const clock: Clock | null = game.world === true ? { now: 0, pending: [], random: new SeededRandom(`${seed}:clock`) } : null;
+  const after = (moves: number) => `In ${options.name} (seed "${seed}") after ${moves} moves`;
   let state = begun.state;
-  let where = `In ${options.name} (seed "${seed}") after 0 moves`;
+  let moves = 0;
+  let where = after(moves);
   for (let ply = 0; ; ply += 1) {
     const unseenBy = checkPosition(state, where);
     const next = ply < plies ? randomMove(game, state, random) : null;
+    // With no move to make, time still passes until the next wake, so a world waiting on its clock goes on.
+    const waiting = ply < plies ? clock?.pending[0] : undefined;
+    if (!next && clock && waiting) {
+      ({ state, where } = runDueWakes(game, clock, waiting.at, { state, where: after(moves), checked: unseenBy }, checkPosition, counts));
+      continue;
+    }
     if (!next) {
       if (ended(game, state)) checkResult(game, state, where);
       return;
@@ -229,8 +237,12 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
     };
     counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });
     state = result.state;
-    where = `In ${options.name} (seed "${seed}") after ${ply + 1} moves`;
-    if (clock && result.wakes) ({ state, where } = runDueWakes(game, clock, result.wakes, { state, where }, checkPosition, counts));
+    moves += 1;
+    where = after(moves);
+    if (clock && result.wakes) {
+      clock.pending = pendingAfter(clock.pending, result.wakes);
+      ({ state, where } = runDueWakes(game, clock, clock.now + clock.random.nextInt(CLOCK_STEP_MS), { state, where }, checkPosition, counts));
+    }
   }
 }
 
@@ -243,26 +255,27 @@ interface Clock {
 // Up to a minute between moves, so wakes set for seconds or minutes ahead fall due during the check.
 export const CLOCK_STEP_MS = 60_000;
 
-// Move the clock on after a move and run each wake that falls due, in due order, checking the position before it and what it tells, as a move is checked.
-function runDueWakes<T>(game: GameRules<T>, clock: Clock, moved: Wakes, position: { state: State<T>; where: string }, checkPosition: (state: State<T>, where: string) => Variants<T>, counts: Counts): { state: State<T>; where: string } {
-  let { state, where } = position;
-  clock.pending = pendingAfter(clock.pending, moved);
-  clock.now += clock.random.nextInt(CLOCK_STEP_MS);
+// Move the clock on to `until` and run each wake that falls due, in due order, checking the position before it (unless already `checked`) and what it tells, as a move is checked.
+function runDueWakes<T>(game: GameRules<T>, clock: Clock, until: number, position: { state: State<T>; where: string; checked?: Variants<T> }, checkPosition: (state: State<T>, where: string) => Variants<T>, counts: Counts): { state: State<T>; where: string } {
+  const base = position.where;
+  let { state, where, checked } = position;
+  clock.now = until;
   for (let due = clock.pending[0]; due !== undefined && due.at <= clock.now; due = clock.pending[0]) {
     const run: WakeRun = { key: due.key, move: due.move, args: due.args, now: due.at };
     const named = `the wake "${due.key}" (${due.move}) at ${due.at}`;
-    const unseenBy = checkPosition(state, where);
+    const unseenBy = checked ?? checkPosition(state, where);
+    checked = undefined;
     const woke = wakeAt(game, state, run);
-    if (!woke.ok) throw new Error(`${where}, ${named} was refused: ${woke.reason}`);
+    if (!woke.ok) throw new Error(`${base}, ${named} was refused: ${woke.reason}`);
     // A wake is used up when it runs: one its move sets again under the same key is a new wake.
     clock.pending = pendingAfter(clock.pending.slice(1), woke.wakes);
     const again = (variant: State<T>) => {
       const replayed = wakeAt(game, variant, run);
       return replayed.ok ? replayed : null;
     };
-    counts.comparisons += checkReplays(game, woke, again, unseenBy, { where: `${where}, ${named}`, undoable: false });
+    counts.comparisons += checkReplays(game, woke, again, unseenBy, { where: `${base}, ${named}`, undoable: false });
     state = woke.state;
-    where = `${where} and ${named}`;
+    where = `${base} and ${named}`;
   }
   return { state, where };
 }

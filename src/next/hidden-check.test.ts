@@ -201,6 +201,32 @@ describe('the hidden-information check', () => {
     expect(() => checkHiddenInformation(paid, { seats: 2, games: 2, plies: 20 })).toThrow(/Seat 2 is offered something that depends on what it cannot see\. .* and the wake "pay" \(payday\) at \d+, /);
   });
 
+  it("runs a world's pending wake when no seat has a move until it falls due", () => {
+    const slowSchema = defineSchema({ purse: perSeat(value<number>(), { see: 'owner' }), waiting: value<boolean>() });
+    const slowRules = rulesFor(slowSchema, { wakes: wakes<{ payday: null }>() });
+    const work = slowRules.move({ label: 'Work', who: () => [1], when: ({ state }) => (state.waiting ? 'Wait for payday' : true) }).apply(({ draft, now, wake }) => {
+      draft.waiting = true;
+      wake('pay', { at: now + 3_600_000, move: 'payday', args: null });
+    });
+    const slow = slowRules.world({
+      name: 'Slow pay',
+      seats: 2,
+      setup: ({ perSeat: eachSeat }) => ({ purse: eachSeat(() => 0), waiting: false }),
+      moves: { work },
+      wakes: {
+        payday: slowRules.wake({
+          args: () => null,
+          apply: ({ draft, random, log }) => {
+            draft.purse[1] = draft.purse[1]! + 1 + random.nextInt(9);
+            draft.waiting = false;
+            log(`Seat 1 now holds ${draft.purse[1]}.`);
+          },
+        }),
+      },
+    });
+    expect(() => checkHiddenInformation(slow, { seats: 2, games: 1, plies: 10 })).toThrow(/the wake "pay" \(payday\) at \d+ told seat 2 something hidden/);
+  });
+
   it('checks only as many seats at each position as it is asked to watch', () => {
     const all = checkHiddenInformation(withMoves({}), { seats: 4, games: 2, plies: 10 });
     const watched = checkHiddenInformation(withMoves({}), { seats: 4, games: 2, plies: 10, watched: 1 });
