@@ -5,7 +5,7 @@ import { applyChanges, createState, edit, type Change, type DeepReadonly, type D
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
-import { carriedIn, checkCarry, type Carried, type CarriedTools, type Carry } from './carry.js';
+import { carriedIn, carriedOut, checkCarry, CarryRefused, type Carried, type CarriedTools, type Carry } from './carry.js';
 import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Presence, type PresenceChange, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
@@ -352,6 +352,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     wake: (wake) => wake as never,
     world: (definition) => {
       checkWorld(schema as Schema<unknown>);
+      if (Object.hasOwn(definition, 'carry')) throw new Error(`${definition.name} declares carry, but a world cannot: its state already lasts. Leave carry out.`);
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
       return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
@@ -704,7 +705,7 @@ function timing<R extends object>(game: Pick<GameRules<unknown>, 'name' | 'world
     const done = run(clock?.tools);
     return now === undefined ? done : { ...done, wakes: clock!.wakes() };
   } catch (error) {
-    if (error instanceof WakeRefused) return refuse(error.message);
+    if (error instanceof WakeRefused || error instanceof CarryRefused) return refuse(error.message);
     throw error;
   }
 }
@@ -734,7 +735,17 @@ export function made<T, E>(
     goOn(game, draft, lent);
   });
   const { raised, ...settled } = settle(game, state, moved.state, moved.changes, row.seat);
+  if (game.carry !== undefined && ended(game, settled.state, settled.offers)) carriedNow(game, settled.state);
   return { ok: true, ...settled, ...told, undo: { ...row, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...fenceOf(game, state, settled, raised, row.seat) } };
+}
+
+// A move that ends a campaign is refused when what it would carry does not fit, so no host holds an ended game it cannot carry.
+function carriedNow<T>(game: GameRules<T>, state: State<T>): void {
+  try {
+    carriedOut(game.name, game.carry as Carry<unknown, unknown, unknown>, game.carry!.of(state.data), Object.keys(state.steps).length);
+  } catch (error) {
+    throw new CarryRefused((error as Error).message);
+  }
 }
 
 function irreversibleOf(definition: MoveDefinition): Pick<UndoRow, 'irreversible'> {

@@ -31,6 +31,9 @@ export type CarriedTools<S, P> = [S | P] extends [never] ? {} : { readonly carri
 
 type AnyCarry = Carry<unknown, unknown, unknown>;
 
+// What a move would leave the next sitting does not fit: the move is refused with its message.
+export class CarryRefused extends Error {}
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function checkCarry(name: string, carry: AnyCarry | undefined): void {
@@ -87,6 +90,8 @@ function outPart(name: string, where: string, parse: (stored: Json) => unknown, 
 export function carriedOut(name: string, carry: AnyCarry, out: unknown, seats: number): Carried {
   const { shared, perSeat } = carry;
   const given: { shared?: unknown; seats?: unknown } = isObject(out) ? out : {};
+  const stray = shared === undefined && given.shared !== undefined ? 'carried shared value' : perSeat === undefined && given.seats !== undefined ? 'carried seats' : null;
+  if (stray !== null) throw new Error(`${name} carries no ${stray}, but its carry.of gave one. Leave it out.`);
   const values = perSeat === undefined ? null : seatKeys(name, 'carried seats', given.seats, seats);
   return {
     shared: shared === undefined ? null : outPart(name, 'carried shared value', shared, given.shared),

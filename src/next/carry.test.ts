@@ -35,6 +35,33 @@ describe('what a campaign carries from one sitting to the next', () => {
     expect(() => table(late, { seats: 1 }).carry()).toThrow('Late\'s carried value for seat 1 does not fit its carry: A note never starts with "!".');
   });
 
+  it('refuses the move that ends the game when what it would carry does not fit, so no host is left holding an ended game it cannot carry', () => {
+    const ending = rules.game({
+      name: 'Ending',
+      players: { min: 1, max: 1 },
+      carry: { perSeat: text, of: (state) => ({ seats: { 1: state.note } }) },
+      setup: () => ({ note: '' }),
+      moves: {
+        write: rules
+          .move({ label: 'Write', who: (state) => (state.note === '' ? 1 : []) })
+          .text('text', () => ({ minLength: 1, maxLength: 10 }))
+          .apply(({ draft, picks }) => {
+            draft.note = picks.text;
+          }),
+      },
+    });
+    const refused = 'Ending\'s carried value for seat 1 does not fit its carry: A note never starts with "!".';
+    expect(table(ending, { seats: 1 }).refusal(1, 'write', { text: '!no' })).toBe(refused);
+    const { state } = rulesWire(ending).setup({ seed: 's', seats: 1, options: {} });
+    expect(rulesWire(ending).play(state, { seat: 1, move: 'write', picks: { text: '!no' }, step: 0 })).toEqual({ ok: false, reason: refused });
+    table(ending, { seats: 1 }).play(1, 'write', { text: 'yes' });
+  });
+
+  it('refuses a part of carry the game reads nothing back for, as setup refuses one given', () => {
+    const stray = rules.game({ name: 'Stray', players: { min: 1, max: 1 }, carry: { perSeat: text, of: () => ({ seats: { 1: 'a' }, shared: 'b' }) as never }, setup: () => ({ note: '' }), moves: {} });
+    expect(() => table(stray, { seats: 1 }).carry()).toThrow('Stray carries no carried shared value, but its carry.of gave one. Leave it out.');
+  });
+
   it('refuses a part over the cap, naming its size and the cap', () => {
     const big = rules.game({ name: 'Big', players: { min: 1, max: 1 }, carry: { shared: text, of: () => ({ shared: 'x'.repeat(CARRY_MAX_PART_BYTES - 1) }) }, setup: () => ({ note: '' }), moves: {} });
     expect(CARRY_MAX_PART_BYTES).toBe(8192);
@@ -63,14 +90,16 @@ describe('what a campaign carries from one sitting to the next', () => {
   });
 
   it('has no carry for a world, whose state already lasts', () => {
-    rules.world({
-      name: 'Lasting',
-      seats: 2,
-      // @ts-expect-error a world cannot declare carry: its state already lasts
-      carry: { shared: text, of: () => ({ shared: '' }) },
-      setup: () => ({ note: '' }),
-      moves: {},
-    });
+    expect(() =>
+      rules.world({
+        name: 'Lasting',
+        seats: 2,
+        // @ts-expect-error a world cannot declare carry: its state already lasts
+        carry: { shared: text, of: () => ({ shared: '' }) },
+        setup: () => ({ note: '' }),
+        moves: {},
+      }),
+    ).toThrow('Lasting declares carry, but a world cannot: its state already lasts. Leave carry out.');
   });
 
   it('crosses the wire as JSON: a sitting starts from what the last carried, and the host asks once for what it leaves', () => {

@@ -1,5 +1,5 @@
 import { ended, key, made, offers, play, waitingOn, type Advanced, type GameResult, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
-import { carriedOut, type Carried, type Carry } from './carry.js';
+import { carriedOut, CarryRefused, type Carried, type Carry } from './carry.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
 import type { Json, State } from './state.js';
@@ -55,7 +55,13 @@ export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
     const waiting = waitingOn(game, state.data);
     if (waiting === null || !('work' in waiting) || waiting.work !== report.work) return { ok: false, reason: `The game is not waiting on ${work.label}.` };
     if (key(waiting.input) !== key(report.input)) return { ok: false, reason: `This result was worked out from other input than the one ${work.label} waits on.` };
-    const done = made(game, state, { seat: 0, move: report.work, picks: {} }, (draft, tools) => work.apply({ ...tools, draft, result: report.result }));
+    let done;
+    try {
+      done = made(game, state, { seat: 0, move: report.work, picks: {} }, (draft, tools) => work.apply({ ...tools, draft, result: report.result }));
+    } catch (error) {
+      if (error instanceof CarryRefused) return { ok: false, reason: error.message };
+      throw error;
+    }
     return { ...done, undo: { ...done.undo, fence: `The game went on with the result of ${work.label}, so no move before it can be taken back.` } };
   });
 }
