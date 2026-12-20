@@ -362,22 +362,26 @@ function sessionCompleted(state) {
   return state.stoppedReason === 'completed';
 }
 
+// Offline, so a project without the CLI fails at once rather than npm retrying the registry, which a sandbox refuses.
+const INGEST_CHECK_ARGS = ['--offline', '--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'];
+
 // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
 function runIngestCheck(projectDir) {
+  const options = { cwd: projectDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
   let ingestOutput;
   try {
-    ingestOutput = { stdout: execFileSync('npx', ['--no-install', 'boardsmith-pipeline', 'ingest-check', '--json'], {
-      cwd: projectDir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }) };
+    // npx is npx.cmd on Windows, which Node starts only through a shell, handed one string so Node does not warn.
+    const stdout = process.platform === 'win32'
+      ? execFileSync(['npx', ...INGEST_CHECK_ARGS].join(' '), { ...options, shell: true })
+      : execFileSync('npx', INGEST_CHECK_ARGS, options);
+    ingestOutput = { stdout };
   } catch (error) {
     ingestOutput = { stdout: error.stdout, failure: error.stderr || error.message };
   }
   const ingestCheck = readIngestCheck(ingestOutput.stdout);
   if (!ingestCheck) {
     fail(
-      `\`npx --no-install boardsmith-pipeline ingest-check\` did not run in ${projectDir}:\n` +
+      `\`npx ${INGEST_CHECK_ARGS.join(' ')}\` did not run in ${projectDir}:\n` +
         `${ingestOutput.failure ?? ingestOutput.stdout}\nCheck the project has run \`npm install\` with this BoardSmith, then assert again.`,
     );
   }
