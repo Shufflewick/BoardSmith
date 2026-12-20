@@ -1,7 +1,7 @@
 import { addressedTo, carryOf, due, type Addressed, type Carried, nextPick, offers, start, undo, view, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type UndoRow } from '../../next/index.js';
 import type { Answer, TableView } from '../../next/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../next/testing.js';
-import { pendingAfter } from '../../next/clock.js';
+import { nextDue, pendingAfter } from '../../next/clock.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
@@ -100,10 +100,11 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
 
   // A wake the rules refuse or throw at is dropped and told, so the wakes behind it still run.
   const wakeUntil = (now: number): void => {
-    for (let next = positions[at]!.wakes[0]; next !== undefined && next.at <= now; next = positions[at]!.wakes[0]) {
+    for (let next = nextDue(positions[at]!.wakes, now); next !== undefined; next = nextDue(positions[at]!.wakes, now)) {
       let reason: string;
       try {
-        const ran = record({ wake: next.key, move: next.move, args: next.args, now: next.at });
+        const { key, ...row } = next;
+        const ran = record({ wake: key, ...row, until: now });
         if (ran.ok) continue;
         reason = ran.reason;
       } catch (error) {
@@ -111,7 +112,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       }
       moves = moves.slice(0, at);
       rows = rows.slice(0, at);
-      positions = [...positions.slice(0, at), { ...positions[at]!, wakes: positions[at]!.wakes.slice(1) }];
+      positions = [...positions.slice(0, at), { ...positions[at]!, wakes: positions[at]!.wakes.filter((wake) => wake !== next) }];
       droppedWakes = [...droppedWakes, `The wake ${next.key} (${next.move}) was dropped: ${reason}`];
     }
   };

@@ -9,7 +9,7 @@ import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
 import { presenceAt, wakeAt, worldMove, worldNextPick, worldOffers, worldPresence, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
-import { pendingAfter, type PresenceChange, type SetWake, type WakeRun, type Wakes } from './clock.js';
+import { nextDue, pendingAfter, runsAt, type PresenceChange, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { SeededRandom } from '../utils/random.js';
 
 type DataOf<G> = G extends GameRules<infer T> ? T : never;
@@ -28,13 +28,8 @@ export interface RecordedMove {
   readonly now?: number;
 }
 
-/** A wake a world's clock ran, at its due time. */
-export interface RecordedWake {
-  readonly wake: string;
-  readonly move: string;
-  readonly args: Json;
-  readonly now: number;
-}
+/** A wake a world's clock ran: the row it was stored as, and the time the clock was run up to. */
+export type RecordedWake = Omit<WakeRun, 'key'> & { readonly wake: string };
 
 /** A world's handler the host ran for a seat that arrived, departed or left, at the time it stamped on it. */
 export interface RecordedPresence {
@@ -48,7 +43,10 @@ export type RecordedStep = RecordedMove | RecordedWake | RecordedPresence;
 
 /** Play one recorded step on the whole state: a move, at its time when it has one, a wake or a presence handler. */
 export function playStep(rules: GameRules<unknown>, state: State<unknown>, step: RecordedStep): Played<unknown> & { readonly wakes?: Wakes } {
-  if ('wake' in step) return wakeAt(rules, state, { key: step.wake, move: step.move, args: step.args, now: step.now });
+  if ('wake' in step) {
+    const { wake: key, ...run } = step;
+    return wakeAt(rules, state, { key, ...run });
+  }
   if ('presence' in step) return presenceAt(rules, state, { seat: step.seat, change: step.presence, now: step.now });
   const submission = { seat: step.seat, move: step.move, picks: step.picks, step: state.steps[step.seat] ?? 0 };
   return step.now === undefined ? play(rules, state, submission) : playAt(rules, state, submission, step.now);
@@ -231,8 +229,8 @@ export function checkGame<T>(game: GameRules<T>, options: { readonly maxStateByt
 /** What a move in a test world told the seats, and how many times the host ran it before every partition it reached was loaded. */
 export type WorldMove = Told<unknown> & { readonly runs: number };
 
-/** A wake the test world's clock ran: the row, the time it was due, and what its move told the seats. */
-export type WokenMove = WakeRun & WorldMove;
+/** A wake the test world's clock ran: the row, the time it ran at, and what its move told the seats. */
+export type WokenMove = WakeRun & { readonly now: number } & WorldMove;
 
 /** A world for a test, held as a host holds one: each partition stored on its own, a seat shown only what it sees, and a move run on only the partitions it reaches. */
 export interface HostedWorld<G> {
@@ -250,7 +248,10 @@ export interface HostedWorld<G> {
   readonly now: number;
   /** The wakes pending, in the order they fall due. */
   readonly wakes: readonly SetWake[];
-  /** Move the clock forward, running every wake that falls due on the way, in due order, each at its own due time. No real time passes. */
+  /**
+   * Move the clock forward, as a host that wakes the world after `ms`: every wake that falls due on the way runs, in time order, each at its
+   * own due time, and a repeating wake late by more than one interval runs once, at the last time it fell due. No real time passes.
+   */
   advance(ms: number): readonly WokenMove[];
   /** Run the world's `arrive` handler, as a host does when the seat's first page opens; throws the world's reason when it is refused. */
   arrive(seat: number): WorldMove;
@@ -317,15 +318,15 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       if (!Number.isFinite(ms) || ms < 0) throw new Error(`advance(${ms}) would move the clock by no finite time forward. Give it the milliseconds to move on, 0 or more.`);
       const until = now + ms;
       const woken: WokenMove[] = [];
-      for (let due = pending[0]; due !== undefined && due.at <= until; due = pending[0]) {
-        const run: WakeRun = { key: due.key, move: due.move, args: due.args, now: due.at };
+      for (let due = nextDue(pending, until); due !== undefined; due = nextDue(pending, until)) {
+        const run: WakeRun = { ...due, until };
         const { answer, runs } = loading(null, (given) => worldWake(rules, given, run));
         if (!answer.ok) throw new Error(`The wake ${due.key} was refused, so the clock stands at ${now}, before it: ${answer.reason}`);
         // A wake is used up when it runs: one its move sets again under the same key is a new wake.
-        pending = pending.slice(1);
-        now = due.at;
+        pending = pending.filter((wake) => wake !== due);
+        now = runsAt(due, until);
         this.keep(answer);
-        woken.push({ ...run, runs, log: answer.log, events: answer.events });
+        woken.push({ ...run, now, runs, log: answer.log, events: answer.events });
       }
       now = until;
       return woken;

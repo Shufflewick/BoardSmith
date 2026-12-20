@@ -267,9 +267,17 @@ export const campfire = rules.world({
   get it, so what a seat is offered never depends on the clock. `Date.now()` still throws in rules.
 - **`wake(key, { at, move, args })`** asks for `move` to run at `at`, which must be later than
   `now`: `now + 30_000` is 30 seconds from now. Setting a key that is pending replaces it.
-  **`unwake(key)`** takes a pending wake back. There is no repeating wake: a wake move that wants to
-  run again sets its own key again from its `now`. A wake is used up when it runs. Wakes due at the
+  **`unwake(key)`** takes a pending wake back. A wake is used up when it runs. Wakes due at the
   same time run in the order they were set.
+- **Repeat a wake with `every`**: `wake('tick', { at: now + 60_000, every: 60_000, move, args })`
+  runs `move` once a minute until something takes `tick` back (its own move included) or sets it
+  again. When the platform wakes the world late, as it does after a world has gone quiet, a
+  repeating wake runs once, at the last time it fell due, and its move's `missed` counts the runs
+  it skipped (0 on time), so a fire that burns down a log a minute burns `1 + missed` logs. `every`
+  is a whole number of ms, 1 or more.
+- **Never repeat a wake by setting its own key again from its wake move.** Woken late, such a wake
+  owes one run for every interval it missed, each one a stored step the platform must run before
+  any seat may move: a once-a-minute tick owes 4,320 runs after three quiet days. Use `every`.
 - **A wake move takes no seat and no picks**, only its args. Its `args` parser reads them back from
   the platform's store into their type and throws a readable error when they do not fit, because the
   stored row outlives the code that wrote it: a wake whose args no longer parse is refused with that
@@ -451,10 +459,12 @@ changed count. `arrive(seat)`, `depart(seat)` and `leave(seat)` run the world's 
 as the platform does, at the test clock's `now`, and return what `play` returns.
 
 A test world has a clock that stands still until the test moves it. It starts at 0 (or
-`world(game, { now })`), and each move is stamped with `now`. `advance(ms)` moves it forward and
-runs every wake that falls due on the way, in due order, each at its own due time, and returns what
-each one did: its `key`, `move`, `args`, `now`, `log`, `events` and `runs`. `wakes` lists the wakes
-pending. No real time passes:
+`world(game, { now })`), and each move is stamped with `now`. `advance(ms)` moves it forward as
+the platform does when it wakes the world `ms` later: it runs every wake that falls due on the way,
+in time order, each at its own due time, except that a repeating wake late by more than one
+interval runs once, at the last time it fell due. It returns what each one did: its `key`, `move`,
+`args`, `now`, `log`, `events` and `runs`. `wakes` lists the wakes pending. To test a repeating
+wake on time, advance one interval at a time. No real time passes:
 
 <!-- typecheck: game tests/campfire.test.ts -->
 ```ts
