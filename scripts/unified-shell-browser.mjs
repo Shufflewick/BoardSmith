@@ -82,6 +82,10 @@ function sideways(frame) {
   });
 }
 
+const sidebar = (frame) => frame.locator('body').evaluate((body) => {
+  const doc = body.ownerDocument;
+  return { width: doc.querySelector('[data-testid="bs-seats"]').getBoundingClientRect().width, edge: doc.querySelector('.side-edge').checkVisibility() };
+});
 const names = (controls) => controls.map((c) => c.name);
 const small = (controls) => controls.filter((c) => c.width < 44 || c.height < 44).map((c) => `${c.name} ${c.width}x${c.height}`);
 
@@ -147,11 +151,15 @@ await runBrowserRegression({ script: 'unified-shell-browser.mjs', engines: ['chr
         assert(await frame.locator('[data-testid="bs-menu-toggle"]').getAttribute('aria-expanded') === 'false', 'the menu stayed open');
       });
 
-      await check('the menu button stays reachable while the board hides the chrome', async () => {
+      await check('the menu button stays reachable while the board hides the chrome, and opening the menu never moves the board', async () => {
         await frame.locator('body').evaluate((body) => body.ownerDocument.defaultView.bsShell.setHidden(true));
+        const boardTop = () => frame.locator('.board-viewport').evaluate((el) => el.getBoundingClientRect().top);
+        const before = await boardTop();
         const toggle = frame.locator('[data-testid="bs-menu-toggle"]');
         await toggle.click();
         assert(await toggle.getAttribute('aria-expanded') === 'true', 'the hidden chrome left no way to open the menu');
+        const open = await boardTop();
+        assert(open === before, `the board moved from ${before}px to ${open}px as the menu opened`);
         await toggle.click();
         await frame.locator('body').evaluate((body) => body.ownerDocument.defaultView.bsShell.setHidden(false));
       });
@@ -211,12 +219,18 @@ await runBrowserRegression({ script: 'unified-shell-browser.mjs', engines: ['chr
     }
 
     {
+      const { context, frame } = await openShell(browser, hostUrl, { viewport: { width: 1280, height: 580 } });
+      await check('a short desktop window keeps the full sidebar and its toggle', async () => {
+        const { width, edge } = await sidebar(frame);
+        assert(width > 200 && edge, JSON.stringify({ width, edge }));
+      });
+      await context.close();
+    }
+
+    {
       const { context, frame } = await openShell(browser, hostUrl, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
       await check('a short landscape phone gets the rail with no way to widen it', async () => {
-        const { width, edge } = await frame.locator('body').evaluate((body) => {
-          const doc = body.ownerDocument;
-          return { width: doc.querySelector('[data-testid="bs-seats"]').getBoundingClientRect().width, edge: doc.querySelector('.side-edge').checkVisibility() };
-        });
+        const { width, edge } = await sidebar(frame);
         assert(width <= 66 && !edge, JSON.stringify({ width, edge }));
       });
       await context.close();

@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineComponent, h, nextTick, Teleport } from 'vue';
 import PlayShell from './PlayShell.vue';
+import ControlsMenu from './ControlsMenu.vue';
 import Toast from './Toast.vue';
 import DisabledReasonTooltip from './helpers/DisabledReasonTooltip.vue';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -515,6 +516,28 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
       wrapper.unmount();
     });
+  });
+
+  it('takes the host\'s notice out of reach under the open phone menu\'s scrim (#2036)', async () => {
+    const wrapper = mountShell({ isCompact: true, hostChrome: { items: ['reload_update'] } });
+    const notice = () => wrapper.get('[data-testid="bs-host-notice"]').attributes('inert');
+    expect(notice()).toBeUndefined();
+    await wrapper.setProps({ mobileExpanded: true });
+    expect(notice()).toBe('');
+  });
+
+  it('closes the phone menu once the game\'s controls menu, opened from it, closes', async () => {
+    const wrapper = mount(PlayShell, {
+      props: { boardFailed: false, players: [{ seat: 0, name: 'Ivy' }], playerSeat: 0, messages: [], mayAct: true, isCompact: true, mobileExpanded: true },
+      slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', 'panel'), controls: () => h(ControlsMenu) },
+      attachTo: document.body,
+    });
+    const gear = wrapper.findAll('.menubtn').find((el) => !el.element.closest('[inert]'))!;
+    await gear.trigger('click');
+    expect(wrapper.emitted('update:mobileExpanded')).toBeUndefined();
+    await gear.trigger('click');
+    expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+    wrapper.unmount();
   });
 
   it('shows the host\'s notice over the board, and an update waiting with a Reload that asks the host', async () => {

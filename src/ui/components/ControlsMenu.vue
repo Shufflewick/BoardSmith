@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue';
+import { computed, inject, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import type { PlayerPreferences } from '../player-preferences.js';
 import PlayerPreferenceItems from './PlayerPreferenceItems.vue';
@@ -11,6 +11,7 @@ import { actionHelpPreference } from '../composables/actionHelp.js';
 import { handednessPreference } from '../composables/handedness.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
 import ShellIcon from './ShellIcon.vue';
+import { CONTROLS_CLOSED_KEY } from './shellBar.js';
 
 const props = withDefaults(defineProps<{
   play?: {
@@ -117,9 +118,13 @@ function toggle() {
   }
 }
 
+const closed = inject(CONTROLS_CLOSED_KEY, null);
+
 function close() {
+  if (!isOpen.value) return;
   closeTrap();
   isOpen.value = false;
+  closed?.();
 }
 
 function handleOutsideClick(event: PointerEvent) {

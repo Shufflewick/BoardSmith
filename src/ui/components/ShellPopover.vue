@@ -22,7 +22,7 @@ watch(() => props.open, (open) => {
   }
   release();
   nextTick(() => props.opener?.focus());
-});
+}, { immediate: true });
 </script>
 
 <template>

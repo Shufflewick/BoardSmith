@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // ShufflewickPub's world e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, inject, nextTick, onScopeDispose, ref, useSlots, watch, watchEffect } from 'vue';
+import { computed, inject, nextTick, onScopeDispose, provide, ref, useSlots, watch, watchEffect } from 'vue';
 import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
@@ -8,7 +8,7 @@ import PlayerToken from './PlayerToken.vue';
 import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
 import HostNotice from './HostNotice.vue';
-import type { ActionsState, HostBarItem } from './shellBar.js';
+import { CONTROLS_CLOSED_KEY, SHORT_LANDSCAPE_PHONE, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -205,10 +205,10 @@ const railed = computed({
   get: () => props.sidebarRail,
   set: (value: boolean) => emit('update:sidebarRail', value),
 });
-// A short landscape phone has no height for the full sidebar, so it always gets the rail.
+// A short landscape phone has no height for the full sidebar, so it always gets the rail; a short desktop window keeps the choice.
 const shortLandscape = ref(false);
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-  const query = window.matchMedia('(orientation: landscape) and (height <= 600px)');
+  const query = window.matchMedia(SHORT_LANDSCAPE_PHONE);
   const read = () => { shortLandscape.value = query.matches; };
   read();
   query.addEventListener('change', read);
@@ -330,8 +330,9 @@ const actionBarFrameEl = ref<HTMLElement | null>(null);
 watch(() => props.chromeHidden, async (hidden) => {
   const focused = document.activeElement;
   if (!hidden || !(focused instanceof HTMLElement)) return;
-  // A phone keeps its menu button over hidden chrome, so focus in the sidebar stays there.
-  const hidesFocus = actionBarFrameEl.value?.contains(focused) || (!props.isCompact && sidebarEl.value?.contains(focused));
+  // A phone keeps its menu button, and an open menu, over hidden chrome, so focus there stays.
+  const staysShown = props.isCompact && (expanded.value || focused.matches('[data-testid="bs-menu-toggle"]'));
+  const hidesFocus = actionBarFrameEl.value?.contains(focused) || (sidebarEl.value?.contains(focused) && !staysShown);
   if (!hidesFocus) return;
   await nextTick();
   boardRegionEl.value?.focus();
@@ -390,13 +391,14 @@ watch(barClearance, measureControls, { flush: 'post' });
 
 // What the open phone drawer's scrim covers is inert, so a keyboard or switch cannot reach what it cannot see (#2036).
 const boardOverlaysEl = ref<HTMLElement | null>(null);
+const hostNotice = ref<InstanceType<typeof HostNotice> | null>(null);
 const modalHostEl = ref<HTMLElement | null>(null);
 const phoneStrip = ref<InstanceType<typeof PhoneStrip> | null>(null);
 watchEffect((onCleanup) => {
   const covers = expanded.value;
   const coversControls = covers && !props.drawerLeavesControls;
   const covered = [
-    ...(covers ? [boardNoticeEl.value, boardRegionEl.value, boardOverlaysEl.value] : []),
+    ...(covers ? [hostNotice.value?.$el as HTMLElement | undefined ?? null, boardNoticeEl.value, boardRegionEl.value, boardOverlaysEl.value] : []),
     ...(coversControls ? [touchControlsEl.value, modalHostEl.value, actionBarFrameEl.value] : []),
   ].filter((el): el is HTMLElement => el !== null);
   // iOS does not focus a tapped button, so focus can still be on the board, where inert would drop it to body.
@@ -433,6 +435,11 @@ function chooseHostItem(item: HostBarItem): void {
   if (!(item === 'help' && props.hostChrome?.helpUrl)) emit('host-action', item);
   if (expanded.value) closeDrawer();
 }
+
+// Game controls run from the phone menu, so the menu gets out of the way of what they did.
+provide(CONTROLS_CLOSED_KEY, () => {
+  if (expanded.value) closeDrawer();
+});
 
 function toggleActionsFromMenu(): void {
   toggleActionBar();
@@ -550,7 +557,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
-        <HostNotice v-if="hostNoticed" :chrome="hostChrome!" @reload="emit('host-action', 'reload_update')" />
+        <HostNotice v-if="hostNoticed" ref="hostNotice" :chrome="hostChrome!" @reload="emit('host-action', 'reload_update')" />
         <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
@@ -1053,10 +1060,15 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   }
 }
 
+/* The rail is forced on a short landscape phone, with no toggle to reach over the board. Keep in step with SHORT_LANDSCAPE_PHONE. */
+@media (orientation: landscape) and (height <= 600px) and (pointer: coarse) {
+  .game-shell__game {
+    --bsg-rail-toggle-reach: 0px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 600px) {
   .game-shell__game {
-    /* The rail is forced here, with no toggle to reach over the board. */
-    --bsg-rail-toggle-reach: 0px;
     --bsg-panel-pad: 6px;
     --bsg-panel-max: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
                           + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
@@ -1147,15 +1159,26 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 }
 /* A phone keeps its menu button over the hidden chrome, so the player can still reach the menu, players and log. */
 @media (width < 640px) {
-  .chrome-hidden .sidebar:not(.mobile-expanded) {
-    display: flex;
+  /* Out of flow open or shut, so opening the menu never moves the board. */
+  .chrome-hidden .sidebar {
     position: absolute;
     top: var(--bsg-safe-top);
     right: var(--bsg-safe-right);
-    width: auto;
     z-index: 50;
+  }
+  .chrome-hidden .sidebar.mobile-expanded {
+    left: var(--bsg-safe-left);
+    width: auto;
+  }
+  .chrome-hidden .sidebar:not(.mobile-expanded) {
+    display: flex;
+    width: auto;
     border: none;
     background: transparent;
+  }
+  /* Clear of the floating menu button. */
+  .chrome-hidden :deep(.host-notice) {
+    padding-right: calc(44px + 2 * var(--bsg-s3));
   }
   .chrome-hidden .sidebar:not(.mobile-expanded) :deep(.mobile-strip) {
     background: transparent;
