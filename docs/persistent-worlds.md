@@ -476,7 +476,8 @@ it('settles a burn once the clock reaches it, and never runs one that was doused
 
 `boardsmith test` then checks every world by itself: 200 random moves through a hosted world, with its
 clock moved up to a minute before each so wakes fall due, which fail where a `who` or `when` reads a partition the seat does not see or a move lists or replaces a
-field, then the hidden-information check on four seats at each position. It also replays any
+field, then the hidden-information check on four seats at each position, which runs the wakes that fall due
+between its moves too. It also replays any
 recordings in `tests/recordings/`.
 
 ## Publishing
@@ -498,7 +499,5 @@ running. The platform keeps the latest 500 lines of a world's log.
   as one state.
 - The number of seats is fixed by `seats`. There is no move or hook for a player arriving or
   leaving.
-- The hidden-information check does not run wake moves: it checks the moves seats make. Address a
-  wake move's log lines to the seats that see what they name, as for any move.
 - `rules.world` has no migration step: nothing converts partitions written by an older version of
   the rules.
