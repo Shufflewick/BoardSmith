@@ -683,7 +683,7 @@ function quoteUnverifiedReason(provenance: QuoteVerifiedProvenance | null, slice
       "This project's rulebook has not been verified against its archived source " +
       '(no document INDEX.md records exists with a matching hash). A suspect finding cannot be reported ' +
       'until quotes are verified — an unverified-quote defect is indistinguishable from a ' +
-      'genuinely wrong inference (177-EXPERIMENTS/README.md CORRECTION, seven:11).'
+      'genuinely wrong inference.'
     );
   }
   const coverage = provenance.coverage(slicePath);
@@ -691,7 +691,7 @@ function quoteUnverifiedReason(provenance: QuoteVerifiedProvenance | null, slice
   return (
     `This project's archived sources are verified, but that verification does not cover "${slicePath}": ${why}. ` +
     `Downgraded rather than risking a confident false accusation against quotes that were never ` +
-    'actually checked (177-EXPERIMENTS/README.md CORRECTION, seven:11).'
+    'actually checked.'
   );
 }
 

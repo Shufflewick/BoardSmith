@@ -27,7 +27,7 @@ in a project — fill the placeholders, never restructure the file. If it does n
 run's first pass; create it with `Run Status: active`, `Open Gate: none`, `Stop Reason: none`, and
 no dispatch entries, then continue. Each chunk's dispatches go in that chunk's own run log,
 `design/run-log/<slug>.md`, created from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`
-the first time the chunk is dispatched (#294). One file per chunk is what lets chunks built at the
+the first time the chunk is dispatched. One file per chunk is what lets chunks built at the
 same time journal without sharing a field; `boardsmith-pipeline ledger-check` fails a dispatch entry written
 into `RUN.md` itself. A missing `RUN.md` is never a parse failure — an absent
 journal simply means no orchestrated run has happened yet.
@@ -121,10 +121,7 @@ An orchestrated run stops for exactly three reasons, and says which one in the d
 
 ## No Context Stop
 
-A run never stops because of context. Each chunk is built by a subagent with a **fresh context
-window**, the harness compacts the orchestrator's own context as it goes, and the orchestrator
-reads only state files and structured returns, never rulebook slices, docs, or generated code
-(`build-game.md` "Context-Economics Hard Rule"). A `/clear` or a crash is still possible, and costs
-nothing but the keystrokes: resume is reconstructed entirely from `RUN.md` + `SKETCH.md` +
-`QUESTIONS.md` and each chunk's per-step saves in `CHUNK.md`, so no question is re-answered and no
-chunk is re-built.
+A run never stops because of context (`state-machine.md` "Session Handoff Seams", "There is no
+context stop"). A `/clear` or a crash costs only a re-invocation: resume is reconstructed from
+`RUN.md`, `SKETCH.md`, `QUESTIONS.md` and each chunk's per-step saves in `CHUNK.md`, so no question
+is re-answered and no chunk is re-built.

@@ -1,7 +1,6 @@
-# Worked-Example Extraction — CHECK-06/TEST-01's First Judgment Contract
+# Worked-Example Extraction: First Judgment Contract
 
-This is the FIRST of the two dispatches 178-CONTEXT.md decision 6 requires: extract, then
-translate, never one combined pass. This contract's job is narrow and comes first —
+This is the FIRST of two dispatches: extract, then translate, never one combined pass. This contract's job is narrow and comes first —
 **identify what IS a worked example on this passage, and pull its shape out exactly as printed.**
 It never sees the game's source code and never turns anything into test code; that is
 `verify/translate-example.md`'s job, dispatched separately afterward, on a payload this contract
@@ -12,8 +11,7 @@ the independence STRUCTURAL rather than an instruction a model could quietly ign
 combined pass invites the model to work backward from code it can already see, producing agreement
 with itself rather than a real test of the printed example.
 
-No keyword or heading reliably identifies a worked example. Measured directly across all three
-reference games (178-CONTEXT.md "Measured reality" #2): the phrasing is ad-hoc and per-game —
+No keyword or heading reliably identifies a worked example. The phrasing is ad-hoc and per-game:
 `"example: 5, 5, 5"` buried inside a quoted definition, a `## Punch Examples` heading with an
 italic citation, a `Worked example content (p.N, panel -M-, verbatim from card art):` header, a
 `Diagram description` line with no `Example` wording anywhere near it. A keyword/heading heuristic
@@ -34,9 +32,9 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 ```
 DISPATCH REJECTED — missing BS-EXAMPLE-EXTRACT-V1 token.
 
-You composed this dispatch prompt instead of copying the pointer block from the orchestrator that
-should have dispatched you. Re-read that orchestrator's dispatch section and send the pointer
-block verbatim, including the token.
+This prompt was composed instead of being the `slices[].extractionPayload` that
+`boardsmith-pipeline verify-example-replay --json` built. Dispatch that payload unchanged (`verify-game.md`
+Step 8, `build/test.md`).
 
 A composed prompt cannot be trusted to carry the never-invent-an-id / never-pick-a-side /
 verbatim-sourceText rules intact — the token is proof this block was copied, not recalled, because
@@ -54,8 +52,8 @@ supposed to assign, or silently resolving a contradiction this contract exists t
 The dispatching prompt gives you exactly one slice's extraction payload — the output of
 `buildExampleExtractionPayload` (`example-derivation.ts`), a POSITIVE allow-list (never
 `quoteLinesOnly`'s deny-list, and never its inverse applied blindly): quoted prose lines, `p.N,
-<label>:` citation headers, `Example (p.N):` marker lines (178-CONTEXT.md decision 2 — present on
-new games only; its absence is never a reason to skip a slice), `Visual (p.N):` lines, and the two
+<label>:` citation headers, `Example (p.N):` marker lines (not every game has them; their absence
+is never a reason to skip a slice), `Visual (p.N):` lines, and the two
 `doom-machine` header forms (`Worked example content (p.N, panel -M-, verbatim from card art):`,
 `Diagram description (p.N, panel -M-):`). Each retained line carries its own 1-based line number,
 matching the slice file's own numbering.
@@ -97,8 +95,7 @@ shapes appear across the corpus, and none of them share a keyword:
   translator, never by you withholding it.
 
 **A zero-examples return is a legitimate, expected result.** A slice with no worked example is a
-real finding about the ingest contract (178-CONTEXT.md decision 17's sibling for extraction, not a
-tuning signal) — it is never a reason to stretch an ordinary rule statement, a plain definition
+real finding about the ingest contract, not a tuning signal. It is never a reason to stretch an ordinary rule statement, a plain definition
 with no concrete instance, or a citation header with nothing under it into an "example." When in
 doubt whether a passage is concrete enough to count, the honest answer is to leave it out and let
 the zero-examples result speak for itself.
@@ -266,6 +263,6 @@ executable" — that judgment belongs entirely to `verify/translate-example.md`,
 separately, on a payload built from this contract's return, never from anything read here. It
 never resolves an `example-inconsistent` contradiction on its own initiative, and it never widens
 its own dispatch prompt. Whatever downstream consequence follows from `examples` is computed by
-`createWorkedExampleSpec`, `collectWorkedExampleSpecs`, and the CHECK-06 record/emit commands
+`createWorkedExampleSpec`, `collectWorkedExampleSpecs`, and the worked-example record/emit commands
 (`verify-example-replay.ts`, `example-test-emit.ts`) — a claim about that consequence in this
 return would be ignored regardless of what it says.

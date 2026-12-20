@@ -1,9 +1,7 @@
-# Design Review — Screenshot-Armed Adversarial UI Audit (UIQ-04)
+# Design Review — Screenshot-Armed Adversarial UI Audit
 
-Referenced by `build/audit.md`'s "Three Lenses" section as a 4th lens, dispatched only for
-chunks whose `## ui:` tag is `touches` or `major` (`state-machine.md` "Session Handoff Seams" —
-this step lives inside the `{audit, repair}` session group, it is not a top-level dispatch-table
-entry of its own). `build/test.md`'s a11y floor already proves the UI is operable
+`build/audit.md` dispatches this review as the 5th agent of an audit round, only for chunks whose
+`## ui:` tag is `touches` or `major`; it is not a step of its own. `build/test.md`'s a11y floor already proves the UI is operable
 (keyboard-only completion, axe-core, aria-labels); none of that catches whether the UI actually
 *looks right* — matches `DESIGN.md`'s token contract, stays visually cohesive with the chunks
 built before it, and holds up across breakpoints and themes. `design-review` is the first point
@@ -19,15 +17,14 @@ lenses and so only after that round's `npx --no-install boardsmith-pipeline revi
 `build/investigate.md`'s or `build/ask.md`'s framing, and never CHUNK.md's `## Interpretation`.
 The agent reads `DESIGN.md` and the chunk's own built code fresh, takes its own screenshots, and
 returns findings independently. Its findings land in the SAME `## Findings Ledger`
-(`templates/CHUNK.template.md`) the fidelity/visibility/undo lenses write to — through the
+(`templates/CHUNK.template.md`) the audit lenses write to — through the
 orchestrator, never a separate track. This is the same repair loop `build/repair.md` already
 governs; a design-review finding is fixed or refuted exactly like any other Findings Ledger
 entry, bounded by the same `state-machine.md` "Repair Loop Bound".
 
 ## Dispatch Template
 
-Parity with `build/audit.md`'s three lens "Dispatch Templates" (fidelity/visibility/undo): the
-orchestrator cannot read code or docs itself (`build-chunk.md` Context-Economics rule), so it
+Like `build/audit.md`'s lens "Dispatch Templates": the orchestrator cannot read code or docs itself (`build-chunk.md` Context-Economics rule), so it
 must hand this agent a fully self-contained, copy-paste prompt — never synthesize one ad-hoc
 from this prose, which risks dropping the independence framing. Use exactly this, filling the
 `{...}` slots:
@@ -64,14 +61,12 @@ in a finding.
 
 Return exactly: a list of { findingId, lens: 'design', description, citation, severity } — one
 entry per defect found (empty array if none). Use the same stable-ID shape (F1, F2, ...) the
-fidelity/visibility/undo lenses use; these findings land in the same ## Findings Ledger.
+audit lenses use; these findings land in the same ## Findings Ledger.
 ```
 
 ## Dev-Host Lifecycle: Serve → Capture → Kill
 
-Copy the exact numbered serve-check-kill sequence `ingest/scaffold.md`'s "Verification
-Sequence" steps 2-3 establish (NOT `build/test.md`, which never starts a server) — a single
-sequence, never split across steps, never a footnote:
+One sequence, never split across steps, never a footnote:
 
 1. **Serve** — `cd` into the generated game project and start the dev host in non-interactive
    mode:
@@ -80,9 +75,8 @@ sequence, never split across steps, never a footnote:
    npx boardsmith dev --no-open
    ```
 
-   `--no-open` is required, not optional: without it the machine's real browser steals seat 1
-   (the same footgun `scaffold.md` documents), which would silently hand this design-review
-   session's screenshots the wrong seat's view.
+   `--no-open` is required, not optional: without it the machine's real browser steals seat 1,
+   which would silently hand this design-review session's screenshots the wrong seat's view.
 
 2. **Wait for ready, never `networkidle`** — wait for the exact ready-state line
    `Ready! Press Ctrl+C to stop.` and/or a specific board/seat selector before driving the
@@ -94,10 +88,8 @@ sequence, never split across steps, never a footnote:
 3. **Capture** — run the tier × theme capture loop (below).
 
 4. **Kill** — an explicit, numbered step in this SAME sequence, never a footnote left for later:
-   kill the dev server process started in step 1 before this agent returns. Leaving a dev server
-   running is a repo-wide hard rule violation (`CLAUDE.md`: "Don't leave a dev server running
-   that you start.") and independently required here: this agent must never return with the
-   server still up.
+   kill the dev server process started in step 1 before this agent returns. This agent must
+   never return with the server still up.
 
 ## Capture Loop: 3 Tiers × 2 Themes = 6 Screenshots
 
@@ -217,8 +209,7 @@ Every finding this agent surfaces — token violation, craft defect, or unexplai
 — is appended to CHUNK.md's `## Findings Ledger` (`templates/CHUNK.template.md`) by the
 orchestrator, returned in the same flat `{ findingId, lens: 'design', description, citation,
 severity }` shape (see "Dispatch Template" above) and carrying the same stable-ID (`F1`, `F2`,
-...) and disposition (`fixed` / `deferred` / `refuted`) shape the fidelity/visibility/undo lenses
-already use. A finding never cites a screenshot path: the screenshots are deleted, and
+...) and disposition (`fixed` / `deferred` / `refuted`) shape the audit lenses already use. A finding never cites a screenshot path: the screenshots are deleted, and
 `boardsmith-pipeline ledger-check` refuses a cited capture that is not committed (`state-machine.md`).
 Cite the `DESIGN.md` section and the code that breaks it, and name the tier and theme the defect
 shows at (`compact`, dark). This is not a separate ledger

@@ -1,11 +1,9 @@
-# Test — The Verification Sequence + A11y Floor (BUILD-06 / UIQ-03 / TEST-01)
+# Test — The Verification Sequence + A11y Floor
 
-Referenced by `build-chunk.md` Step 6 (`test`, last of the `{spec, build, test}` session step
-group — see `state-machine.md` "Session Handoff Seams"). This step proves the chunk `build`
-just wrote actually works, in the GENERATED game project (not BoardSmith's own repo). Its
-command outputs — pass/fail, violation lists — are what routes this chunk on to `repair`
-(Phase 145) if anything fails; this step does not re-read chunk sources to interpret a failure,
-only the tool output the commands themselves produce.
+This step proves the chunk `build` just wrote actually works, in the GENERATED game project (not
+BoardSmith's own repo). Its command outputs — pass/fail, violation lists — are what route this
+chunk back to `build` if anything fails; this step does not re-read chunk sources to interpret a
+failure, only the tool output the commands themselves produce.
 
 ## The Ordered Sequence (non-reorderable, stop-on-failure)
 
@@ -16,16 +14,11 @@ one. The type check is not a step of its own: it is part of the last step, `boar
 `boardsmith validate` and `boardsmith verify`'s verbs check run once, at publish, not per chunk;
 the whole suite runs here once, in item 4, with the engine's own checks. A failure at any step STOPS the sequence with an actionable message (what failed, the exact
 error, what to fix) — never proceed past a failing step assuming a later step will "catch it
-anyway." A failing step routes this chunk to `repair`; it does not get silently worked around
-here.
+anyway." A failing step routes this chunk back to `build` ("Failures Loop Back to `build`"
+below); it does not get silently worked around here.
 
-1. **Sandbox lint** — `boardsmith lint`. Its errors are the hard gate: the AST sandbox rules that
-   keep the rules deterministic and the game away from the network, the filesystem and `eval`.
-   Its warnings and notes are informational, not a `test`-step failure. The rules are the ones
-   `src/cli/lib/sandbox-scan.ts` runs for both `boardsmith validate` and `boardsmith lint`; do not
-   reimplement or duplicate that scan; cite it and run the real command. The engine also throws on
-   `Math.random`, `Date.now` and timers when a test or `boardsmith dev` runs the rules, but lint
-   finds them in code no test reaches.
+1. **Sandbox lint** — `boardsmith lint`. Its `error` findings are the hard gate; its warnings are
+   informational, not a `test`-step failure.
 
 2. **Chunk unit/integration tests — the red-to-green check.** These tests are NOT authored here:
    they are the files CHUNK.md's `## Spec Manifest` lists. `build/spec.md` wrote most of them from
@@ -57,93 +50,18 @@ here.
        tests pass; it does not say they would catch a regression. Run this command once the chunk's
        tests are green. It exits non-zero on any finding, and a non-zero exit is a failure of this
        step like any other: route the chunk back per "Failures Loop Back to `build`". There is no
-       flag that skips part of it, and its findings are never argued away in prose. It enforces
-       six rules, each of which a real build run broke while its suite was green:
-
-       - **Every Spec Manifest claim names a test that exists.** Each `## Spec Manifest` row names a
-         test file on disk with `RED Observed: yes`, and for every claim the row lists, a test in
-         that file that is not skipped cites the claim (`claim N` in its title or in a comment
-         directly above it). Every live `## Interpretation` claim is listed by some row. A row that
-         claims coverage no test gives is a false record, not a formatting slip.
-       - **Every move the chunk adds is dispatched through the engine** in at least one of the
-         chunk's tests. A move the chunk adds is a key of `moves` in `rules.game({ ... })` (or
-         `rules.world({ ... })`) that one of the chunk's commits added; the check compares the
-         `moves` keys before and after each commit, so the moves must be listed by name in that
-         call. It is dispatched by
-         `table.play(seat, 'move', picks)` from `boardsmith/next/testing` (`world.play` for a
-         world), or by a helper of the project's own under `tests/` that passes the move name to
-         one, with the move's name a literal the check can trace to the call: written there, or
-         read from an `it.each` row, a `for...of`, `forEach`, `map` or `flatMap` over a literal
-         list, a field of an object literal (one handed to a helper too), or either branch of a
-         conditional. A name that shadowing, a reassignment or any other computation hides does
-         not count. Calling a move's `apply` or a rules function directly skips the engine's
-         `who`, `when`, picks and `check`, so it does not count, and neither does a move only ever
-         seen through `table.refusal`.
-       - **No guard is called unreachable.** A line the chunk added that calls a guard unreachable
-         ("unreachable", "should never happen", "can't happen") is a finding. Either the compiler
-         proves it (an exhaustive check assigning to a `never`-typed variable, with no such
-         wording), or it is reachable: make it a human-readable error that says what happened and
-         what to do, and add a test that reaches it and asserts that message.
-       - **Mutation: every claim and every test can fail.** The command makes small changes to the
-         lines this chunk added (a flipped comparison, a negated condition, a removed statement, a
-         return value replaced), tries a sample of at most 30 of them one at a time, seeded by what
-         the mutants change so a re-run, or a commit that changes no code, tries the same ones, and
-         runs the chunk's test files against each. In a
-         `.vue` component that is its `<script>` blocks and the expressions of its template bindings,
-         conditions and interpolations; event handlers and loops are not mutated. A test
-         that survives every mutant asserts nothing the chunk's code controls, and a claim none of
-         whose tests fail under any mutant has no real test; both are findings. A test is judged only by
-         the sampled mutants in code it runs: one that runs changed code but none a sampled mutant is in
-         is not judged, nor a claim only such tests cite. A sample can hold only breaks no test
-         could see, so each test that passed under every sampled mutant in code it runs gets up to 10
-         more mutants of the changed code it runs, the tests taking turns, the code fewest tests run
-         first, and a mutant tried for one counts for every test that runs it. One
-         that passes those too is a finding that lists the breaks it passed under (a break that timed
-         out is left out). Look at each: assert the outcome of any that changes what the game does. A test that reads
-         source as text (the a11y floor's scans below) can never fail under a mutant, so it is a
-         guard (next rule). Mutants are served
-         to vitest in memory, never written over the source. A mutant runs against only the test
-         files that still hold a test no mutant has failed, and a pinning file runs alone, so each
-         of those sets must pass on its own: the command runs each once unmodified, and when a test
-         there fails, because it needs something another test file left behind, it stops and names
-         that test. This runs one vitest process per
-         mutant, so it takes minutes on a large chunk; let it finish.
-       - **A guard holds scans only.** A file under `tests/guards/` reads source as text (the a11y
-         floor's scans below) and is never mutation-tested, so the Spec Manifest never lists it and a
-         row naming one is a finding. A guard the chunk wrote or changed that runs the game's code is
-         a finding too: one that imports a `.vue` component (a `?raw` import is text and is fine),
-         `@vue/test-utils` or `boardsmith/next/testing`, dispatches a move, or makes any other
-         import from the game's `src/` that does not end `?raw`, directly or through a
-         support file under `tests/`. The one exception is literal constants under `src/ui/`, such as
-         a TypeScript palette whose colours a contrast check needs: a guard may import names written
-         out as literal data (strings, numbers, arrays and objects of them) and types, from a module
-         that runs nothing when it loads. A function from that module is code. A test that runs the
-         game belongs in the chunk's own test file, where the mutation check shows it can fail.
-       - **A new test file that runs the game is a Spec Manifest row.** Every test file the chunk
-         created anywhere in the project that runs the game's code (by the same measure as a guard
-         above), at any step, spec, build or repair, is a `## Spec Manifest` row, or the mutation
-         check never runs it and nothing shows it can fail. A regression test build writes and a
-         measurement test repair writes are rows like any other. Moving an earlier chunk's test file
-         (or deleting it and writing a similar one) counts as creating a new file: the new path is
-         this chunk's. The exemptions are the generated
-         `tests/examples/<slug>.examples.test.ts`, a game saved from `boardsmith dev` under
-         `tests/recordings/` (JSON, replayed by item 4, not a test file), a measurement harness under
-         `design/chunks/<slug>/evidence/` (`state-machine.md` "Project Layout"), scan-only guards
-         under `tests/guards/`, and an earlier chunk's test file this chunk edits in place. A file
-         that only reads source as text is not a row: it belongs under `tests/guards/`. A row must
-         have its red observed, with one exception: an exempt chunk that pins an earlier chunk's
-         behaviour lists that test as its own row with Claims Covered `none (regression)`, excused
-         from the observed red because the behaviour already exists, so its RED Observed reads
-         `n/a` only. It is still mutation-tested, on the game code its test runs rather than only
-         the chunk's own lines, which cannot reach that behaviour: code under `src/` its tests ran,
-         measured with coverage (a mock is mutated only as far as it lets the real code run), at
-         most 100 mutants per row, code fewer of its tests run first, chosen the same way every
-         run. A test in that row is credited only when a mutant makes an assertion of its own fail
-         (an `expect`, `assert`, `toThrow` or snapshot failure); one that fails only because the
-         broken game code threw is not, since every pin runs setup (`build/build.md`).
-         `.not.toThrow` earns credit only when it wraps the pinned move or behaviour. Note that
-         wrapping the game's setup in it is still a setup-only test, not a pin. Nothing else is
-         excused.
+       flag that skips part of it, and its findings are never argued away in prose. It checks the
+       Spec Manifest against the tests, that every move the chunk adds is
+       dispatched through the engine, and, by mutating the chunk's lines, that every test and every claim can fail: write
+       the tests to `build/spec.md` "Tests That Can Fail" and its "Persistence" rules. A move the
+       chunk adds is a key of `moves` in `rules.game({ ... })` (or `rules.world({ ... })`) that one
+       of the chunk's commits added, so list the moves by name in that call. It counts as dispatched
+       by `table.play(seat, 'move', picks)` from `boardsmith/next/testing` (`world.play` for a
+       world), or by a helper of the project's own under `tests/` that passes the name to one, with
+       the name a literal the check can trace: written there, or read from an `it.each` row, a
+       `for...of`, `forEach`, `map` or `flatMap` over a literal list, a field of an object literal,
+       or either branch of a conditional. It runs one vitest process per mutant, so it takes
+       minutes on a large chunk; let it finish.
 
        A finding here goes back to `build` (or to `spec`, when the fix is a test that pins the claim
        properly), never to an edit of the Spec Manifest that makes the row claim less. The two
@@ -151,11 +69,10 @@ here.
        belonged there, and the guard's scans still run in the full suite) and adding a row for a new
        test file that runs the game, with `RED Observed: yes` only once its tests were seen failing.
 
-3. **Worked-example tests (TEST-01)** — this chunk's cited worked examples become executable
+3. **Worked-example tests** — this chunk's cited worked examples become executable
    tests as part of this same build, generated and immediately run, never left as a one-time
    seed for hand-written tests to accumulate by hand. Run these sub-steps in order, citing the
-   real commands below — never compose their output by hand and never restate their logic in
-   this file's own prose:
+   real commands below — never compose their output by hand:
 
    (a) Run `boardsmith-pipeline verify-example-replay --project <dir> --chunk <this chunk's slug> --json`
        to enumerate this chunk's cited rulebook slices and obtain each pending slice's
@@ -171,10 +88,7 @@ here.
    (c) Run `boardsmith-pipeline verify-example-translate --project <dir> --chunk <this chunk's slug>
        --slice-path <that slice> --extraction <that return file> --json` to obtain one translation
        dispatch payload per extracted example. This command is the ONLY source of those bytes:
-       never compose a translation prompt by hand here, and never restate the project's exported
-       API surface in this file's own prose — that surface and this chunk's scope / deferred later
-       chunks (for `deferred-to-later-chunk`) are collected mechanically inside the command above,
-       never duplicated in this skill's text.
+       never compose a translation prompt by hand.
 
    (d) Dispatch each returned `payloads[].translationPayload` UNCHANGED and SEPARATELY to a
        second subagent of the `judgement` role (`npx --no-install boardsmith-pipeline agent judgement`;
@@ -222,9 +136,15 @@ here.
        `boardsmith-pipeline verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
        re-emit.
 
-   (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure. Route an
-       `example-inconsistent` finding to the designer via `## Open Rules Gaps`; record an
-       `unexecutable` finding with its own named reason. Never turn either into a passing test.
+   (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure; the ledger
+       keeps its verdict. Put an `example-inconsistent` finding to the designer as a rules
+       question. When the answer would change what this chunk builds, send the chunk back to
+       `ask`: uncheck `ask`, `spec` and `build` on its Step Checklist and park it there per
+       `build/ask.md` "Parking the Chunk on a Rules Question", so the answer goes through `ask`'s
+       write sequence, `spec` pins the ruled reading red, and `build` changes the code to it.
+       Otherwise queue it as a pending `QUESTIONS.md` entry (`orchestrate/questions.md`) and
+       carry on. Record an `unexecutable`
+       finding with its own named reason. Never turn either into a passing test.
        An entry `verify-example-translate` reports under `notTranslated[]` was never dispatched
        for translation at all — record it as returned, never re-judge it here.
 
@@ -278,7 +198,7 @@ here.
    chunk whose commit has no passing `verify --chunk <slug>` result, and any later step asks
    `npx boardsmith verify --check --chunk <slug>`.
 
-## The A11y Floor — All Five Items (UIQ-03)
+## The A11y Floor — All Five Items
 
 Real-time game (`boardsmith.json` `backend` is `"realtime"`): its controls are BoardSmith's, which
 BoardSmith tests, so its floor is the one `realtime.md` "Tests" lists, in place of the five items
@@ -369,9 +289,7 @@ hold what the seat never sees.
 ## Failures Loop Back to `build`
 
 A failure at any step in the ordered sequence above — including any of the five a11y floor
-items — routes this chunk back to `build` (still session group 2, `{spec, build, test}`); it does not
-advance to `audit`. `test` and `build` stay in the same group specifically so a failing test can
-be fixed without a session handoff in between.
+items — routes this chunk back to `build`, in the same session; it does not advance to `audit`.
 
 A failure is a failure of `build` at the role that did it: the first is retried once at that
 role, and a second one goes one role up (`routing.md` "When a Step Fails: Once More at the Same
@@ -387,8 +305,5 @@ recorded the same way. When `build` has failed twice at `judgement` too, stop an
 designer (in orchestrated mode, a `repair-triage` gate) and dispatch nothing more for it until
 they answer.
 
-## Downstream Shape (cite, never restate)
-
 Once every step above passes (and, for `ui: touches|major` chunks, all five a11y floor items
-pass), this chunk is `Status: built` and ready for the `{audit, repair}` step group — authored in
-Phase 145. This file does not restate that group's structure.
+pass), this chunk is `Status: built` and goes to `audit`.

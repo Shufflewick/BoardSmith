@@ -1,10 +1,9 @@
-# Final Acceptance — Coverage Check + 7-Point Design-QA Pass (UIQ-05)
+# Final Acceptance — Coverage Check + 7-Point Design-QA Pass
 
 The sketch's `## Mandated Chunks` require a final-acceptance chunk: the full game played
 start-to-finish, a coverage check confirming every non-variant rulebook slice was built, plus the
 design-QA/a11y audit. This is a special sketch chunk, not a per-chunk step — the same
-`{playtest, revise, close}` step group (`state-machine.md` "Session Handoff Seams") still applies
-to it once its own content below is done, but its content is this file's coverage check and
+`{playtest, revise, close}` step group still applies to it, on top of its own content below, but its content is this file's coverage check and
 7-point design-QA pass, not an ordinary chunk's Interpretation/build/test cycle. "Done" for the
 whole sketch means this chunk closes clean, not just that every other chunk is individually
 `verified`.
@@ -20,7 +19,7 @@ which section) rather than silently passing final acceptance. This coverage chec
 what "done" means for the sketch — a sketch cannot pass final acceptance with an uncovered
 non-variant slice.
 
-## The 7-Point Design-QA Pass (UIQ-05)
+## The 7-Point Design-QA Pass
 
 In canonical enumeration order:
 
@@ -28,9 +27,7 @@ In canonical enumeration order:
    through the game. The Action Panel, its refusal messages (`role="alert"`) and the message log
    are BoardSmith's; this playthrough verifies that the game's own log lines, move labels and
    prompts, and the board's `aria-label`s, read as a game a player can follow and finish by ear.
-   This step is never dispatched to an agent; a screen reader session
-   requires a human ear, per `state-machine.md`'s human-gate discipline (mirrors `playtest.md`'s
-   own no-subagent shape).
+   This step is never dispatched to an agent; a screen reader session requires a human ear.
 
 2. **200% zoom.** Confirm the UI remains usable and nothing clips, overlaps, or becomes
    unreachable at 200% browser zoom.
@@ -73,7 +70,7 @@ In canonical enumeration order:
      during the 390×844 portrait pass and confirm an enlarged readable view appears with no
      pinching or sideways scrolling required to read text;
    - **one-sentence `firstTurnTip`** — confirm a clear one-sentence `firstTurnTip` is authored in
-     `boardsmith.json`.
+     `boardsmith.json` (a table game only: `realtime.md` "Running the Game").
 
 ## 5-Person Silent Phone Usability Gate
 
@@ -90,9 +87,7 @@ Like VoiceOver and colorblind review, this gate is human-run and never dispatche
 
 ## Automated Portion vs. Human-Narrated Portion
 
-Split the seven checks across an agent-dispatched portion and a human-narrated portion
-(146-RESEARCH.md Open Question 1's recommendation; Claude's Discretion per 146-CONTEXT.md — the
-split is documented here rather than left implicit):
+Split the seven checks across an agent-dispatched portion and a human-narrated portion:
 
 - **Agent-dispatched (checks 2, 3, 5, 6, 7):** a single fresh-context dispatch of the `review`
   role's agent (`npx --no-install boardsmith-pipeline agent review`, `routing.md`) handles
@@ -170,7 +165,8 @@ its focused Action Panel button, and check 5 uses a phone viewport instead of sh
    confirm tap-to-zoom inspection reads text without pinching or sideways scrolling, measure zero
    horizontal overflow (the table page's `scrollWidth` not above its `clientWidth`, and no board
    box scrolling sideways) at 390×844 and 844×390 in a touch context, and confirm a one-sentence
-   `firstTurnTip` is authored in `boardsmith.json`.
+   `firstTurnTip` is authored in `boardsmith.json` (a table game only: `realtime.md` "Running the
+   Game").
 
 Capture at the 3 tiers of `build/design-review.md`'s tier table: 390×844 portrait (compact), 800
 (medium), and 1440 (wide).
@@ -205,8 +201,7 @@ heaviest single step in the skill — a coverage check, a fresh-context agent di
 capture → kill across 3 tiers × 2 themes + end-to-end keyboard alternates), two human-narrated
 checks (VoiceOver + colorblind), and a fix-or-refute repair loop. The final-acceptance chunk
 therefore carries an **extra** handoff seam that ordinary chunks do not, between `final-acceptance`
-and `playtest`. Under the current stopping policy (`state-machine.md` "Session Handoff Seams") that
-seam is a **resume checkpoint, not a mandatory stop**: the same session flows from
+and `playtest`. That seam is a **resume checkpoint, not a mandatory stop**: the same session flows from
 `final-acceptance` straight into the `{playtest, revise, close}` gate and stops at the human
 `playtest` gate that follows, exactly like any other chunk. The seam earns its "extra" status
 because `final-acceptance` is the heaviest step and thus the likeliest place a crash or a `/clear`
@@ -231,15 +226,7 @@ The `final-acceptance` content-step Step Checklist item is checked off **only** 
 above have landed; until then a resume re-enters this step and continues from the first unrecorded
 sub-part, never from the top.
 
-## Downstream Shape (cite, never restate)
-
-Once the coverage check and all seven design-QA points are triaged (fixed, deferred, or
-refuted), this chunk still runs the standard `{playtest, revise, close}` semantics on top of this
-content — the human plays the finished game start-to-finish as this chunk's own playtest script,
-any issues route to `build/revise.md`, and `build/close.md` closes it exactly like any other
-chunk. This file does not restate that group's structure.
-
-## Game-Complete Banner + Summary Card (SKILLAUTO-07)
+## Game-Complete Banner + Summary Card
 
 Once THIS chunk (the sketch's one mandated `final-acceptance` chunk) reaches `close` — every
 finding on its Findings Ledger triaged, the human's start-to-finish playtest confirmed clean, and
@@ -275,6 +262,6 @@ consistent with the skill's voice, so long as the banner is visually loud and th
 fields (shipped / test count / deferred) are all present.
 
 That voice is `reporting.md`'s: **Shipped** lists what a player can now do, not chunk slugs;
-**Deferred** lists what the game still doesn't do, in the same terms, so the designer can decide
-what comes next. The test count is the one bare number this card carries. Nothing else about the
-build belongs here.
+**Deferred** lists what the game still doesn't do, in the same terms, adding a waived chunk's
+slug as the field list above says, so the designer can decide what comes next. The test count is
+the one bare number this card carries. Nothing else about the build belongs here.

@@ -1,38 +1,23 @@
-# Investigate — Claims-List Interpretation (BUILD-02)
+# Investigate — Claims-List Interpretation
 
-Referenced by `build-chunk.md` Step 2 (`investigate`, first of the `{investigate, redteam, ask}`
-session step group — see `state-machine.md` "Session Handoff Seams"). This is the interpretation
-engine of the build-chunk pipeline: it turns a chunk's cited rulebook slices plus the project's
-accumulated ledgers into a numbered, citation-backed claims list and an explicit
-hidden-information visibility declaration — the input `redteam.md` independently reviews and
-`ask.md` presents to the user. Mirrors `ingest/transcription.md`'s fan-out-dispatch idiom.
+Investigate turns a chunk's cited rulebook slices plus the project's accumulated ledgers into a
+numbered, citation-backed claims list and an explicit hidden-information visibility declaration.
+`build/redteam.md` reviews it independently, then `build/ask.md` records it in `DECISIONS.md`,
+stopping for the designer only on a rules question the rulebook, the other sources archived with
+it, and `RULINGS.md` cannot answer.
 
-## Context-Economics Hard Rule (restated here — this is where the temptation is strongest)
+## The Orchestrator Never Re-Opens the Sources
 
-**The orchestrator never reads the chunk's cited slices, the INDEX-discovered slices,
-RULINGS.md, DECISIONS.md, the required BoardSmith docs, or DESIGN.md itself.** Every fact the
-orchestrator needs about this chunk's rules content comes from the structured summary the
-subagent returns, plus ONE sanctioned state-file read: after the subagent finishes, the
-orchestrator reads CHUNK.md's `## Interpretation` and `## Visibility Declaration` sections
-(CHUNK.md is a state file; reading state files is the orchestrator's job — see
-`build-chunk.md`'s Context-Economics Hard Rule) so it can embed the numbered claims list in the
-redteam dispatch prompts and restate it at the ask step. The same sanctioned channel covers all
-the chunk-state sections the group-1 steps consume — at the ask step it extends to CHUNK.md's
-`## Redteam Rounds`, the persisted round record the gate reads (see `build-chunk.md`'s
-Context-Economics Hard Rule). That bounded read — one chunk's state,
-never the slices, docs, or ledgers behind it — is NOT the failure mode this rule guards
-against. The failure mode is re-opening the chunk's *sources* to "double-check" the subagent's
-work: that silently reintroduces the exact context-exhaustion problem the fan-out design exists
-to avoid. If something looks wrong in a returned summary or in the written claims, dispatch a
-narrower follow-up subagent of the `judgement` role, the role of the investigate it follows up
-(`routing.md`), or ask the user — never fall back to reading the chunk's sources yourself.
+The orchestrator never reads this chunk's sources (the cited and INDEX-discovered slices,
+`RULINGS.md`, `DECISIONS.md`, the docs, `DESIGN.md`) to double-check the subagent. Its one read is
+CHUNK.md's `## Interpretation` and `## Visibility Declaration` (`build-chunk.md`
+"Context-Economics Hard Rule"). If something looks wrong in a returned summary or in the written
+claims, dispatch a narrower follow-up subagent of the `judgement` role (`routing.md`), or ask the
+designer.
 
-## Required Reading (cite verbatim — do not re-derive)
+## Required Reading
 
-This step is the permanent, durable owner of the doc-reading discipline `ingest/scaffold.md`
-handed off ("this scaffold step's concern is limited to... `/bs-build-chunk`'s own `investigate`
-step owns the full required-reading discipline for chunk work"). Every investigate dispatch
-names, by exact filename, the docs relevant to this chunk:
+Every investigate dispatch names, by exact filename, the docs relevant to this chunk:
 
 - `node_modules/boardsmith/docs/getting-started.md`, `node_modules/boardsmith/docs/rules.md`,
   `node_modules/boardsmith/docs/kit.md`, `node_modules/boardsmith/docs/ui.md` and
@@ -44,9 +29,7 @@ names, by exact filename, the docs relevant to this chunk:
   (`boardsmith.json` `backend` is `"world"`).
 - For a real-time game (`boardsmith.json` `backend` is `"realtime"`, chosen as `realtime.md`
   "Choosing the Backend" says), `node_modules/boardsmith/docs/realtime-games.md` in place of `rules.md`, `kit.md` and `ui.md`.
-- `DESIGN.md` and the theme file it names — for `ui: touches` or `ui: major` chunks. (`DESIGN.md`
-  is written by the design session after ingest, which is why `ingest/scaffold.md` could not
-  name it.)
+- `DESIGN.md` and the theme file it names — for `ui: touches` or `ui: major` chunks.
 
 Also carry `build/build.md`'s "## Boundaries" rule forward into this chunk's interpretation:
 `node_modules/boardsmith` is the client's BoardSmith, an installed copy or a link to their
@@ -149,14 +132,10 @@ newlyDiscoveredCitations (the list of any newly discovered citations, or empty) 
 
 The subagent is the sole writer of `## Interpretation`, `## Visibility Declaration`, and
 `## Newly Discovered Citations`. What flows back **through the return value** is the short
-structured summary above — the subagent never hands the full claims text back through its
-return. This is the same discipline that fixed `142-REVIEW-FIX.iter2.md`'s CR-03
-("`sectionText` defeated context economics") — a subagent writes state directly; it does not
-duplicate its output back through the orchestrator's context. The full claims text reaches
-redteam and ask through a different, sanctioned channel: once this step completes, the
-orchestrator reads CHUNK.md's `## Interpretation` and `## Visibility Declaration` (a bounded
-state-file read — see the Context-Economics Hard Rule above) and embeds that text verbatim as
-`{numberedClaimsList}` in the redteam dispatch prompts.
+structured summary above, never the full claims text. Once this step completes, the orchestrator
+reads CHUNK.md's `## Interpretation` and `## Visibility Declaration` and embeds that text verbatim
+as `{numberedClaimsList}` in the redteam dispatch prompts. The redteam subagents receive only raw
+slice paths plus the embedded claims list: they never open CHUNK.md.
 
 ## Quoted Claims, Checked as Code
 
@@ -182,7 +161,7 @@ non-zero. Open questions go to `build/ask.md` as part
 
 ### Chunks Verified Before Claims Carried Quotes
 
-A chunk verified before #289 has claims with no quotes. The one-time `boardsmith-pipeline
+A chunk verified before claims carried quotes has claims with no quotes. The one-time `boardsmith-pipeline
 chunk-gate-transition` (`build/playtest.md` "Chunks Verified Before the Gates") records each such
 claim with a hash of its text in `design/GATE-TRANSITION.md`, and from then on `claim-quote-check`
 accepts it, reported `preGate`, while its text is unchanged. A repair or re-audit of such a chunk
@@ -206,30 +185,9 @@ CHUNK.template.md consistent across every append-only section in the file — no
 text is ever edited or removed once written; correction always takes the form of a new, later
 claim that supersedes it.
 
-## Orchestrator Records (one sanctioned CHUNK.md read; never the sources)
+## Check-Off
 
-The investigate subagent writes every section named above; the orchestrator accumulates the
-returned `claimsList`, `visibilityDeclaration`, and `newlyDiscoveredCitations` fields, then
-performs the sanctioned bounded read of CHUNK.md's `## Interpretation` and `## Visibility
-Declaration` to obtain the numbered claims list text it will embed in the redteam dispatch
-prompts and restate at ask. Before that it runs `boardsmith-pipeline claim-quote-check <slug>` (see
-"Quoted Claims, Checked as Code" above); a non-zero exit blocks the check-off. It never re-opens the chunk's sources — slices, docs, RULINGS.md,
-DECISIONS.md, DESIGN.md — to verify the subagent's work. If a returned summary or the written
-claims look incomplete or wrong, dispatch a narrower follow-up investigate subagent of the
-`judgement` role rather than reading the sources to verify. Once the return is recorded, the orchestrator checks off
-`investigate` on CHUNK.md's Step Checklist **before** dispatching redteam — every step persists
-its completion to CHUNK.md before the next step starts (see `build-chunk.md` "Step Group 1
-Dispatch"), so a cold resume never re-runs a completed investigate and appends a duplicate
-claims list.
-
-## Downstream Shape (cite, never restate)
-
-The claims list this step writes into CHUNK.md's `## Interpretation` and `## Visibility
-Declaration` feeds `build/redteam.md` — the 3 fresh-context adversarial reviewers (2 refuters + 1
-coverage adversary) that independently check this interpretation next — and, once redteam
-clears it, `build/ask.md`'s user-facing presentation. This file does not restate either
-consumer's structure. The transport is the orchestrator: it reads the claims text from CHUNK.md
-(the sanctioned state-file read above) and embeds it as `{numberedClaimsList}` in `redteam.md`'s
-dispatch prompts; `ask.md`'s presentation restates the same text in designer language. The
-redteam subagents themselves receive only raw slice paths plus the embedded claims list — they
-never open CHUNK.md.
+Once the return is recorded and `claim-quote-check` exits zero, the orchestrator checks off
+`investigate` on CHUNK.md's Step Checklist **before** dispatching redteam (`build-chunk.md` "Step
+Group 1 Dispatch"), so a cold resume never re-runs a completed investigate and appends a
+duplicate claims list.

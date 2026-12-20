@@ -1,10 +1,5 @@
 # Run
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- This is the ORCHESTRATED-RUN journal, written and read by `/bs-build-game` only (see
      orchestrate/run-state.md). It exists for exactly one reason: so a run that ends in a
      `/clear`, a crash, or a closed laptop can be picked up again without re-asking the designer
@@ -18,7 +13,7 @@
      run-level facts those two cannot carry: which gate is open, what the designer was last
      asked, and why a previous run stopped. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this H1, "Run Status:",
+<!-- PARSE CONTRACT: this file must contain, in order: this H1, "Run Status:",
      "Open Gate:", "Stop Reason:". If a required line or heading is missing or
      malformed, or "Run Status:" carries an unrecognized value, a resuming run STOPS and asks
      the designer — it never guesses the intended state. See state-machine.md
@@ -43,7 +38,7 @@ Stop Reason: <!-- none | designer-stopped | stuck | gate-open -->
 <!-- Why the last run ended, so the resume message can lead with something true. `stuck` always
      names what was stuck in that chunk's run log. -->
 
-<!-- THE DISPATCH LOG IS NOT IN THIS FILE (#294). Each chunk has its own log,
+<!-- THE DISPATCH LOG IS NOT IN THIS FILE. Each chunk has its own log,
      design/run-log/<slug>.md, created from RUN-LOG.template.md the first time that chunk is
      dispatched. Chunks built at the same time on separate branches each append only to their
      own file, so no two writers ever share a field; this file holds only the three run-level

@@ -1,7 +1,6 @@
-# Build — Writing the Code (BUILD-05)
+# Build — Writing the Code
 
-Referenced by `build-chunk.md` Step 5 (`build`, second of the `{spec, build, test}` session step
-group — see `state-machine.md` "Session Handoff Seams"). This is the step that actually writes
+This is the step that actually writes
 code: everything through `ask` produced an approved, plain-language design; `spec` turned that
 design into executable tests and observed them FAILING; `build` turns them GREEN with working
 BoardSmith source for this one chunk, and nothing beyond it.
@@ -34,49 +33,16 @@ not a design choice).
 **Never edit a spec test to make it pass.** Not to loosen an assertion, not to delete a case, not
 to relax an expected value. A `spec` test encodes an ask-approved claim from `## Interpretation`;
 if the test is genuinely wrong, then the claim behind it is wrong, and that is an interpretation
-change — surfaced to the user per the batched-question model (`build/ask.md` "Ask Triple-Gate"),
-never settled inside `build`. This is the same "surface, don't unilaterally decide" boundary the
+change — surfaced as a question (`build/ask.md` "Ask Triple-Gate"), never settled inside
+`build`. This is the same "surface, don't unilaterally decide" boundary the
 restructuring gate below enforces for code shape, applied to the definition of correct behavior.
 An implementation edited until the test passes is the point of this pipeline; a test edited until
 the implementation passes is its exact inversion.
 
 Adding NEW tests here is fine and expected: regression tests for a bug found mid-build, edge cases the
 implementation reveals. The rule constrains changing `spec`'s tests, not growing the suite. Where a
-new test goes decides whether `boardsmith-pipeline test-step-check` passes, because only Spec Manifest files
-are mutation-tested (`build/test.md` item 2(c)):
-
-- **A test you can see fail** (a regression test written before the fix, run red against the bug)
-  may go in a new test file of this chunk under `tests/`, never in `evidence/`: a repro that proves a
-  fix is a regression test (`state-machine.md` "Project Layout"). A new test file that runs the game's code is a new
-  Spec Manifest row: its Claims Covered lists the claims it pins, or `none (regression)`, and
-  its RED Observed reads `yes` once you have run it and seen it fail. Add the row in the same edit
-  that adds the file.
-- **A test you cannot see fail** (an edge case of code already written and already right) goes in
-  an existing Spec Manifest file of this chunk, appended, never in a new file: a row claims an
-  observed RED, and there was none to observe. An exempt chunk has no such file: it adds the test
-  in a new file as its own row with Claims Covered `none (regression)`,
-  `| <file> | none (regression) | n/a |`, since with the `| exempt |` row it adds no game behaviour of
-  its own and the test pins an earlier chunk's. That row alone is excused from `RED Observed: yes`,
-  because the behaviour already exists: its RED Observed reads `n/a` only, never `pending` or `yes`.
-  The mutation check still runs it, so it must be able to fail. The chunk's own lines cannot reach
-  an earlier chunk's behaviour, so `boardsmith-pipeline test-step-check` breaks the game code the test runs
-  instead: it runs the file once with coverage and mutates only code under `src/` that the file's
-  tests actually ran (what a mock lets run is decided by that, not by the `vi.mock` call: an
-  automock's functions never run, a spy's do). A big game gives thousands of places to
-  break, so it takes at most 100 mutants per such row, the same ones every run, shared between the
-  file's tests: each test still passing takes a turn on the next place it runs, lines this chunk
-  changed first, then code fewer of the file's tests run before setup they all share, then code that
-  runs only while the file loads. A module the check cannot read is skipped and named. A test in
-  such a row is credited only when a mutant makes one of its own assertions fail: an `expect` or
-  `assert` on an outcome, an `expect(() => ...).toThrow` (or `.not.toThrow`, `rejects`), or a
-  snapshot mismatch. `.not.toThrow` earns credit only when it wraps the pinned move or behaviour.
-  Note that wrapping the game's setup in it is still a setup-only test, not a pin. A test that fails
-  only because the broken game code threw is not credited,
-  since every pin runs the game's setup and a thrown error shows only that the code ran; nor is a
-  failed `expect.assertions(n)` count. When a test survives, the finding says how many places it
-  ran and how many were broken. Assert the outcome the pinned behaviour produces: a test that only
-  runs setup, or asserts a constant, is not a pin.
-- A scan that only reads source as text goes in `tests/guards/`, never in a row.
+new test goes, and the Spec Manifest row it needs, is `build/spec.md` "Persistence — `## Spec
+Manifest`": `boardsmith-pipeline test-step-check` fails a new test file left outside the manifest.
 
 ## Light path: `build` writes the exempt row
 
@@ -85,17 +51,15 @@ A `light` chunk (the light path in `state-machine.md` "Step Names") has no
 game behaviour, so `build` writes its `## Spec Manifest` as the one row
 `| exempt | <reason> | n/a |` (`build/spec.md` "Exemptions"), in the same commit as the code. The
 reason must not be empty: name why there is no new behaviour (an asset swap, a restyle, a copy
-change). The only other rows allowed beside it are `none (regression)` rows (above); an exempt row
+change). The only other rows allowed beside it are `none (regression)` rows (`build/spec.md`); an exempt row
 beside any other row, or with no reason, is refused by `boardsmith-pipeline test-step-check` and
 `boardsmith verify --chunk <slug>`. If the chunk turns out to need new behaviour, stop: that is a
 re-proposal on the full ceremony, not an exempt row.
 
 ## Fresh-Context Exception (one of the two steps allowed to read raw slices)
 
-Every other step in this pipeline restates the Context-Economics Hard Rule
-(`build-chunk.md` "Context-Economics Hard Rule") — the orchestrator never reads rulebook slices,
-docs, or generated code itself, only the structured summaries a subagent returns. `spec` and
-`build` are the two exceptions: a fresh-context executor (a dispatched subagent of the step's role,
+`spec` and `build` are the two exceptions to `build-chunk.md` "Context-Economics Hard Rule": a
+fresh-context executor (a dispatched subagent of the step's role,
 `judgement` for `spec` and `bounded` for `build`, per `routing.md`) reads this chunk's cited raw rulebook slices directly, in addition to the approved
 interpretation already settled in CHUNK.md. Two dual inputs, never one alone:
 
@@ -124,9 +88,8 @@ restructure something is exactly the situation this gate exists for.
 
 The same surface-don't-fabricate posture applies to a load-bearing **rules** ambiguity discovered
 mid-build (as opposed to an architectural one): if writing this chunk's code exposes a genuine gap
-the rulebook and `RULINGS.md` do not settle, it is surfaced (queued per `state-machine.md`'s
-batched-question model — see `build/ask.md` "Ask Triple-Gate (SKILLAUTO-02)"), never quietly
-decided by the build step itself. `build` writes code from the interpretation `ask` already
+the rulebook and `RULINGS.md` do not settle, it is surfaced as a question (`build/ask.md` "Ask
+Triple-Gate"), never quietly decided by the build step itself. `build` writes code from the interpretation `ask` already
 gated; it does not re-litigate or unilaterally patch that interpretation when a fresh ambiguity
 surfaces — the same "surface, don't unilaterally decide" boundary the restructuring gate above
 enforces for code shape applies here to rules meaning.
@@ -158,7 +121,7 @@ the wrong move (patch or suppress) is always out of bounds:
    tracker, with the designer's say-so — that is where a gap actually gets fixed, and a
    `/bs-build-game` run offers it automatically. Every filing made
    here is a durable ledger entry, not a one-off note: `build/close.md`'s Bookkeeping Sequence
-   (SKILLAUTO-08) reconciles this filings/library-gap ledger against what each chunk actually
+   reconciles this filings/library-gap ledger against what each chunk actually
    changed and re-touches a filing when a later fix resolves or advances it — a filing recorded
    here is expected to stay accurate, not go stale once the code around it changes.
 4. **Built-in BoardSmith UI must NEVER be suppressed.** If the Action Panel, the log or the page
@@ -206,9 +169,9 @@ terms once the real UI/controls exist — click targets, seat names, the literal
 plays through — replacing any earlier placeholder language written before the code existed. The
 script must describe what is now really on screen, not what was planned.
 
-## Git Protocol (cite, never restate)
+## Git Protocol
 
-Cite `state-machine.md` "Git Protocol" — commit at every step completion
+`state-machine.md` "Git Protocol": commit at every step completion
 (`chunk-<slug>/step-<name>`). The last commit before this step begins is `chunk-<slug>/step-spec`,
 the RED anchor (failing tests + signature-only stubs, no implementation); the commit this step
 produces at its end is `chunk-<slug>/step-build`, GREEN. Never conflate the two into one commit —
@@ -217,7 +180,7 @@ needs to tell "tests written, nothing implemented" from "some files written" fro
 alone. That is exactly what the per-file Build Manifest above makes explicit inside CHUNK.md as
 well, alongside `spec`'s `## Spec Manifest`.
 
-## Placeholders — UIQ-02 (cite DESIGN.md, never restate)
+## Placeholders
 
 When a `ui: touches|major` chunk needs a component for which no final asset exists yet, follow
 this chunk's `DESIGN.md` `## Placeholder Policy` verbatim — do not restate its rules here, cite
@@ -280,10 +243,5 @@ designing for desktop and shrinking it down (`node_modules/boardsmith/docs/ui.md
   one tap, never by pinching or scrolling sideways.
 - Author a one-sentence `firstTurnTip` (landed in the core-loop chunk and updated if Turn 1
   changes) so new players understand the goal and their first move immediately on Turn 1. Write it
-  into `boardsmith.json` as `firstTurnTip`; `boardsmith validate` checks it.
-
-## Downstream Shape (cite, never restate)
-
-Once this chunk's files are all written (every Build Manifest row `written`) and the test script
-reflects the real interaction, the next step in this same session group is `build/test.md` —
-authored alongside this file, in Phase 144. This file does not restate that step's structure.
+  into `boardsmith.json` as `firstTurnTip`; `boardsmith validate` checks it (a table game only:
+  `realtime.md` "Running the Game").

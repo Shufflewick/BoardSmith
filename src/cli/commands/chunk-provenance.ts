@@ -350,11 +350,9 @@ function renderVerifiedAgainstSection(record: VerifiedAgainstRecord): string {
      verification, and a later skills reinstall leaves the block current. It runs from \`close\`
      and repairs this block on every run. Anything you write here is overwritten on the next run.
 
-     Why this is fenced rather than requested politely: 171-CONTEXT.md decision 3 traces this
-     shape to the 2026-07-28 human gate (\`170-PROOF-RUN-2.md\`), where a session had a real
-     motive to edit the sibling fenced \`## Open Rules Gaps\` section, recognised it was
-     machine-owned, and declined to touch it. A hand-authored provenance block is indistinguishable
-     from a correct one by reading it, so it is made structurally impossible instead —
+     It is fenced rather than requested politely because a hand-authored provenance block is
+     indistinguishable from a correct one by reading it, so it is made structurally impossible
+     instead —
      \`boardsmith-pipeline chunk-check\` refuses to write, rather than silently re-fencing, when these
      markers are gone. -->
 

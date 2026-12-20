@@ -493,7 +493,7 @@ function createTrueHiddenFlowVarGame(seed: string) {
   return game;
 }
 
-describe('MCTSBot flow-variable relinking over a TRUE-hidden zone (WR-01 / 163-REVIEW)', () => {
+describe('MCTSBot flow-variable relinking over a TRUE-hidden zone', () => {
   it('a forEach-bound flow variable over a `hidden`-mode zone relinks to a live element (the container), not a dead marker, on redacted restore', () => {
     const game = createTrueHiddenFlowVarGame('wr01-1');
     const bot: any = new MCTSBot(

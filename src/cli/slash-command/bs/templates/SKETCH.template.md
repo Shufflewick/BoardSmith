@@ -1,10 +1,5 @@
 # Sketch: <!-- game name -->
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 <!-- Sketch entries below are DERIVED — each chunk's authoritative status lives in its own
      chunks/<slug>/CHUNK.md. On contradiction, CHUNK.md wins; this session logs the contradiction
      and repairs this file to match, never the reverse. See state-machine.md "Authority". -->
@@ -26,7 +21,7 @@ Session Lock: <!-- none | "<slug> @ <session-id> — locked at <ISO timestamp>" 
      back to `none` as its terminal write (see build/close.md's "Bookkeeping Sequence") — so a
      same-day session that later resumes a DIFFERENT next chunk finds no live lock here at all. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: "Sketch Version:", "Session Lock:",
+<!-- PARSE CONTRACT: this file must contain, in order: "Sketch Version:", "Session Lock:",
      "## Player Counts", "## Design Session", "## Ordered Chunk List", "## Variants (deferred)",
      "## Ideas Backlog", "## Mandated Chunks". If any required heading is missing or malformed,
      a resuming session STOPS and asks the user — it never guesses the intended state. See
@@ -73,7 +68,7 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
      entries carry no Rules Staleness line at all — a tail entry has no chunks/<slug>/CHUNK.md
      to derive it from.
 
-     Milestone-flag grammar (SKILLAUTO-01): every chunk entry — detailed or tail — carries a
+     Milestone-flag grammar: every chunk entry — detailed or tail — carries a
      `Milestone:` line with exactly one of
      `none | core-loop | mid-build | scoring | animation | final-acceptance`. This flag is what
      state-machine.md's human-gate list, build/playtest.md's Verified Gate and `boardsmith-pipeline
@@ -83,13 +78,13 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
      "## Mandated Chunks" below ever carry a non-`none` value; every other chunk is
      `Milestone: none`.
 
-     Depends-on grammar (#294): every chunk entry — detailed or tail — carries a `Depends on:` line
+     Depends-on grammar: every chunk entry — detailed or tail — carries a `Depends on:` line
      naming, comma-separated, the chunks whose work it builds on (their state, moves, or rules), or
      `none`. This is the sketch's dependency graph. `boardsmith-pipeline parallel-check` reads it to decide
      whether chunks may be built at the same time; an entry without the line is treated as depending
      on every chunk before it, so it is only ever built in order.
 
-     Citations grammar (#415): name the sections of a slice the chunk implements, comma-separated:
+     Citations grammar: name the sections of a slice the chunk implements, comma-separated:
      `rulebook/<file>.md §"<section>"` (repeat `§"<section>"` after one path for several), where a
      section is a heading's text or a citation prefix without its page (`p.2, Designer Decisions >
      Economy:` is `§"Designer Decisions > Economy"`), or `rulebook/<file>.md:N-M` for lines. A bare
@@ -146,7 +141,7 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
   coverage check confirming every non-variant rulebook slice was built, plus the design-QA/a11y
   audit (gated by any chunk tagged `ui: touches` or `ui: major`).
 
-These chunks are the sketch's planned **checkpoints** (SKILLAUTO-01), where the run stops for the
+These chunks are the sketch's planned **checkpoints**, where the run stops for the
 designer to play the game: the core event loop (`Milestone: core-loop`), the mid-build
 checkpoints (`Milestone: mid-build`, placed by ingest/sketch-derivation.md "Mid-Build
 Checkpoints": after the first chunk of each major mechanic family lands, at most about one per

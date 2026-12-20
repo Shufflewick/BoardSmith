@@ -19,10 +19,9 @@ Every design artifact this protocol names lives under the project's **`design/`*
   .boardsmith/scratch/           <- gitignored; every throwaway script goes here
 ```
 
-`QUESTIONS.md` (every question put to the designer and the answer they gave), `FILINGS.md` (every
-BoardSmith bug/library gap found while building), and `RUN.md` (the orchestrated run's journal) are
-the three newest of these; the first two are written by any skill that asks a question or hits a
-library gap, the third only by `/bs-build-game`. See `orchestrate/questions.md`,
+`QUESTIONS.md` (every question put to the designer and the answer they gave) and `FILINGS.md` (every
+BoardSmith bug/library gap found while building) are written by any skill that asks a question or
+hits a library gap; `RUN.md` (the orchestrated run's journal) only by `/bs-build-game`. See `orchestrate/questions.md`,
 `orchestrate/filings.md`, and `orchestrate/run-state.md`.
 
 **Every path named in these skills — `SKETCH.md`, `RULINGS.md`, `chunks/<slug>/CHUNK.md`,
@@ -42,8 +41,7 @@ So a file of your own in `design/` (one no skill names, like `design/NOTES.md`) 
 - **Throwaway scripts go in `.boardsmith/scratch/`, never the project root.** A one-off probe, a
   quick repro you run once and discard, a conversion one-off: anything nobody will point at
   later is written to `.boardsmith/scratch/<name>.mjs`. That directory is gitignored, so scratch
-  can never be committed by accident. (It has been: `_dbg.mjs`, `_cap_tmp.mjs` and friends were
-  tracked in a real game, which is what issue #6 was filed about.)
+  can never be committed by accident.
 - **Evidence goes in `chunks/<slug>/evidence/`, and it is committed.** A measurement harness, a
   playtest driver, a screenshot or recording: anything a ledger entry,
   a CHUNK.md claim, or a sign-off cites as the reason something is true. Write it there from the
@@ -55,21 +53,15 @@ So a file of your own in `design/` (one no skill names, like `design/NOTES.md`) 
   (`other-game:src/rules/index.ts`) so it is not read as this game's.
   The design review's screenshots are not evidence: they are deleted when the review ends and no
   ledger entry cites them (`build/design-review.md`).
-- **A repro that proves a fix is a regression test, not evidence.** Scripts are split by purpose
-  (designer ruling, 2026-10-03, #485). A repro that proves a fix goes in `tests/` with a Spec
-  Manifest row (`build/build.md`), where `boardsmith-pipeline test-step-check` shows it can fail. `evidence/`
+- **A repro that proves a fix is a regression test, not evidence.** A repro that proves a fix goes in `tests/` with a Spec
+  Manifest row (`build/spec.md` "Persistence"), where `boardsmith-pipeline test-step-check` shows it can fail. `evidence/`
   keeps only measurement harnesses among scripts, which are exempt from the Spec Manifest even when
   vitest would collect them. This is the one statement of the split; other steps cite it here.
 
-`boardsmith-pipeline ledger-check` enforces the split as code, and `build/close.md` runs it before a chunk
-closes: every script or capture that `RULINGS.md`, `DECISIONS.md` or a verified CHUNK.md (its
-sign-off included) cites must be a committed file in the project. A cited file that is missing,
-not yet added, gitignored (anything in scratch) or outside the project fails the close, and so
-does a citation of lines (`path:N` or `path:N-M`) the file does not have. A BoardSmith file cited
-from the installed package is not in the game's git, so it must be in the installed package, with
-the lines cited, instead. That is
-the failure this rule exists for: a harness in scratch, cited as the proof behind `verified`,
-exists nowhere once the session ends.
+`boardsmith-pipeline ledger-check`, which `build/close.md` runs before a chunk closes, enforces the split:
+every script or capture that `RULINGS.md`, `DECISIONS.md` or a verified CHUNK.md cites must be a
+committed file in the project (or, for a BoardSmith file, in the installed package) with the lines
+cited, since a harness left in scratch exists nowhere once the session ends.
 
 **`boardsmith-pipeline doctor` is the check.** Every `bs-` skill runs `boardsmith-pipeline doctor` before it does
 anything else. It exits non-zero when a design artifact is loose in the project root or a scratch
@@ -114,7 +106,7 @@ The marker's two values:
 
 It lives in a machine-owned fenced `## Rules Staleness` section in the chunk's own CHUNK.md (see `templates/CHUNK.template.md`), and is reflected as a DERIVED pointer in SKETCH.md's detailed entry (`- Rules Staleness (derived from chunks/<slug>/CHUNK.md): <value>`) — never an independently-decided value there, following the same Authority rule the Status line uses.
 
-`boardsmith-pipeline verify-impact-apply` is this marker's only writer. Only a successful repair close (see the repair-gating phase that owns re-checking stale chunks) clears it back to `clear` — a verify pass never clears it, and there is no manual clear path.
+`boardsmith-pipeline verify-impact-apply` is the only command that sets this marker, and `boardsmith-pipeline verify-repair-close` (`/bs-verify-game`'s close of the stale chunk's repair) is the only one that clears it back to `clear`, once the repair gate closes. A verify pass never clears it, and there is no manual clear path.
 
 Distinct from the CHUNK-level stale marker above: `stale — re-derive before build` means "a PENDING chunk's CHUNK.md was invalidated by a sketch change — never built." The rules-staleness marker means the opposite situation: an already-built, already-playtested chunk whose rulebook basis has since moved. Both remain independently recognizable; neither is ever mistaken for the other.
 
@@ -156,9 +148,9 @@ verified commit hash in CHUNK.md (the bisect anchor — see Git Protocol), recor
 was verified against (`boardsmith-pipeline chunk-check <slug>`, writing the machine-owned
 `## Verified Against` block), updates the Status line (CHUNK.md first, SKETCH.md second, per
 Write Order), rolls up decisions, reconciles the filings/library-gap, asset-debt, and
-waived-chunk ledgers against what this chunk changed (SKILLAUTO-08, see `build/close.md`
+waived-chunk ledgers against what this chunk changed (`build/close.md`
 "Bookkeeping Sequence" item 5), and — as the terminal write — releases the session lock
-(`Session Lock: none`, see "Session Lock" above and `build/close.md` "Bookkeeping Sequence").
+(`Session Lock: none`, see "Session Lock" and `build/close.md` "Bookkeeping Sequence").
 It then ends the way every close ends, with `build/close.md` "The Done Gate": commit, run
 `boardsmith verify --chunk <slug>` for that commit, and `boardsmith verify --check --chunk <slug>`
 as the last command.
@@ -171,8 +163,6 @@ CHUNK.md wins on contradiction. Specifically:
 2. **SKETCH.md holds only the ordered chunk list and derived pointers.** It never independently decides a chunk's status — it reflects what CHUNK.md says.
 3. **On contradiction, CHUNK.md wins.** If SKETCH.md's derived status for a chunk disagrees with that chunk's own CHUNK.md, CHUNK.md is correct. The session logs the contradiction and repairs SKETCH.md to match — it never repairs CHUNK.md to match SKETCH.md.
 
-This is the TMPL-03 authority rule.
-
 ## Write Order
 
 - **Write order is always CHUNK.md first, then SKETCH.md second.** Never the reverse, and never SKETCH.md alone.
@@ -182,7 +172,7 @@ This is the TMPL-03 authority rule.
 - **`close`'s Bookkeeping Sequence is append-only end-to-end, and its lock release is the terminal
   write.** Every CHUNK.md/SKETCH.md write `close` makes (the commit-hash record, the decision
   rollup) is append-only — never a rewrite/overwrite of existing CHUNK.md content — and the very
-  last write of the sequence releases the session lock (see "Session Lock" above and
+  last write of the sequence releases the session lock (see "Session Lock" and
   `build/close.md` "Bookkeeping Sequence"). This is the CHUNK.md-overwrite guard: a close that
   crashes before the release leaves CHUNK.md intact (never half-overwritten) and a resumable lock,
   never a corrupted state file.
@@ -199,7 +189,7 @@ Not every state file carries a status. The files that do are CHUNK.md (its autho
 
 Where present, the rules-staleness marker (see "Rules Staleness Marker" above) parses against its own two-value set, independently of the `Status:` line — see Consistency Check item 5 below.
 
-This is the TMPL-02 parse-contract rule. "Guessing" includes silently picking the most likely status, silently repairing the file without telling the user, or proceeding as if the file were valid. All of these are prohibited; the only correct behavior on a parse failure is to stop and ask.
+"Guessing" includes silently picking the most likely status, silently repairing the file without telling the user, or proceeding as if the file were valid. All of these are prohibited; the only correct behavior on a parse failure is to stop and ask.
 
 ## Upgrading State Written Before the Design Session
 
@@ -248,16 +238,12 @@ Any problems found are reported to the user, who confirms how to proceed, before
 
 Every agent that reads a rulebook slice — `investigate`, `redteam`, `audit` — also reads `RULINGS.md`. The rulebook plus `RULINGS.md` together form the composite source of truth. This is what stops an audit agent from "fixing" a deliberate house rule or adaptation back to the printed rule.
 
-**Close-time re-touch (SKILLAUTO-08).** `RULINGS.md` is not a write-once log — it is a shared,
-cross-session, per-game store every future chunk's `investigate`/`redteam`/`audit` reads. When a
+**Close-time re-touch.** `RULINGS.md` is not a write-once log but a cross-session, per-game store
+every future chunk reads. When a
 fix lands during this chunk's work (a `revise` round, a `repair` cycle, or a build-time
 correction) that resolves, supersedes, or narrows a ruling already recorded in `RULINGS.md`,
-`build/close.md`'s ledger-reconciliation step (Bookkeeping Sequence item 5) re-touches that
-ruling entry — updates it to reflect the outcome — rather than leaving `RULINGS.md` describing a
-house rule the code no longer actually implements. A ruling entry that silently drifts from what
-the code does is exactly the "paperwork lagging the code" failure this re-touch exists to
-prevent; the same rulebook-plus-`RULINGS.md` composite-source-of-truth guarantee above only holds
-if `RULINGS.md` itself stays current.
+`build/close.md`'s ledger-reconciliation step (Bookkeeping Sequence item 5) updates that ruling
+entry to the outcome, so `RULINGS.md` never describes a house rule the code no longer implements.
 
 ## Restyle Rule
 
@@ -278,8 +264,8 @@ Any change that re-styles or re-lays-out previously verified surfaces flips thos
   `build/close.md` "Bookkeeping Sequence", whose final numbered step is exactly this release, and
   this is the terminal write of that sequence. Because a clean close always releases to `none`, a
   later same-day session that resumes a DIFFERENT next chunk finds no live lock at all and does
-  not warn — this is the root fix for the same-day false-alarm defect (SKILLDEF-01).
-- **The released-value classification rule (180-01 finding 2).** A lock VALUE — the text after
+  not warn.
+- **The released-value classification rule.** A lock VALUE — the text after
   `Session Lock: ` — classifies as RELEASED, never a live lock, under this exact mechanical test,
   applied in order:
   1. Trim surrounding whitespace.
@@ -296,29 +282,10 @@ Any change that re-styles or re-lays-out previously verified surfaces flips thos
      leading token — is a LOCK, and is classified against the three staleness outcomes below,
      exactly like any other lock.
 
-  This is a byte-level rule, not a semantic one: it exists so a human-written closing annotation
-  next to the released marker (commentary about WHY or WHEN a project closed) can never be misread
-  as an active lock, while a real lock's `<slug> @ <session-id> — locked at <ISO timestamp>`
-  grammar — whose leading token is always the chunk slug, never `none` — can never be misread as
-  released.
-
-  - Worked example — bare release: `Session Lock: none` → leading token `none` → **RELEASED**.
-  - Worked example — a real shipped project's cleanly-closed value (verbatim, from a game
-    built with this pipeline): `Session Lock: (none — final-acceptance closed 2026-07-20; sketch complete except
-    bot-opponent, deferred on BSR-12)` → outer parens stripped → leading token `none` (the em dash
-    ends the token) → **RELEASED**, despite carrying no parseable ISO timestamp and none of the
-    lock grammar below — this parenthetical is commentary, not a lock.
-  - Worked example — a real lock: `Session Lock: "movement @ session-f3a1 — locked at
-    2026-07-31T14:22:00Z"` → leading token `movement` → **LOCK**, classified against the three
-    staleness outcomes below by its timestamp.
-  - Worked adversarial example — a none-ISH value that MUST still classify as a lock:
-    `Session Lock: "none-the-wiser @ session-ghost — locked at 2026-07-31T00:00:00Z"` → leading
-    token `none-the-wiser` (the hyphen is not a boundary, so the whole slug-shaped word is read) —
-    this is NOT the exact string `none`, so it is **LOCK**, never released, even though the
-    substring `none` appears at its start. A rule that stopped at the first hyphen, or merely
-    tested "starts with `none`", would misclassify this as released — this worked example exists
-    specifically to pin against that mistake.
-- **A parallel batch's lock** (#294, `orchestrate/chunk-dispatch.md` "Parallel Dispatch") names
+  So a human-written note after the released marker (`(none — closed after final acceptance)`)
+  is never misread as a live lock, and a real lock, whose leading token is always the chunk slug,
+  is never misread as released.
+- **A parallel batch's lock** (`orchestrate/chunk-dispatch.md` "Parallel Dispatch") names
   every chunk of the batch, comma-separated with no spaces, as its leading token:
   `"trading,quests @ run-7 — locked at <ISO timestamp>"`. A dispatched chunk whose slug is one of
   those names classifies the lock as its own (a same-chunk resume). The lock belongs to the run in
@@ -343,41 +310,19 @@ another branch may be taking it at the same moment. So on a parallel branch ever
 provisional id scoped to the chunk's own slug: `Ruling @<slug>.<n>` (and `Decision @<slug>.<n>`,
 `Filing @<slug>.<n>`, `Question @<slug>.<n>`, `C@<slug>.<n>`, `G@<slug>.<n>`), counting from 1 per
 ledger, and every citation of it uses that id. `boardsmith-pipeline chunk-merge` allocates the real numbers
-on the combined tree and rewrites every citation. This is enforced as code: `chunk-merge` refuses a
-branch that added a real number, `ledger-check` and `constraint-check` treat a provisional id like
-any other (a duplicate is a finding), a citation of a provisional id nobody declared stops the
-merge, and `ledger-check` run in the main checkout fails any provisional id it finds there, as a
-heading or cited in any file of the project, since one can only get there by a merge that skipped
-`chunk-merge` or a citation it could not rewrite.
+on the combined tree and rewrites every citation; a provisional id that reaches the main checkout
+any other way fails `ledger-check`.
 
-An example id (a reproduction in a filing, a form like `Ruling @<slug>.<n>`) goes in a code span or
-a fenced code block. In a Markdown file an id inside a code span, a fenced block or an HTML comment
-is quoted text and never a citation: `chunk-merge` neither rewrites it nor asks for an entry headed
-with it. Written bare in prose, `Filing @x.1` is a citation, and a citation of an id no entry
-declares stops the merge. Inside an HTML block such as `<details>` Markdown is not read, so an id in
-backticks or `<code>` there is a citation; quote it in an HTML comment, or in a code span on a line of
-its own after a blank line (not inside `<pre>`, `<script>`, `<style>` or `<textarea>`, which end only
-at their closing tag).
+Write every citation so `chunk-merge` can map it, since it stops on one it cannot and says why:
 
-A citation writes its kind, then its id: `Ruling @<slug>.<n>`. In a list the kind word may be
-written once, plural, and every id after it takes that kind: `Rulings 8 and @<slug>.1`,
-`Questions @<slug>.14, @<slug>.15 or 16`. A list runs across commas, "and", "or" and "&", and a
-new kind word inside it switches the kind. `chunk-merge` rewrites every provisional id in such a
-list. A provisional id with no kind before it in its list (`as settled in @<slug>.1`) says nothing
-about which ledger it names, so it stops the merge; write the kind in front of it.
-
-A run of one chunk's ids may be shortened after the first: `Decisions @<slug>.1, .2` names
-`@<slug>.1` and `@<slug>.2`, and `Rulings @<slug>.1 to .3` is a range (so is `through`, or a dash
-right before the next id). `chunk-merge` rewrites each shortened id to its real number. It
-rewrites a range only when the ids in it became one unbroken run of numbers; otherwise (an id in
-the range has no entry, the entries were headed out of order, or the range starts at a real
-number) it stops the merge, and the fix is to write the ids out as a list. It also stops on
-shorthand that names no id it can map: a dash then a plain number after a provisional id
-(`@<slug>.1-3`), a shortened id straight after a kind word (`Decision .2`), and a shortened id
-that a word or a parenthetical separates from its provisional id (`Decision @<slug>.2 supersedes .1`),
-which is not in its list, or that follows a constraint letter (`G@<slug>.1 and G.2`); write that id
-in full. Only shorthand on a line the branch wrote stops it, so shorthand the main line already had,
-even in a file the branch renamed, does not.
+- An example id (a reproduction in a filing, a form like `Ruling @<slug>.<n>`) goes in a code span
+  or a fenced code block. An id inside a code span, a fenced block or an HTML comment is quoted text
+  and never a citation. Inside an HTML block such as `<details>`, quote it in an HTML comment.
+- Write the kind, then the id: `Ruling @<slug>.<n>`. In a list the kind may be written once, plural
+  (`Rulings 8 and @<slug>.1`). A provisional id with no kind before it in its list stops the merge;
+  write the kind in front of it.
+- A run of one chunk's ids may be shortened after the first (`Decisions @<slug>.1, .2`,
+  `Rulings @<slug>.1 to .3`). When a shortened id or a range is in any doubt, write each id in full.
 
 ## Git Protocol
 
@@ -396,18 +341,13 @@ even in a file the branch renamed, does not.
   ```
 
   That is the chunk's fast checks, and the only verify chunk work runs: the test files the chunk
-  added or changed since its verify base, picked by the command itself, and typecheck. A chunk
-  that added or changed no test file fails it, unless its Spec Manifest marks it exempt
-  (`build/spec.md` "Exemptions"): an exempt chunk passes on typecheck alone. Before `spec`, the
-  step that writes the chunk's tests, no test of its own is asked for: while every
+  added or changed since its verify base, and typecheck. A chunk that added or changed no test
+  file fails it, unless its Spec Manifest marks it exempt (`build/spec.md` "Exemptions"): an exempt
+  chunk passes on typecheck alone. Before `spec`, no test of its own is asked for: while every
   `chunk-<slug>/` commit is `step-investigate`, `step-redteam` or `step-ask`, the chunk passes on
-  typecheck alone too (#995). Those steps write only files under `design/`: a
-  `step-investigate`, `step-redteam` or `step-ask` commit that changes any other file fails the
-  fast checks and chunk-merge, naming the commit and file (#1201). Only commits not yet pushed to
-  any remote are checked, since those are the ones still safe to rewrite; in a repository with no
-  remote every commit is checked. The full checks (the whole suite, build, validate
-  and the verbs check) run once, before the game is published
-  (`boardsmith publish` refuses without a full `boardsmith verify` for the commit), not per chunk.
+  typecheck alone too. Those steps write only files under `design/`. The
+  full checks (the whole suite, build, validate and the verbs check) run once, before the game is
+  published, not per chunk.
 
   Never run a bare `boardsmith verify` for chunk work. It runs the full checks, which no chunk
   gate accepts. When `--chunk <slug>` says the chunk has no commit yet, commit its work under the
@@ -478,30 +418,23 @@ than `main` is the piece in progress.
 ## Redteam Escalation
 
 - **Refuted once:** re-investigate with the specific objections attached. Maximum **one** re-investigate round.
-- **Refuted twice:** that is by definition an ambiguity. Escalate to the user as a plain-language question; the ruling is recorded in `RULINGS.md`.
+- **Refuted twice:** that is by definition an ambiguity, and a rules question for `build/ask.md`, which puts it to the user as a plain-language question unless the rulebook, the sources archived with it or `RULINGS.md` answers it; the ruling is recorded in `RULINGS.md`.
 - Disputes go to the human, never to more agents.
 - The re-investigate round runs at `judgement` again, the same role that wrote the claims: the claims' one retry at that role (`routing.md`).
 
-## Autonomy Scope: How, Never What (PROC-02)
+## Autonomy Scope: How, Never What
 
 Every autonomy behavior this file and `build-chunk.md` describe — run-while-away, auto-advance,
-the batched-question queue — governs **HOW** the game gets built: which
-step runs next, when a session persists and stops, how open items get queued and surfaced. None of
-it EVER governs **WHAT the rules of the game ARE.** Autonomy is a building-process lever, not a
-rules-authorship license.
+the batched-question queue — governs **HOW** the game gets built: which step runs next, when a
+session persists and stops, how open items get queued and surfaced. None of it EVER governs **WHAT
+the rules of the game ARE.**
 
 A genuine rules ambiguity — any point where the rulebook plus `RULINGS.md` do not determine the
-answer, and (per `build/ask.md`'s Ask Triple-Gate) the choice is load-bearing with no reasonable
-default — is always **surfaced** to the user: batched into the open-questions queue and presented
-at the next human gate/milestone (see "Batched-question queue" below), or raised immediately if it
-blocks the current chunk. It is **never fabricated** — no step, subagent, or orchestrator invents a
-rule, guesses at a rules interpretation, or silently decides the rulebook's meaning on the human's
-behalf, no matter how much unblocked work there is to keep moving on. This is the same
-surface-don't-fabricate boundary the Cold-Resume Parse Contract enforces for state files ("the
-session STOPS and asks the user... it never guesses the intended state") and the Redteam Escalation
-enforces for adversarially-contested claims ("Disputes go to the human, never to more agents") —
-autonomy widens *when* a session keeps going, it never widens *what* it is allowed to decide about
-the rules.
+answer, and (per `build/ask.md`'s triple-gate) the choice is load-bearing with no reasonable
+default — is always **surfaced** to the user: batched into the open-questions queue (below), or
+raised at once if it blocks the current chunk. It is **never fabricated** — no step, subagent, or
+orchestrator invents a rule, guesses at a rules interpretation, or silently decides the rulebook's
+meaning on the human's behalf, no matter how much unblocked work there is to keep moving on.
 
 ## Session Handoff Seams (cold-resume checkpoints, not mandatory stops)
 
@@ -512,55 +445,44 @@ The four step groups are:
 3. `{audit, repair}`
 4. `{playtest, revise, close}`
 
-Every one of the 11 full-ceremony steps belongs to exactly one group. These group boundaries are
-the skill's **cold-resume/persistence checkpoints** — a seam marks where a session's work is
-guaranteed durable enough to stop and resume cleanly, NOT a point where the session must hand off.
-Each step still persists its own state to `CHUNK.md` before the next starts, and a commit still
-lands at every step completion (see "Write Order" and "Git Protocol"). What has changed is the
-stopping policy: **a single session now runs continuously across these group boundaries, and the
-run carries on across chunk boundaries.** It stops only when (a) it reaches a human-input gate — it needs the user
-to answer a question or to test/playtest something — or (b) an automated step hits an unrecoverable or stuck state it
-cannot resolve on its own (a gate that keeps failing and `repair` cannot fix, a subagent that dies
-on a terminal error, a typecheck that will not go green) — which it surfaces to the user rather than
-looping or plowing ahead. Between those points it flows straight through: after `ask` settles the interpretation it
-runs `spec → build → test → audit → repair` into `playtest`, where it stops for the human client-playtest
-gate ONLY if this chunk is one of the sketch's checkpoint chunks with visible UI (see the `playtest`
-bullet below, SKILLAUTO-01) — a non-milestone or UI-less chunk runs its internal `playtest`
-verification (test/self-sim) and flows straight through into `revise`/`close` with no human stop.
-After a human playtest stop (and any `revise` loop) it runs `close`, stops at close's sketch-tail
-delta gate **only if that gate needs approval**, and then returns, and the run goes straight on to
-the next chunk (see "Cross-chunk continuation" below).
+Every one of the 11 full-ceremony steps belongs to exactly one group. The group boundaries are
+**cold-resume checkpoints**, not points where a session must hand off: each step persists its own
+state to `CHUNK.md` and commits before the next starts ("Write Order", "Git Protocol"), and **a
+single session runs continuously across the boundaries, and the run carries on across chunk
+boundaries.** It stops only when (a) it reaches a human-input gate below, or (b) an automated step
+hits an unrecoverable or stuck state it cannot resolve on its own (a gate that keeps failing and
+`repair` cannot fix, a subagent that dies on a terminal error, a typecheck that will not go green),
+which it surfaces to the user rather than looping or plowing ahead. After `ask` it runs
+`spec → build → test → audit → repair` into `playtest`, which stops for the human only at a
+checkpoint chunk with visible UI; then it runs `close`, stops at close's sketch-tail delta gate
+**only if that gate needs approval**, and returns.
 
 **The planned blocking checkpoints — the human-input gates that DO stop the session:**
 
 - The **design sign-off** — the design session after sketch approval and before the first chunk
   (`ingest/design-session.md`). No game code is written until the designer signs off.
 - The `playtest` human-verification gate — **scoped to the sketch's checkpoint chunks, not every
-  chunk** (SKILLAUTO-01). SKETCH.md's `Milestone:` flag (`templates/SKETCH.template.md`'s "## Mandated
-  Chunks", set at sketch-derivation time and approved with the sketch — see
-  `ingest/sketch-derivation.md`) names them: `core-loop`, the `mid-build` checkpoints, `scoring`
-  (game-end/scoring/winner-determination), `animation`, and `final-acceptance`. Only a chunk
-  whose `Milestone:` flag is non-`none` AND which has visible UI (its `ui:` tag is `touches` or
-  `major`) routes to the human client-playtest stop — the human plays the numbered test script and
-  confirms it item-by-item; no subagent can stand in for this, and `boardsmith-pipeline chunk-signoff`
-  refuses an automated sign-off for it. A chunk with no visible UI (`ui: none`) is NEVER routed to a
-  human playtest, milestone or not. Every non-milestone chunk keeps all of its internal steps
-  unchanged — `test`, `audit`, and its self-playtest/sim pass in `playtest` all still run exactly as
-  before — only the *human* client-playtest stop moves off of it; the chunk auto-advances through
-  `playtest` into `revise`/`close` without waiting on a human (see "Cross-chunk continuation"
-  below). Each blocking playtest opens with the designer's batch review of every decision taken
-  since the last one (`build/playtest.md` "Reviewing the Decisions").
+  chunk.** SKETCH.md's `Milestone:` flag (`templates/SKETCH.template.md`'s "## Mandated Chunks",
+  set at sketch derivation and approved with the sketch, `ingest/sketch-derivation.md`) names
+  them: `core-loop`, the `mid-build` checkpoints, `scoring` (game-end/scoring/winner-determination),
+  `animation`, and `final-acceptance`. Only a chunk whose `Milestone:` flag is non-`none` AND which
+  has visible UI (its `ui:` tag is `touches` or `major`) routes to the human client-playtest stop —
+  the human plays the numbered test script and confirms it item-by-item; no subagent can stand in
+  for this, and `boardsmith-pipeline chunk-signoff` refuses an automated sign-off for it. A chunk with no
+  visible UI (`ui: none`) is NEVER routed to a human playtest, milestone or not. Every other chunk
+  still runs `test`, `audit` and its self-playtest/sim pass in `playtest`, and auto-advances into
+  `revise`/`close` without waiting on a human. Each blocking playtest opens with the designer's
+  batch review of every decision taken since the last one (`build/playtest.md` "Reviewing the
+  Decisions").
 
 **Not a stop: the `ask` step, and a rules question.** The `ask` step settles the interpretation
 and records it, with every default it took, in `DECISIONS.md` for the designer's batch review; it
 never waits for approval (`build/ask.md`). A **rules question** — the rules themselves, not the
-build approach, genuinely undetermined, or a redteam refuted-twice escalation (a claim refuted
-twice is by definition an ambiguity, see "Redteam Escalation") — parks only the
-chunk that needs the answer: it is put to the designer and recorded in `RULINGS.md` when they
-answer, and the work continues on every chunk that does not depend on it. The `/bs-build-game`
-run records the chunk in `RUN.md`'s `Open Gate:`
-and stops only when every remaining chunk waits on the designer (`boardsmith-pipeline next-chunk`,
-`build-game.md` Step 3).
+build approach, genuinely undetermined, or a redteam refuted-twice escalation ("Redteam
+Escalation") — parks only the chunk that needs the answer: it is put to the designer and recorded
+in `RULINGS.md` when they answer, and the work continues on every chunk that does not depend on
+it. The `/bs-build-game` run records the chunk in `RUN.md`'s `Open Gate:` and stops only when
+every remaining chunk waits on the designer (`boardsmith-pipeline next-chunk`, `build-game.md` Step 3).
 
 **The rare stops:**
 
@@ -572,69 +494,37 @@ and stops only when every remaining chunk waits on the designer (`boardsmith-pip
 - The `close` sketch-tail delta approval gate — the user explicitly approves the tail's delta
   before SKETCH.md's `## Ordered Chunk List` is rewritten (never a silent rewrite).
 
-Between these gates the session continues automatically across seams — it does not hand off after
-each group. `close` belongs to group 4: the same session that runs the human playtest gate (and its
-revise loop — `revise-1`, `revise-2`, … appended as needed until every this-chunk-defect item has a
-recorded disposition) also closes the chunk — marking it verified, recording the verified commit
-hash, and rolling up decisions. The group name's `revise` denotes that whole loop, not a hard cap
-of one revision.
+**Batched-question queue.** An item that clears `build/ask.md`'s triple-gate (genuinely
+undetermined AND load-bearing AND no reasonable default) but does not block THIS chunk's own
+progress — because it concerns a later chunk, or a cross-cutting design choice this chunk doesn't
+need settled — is appended to an open-questions queue instead of stopping the session.
+Unblocked work continues, and the whole batch surfaces at the next human gate (the next blocking
+`playtest` stop, or `close`'s sketch-tail delta gate, whichever comes first). A **blocking** rules
+question, one this chunk cannot proceed without, parks that chunk at its `ask` (`build/ask.md`
+"Parking the Chunk on a Rules Question"); it is never queued past the chunk that needs it.
 
-**Batched-question queue (SKILLAUTO-03 — the GSD-autonomous model).** Not every open item is a
-human-input gate. An item that clears `build/ask.md`'s ask triple-gate (SKILLAUTO-02 —
-genuinely undetermined AND load-bearing AND no reasonable default) but does not block THIS
-chunk's own progress — because it concerns a later chunk, or a cross-cutting design choice this
-chunk doesn't need settled to proceed — is appended to an open-questions queue instead of
-stopping the session. **Unblocked work continues**: the session keeps building whatever chunks
-and steps do not depend on the queued item's answer, exactly as it would if the item didn't
-exist. The queue is not read one item at a time as it accrues; instead the whole batch **surfaces
-at the next human gate/milestone** — the next blocking checkpoint `playtest` stop, or `close`'s
-sketch-tail delta gate, whichever comes first — presented together rather than as a string of
-one-off interruptions. This is distinct from a **blocking** rules question: one this chunk's own
-design cannot proceed without parks that chunk at its `ask` (`build/ask.md` "Parking the Chunk on a
-Rules Question"); it is never queued past the chunk that needs it answered.
-
-**Cross-chunk continuation (the chunk→chunk seam) — run-while-away + auto-advance (SKILLAUTO-04/
-05).** The boundary between one chunk's `close` and the next chunk's `investigate` is a seam the
-run flows across, exactly like the four intra-chunk group boundaries — it is NOT a run terminus.
-When `close` finishes (its bookkeeping written, its sketch-tail delta gate resolved — approved if
-there was a delta, silently skipped if there was none), the dispatched session returns
+**Cross-chunk continuation.** The seam between one chunk's `close` and the next chunk's
+`investigate` is not a run terminus. When `close` finishes, the dispatched session returns
 `outcome: closed`, and the `/bs-build-game` run's loop dispatches the next chunk into its own fresh
-subagent of the `judgement` role (`build-game.md` Step 3) rather than stopping to tell the designer to re-invoke. If
-neither stop condition (a)/(b) above applies and the designer has not said stop, the run
-**auto-advances**: the pipeline keeps making progress on reasonable defaults, bounded only by the
-planned checkpoints (SKILLAUTO-01's checkpoint chunks), a genuine rules question that leaves
-nothing else to build, and the stuck-state condition above — this is the run-while-away model the
-designer being away does not pause. Auto-advance is not limited to ordinary chunk-to-chunk
-continuation: it carries into the next LOGICAL step across chunk types, including the
-**generate-bot → final-acceptance** progression — once a sketch's `bs-build-bot` chunk closes, the
-run dispatches the final-acceptance chunk that follows it exactly as it would any other next chunk.
-A `/clear` or a crash is resumed by re-invoking `/bs-build-game`, which picks up at the first
-incomplete step (`orchestrate/run-state.md`).
-
-**The ingest→build seam is a continuation seam too.** `/bs-ingest-rules` Step 7 writing `SKETCH.md`
-and the first `CHUNK.md` files is the same kind of boundary as `close`→next chunk: durable, and NOT
-a session terminus. The ingest session auto-advances into the build — by default the whole-game run
-(`/bs-build-game`, see "Orchestrated Runs" below), which opens with the design session and then
-dispatches the first chunk's `/bs-build-chunk` work — and stops at the design sign-off, the run's
-first human gate, subject to the identical (a)/(b) stop conditions. See `ingest-rules.md` "Step 8: Continue Into the Build".
+subagent of the `judgement` role (`build-game.md` Step 3). Unless (a) or (b) above applies or the
+designer said stop, the run **auto-advances** (run-while-away):
+it keeps making progress on reasonable defaults, bounded only by the planned checkpoints, a genuine
+rules question that leaves nothing else to build, and the stuck-state condition above, including
+the generate-bot → final-acceptance progression. A `/clear` or a crash is resumed by re-invoking `/bs-build-game`,
+which picks up at the first incomplete step (`orchestrate/run-state.md`). The ingest→build seam is
+a continuation seam too: `/bs-ingest-rules` continues into the run (`ingest-rules.md` "Step 8: Continue Into
+the Build"), whose first human gate is the design sign-off.
 
 **There is no context stop.** A session never winds down, wraps up, or suggests a `/clear` because
 its context "feels" full: a model cannot read its own context usage reliably, the harness compacts
 context on its own, and every chunk of an orchestrated run gets a fresh subagent. What a `/clear`
 or a crash costs is bounded by the per-step saves above, not by a context budget: each step
 persists to `CHUNK.md` and commits before the next starts, so a re-invocation resumes at the first
-incomplete step.
+incomplete step. What keeps the main thread lean is sub-agent offload of research, audits,
+large reads and repairs (`build-chunk.md` "Context-Economics Hard Rule").
 
-**Sub-agent offload keeps the main thread lean.** Heavy work classes — research, audits, large reads, and
-repairs — are dispatched to sub-agents rather than performed inline by the orchestrator (each as the role `routing.md` gives it: research at the `judgement` role, audits at the `judgement` and `review` roles, large reads at the `mechanical` role, repairs at the role whose work failed, one role up after a second failure there), so the
-main thread's own context fills slowly across a long autonomous run instead of spiking on any one
-step. This is the same mechanism `build-chunk.md`'s Context-Economics Hard Rule already codifies
-("the orchestrator never reads rulebook slices, BoardSmith docs, or generated code itself") —
-that rule is what makes sub-agent offload possible in the first place, and it is preserved here
-unchanged: the orchestrator reads structured return-shapes and chunk state, never the big stuff
-behind them.
-
-**Final-acceptance chunk exception.** The sketch's one mandated final-acceptance chunk (`templates/SKETCH.template.md` "## Mandated Chunks") has a fixed 4-item Step Checklist `[final-acceptance, playtest, revise, close]` (`build-chunk.md` "Final-acceptance chunk target"). Its leading `final-acceptance` content step — a coverage check plus a 7-point design-QA pass with a fresh-context agent dispatch and two human-narrated checks — is by far the heaviest single step in the skill. The seam between `final-acceptance` and `playtest` is therefore a first-class **resume checkpoint**: because that content step is so heavy it is the most likely place a crash or a `/clear` lands, and its sub-parts persist individually so a resume re-enters mid-pass rather than re-running the whole step. It is NOT a mandatory auto-stop — the same session flows from `final-acceptance` straight into the `{playtest, revise, close}` group and stops at the human `playtest` gate that follows, exactly like any other chunk. See `build/final-acceptance.md` "Sub-Step Resumability and the Handoff Seam Before `playtest`" for the sub-part persistence that keeps a mid-pass crash resumable.
+**Final-acceptance chunk exception.** Its extra resume checkpoint between the `final-acceptance`
+step and `playtest` is `build-chunk.md` Step 2 "Final-acceptance chunk target".
 
 ## Orchestrated Runs (`/bs-build-game`)
 

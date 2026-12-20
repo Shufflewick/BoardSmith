@@ -10,7 +10,7 @@
      never an authority on chunk state: the chunk's own CHUNK.md Status wins on any disagreement.
      When chunks are built at the same time, each on its own branch, each chunk's entries are
      written in that chunk's own checkout, so this file merges with the chunk and never with anyone
-     else's writes (#294). -->
+     else's writes. -->
 
 <!-- Append-only. A dispatch is recorded BEFORE the subagent is launched (so a crash mid-chunk is
      visible as a dispatch with no outcome) and its Outcome is filled in once, when that dispatch
@@ -20,11 +20,12 @@
      the log a readable history of how many passes the work took, who did each one, and how many
      review rounds it needed.
 
-     Historical entries from the old Pipeline template stay unchanged, with unknown routing
+     Entries recorded before the routing fields existed stay unchanged, with unknown routing
      facts left unrecorded and any original "never launched" Detail preserved. ledger-check
-     recognizes them only with pre-#454 git provenance; all new dispatches need the fields below.
-     See routing.md "The Run Log" (#710). Historical entries supply
-     no routing or retry count to current work and cannot be a new retry or review's source.
+     accepts them only when git shows they were recorded before those fields existed; all new
+     dispatches need the fields below. See routing.md "The Run Log" and
+     node_modules/boardsmith/docs/migration-guide.md. Those older entries supply no routing or
+     retry count to current work and cannot be a new retry or review's source.
 
      CHECKED AS CODE: `boardsmith-pipeline ledger-check` fails when a Dispatched at or Finished at is not a
      clock read in that exact shape, when a finish is earlier than its dispatch, when a dispatch is

@@ -48,12 +48,9 @@ import { createPipelineProgram } from '../pipeline-cli.js';
 import { spawnPipelineCli } from '../spawn-cli.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FIXTURES_ROOT = join(
-  __dirname,
-  '../../../.planning/phases/174-verify-classifier/174-FIXTURES',
-);
+const FIXTURES_ROOT = join(__dirname, '__fixtures__/verify-classify');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('/.planning/phases/174-verify-classifier/174-FIXTURES/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-classify/**/*.md', { eager: true });
 
 async function readFixture(relPath: string): Promise<string> {
   return fs.readFile(join(FIXTURES_ROOT, relPath), 'utf-8');

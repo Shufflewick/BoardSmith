@@ -41,7 +41,7 @@ gates as any chunk.
 ## When to Run This (Late Sketch Chunk)
 
 Never for a real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no moves for a
-bot to choose between, and `realtime.md` "Bot" says it gets none. Never for a persistent world: a
+bot to choose between, and `realtime.md` "Bot" says it gets no bot-opponent chunk. Never for a persistent world: a
 world cannot have a bot. A solo game needs none: its one seat is the player's. In each case stop
 and say so.
 

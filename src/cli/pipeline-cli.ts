@@ -35,7 +35,7 @@ import {
 } from './commands/verify-impact.js';
 import { verifyRulingRecheckCommand, verifyRulingRecordCommand } from './commands/verify-ruling-recheck.js';
 import {
-  verifyRepairGateCommand,
+  verifyRepairCloseCommand,
   verifyRepairRoundCommand,
   verifyRepairStatusCommand,
 } from './commands/verify-repair.js';
@@ -477,16 +477,18 @@ export function createPipelineProgram(): Command {
     .action(discardResult(verifyRepairRoundCommand));
 
   program
-    .command('verify-repair-gate')
+    .command('verify-repair-close')
     .description(
-      "Re-derive a stale chunk's repair-gate disposition from its post-repair code state, once its " +
-        "verify run's rounds are closed (read-only, machine-readable)",
+      "Close a stale chunk's repair once its verify run's rounds are done: re-derive the repair gate " +
+        "from the post-repair code, clear the rules-staleness marker in CHUNK.md and SKETCH.md, and " +
+        "reopen the playtest gate (Status: built) when the code changed. Refuses, writing nothing, " +
+        "when the gate cannot close",
     )
     .option('--project <dir>', 'Project directory (defaults to cwd)')
-    .option('--run-id <id>', 'Report against a specific verify run instead of the most recent')
-    .requiredOption('--chunk <slug>', 'The stale chunk to re-derive the gate for')
+    .option('--run-id <id>', 'Close against a specific verify run instead of the most recent')
+    .requiredOption('--chunk <slug>', 'The stale chunk to close')
     .option('--json', 'Emit JSON instead of human-readable output')
-    .action(discardResult(verifyRepairGateCommand));
+    .action(discardResult(verifyRepairCloseCommand));
 
   program
     .command('verify-derive-check')

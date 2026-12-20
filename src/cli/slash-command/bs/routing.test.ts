@@ -209,7 +209,6 @@ describe('a failed step: one retry at the same role, then one role up, then the 
       /`mechanical`, then `bounded`, then `judgement`/,
       /\*\*A second failure at `judgement` goes to the designer\.\*\*.*\*\*stops and asks the designer\*\*/,
       /no work gets a third attempt at one role/,
-      /sending work up a role on its first failure proved costly/,
     );
   });
 
@@ -236,8 +235,8 @@ describe('a failed step: one retry at the same role, then one role up, then the 
     for (const file of ['build/investigate.md', 'build/redteam.md']) {
       expect(flat(read(file)), file).toMatch(/one retry at the `judgement` role.*handed only the refusals.*then the designer/);
     }
-    expect(flat(read('orchestrate/chunk-dispatch.md'))).toMatch(
-      /On the chunk's first failure at `judgement` it re-dispatches the chunk once at that role.*`Retry of: Dispatch N`.*On a second failure there it stops and puts it to the designer/,
+    expect(flat(read('build-game.md'))).toMatch(
+      /On its first failure there, re-dispatch the chunk once at `judgement`.*`Retry of:`.*on a second, stop and put it to the designer/,
     );
     expect(flat(read('verify/staging-dispatch.md'))).toMatch(
       /transcribed once more, dispatched to the `judgement` role again: its one retry \(`routing\.md` "When a Step Fails"\).*`Retry of: Dispatch N`.*stop and ask the designer/,

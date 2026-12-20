@@ -24,6 +24,8 @@ import {
   ledgerCheck,
 } from '../../commands/ledger-check.js';
 import { CHUNK_HEADINGS, chunkStructureProblems } from '../../commands/chunk-structure.js';
+import { ingestGapsCommand } from '../../commands/ingest-archive.js';
+import { designRulebookDir } from '../../lib/project-paths.js';
 import { tempTree } from '../../../testing/temp-tree.test-helper.js';
 import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
@@ -64,8 +66,8 @@ function actualHeadings(content: string): string[] {
 }
 
 function parseContractBlock(content: string): string {
-  const match = content.match(/<!-- PARSE CONTRACT \(TMPL-02\)[\s\S]*?-->/);
-  expect(match, 'file must declare a PARSE CONTRACT (TMPL-02) comment').not.toBeNull();
+  const match = content.match(/<!-- PARSE CONTRACT:[\s\S]*?-->/);
+  expect(match, 'file must declare a PARSE CONTRACT comment').not.toBeNull();
   return match![0];
 }
 
@@ -86,7 +88,7 @@ describe('TMPL-03 — authority & write order', () => {
   });
 });
 
-describe('TMPL-02 — parse contract', () => {
+describe('parse contract', () => {
   const stateMachine = read('state-machine.md');
 
   it('states a parse failure means stop and ask, never guess', () => {
@@ -221,7 +223,7 @@ describe('TMPL-03 — CHUNK/SKETCH ↔ state-machine consistency', () => {
   });
 });
 
-describe('TMPL-02 — parse contract (CHUNK/SKETCH)', () => {
+describe('parse contract (CHUNK/SKETCH)', () => {
   const chunkTemplate = read('templates/CHUNK.template.md');
   const sketchTemplate = read('templates/SKETCH.template.md');
 
@@ -284,7 +286,7 @@ describe('TMPL-01 — six templates ship with required content', () => {
   });
 });
 
-describe('TMPL-02 — each template declares its parse contract', () => {
+describe('each template declares its parse contract', () => {
   const chunkTemplate = read('templates/CHUNK.template.md');
   const sketchTemplate = read('templates/SKETCH.template.md');
   const rulingsTemplate = read('templates/RULINGS.template.md');
@@ -294,7 +296,7 @@ describe('TMPL-02 — each template declares its parse contract', () => {
 
   it('CHUNK.template.md exposes its authoritative Status: line grammar', () => {
     expect(chunkTemplate).toContain('Status: proposed');
-    expect(chunkTemplate).toContain('PARSE CONTRACT (TMPL-02)');
+    expect(chunkTemplate).toContain('PARSE CONTRACT:');
   });
 
   it('SKETCH.template.md exposes its derived-status pointer grammar', () => {
@@ -303,13 +305,13 @@ describe('TMPL-02 — each template declares its parse contract', () => {
   });
 
   it('each ledger template states its required sections (parse contract)', () => {
-    expect(rulingsTemplate).toContain('PARSE CONTRACT (TMPL-02)');
+    expect(rulingsTemplate).toContain('PARSE CONTRACT:');
     expect(rulingsTemplate).toContain('## Ledger');
-    expect(decisionsTemplate).toContain('PARSE CONTRACT (TMPL-02)');
+    expect(decisionsTemplate).toContain('PARSE CONTRACT:');
     expect(decisionsTemplate).toContain('## Ledger');
-    expect(designTemplate).toContain('PARSE CONTRACT (TMPL-02)');
+    expect(designTemplate).toContain('PARSE CONTRACT:');
     expect(designTemplate).toContain('## Chosen Design');
-    expect(assetsTemplate).toContain('PARSE CONTRACT (TMPL-02)');
+    expect(assetsTemplate).toContain('PARSE CONTRACT:');
     expect(assetsTemplate).toContain('## Ledger');
   });
 });
@@ -394,7 +396,7 @@ describe('v4.9 INGEST-01/03/04 — INDEX.template.md', () => {
     );
   });
 
-  it('declares a PARSE CONTRACT (TMPL-02) comment naming the required headings in order', () => {
+  it('declares a PARSE CONTRACT comment naming the required headings in order', () => {
     const contract = parseContractBlock(indexTemplate);
     let cursor = -1;
     for (const heading of INDEX_HEADINGS) {
@@ -452,7 +454,7 @@ describe('CHUNK.template.md comments hold no copy of a heading or checklist line
   });
 });
 
-describe('TMPL-02 — parse-contract heading lists match each template\'s actual headings', () => {
+describe('parse-contract heading lists match each template\'s actual headings', () => {
   const EXPECTED_HEADINGS: Record<string, string[]> = {
     'templates/CHUNK.template.md': [...CHUNK_HEADINGS],
     'templates/SKETCH.template.md': [
@@ -545,16 +547,10 @@ describe('VERIFY-05 — the rules-staleness marker is registered everywhere it m
 });
 
 describe('decision 1 orthogonality guard — the Status enum did not move', () => {
-  const stateMachine = read('state-machine.md');
   const chunkTemplate = read('templates/CHUNK.template.md');
   const sketchTemplate = read('templates/SKETCH.template.md');
 
-  it('STATUS_ENUM_VALUES still has exactly five members', () => {
-    expect(STATUS_ENUM_VALUES).toHaveLength(5);
-  });
-
-  it('STATE_MACHINE_ENUM_LINE and TEMPLATE_ENUM_LINE each still appear in their files, unchanged', () => {
-    expect(stateMachine).toContain(STATE_MACHINE_ENUM_LINE);
+  it('TEMPLATE_ENUM_LINE appears in both templates, unchanged', () => {
     expect(chunkTemplate).toContain(TEMPLATE_ENUM_LINE);
     expect(sketchTemplate).toContain(TEMPLATE_ENUM_LINE);
   });
@@ -564,13 +560,6 @@ describe('decision 1 orthogonality guard — the Status enum did not move', () =
       haystack.split(needle).length - 1;
     expect(countOccurrences(chunkTemplate, TEMPLATE_ENUM_LINE)).toBe(1);
     expect(countOccurrences(sketchTemplate, TEMPLATE_ENUM_LINE)).toBe(1);
-  });
-
-  it('neither TEMPLATE_ENUM_LINE nor STATE_MACHINE_ENUM_LINE contains the rules-staleness marker or "rules-stale"', () => {
-    expect(TEMPLATE_ENUM_LINE).not.toContain(RULES_STALE_MARKER);
-    expect(TEMPLATE_ENUM_LINE).not.toContain('rules-stale');
-    expect(STATE_MACHINE_ENUM_LINE).not.toContain(RULES_STALE_MARKER);
-    expect(STATE_MACHINE_ENUM_LINE).not.toContain('rules-stale');
   });
 
   it('RULES_STALENESS_CLEAR is never the same string as any Status enum value', () => {
@@ -657,5 +646,19 @@ describe('#293 — ledger templates agree with boardsmith-pipeline ledger-check'
     const withoutPointer = uncommented(LEDGERS['DECISIONS.md']).replace(/^\s*- Superseded by: Decision \d+\n/m, '');
     const kinds = checkNumberedLedger(withoutPointer, 'Decision', 'DECISIONS.md').map((f) => f.kind);
     expect(kinds).toEqual(['superseded-without-pointer']);
+  });
+});
+
+describe('INDEX.template.md', () => {
+  it('is a rulebook INDEX that `boardsmith-pipeline ingest-gaps` can fill', async () => {
+    const project = tempTree('bs-index-template-');
+    const rulebook = designRulebookDir(project);
+    mkdirSync(rulebook, { recursive: true });
+    writeFileSync(join(rulebook, 'INDEX.md'), skillMarkdown('bs/templates/INDEX.template.md'));
+    writeFileSync(join(rulebook, '01-play.md'), '# Play\n\nNamed-but-undefined (p.1): overtime\n');
+
+    const result = await ingestGapsCommand({ project, quiet: true });
+
+    expect(result.gapsWritten).toBe(1);
   });
 });

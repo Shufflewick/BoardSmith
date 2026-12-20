@@ -167,7 +167,7 @@ function renderExampleTestFile(input: {
   lines.push('// GENERATED FILE — do not hand-edit. Regenerate with:');
   lines.push(`//   boardsmith-pipeline verify-example-emit --chunk ${commentSafeLine(chunkSlug)}`);
   lines.push(
-    '// One example test file per chunk (178-CONTEXT.md decision 8) — re-running this command ' +
+    '// One example test file per chunk — re-running this command ' +
       "for this chunk regenerates ONLY this file, never another chunk's.",
   );
   lines.push('');

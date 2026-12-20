@@ -1,15 +1,12 @@
-# Worked-Example Translation — CHECK-06/TEST-01's Second Judgment Contract
+# Worked-Example Translation: Second Judgment Contract
 
-This is the SECOND of the two dispatches 178-CONTEXT.md decision 6 requires: extract, then
-translate, never one combined pass. By the time this contract runs, `verify/extract-example.md`
+This is the SECOND of two dispatches: extract, then translate, never one combined pass. By the time this contract runs, `verify/extract-example.md`
 has already returned a structured `WorkedExampleSpec` for ONE worked example — this contract's job
 is narrower and comes strictly after: **turn that one already-validated spec into runnable test
 code against the generated project's real exported API surface**, or honestly decline with a named
 reason.
 
-This is a SEPARATE file with its own distinct handshake token, different from the extraction
-contract's own token, for the same reason `verify/enumerate-facts.md`'s token is distinct from
-`verify/reconcile-facts.md`'s: identifying a worked example and writing runnable code for it are
+It has its own handshake token, distinct from the extraction contract's, because identifying a worked example and writing runnable code for it are
 different jobs, and collapsing them into one dispatch invites the model to work backward from the
 code it can already picture, producing agreement with itself rather than a real test of the
 example.
@@ -28,9 +25,9 @@ If it does not, STOP immediately. **Read nothing.** Return exactly this and noth
 ```
 DISPATCH REJECTED — missing BS-EXAMPLE-TRANSLATE-V1 token.
 
-You composed this dispatch prompt instead of copying the pointer block from the orchestrator that
-should have dispatched you. Re-read that orchestrator's dispatch section and send the pointer
-block verbatim, including the token.
+This prompt was composed instead of being a `payloads[].translationPayload` that
+`boardsmith-pipeline verify-example-translate --json` built. Dispatch that payload unchanged
+(`verify-game.md` Step 8, `build/test.md`).
 
 A composed prompt cannot be trusted to carry the sandbox / no-guessing / kind-branch rules intact —
 the token is proof this block was copied, not recalled, because it cannot be produced from memory.
@@ -173,8 +170,7 @@ list (state which one applies; do not invent another without naming it as a genu
   or `Diagram description (` sourced spec) and its content is not determinate enough to assert a
   specific outcome from — `doom-machine`'s panel-7 example is the designed fixture for this case.
 
-`unexecutable` is never a failing test and never a silently dropped example (178-CONTEXT.md
-decision 7) — it is reported and carried forward exactly like every other verdict.
+`unexecutable` is never a failing test and never a silently dropped example: it is reported and carried forward exactly like every other verdict.
 
 ---
 
@@ -280,6 +276,6 @@ This subagent decides no ledger-recorded verdict, writes no file, runs no test, 
 beyond the one spec and API surface it was dispatched with. It never asks to see an existing test
 "for the right idiom," never asks to see another worked example's translation, and never widens its
 own dispatch prompt. Whatever downstream consequence follows from `testCode`/`verdictHint` is
-computed by actually running the emitted test and by the CHECK-06 record/emit commands
+computed by actually running the emitted test and by the worked-example record/emit commands
 (`verify-example-replay.ts`, `example-test-emit.ts`) — a claim about that consequence in this
 return would be ignored regardless of what it says.

@@ -1,17 +1,12 @@
 # Chunk: <!-- slug, e.g. movement (stable slug, not an ordinal — reorders in SKETCH.md never rename this) -->
 
-<!-- "state-machine.md" in this file refers to the bs- skills' shared reference file, installed
-     alongside the bs- skills themselves (the skill instructions state its installed location).
-     Decision: it is NOT copied into the game project — a copy would drift from the shipped
-     authority; the skills resolve the reference. -->
-
 Status: proposed
 <!-- Valid values (exact, case-sensitive): proposed | approved | built | verified | verified (user-waived) | stale — re-derive before build -->
 <!-- This line is authoritative for this chunk's status. SKETCH.md's entry for this chunk is DERIVED
      and must match — see state-machine.md ("Authority" + "Write Order" sections). On contradiction,
      THIS file wins; SKETCH.md gets repaired to match, never the other way around. -->
 
-<!-- PARSE CONTRACT (TMPL-02): this file must contain, in order: this Status line, then these
+<!-- PARSE CONTRACT: this file must contain, in order: this Status line, then these
      second-level headings, each once: "ui:", "Ceremony", "Step Checklist", "Interpretation",
      "Visibility Declaration", "Newly Discovered Citations", "Redteam Rounds", "Constraints Review",
      "Findings Ledger", "Revision Rounds", "Spec Manifest", "Build Manifest", "Playtest Test Script",
@@ -174,9 +169,9 @@ full
      measurement harness under design/chunks/<slug>/evidence/, a guard under tests/guards/, and an
      earlier chunk's test file this chunk edits in place (moving one makes a new file, which is a row). A row with no claims
      says so in Claims Covered, e.g. `none (regression)`. An exempt chunk that pins an earlier
-     chunk's behaviour writes its test as such a row, `| <file> | none (regression) | n/a |`: the
-     one row excused from an observed red, since the behaviour already exists, so its RED Observed
-     is `n/a` only. It is still mutation-tested, on the game code its test runs (code under src/
+     chunk's behaviour writes its test as such a row, `| <file> | none (regression) | n/a |`: such a
+     row, like the exemption row below, is excused from an observed red, since the behaviour
+     already exists, so its RED Observed is `n/a` only. It is still mutation-tested, on the game code its test runs (code under src/
      its tests ran, measured with coverage; a mock counts only as far as it lets the real code run),
      at most 100 mutants per row, and a test is credited only for a failure on its own assertion
      (expect, assert, toThrow, snapshot), never for an error the broken game code threw.
@@ -264,23 +259,20 @@ _Not yet signed off._
 ## Verified Against
 <!-- MACHINE-OWNED. Written by `boardsmith-pipeline chunk-check <slug>` and by nothing else — never
      hand-author anything between the fences below; the next `chunk-check` run overwrites it
-     regardless of what a session puts there. It is fenced rather than merely documented because
-     on 2026-07-28 a session filled a machine-owned section (INDEX.md's Open Rules Gaps) by hand and the
-     result looked entirely healthy while being wrong — prose asking a session not to do this did
-     not stop it; a fence makes hand-authoring detectable, and `chunk-check` makes it fatal. -->
+     regardless of what a session puts there. A hand-filled section looks healthy while being
+     wrong, so it is fenced: the fence makes hand-authoring detectable, and `chunk-check` makes it
+     fatal. -->
 
 <!-- boardsmith:verified-against:begin -->
 _Not yet recorded._
 <!-- boardsmith:verified-against:end -->
 
 ## Rules Staleness
-<!-- MACHINE-OWNED. Written by `boardsmith-pipeline verify-impact-apply` and by nothing else —
+<!-- MACHINE-OWNED. Set by `boardsmith-pipeline verify-impact-apply` and cleared by
+     `boardsmith-pipeline verify-repair-close` once a repair closes, and by nothing else —
      never hand-author anything between the fences below; the next `verify-impact-apply` run
      overwrites it regardless of what a session puts there. It is fenced for the same reason
-     "Verified Against" above is: on 2026-07-28 a session filled a machine-owned section
-     (INDEX.md's Open Rules Gaps) by hand and the result looked entirely healthy while being wrong —
-     prose asking a session not to do this did not stop it; a fence makes hand-authoring
-     detectable, and `verify-impact-apply` makes it fatal.
+     "Verified Against" above is, and `verify-impact-apply` makes hand-authoring fatal.
 
      Valid marker values (exact, case-sensitive): clear |
      rules-stale — rulebook moved since this chunk was verified
