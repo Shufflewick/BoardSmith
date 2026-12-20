@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { styleText } from 'node:util';
 import { ESLint } from 'eslint';
 import { scanSandboxViolations } from '../lib/sandbox-scan.js';
-import { SOURCE_EXTENSIONS, collectSourceFiles } from '../lib/source-files.js';
+import { collectSourceFiles } from '../lib/source-files.js';
 import { readProjectConfig } from '../lib/agent-roles.js';
 import { requireBoardsmithWorkspace } from '../lib/project-context.js';
 import { readIfExists } from '../lib/read-if-exists.js';
@@ -18,7 +18,7 @@ export interface LintOptions {
 async function runPitfallLint(cwd: string): Promise<number> {
   const config = await readProjectConfig(cwd, { command: 'boardsmith lint', purpose: 'tell a real-time game from a table game' });
   console.log(styleText('cyan', '\nChecking for BoardSmith pitfalls...\n'));
-  const filesChecked = collectSourceFiles(join(cwd, 'src'), SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue')).length;
+  const filesChecked = collectSourceFiles(join(cwd, 'src')).length;
 
   // The rules come from the ESLint plugin validate also runs, and are errors because they break replay and multiplayer sync.
   const violations = scanSandboxViolations(cwd, resolveRealtimeMode(config));

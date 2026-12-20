@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -357,11 +358,12 @@ describe('lint runs every check it can, and scans every game source (#1911)', ()
     mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
     writeFileSync(join(dir, 'src', 'ui', 'App.vue'), '<script setup lang="ts">\nfetch(\'/x\');\n</script>\n');
     process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
     await lintCommand({});
     expect(exit).toHaveBeenCalledWith(1);
+    expect(stripVTControlCharacters(log.mock.calls.flat().join('\n'))).toContain('Checked 1 files');
   });
 });
