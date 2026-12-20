@@ -159,12 +159,12 @@ describe('boardsmith test', () => {
     expect(run.stdout).not.toContain('Type-checking');
   });
 
-  it('refuses --browser in a game project, which has no browser regressions, and names the check that has', async () => {
+  it('refuses --browser in a game project, which has no browser regressions, and names the command that opens it', async () => {
     const project = await gameProject({});
     const run = await spawnCli(['test', '--browser'], project);
     expect(run.code).toBe(1);
     expect(run.stderr).toMatch(/--browser runs BoardSmith's own browser regressions/);
-    expect(run.stderr).toMatch(/boardsmith smoke/);
+    expect(run.stderr).toMatch(/run `boardsmith dev`/);
     expect(run.stdout).not.toContain('ok.test.ts');
   });
 });
