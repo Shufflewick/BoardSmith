@@ -116,17 +116,10 @@ const AUTHORABLE_KEYS: ReadonlySet<string> = new Set(
   ),
 );
 
-const KEY_CLAIM_PATTERNS: readonly { pattern: RegExp; key: number; gap: number }[] = [
-  {
-    pattern: /`(\w+)`\s*\*{0,2}(?:block|key|field|flag)\b([^.]{0,140}?)(?:`?boardsmith\.json`?|manifest)/gi,
-    key: 1,
-    gap: 2,
-  },
-  {
-    pattern: /(?:`?boardsmith\.json`?|manifest(?:'s)?)([^.]{0,140}?)`(\w+)`\s*\*{0,2}(?:block|key|field|flag)\b/gi,
-    key: 2,
-    gap: 1,
-  },
+// Group 1 is the key the sentence claims.
+const KEY_CLAIM_PATTERNS: readonly RegExp[] = [
+  /`(\w+)`\s*\*{0,2}(?:block|key|field|flag)\b[^.]{0,140}?(?:`?boardsmith\.json`?|manifest)/gi,
+  /(?:`?boardsmith\.json`?|manifest(?:'s)?)[^.]{0,140}?`(\w+)`\s*\*{0,2}(?:block|key|field|flag)\b/gi,
 ];
 
 describe('#184 check 1: no engine string tells an author to write a manifest key the schema does not have', () => {
@@ -141,11 +134,10 @@ describe('#184 check 1: no engine string tells an author to write a manifest key
     '%s',
     (_where, surface) => {
       const offences: string[] = [];
-      for (const { pattern, key: keyGroup, gap: gapGroup } of KEY_CLAIM_PATTERNS) {
+      for (const pattern of KEY_CLAIM_PATTERNS) {
         for (const match of surface.text.matchAll(pattern)) {
-          const key = match[keyGroup]!;
+          const key = match[1]!;
           if (AUTHORABLE_KEYS.has(key)) continue;
-          if (/gameDefinition/.test(match[gapGroup] ?? '')) continue;
           const keyAt = surface.text.indexOf(`\`${key}\``, match.index);
           const before = surface.text.slice(Math.max(0, keyAt - 40), keyAt).replace(/\s+/g, ' ');
           if (NEGATED_JUST_BEFORE.test(before)) continue;
