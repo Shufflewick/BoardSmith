@@ -11,10 +11,7 @@ const declarations = {
   [KEY]: { label: 'Action panel', options: [{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }], default: 'closed' },
 } as const;
 
-/**
- * The Action Panel is ON or OFF. The player's choice is saved for every game; the panel also shows,
- * without touching that choice, while `forcedBy` holds or the automatic UI is on screen.
- */
+// Forcing the panel open never touches the saved choice, so the player's ON or OFF survives an automatic UI or a held pick.
 export function useActionPanel(forcedBy: () => boolean) {
   const autoUiOnScreen = ref(0);
   provide(AUTO_UI_ON_SCREEN, autoUiOnScreen);

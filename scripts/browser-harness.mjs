@@ -359,9 +359,7 @@ function tableOrWorldServer(run) {
   return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table, devFlags) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
 }
 
-// Most scripts read the Action Panel, so their player has turned it ON (#2086). A script about turning it on and off
-// passes \`actionPanel: 'never chosen'\`, and its player starts where a new player does.
-// Playwright's browser.newPage makes its context through browser.newContext, so wrapping that one covers both.
+// Most scripts read the Action Panel, so their player has it ON; Playwright's newPage goes through newContext (#2086).
 function withTheActionPanelOn(launch) {
   return async (...args) => {
     const browser = await launch(...args);

@@ -63,7 +63,7 @@ interface PlatformShellOptions {
   };
   slots?: Record<string, (slotProps: Record<string, unknown>) => unknown>;
   attachTo?: HTMLElement;
-  /** Most tests read the Action Panel, so the player has turned it ON unless a test says they never chose. */
+  // Most tests read the Action Panel, so the player has turned it ON unless a test says they never chose.
   actionPanel?: 'on' | 'never chosen';
 }
 

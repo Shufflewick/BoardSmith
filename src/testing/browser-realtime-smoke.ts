@@ -34,8 +34,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 const DESKTOP = { viewport: { width: 1280, height: 800 } } as const;
 const PANEL_OFF = '.game-shell__game.action-panel-off';
 
-// The Action Panel starts OFF and holds its controls out of the page (#1981, #2086); on a phone, Actions is in the menu.
-// A DOM click leaves focus off the control, so a later Space reaches the game.
+// A DOM click leaves focus off the control, so a later Space reaches the game (#1981, #2086).
 async function turnTheActionPanelOn(page: Page): Promise<void> {
   const actions = page.locator('[aria-controls="bs-actionbar"][aria-expanded="false"]:not([inert] *)');
   if ((await actions.count()) === 0) {
