@@ -294,3 +294,55 @@ describe('#1490: reading the world while its rules reload', () => {
     expect((await readDuringReload!).partitions.map((partition) => partition.name)).toEqual(['fire']);
   }, 30_000);
 });
+
+describe('#2103: a reload that lands while the world is closing', () => {
+  async function runReloadingTo(cwd: string, edit: () => Promise<WorldRuntime>): Promise<WorldRun> {
+    return openWorldRun({ cwd, displayName: 'Camp', port: 5173, runtime: await beforeEdit(), reloadRules: edit });
+  }
+
+  it('stops rules that finish loading after the world closed, and opens nothing on them', async () => {
+    const cwd = tempTree('bs-world-late-reload-');
+    let rebuilt!: () => void;
+    const rebuilding = new Promise<void>((resolve) => (rebuilt = resolve));
+    const opened: string[] = [];
+    let late: WorldRuntime | undefined;
+    const run = await runReloadingTo(cwd, async () => {
+      await rebuilding;
+      late = intercepted(await afterEdit(), (type, payload, call) => {
+        opened.push(type);
+        return call(type, payload);
+      });
+      return late;
+    });
+
+    const reloaded = run.queue.saved('src/rules/index.ts');
+    await run.close();
+    rebuilt();
+    await reloaded;
+
+    expect(opened).toEqual([]);
+    expect(late!.worker.alive).toBe(false);
+    takeWorldLock(worldStorePath(cwd)).release();
+  }, 30_000);
+
+  it('closes the world the reload opened when the close came while it was opening', async () => {
+    const cwd = tempTree('bs-world-closing-reload-');
+    let closedDuringOpen: Promise<void> | undefined;
+    let swapped: WorldRuntime | undefined;
+    const run: WorldRun = await runReloadingTo(cwd, async () => {
+      swapped = intercepted(await afterEdit(), (type, payload, call) => {
+        // Not awaited: the close waits for this open to finish.
+        if (type === 'open') closedDuringOpen ??= run.close();
+        return call(type, payload);
+      });
+      return swapped;
+    });
+
+    await run.queue.saved('src/rules/index.ts');
+    await closedDuringOpen;
+
+    expect(swapped!.worker.alive).toBe(false);
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Reloaded. The world is durable'));
+    takeWorldLock(worldStorePath(cwd)).release();
+  }, 30_000);
+});

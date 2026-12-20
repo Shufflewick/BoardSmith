@@ -222,6 +222,7 @@ async function openWorld(
     load: options.reloadRules,
     adopt: reloadWorld,
     tell: (notice) => {
+      if (closed !== null) return;
       if (notice.state === 'reloaded') {
         connections.forgetAll({ type: 'world_reload' });
         console.log(styleText('green', '  Reloaded. The world is durable and running the new rules.\n'));
@@ -271,8 +272,17 @@ async function openWorld(
 
   const first = await openIn(running);
   let closed: Promise<void> | null = null;
+  let adopting: Promise<void> = Promise.resolve();
 
-  async function reloadWorld(rules: WorldRuntime): Promise<void> {
+  // A reload that lands once the world is closing must not open it again: that world would run unlocked and hold its files open.
+  function reloadWorld(rules: WorldRuntime): Promise<void> {
+    if (closed !== null) return rules.worker.close();
+    const swap = swapRules(rules);
+    adopting = swap.catch(() => {});
+    return swap;
+  }
+
+  async function swapRules(rules: WorldRuntime): Promise<void> {
     let seated: Array<[string, number]> = [];
     try {
       if (running.worker.alive) {
@@ -325,6 +335,7 @@ async function openWorld(
     },
     close: () =>
       (closed ??= (async () => {
+        await adopting;
         try {
           if (running.worker.alive) await call(running, 'close', undefined);
         } finally {
