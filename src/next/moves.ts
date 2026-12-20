@@ -397,7 +397,6 @@ export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
 
-/** Whether the game is over: no seat is offered any move and nothing waits. */
 export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readonly<Record<number, SeatOffers>> = offers(game, state)): boolean {
   return waitingOn(game, state.data) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
 }

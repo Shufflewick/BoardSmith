@@ -70,7 +70,6 @@ export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   return played.ok ? { ...played, undo: { ...played.undo, fence: 'Your time ran out, so your moves before it cannot be taken back.' } } : played;
 }
 
-/** Who won a game that has ended, whatever ended it. A game that declares no result ends with no winners. */
 export function gameResult<T>(game: GameRules<T>, state: State<T>): GameResult {
   if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it has no result yet.`);
   if (game.result === undefined) return { winners: [] };
