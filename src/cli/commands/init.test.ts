@@ -708,7 +708,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
 
     await initCommand('sample-game', { withoutRulebook: true, intoExisting: true });
 
-    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(`installed the ingest pre-commit hook at ${join('githooks', 'pre-commit')}`);
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain('installed the ingest pre-commit hook at githooks/pre-commit');
     expect(existsSync(join(repo, 'githooks', 'pre-commit'))).toBe(true);
   });
 
@@ -719,8 +719,8 @@ describe('initCommand --into-existing — scaffold into the repository you are i
 
     await initCommand('sample-game', { withoutRulebook: true, intoExisting: true });
 
-    const path = join('.husky', 'pre-commit');
-    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(ingestHookAdvice({ state: 'in-project', path, absolute: join(repo, path) }));
+    const path = '.husky/pre-commit';
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(ingestHookAdvice({ state: 'in-project', path, absolute: join(repo, '.husky', 'pre-commit') }));
     expect(existsSync(join(repo, '.husky', 'pre-commit'))).toBe(false);
   });
 

@@ -137,15 +137,15 @@ describe('installIngestHook', () => {
     await fs.writeFile(join(p, '.gitignore'), 'githooks/\n');
     expect(await installOutcome(p)).toBe('installed');
     expect(await fs.readFile(join(p, 'githooks', 'pre-commit'), 'utf-8')).toBe(INGEST_PRE_COMMIT_HOOK);
-    expect(await ingestHookState(p)).toMatchObject({ state: 'current', path: join('githooks', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'current', path: 'githooks/pre-commit' });
   });
 
   it('writes nothing into a hooks folder the project tracks, where the generated hook would be committed (#1301)', async () => {
     const p = await gitProject();
     execSync('git config core.hooksPath .husky', { cwd: p });
     await fs.mkdir(join(p, '.husky'));
-    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: join('.husky', 'pre-commit') });
-    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'in-project', path: join('.husky', 'pre-commit') } });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: '.husky/pre-commit' });
+    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'in-project', path: '.husky/pre-commit' } });
     expect(await fs.readdir(join(p, '.husky'))).toEqual([]);
   });
 
@@ -166,7 +166,7 @@ describe('installIngestHook', () => {
     const p = await gitProject();
     vi.stubEnv('GIT_CONFIG_PARAMETERS', "'core.hookspath'='elsewhere'");
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: join('.git', 'hooks', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: '.git/hooks/pre-commit' });
   });
 
   it('says git failed when it cannot tell whether the hooks folder is ignored, rather than calling it tracked (#1301)', async () => {
@@ -187,7 +187,7 @@ describe('installIngestHook', () => {
     const link = join(dir, 'link');
     await fs.symlink(wt, link);
 
-    expect(await ingestHookState(link)).toMatchObject({ state: 'missing', path: join('..', 'proj', '.git', 'hooks', 'pre-commit') });
+    expect(await ingestHookState(link)).toMatchObject({ state: 'missing', path: '../proj/.git/hooks/pre-commit' });
   });
 
   it('says git failed, with git\'s own words, rather than that there is no repository (#1301)', async () => {
@@ -218,7 +218,7 @@ describe('installIngestHook', () => {
     // A filesystem that keeps no mode bits takes the chmod and changes nothing.
     vi.spyOn(fs, 'chmod').mockResolvedValue(undefined);
 
-    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'not-executable', path: join('.git', 'hooks', 'pre-commit') } });
+    expect(await installIngestHook(p)).toMatchObject({ result: 'skipped', hook: { state: 'not-executable', path: '.git/hooks/pre-commit' } });
     vi.restoreAllMocks();
   });
 
@@ -266,7 +266,7 @@ describe('installIngestHook', () => {
     await fs.writeFile(join(p, 'scripts', 'pre-commit'), INGEST_PRE_COMMIT_HOOK, { mode: 0o644 });
     await fs.symlink(join('..', '..', 'scripts', 'pre-commit'), join(p, '.git', 'hooks', 'pre-commit'));
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: join('scripts', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'in-project', path: 'scripts/pre-commit' });
     expect(await installOutcome(p)).toBe('in-project');
     expect((await fs.stat(join(p, 'scripts', 'pre-commit'))).mode & 0o111).toBe(0);
   });
@@ -301,7 +301,7 @@ describe('installIngestHook', () => {
     execSync('git add hooksc/pre-commit', { cwd: p });
     await fs.writeFile(join(p, '.gitignore'), '/hooks?ci?/\n');
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: join('hooks[ci]', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'missing', path: 'hooks[ci]/pre-commit' });
   });
 
   it('says a committed hook is tracked, even once its folder is ignored, since ignoring cannot untrack it (#1321)', async () => {
@@ -312,7 +312,7 @@ describe('installIngestHook', () => {
     execSync('git add .githooks/pre-commit', { cwd: p });
     await fs.writeFile(join(p, '.gitignore'), '.githooks/\n');
 
-    expect(await ingestHookState(p)).toMatchObject({ state: 'tracked', path: join('.githooks', 'pre-commit') });
+    expect(await ingestHookState(p)).toMatchObject({ state: 'tracked', path: '.githooks/pre-commit' });
     expect(await installOutcome(p)).toBe('tracked');
     expect(await fs.readFile(join(p, '.githooks', 'pre-commit'), 'utf-8')).toBe('#!/bin/sh\n');
   });
