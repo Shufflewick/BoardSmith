@@ -470,7 +470,7 @@ checkpoint chunk with visible UI; then it runs `close`, stops at close's sketch-
   the human plays the numbered test script and confirms it item-by-item; no subagent can stand in
   for this, and `npx --no-install boardsmith-pipeline chunk-signoff` refuses an automated sign-off for it. A chunk with no
   visible UI (`ui: none`) is NEVER routed to a human playtest, milestone or not. Every other chunk
-  still runs `test`, `audit` and its self-playtest/sim pass in `playtest`, and auto-advances into
+  still runs `test`, `audit` and its automated test pass in `playtest`, and auto-advances into
   `revise`/`close` without waiting on a human. Each blocking playtest opens with the designer's
   batch review of every decision taken since the last one (`build/playtest.md` "Reviewing the
   Decisions").

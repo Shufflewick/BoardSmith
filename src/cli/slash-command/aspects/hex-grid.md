@@ -132,7 +132,7 @@ const viewBox = `0 0 ${WIDTH * (SIZE + (SIZE - 1) / 2)} ${1.5 * SIZE + 0.5}`;
 
 .hex__cell:focus-visible {
   outline: none;
-  stroke: var(--bsg-text);
+  stroke: var(--bsg-ink);
   stroke-width: 0.16;
 }
 

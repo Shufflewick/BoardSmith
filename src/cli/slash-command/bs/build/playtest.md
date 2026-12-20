@@ -134,7 +134,7 @@ click):
 
 **Dev-host affordances, taught once.** Teach the dev-host affordances the human needs at the top
 of the script, in one place, not repeated per numbered step. Real-time game (`boardsmith.json`
-`backend` is `"realtime"`): its dev host has no seat selector or Follow-active-seat, and `--bot`
+`backend` is `"realtime"`): its dev host has no seat picker, and `--bot`
 only when the game defines `botInput`, so
 teach the one-page-per-seat way `realtime.md` "Running the Game" gives instead of what follows.
 The literal commands available:

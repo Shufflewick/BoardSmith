@@ -26,12 +26,6 @@ function brokenLink(target: string, from: string): string | null {
 }
 
 describe('ui.md "Playing on a Phone"', () => {
-  it('names only theme tokens the page defines', () => {
-    const tokens = [...(section ?? '').matchAll(/--bsg-[\w-]+/g)].map(([token]) => token);
-    expect(tokens.length).toBeGreaterThan(0);
-    expect(tokens.filter((token) => !themeCSS.includes(`${token}:`))).toEqual([]);
-  });
-
   it('links only pages and headings that exist', () => {
     const targets = [...(section ?? '').matchAll(/\]\((\.\/[^)\s]+|#[^)\s]+)\)/g)].map(([, target]) => target);
     expect(targets.flatMap((target) => brokenLink(target, guide) ?? [])).toEqual([]);
@@ -67,11 +61,19 @@ describe('ui.md names the selectors the page theme uses for each scheme (#2059)'
   });
 });
 
+const samples = {
+  ...docs,
+  ...import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', import: 'default', eager: true }),
+};
+
+describe('docs and skills name only theme tokens the page defines (#1613, #2059)', () => {
+  it.each(Object.keys(samples))('%s', (file) => {
+    const tokens = [...samples[file].matchAll(/var\(\s*(--bsg-[\w-]*\w)(?![\w-])/g)].map(([, token]) => token);
+    expect(tokens.filter((token) => !themeCSS.includes(`${token}:`))).toEqual([]);
+  });
+});
+
 describe('a board sample that makes a non-button element pressable also makes it reachable by keyboard (#2059)', () => {
-  const samples = {
-    ...docs,
-    ...import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', import: 'default', eager: true }),
-  };
   const pressable = Object.entries(samples).flatMap(([file, text]) =>
     [...text.matchAll(/<(?!button\b)\w+\b[^>]*role="button"[^>]*>/g)].map(([tag]) => [file, tag.replace(/\s+/g, ' ')] as const),
   );

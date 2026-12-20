@@ -202,7 +202,7 @@ full
 
 ## Playtest Test Script
 <!-- Numbered, click-by-click. Must specify: seat count + per-seat steps; dev-host affordances
-     (seat switcher, Follow-active-seat, etc.) taught once at the top rather than repeated per
+     (seat picker, New game, move list, Save as test, etc.) taught once at the top rather than repeated per
      step; a build stamp (so the human knows which commit they're testing); a one-line
      regression check ("does anything that worked before still work?"); a standing "does
      anything look off?" taste-check line; and — for chunks with hidden information — an
@@ -236,7 +236,7 @@ Second-seat leak check (if hidden info): <!-- steps, or "n/a — no hidden info 
 <!-- MACHINE-OWNED. Written by `npx --no-install boardsmith-pipeline chunk-signoff <slug>` and `npx --no-install boardsmith-pipeline chunk-reopen
      <slug>` and by nothing else. It records who signed this chunk off, when, and on what basis:
      the designer's observed checklist items, a designer waiver that names this chunk, or (only
-     for a chunk with no designer playtest) the automated test and sim pass. It also records a
+     for a chunk with no designer playtest) the automated test pass. It also records a
      hash of each source file the Build Manifest names, so the sign-off covers only the code that
      was signed. The Status line above is DERIVED from this block, never typed: `npx --no-install boardsmith-pipeline
      chunk-check` refuses a verified Status that this block does not back, after `npx --no-install boardsmith-pipeline
