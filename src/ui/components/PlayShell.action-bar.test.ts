@@ -7,7 +7,7 @@ import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { useActionController } from '../composables/useActionController.js';
 import type { EnrichedActionMetadata } from '../composables/useActionControllerTypes.js';
 import type { UseActionControllerReturn } from '../composables/useActionControllerTypes.js';
-import { BOARD_INTERACTION_KEY, createBoardInteraction, pickSurfaceAttrs, type BoardInteraction } from '../composables/useBoardInteraction.js';
+import { BOARD_INTERACTION_KEY, anchorAttrs, candidateAttrs, createBoardInteraction, pickSurfaceAttrs, type BoardInteraction } from '../composables/useBoardInteraction.js';
 import { AUTO_UI_ON_SCREEN } from '../composables/actionPanel.js';
 
 class PanelResizeObserver {
@@ -76,14 +76,26 @@ interface Mounted {
 }
 
 function mountDock(
-  options: { props?: Record<string, unknown>; attach?: boolean; board?: BoardInteraction; boardSlot?: () => unknown } = {},
+  options: {
+    props?: Record<string, unknown>;
+    attach?: boolean;
+    board?: BoardInteraction;
+    boardSlot?: () => unknown;
+    metadata?: Record<string, EnrichedActionMetadata>;
+  } = {},
 ): Mounted {
-  const enumerated = ref([...ACTIONS]);
+  const metadata = options.metadata ?? METADATA;
+  const enumerated = ref(Object.keys(metadata));
   const controller = useActionController({
     sendAction: async () => ({ success: true }),
     availableActions: enumerated,
-    actionMetadata: ref(METADATA),
+    actionMetadata: ref(metadata),
     isMyTurn: ref(true),
+    fetchActionQuote: async () => ({ success: true, lines: ['3 gold'] }),
+    fetchPickChoices: async (action, pick) => {
+      const asked = metadata[action]?.selections.find((selection) => selection.name === pick);
+      return { success: true, choices: asked?.choices, validElements: asked?.validElements, multiSelect: asked?.multiSelect };
+    },
   });
   const wrapper = mount(PlayShell, {
     props: {
@@ -92,8 +104,8 @@ function mountDock(
       playerSeat: 0,
       messages: [],
       mayAct: true,
-      availableActions: ACTIONS,
-      actionMetadata: METADATA,
+      availableActions: Object.keys(metadata),
+      actionMetadata: metadata,
       panelToken: { name: 'Ivy', seat: 0 },
       ...options.props,
     },
@@ -249,6 +261,58 @@ describe('the shell shows the panel by itself when only the panel can answer, wi
     await controller.start('move');
     await flush();
     expect(shown(wrapper)).toBe(false);
+  });
+
+  it('while a finished action waits for its Confirm, which only the panel offers', async () => {
+    const buy: EnrichedActionMetadata = { ...MOVE, name: 'buy', quote: true };
+    const { wrapper, controller } = mountDock({
+      metadata: { buy },
+      board: createBoardInteraction(),
+      boardSlot: () => h('div', { class: 'my-board', ...pickSurfaceAttrs('direction') }),
+    });
+    await controller.start('buy');
+    await flush();
+    expect(shown(wrapper), 'the board takes the pick, so the panel stays OFF').toBe(false);
+    await controller.fill('direction', 'north');
+    await flush();
+    expect(controller.awaitingConfirmation.value).toBe(true);
+    expect(shown(wrapper)).toBe(true);
+    expect(saved()).toBeNull();
+  });
+
+  it.each([
+    { kind: 'may be skipped', extra: { optional: true } },
+    { kind: 'takes several and needs Done', extra: { type: 'elements' as const, multiSelect: { min: 1, max: 2 } } },
+  ])('while a pick the board offers every candidate of $kind, which only the panel finishes', async ({ extra }) => {
+    const cards = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, display: `Card ${id}`, refs: [{ role: 'target' as const, ref: { id } }] }));
+    const take = (more: object): EnrichedActionMetadata => ({
+      name: 'take',
+      prompt: 'Take a card',
+      // A second pick with a real choice, or the action is sent as it starts.
+      selections: [
+        { name: 'card', type: 'element', prompt: 'Which card?', validElements: cards, ...more },
+        { name: 'face', type: 'choice', prompt: 'Which way up?', choices: [{ value: 'up', display: 'Face up' }, { value: 'down', display: 'Face down' }] },
+      ],
+    });
+    const offering = () => h('div', { class: 'my-board' }, cards.map((card) => h('button', { ...anchorAttrs(card.refs[0]!.ref), ...candidateAttrs(card.display) })));
+    const plain = mountDock({ metadata: { take: take({}) }, board: createBoardInteraction(), boardSlot: offering });
+    await plain.controller.start('take');
+    await flush();
+    expect(shown(plain.wrapper), 'the board takes a plain pick of these cards').toBe(false);
+
+    const { wrapper, controller } = mountDock({ metadata: { take: take(extra) }, board: createBoardInteraction(), boardSlot: offering });
+    await controller.start('take');
+    await flush();
+    expect(shown(wrapper)).toBe(true);
+  });
+
+  it('keeps the saved choice when Actions is pressed while the panel is held open', async () => {
+    const { wrapper } = mountDock({ props: { boardFailed: true } });
+    await flush();
+    await actionsControl(wrapper).trigger('click');
+    await flush();
+    expect(shown(wrapper)).toBe(true);
+    expect(saved()).toBeNull();
   });
 
   it('keeps an ON panel ON after the pick resolves, and hides X only while it is held open', async () => {

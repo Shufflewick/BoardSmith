@@ -16,6 +16,7 @@ import { tryUseBoardInteraction } from '../composables/useBoardInteraction.js';
 import { useDrawnBoardElements } from '../composables/useDrawnBoardElements.js';
 import { useActionPanel } from '../composables/actionPanel.js';
 import { boardTakesPick } from './auto-ui/action-panel-helpers.js';
+import { panelFinishesPick } from '../composables/actionControllerHelpers.js';
 import { holdInert } from '../composables/inertHold.js';
 import type { EnrichedActionMetadata } from '../composables/useActionControllerTypes.js';
 
@@ -225,15 +226,17 @@ if (!slots['action-panel'] && (!actionController || !props.availableActions || !
 }
 
 const boardInteraction = tryUseBoardInteraction();
-// Any candidate the board does not offer is reachable only from the panel, so the panel shows for that pick.
-const pickNeedsPanel = computed(() => {
-  const pick = actionController?.currentPick.value;
-  if (!actionController || !pick) return false;
+// Confirm, Skip, Done and any candidate the board does not offer are reachable only from the panel, so it shows for them.
+const onlyThePanelAnswers = computed(() => {
+  if (!actionController) return false;
+  if (actionController.awaitingConfirmation.value) return true;
+  const pick = actionController.currentPick.value;
+  if (!pick) return false;
   if (!boardInteraction) return true;
   if (boardInteraction.isPickSurface(pick.name)) return false;
-  return !boardTakesPick(pick, actionController, boardInteraction, 0);
+  return panelFinishesPick(pick, actionController.actionSnapshot.value?.pickSnapshots) || !boardTakesPick(pick, actionController, boardInteraction, 0);
 });
-const actionPanel = useActionPanel(() => props.boardFailed || pickNeedsPanel.value);
+const actionPanel = useActionPanel(() => props.boardFailed || onlyThePanelAnswers.value);
 const panelShown = actionPanel.shown;
 const panelForced = actionPanel.forced;
 watch(() => props.actionPanelSeed, (seed) => actionPanel.seed(seed), { immediate: true });

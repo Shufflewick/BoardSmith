@@ -28,7 +28,8 @@ export function useActionPanel(forcedBy: () => boolean) {
     shown,
     forced,
     customBoard: computed(() => autoUiOnScreen.value === 0),
-    toggle: () => { choice.value = shown.value ? 'closed' : 'open'; },
+    // Held open, the panel would not change, so a press saves nothing the player could see.
+    toggle: () => { if (!forced.value) choice.value = shown.value ? 'closed' : 'open'; },
     close: () => { choice.value = 'closed'; },
     seed: (value: unknown) => preferences.seed(KEY, value),
   };

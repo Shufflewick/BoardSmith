@@ -10,7 +10,6 @@ applyTheme();
 const chrome = shallowRef(null);
 const expanded = ref(false);
 const rail = ref(false);
-const minimized = ref(false);
 const hidden = ref(false);
 const query = window.matchMedia('(width < 640px)');
 const compact = ref(query.matches);
@@ -34,7 +33,6 @@ const players = [{ seat: 1, name: 'Ivy', color: '#b5544e' }, { seat: 2, name: 'R
     :chrome-hidden="hidden"
     v-model:mobile-expanded="expanded"
     v-model:sidebar-rail="rail"
-    v-model:action-bar-minimized="minimized"
     @host-action="chosen.push($event)"
   >
     <template #board><div style="width: 280px; height: 280px; background: gray"></div></template>
