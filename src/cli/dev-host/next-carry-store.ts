@@ -1,6 +1,12 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Carried } from '../../next/index.js';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
+
+// Outside .boardsmith/, which the CLI deletes.
+export function devStorePath(projectRoot: string): string {
+  return join(projectRoot, '.boardsmith-dev-store.json');
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
