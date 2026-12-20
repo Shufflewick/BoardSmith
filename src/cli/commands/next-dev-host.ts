@@ -8,7 +8,8 @@ import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js'
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { getProjectContext } from '../lib/project-context.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 
 // A request the seat's table page sent, for the table to answer by the call of the same name.
 type Asked<K extends 'nextPick' | 'play' | 'undo'> = { readonly type: 'request'; readonly requestId: string; readonly seat: number; readonly op: K; readonly payload: NextTableCalls[K][0][1] };

@@ -14,7 +14,7 @@ import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
-import { toPosix } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 
 function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { readonly game: string; readonly lobby: boolean }): VitePlugin {
   const configId = 'virtual:boardsmith-realtime-host-config';

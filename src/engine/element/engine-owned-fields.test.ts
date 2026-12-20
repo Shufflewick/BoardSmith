@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game, GAME_ROOT_FIELD_AUDIENCE, constructGame, type GameOptions } from './game.js';
 import type { TutorialProgress } from '../tutorial/types.js';
@@ -9,6 +9,7 @@ import { ENGINE_OWNED_GAME_FIELDS, describeEngineFieldShadow } from './engine-ow
 import { createTestGame, TestGame } from '../../testing/test-game.js';
 import { Action } from '../action/index.js';
 import { actionStep } from '../flow/index.js';
+import { posixRelative } from '../../cli/lib/posix-path.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/**/*.{ts,vue}', '!**/*.test.ts']);
@@ -122,7 +123,7 @@ describe('the engine builds every game through constructGame (#346)', () => {
           if (/^\s*(\*|\/\/)/.test(line)) return;
           // Not preceded by a backtick: an error message may quote the call.
           if (/(?<!`)\bnew\s+[\w.]*\b[Gg]ameClass\s*\(/.test(line)) {
-            offenders.push(`${relative(srcRoot, full)}:${i + 1}`);
+            offenders.push(`${posixRelative(srcRoot, full)}:${i + 1}`);
           }
         });
       }

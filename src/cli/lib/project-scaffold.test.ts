@@ -452,7 +452,7 @@ describe('single-vue guarantee — the symlinked-boardsmith duplicate-vue trap',
       resolveVueFrom(join(library, 'src', 'ui.ts'), pin),
     ];
     expect(withPin[0]).toBe(withPin[1]);
-    expect(withPin[0]).toContain(join('game', 'node_modules', 'vue'));
+    expect(withPin[0]).toContain('game/node_modules/vue');
   });
 });
 

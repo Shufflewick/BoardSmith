@@ -1873,7 +1873,8 @@ describe('verifyDeriveCheckCommand', () => {
     }
   });
 
-  it('an unreadable rulebook/ (EACCES) reports the real condition, not "No rulebook/ directory" (WR-02)', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('an unreadable rulebook/ (EACCES) reports the real condition, not "No rulebook/ directory" (WR-02)', async () => {
     const project = join(dir, 'eacces-project');
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.mkdir(rulebookDir, { recursive: true });

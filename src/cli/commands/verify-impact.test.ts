@@ -57,6 +57,7 @@ import {
 } from './verify-classify.js';
 import { verifyRepairGateCommand, verifyRepairRoundCommand, verifyRepairStatusCommand } from './verify-repair.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { shellArg } from '../lib/replay-command.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CONTRADICTORY_FIXTURE_ROOT = join(
@@ -448,7 +449,7 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     const rejection = writeRulesStalenessMarker(dir, fixtureRecord());
     await expect(rejection).rejects.toThrow(/boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/);
     await expect(rejection).rejects.toThrow(
-      `re-run \`boardsmith verify-impact-apply --project ${dir} --run-id ${fixtureRecord().runId}\``,
+      `re-run \`boardsmith verify-impact-apply --project ${shellArg(dir)} --run-id ${fixtureRecord().runId}\``,
     );
 
     const after = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
@@ -1682,7 +1683,7 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
     const printed = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     logSpy.mockRestore();
     expect(printed).toContain(
-      `boardsmith verify-classify-record --project ${project} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
+      `boardsmith verify-classify-record --project ${shellArg(project)} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
     );
     expect(printed).toContain('A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.');
   });

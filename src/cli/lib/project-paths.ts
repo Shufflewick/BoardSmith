@@ -1,7 +1,8 @@
 import { existsSync, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, posix, resolve } from 'node:path';
 import { readIfExists } from './read-if-exists.js';
+import { posixRelative } from './posix-path.js';
 
 export const DESIGN_DIR = 'design';
 
@@ -107,7 +108,7 @@ export function resolveDesignRelative(projectDir: string, path: string): string 
 }
 
 export function designRecordPath(projectDir: string, path: string): string | undefined {
-  const rel = relative(resolve(projectDir), resolveDesignRelative(projectDir, path)).split(sep).join('/');
+  const rel = posixRelative(resolve(projectDir), resolveDesignRelative(projectDir, path));
   if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return undefined;
   return rel;
 }

@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DupesScan, compareAcceptedDupes } from './dupes-baseline.js';
+import { toPosix } from './posix-path.js';
 
 export const TEMPLATE_DUPES_FILE = '.jscpd-accepted.json';
 
@@ -56,7 +57,7 @@ export function isJscpdReport(value: unknown): value is JscpdReport {
 }
 
 function sourcePath(name: string): string {
-  return `${SCAN_ROOT}/${name.replace(/\.vue:[\w-]+$/, '.vue')}`;
+  return `${SCAN_ROOT}/${toPosix(name).replace(/\.vue:[\w-]+$/, '.vue')}`;
 }
 
 export function templateScan(report: Pick<JscpdReport, 'duplicates'>, cwd: string): DupesScan {

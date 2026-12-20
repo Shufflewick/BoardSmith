@@ -85,7 +85,7 @@ describe('writeFencedJsonLedger', () => {
     const file = ledgerFile(tempTree('bs-fenced-write-'));
     await writeFencedJsonLedger(file, [{ n: 1 }, { n: 2 }]);
     const { ledgerPath } = await writeFencedJsonLedger(file, [{ n: 3 }]);
-    expect(ledgerPath).toBe(join('ledgers', 'TEST.md'));
+    expect(ledgerPath).toBe('ledgers/TEST.md');
     expect(await fs.readFile(file.path, 'utf-8')).toBe(`# Test ledger\n\n${BEGIN}\n{"n":3}\n${END}\n`);
     expect(await readFencedJsonLedger(file, asNumber)).toEqual([3]);
     await writeFencedJsonLedger(file, []);

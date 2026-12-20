@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
-import { join, posix, relative, resolve, sep } from 'node:path';
+import { join, posix, resolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { styleText } from 'node:util';
@@ -362,7 +363,7 @@ export function testFilesInReport(text: string | undefined, root: string): strin
   }
   const results = (parsed as { testResults?: unknown } | null)?.testResults;
   if (!Array.isArray(results) || !results.every((r) => typeof (r as { name?: unknown })?.name === 'string')) return undefined;
-  return results.map((r: { name: string }) => relative(root, r.name).split(sep).join(posix.sep));
+  return results.map((r: { name: string }) => posixRelative(root, r.name));
 }
 
 export function unranTestsProblem(ran: string[] | undefined, tests: readonly string[]): [string, string] | undefined {

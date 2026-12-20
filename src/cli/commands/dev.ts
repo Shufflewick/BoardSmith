@@ -18,7 +18,8 @@ import { resetWorldStore, worldResetNotice, worldStoreDir } from '../dev-host/wo
 import { announceHost, hostHoldings, onShutdown, type HostHoldings } from '../dev-host/shutdown.js';
 import { requireFreePort } from '../dev-host/port.js';
 import type { PersistenceStore } from '../../persistence/index.js';
-import { loadRealtimeGame, toPosix } from './game-runtime.js';
+import { loadRealtimeGame } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { loadTableRuntime, tableRulesReloadQueue, type TableRuntime } from './dev-table-runtime.js';
 import { gateOf } from '../dev-host/rules-reload-queue.js';
 import { RulesError } from '../dev-host/rules-worker.js';

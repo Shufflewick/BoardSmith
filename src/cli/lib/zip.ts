@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { readFileSync, existsSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { listFiles } from './source-files.js';
+import { posixRelative } from './posix-path.js';
 
 type PackagedBackend = 'table' | 'world' | 'realtime';
 
@@ -77,8 +78,8 @@ export function readDistDir(distDir: string): Map<string, Uint8Array> {
   collectFiles(join(distDir, 'ui'), fileMap);
 
   for (const absPath of listFiles(distDir, { sourceTree: false })) {
-    const relPath = relative(distDir, absPath);
-    if (relPath === 'manifest.json' || ['rules', 'ui'].includes(relPath.split(sep)[0]!)) continue;
+    const relPath = posixRelative(distDir, absPath);
+    if (relPath === 'manifest.json' || ['rules', 'ui'].includes(relPath.split('/')[0]!)) continue;
     if (!fileMap.has(relPath)) fileMap.set(relPath, readFileSync(absPath));
   }
 
@@ -97,7 +98,7 @@ function collectFiles(
   skipRelPath?: string,
 ): void {
   for (const absPath of listFiles(dir, { sourceTree: false })) {
-    const relPath = relative(dir, absPath);
+    const relPath = posixRelative(dir, absPath);
     if (relPath === skipRelPath) continue;
     if (!fileMap.has(relPath)) {
       fileMap.set(relPath, readFileSync(absPath));
@@ -121,8 +122,7 @@ export function createZip(files: Map<string, Uint8Array>): Uint8Array {
   const parts: Uint8Array[] = [];
 
   for (const [filename, content] of files) {
-    // The zip format allows only forward slashes, and a Windows build hands us backslash paths.
-    const nameBytes = encoder.encode(filename.replaceAll('\\', '/'));
+    const nameBytes = encoder.encode(filename);
     const compressed = deflateRawSync(content);
     const crc = crc32(content);
 

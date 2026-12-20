@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname, extname, sep } from 'node:path';
+import { toPosix } from '../lib/posix-path.js';
 import { build, type Loader, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { compileFunction } from 'node:vm';
@@ -189,10 +190,6 @@ function redirectPlugin(redirects: ReadonlyMap<string, string>, imported: Set<st
       });
     },
   };
-}
-
-export function toPosix(p: string): string {
-  return p.replace(/\\/g, '/');
 }
 
 export async function loadGameDefinition(

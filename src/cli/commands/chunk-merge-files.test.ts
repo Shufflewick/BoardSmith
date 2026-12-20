@@ -74,7 +74,7 @@ describe('chunkMerge: a file it cannot read is refused, never read as missing (#
       await commitLoop(await buildOnBranch('trading', 100), rel);
       const before = head();
 
-      await expect(chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck })).rejects.toThrow(new RegExp(`Could not read \\S+/game/${rel} \\(ELOOP\\)`));
+      await expect(chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck })).rejects.toThrow(`Could not read ${join(main, rel)} (ELOOP)`);
       expect(head()).toBe(before);
       expect(status()).toBe('');
     });

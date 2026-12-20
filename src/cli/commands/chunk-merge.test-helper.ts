@@ -113,6 +113,8 @@ export async function setUp(): Promise<void> {
     ].join('\n'),
   });
   git(main, 'init', '-q', '-b', 'main');
+  // Git for Windows defaults core.symlinks to false and would commit a link as a plain file; the tests commit links.
+  git(main, 'config', 'core.symlinks', 'true');
   git(main, 'add', '-A');
   git(main, 'commit', '-q', '-m', 'base');
 }

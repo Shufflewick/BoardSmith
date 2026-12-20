@@ -257,10 +257,11 @@ describe('the execution context: what the tests run with besides the repository 
       await write(dep, { 'package.json': JSON.stringify({ name: 'dep', main: './main.js' }), '.gitignore': 'main.js\n' });
       commitAll(dep, 'ignored entry point');
       await fs.symlink('main.js', join(dep, 'main.js'));
-      expect(await unreadable(dir)).toMatch(/Could not read .*dep\/main\.js \(ELOOP\)/);
+      expect(await unreadable(dir)).toMatch(/Could not read .*dep[\\/]main\.js \(ELOOP\)/);
     });
 
-    it("says why, naming the folder, when a linked package's node_modules cannot be read (#1174)", async () => {
+    // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+    it.skipIf(process.platform === 'win32')("says why, naming the folder, when a linked package's node_modules cannot be read (#1174)", async () => {
       const { dir, dep } = await withSibling({ git: false });
       // Searchable but not listable: its install record reads as absent, its links cannot be listed.
       await fs.mkdir(join(dep, 'node_modules'), { mode: 0o300 });
@@ -271,7 +272,8 @@ describe('the execution context: what the tests run with besides the repository 
       }
     });
 
-    it('says why when a linked folder cannot be read', async () => {
+    // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+    it.skipIf(process.platform === 'win32')('says why when a linked folder cannot be read', async () => {
       const { dir, dep } = await withSibling({ git: false });
       await fs.chmod(join(dep, 'src'), 0o000);
       try {
@@ -311,7 +313,7 @@ describe('the BoardSmith a game loads', () => {
     const tree = tempTree('bs-context-game-');
     const dir = join(tree, 'game');
     await fs.mkdir(join(dir, 'node_modules', 'boardsmith', 'package.json'), { recursive: true });
-    await expect(boardsmithPart(dir)).rejects.toThrow(/Could not read .*node_modules\/boardsmith\/package\.json \(EISDIR\)/);
+    await expect(boardsmithPart(dir)).rejects.toThrow(/Could not read .*node_modules[\\/]boardsmith[\\/]package\.json \(EISDIR\)/);
   });
 });
 

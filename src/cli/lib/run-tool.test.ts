@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join, relative, sep } from 'node:path';
+import { delimiter, dirname, join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { fallowCommandLine, runTool, runToolCapturingStdout, toolCommand } from './run-tool.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { writeFakeTool } from './fake-tool.test-helper.js';
+import { posixRelative } from './posix-path.js';
 
 let workspace: string;
 
@@ -141,12 +143,12 @@ describe('fallow', () => {
 
     const line = fallowCommandLine(['health', '--save-baseline', 'x.json'], workspace);
 
-    expect(line).toBe(`node ${relative(workspace, script)} health --save-baseline x.json`);
+    expect(line).toBe(`node ${posixRelative(workspace, script)} health --save-baseline x.json`);
   });
 });
 
 describe('jscpd', () => {
-  const boardsmithRoot = join(dirname(new URL(import.meta.url).pathname), '..', '..', '..');
+  const boardsmithRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
   it("is pinned to an exact version in boardsmith's own dependencies", () => {
     const require = createRequire(import.meta.url);
@@ -176,7 +178,7 @@ describe('jscpd', () => {
 });
 
 describe('eslint', () => {
-  const boardsmithRoot = join(dirname(new URL(import.meta.url).pathname), '..', '..', '..');
+  const boardsmithRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
   it("is pinned to an exact version in boardsmith's own dependencies", () => {
     const require = createRequire(import.meta.url);

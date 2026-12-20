@@ -6,7 +6,8 @@ import type { MultiplayerHost, TableRules } from '../dev-host/multiplayer-host.j
 import { createRulesReloadQueue, type RulesReloadQueue } from '../dev-host/rules-reload-queue.js';
 import { startRulesWorker } from '../dev-host/rules-worker.js';
 import type { TableCalls, TableDefinition } from '../dev-host/table-rules-worker.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 
 export interface TableRuntime {
   readonly gameDefinition: TableDefinition;

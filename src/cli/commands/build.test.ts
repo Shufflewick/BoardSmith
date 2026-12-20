@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import type { GameDefinition } from '../../session/index.js';
 import { createColorOption } from '../../session/colors.js';
@@ -606,15 +606,16 @@ describe('resolveUiBuild — which surfaces a project has (#168)', () => {
 });
 
 describe('buildOutputDir', () => {
+  // On Windows an absolute POSIX path resolves onto the current drive, as C:\tmp\out.
   it('honours an absolute --out-dir', () => {
-    expect(buildOutputDir('/game', '/tmp/out')).toBe('/tmp/out');
+    expect(buildOutputDir('/game', '/tmp/out')).toBe(resolve('/tmp/out'));
   });
 
   it('resolves a relative --out-dir against the project root', () => {
-    expect(buildOutputDir('/game', 'build/web')).toBe('/game/build/web');
+    expect(buildOutputDir('/game', 'build/web')).toBe(resolve('/game/build/web'));
   });
 
   it('defaults to dist under the project root', () => {
-    expect(buildOutputDir('/game', undefined)).toBe('/game/dist');
+    expect(buildOutputDir('/game', undefined)).toBe(resolve('/game/dist'));
   });
 });

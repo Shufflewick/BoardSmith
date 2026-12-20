@@ -150,7 +150,7 @@ describe('boardsmith build for a game written with boardsmith/next (#2052)', () 
   });
 
   it('refuses a tutorial.html of its own beside a tutorial, which the built tutorial page would replace', () => {
-    expect(tutorialPagedFailure?.message).toMatch(/whose tutorial page BoardSmith builds itself, so \S*\/tutorial\.html would never be shown\. Delete it\./);
+    expect(tutorialPagedFailure?.message).toMatch(/whose tutorial page BoardSmith builds itself, so \S*[\\/]tutorial\.html would never be shown\. Delete it\./);
   });
 
   it('refuses a boardsmith.json that states what the game definition states', () => {
@@ -185,7 +185,7 @@ describe('boardsmith build for a world written with boardsmith/next', () => {
   });
 
   it('refuses a world.html of its own, which the built page would never show', () => {
-    expect(pagedHallFailure?.message).toMatch(/whose table page BoardSmith builds itself, so \S*\/world\.html would never be shown/);
+    expect(pagedHallFailure?.message).toMatch(/whose table page BoardSmith builds itself, so \S*[\\/]world\.html would never be shown/);
   });
 
   it('refuses options in boardsmith.json, which a world does not have', () => {

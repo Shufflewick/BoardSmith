@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { diffedFilesSince, driftCheckCommand, UNRESOLVABLE } from './drift-check.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { holdableNames } from '../../testing/holdable-names.test-helper.js';
 
 // Mocked, not spied: node:child_process exports are non-configurable, so vi.spyOn throws.
 vi.mock('node:child_process', async (importOriginal) => {
@@ -61,10 +62,11 @@ describe('diffedFilesSince', () => {
 
   it('returns a name git would quote as it is written (#1692)', async () => {
     const { repoDir, secondSha } = await twoCommitRepo();
-    await fs.writeFile(join(repoDir, 'a"b\\c.txt'), 'quoted\n');
+    const [quoted] = holdableNames(['a"b\\c.txt', 'a\u00e9b.txt']);
+    await fs.writeFile(join(repoDir, quoted), 'quoted\n');
     execSync('git add -A', { cwd: repoDir, stdio: 'ignore' });
     execSync('git -c user.email=t@t -c user.name=t commit -m third', { cwd: repoDir, stdio: 'ignore' });
-    expect(await diffedFilesSince(repoDir, secondSha)).toEqual(['a"b\\c.txt']);
+    expect(await diffedFilesSince(repoDir, secondSha)).toEqual([quoted]);
   });
 
   it('a file deleted in the second commit appears in the returned list', async () => {

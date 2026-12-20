@@ -10,7 +10,7 @@ import { NEXT_TUTORIAL, nextPageConfig, nextPageHtml, nextTutorialHtml } from '.
 import { isSameOrInside } from '../lib/path-inside.js';
 import { escapeHtml } from '../lib/project-scaffold.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
-import { toPosix } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import { startNextDevHost, type FromPage } from './next-dev-host.js';
 
 export const NEXT_DEV_SOCKET = '/__boardsmith-next';

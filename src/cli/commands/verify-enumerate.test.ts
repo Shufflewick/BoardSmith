@@ -925,7 +925,8 @@ describe('QuoteVerifiedProvenance', () => {
     expect(provenance?.sourceHash).toBe(sourceHash);
   });
 
-  it('names a project folder it cannot list rather than finding no unarchived source in it (#1174)', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('names a project folder it cannot list rather than finding no unarchived source in it (#1174)', async () => {
     const project = join(dir, 'unlistable');
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.mkdir(rulebookDir, { recursive: true });

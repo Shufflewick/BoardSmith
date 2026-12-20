@@ -255,7 +255,8 @@ describe('resolveFreshTranscription', () => {
       expect(result.reason).not.toMatch(/permissions/);
     });
 
-    it('unreadable: says it could not be read, not that it is missing', async () => {
+    // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+    it.skipIf(process.platform === 'win32')('unreadable: says it could not be read, not that it is missing', async () => {
       await fs.chmod(slices, 0o000);
       try {
         const result = await resolveFreshTranscription(project, runId);

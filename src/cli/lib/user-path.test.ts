@@ -9,24 +9,25 @@ import { projectDirOption, resolveUserPath } from './user-path.js';
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes (#1504).
 import.meta.glob(['/src/cli/**/*.ts', '!**/*.test.ts']);
 
+// On Windows an absolute POSIX path resolves onto the current drive, as C:\repo\root.
+const onDisk = (path: string) => resolve(path);
+
 describe('resolveUserPath', () => {
   it('honours an absolute path as given', () => {
-    expect(resolveUserPath('/repo/root', '/tmp/out')).toBe('/tmp/out');
+    expect(resolveUserPath('/repo/root', '/tmp/out')).toBe(onDisk('/tmp/out'));
   });
 
   it('resolves a relative path against the base', () => {
-    expect(resolveUserPath('/repo/root', 'dist')).toBe('/repo/root/dist');
-    expect(resolveUserPath('/repo/root', '.boardsmith/tarballs')).toBe(
-      '/repo/root/.boardsmith/tarballs',
-    );
+    expect(resolveUserPath('/repo/root', 'dist')).toBe(onDisk('/repo/root/dist'));
+    expect(resolveUserPath('/repo/root', '.boardsmith/tarballs')).toBe(onDisk('/repo/root/.boardsmith/tarballs'));
   });
 
   it('resolves a path that climbs out of the base', () => {
-    expect(resolveUserPath('/repo/root', '../sibling/out')).toBe('/repo/sibling/out');
+    expect(resolveUserPath('/repo/root', '../sibling/out')).toBe(onDisk('/repo/sibling/out'));
   });
 
   it('normalises redundant segments', () => {
-    expect(resolveUserPath('/repo/root', './out/./sub/')).toBe('/repo/root/out/sub');
+    expect(resolveUserPath('/repo/root', './out/./sub/')).toBe(onDisk('/repo/root/out/sub'));
   });
 
   it('expands a leading ~ to the home directory', () => {
@@ -36,7 +37,7 @@ describe('resolveUserPath', () => {
   });
 
   it('leaves a ~ that is part of a name alone', () => {
-    expect(resolveUserPath('/repo/root', '~cache')).toBe('/repo/root/~cache');
+    expect(resolveUserPath('/repo/root', '~cache')).toBe(onDisk('/repo/root/~cache'));
   });
 
   it('rejects an empty path rather than silently returning the base', () => {

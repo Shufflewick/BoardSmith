@@ -25,6 +25,7 @@ import {
 } from './verify-run.js';
 import type { ImpactMapEntry } from './verify-impact.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { toPosix } from '../lib/posix-path.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -165,7 +166,7 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
     expect(result.scopeLimited).toBe(false);
     if (result.scopeLimited) throw new Error('unreachable');
     expect(result.paths.length).toBeGreaterThan(0);
-    for (const p of result.paths) {
+    for (const p of result.paths.map(toPosix)) {
       expect(p).toContain('/.verify/');
       expect(/(^|\/)rulebook\/\d/.test(p)).toBe(false);
     }

@@ -91,7 +91,8 @@ describe('ingest-archive — archiving', () => {
     );
   });
 
-  it('refuses, naming the file, when the archived copy cannot be read, and leaves it as it was (#1110)', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('refuses, naming the file, when the archived copy cannot be read, and leaves it as it was (#1110)', async () => {
     const project = await run();
     const archived = join(project, DESIGN_DIR, 'rulebook', 'source', 'src-rules.pdf');
     await fs.writeFile(archived, 'different bytes');
@@ -292,7 +293,8 @@ describe('ingest-archive — multiple sources (177-19)', () => {
       }
     });
 
-    it('an additional source whose name has a pipe keeps the table intact and reads back unchanged', async () => {
+    // Windows file names cannot hold a pipe, so no source there can be named with one.
+    it.skipIf(process.platform === 'win32')('an additional source whose name has a pipe keeps the table intact and reads back unchanged', async () => {
       const pipedPath = join(dir, 'cards|v2.pdf');
       await fs.writeFile(pipedPath, CARDS_BYTES);
       const project = join(dir, 'piped');
@@ -1210,7 +1212,8 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
     expect(index).toContain('DISTINCTIVE_MARKER_XYZ');
   });
 
-  it('B12b no scaffold-overwrite: a forced repair failure never falls through to a fresh scaffold', async () => {
+  // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
+  it.skipIf(process.platform === 'win32')('B12b no scaffold-overwrite: a forced repair failure never falls through to a fresh scaffold', async () => {
     const project = await writePreProvenanceIndex(dir, { sliceMarker: 'DISTINCTIVE_MARKER_XYZ' });
     const indexPath = join(project, DESIGN_DIR, 'rulebook', 'INDEX.md');
     const before = await fs.readFile(indexPath, 'utf-8');

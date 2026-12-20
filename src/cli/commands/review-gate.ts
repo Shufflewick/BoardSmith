@@ -1,6 +1,6 @@
 // What is under review comes from the run log, never the caller (#829), and no model review starts before verify --chunk passes (#454).
 import { promises as fs } from 'node:fs';
-import { relative } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { styleText } from 'node:util';
 import { gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { RUN_LOG_DIR, designPath } from '../lib/project-paths.js';
@@ -44,7 +44,7 @@ const short = (commit: string) => commit.slice(0, 12);
 
 async function changedLinesBetween(projectDir: string, from: string, to: string): Promise<number> {
   // The run logs are the workflow's own bookkeeping between rounds, not the change under review (#1000).
-  const runLogs = relative(projectDir, designPath(projectDir, RUN_LOG_DIR));
+  const runLogs = posixRelative(projectDir, designPath(projectDir, RUN_LOG_DIR));
   const numstat = await git(projectDir, ['diff', '--numstat', from, to, '--', `:(exclude)${runLogs}`]);
   let total = 0;
   for (const line of numstat.split('\n').filter(Boolean)) {
@@ -83,8 +83,8 @@ async function sinceCommit(projectDir: string, slug: string, since: { round: str
 
 async function roundVerifyProblem(projectDir: string, slug: string, commit: string): Promise<string | undefined> {
   const result = await readVerifyResult(projectDir, commit);
-  if (result === undefined) return `No result is on file at ${relative(projectDir, verifyResultPath(projectDir, commit))}.`;
-  if (result === 'unreadable') return `Its result (${relative(projectDir, verifyResultPath(projectDir, commit))}) could not be read.`;
+  if (result === undefined) return `No result is on file at ${posixRelative(projectDir, verifyResultPath(projectDir, commit))}.`;
+  if (result === 'unreadable') return `Its result (${posixRelative(projectDir, verifyResultPath(projectDir, commit))}) could not be read.`;
   return resultVouchProblem(result, commit, slug);
 }
 
@@ -100,7 +100,7 @@ async function readRunLog(projectDir: string, slug: string): Promise<string> {
 function reviewBrief(projectDir: string, slug: string, result: VerifyResult, from: string): string {
   return [
     `Fast checks: done. \`boardsmith verify --chunk ${slug}\` passed for commit ${short(result.commit)} on a clean tree ` +
-      `(result: ${relative(projectDir, verifyResultPath(projectDir, result.commit))}, changes measured since ${result.base.ref} ` +
+      `(result: ${posixRelative(projectDir, verifyResultPath(projectDir, result.commit))}, changes measured since ${result.base.ref} ` +
       `at ${short(result.base.commit)}):`,
     ...result.checks.map((check) => `- ${check.name}: ${check.summary}`),
     `The change under review: \`git diff ${short(from)}..${short(result.commit)}\`.`,

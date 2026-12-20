@@ -677,7 +677,8 @@ describe('verify-classify names what it cannot read instead of calling it missin
     await expect(resolveProvenance(project, [liveSliceRel])).rejects.toThrow(`Could not read ${odd} (EISDIR)`);
   });
 
-  it('names a rulebook/ it cannot list rather than finding no slices in it', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('names a rulebook/ it cannot list rather than finding no slices in it', async () => {
     const { project, liveSliceRel, sourceHash } = await provenanceProject();
     await writeCitingChunk(project, 'setup', liveSliceRel, sourceHash);
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
@@ -699,7 +700,8 @@ describe('verify-classify names what it cannot read instead of calling it missin
     expect(result.pairs.length).toBeGreaterThan(0);
   });
 
-  it('names a rulebook/ it cannot list rather than saying there is none', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('names a rulebook/ it cannot list rather than saying there is none', async () => {
     const { project, runId } = await recordedSevenRun();
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.chmod(rulebookDir, 0o300);

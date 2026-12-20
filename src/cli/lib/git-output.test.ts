@@ -4,6 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { holdableNames } from '../../testing/holdable-names.test-helper.js';
 import { gitNames, projectGitNames } from './git-output.js';
 
 // Links the files this check reads, so vitest run --changed runs it when only one changes (#1504).
@@ -14,7 +15,7 @@ const GIT_OUTPUT = join(CLI_DIR, 'lib', 'git-output.ts');
 
 const SPAWNS_GIT = /\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync)\(\s*['"`]git\b/;
 
-const QUOTED = ['a"b.ts', 'c\\d.ts', 'e\tf.ts', 'g\nh.ts'];
+const QUOTED = holdableNames(['a"b.ts', 'c\\d.ts', 'e\tf.ts', 'g\nh.ts', 'i\u00e9.ts']);
 
 function cliSources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -52,7 +53,7 @@ describe('gitNames reads the paths git lists whole (#1692)', () => {
   git('add', '.');
   git('commit', '-q', '-m', 'quoted');
 
-  it('keeps a quote, a backslash, a tab and a newline in a name', async () => {
+  it('keeps a quote, a backslash, a tab, a newline and a non-ASCII letter in a name', async () => {
     expect((await gitNames(repo, ['diff', '--name-only', 'HEAD~1', 'HEAD'])).sort()).toEqual([...QUOTED].sort());
     expect((await gitNames(repo, ['log', '--no-walk', '--format=', '--name-only', 'HEAD'])).sort()).toEqual([...QUOTED].sort());
     expect((await gitNames(repo, ['--literal-pathspecs', 'ls-files', '--', QUOTED[0]]))).toEqual([QUOTED[0]]);

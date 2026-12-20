@@ -103,9 +103,13 @@ describe('createZip writes entries any unzip tool reads the same way (#853)', ()
   const entryName = (zip: Uint8Array) =>
     new TextDecoder().decode(zip.subarray(30, 30 + header(zip).getUint16(26, true)));
 
-  it('writes forward slashes, since a Windows build hands it backslash paths', () => {
-    const zip = createZip(new Map([['cards\\ace.png', new Uint8Array([1])]]));
-    expect(entryName(zip)).toBe('cards/ace.png');
+  it('names a nested dist file with forward slashes, the only separator the zip format allows', () => {
+    const root = dist(TABLE, 'index.html');
+    mkdirSync(join(root, 'cards'));
+    writeFileSync(join(root, 'cards', 'ace.png'), 'png');
+    const names = new TextDecoder().decode(createZip(readDistDir(root)));
+    expect(names).toContain('cards/ace.png');
+    expect(names).not.toContain('cards\\ace.png');
   });
 
   it('marks names as UTF-8 so a non-ASCII file name is not read as code page 437', () => {

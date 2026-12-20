@@ -3,6 +3,7 @@ import {
 } from '../lib/project-paths.js';
 import { promises as fs } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { posixRelative } from '../lib/posix-path.js';
 import { styleText } from 'node:util';
 import { parse as parseTypeScript } from '@typescript-eslint/parser';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
@@ -272,7 +273,7 @@ export async function renderChunkExampleTests(
   const hoistedImports = collectHoistedImports(executable);
 
   const testFilePath = generatedTestFilePath(projectDir, chunkSlug);
-  const relTestFilePath = relative(projectDir, testFilePath);
+  const relTestFilePath = posixRelative(projectDir, testFilePath);
   const snippetTestCount = countTranslatedTests(executable, relTestFilePath);
 
   const fileText = renderExampleTestFile({
@@ -319,7 +320,7 @@ async function readChunkCitedSlices(
   const chunkRel = relative(chunksDir, chunkAbs);
   if (chunkRel === '' || chunkRel.startsWith('..') || isAbsolute(chunkRel)) {
     throw new Error(
-      `--chunk "${chunkSlug}" resolves outside ${relative(projectDir, chunksDir)}.\n` +
+      `--chunk "${chunkSlug}" resolves outside ${posixRelative(projectDir, chunksDir)}.\n` +
         `Pass a chunk slug relative to the project's chunks directory.`,
     );
   }
@@ -330,7 +331,7 @@ async function readChunkCitedSlices(
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     throw new Error(
-      `No chunk named "${chunkSlug}" under ${relative(projectDir, chunksDir)} in ${projectDir} ` +
+      `No chunk named "${chunkSlug}" under ${posixRelative(projectDir, chunksDir)} in ${projectDir} ` +
         `(${code ?? 'unknown error'}).\n` +
         `Pass a chunk slug matching a directory under chunks/ that contains a CHUNK.md.`,
     );

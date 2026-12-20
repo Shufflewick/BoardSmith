@@ -1,5 +1,6 @@
 import { createWriteStream, existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
+import { posixRelative } from './posix-path.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -71,7 +72,7 @@ export function toolCommand(bin: string, args: string[], cwd: string): { command
 
 export function fallowCommandLine(args: string[], cwd: string): string {
   const script = boardsmithToolScript('fallow', BOARDSMITH_TOOLS.fallow);
-  return ['node', relative(cwd, script), ...args].join(' ');
+  return ['node', posixRelative(cwd, script), ...args].join(' ');
 }
 
 function spawnTool(

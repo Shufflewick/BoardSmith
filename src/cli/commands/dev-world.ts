@@ -16,7 +16,8 @@ import { takeWorldLock, worldStorePath, type WorldCommitted, type WorldLock } fr
 import { announceHost, teardownInOrder, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import type { WorldDevConfig } from '../dev-host/world-config-types.js';
 import { ensureWorldEntry, WORLD_ENTRY_HTML } from '../lib/world-entry.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
+import { toPosix } from '../lib/posix-path.js';
 import {
   claimWebSocketPath,
   answerAlive,

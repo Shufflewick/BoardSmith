@@ -29,7 +29,8 @@ describe('readIfExists', () => {
     expect(await readIfExists(join(dir, 'a', 'b.txt'), readText)).toBeUndefined();
   });
 
-  it('throws, naming the file, when it may not look at the path', async () => {
+  // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
+  it.skipIf(process.platform === 'win32')('throws, naming the file, when it may not look at the path', async () => {
     const dir = tempTree('bs-read-if-exists-');
     await fs.mkdir(join(dir, 'locked'));
     await fs.writeFile(join(dir, 'locked', 'a.txt'), 'hello');
