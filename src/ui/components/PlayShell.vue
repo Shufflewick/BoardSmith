@@ -5,9 +5,10 @@ import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
 import PlayerToken from './PlayerToken.vue';
-import PhoneMenuBar from './PhoneMenuBar.vue';
+import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
-import { unreadFor, type HostBarItem } from './shellBar.js';
+import HostNotice from './HostNotice.vue';
+import type { ActionsState, HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -139,6 +140,8 @@ const props = withDefaults(defineProps<{
 }>(), {
   showTurnStatus: true,
   phoneStripExtra: 'beside',
+  connection: null,
+  hostChrome: null,
   unreadLogCount: 0,
   zoomLevel: 1,
   sidebarRail: false,
@@ -249,8 +252,12 @@ const barToggleLabel = computed(() => {
   if (!actionBarCollapsed.value) return 'Collapse action bar';
   return barWaitsOnMe.value ? 'Show actions, your move' : 'Show actions';
 });
-const actionsName = computed(() => (actionBarCollapsed.value && barWaitsOnMe.value ? 'Actions, your move' : 'Actions'));
 const actionsAttention = computed(() => actionBarCollapsed.value && barWaitsOnMe.value);
+const actionsState = computed<ActionsState>(() => ({
+  name: actionsAttention.value ? 'Actions, your move' : 'Actions',
+  attention: actionsAttention.value,
+  expanded: !actionBarCollapsed.value,
+}));
 
 function toggleActionBar(): void {
   // Read what the player sees before releasing the override, or a bar held open over the preference reports itself as down.
@@ -384,7 +391,7 @@ watch(barClearance, measureControls, { flush: 'post' });
 // What the open phone drawer's scrim covers is inert, so a keyboard or switch cannot reach what it cannot see (#2036).
 const boardOverlaysEl = ref<HTMLElement | null>(null);
 const modalHostEl = ref<HTMLElement | null>(null);
-const drawerToggleEl = ref<HTMLElement | null>(null);
+const phoneStrip = ref<InstanceType<typeof PhoneStrip> | null>(null);
 watchEffect((onCleanup) => {
   const covers = expanded.value;
   const coversControls = covers && !props.drawerLeavesControls;
@@ -393,7 +400,7 @@ watchEffect((onCleanup) => {
     ...(coversControls ? [touchControlsEl.value, modalHostEl.value, actionBarFrameEl.value] : []),
   ].filter((el): el is HTMLElement => el !== null);
   // iOS does not focus a tapped button, so focus can still be on the board, where inert would drop it to body.
-  if (covered.some((el) => el.contains(document.activeElement))) drawerToggleEl.value?.focus();
+  if (covered.some((el) => el.contains(document.activeElement))) phoneStrip.value?.focusToggle();
   const releases = covered.map(holdInert);
   onCleanup(() => releases.forEach((release) => release()));
 }, { flush: 'post' });
@@ -413,18 +420,9 @@ watch(() => props.mobileExpanded, (open) => {
 const drawerName = computed(() => (props.messages === null ? 'Players' : 'Players and log'));
 const logLines = computed(() => props.messages ?? []);
 const logShown = computed(() => props.messages !== null && !railDrawn.value);
-const unreadTotal = computed(() => props.unreadLogCount + unreadFor('chat', props.hostChrome ?? null) + unreadFor('messages', props.hostChrome ?? null));
-const mobileToggleLabel = computed(() => {
-  if (props.mobileExpanded) return 'Close menu';
-  const parts = [`Open menu, ${drawerName.value.toLowerCase()}`];
-  if (unreadTotal.value > 0) parts.push(`${unreadTotal.value} new`);
-  if (actionsAttention.value) parts.push('your move');
-  return parts.join(', ');
-});
-
 function closeDrawer(): void {
   expanded.value = false;
-  nextTick(() => drawerToggleEl.value?.focus());
+  nextTick(() => phoneStrip.value?.focusToggle());
 }
 
 function onSidebarKeydown(event: KeyboardEvent): void {
@@ -441,7 +439,9 @@ function toggleActionsFromMenu(): void {
   if (expanded.value) closeDrawer();
 }
 
-const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_update') === true);
+// The theme reads this to give the host no corner while the shell draws the host's bar.
+const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
+const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || props.hostChrome?.items.includes('reload_update') === true);
 </script>
 
 <template>
@@ -449,7 +449,7 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
     class="game-shell__game"
     :class="{ 'chrome-hidden': chromeHidden, 'action-bar-collapsed': actionBarCollapsed, 'action-bar-minimized': actionBarMinimized, 'drawer-leaves-controls': drawerLeavesControls }"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
-    :data-bs-host-bar="hostChrome ? '' : undefined"
+    :data-bs-host-bar="hostBarMark"
   >
     <div class="stage">
       <aside
@@ -461,7 +461,7 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
         @keydown="onSidebarKeydown"
       >
         <button
-          v-if="!shortLandscape"
+          :hidden="shortLandscape"
           class="side-edge"
           type="button"
           :aria-label="railed ? 'Expand panel' : 'Collapse panel'"
@@ -473,62 +473,28 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
           </svg>
         </button>
 
-        <div
-          class="mobile-strip"
-          :class="{ 'mobile-strip--extra-beside': phoneStripExtra === 'beside', 'mobile-strip--open': expanded }"
-          :style="expanded ? hostChrome?.theme : undefined"
+        <PhoneStrip
+          ref="phoneStrip"
+          v-model:expanded="expanded"
+          :players="players"
+          :player-seat="playerSeat"
+          :due-seats="dueSeats"
+          :present-seats="presentSeats"
+          :extra-beside="phoneStripExtra === 'beside'"
+          :drawer-name="drawerName"
+          :unread-log-count="unreadLogCount"
+          :connection="connection"
+          :host-chrome="hostChrome"
+          :has-controls="!!$slots.controls"
+          :actions="actionsState"
+          @choose="chooseHostItem"
+          @toggle-actions="toggleActionsFromMenu"
         >
-          <PhoneMenuBar
-            v-if="expanded"
-            :chrome="hostChrome ?? null"
-            :has-controls="!!$slots.controls"
-            :actions-name="actionsName"
-            :actions-attention="actionsAttention"
-            :actions-expanded="!actionBarCollapsed"
-            @choose="chooseHostItem"
-            @toggle-actions="toggleActionsFromMenu"
-          >
-            <template #controls><slot name="controls"></slot></template>
-          </PhoneMenuBar>
-          <PlayersPanel
-            v-else
-            class="mobile-strip__players"
-            :players="players"
-            :player-seat="playerSeat"
-            :due-seats="dueSeats"
-            :present-seats="presentSeats"
-            seat-strip
-          >
-            <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
-              <slot name="player-strip-extra" :player="player"></slot>
-            </template>
-          </PlayersPanel>
-          <button
-            ref="drawerToggleEl"
-            class="mobile-strip__toggle"
-            type="button"
-            :aria-expanded="expanded"
-            :aria-label="mobileToggleLabel"
-            data-testid="bs-menu-toggle"
-            @click="expanded ? closeDrawer() : (expanded = true)"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span
-              v-if="!expanded && unreadTotal > 0"
-              class="mobile-strip__unread"
-              data-bs-unread
-              aria-hidden="true"
-            >{{ unreadTotal > 99 ? '99+' : unreadTotal }}</span>
-            <span
-              v-else-if="!expanded && actionsAttention"
-              class="mobile-strip__attention"
-              aria-hidden="true"
-            ></span>
-            <span v-if="connection" class="mobile-strip__conn" :class="connection.tone" aria-hidden="true"></span>
-          </button>
-        </div>
+          <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
+            <slot name="player-strip-extra" :player="player"></slot>
+          </template>
+          <template #controls><slot name="controls"></slot></template>
+        </PhoneStrip>
 
         <div ref="sideScrollEl" class="side-scroll">
           <PlayersPanel
@@ -565,11 +531,9 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
 
         <SidebarFooter
           v-if="!isCompact"
-          :chrome="hostChrome ?? null"
+          :chrome="hostChrome"
           :rail="railDrawn"
-          :actions-name="actionsName"
-          :actions-attention="actionsAttention"
-          :actions-expanded="!actionBarCollapsed"
+          :actions="actionsState"
           @choose="chooseHostItem"
           @toggle-actions="toggleActionBar"
         >
@@ -586,13 +550,7 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
-        <div v-if="hostChrome?.notice || updateWaiting" class="host-notice" role="status" :style="hostChrome?.theme" data-testid="bs-host-notice">
-          <span v-if="hostChrome?.notice">{{ hostChrome.notice }}</span>
-          <template v-if="updateWaiting">
-            <span>A new version of the game is ready.</span>
-            <button type="button" class="host-notice__reload" @click="emit('host-action', 'reload_update')">Reload</button>
-          </template>
-        </div>
+        <HostNotice v-if="hostNoticed" :chrome="hostChrome!" @reload="emit('host-action', 'reload_update')" />
         <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
@@ -783,6 +741,10 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
 .sidebar.rail .side-edge svg {
   transform: rotate(180deg);
 }
+/* A short landscape phone always gets the rail, so it has no button to widen it. */
+.side-edge[hidden] {
+  display: none;
+}
 
 .scrim {
   position: absolute;
@@ -800,10 +762,6 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
 /* Under the touch controls and the action bar, which itself stays under game modals (#1346). */
 .drawer-leaves-controls .scrim {
   z-index: 28;
-}
-
-.mobile-strip {
-  display: none;
 }
 
 .side-scroll {
@@ -824,33 +782,9 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
   z-index: 5;
   pointer-events: none;
 }
-:is(.conn-dot, .mobile-strip__conn).connected { background: var(--bsg-ok); }
-:is(.conn-dot, .mobile-strip__conn).stale     { background: var(--bsg-warn); }
-:is(.conn-dot, .mobile-strip__conn).connecting { background: var(--bsg-away); }
-
-.host-notice {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--bsg-s1) var(--bsg-s3);
-  padding: var(--bsg-s1) var(--bsg-s3);
-  background: var(--bsg-surface);
-  color: var(--bsg-ink);
-  border-bottom: 1px solid var(--bsg-line);
-  font-size: var(--bsg-text-sm);
-}
-.host-notice__reload {
-  min-height: 44px;
-  padding: 0 var(--bsg-s3);
-  border-radius: var(--bsg-r-sm);
-  border: 1px solid var(--bsg-line-2);
-  background: var(--bsg-surface-2);
-  color: var(--bsg-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
+.conn-dot.connected { background: var(--bsg-ok); }
+.conn-dot.stale     { background: var(--bsg-warn); }
+.conn-dot.connecting { background: var(--bsg-away); }
 
 .board-viewport {
   flex: 1;
@@ -1075,109 +1009,8 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
   .game-shell__game {
     --bsg-rail-toggle-reach: 0px;
   }
-  .mobile-strip {
-    display: flex;
-    align-items: center;
-    gap: var(--bsg-s2);
-    position: relative;
-    z-index: 2;
-    box-sizing: border-box;
-    min-height: 56px;
-    padding: 6px calc(var(--bsg-host-corner-width) + 6px) 6px var(--bsg-s3);
-    background: var(--bsg-surface);
-    color: var(--bsg-ink);
-  }
-  .mobile-strip--open {
-    gap: 2px;
-    padding-left: 6px;
-    border-bottom: 1px solid var(--bsg-line);
-  }
   .conn-dot {
     display: none;
-  }
-  .mobile-strip__conn {
-    position: absolute;
-    bottom: 4px;
-    right: 4px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--bsg-away);
-    border: 1px solid var(--bsg-surface);
-    pointer-events: none;
-  }
-  .mobile-strip__attention {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--bsg-accent);
-    border: 1px solid var(--bsg-surface);
-    pointer-events: none;
-  }
-  .mobile-strip__players {
-    flex: 1;
-    min-width: 0;
-  }
-  .mobile-strip :deep(.seat-strip) {
-    justify-content: flex-start;
-  }
-  .mobile-strip :deep(.strip-tokens) {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 3px;
-    margin: -3px;
-  }
-  .mobile-strip--extra-beside :deep(.strip-tokens .pt) {
-    grid-auto-flow: column;
-  }
-  .mobile-strip__unread {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    box-sizing: border-box;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    background: var(--bsg-accent);
-    color: var(--bsg-bg);
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-
-  .mobile-strip__toggle {
-    flex: none;
-    display: grid;
-    place-items: center;
-    position: relative;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--bsg-r-sm);
-    background: var(--bsg-surface-2);
-    border: 1px solid var(--bsg-line);
-    color: var(--bsg-ink);
-    cursor: pointer;
-  }
-  .mobile-strip__toggle svg {
-    width: 16px;
-    height: 16px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: 2;
-    transition: transform var(--bsg-dur-fast);
-  }
-  .sidebar.mobile-expanded .mobile-strip__toggle svg {
-    transform: rotate(180deg);
   }
   .side-scroll {
     display: none;
@@ -1322,11 +1155,11 @@ const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_up
     border: none;
     background: transparent;
   }
-  .chrome-hidden .sidebar:not(.mobile-expanded) .mobile-strip {
+  .chrome-hidden .sidebar:not(.mobile-expanded) :deep(.mobile-strip) {
     background: transparent;
     padding-left: 0;
   }
-  .chrome-hidden .sidebar:not(.mobile-expanded) .mobile-strip__players {
+  .chrome-hidden .sidebar:not(.mobile-expanded) :deep(.mobile-strip__players) {
     display: none;
   }
 }

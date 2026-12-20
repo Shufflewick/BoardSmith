@@ -215,7 +215,7 @@ await runBrowserRegression({ script: 'unified-shell-browser.mjs', engines: ['chr
       await check('a short landscape phone gets the rail with no way to widen it', async () => {
         const { width, edge } = await frame.locator('body').evaluate((body) => {
           const doc = body.ownerDocument;
-          return { width: doc.querySelector('[data-testid="bs-seats"]').getBoundingClientRect().width, edge: !!doc.querySelector('.side-edge') };
+          return { width: doc.querySelector('[data-testid="bs-seats"]').getBoundingClientRect().width, edge: doc.querySelector('.side-edge').checkVisibility() };
         });
         assert(width <= 66 && !edge, JSON.stringify({ width, edge }));
       });

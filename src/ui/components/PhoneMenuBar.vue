@@ -4,14 +4,12 @@ import { computed, ref, watch } from 'vue';
 import ShellButton from './ShellButton.vue';
 import ShellPopover from './ShellPopover.vue';
 import type { HostChrome } from '../hostChrome.js';
-import { barByPriority, fitBar, HOST_ITEM_LABELS, inDisplayOrder, unreadFor, type BarItem, type HostBarItem } from './shellBar.js';
+import { barButton, barByPriority, fitBar, inDisplayOrder, unreadFor, type ActionsState, type BarItem, type HostBarItem } from './shellBar.js';
 
 const props = defineProps<{
   chrome: HostChrome | null;
   hasControls: boolean;
-  actionsName: string;
-  actionsAttention: boolean;
-  actionsExpanded: boolean;
+  actions: ActionsState;
 }>();
 
 const emit = defineEmits<{
@@ -24,8 +22,8 @@ const shownCount = ref(Number.POSITIVE_INFINITY);
 const shown = computed(() => inDisplayOrder(byPriority.value.slice(0, shownCount.value)));
 const overflow = computed(() => inDisplayOrder(byPriority.value.slice(shownCount.value)));
 const overflowUnread = computed(() => overflow.value.reduce((sum, item) => sum + unreadFor(item, props.chrome), 0));
-const leading = computed(() => shown.value.filter((item) => item === 'home'));
-const trailing = computed(() => shown.value.filter((item) => item !== 'home'));
+const describe = (item: BarItem) => barButton(item, props.chrome, props.actions);
+const MORE = { icon: 'menu', label: 'More' } as const;
 
 const barEl = ref<HTMLElement | null>(null);
 const probeEl = ref<HTMLElement | null>(null);
@@ -50,106 +48,49 @@ watch([barEl, probeEl, byPriority], ([bar, probe], _previous, onCleanup) => {
 
 const overflowOpen = ref(false);
 const moreButton = ref<InstanceType<typeof ShellButton> | null>(null);
+const openerEl = computed(() => (moreButton.value?.$el as HTMLElement | undefined) ?? null);
+const theme = computed(() => props.chrome?.theme);
 
-function choose(item: HostBarItem): void {
+function activate(item: BarItem): void {
   overflowOpen.value = false;
-  emit('choose', item);
+  if (item === 'actions') emit('toggle-actions');
+  else emit('choose', item as HostBarItem);
 }
-
-function toggleActions(): void {
-  overflowOpen.value = false;
-  emit('toggle-actions');
-}
-
-const hostItem = (item: BarItem) => item as HostBarItem;
-const helpHref = (item: BarItem) => (item === 'help' ? props.chrome?.helpUrl : undefined);
 </script>
 
 <template>
   <div ref="barEl" class="menu-bar" role="group" aria-label="Menu">
     <div ref="probeEl" class="menu-bar__probe" aria-hidden="true" inert>
-      <span v-for="item in byPriority" :key="item" class="menu-bar__probe-item" :data-bar-item="item">
-        <ShellButton v-if="item === 'actions'" icon="actions" label="Actions" show-label />
-        <ShellButton v-else-if="item === 'controls'" icon="controls" label="Game controls" />
-        <ShellButton v-else :icon="item" :label="HOST_ITEM_LABELS[hostItem(item)]" />
-      </span>
-      <span class="menu-bar__probe-item" data-bar-item="menu"><ShellButton icon="menu" label="More" /></span>
+      <span v-for="item in byPriority" :key="item" class="menu-bar__probe-item" :data-bar-item="item"><ShellButton v-bind="describe(item)" /></span>
+      <span class="menu-bar__probe-item" data-bar-item="menu"><ShellButton v-bind="MORE" /></span>
     </div>
 
-    <template v-for="item in leading" :key="item">
-      <ShellButton :icon="item" :label="HOST_ITEM_LABELS[hostItem(item)]" @click="choose(hostItem(item))" />
+    <template v-for="item in shown" :key="item">
+      <slot v-if="item === 'controls'" name="controls"></slot>
+      <ShellButton v-else v-bind="describe(item)" :class="{ 'menu-bar__home': item === 'home' }" @click="activate(item)" />
     </template>
-    <span class="menu-bar__spacer"></span>
-    <template v-for="item in trailing" :key="item">
-      <ShellButton
-        v-if="item === 'actions'"
-        icon="actions"
-        label="Actions"
-        show-label
-        :attention="actionsAttention"
-        :name="actionsName"
-        :expanded="actionsExpanded"
-        controls="bs-actionbar"
-        @click="toggleActions"
-      />
-      <slot v-else-if="item === 'controls'" name="controls"></slot>
-      <ShellButton
-        v-else
-        :icon="item"
-        :label="HOST_ITEM_LABELS[hostItem(item)]"
-        :unread="unreadFor(item, chrome)"
-        :href="helpHref(item)"
-        @click="choose(hostItem(item))"
-      />
-    </template>
-    <ShellButton
-      v-if="overflow.length > 0"
-      ref="moreButton"
-      icon="menu"
-      label="More"
-      :unread="overflowUnread"
-      :expanded="overflowOpen"
-      @click="overflowOpen = !overflowOpen"
-    />
-    <ShellPopover :open="overflowOpen" label="More" placement="below" :opener="moreButton?.$el ?? null" :style="chrome?.theme" @close="overflowOpen = false">
+    <ShellButton v-if="overflow.length > 0" ref="moreButton" v-bind="MORE" :unread="overflowUnread" :expanded="overflowOpen" @click="overflowOpen = !overflowOpen" />
+    <ShellPopover :open="overflowOpen" label="More" placement="below" :opener="openerEl" :style="theme" @close="overflowOpen = false">
       <template v-for="item in overflow" :key="item">
-        <ShellButton
-          v-if="item === 'actions'"
-          row
-          icon="actions"
-          label="Actions"
-          :attention="actionsAttention"
-          :name="actionsName"
-          :expanded="actionsExpanded"
-          controls="bs-actionbar"
-          @click="toggleActions"
-        />
-        <div v-else-if="item === 'controls'" class="menu-bar__controls-row"><slot name="controls"></slot></div>
-        <ShellButton
-          v-else
-          row
-          :icon="item"
-          :label="HOST_ITEM_LABELS[hostItem(item)]"
-          :unread="unreadFor(item, chrome)"
-          :href="helpHref(item)"
-          @click="choose(hostItem(item))"
-        />
+        <div v-if="item === 'controls'" class="menu-bar__controls-row"><slot name="controls"></slot></div>
+        <ShellButton v-else v-bind="describe(item)" row @click="activate(item)" />
       </template>
     </ShellPopover>
   </div>
 </template>
 
 <style scoped>
+/* Home holds the start and the rest the end, whichever of them fit. */
 .menu-bar {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
 }
-.menu-bar__spacer {
-  flex: 1;
-  min-width: 0;
+.menu-bar__home {
+  margin-right: auto;
 }
 /* No size of its own, so the row it measures never widens the strip into a sideways scroll. */
 .menu-bar__probe {

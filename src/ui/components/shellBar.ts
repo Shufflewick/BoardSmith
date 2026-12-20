@@ -12,7 +12,7 @@ const PRIORITY: readonly BarItem[] = ['help', 'actions', 'home', 'chat', 'messag
 // Left to right, home anchored at the start and the destructive Leave last before the gear.
 const DISPLAY: readonly BarItem[] = ['home', 'actions', 'help', 'chat', 'messages', 'copy_lesson_link', 'report_bug', 'leave', 'controls'];
 
-export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
+const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
   home: 'Back to Shufflewick',
   help: 'Rules and tutorials',
   chat: 'Table chat',
@@ -37,6 +37,22 @@ export function barByPriority(chrome: HostChrome | null, hasControls: boolean): 
 }
 
 export const inDisplayOrder = (items: readonly BarItem[]): BarItem[] => DISPLAY.filter((item) => items.includes(item));
+
+// What the Actions item says and does, which only the shell knows.
+export interface ActionsState {
+  readonly name: string;
+  readonly attention: boolean;
+  readonly expanded: boolean;
+}
+
+// The props of the button an item draws as, for ShellButton. Game controls are the game's own menu button, so its entry only sizes the measuring row.
+export function barButton(item: BarItem, chrome: HostChrome | null, actions: ActionsState) {
+  if (item === 'actions') {
+    return { icon: item, label: 'Actions', showLabel: true, name: actions.name, attention: actions.attention, expanded: actions.expanded, controls: 'bs-actionbar' };
+  }
+  if (item === 'controls') return { icon: item, label: 'Game controls' };
+  return { icon: item, label: HOST_ITEM_LABELS[item], unread: unreadFor(item, chrome), href: item === 'help' ? chrome?.helpUrl : undefined };
+}
 
 export function unreadFor(item: BarItem, chrome: HostChrome | null): number {
   if (item === 'chat' || item === 'messages') return chrome?.unread?.[item] ?? 0;

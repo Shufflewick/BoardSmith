@@ -4,14 +4,12 @@ import { computed, ref } from 'vue';
 import ShellButton from './ShellButton.vue';
 import ShellPopover from './ShellPopover.vue';
 import type { HostChrome } from '../hostChrome.js';
-import { HOST_ITEM_LABELS, hostBarItems, unreadFor, type HostBarItem } from './shellBar.js';
+import { barButton, hostBarItems, unreadFor, type ActionsState, type HostBarItem } from './shellBar.js';
 
 const props = defineProps<{
   chrome: HostChrome | null;
   rail: boolean;
-  actionsName: string;
-  actionsAttention: boolean;
-  actionsExpanded: boolean;
+  actions: ActionsState;
 }>();
 
 const emit = defineEmits<{
@@ -21,10 +19,12 @@ const emit = defineEmits<{
 
 const hostItems = computed(() => hostBarItems(props.chrome));
 const hostUnread = computed(() => hostItems.value.reduce((sum, item) => sum + unreadFor(item, props.chrome), 0));
-const helpHref = (item: HostBarItem) => (item === 'help' ? props.chrome?.helpUrl : undefined);
+const describe = (item: HostBarItem | 'actions') => barButton(item, props.chrome, props.actions);
 
 const popoverOpen = ref(false);
 const menuButton = ref<InstanceType<typeof ShellButton> | null>(null);
+const openerEl = computed(() => (menuButton.value?.$el as HTMLElement | undefined) ?? null);
+const theme = computed(() => props.chrome?.theme);
 function choose(item: HostBarItem): void {
   popoverOpen.value = false;
   emit('choose', item);
@@ -34,53 +34,18 @@ function choose(item: HostBarItem): void {
 <template>
   <div class="side-footer" :class="{ 'side-footer--rail': rail }">
     <div class="side-footer__own">
-      <ShellButton
-        icon="actions"
-        label="Actions"
-        :show-label="!rail"
-        :attention="actionsAttention"
-        :name="actionsName"
-        :expanded="actionsExpanded"
-        controls="bs-actionbar"
-        @click="emit('toggle-actions')"
-      />
+      <ShellButton v-bind="describe('actions')" :show-label="!rail" @click="emit('toggle-actions')" />
       <slot name="controls"></slot>
     </div>
-    <template v-if="hostItems.length > 0">
-      <template v-if="rail">
-        <ShellButton
-          ref="menuButton"
-          icon="home"
-          label="Shufflewick menu"
-          :unread="hostUnread"
-          :expanded="popoverOpen"
-          @click="popoverOpen = !popoverOpen"
-        />
-        <ShellPopover :open="popoverOpen" label="Shufflewick menu" placement="beside" :opener="menuButton?.$el ?? null" :style="chrome?.theme" @close="popoverOpen = false">
-          <ShellButton
-            v-for="item in hostItems"
-            :key="item"
-            row
-            :icon="item"
-            :label="HOST_ITEM_LABELS[item]"
-            :unread="unreadFor(item, chrome)"
-            :href="helpHref(item)"
-            @click="choose(item)"
-          />
-        </ShellPopover>
-      </template>
-      <div v-else class="side-footer__host" role="group" aria-label="Shufflewick" :style="chrome?.theme">
-        <ShellButton
-          v-for="item in hostItems"
-          :key="item"
-          :icon="item"
-          :label="HOST_ITEM_LABELS[item]"
-          :unread="unreadFor(item, chrome)"
-          :href="helpHref(item)"
-          @click="choose(item)"
-        />
-      </div>
+    <template v-if="hostItems.length > 0 && rail">
+      <ShellButton ref="menuButton" icon="home" label="Shufflewick menu" :unread="hostUnread" :expanded="popoverOpen" @click="popoverOpen = !popoverOpen" />
+      <ShellPopover :open="popoverOpen" label="Shufflewick menu" placement="beside" :opener="openerEl" :style="theme" @close="popoverOpen = false">
+        <ShellButton v-for="item in hostItems" :key="item" v-bind="describe(item)" row @click="choose(item)" />
+      </ShellPopover>
     </template>
+    <div v-else-if="hostItems.length > 0" class="side-footer__host" role="group" aria-label="Shufflewick" :style="theme">
+      <ShellButton v-for="item in hostItems" :key="item" v-bind="describe(item)" @click="choose(item)" />
+    </div>
   </div>
 </template>
 

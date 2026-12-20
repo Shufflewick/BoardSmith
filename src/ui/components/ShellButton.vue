@@ -21,21 +21,24 @@ const props = withDefaults(defineProps<{
   expanded?: boolean;
   /** The id of the region the button opens. */
   controls?: string;
-}>(), { expanded: undefined });
+}>(), { expanded: undefined, unread: 0 });
 
-const accessibleName = computed(() => props.name ?? (props.unread ? `${props.label}, ${props.unread} unread` : props.label));
+const element = computed(() => (props.href
+  ? { tag: 'a', attrs: { href: props.href, target: '_blank', rel: 'noopener noreferrer' } }
+  : { tag: 'button', attrs: { type: 'button' } }));
 const labelled = computed(() => props.row || props.showLabel);
+const accessibleName = computed(() => props.name ?? (props.unread > 0 ? `${props.label}, ${props.unread} unread` : props.label));
+// A row has room to count; a bare icon only marks that something waits.
+const count = computed(() => (props.row && props.unread > 0 ? String(Math.min(props.unread, 99)) + (props.unread > 99 ? '+' : '') : null));
+const dot = computed(() => count.value === null && (props.unread > 0 || props.attention));
 </script>
 
 <template>
   <component
-    :is="href ? 'a' : 'button'"
+    :is="element.tag"
+    v-bind="element.attrs"
     class="shell-btn"
     :class="{ 'shell-btn--row': row, 'shell-btn--labeled': showLabel }"
-    :type="href ? undefined : 'button'"
-    :href="href"
-    :target="href ? '_blank' : undefined"
-    :rel="href ? 'noopener noreferrer' : undefined"
     :aria-label="accessibleName"
     :aria-expanded="expanded"
     :aria-controls="controls"
@@ -43,11 +46,10 @@ const labelled = computed(() => props.row || props.showLabel);
   >
     <ShellIcon :name="icon" />
     <span v-if="labelled" class="shell-btn__label">{{ label }}</span>
-    <span v-if="row && unread" class="shell-btn__count" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
-    <span v-else-if="unread || attention" class="shell-btn__dot" data-bs-unread aria-hidden="true"></span>
+    <span v-if="count" class="shell-btn__count" aria-hidden="true">{{ count }}</span>
+    <span v-if="dot" class="shell-btn__dot" data-bs-unread aria-hidden="true"></span>
   </component>
 </template>
-
 <style scoped>
 .shell-btn {
   flex: none;
