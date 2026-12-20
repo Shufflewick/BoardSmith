@@ -746,6 +746,9 @@ async function createRunner(projectDir: string, testFiles: ChunkTestFile[], work
   const configPath = await writeRunConfig(projectDir, workDir, vitestMajor);
   await fs.writeFile(join(workDir, COVERAGE_SETUP_NAME), COVERAGE_SETUP);
   await fs.writeFile(join(workDir, REACH_SETUP_NAME), REACH_SETUP);
+  // A killed vitest never removes its per-run temp folder, so each run's temp goes here and is emptied after it (#2095).
+  const tmpDir = join(workDir, 'tmp');
+  await fs.mkdir(tmpDir);
 
   const byRealPath = new Map(testFiles.map((f) => [realpathSync(f.absPath), f.path]));
   let active: ReturnType<typeof runVitest> | undefined;
@@ -759,7 +762,7 @@ async function createRunner(projectDir: string, testFiles: ChunkTestFile[], work
     };
     checkStopped();
     await fs.rm(reportPath, { force: true });
-    const env = { ...process.env };
+    const env = { ...process.env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir };
     delete env.BOARDSMITH_MUTANT;
     delete env.BOARDSMITH_COVERAGE;
     delete env.BOARDSMITH_REACH;
@@ -786,6 +789,8 @@ async function createRunner(projectDir: string, testFiles: ChunkTestFile[], work
     });
     const finished = await active.finished;
     active = undefined;
+    await fs.rm(tmpDir, { recursive: true, force: true });
+    await fs.mkdir(tmpDir);
     checkStopped();
     if (!finished) return { kind: 'timed-out' };
 
