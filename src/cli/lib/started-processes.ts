@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
 import { collectOutput } from './child-output.js';
 import { freePort } from './free-port.js';
+import { onStopSignal, requestStop } from './process-tree.js';
 import type { VerifyCheckOutcome } from './verify-result.js';
 
 // A hang guard, not a budget.
@@ -24,16 +25,11 @@ export class Started {
   private interruptedBy: NodeJS.Signals | undefined;
   private signalled: (signal: NodeJS.Signals) => void = () => {};
   readonly interrupted = new Promise<NodeJS.Signals>((resolve) => (this.signalled = resolve));
-  private readonly onSignal = (signal: NodeJS.Signals) => {
+  private readonly releaseSignals = onStopSignal((signal) => {
     this.interruptedBy ??= signal;
     this.signalled(signal);
     this.stopAll().catch(() => {});
-  };
-
-  constructor() {
-    process.on('SIGINT', this.onSignal);
-    process.on('SIGTERM', this.onSignal);
-  }
+  });
 
   // With ownGroup the child leads its own process group, so a signal to this run's group cannot end it before its children (#1648).
   spawn(
@@ -48,10 +44,11 @@ export class Started {
       if (value === undefined) delete environment[name];
       else environment[name] = value;
     }
-    const group = ownGroup && process.platform !== 'win32';
+    // Windows has no process groups; there libuv's job object ends a child's whole tree with it, and IPC carries the stop a signal would.
+    const group = ownGroup && !isWindows;
     const child = group
       ? spawn(process.execPath, [groupLeader(), ...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: environment, detached: true })
-      : spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: environment });
+      : spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe', ...(isWindows && !ownGroup ? ['ipc' as const] : [])], env: environment });
     this.children.push(child);
     if (group) this.groups.add(child);
     return { child, output: collectOutput(child) };
@@ -70,12 +67,13 @@ export class Started {
       await this.stopAll();
       await cleanUp();
     } finally {
-      process.off('SIGINT', this.onSignal);
-      process.off('SIGTERM', this.onSignal);
+      this.releaseSignals();
     }
     if (this.interruptedBy !== undefined) process.kill(process.pid, this.interruptedBy);
   }
 }
+
+const isWindows = process.platform === 'win32';
 
 const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 
@@ -94,6 +92,8 @@ function signalChild(child: ChildProcess, group: boolean, signal: NodeJS.Signals
 }
 
 export async function killGroup(child: ChildProcess): Promise<void> {
+  // A Windows leader's tree sits in its libuv job object, which the system ends with it.
+  if (isWindows) return;
   // A hang guard, not a budget: SIGKILL ends a process at once unless the system is stuck.
   for (let waited = 0; signalChild(child, true, 'SIGKILL'); waited += GROUP_CHECK_MS) {
     if (waited >= STOP_GRACE_MS) {
@@ -106,7 +106,8 @@ export async function killGroup(child: ChildProcess): Promise<void> {
 async function stop(child: ChildProcess, group: boolean): Promise<void> {
   if (running(child)) {
     const exited = once(child, 'exit');
-    signalChild(child, group, 'SIGINT');
+    if (group) signalChild(child, group, 'SIGINT');
+    else requestStop(child, 'SIGINT');
     const killer = setTimeout(() => signalChild(child, group, 'SIGKILL'), STOP_GRACE_MS);
     await exited;
     clearTimeout(killer);

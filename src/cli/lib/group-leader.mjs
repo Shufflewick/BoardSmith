@@ -10,7 +10,8 @@ const wait = () => {};
 process.on('SIGINT', wait);
 process.on('SIGTERM', wait);
 
-process.stdin.on('end', () => process.kill(-process.pid, 'SIGKILL')).resume();
+// Windows has no groups to kill; there the run's libuv job object ends this leader and its tree with the run.
+if (process.platform !== 'win32') process.stdin.on('end', () => process.kill(-process.pid, 'SIGKILL')).resume();
 
 child.on('exit', (code, signal) => {
   if (signal === null) process.exit(code);
