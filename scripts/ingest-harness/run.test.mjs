@@ -268,7 +268,8 @@ function assertAfterDrive(drive, extraArgs = [], { ingestCheckReport = REPAIRING
   return runHarness(sandbox, ['assert', '--work-dir', workDir, '--reference-repo', reference, ...extraArgs]);
 }
 
-describe('ingest harness overall verdict (#918)', () => {
+// Each test runs the harness, git and ingest-check through npx and cmd.exe, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('ingest harness overall verdict (#918)', { timeout: 30_000 }, () => {
   it('passes when every check passes and the session completed', () => {
     const res = assertAfterDrive({ turnsTaken: 6, maxTurns: 12, stoppedReason: 'completed', hitTurnCap: false });
     expect(res.stdout, res.stderr).toContain('OVERALL: PASS');

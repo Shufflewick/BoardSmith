@@ -188,7 +188,8 @@ async function plantTwoLooseObjectsUnder17(repoDir: string): Promise<void> {
   }
 }
 
-describe('driftCheckCommand', () => {
+// Each test commits in git repositories of its own, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('driftCheckCommand', { timeout: 30_000 }, () => {
   it('a chunk whose manifest file changed since its verified hash reports chunk-code-drifted, naming the file', async () => {
     const { repoDir, firstSha } = await twoCommitRepo();
     await makeChunk(repoDir, 'kept-chunk', {

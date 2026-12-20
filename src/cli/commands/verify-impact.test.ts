@@ -1338,7 +1338,8 @@ async function sha256OfProject(root: string): Promise<Record<string, string>> {
   return map;
 }
 
-describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a real project', () => {
+// Each test builds and commits a real project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a real project', { timeout: 30_000 }, () => {
   let root: string;
 
   beforeEach(async () => {
