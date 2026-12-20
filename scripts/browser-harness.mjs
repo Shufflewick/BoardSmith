@@ -95,6 +95,13 @@ export async function openTableSample(page, hostUrl) {
   return frame;
 }
 
+// A phone keeps Game controls in its menu bar, which the strip's menu button opens (#2084); wider screens show it in the sidebar.
+export async function setPhoneMenu(frame, open) {
+  const toggle = frame.locator('[data-testid="bs-menu-toggle"]');
+  if (!(await toggle.isVisible())) return;
+  if ((await toggle.getAttribute('aria-expanded') === 'true') !== open) await toggle.click();
+}
+
 // One page for every size, because a page in a fresh context is a second, unseated player.
 export async function onTablePage(browser, hostUrl, viewport, body) {
   const page = await browser.newPage({ viewport });

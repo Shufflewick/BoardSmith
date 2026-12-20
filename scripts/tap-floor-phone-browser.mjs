@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assert, check, onEachPhone, onFreshPage, runBrowserRegression, summarise, tapSizes, waitUntil } from './browser-harness.mjs';
+import { assert, check, onEachPhone, onFreshPage, runBrowserRegression, setPhoneMenu, summarise, tapSizes, waitUntil } from './browser-harness.mjs';
 
 const ELEMENTS = `import { Card as BaseCard, Hand as BaseHand, Deck as BaseDeck, Grid, GridCell, HexGrid, HexCell, Piece, Space } from 'boardsmith';
 
@@ -158,9 +158,11 @@ await runBrowserRegression(
         if (size !== '390x844') return;
         await check(`${size}: at 200% the squares are twice the size, and a tap on one far down the board moves my pawn there`, async () => {
           const before = seen.targets.squares.smallest;
+          await setPhoneMenu(frame, true);
           await frame.getByRole('button', { name: 'Game controls' }).tap();
           await frame.getByRole('slider', { name: 'Zoom' }).fill('2');
           await frame.getByRole('slider', { name: 'Zoom' }).press('Escape');
+          await setPhoneMenu(frame, false);
           const zoomed = await waitUntil(() => tapSizes(frame, { squares: TARGETS.squares }), (now) => now.targets.squares.smallest > before * 1.9);
           assert(Math.abs(zoomed.targets.squares.smallest - before * 2) < 0.5, `at 200% the squares are ${zoomed.targets.squares.smallest}px, not twice their ${before}px`);
           const target = frame.locator('[data-bs-el-name="square-17-17"]');

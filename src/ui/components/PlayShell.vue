@@ -1055,6 +1055,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 
 @media (orientation: landscape) and (max-height: 600px) {
   .game-shell__game {
+    /* The rail is forced here, with no toggle to reach over the board. */
+    --bsg-rail-toggle-reach: 0px;
     --bsg-panel-pad: 6px;
     --bsg-panel-max: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
                           + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));

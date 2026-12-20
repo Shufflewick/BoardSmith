@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A real-time game that ends names its winners on every page, hides a phone's touch controls, and tells the host (#1991, #1992).
-import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
 
 // The scaffold's page and touch controls, with a game that ends as soon as a cell is painted, won by the seat that painted it.
 const browserEntry = `
@@ -76,6 +76,7 @@ await runBrowserRegression({
       assert(height === 0, `the phone still shows ${height}px of touch controls after the game ended`);
       const room = await waitUntil(drawerRoom, (px) => px > 0);
       assert(room > 0, `the phone's list has ${room}px of room once the touch controls are hidden`);
+      await setPhoneMenu(guest.frameLocator('iframe'), true);
       await guest.frameLocator('iframe').locator('.menubtn').click();
       const menu = await guest.frameLocator('iframe').locator('[role="menu"]').textContent();
       assert(menu.includes('Left-handed'), `the menu no longer offers the choice of hand: ${menu}`);
