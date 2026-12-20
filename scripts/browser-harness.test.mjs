@@ -138,7 +138,8 @@ describe('#231: the fixture world stops the host before it removes the project',
 });
 
 describe('#358: a browser regression finds the packages where Node does', () => {
-  it('gets past the install check in any checkout, a worktree included', () => {
+  // Starts a browser script in a node of its own, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+  it('gets past the install check in any checkout, a worktree included', { timeout: 30_000 }, () => {
     const run = spawnSync(process.execPath, [join(SCRIPTS, 'world-offers-latch-browser.mjs')], {
       cwd: REPO,
       encoding: 'utf8',

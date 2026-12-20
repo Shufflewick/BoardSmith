@@ -754,7 +754,8 @@ async function write(project: string, files: Record<string, string>): Promise<vo
 const AUCTION_CHUNK = (rows: string) =>
   chunkMd(rows, '1. **Bid.** a bid must beat the high bid\n2. **Pass.** a player may pass\n');
 
-describe('checkTestStep (static checks)', () => {
+// Each test commits in a git project and reads it, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
+describe('checkTestStep (static checks)', { timeout: 30_000 }, () => {
   let project: string;
 
   beforeEach(() => startProject());
