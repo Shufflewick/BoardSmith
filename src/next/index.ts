@@ -28,7 +28,7 @@ export type { Suit, StandardCard } from './kit.js';
 export { directions, squareGrid, hexGrid } from './grids.js';
 export { worldOffers, worldNextPick, worldPlay, worldMove, worldWake, worldPresence } from './world.js';
 export type { Missing, Resident, WorldPlayed, WorldMoved } from './world.js';
-export { wakes } from './clock.js';
+export { runsAt, wakes } from './clock.js';
 export type { Presence, PresenceChange, PresenceContext, PresenceRun, SetWake, Wake, WakeContext, WakeOptions, WakeRun, Wakes, WakeTypes, WorldClock } from './clock.js';
 export { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
 export type { Board, Cell, Offset } from './grids.js';

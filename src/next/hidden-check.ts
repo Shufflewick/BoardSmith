@@ -3,7 +3,7 @@ import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import { begin, ended, nextPick, offers, play, playAt, setUp, type GameRules, type Played } from './moves.js';
 import { carryOf, gameResult } from './platform.js';
-import { pendingAfter, type SetWake, type WakeRun, type Wakes } from './clock.js';
+import { nextDue, pendingAfter, runsAt, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { wakeAt } from './world.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
 import { freezeJson, type State } from './state.js';
@@ -290,15 +290,15 @@ function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: (state: 
     const base = position.where;
     let { state, where } = position;
     now = until;
-    for (let due = pending[0]; due !== undefined && due.at <= now; due = pending[0]) {
-      const run: WakeRun = { key: due.key, move: due.move, args: due.args, now: due.at };
-      const named = `the wake "${due.key}" (${due.move}) at ${due.at}`;
+    for (let due = nextDue(pending, now); due !== undefined; due = nextDue(pending, now)) {
+      const run: WakeRun = { ...due, until: now };
+      const named = `the wake "${due.key}" (${due.move}) at ${runsAt(due, now)}`;
       const unseenBy = checked ?? checkPosition(state, where);
       checked = undefined;
       const woke = wakeAt(game, state, run);
       if (!woke.ok) throw new Error(`${base}, ${named} was refused: ${woke.reason}`);
       // A wake is used up when it runs: one its move sets again under the same key is a new wake.
-      pending = pendingAfter(pending.slice(1), woke.wakes);
+      pending = pendingAfter(pending.filter((wake) => wake !== due), woke.wakes);
       const again = (variant: State<T>) => {
         const replayed = wakeAt(game, variant, run);
         return replayed.ok ? replayed : null;

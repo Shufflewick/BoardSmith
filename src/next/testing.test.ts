@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
 import { hall } from './examples/hall.js';
@@ -48,6 +49,14 @@ describe('the boardsmith/next test kit', () => {
     const changed = { ...recording, moves: [recording.moves[1]!, recording.moves[0]!] };
     expect(() => replay(checkers, changed)).toThrow('Move 1 of the recording (seat 1 "endTurn") was refused');
     expect(() => replay(checkers, { ...recording, data: { ...(recording.data as object), turn: 1 } })).toThrow('The recording ended in another position');
+  });
+
+  it('refuses a recorded wake with no due time or clock time, naming it, as a recording made before wakes could repeat has', () => {
+    const kindle = { seat: 1, move: 'kindle', picks: { logs: 1 }, now: 0 };
+    const old = { wake: 'burn:1', move: 'settleBurn', args: { seat: 1 }, now: MS_PER_LOG } as never;
+    expect(() => replay(campfire, { seats: 4, seed: 'old', moves: [kindle, old], data: {} })).toThrow(
+      'Move 2 of the recording (the wake burn:1 "settleBurn") was refused: It gives no "at" and "until", the time the wake was due and the time the clock ran to, as a recording made before wakes could repeat does. Record the game again.',
+    );
   });
 
   it('plays random games at the fewest and the most seats, and fails a game whose state outgrows the host', () => {

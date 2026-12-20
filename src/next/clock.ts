@@ -18,8 +18,11 @@ export function wakes<A extends { readonly [K in keyof A]: Json }>(): WakeTypes<
 export interface WorldClock<A> {
   /** The time the host stamped on the move, or the time a wake was due: the only time rules read. */
   readonly now: number;
-  /** Ask the host to run the wake move `move` at `at` (later than `now`), replacing any wake pending under `key`. */
-  wake<K extends keyof A & string>(key: string, options: { readonly at: number; readonly move: K; readonly args: A[K] }): void;
+  /**
+   * Ask the host to run the wake move `move` at `at` (later than `now`), replacing any wake pending under `key`. With `every`, it runs
+   * again every that many ms until taken back; woken late, it runs once, at the last time it fell due, and `missed` counts the runs skipped.
+   */
+  wake<K extends keyof A & string>(key: string, options: { readonly at: number; readonly every?: number; readonly move: K; readonly args: A[K] }): void;
   /** Take back the wake pending under `key`, if there is one. */
   unwake(key: string): void;
 }
@@ -36,6 +39,8 @@ export type AfterClockOf<A> = [A] extends [never] ? {} : WorldClock<A> | { reado
 export interface WakeContext<T, Args, E, A> extends Tools, Effects<E>, WorldClock<A> {
   readonly draft: Draft<T>;
   readonly args: Args;
+  /** How many times a repeating wake fell due before `now` without running, because the host woke the world late; 0 otherwise. */
+  readonly missed: number;
 }
 
 /** What the host tells a world about a seat: its first page opened, its last page stayed closed for the host's grace, or the seat was given up. */
@@ -81,10 +86,11 @@ export function pendingAfter(pending: readonly SetWake[], moved: Wakes): SetWake
   return [...pending.filter(({ key }) => !changed.has(key)), ...moved.set].sort((a, b) => a.at - b.at);
 }
 
-/** A wake a move asked for: run `move` with `args` at `at`. */
+/** A wake a move asked for: run `move` with `args` at `at`, and with `every`, again every that many ms. */
 export interface SetWake {
   readonly key: string;
   readonly at: number;
+  readonly every?: number;
   readonly move: string;
   readonly args: Json;
 }
@@ -95,12 +101,27 @@ export interface Wakes {
   readonly unset: readonly string[];
 }
 
-/** A wake the host runs: the row it stored, and the time it was due. */
-export interface WakeRun {
-  readonly key: string;
-  readonly move: string;
-  readonly args: Json;
-  readonly now: number;
+/** A wake the host runs: the row it stored, and the time the host is running the world's clock up to, which the wake must be due by. */
+export type WakeRun = SetWake & { readonly until: number };
+
+// How many times a repeating wake fell due after `at` by `until`, which it skips to run once at the last.
+const skipped = (wake: SetWake, until: number): number => (wake.every === undefined || wake.at >= until ? 0 : Math.floor((until - wake.at) / wake.every));
+
+/** When a wake runs if the host runs the clock up to `until`: a repeating wake woken late runs once, at the last time it fell due by then. */
+export function runsAt(wake: SetWake, until: number): number {
+  return wake.at + skipped(wake, until) * (wake.every ?? 0);
+}
+
+// On a tie, a repeating wake woken late runs after the rest, as its next run was set after them.
+export function nextDue(pending: readonly SetWake[], until: number): SetWake | undefined {
+  const order = (wake: SetWake): readonly [number, number] => [runsAt(wake, until), skipped(wake, until) > 0 ? 1 : 0];
+  const first = pending.reduce<SetWake | undefined>((earliest, wake) => {
+    if (earliest === undefined) return wake;
+    const [time, late] = order(wake);
+    const [earliestTime, earliestLate] = order(earliest);
+    return time < earliestTime || (time === earliestTime && late < earliestLate) ? wake : earliest;
+  }, undefined);
+  return first !== undefined && runsAt(first, until) <= until ? first : undefined;
 }
 
 export const WAKE_KEY_BYTES = 512;
@@ -122,6 +143,12 @@ export function wakeNamed(game: { readonly wakes?: Readonly<Record<string, unkno
   return Object.hasOwn(game.wakes ?? {}, name) ? (game.wakes![name] as AnyWake) : undefined;
 }
 
+function checkTiming(key: string, { at, every }: { readonly at: number; readonly every: number | undefined }, now: number): void {
+  if (!Number.isFinite(at)) throw new WakeRefused(`The wake ${key} is set for ${at}, which is not a time. Set it for a finite time later than now, such as now + 1000.`);
+  if (at <= now) throw new WakeRefused(`The wake ${key} is set for ${at}, which is not later than now (${now}). Set it for a later time, such as now + 1000 for a second from now.`);
+  if (every !== undefined && !(Number.isSafeInteger(every) && every >= 1)) throw new WakeRefused(`The wake ${key} repeats every ${every} ms. Repeat it every whole number of ms, 1 or more, such as every: 60_000 for once a minute.`);
+}
+
 // Without a time, as when a host built for an earlier rules wire calls worldPlay, the clock refuses to be read.
 export function clocked(game: { readonly name: string; readonly wakes?: Readonly<Record<string, unknown>> }, now: number | undefined): { readonly tools: AnyClock; readonly wakes: () => Wakes } {
   const pending = new Map<string, SetWake | null>();
@@ -133,17 +160,16 @@ export function clocked(game: { readonly name: string; readonly wakes?: Readonly
     get now() {
       return timed();
     },
-    wake: (key, { at, move, args }) => {
+    wake: (key, { at, every, move, args }) => {
       const time = timed();
       if (wakeNamed(game, move) === undefined) throw new Error(`The wake ${key} names ${move}, which is not one of ${game.name}'s wakes. Name one of: ${Object.keys(game.wakes ?? {}).join(', ') || 'none'}.`);
       if (bytes(key) > WAKE_KEY_BYTES) throw new WakeRefused(`The wake key ${key.slice(0, 16)}... is ${bytes(key)} bytes long, and a wake key may be at most ${WAKE_KEY_BYTES}.`);
-      if (!Number.isFinite(at)) throw new WakeRefused(`The wake ${key} is set for ${at}, which is not a time. Set it for a finite time later than now, such as now + 1000.`);
-      if (at <= time) throw new WakeRefused(`The wake ${key} is set for ${at}, which is not later than now (${time}). Set it for a later time, such as now + 1000 for a second from now.`);
+      checkTiming(key, { at, every }, time);
       const stored = detached(args, `The wake ${key}'s args`);
       const size = bytes(JSON.stringify(stored));
       if (size > WAKE_ARGS_BYTES) throw new WakeRefused(`The wake ${key}'s args are ${size} bytes of JSON, and a wake's args may be at most ${WAKE_ARGS_BYTES}.`);
       pending.delete(key);
-      pending.set(key, { key, at, move, args: stored });
+      pending.set(key, { key, at, ...(every === undefined ? {} : { every }), move, args: stored });
       const count = [...pending.values()].filter((row) => row !== null).length;
       if (count > WAKES_PER_MOVE) throw new WakeRefused(`This move sets ${count} wakes, and one move may set at most ${WAKES_PER_MOVE}.`);
     },
@@ -163,12 +189,22 @@ export function clocked(game: { readonly name: string; readonly wakes?: Readonly
 }
 
 // A stored row outlives the rules that wrote it, so its move and args are checked again.
-export function wakeToRun(game: { readonly name: string; readonly wakes?: Readonly<Record<string, unknown>> }, run: WakeRun): { readonly ok: true; readonly wake: AnyWake; readonly args: unknown } | { readonly ok: false; readonly reason: string } {
+export function wakeToRun(game: { readonly name: string; readonly wakes?: Readonly<Record<string, unknown>> }, run: WakeRun): { readonly ok: true; readonly wake: AnyWake; readonly args: unknown; readonly now: number; readonly missed: number } | { readonly ok: false; readonly reason: string } {
+  if (run.at > run.until) return { ok: false, reason: `The wake ${run.key} is due at ${run.at}, later than the time the host ran the clock to (${run.until}). Run a wake once it is due.` };
+  const missed = skipped(run, run.until);
+  const now = runsAt(run, run.until);
   const wake = wakeNamed(game, run.move);
   if (wake === undefined) return { ok: false, reason: `The wake ${run.key} names ${run.move}, which is not one of ${game.name}'s wakes now.` };
   try {
-    return { ok: true, wake, args: wake.args(run.args) };
+    return { ok: true, wake, args: wake.args(run.args), now, missed };
   } catch (error) {
     return { ok: false, reason: `The wake ${run.key}'s stored args do not fit ${run.move}: ${(error as Error).message}` };
   }
+}
+
+// A repeating wake goes on after it runs, unless its move set its key again or took it back.
+export function repeated(run: WakeRun, now: number, moved: Wakes): Wakes {
+  if (run.every === undefined || moved.unset.includes(run.key) || moved.set.some(({ key }) => key === run.key)) return moved;
+  if (moved.set.length >= WAKES_PER_MOVE) throw new WakeRefused(`This wake move sets ${moved.set.length + 1} wakes, counting its own repeat, and one move may set at most ${WAKES_PER_MOVE}.`);
+  return { ...moved, set: [...moved.set, { key: run.key, at: now + run.every, every: run.every, move: run.move, args: run.args }] };
 }

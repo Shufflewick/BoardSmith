@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, type GameResult, type Json, type State } from './index.js';
+import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, wakes, type GameResult, type Json, type State } from './index.js';
 import { hall } from './examples/hall.js';
 import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { notes } from './examples/notes.js';
@@ -154,6 +154,53 @@ describe("a world's presence handlers on the wire", () => {
     const campSchema = schemaFromJson(sent(campWire.schema));
     const arrived = sent(campWire.worldPresence({ state: residentState(campSchema, campEngine, partitionsOf(campSchema, campData as Record<string, Json>)), absent: [] }, { seat: 1, change: 'arrive', now: 1 }));
     expect(arrived).toMatchObject({ ok: true, changes: [], log: [], wakes: { set: [], unset: [] } });
+  });
+});
+
+describe('a repeating wake on the wire', () => {
+  const schema = defineSchema({ beats: value<{ now: number; missed: number }[]>() });
+  const rules = rulesFor(schema, { wakes: wakes<{ beat: null }>() });
+  const metronome = rules.world({
+    name: 'Metronome',
+    seats: 1,
+    setup: () => ({ beats: [] }),
+    moves: { start: rules.move({ label: 'Start', who: () => [1] }).apply(({ now, wake }) => wake('beat', { at: now + 60_000, every: 60_000, move: 'beat', args: null })) },
+    wakes: {
+      beat: rules.wake({
+        args: () => null,
+        apply: ({ draft, now, missed }) => {
+          draft.beats = [...draft.beats, { now, missed }];
+        },
+      }),
+    },
+  });
+  const wire = rulesWire(metronome);
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 1, options: {} })).state;
+  const resident = { state: residentState(schemaFromJson(sent(wire.schema)), engine, partitionsOf(metronome.schema, data as Record<string, Json>)), absent: [] };
+  const startMove = { seat: 1, move: 'start', picks: {}, step: 0, now: 0 };
+
+  it('hands the host the interval, and runs a wake woken 72 hours late once, setting it again for its next', () => {
+    const started = sent(wire.worldMoveRepeating(resident, startMove));
+    if (!started.ok) throw new Error('missing' in started ? started.missing.join() : started.reason);
+    const [row] = started.wakes.set;
+    expect(row).toEqual({ key: 'beat', at: 60_000, every: 60_000, move: 'beat', args: null });
+    const woken = sent(wire.worldWakeRepeating({ state: started.state, absent: [] }, { ...row!, until: 72 * 3_600_000 + 30_000 }));
+    expect(woken.ok && woken.state.data).toEqual({ beats: [{ now: 72 * 3_600_000, missed: 72 * 60 - 1 }] });
+    expect(woken.ok && woken.wakes).toEqual({ set: [{ key: 'beat', at: 72 * 3_600_000 + 60_000, every: 60_000, move: 'beat', args: null }], unset: [] });
+  });
+
+  it('refuses a wake the host runs before it is due', () => {
+    expect(sent(wire.worldWakeRepeating(resident, { key: 'beat', at: 60_000, every: 60_000, move: 'beat', args: null, until: 59_999 }))).toEqual({
+      ok: false,
+      reason: 'The wake beat is due at 60000, later than the time the host ran the clock to (59999). Run a wake once it is due.',
+    });
+  });
+
+  it('refuses a repeating wake to a host built for an earlier wire, which would run it only once', () => {
+    expect(sent(wire.worldMove(resident, startMove))).toEqual({
+      ok: false,
+      reason: 'This sets the wake beat to repeat, which this host cannot run: it was built for rules wire 8 or earlier. A host built for rules wire 9 calls worldMoveRepeating, worldWakeRepeating and worldPresenceRepeating.',
+    });
   });
 });
 

@@ -5,7 +5,7 @@ import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
 import { applyChanges, edit, freezeJson, type Change, type Draft, type Json, type State, type Tools, type Unloaded } from './state.js';
-import { clocked, joined, presenceToRun, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
+import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
 /** A world's state as a host hands it to the rules: the partitions it loaded, and those it found do not exist. */
 export interface Resident {
@@ -258,8 +258,9 @@ function moveAt<E>(game: GameRules<unknown>, resident: Resident, submission: Sub
 }
 
 /**
- * Run a wake the host stored, once it falls due, at its due time. It takes no seat and raises no step. When it reaches a partition that
- * is not loaded, nothing changes and the answer names what to load. A row whose args its move's parser no longer reads is refused.
+ * Run a wake the host stored, once it falls due, at its due time; a repeating wake woken late runs once, at the last time it fell due by
+ * the host's `until`, and is set again for its next. It takes no seat and raises no step. When it reaches a partition that is not loaded,
+ * nothing changes and the answer names what to load. A row whose args its move's parser no longer reads is refused.
  */
 export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, run: WakeRun): WorldMoved<E> {
   const game = asWorld(rules);
@@ -268,9 +269,9 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
       const world = residency(game, resident);
       const found = wakeToRun(game, run);
       if (!found.ok) return found;
-      const clock = clocked(game, run.now);
-      const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.wake.apply(joined({ draft, args: found.args }, tools)));
-      return { ok: true as const, ...moved, wakes: clock.wakes() };
+      const clock = clocked(game, found.now);
+      const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools)));
+      return { ok: true as const, ...moved, wakes: repeated(run, found.now, clock.wakes()) };
     }),
   );
 }
@@ -314,9 +315,9 @@ export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, st
     caught(() => {
       const found = wakeToRun(rules, run);
       if (!found.ok) return found;
-      const clock = clocked(rules, run.now);
-      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args }, tools as Tools & Effects<E> & AnyClock)), clock.tools);
-      return { ...done, undo: { ...done.undo, fence: `The world's clock ran ${run.move} since, so no move before it can be taken back.` }, wakes: clock.wakes() };
+      const clock = clocked(rules, found.now);
+      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools as Tools & Effects<E> & AnyClock)), clock.tools);
+      return { ...done, undo: { ...done.undo, fence: `The world's clock ran ${run.move} since, so no move before it can be taken back.` }, wakes: repeated(run, found.now, clock.wakes()) };
     }) as Timed<T, E>,
   );
 }

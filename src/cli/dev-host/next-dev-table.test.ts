@@ -196,7 +196,7 @@ describe("the dev host's table for a world with a clock", () => {
     table.runDue(5 * MS_PER_LOG);
     expect(table.shown().moves).toEqual([
       { seat: 1, move: 'kindle', picks: { logs: 1 }, now: 1000 },
-      { wake: 'burn:1', move: 'settleBurn', args: { seat: 1 }, now: 1000 + MS_PER_LOG },
+      { wake: 'burn:1', move: 'settleBurn', args: { seat: 1 }, at: 1000 + MS_PER_LOG, until: 5 * MS_PER_LOG },
     ]);
     expect(hearth(table)).toBe(EMBERS_PER_LOG);
     expect(table.due()).toBeNull();
@@ -228,7 +228,7 @@ describe("the dev host's table for a world with a clock", () => {
     table.play(2, { move: 'gather', picks: {}, step: 0 }, 10);
     table.travel(1);
     expect(table.play(3, { move: 'gather', picks: {}, step: 0 }, 2 * MS_PER_LOG)).toEqual({ ok: true });
-    expect(table.shown().moves.map((step) => step.now)).toEqual([0, MS_PER_LOG, 2 * MS_PER_LOG]);
+    expect(table.shown().moves.map((step) => ('wake' in step ? step.at : step.now))).toEqual([0, MS_PER_LOG, 2 * MS_PER_LOG]);
     expect(hearth(table)).toBe(EMBERS_PER_LOG);
   });
 
@@ -275,7 +275,7 @@ describe("the dev host's table for a world with presence handlers", () => {
     table.presence(2, 'depart', REMIND_MS + 1);
     table.presence(2, 'leave', REMIND_MS + 2);
     expect(table.shown().moves.slice(2)).toEqual([
-      { wake: 'remind:2', move: 'remind', args: { seat: 2 }, now: REMIND_MS },
+      { wake: 'remind:2', move: 'remind', args: { seat: 2 }, at: REMIND_MS, until: REMIND_MS },
       { presence: 'arrive', seat: 2, now: REMIND_MS },
       { presence: 'depart', seat: 2, now: REMIND_MS + 1 },
       { presence: 'leave', seat: 2, now: REMIND_MS + 2 },
