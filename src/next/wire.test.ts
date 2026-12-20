@@ -107,13 +107,15 @@ describe("a game's result", () => {
   });
 
   it("refuses a result naming a seat the game does not have, or one seat twice, as the author's mistake", () => {
-    expect(over(() => ({ winners: [3] }))).toThrow("Instant's result names seat 3 as a winner, but this game's seats are 1, 2. Name only seats at the table.");
+    expect(over(() => ({ winners: [3] }))).toThrow("Instant's result names seat 3 as a winner, but this game's seats are the numbers 1, 2. Name only seats at the table.");
+    expect(over(() => ({ winners: ['1'] }) as never)).toThrow(`Instant's result names seat "1" as a winner, but this game's seats are the numbers 1, 2.`);
     expect(over(() => ({ winners: [1, 1] }))).toThrow("Instant's result names seat 1 as a winner twice. Name each winning seat once.");
   });
 
   it('refuses a result that gives both winners and a draw, or neither', () => {
     // @ts-expect-error a result is winners or a draw, never both
     expect(over(() => ({ winners: [1], draw: true }))).toThrow("Instant's result gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.");
+    expect(over(() => null as never)).toThrow("Instant's result gives neither winners nor a draw.");
     expect(over(() => ({}) as never)).toThrow("Instant's result gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.");
   });
 });

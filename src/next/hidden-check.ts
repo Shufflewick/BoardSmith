@@ -164,7 +164,8 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * difference in what the seat is offered is a leak. It also replays each move on those changed
  * positions, and fails when the seat is told different events or log lines while its view stays the
  * same, or, for a move undo could take back, sees a different result: the move showed it something
- * undo cannot see. Types protect the UI, not the rules: this is the check for rules code.
+ * undo cannot see. Types protect the UI, not the rules: this is the check for rules code. A random
+ * game that ends also asks the game's result, and fails on one the engine refuses.
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): HiddenCheckCounts {
   const { seats, games = 10, plies = 100, seed = 'hidden-check', watched = seats } = options;
