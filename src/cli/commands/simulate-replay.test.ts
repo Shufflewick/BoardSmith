@@ -45,7 +45,8 @@ function spawnPrinted(cwd: string, commandLine: string): string {
   expect(commandLine.startsWith('boardsmith ')).toBe(true);
   const run = spawnSync(`node ${JSON.stringify(cli)}${commandLine.slice('boardsmith'.length)}`, {
     cwd,
-    shell: true,
+    // The printed command quotes for a POSIX shell, as shellWords reads it, and Windows' default shell is cmd.exe.
+    shell: 'sh',
     encoding: 'utf-8',
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
   });

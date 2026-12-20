@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
 import type { RecordedMove } from '../../next/testing.js';
 import type { DevTableShown } from '../dev-host/next-dev-table.js';
@@ -136,7 +136,8 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
         const replaced = current;
         current = next.worker;
         await replaced.close();
-        await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file)} changed, and replayed the moves.`);
+        // Written with /, so the notice reads the same on every platform.
+        await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
       });
     },
     close: () => current.close(),
