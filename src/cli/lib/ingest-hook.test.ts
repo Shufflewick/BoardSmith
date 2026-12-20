@@ -371,7 +371,8 @@ describe('the hook script itself', () => {
     ).not.toThrow();
   });
 
-  it('is not fatal when the boardsmith CLI cannot be resolved', async () => {
+  // The hook's npx starts npm before it gives up, seconds on a loaded Windows machine. A hang guard, not a budget.
+  it('is not fatal when the boardsmith CLI cannot be resolved', { timeout: 30_000 }, async () => {
     const p = await gitProject();
     await installIngestHook(p);
     await fs.mkdir(join(p, DESIGN_DIR, 'rulebook'), { recursive: true });

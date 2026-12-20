@@ -11,6 +11,9 @@ import { FIXTURE_VITEST, checkoutState, fixture, lockfilePinning, makeGame, make
 
 const CATALOGUE_CHECK = new URL('./catalogue-check.ts', import.meta.url).href;
 
+// Each test starts dozens of git and node processes, which under full-suite load on Windows pass Vitest's default. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe('which games are checked (#591)', () => {
   it('checks the games whose main links boardsmith to a checkout, and names the ones it does not', async () => {
     const fx = fixture();
@@ -471,7 +474,8 @@ describe('games left out on purpose (#591)', () => {
 });
 
 describe('the time limit on one game (#591)', () => {
-  it('stops a validate that runs past the limit, child processes included, and fails the game by name', async () => {
+  // Room for the 30-second wait below on top of the run itself.
+  it('stops a validate that runs past the limit, child processes included, and fails the game by name', { timeout: 60_000 }, async () => {
     const fx = fixture();
     const workRoot = tempTree('bs-catalogue-work-');
     await makeTree(fx.tree);
