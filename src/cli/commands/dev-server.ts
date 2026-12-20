@@ -12,8 +12,6 @@ import { WebSocketServer, type WebSocket } from 'ws';
 
 import type { HeldResource } from '../dev-host/shutdown.js';
 import { portRefusal } from '../dev-host/port.js';
-import { DEV_HOST_ALIVE_PATH } from '../../testing/browser-smoke-clock.js';
-import { rulesAnswered } from '../dev-host/rules-worker.js';
 
 interface HttpUpgradeServer {
   on(
@@ -106,16 +104,6 @@ function fromOurOwnPage(req: IncomingMessage): boolean {
 
 function requestPath(req: Connect.IncomingMessage): string {
   return (req.url ?? '/').split('?')[0]!;
-}
-
-export function answerAlive(server: ViteDevServer): void {
-  server.middlewares.use((req, res, next) => {
-    if (requestPath(req) !== DEV_HOST_ALIVE_PATH) return next();
-    void rulesAnswered().then(() => {
-      res.statusCode = 204;
-      res.end();
-    });
-  });
 }
 
 export function serveDevDocuments(

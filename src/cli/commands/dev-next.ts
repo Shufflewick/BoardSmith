@@ -11,7 +11,7 @@ import { RECORDINGS_DIR } from '../lib/next-game.js';
 import { NEXT_TUTORIAL, nextPageConfig, nextPageHtml, nextTutorialHtml } from '../lib/next-page.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { escapeHtml } from '../lib/project-scaffold.js';
-import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
+import { claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from './game-runtime.js';
 import { startNextDevHost, type FromPage } from './next-dev-host.js';
 
@@ -51,7 +51,6 @@ function devPlugin(game: GameRules<unknown>, devHostDir: string): VitePlugin {
     enforce: 'pre',
     config: () => ({ appType: 'custom' as const }),
     configureServer(server) {
-      answerAlive(server);
       const main = `/@fs/${toPosix(join(devHostDir, 'next-host-main.ts'))}`;
       const tutorial = game.tutorial === undefined ? null : nextTutorialHtml(title);
       serveDevDocuments(server, (url) => (url === '/' ? nextHostHtml(title, main) : url === TABLE_PAGE ? nextPageHtml(title) : url === `/${NEXT_TUTORIAL}` ? tutorial : null));

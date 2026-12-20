@@ -1,13 +1,7 @@
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 
-/**
- * What a published real-time bundle can be asked to do, as its manifest's `capabilities`.
- *
- * A real-time game runs in its players' browsers in step with a relay, so it answers false to
- * everything but `spectators` and `bots`: a page past the last seat watches the steps the relay
- * sends, and a game that defines `botInput` lets its host give seats to bots.
- */
+// A real-time game runs in its players' browsers in step with a relay, so only spectators and botInput's bots are offered.
 export interface RealtimeCapabilities {
   table: false;
   world: false;

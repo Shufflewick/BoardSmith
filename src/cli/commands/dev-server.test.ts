@@ -6,17 +6,10 @@ import { join } from 'node:path';
 import { type InlineConfig, type ViteDevServer } from 'vite';
 import { WebSocket as WsClient } from 'ws';
 
-import { answerAlive, claimWebSocketPath, serveVite } from './dev-server.js';
-import { buildRuntimeBundle, cliSourceFile, toPosix } from './game-runtime.js';
-import { startRulesWorker } from '../dev-host/rules-worker.js';
-import { nextProject } from './next-project.test-helper.js';
-import { DEV_HOST_ALIVE_PATH } from '../../testing/browser-smoke-clock.js';
+import { claimWebSocketPath, serveVite } from './dev-server.js';
 import { freePort } from '../lib/free-port.js';
 import { teardownInOrder } from '../dev-host/shutdown.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-
-// The worker bundles boardsmith/next and the dev host's table by path; this links the tests to them, loading nothing (#1415).
-import.meta.glob(['../../next/*.ts', '../dev-host/next-*.ts']);
 
 const TEST_WS_PATH = '/__boardsmith/test-ws';
 
@@ -239,74 +232,4 @@ describe('a dev host stops with an upgraded socket no listener took (#1304)', ()
     await expect(stop()).resolves.toBeUndefined();
     await ended;
   }, 30000);
-});
-
-async function servedAlive(): Promise<number> {
-  dir = tempTree('bs-dev-alive-');
-  writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
-  const port = await freePort();
-  const served = await serveVite({
-    config: {
-      root: dir,
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [{ name: 'alive', configureServer: (server) => answerAlive(server) }],
-    },
-    port,
-    host: '127.0.0.1',
-    watch: true,
-    sockets: [],
-    release: () => {},
-  });
-  const teardown = teardownInOrder(served.resources);
-  stopServed = () => teardown.run();
-  return port;
-}
-
-// Rules that keep their worker busy while loading, as a loaded machine does (#885).
-const RULES_BUSY_LOADING = `import { defineSchema, rulesFor, value } from 'boardsmith/next';
-const until = Date.now() + 1_000;
-while (Date.now() < until) { /* busy */ }
-const rules = rulesFor(defineSchema({ turn: value<number>() }));
-export const game = rules.game({ name: 'Idle', players: { min: 1, max: 1 }, setup: () => ({ turn: 1 }), moves: {} });
-`;
-
-describe('the dev host says it is answering (#609)', () => {
-  it(`answers ${DEV_HOST_ALIVE_PATH} with nothing, and leaves every other path to the rest of the dev host`, async () => {
-    const port = await servedAlive();
-
-    const alive = await fetch(`http://127.0.0.1:${port}${DEV_HOST_ALIVE_PATH}`);
-    const page = await fetch(`http://127.0.0.1:${port}/`);
-
-    expect(alive.status).toBe(204);
-    expect(await alive.text()).toBe('');
-    expect(page.status).toBe(200);
-  }, 30000);
-
-  it('answers only once rules busy in their worker have answered, since the rules run in it (#885)', async () => {
-    const cwd = nextProject({ 'src/rules/index.ts': RULES_BUSY_LOADING });
-    const bundle = await buildRuntimeBundle({
-      rulesPath: join(cwd, 'src', 'rules'),
-      tempDir: tempTree('bs-dev-alive-busy-'),
-      name: 'next-table',
-      context: 'standalone',
-      exports: [`import { serveNextTable } from ${JSON.stringify(toPosix(cliSourceFile('dev-host/next-table-worker.ts')))};`, 'serveNextTable(rules.game, "src/rules/index.ts");'],
-    });
-    const port = await servedAlive();
-    const order: string[] = [];
-
-    const loading = startRulesWorker(bundle, { seats: 1, seed: 'alive', moves: [], carried: null }).then(({ worker }) => {
-      order.push('rules loaded');
-      return worker;
-    });
-    const alive = fetch(`http://127.0.0.1:${port}${DEV_HOST_ALIVE_PATH}`).then((answer) => {
-      order.push('alive answered');
-      return answer;
-    });
-    const [worker, answer] = await Promise.all([loading, alive]);
-    await worker.close();
-
-    expect(answer.status).toBe(204);
-    expect(order).toEqual(['rules loaded', 'alive answered']);
-  }, 60_000);
 });

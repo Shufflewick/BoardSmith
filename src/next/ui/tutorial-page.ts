@@ -8,7 +8,7 @@ const HOST = 'shufflewick';
 const PAGE = 'shufflewick-game';
 
 // Its game_over_shown means the tutorial's last step is made, though the game itself is not over.
-export type TutorialPageMessage = { readonly source: typeof PAGE; readonly type: 'game_ready' | 'game_over_shown' };
+type TutorialPageMessage = { readonly source: typeof PAGE; readonly type: 'game_ready' | 'game_over_shown' };
 
 const STYLE = `
 body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column;

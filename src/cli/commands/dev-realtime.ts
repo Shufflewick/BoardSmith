@@ -13,7 +13,7 @@ import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-h
 import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { UI_ENTRY } from '../lib/game-project.js';
-import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
+import { claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from './game-runtime.js';
 
 function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { readonly game: string; readonly lobby: boolean }): VitePlugin {
@@ -30,7 +30,6 @@ function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { 
       return id === resolvedConfig ? `export const config = ${JSON.stringify(hostConfig)};` : null;
     },
     configureServer(server) {
-      answerAlive(server);
       const main = `/@fs/${toPosix(join(devHostDir, 'realtime-host-main.ts'))}`;
       serveDevDocuments(server, (url, query) => {
         // The dev host, with its bar, frames the game page; /index.html serves that page on its own.

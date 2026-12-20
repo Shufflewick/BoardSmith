@@ -218,5 +218,3 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     },
   };
 }
-
-export type DevTable = ReturnType<typeof createDevTable>;

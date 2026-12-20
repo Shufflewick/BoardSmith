@@ -19,7 +19,7 @@ const PRIORITY: readonly BarItem[] = ['help', 'actions', 'home', 'chat', 'messag
 // Left to right, home anchored at the start and the destructive Leave last before the gear.
 const DISPLAY: readonly BarItem[] = ['home', 'actions', 'help', 'chat', 'messages', 'copy_lesson_link', 'report_bug', 'leave', 'controls'];
 
-export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
+const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
   home: 'Back to Shufflewick',
   help: 'Rules and tutorials',
   chat: 'Table chat',
@@ -30,7 +30,7 @@ export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
 };
 
 // What the shell says of the host's connection when it is not good; the tone names the dot's colour.
-export const HOST_CONNECTION_NOTES = {
+const HOST_CONNECTION_NOTES = {
   slow: { tone: 'slow', title: 'Your connection is slow.' },
   lost: { tone: 'lost', title: 'Your connection was lost. Reconnecting...' },
 } as const;

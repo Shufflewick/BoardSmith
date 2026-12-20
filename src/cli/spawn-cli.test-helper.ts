@@ -10,7 +10,7 @@ export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..
 
 export const CLI_BIN = join(REPO_ROOT, 'bin', 'boardsmith.js');
 
-export const PIPELINE_BIN = join(REPO_ROOT, 'bin', 'boardsmith-pipeline.js');
+const PIPELINE_BIN = join(REPO_ROOT, 'bin', 'boardsmith-pipeline.js');
 
 export interface SpawnResult {
   code: number;
