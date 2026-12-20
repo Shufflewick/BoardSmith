@@ -32,36 +32,30 @@ const listed = (names: readonly string[]) => names.map((name) => `'${name}'`).jo
 export const isThemeTokens = (value: unknown): value is Record<string, string> =>
   isFields(value) && Object.entries(value).every(([token, setting]) => token.startsWith('--bsg-') && typeof setting === 'string');
 
-const UNREAD_KEYS: readonly string[] = ['chat', 'messages'];
+const UNREAD_KEYS: readonly unknown[] = ['chat', 'messages'];
+const isItems = (items: unknown): items is HostAction[] => Array.isArray(items) && items.every(isHostAction) && new Set(items).size === items.length;
+const isUnread = (unread: unknown) => isFields(unread) && Object.entries(unread).every(([key, count]) => UNREAD_KEYS.includes(key) && isCount(count));
+const isLine = (text: unknown) => typeof text === 'string' && text.trim() !== '';
+const optional = (key: string, check: (value: unknown) => boolean) => (fields: Fields) => fields[key] === undefined || check(fields[key]);
 
-function hostChromeProblem({ items, unread, connection, helpUrl, notice, theme }: Fields): string | null {
-  if (!Array.isArray(items) || !items.every(isHostAction) || new Set(items).size !== items.length) {
-    return `items must list each item at most once, from ${listed(HOST_ACTIONS)}; send [] to offer none.`;
-  }
-  if (unread !== undefined && !(isFields(unread) && Object.entries(unread).every(([key, count]) => UNREAD_KEYS.includes(key) && isCount(count)))) {
-    return 'unread must be { chat?, messages? }, each a whole number of 0 or more.';
-  }
-  if (connection !== undefined && !(HOST_CONNECTIONS as readonly unknown[]).includes(connection)) return `connection must be one of ${listed(HOST_CONNECTIONS)}.`;
-  if (helpUrl !== undefined && !(typeof helpUrl === 'string' && /^https?:\/\/\S+$/.test(helpUrl))) return 'helpUrl must be an http:// or https:// address.';
-  if (helpUrl !== undefined && !items.includes('help')) return "helpUrl is where the Help item opens, so items must include 'help' to send one.";
-  if (notice !== undefined && !(typeof notice === 'string' && notice.trim() !== '')) return 'notice must be text that is not blank; leave it out for none.';
-  if (theme !== undefined && !isThemeTokens(theme)) return "theme must be an object of --bsg-* tokens, e.g. { '--bsg-accent': '#00d9ff' }.";
-  return null;
-}
+const CHROME_KEYS = ['items', 'unread', 'connection', 'helpUrl', 'notice', 'theme'] as const satisfies readonly (keyof HostChrome)[];
+
+// In order, so a later check may rely on items being read.
+const CHECKS: readonly { readonly valid: (fields: Fields) => boolean; readonly problem: string }[] = [
+  { valid: ({ items }) => isItems(items), problem: `items must list each item at most once, from ${listed(HOST_ACTIONS)}; send [] to offer none.` },
+  { valid: optional('unread', isUnread), problem: 'unread must be { chat?, messages? }, each a whole number of 0 or more.' },
+  { valid: optional('connection', (connection) => (HOST_CONNECTIONS as readonly unknown[]).includes(connection)), problem: `connection must be one of ${listed(HOST_CONNECTIONS)}.` },
+  { valid: optional('helpUrl', (url) => typeof url === 'string' && /^https?:\/\/\S+$/.test(url)), problem: 'helpUrl must be an http:// or https:// address.' },
+  { valid: ({ items, helpUrl }) => helpUrl === undefined || (items as HostAction[]).includes('help'), problem: "helpUrl is where the Help item opens, so items must include 'help' to send one." },
+  { valid: optional('notice', isLine), problem: 'notice must be text that is not blank; leave it out for none.' },
+  { valid: optional('theme', isThemeTokens), problem: "theme must be an object of --bsg-* tokens, e.g. { '--bsg-accent': '#00d9ff' }." },
+];
 
 // The bar a host's host_chrome message offers, with only its own fields, or why the page ignores the message.
 export function readHostChrome(message: Fields): HostChrome | string {
-  const problem = hostChromeProblem(message);
-  if (problem !== null) return `[boardsmith] The host's host_chrome message was ignored, so the page keeps the bar it had: ${problem}`;
-  const { items, unread, connection, helpUrl, notice, theme } = message as unknown as HostChrome;
-  return {
-    items,
-    ...(unread !== undefined && { unread }),
-    ...(connection !== undefined && { connection }),
-    ...(helpUrl !== undefined && { helpUrl }),
-    ...(notice !== undefined && { notice }),
-    ...(theme !== undefined && { theme }),
-  };
+  const problem = CHECKS.find(({ valid }) => !valid(message))?.problem;
+  if (problem !== undefined) return `[boardsmith] The host's host_chrome message was ignored, so the page keeps the bar it had: ${problem}`;
+  return Object.fromEntries(CHROME_KEYS.filter((key) => message[key] !== undefined).map((key) => [key, message[key]])) as unknown as HostChrome;
 }
 
 // The action a frame's host_action message asks for, or why it is not passed on.
