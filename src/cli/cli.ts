@@ -46,7 +46,7 @@ export function createProgram(): Command {
     .option('-p, --port <port>', 'Dev host server port', '5173')
     .option('--host <host>', 'Host to bind the server to (default: 127.0.0.1, local-only; pass 0.0.0.0 or --lan to serve to your whole network; cannot be combined with --lan)')
     .option('--lan', 'Shorthand for --host 0.0.0.0 -- serves to your whole network (cannot be combined with --host)')
-    .option('--players <count>', 'Initial number of players (default: the game\'s minPlayers, or seats.min for a real-time game)')
+    .option('--players <count>', 'Initial number of players (default: the fewest the game takes)')
     .option('--lobby', 'A real-time game only: wait for the host to start a match after players check in')
     .option('--bot <players...>', 'A real-time game only: seats its bots play (e.g., --bot 1 or --bot 2 4)')
     .option('--tutorial', "Open the game's tutorial page alone, at the fewest seats the game takes")

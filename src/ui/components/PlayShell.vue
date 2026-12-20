@@ -566,7 +566,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
   overflow: auto;
   scrollbar-gutter: stable;
   container-type: inline-size;
-  /* regionWidth reads the computed width as the content box, whatever a game sets globally (#1343). */
+  /* Content box, so the min-heights below are the board's own room, whatever a game sets globally (#1343). */
   box-sizing: content-box;
   /* Pinch and pan here are useBoardZoom's: iOS will not let a page turn its own pinch off (#1609). */
   touch-action: none;

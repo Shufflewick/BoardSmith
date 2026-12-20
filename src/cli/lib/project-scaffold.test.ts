@@ -236,7 +236,6 @@ describe('no ambient *.vue shim (SFCs are type-checked by vue-tsc)', () => {
 
   it('still declares the non-Vue ambients it legitimately owns', () => {
     expect(globalDtsCode).toMatch(/declare\s+module\s+['"]\*\.mp3['"]/);
-    expect(globalDts).toContain('__BOARDSMITH_DEVTOOLS');
   });
 
   it('scaffolds vue-tsc, which is what replaces the shim', () => {

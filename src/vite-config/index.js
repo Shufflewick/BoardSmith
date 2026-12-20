@@ -64,8 +64,8 @@ export const TEST_POOL_OPTIONS = { forks: { execArgv: WORKER_EXEC_ARGV }, thread
 /**
  * Files no test imports whose change makes `vitest --changed` run the whole suite: vitest's own
  * triggers, the project's `vite.config.*` or `vitest.config.*` (vitest 3's default glob ends in `/**`
- * and so misses the file itself, #1419, #1420), and its `boardsmith.json`, which `TestGame` and the
- * headless session read game options from (#1211). BoardSmith's own vitest config uses it too.
+ * and so misses the file itself, #1419, #1420), and its `boardsmith.json`,
+ * which a game's tests may read (#1211). BoardSmith's own vitest config uses it too.
  *
  * Every trigger is anchored at the project root (vite's `root`, not a `test.root` inside it), which a
  * plugin learns from the config it is handed (#1307): vitest matches triggers against absolute paths
