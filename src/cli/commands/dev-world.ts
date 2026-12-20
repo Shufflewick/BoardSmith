@@ -220,7 +220,7 @@ async function openWorld(
   const queue = createRulesReloadQueue<WorldRuntime>({
     what: 'world',
     load: options.reloadRules,
-    adopt: reloadWorld,
+    adopt: adoptRules,
     tell: (notice) => {
       if (closed !== null) return;
       if (notice.state === 'reloaded') {
@@ -275,14 +275,14 @@ async function openWorld(
   let adopting: Promise<void> = Promise.resolve();
 
   // A reload that lands once the world is closing must not open it again: that world would run unlocked and hold its files open.
-  function reloadWorld(rules: WorldRuntime): Promise<void> {
+  function adoptRules(rules: WorldRuntime): Promise<void> {
     if (closed !== null) return rules.worker.close();
-    const swap = swapRules(rules);
+    const swap = reloadWorld(rules);
     adopting = swap.catch(() => {});
     return swap;
   }
 
-  async function swapRules(rules: WorldRuntime): Promise<void> {
+  async function reloadWorld(rules: WorldRuntime): Promise<void> {
     let seated: Array<[string, number]> = [];
     try {
       if (running.worker.alive) {
