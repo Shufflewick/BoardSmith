@@ -686,7 +686,7 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
 }
 
 // A world's clock is made inside each run, so the purity check compares the wakes too. Without a time, a world's clock refuses to be read.
-function timing<R extends object>(game: GameRules<unknown>, now: number | undefined, run: (clock: AnyClock | undefined) => R): R | (R & { readonly wakes: Wakes }) | Refusal {
+function timing<R extends object>(game: Pick<GameRules<unknown>, 'name' | 'world' | 'wakes'>, now: number | undefined, run: (clock: AnyClock | undefined) => R): R | (R & { readonly wakes: Wakes }) | Refusal {
   const clock = now !== undefined || game.world === true ? clocked(game, now) : undefined;
   try {
     const done = run(clock?.tools);
