@@ -151,7 +151,8 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
       assert(top.startsWith('DIV.scrim'), `a tap on the action bar lands on ${top}, not the drawer's backdrop`);
     });
     await check("Tab from the open drawer never reaches the board or the action bar under its backdrop (#2036)", async () => {
-      await frame.locator('.mobile-strip__toggle').focus();
+      // From the game's first stop: WebKit's Tab leaves the frame after the drawer's toggle, its last, rather than wrapping.
+      await frame.locator('.sr-skip').focus();
       // WebKit's Tab skips buttons unless Option is held, as Safari's own default does.
       const tab = browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
       const reached = [];
