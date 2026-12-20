@@ -179,6 +179,8 @@ describe('boardsmith dev on a real-time project', () => {
     try {
       expect(run.output()).toContain('Bots play seat 2.');
       const first = page(port);
+      // Seated before the second page connects, since seats go in the order hellos arrive.
+      await first.until(() => first.heard.length > 0);
       const second = page(port);
       await first.until(() => first.heard.some((message) => message.type === 'step'));
       await second.until(() => second.heard.length > 0);
