@@ -22,7 +22,8 @@ export function createHideChrome(): HideChrome {
 
 /**
  * Hide the shell's players panel and action bar while `hidden` returns true.
- * Call it in a board's `setup`; see the file comment.
+ * A phone keeps its menu button, so the menu, players and log stay one tap away.
+ * Call it in a board's `setup`.
  */
 export function useHideChrome(hidden: () => boolean): void {
   const chrome = inject(HIDE_CHROME_KEY, null);

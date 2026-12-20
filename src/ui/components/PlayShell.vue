@@ -1,10 +1,15 @@
 <script setup lang="ts">
 // ShufflewickPub's world e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, inject, nextTick, ref, useSlots, watch, watchEffect } from 'vue';
+import { computed, inject, nextTick, onScopeDispose, ref, useSlots, watch, watchEffect } from 'vue';
 import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
 import PlayerToken from './PlayerToken.vue';
+import PhoneMenuBar from './PhoneMenuBar.vue';
+import SidebarFooter from './SidebarFooter.vue';
+import { unreadFor, type HostBarItem } from './shellBar.js';
+import type { HostAction, HostChrome } from '../hostChrome.js';
+import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
 import { tryUseBoardInteraction } from '../composables/useBoardInteraction.js';
 import { useDrawnBoardElements } from '../composables/useDrawnBoardElements.js';
@@ -126,6 +131,11 @@ const props = withDefaults(defineProps<{
   drawerLeavesControls?: boolean;
   /** Where the phone strip puts `#player-strip-extra`. Default `'beside'`. */
   phoneStripExtra?: PhoneStripExtra;
+  /**
+   * What the host offers in the bar this shell draws for it (#2083), or null outside a host, where the bar holds
+   * only Actions and Game controls. Choosing an item emits `host-action`, except Help with a `helpUrl`, which opens it.
+   */
+  hostChrome?: HostChrome | null;
 }>(), {
   showTurnStatus: true,
   phoneStripExtra: 'beside',
@@ -142,6 +152,7 @@ const emit = defineEmits<{
   'update:mobileExpanded': [value: boolean];
   'update:actionBarMinimized': [value: boolean];
   undo: [];
+  'host-action': [action: HostAction];
 }>();
 
 defineSlots<{
@@ -170,7 +181,7 @@ defineSlots<{
   'player-token-extra'(props: { player: Player }): unknown;
   /** The game's per-seat content, under each token in the rail and beside it in the phone strip. */
   'player-strip-extra'(props: { player: Player }): unknown;
-  /** The controls menu, at the far left of the action bar. Its contents are the
+  /** The controls menu, in the phone's menu bar and the sidebar's footer. Its contents are the
    *  adapter's: a table's carries undo, hints and the tutorial. */
   controls(): unknown;
   /** Replace the action panel wholesale. `boardFailed` is true while the board shows
@@ -191,7 +202,16 @@ const railed = computed({
   get: () => props.sidebarRail,
   set: (value: boolean) => emit('update:sidebarRail', value),
 });
-const railDrawn = computed(() => !props.isCompact && railed.value);
+// A short landscape phone has no height for the full sidebar, so it always gets the rail.
+const shortLandscape = ref(false);
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const query = window.matchMedia('(orientation: landscape) and (height <= 600px)');
+  const read = () => { shortLandscape.value = query.matches; };
+  read();
+  query.addEventListener('change', read);
+  onScopeDispose(() => query.removeEventListener('change', read));
+}
+const railDrawn = computed(() => !props.isCompact && (railed.value || shortLandscape.value));
 const expanded = computed({
   get: () => props.mobileExpanded,
   set: (value: boolean) => emit('update:mobileExpanded', value),
@@ -229,6 +249,8 @@ const barToggleLabel = computed(() => {
   if (!actionBarCollapsed.value) return 'Collapse action bar';
   return barWaitsOnMe.value ? 'Show actions, your move' : 'Show actions';
 });
+const actionsName = computed(() => (actionBarCollapsed.value && barWaitsOnMe.value ? 'Actions, your move' : 'Actions'));
+const actionsAttention = computed(() => actionBarCollapsed.value && barWaitsOnMe.value);
 
 function toggleActionBar(): void {
   // Read what the player sees before releasing the override, or a bar held open over the preference reports itself as down.
@@ -301,7 +323,9 @@ const actionBarFrameEl = ref<HTMLElement | null>(null);
 watch(() => props.chromeHidden, async (hidden) => {
   const focused = document.activeElement;
   if (!hidden || !(focused instanceof HTMLElement)) return;
-  if (!sidebarEl.value?.contains(focused) && !actionBarFrameEl.value?.contains(focused)) return;
+  // A phone keeps its menu button over hidden chrome, so focus in the sidebar stays there.
+  const hidesFocus = actionBarFrameEl.value?.contains(focused) || (!props.isCompact && sidebarEl.value?.contains(focused));
+  if (!hidesFocus) return;
   await nextTick();
   boardRegionEl.value?.focus();
 });
@@ -362,7 +386,7 @@ const boardOverlaysEl = ref<HTMLElement | null>(null);
 const modalHostEl = ref<HTMLElement | null>(null);
 const drawerToggleEl = ref<HTMLElement | null>(null);
 watchEffect((onCleanup) => {
-  const covers = expanded.value && !props.chromeHidden;
+  const covers = expanded.value;
   const coversControls = covers && !props.drawerLeavesControls;
   const covered = [
     ...(covers ? [boardNoticeEl.value, boardRegionEl.value, boardOverlaysEl.value] : []),
@@ -389,11 +413,35 @@ watch(() => props.mobileExpanded, (open) => {
 const drawerName = computed(() => (props.messages === null ? 'Players' : 'Players and log'));
 const logLines = computed(() => props.messages ?? []);
 const logShown = computed(() => props.messages !== null && !railDrawn.value);
+const unreadTotal = computed(() => props.unreadLogCount + unreadFor('chat', props.hostChrome ?? null) + unreadFor('messages', props.hostChrome ?? null));
 const mobileToggleLabel = computed(() => {
-  const name = drawerName.value.toLowerCase();
-  if (props.mobileExpanded) return `Hide ${name}`;
-  return props.unreadLogCount > 0 ? `Show ${name}, ${props.unreadLogCount} new` : `Show ${name}`;
+  if (props.mobileExpanded) return 'Close menu';
+  const parts = [`Open menu, ${drawerName.value.toLowerCase()}`];
+  if (unreadTotal.value > 0) parts.push(`${unreadTotal.value} new`);
+  if (actionsAttention.value) parts.push('your move');
+  return parts.join(', ');
 });
+
+function closeDrawer(): void {
+  expanded.value = false;
+  nextTick(() => drawerToggleEl.value?.focus());
+}
+
+function onSidebarKeydown(event: KeyboardEvent): void {
+  if (expanded.value && !event.defaultPrevented) handleEscape(event, closeDrawer);
+}
+
+function chooseHostItem(item: HostBarItem): void {
+  if (!(item === 'help' && props.hostChrome?.helpUrl)) emit('host-action', item);
+  if (expanded.value) closeDrawer();
+}
+
+function toggleActionsFromMenu(): void {
+  toggleActionBar();
+  if (expanded.value) closeDrawer();
+}
+
+const updateWaiting = computed(() => props.hostChrome?.items.includes('reload_update') === true);
 </script>
 
 <template>
@@ -401,6 +449,7 @@ const mobileToggleLabel = computed(() => {
     class="game-shell__game"
     :class="{ 'chrome-hidden': chromeHidden, 'action-bar-collapsed': actionBarCollapsed, 'action-bar-minimized': actionBarMinimized, 'drawer-leaves-controls': drawerLeavesControls }"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
+    :data-bs-host-bar="hostChrome ? '' : undefined"
   >
     <div class="stage">
       <aside
@@ -409,8 +458,10 @@ const mobileToggleLabel = computed(() => {
         :class="{ rail: railDrawn, 'mobile-expanded': expanded }"
         :aria-label="drawerName"
         data-testid="bs-seats"
+        @keydown="onSidebarKeydown"
       >
         <button
+          v-if="!shortLandscape"
           class="side-edge"
           type="button"
           :aria-label="railed ? 'Expand panel' : 'Collapse panel'"
@@ -422,8 +473,25 @@ const mobileToggleLabel = computed(() => {
           </svg>
         </button>
 
-        <div class="mobile-strip" :class="{ 'mobile-strip--extra-beside': phoneStripExtra === 'beside' }">
+        <div
+          class="mobile-strip"
+          :class="{ 'mobile-strip--extra-beside': phoneStripExtra === 'beside', 'mobile-strip--open': expanded }"
+          :style="expanded ? hostChrome?.theme : undefined"
+        >
+          <PhoneMenuBar
+            v-if="expanded"
+            :chrome="hostChrome ?? null"
+            :has-controls="!!$slots.controls"
+            :actions-name="actionsName"
+            :actions-attention="actionsAttention"
+            :actions-expanded="!actionBarCollapsed"
+            @choose="chooseHostItem"
+            @toggle-actions="toggleActionsFromMenu"
+          >
+            <template #controls><slot name="controls"></slot></template>
+          </PhoneMenuBar>
           <PlayersPanel
+            v-else
             class="mobile-strip__players"
             :players="players"
             :player-seat="playerSeat"
@@ -441,17 +509,24 @@ const mobileToggleLabel = computed(() => {
             type="button"
             :aria-expanded="expanded"
             :aria-label="mobileToggleLabel"
-            @click="expanded = !expanded"
+            data-testid="bs-menu-toggle"
+            @click="expanded ? closeDrawer() : (expanded = true)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span
-              v-if="unreadLogCount > 0"
+              v-if="!expanded && unreadTotal > 0"
               class="mobile-strip__unread"
               data-bs-unread
               aria-hidden="true"
-            >{{ unreadLogCount > 99 ? '99+' : unreadLogCount }}</span>
+            >{{ unreadTotal > 99 ? '99+' : unreadTotal }}</span>
+            <span
+              v-else-if="!expanded && actionsAttention"
+              class="mobile-strip__attention"
+              aria-hidden="true"
+            ></span>
+            <span v-if="connection" class="mobile-strip__conn" :class="connection.tone" aria-hidden="true"></span>
           </button>
         </div>
 
@@ -487,6 +562,19 @@ const mobileToggleLabel = computed(() => {
             class="sidebar-history"
           />
         </div>
+
+        <SidebarFooter
+          v-if="!isCompact"
+          :chrome="hostChrome ?? null"
+          :rail="railDrawn"
+          :actions-name="actionsName"
+          :actions-attention="actionsAttention"
+          :actions-expanded="!actionBarCollapsed"
+          @choose="chooseHostItem"
+          @toggle-actions="toggleActionBar"
+        >
+          <template #controls><slot name="controls"></slot></template>
+        </SidebarFooter>
       </aside>
 
       <div ref="boardViewportEl" class="board-viewport" :style="{ '--bsg-bar-clearance': `${barClearance}px`, '--bsg-board-tail': `${boardTail}px`, '--bsg-board-visible-height': `${boardVisibleHeight}px` }">
@@ -498,6 +586,13 @@ const mobileToggleLabel = computed(() => {
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
+        <div v-if="hostChrome?.notice || updateWaiting" class="host-notice" role="status" :style="hostChrome?.theme" data-testid="bs-host-notice">
+          <span v-if="hostChrome?.notice">{{ hostChrome.notice }}</span>
+          <template v-if="updateWaiting">
+            <span>A new version of the game is ready.</span>
+            <button type="button" class="host-notice__reload" @click="emit('host-action', 'reload_update')">Reload</button>
+          </template>
+        </div>
         <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
         <main
           class="boardregion"
@@ -521,6 +616,74 @@ const mobileToggleLabel = computed(() => {
         <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls"><slot name="touch-controls"></slot></div>
         <div ref="modalHostEl" class="game-shell__game-modal-host" id="bs-game-modal"></div>
 
+        <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084); the toggle is the bar's sibling because the bar's scroller would clip it. -->
+        <div ref="actionBarFrameEl" class="actionbar-frame">
+          <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ collapsed: actionBarCollapsed }" role="region" aria-label="Actions" data-testid="bs-actionbar">
+            <template v-if="!actionBarCollapsed && (mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0)">
+              <PlayerToken
+                v-if="panelToken"
+                class="turn-token"
+                :name="panelToken.name"
+                :seat="panelToken.seat"
+                :color="panelToken.color"
+                :out="panelToken.out !== undefined"
+                :size="30"
+              />
+              <span v-if="platformActionPanelEscapeHatch" class="turn">
+                <span class="pr">{{ prompt }}</span>
+              </span>
+              <template v-else>
+                <slot name="action-panel" :board-failed="boardFailed">
+                  <ActionPanel
+                    :available-actions="availableActions!"
+                    :action-metadata="actionMetadata!"
+                    :is-action-help-visible="isActionHelpVisible"
+                    :disabled-actions="disabledActions"
+                    :actions-pending="actionsPending"
+                    :is-my-turn="mayAct"
+                    :completed="completed"
+                    :can-undo="canUndo"
+                    :messages="logLines"
+                    :current-player-name="currentPlayerName"
+                    :current-player-color="currentPlayerColor"
+                    :awaiting-players="awaitingPlayers"
+                    :board-failed="boardFailed"
+                    @undo="emit('undo')"
+                  />
+                </slot>
+                <slot name="actionbar-extra"></slot>
+              </template>
+            </template>
+          </div>
+
+          <div v-if="showBarMore" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
+            <span class="bar-more__label">More
+              <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+
+          <button
+            ref="barToggleEl"
+            class="bar-edge"
+            type="button"
+            :aria-label="barToggleLabel"
+            :aria-expanded="!actionBarCollapsed"
+            aria-controls="bs-actionbar"
+            data-testid="bs-actionbar-toggle"
+            @click="toggleActionBar"
+          >
+            <span v-if="actionBarCollapsed" class="bar-edge__label">Actions</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span
+              v-if="actionBarCollapsed && barWaitsOnMe"
+              class="bar-edge__attention"
+              data-testid="bs-actionbar-attention"
+              aria-hidden="true"
+            ></span>
+          </button>
+        </div>
       </div>
 
       <div
@@ -529,77 +692,6 @@ const mobileToggleLabel = computed(() => {
         aria-hidden="true"
         @click="expanded = false"
       ></div>
-    </div>
-
-    <!-- Out of flow so the bar never reflows the board (#1514); the toggle is the bar's sibling because the bar's scroller would clip it. -->
-    <div ref="actionBarFrameEl" class="actionbar-frame">
-      <div ref="actionBarEl" id="bs-actionbar" class="actionbar" :class="{ collapsed: actionBarCollapsed }" role="region" aria-label="Actions" data-testid="bs-actionbar">
-        <slot name="controls"></slot>
-
-        <template v-if="!actionBarCollapsed && (mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0)">
-          <PlayerToken
-            v-if="panelToken"
-            class="turn-token"
-            :name="panelToken.name"
-            :seat="panelToken.seat"
-            :color="panelToken.color"
-            :out="panelToken.out !== undefined"
-            :size="30"
-          />
-          <span v-if="platformActionPanelEscapeHatch" class="turn">
-            <span class="pr">{{ prompt }}</span>
-          </span>
-          <template v-else>
-            <slot name="action-panel" :board-failed="boardFailed">
-              <ActionPanel
-                :available-actions="availableActions!"
-                :action-metadata="actionMetadata!"
-                :is-action-help-visible="isActionHelpVisible"
-                :disabled-actions="disabledActions"
-                :actions-pending="actionsPending"
-                :is-my-turn="mayAct"
-                :completed="completed"
-                :can-undo="canUndo"
-                :messages="logLines"
-                :current-player-name="currentPlayerName"
-                :current-player-color="currentPlayerColor"
-                :awaiting-players="awaitingPlayers"
-                :board-failed="boardFailed"
-                @undo="emit('undo')"
-              />
-            </slot>
-            <slot name="actionbar-extra"></slot>
-          </template>
-        </template>
-      </div>
-
-      <div v-if="showBarMore" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
-        <span class="bar-more__label">More
-          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </div>
-
-      <button
-        ref="barToggleEl"
-        class="bar-edge"
-        type="button"
-        :aria-label="barToggleLabel"
-        :aria-expanded="!actionBarCollapsed"
-        aria-controls="bs-actionbar"
-        data-testid="bs-actionbar-toggle"
-        @click="toggleActionBar"
-      >
-        <span v-if="actionBarCollapsed" class="bar-edge__label">Actions</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span
-          v-if="actionBarCollapsed && barWaitsOnMe"
-          class="bar-edge__attention"
-          data-testid="bs-actionbar-attention"
-          aria-hidden="true"
-        ></span>
-      </button>
     </div>
 
     <div v-if="$slots.debug" data-testid="bs-debug" data-bs-outside-modal>
@@ -732,9 +824,33 @@ const mobileToggleLabel = computed(() => {
   z-index: 5;
   pointer-events: none;
 }
-.conn-dot.connected { background: var(--bsg-ok); }
-.conn-dot.stale     { background: var(--bsg-warn); }
-.conn-dot.connecting { background: var(--bsg-away); }
+:is(.conn-dot, .mobile-strip__conn).connected { background: var(--bsg-ok); }
+:is(.conn-dot, .mobile-strip__conn).stale     { background: var(--bsg-warn); }
+:is(.conn-dot, .mobile-strip__conn).connecting { background: var(--bsg-away); }
+
+.host-notice {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bsg-s1) var(--bsg-s3);
+  padding: var(--bsg-s1) var(--bsg-s3);
+  background: var(--bsg-surface);
+  color: var(--bsg-ink);
+  border-bottom: 1px solid var(--bsg-line);
+  font-size: var(--bsg-text-sm);
+}
+.host-notice__reload {
+  min-height: 44px;
+  padding: 0 var(--bsg-s3);
+  border-radius: var(--bsg-r-sm);
+  border: 1px solid var(--bsg-line-2);
+  background: var(--bsg-surface-2);
+  color: var(--bsg-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 
 .board-viewport {
   flex: 1;
@@ -793,7 +909,8 @@ const mobileToggleLabel = computed(() => {
   align-items: center;
   align-content: flex-start;
   gap: 8px;
-  padding: var(--bsg-panel-pad) calc(var(--bsg-s4) + var(--bsg-safe-right)) var(--bsg-panel-pad) calc(var(--bsg-s4) + var(--bsg-safe-left));
+  /* The stage already keeps the board viewport, and so the bar, clear of the side safe areas. */
+  padding: var(--bsg-panel-pad) var(--bsg-s4);
   /* The bottom safe area is a border, not padding: a scroller shows its content through its padding (#1611). */
   border-bottom: var(--bsg-safe-bottom) solid var(--bsg-surface);
   box-sizing: border-box;
@@ -821,35 +938,6 @@ const mobileToggleLabel = computed(() => {
   padding-top: 0;
   padding-bottom: 0;
   overflow: visible;
-}
-
-.actionbar.collapsed :deep(.menubtn) {
-  position: relative;
-  height: var(--bsg-action-bar-line);
-  border: none;
-  padding: 0;
-}
-.actionbar.collapsed :deep(.menubtn)::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 24px;
-}
-@media (pointer: coarse) {
-  .actionbar.collapsed :deep(.menubtn)::before {
-    height: 44px;
-  }
-}
-.actionbar.collapsed :deep(.menubtn):focus-visible {
-  box-shadow: inset 0 0 0 2px var(--bsg-accent);
-}
-.actionbar.collapsed :deep(.menubtn svg) {
-  /* No taller than the line, or its box hangs off the bottom of the screen and scrolls the page (#1525). */
-  width: var(--bsg-action-bar-line);
-  height: var(--bsg-action-bar-line);
-  transform: rotate(90deg);
 }
 
 .bar-more {
@@ -889,7 +977,7 @@ const mobileToggleLabel = computed(() => {
 .bar-edge {
   position: absolute;
   top: 0;
-  right: calc(12px + var(--bsg-safe-right));
+  right: 12px;
   transform: translateY(calc(var(--bsg-bar-edge-drop) - 100%));
   z-index: 32;
 }
@@ -947,10 +1035,6 @@ const mobileToggleLabel = computed(() => {
   pointer-events: none;
 }
 
-.actionbar-controls {
-  margin-right: 4px;
-}
-
 .turn-token {
   margin-right: 4px;
 }
@@ -995,7 +1079,43 @@ const mobileToggleLabel = computed(() => {
     display: flex;
     align-items: center;
     gap: var(--bsg-s2);
-    padding: 6px calc(var(--bsg-host-corner-width) + var(--bsg-s2)) 6px var(--bsg-s3);
+    position: relative;
+    z-index: 2;
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 6px calc(var(--bsg-host-corner-width) + 6px) 6px var(--bsg-s3);
+    background: var(--bsg-surface);
+    color: var(--bsg-ink);
+  }
+  .mobile-strip--open {
+    gap: 2px;
+    padding-left: 6px;
+    border-bottom: 1px solid var(--bsg-line);
+  }
+  .conn-dot {
+    display: none;
+  }
+  .mobile-strip__conn {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bsg-away);
+    border: 1px solid var(--bsg-surface);
+    pointer-events: none;
+  }
+  .mobile-strip__attention {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--bsg-accent);
+    border: 1px solid var(--bsg-surface);
+    pointer-events: none;
   }
   .mobile-strip__players {
     flex: 1;
@@ -1040,19 +1160,13 @@ const mobileToggleLabel = computed(() => {
     display: grid;
     place-items: center;
     position: relative;
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     border-radius: var(--bsg-r-sm);
-    background: transparent;
+    background: var(--bsg-surface-2);
     border: 1px solid var(--bsg-line);
-    color: var(--bsg-ink-2);
+    color: var(--bsg-ink);
     cursor: pointer;
-  }
-  @media (pointer: coarse) {
-    .mobile-strip__toggle {
-      width: 44px;
-      height: 44px;
-    }
   }
   .mobile-strip__toggle svg {
     width: 16px;
@@ -1192,10 +1306,29 @@ const mobileToggleLabel = computed(() => {
 }
 
 
-.chrome-hidden .sidebar,
-.chrome-hidden .scrim,
+.chrome-hidden .sidebar:not(.mobile-expanded),
 .chrome-hidden .actionbar-frame {
   display: none;
+}
+/* A phone keeps its menu button over the hidden chrome, so the player can still reach the menu, players and log. */
+@media (width < 640px) {
+  .chrome-hidden .sidebar:not(.mobile-expanded) {
+    display: flex;
+    position: absolute;
+    top: var(--bsg-safe-top);
+    right: var(--bsg-safe-right);
+    width: auto;
+    z-index: 50;
+    border: none;
+    background: transparent;
+  }
+  .chrome-hidden .sidebar:not(.mobile-expanded) .mobile-strip {
+    background: transparent;
+    padding-left: 0;
+  }
+  .chrome-hidden .sidebar:not(.mobile-expanded) .mobile-strip__players {
+    display: none;
+  }
 }
 .game-shell__game.chrome-hidden {
   --bsg-panel-reserved: 0px;

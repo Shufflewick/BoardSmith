@@ -53,7 +53,7 @@
       </template>
 
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="hasHelpToShow" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu :has-action-help="hasHelpToShow" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
       </template>
 
       <template #board>

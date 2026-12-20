@@ -1,0 +1,52 @@
+// The utility items the shell draws in its phone bar and sidebar footer: the host's (#2083) beside the shell's own Actions and Game controls (#2084).
+import type { HostAction, HostChrome } from '../hostChrome.js';
+
+// reload_update is the host's update notice, drawn over the board rather than as a bar item.
+export type HostBarItem = Exclude<HostAction, 'reload_update'>;
+
+export type BarItem = HostBarItem | 'actions' | 'controls';
+
+// Highest first: on a narrow phone the lowest go into the overflow menu. The close chevron is pinned and never overflows.
+const PRIORITY: readonly BarItem[] = ['help', 'actions', 'home', 'chat', 'messages', 'leave', 'report_bug', 'copy_lesson_link', 'controls'];
+
+// Left to right, home anchored at the start and the destructive Leave last before the gear.
+const DISPLAY: readonly BarItem[] = ['home', 'actions', 'help', 'chat', 'messages', 'copy_lesson_link', 'report_bug', 'leave', 'controls'];
+
+export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
+  home: 'Back to Shufflewick',
+  help: 'Rules and tutorials',
+  chat: 'Table chat',
+  messages: 'Messages',
+  leave: 'Leave table',
+  report_bug: 'Report a bug',
+  copy_lesson_link: 'Copy lesson link',
+};
+
+const isHostBarItem = (action: HostAction): action is HostBarItem => action !== 'reload_update';
+
+// The host's items, in display order; none outside a host.
+export function hostBarItems(chrome: HostChrome | null): HostBarItem[] {
+  const offered = new Set((chrome?.items ?? []).filter(isHostBarItem));
+  return DISPLAY.filter((item): item is HostBarItem => offered.has(item as HostBarItem));
+}
+
+// Every item the phone bar may show, highest priority first.
+export function barByPriority(chrome: HostChrome | null, hasControls: boolean): BarItem[] {
+  const host = new Set<BarItem>(hostBarItems(chrome));
+  return PRIORITY.filter((item) => host.has(item) || item === 'actions' || (item === 'controls' && hasControls));
+}
+
+export const inDisplayOrder = (items: readonly BarItem[]): BarItem[] => DISPLAY.filter((item) => items.includes(item));
+
+export function unreadFor(item: BarItem, chrome: HostChrome | null): number {
+  if (item === 'chat' || item === 'messages') return chrome?.unread?.[item] ?? 0;
+  return 0;
+}
+
+// How many of the items, by priority, the bar shows: all when they fit, else as many as fit beside the overflow button.
+export function fitBar(costs: readonly number[], room: number, menuCost: number): number {
+  if (costs.reduce((sum, cost) => sum + cost, 0) <= room) return costs.length;
+  let left = room - menuCost;
+  const shown = costs.findIndex((cost) => (left -= cost) < 0);
+  return shown === -1 ? costs.length : shown;
+}

@@ -301,7 +301,7 @@ onUnmounted(() => {
         </div>
       </template>
       <template #controls>
-        <ControlsMenu class="actionbar-controls" :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+        <ControlsMenu :has-action-help="false" :handedness="handedControls > 0" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
       </template>
       <template #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">

@@ -1111,7 +1111,6 @@ defineExpose({
 
       <template #controls>
         <ControlsMenu
-          class="actionbar-controls"
           :play="{ autoEndTurn, zoom: zoomLevel, canUndo: gatedCanUndo }"
           @update:auto-end-turn="autoEndTurn = $event"
           @update:zoom="setZoom"

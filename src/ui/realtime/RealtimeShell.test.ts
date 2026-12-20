@@ -447,9 +447,9 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(shell.find('.sidebar-history').exists()).toBe(false);
     expect(shell.get('[data-testid="bs-seats"]').attributes('aria-label')).toBe('Players');
     const toggle = shell.get('.mobile-strip__toggle');
-    expect(toggle.attributes('aria-label')).toBe('Show players');
+    expect(toggle.attributes('aria-label')).toBe('Open menu, players');
     await toggle.trigger('click');
-    expect(toggle.attributes('aria-label')).toBe('Hide players');
+    expect(toggle.attributes('aria-label')).toBe('Close menu');
   });
 
   it('hides the chrome while the board asks with useHideChrome', async () => {

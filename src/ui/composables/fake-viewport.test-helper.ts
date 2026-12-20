@@ -1,4 +1,4 @@
-// jsdom ships no matchMedia; this answers only `(width < Npx)` and `(orientation: portrait)` queries.
+// jsdom ships no matchMedia; this answers only the queries the shells ask, such as `(width < Npx)`.
 type Size = { width: number; height: number };
 type Listener = (event: { matches: boolean; media: string }) => void;
 
@@ -12,6 +12,7 @@ function answer(media: string, { width, height }: Size): boolean {
   const below = /^\(width < (\d+)px\)$/.exec(media);
   if (below) return width < Number(below[1]);
   if (media === '(orientation: portrait)') return height >= width;
+  if (media === '(orientation: landscape) and (height <= 600px)') return width > height && height <= 600;
   if (media === '(prefers-reduced-motion: reduce)') return false;
   if (media === '(prefers-color-scheme: light)') return false;
   throw new Error(`The fake viewport cannot answer the media query ${media}; teach fake-viewport.test-helper.ts it.`);
