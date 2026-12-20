@@ -146,19 +146,15 @@ function hostRelay(running: () => boolean, named: (names: SeatNames | null) => v
   });
 }
 
-/** What a host sends its page besides relay answers: its safe areas, its look and its bar. */
+// What a host sends its page besides relay answers: its safe areas, its look and its bar.
 export type RealtimeHostNews = Exclude<HostBridgeMessage, RelayAddressAnswer>;
 
 export interface RealtimeHost {
-  /** Tell the host the player chose one of its bar items. */
   action(action: HostAction): void;
   stop(): void;
 }
 
-/**
- * On a page whose address has `REALTIME_HOST_PARAM`, tell the host that frames it that the page draws the host's bar,
- * and hand `heard` each safe area, look and bar the host sends. Null on any other page, which has no host to hear.
- */
+// Null on a page no host frames: only an address with REALTIME_HOST_PARAM has a host to tell it draws the bar.
 export function joinRealtimeHost(heard: (news: RealtimeHostNews) => void): RealtimeHost | null {
   const host = window.parent;
   if (host === window || !new URL(location.href).searchParams.has(REALTIME_HOST_PARAM)) return null;
