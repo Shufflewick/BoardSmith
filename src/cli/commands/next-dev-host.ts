@@ -72,8 +72,6 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
   const clock = createNodeWorldClock();
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
-  // The seats that arrived and have not departed or left since.
-  const present = new Set<number>();
   const departing = new Map<number, ReturnType<typeof setTimeout>>();
   const call = <K extends keyof NextTableCalls>(type: K, ...callArgs: NextTableCalls[K][0]) => current.call<NextTableCalls[K][1]>(type, callArgs);
 
@@ -97,39 +95,52 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
 
   const showing = (seat: number) => [...pages.values()].includes(seat);
 
-  const changePresence = async (seat: number, change: PresenceChange): Promise<void> => {
-    if (change === 'arrive') present.add(seat);
-    else present.delete(seat);
-    const result = await call('presence', seat, change, Date.now());
-    await show(result.ok ? undefined : `Seat ${seat}'s ${change} was refused: ${result.reason}`);
+  // A presence change the rules refuse or throw at is told, and is tried again at the next showing, as the table did not record it.
+  const changePresence = async (seat: number, change: PresenceChange): Promise<string | undefined> => {
+    try {
+      const result = await call('presence', seat, change, Date.now());
+      return result.ok ? undefined : `Seat ${seat}'s ${change} was refused: ${result.reason}`;
+    } catch (error) {
+      return `Seat ${seat}'s ${change} threw: ${messageOf(error)}`;
+    }
   };
 
-  const arriveIfShown = async (seat: number): Promise<void> => {
-    clearTimeout(departing.get(seat));
-    departing.delete(seat);
-    if (showing(seat) && !present.has(seat)) await changePresence(seat, 'arrive');
+  const departAfterGrace = async (seat: number): Promise<void> => {
+    if (showing(seat) || !(await call('present')).includes(seat)) return;
+    await show(await changePresence(seat, 'depart'));
   };
 
-  // Departing waits out the grace, then runs in turn, unless a page has opened on the seat since.
-  const departLater = (seat: number): void => {
-    if (showing(seat) || !present.has(seat) || departing.has(seat)) return;
-    departing.set(
-      seat,
-      setTimeout(() => {
-        departing.delete(seat);
-        void inTurn(async () => {
-          if (!showing(seat) && present.has(seat)) await changePresence(seat, 'depart');
-        });
-      }, DEPART_GRACE_MS),
-    );
+  // What the pages show and what the world has seen are kept alike: a seat with a page open has arrived, and one with none departs after the grace.
+  const settle = async (): Promise<string[]> => {
+    const present = new Set(await call('present'));
+    const told: string[] = [];
+    for (const seat of new Set(pages.values())) {
+      if (seat === null) continue;
+      clearTimeout(departing.get(seat));
+      departing.delete(seat);
+      const refused = present.has(seat) ? undefined : await changePresence(seat, 'arrive');
+      if (refused !== undefined) told.push(refused);
+    }
+    for (const seat of present) {
+      if (showing(seat) || departing.has(seat)) continue;
+      departing.set(
+        seat,
+        setTimeout(() => {
+          departing.delete(seat);
+          void inTurn(() => departAfterGrace(seat));
+        }, DEPART_GRACE_MS),
+      );
+    }
+    return told;
   };
 
   const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys()): Promise<void> => {
     let message: ToPage;
     try {
+      const refused = await settle();
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
-      const told = [shown.notice, notice].filter((said) => said !== undefined).join(' ');
+      const told = [shown.notice, notice, ...refused].filter((said) => said !== undefined).join(' ');
       message = { type: 'table', ...shown, ...(told === '' ? {} : { notice: told }) };
       const due = await call('due');
       clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
@@ -156,31 +167,21 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
     return page({ type: 'answer', requestId, result });
   };
 
-  // Which seat a page shows, or the seat it gives up: a page still on a seat given up is somebody sitting down in the chair.
+  // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
   const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
     if (!(Number.isInteger(seat) && seat >= 1 && seat <= seats)) throw new Error(`There is no seat ${seat} at this table of ${seats}.`);
-    if (message.type === 'leave') await changePresence(seat, 'leave');
-    else {
-      const was = pages.get(page) ?? null;
-      pages.set(page, seat);
-      if (was !== null && was !== seat) departLater(was);
-    }
-    return arriveIfShown(seat);
-  };
-
-  // A new game has seen nobody arrive, so every seat with a page open arrives again.
-  const restartTable = async (): Promise<void> => {
-    await call('restart');
-    present.clear();
-    for (const seat of new Set(pages.values())) if (seat !== null) await changePresence(seat, 'arrive');
+    // A page closed while its message waited its turn shows nothing.
+    if (!pages.has(page)) return;
+    if (message.type === 'seat') pages.set(page, seat);
+    await show(message.type === 'leave' ? await changePresence(seat, 'leave') : undefined);
   };
 
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'travel') await call('travel', message.to);
-    if (message.type === 'restart') await restartTable();
+    if (message.type === 'restart') await call('restart');
     await show(message.type === 'save' ? `Saved ${await save()}; \`boardsmith test\` replays it.` : undefined);
   };
 
@@ -199,9 +200,10 @@ export async function startNextDevHost(args: { readonly cwd: string; readonly ru
             }
           }),
         leave: () => {
-          const seat = pages.get(page) ?? null;
           pages.delete(page);
-          if (seat !== null) departLater(seat);
+          void inTurn(async () => {
+            await settle();
+          });
         },
       };
     },

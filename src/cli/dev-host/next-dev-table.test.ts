@@ -263,14 +263,27 @@ describe("the dev host's table for a world with presence handlers", () => {
     expect(replay(hall, table.recording()).data).toEqual({ boxes: {} });
   });
 
-  it('records nothing for a world with no handler for the change, or while the table stands back in time', () => {
+  it("records a world's presence change even with no handler for it, as `after` runs either way, but none at a table game or while the table stands back in time", () => {
     const table = createDevTable(camp, { seats: 4, seed: 'dev' });
     expect(table.presence(1, 'arrive', 0)).toEqual({ ok: true });
-    expect(table.shown().moves).toEqual([]);
-    const notesTable = createDevTable(hall, { seats: WANDERERS, seed: 'dev' });
-    notesTable.play(1, { move: 'remind', picks: {}, step: 0 }, 0);
-    notesTable.travel(0);
-    notesTable.presence(1, 'arrive', 1);
-    expect(notesTable.shown()).toMatchObject({ at: 0, moves: [{ seat: 1, move: 'remind' }] });
+    expect(table.shown().moves).toEqual([{ presence: 'arrive', seat: 1, now: 0 }]);
+    const game = createDevTable(stones(3), { seats: 2, seed: 'dev' });
+    game.presence(1, 'arrive', 0);
+    expect(game.shown()).toMatchObject({ moves: [], isWorld: false });
+    table.travel(0);
+    table.presence(2, 'arrive', 1);
+    expect(table.shown()).toMatchObject({ at: 0, moves: [{ presence: 'arrive', seat: 1 }] });
+  });
+
+  it('counts a seat present from its last presence step in the moves the table stands after', () => {
+    const table = createDevTable(hall, { seats: WANDERERS, seed: 'dev' });
+    table.presence(1, 'arrive', 0);
+    table.presence(2, 'arrive', 0);
+    table.presence(2, 'depart', 1);
+    table.presence(3, 'arrive', 2);
+    table.presence(3, 'leave', 3);
+    expect(table.present()).toEqual([1]);
+    table.travel(2);
+    expect(table.present()).toEqual([1, 2]);
   });
 });

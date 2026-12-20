@@ -184,6 +184,41 @@ describe("boardsmith dev's table for a boardsmith/next world with presence handl
     second.leave();
     await told(5);
     expect(comings()).toEqual(['arrive 1', 'arrive 2', 'leave 1', 'arrive 1', 'depart 2']);
-    expect(shown.at(-1)).toMatchObject({ type: 'table', leaves: true });
+    expect(shown.at(-1)).toMatchObject({ type: 'table', isWorld: true });
+  });
+
+  it('never seats a page that closed before its seat message ran', async () => {
+    const { host, comings } = await porch();
+    const watcher = await host.join(() => {});
+    await watcher.receive({ type: 'seat', seat: 1 });
+    const closed = await host.join(() => {});
+    closed.leave();
+    await closed.receive({ type: 'seat', seat: 2 });
+    await watcher.receive({ type: 'seat', seat: 1 });
+    expect(comings()).toEqual(['arrive 1']);
+  });
+
+  it('arrives a seat whose page is open once a move made back in time drops the arrive it had', async () => {
+    const { host, comings, moves } = await porch();
+    const page = await host.join(() => {});
+    await page.receive({ type: 'seat', seat: 1 });
+    await page.receive({ type: 'travel', to: 0 });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'wave', picks: {}, step: 0 } });
+    expect(moves()).toEqual(['wave', 'arrive 1']);
+    expect(comings()).toEqual(['arrive 1']);
   });
 });
+
+async function porch() {
+  const cwd = nextProject({ 'src/rules/index.ts': porchSource });
+  const host = await startNextDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test' });
+  hosts.push(host);
+  const shown: ToPage[] = [];
+  await host.join((message) => shown.push(message));
+  const table = () => shown.filter((message) => message.type === 'table').at(-1)!;
+  return {
+    host,
+    comings: () => (table().frames[1]!.view.data as { comings: string[] }).comings,
+    moves: () => table().moves.map((step) => ('presence' in step ? `${step.presence} ${step.seat}` : step.move)),
+  };
+}

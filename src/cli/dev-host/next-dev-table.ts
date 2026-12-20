@@ -19,8 +19,8 @@ export interface DevTableShown {
   readonly frames: Readonly<Record<number, SeatFrame>>;
   // What went wrong since the table was last shown, such as a wake the rules refused.
   readonly notice?: string;
-  // Whether the world has a leave handler, for the page to offer giving the seat up.
-  readonly leaves: boolean;
+  // Whether this is a world, whose seats the page may give up.
+  readonly isWorld: boolean;
 }
 
 interface Position {
@@ -131,7 +131,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position)]));
       const notice = droppedWakes.join(' ');
       droppedWakes = [];
-      return { seats: options.seats, moves, at, frames, leaves: game.presence?.leave !== undefined, ...(notice === '' ? {} : { notice }) };
+      return { seats: options.seats, moves, at, frames, isWorld: game.world === true, ...(notice === '' ? {} : { notice }) };
     },
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
       return nextPick(game, positions[at]!.state, { seat, ...partial });
@@ -145,11 +145,17 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
       return record({ seat, move: submission.move, picks: submission.picks, ...(clocked ? { now } : {}) });
     },
-    // A change the world has no handler for, or one while the table stands back in time, is not recorded.
+    // Recorded whether or not the world has a handler for it, as `after` runs either way; a table game has no presence, and none is recorded while the table stands back in time.
     presence(seat: number, change: PresenceChange, now: number): Answer {
-      if (game.presence?.[change] === undefined || at !== moves.length) return { ok: true };
+      if (game.world !== true || at !== moves.length) return { ok: true };
       if (clocked) wakeUntil(now);
       return record({ presence: change, seat, now });
+    },
+    // The seats whose last presence step in the moves the table stands after is an arrive.
+    present(): number[] {
+      const last = new Map<number, PresenceChange>();
+      for (const step of moves.slice(0, at)) if ('presence' in step) last.set(step.seat, step.presence);
+      return [...last].filter(([, change]) => change === 'arrive').map(([seat]) => seat);
     },
     // When the next wake falls due, or null when none is pending or the table stands back in time, where the clock waits.
     due(): number | null {

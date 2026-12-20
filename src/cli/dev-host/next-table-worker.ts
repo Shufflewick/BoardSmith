@@ -20,6 +20,7 @@ export interface NextTableCalls {
   due: [[], number | null];
   runDue: [[now: number], void];
   presence: [[seat: number, change: PresenceChange, now: number], Answer];
+  present: [[], number[]];
   undo: [[seat: number, request: { readonly step: number }], Answer];
   travel: [[to: number], void];
   restart: [[], void];
@@ -41,6 +42,7 @@ export function serveNextTable(game: GameRules<unknown> | undefined, index: stri
       due: () => table.due(),
       runDue: ([now]) => table.runDue(now),
       presence: ([seat, change, now]) => table.presence(seat, change, now),
+      present: () => table.present(),
       undo: ([seat, request]) => table.undo(seat, request),
       travel: ([to]) => table.travel(to),
       restart: () => table.restart(),
