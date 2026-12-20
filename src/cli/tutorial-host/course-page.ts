@@ -9,7 +9,7 @@ import {
   type TutorialPageMessage,
 } from '../../ui/tableProtocol.js';
 import { createElement, createSurfaceBridge } from '../browser-host/page-bridge.js';
-import { HOST_ITEM_LABELS, hostBarItems, unreadFor, type HostBarItem } from '../../ui/components/shellBar.js';
+import { HOST_ITEM_LABELS, hostBarItems, hostConnectionNote, unreadFor, UPDATE_WAITING, type HostBarItem } from '../../ui/components/shellBar.js';
 import type { HostChrome } from '../../ui/hostChrome.js';
 import type { TutorialWorkerCommand, TutorialWorkerMessage } from './worker.js';
 
@@ -99,11 +99,28 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
   hostBar.setAttribute('aria-label', 'Shufflewick');
   hostBar.hidden = true;
 
+  // The host drops its own bar for this page's, so everything it would have shown goes here: items, notice, update and connection.
   function drawHostBar(chrome: HostChrome): void {
     root.dataset.bsHostBar = '';
-    const items = hostBarItems(chrome);
-    hostBar.hidden = items.length === 0;
-    hostBar.replaceChildren(...items.map((item) => hostItem(item, chrome)));
+    const drawn: HTMLElement[] = hostBarItems(chrome).map((item) => hostItem(item, chrome));
+    const news = hostNews(chrome);
+    if (news !== null) drawn.push(news);
+    hostBar.hidden = drawn.length === 0;
+    hostBar.replaceChildren(...drawn);
+    hostBar.removeAttribute('style');
+    for (const [token, setting] of Object.entries(chrome.theme ?? {})) hostBar.style.setProperty(token, setting);
+  }
+
+  function hostNews(chrome: HostChrome): HTMLElement | null {
+    const lines = [chrome.notice, chrome.items.includes('reload_update') ? UPDATE_WAITING : undefined, hostConnectionNote(chrome)?.title];
+    const said = lines.filter((line): line is string => line !== undefined);
+    if (said.length === 0) return null;
+    const news = element('p');
+    news.className = 'tutorial-host-news';
+    news.setAttribute('role', 'status');
+    news.append(...said.map((line) => element('span', line)));
+    if (chrome.items.includes('reload_update')) news.append(action('Reload', 'secondary', () => toHost({ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'reload_update' })));
+    return news;
   }
 
   function hostItem(item: HostBarItem, chrome: HostChrome): HTMLElement {
@@ -117,7 +134,11 @@ export function mountTutorialPage(env: TutorialPageEnv): void {
     }
     const made = action(label, 'secondary', () => toHost({ source: TABLE_PAGE_SOURCE, type: 'host_action', action: item }));
     const unread = unreadFor(item, chrome);
-    if (unread > 0) made.setAttribute('aria-label', `${label}, ${unread} unread`);
+    if (unread === 0) return made;
+    made.setAttribute('aria-label', `${label}, ${unread} unread`);
+    const count = element('span', String(unread));
+    count.className = 'tutorial-host-unread';
+    made.append(' ', count);
     return made;
   }
 

@@ -8,7 +8,7 @@ import PlayerToken from './PlayerToken.vue';
 import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
 import HostNotice from './HostNotice.vue';
-import { SHORT_LANDSCAPE_PHONE, type ActionsState, type HostBarItem } from './shellBar.js';
+import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { GAME_CONTEXT_KEYS } from '../composables/useGameContext.js';
@@ -444,15 +444,8 @@ function toggleActionsFromMenu(): void {
 // The theme reads this to give the host no corner while the shell draws the host's bar.
 const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
 
-const HOST_CONNECTIONS: Readonly<Record<'slow' | 'lost', PlayConnection>> = {
-  slow: { tone: 'slow', title: 'Your connection is slow.' },
-  lost: { tone: 'lost', title: 'Your connection was lost. Reconnecting...' },
-};
 // The host carries this frame's traffic, so its trouble outranks whatever the adapter can see from inside.
-const shownConnection = computed(() => {
-  const host = props.hostChrome?.connection;
-  return host === 'slow' || host === 'lost' ? HOST_CONNECTIONS[host] : props.connection;
-});
+const shownConnection = computed<PlayConnection | null>(() => hostConnectionNote(props.hostChrome) ?? props.connection);
 const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || props.hostChrome?.items.includes('reload_update') === true);
 </script>
 

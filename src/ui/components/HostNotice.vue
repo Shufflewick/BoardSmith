@@ -2,6 +2,7 @@
 // The host's own news over the board, such as bots at work or an update waiting (#2084), in its own row so it never covers the phone strip.
 import { computed } from 'vue';
 import type { HostChrome } from '../hostChrome.js';
+import { UPDATE_WAITING } from './shellBar.js';
 
 const props = defineProps<{ chrome: HostChrome }>();
 const emit = defineEmits<{ reload: [] }>();
@@ -13,7 +14,7 @@ const updateWaiting = computed(() => props.chrome.items.includes('reload_update'
   <div class="host-notice" role="status" :style="chrome.theme" data-testid="bs-host-notice">
     <span v-if="chrome.notice">{{ chrome.notice }}</span>
     <template v-if="updateWaiting">
-      <span>A new version of the game is ready.</span>
+      <span>{{ UPDATE_WAITING }}</span>
       <button type="button" class="host-notice__reload" @click="emit('reload')">Reload</button>
     </template>
   </div>

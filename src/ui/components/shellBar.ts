@@ -29,6 +29,20 @@ export const HOST_ITEM_LABELS: Readonly<Record<HostBarItem, string>> = {
   copy_lesson_link: 'Copy lesson link',
 };
 
+// What the shell says of the host's connection when it is not good; the tone names the dot's colour.
+export const HOST_CONNECTION_NOTES = {
+  slow: { tone: 'slow', title: 'Your connection is slow.' },
+  lost: { tone: 'lost', title: 'Your connection was lost. Reconnecting...' },
+} as const;
+
+export const hostConnectionNote = (chrome: HostChrome | null) => {
+  const connection = chrome?.connection;
+  return connection === 'slow' || connection === 'lost' ? HOST_CONNECTION_NOTES[connection] : null;
+};
+
+// The words HostNotice shows for the host's waiting update.
+export const UPDATE_WAITING = 'A new version of the game is ready.';
+
 const isHostBarItem = (action: HostAction): action is HostBarItem => action !== 'reload_update';
 
 // The host's items, in display order; none outside a host.

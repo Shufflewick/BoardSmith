@@ -447,6 +447,8 @@ const tutorialHtml = (gameTheme: string | undefined) => browserSurfaceHtml({
     '.tutorial-host-bar[hidden]{display:none}',
     '.tutorial-host-bar>a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--bsg-s4);font-weight:600;color:var(--bsg-ink)}',
     '.tutorial-host-bar:not([hidden])+.tutorial-view{padding-top:var(--bsg-s6)}',
+    '.tutorial-host-unread{display:inline-block;min-width:1.25rem;padding:0 6px;border-radius:var(--bsg-r-pill);background:var(--bsg-accent-2);color:var(--bsg-accent-ink);font-size:var(--bsg-text-xs)}',
+    '.tutorial-host-news{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:var(--bsg-s1) var(--bsg-s3);margin:0;font-size:var(--bsg-text-sm);color:var(--bsg-ink)}',
     // The view scrolls at the screen edge; its inline padding centers a 42rem column inside it.
     '.tutorial-view{box-sizing:border-box;flex:1;min-height:0;width:100%;overflow:auto;counter-reset:lesson;padding:calc(var(--bsg-s6) + var(--safe-top,0px)) max(calc(var(--bsg-s4) + var(--safe-right,0px)),calc((100% - 42rem) / 2)) calc(var(--bsg-s6) + var(--safe-bottom,0px)) max(calc(var(--bsg-s4) + var(--safe-left,0px)),calc((100% - 42rem) / 2))}',
     'h1{margin:0 0 var(--bsg-s5);font:700 var(--bsg-text-2xl)/var(--bsg-line-tight) var(--bsg-display);letter-spacing:-.01em}',

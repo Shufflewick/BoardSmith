@@ -579,6 +579,25 @@ describe('the browser tutorial page draws the host\'s bar over its lessons and r
     expect([help.textContent, help.href, help.target, help.rel]).toEqual(['Rules and tutorials', 'https://shufflewick.pub/games/hex', '_blank', 'noopener']);
   });
 
+  it('shows the host\'s notice, its waiting update and its lost connection over the lessons, in the bar\'s own theme (#2085 review F1)', async () => {
+    await mount();
+    fromHost({ type: 'host_chrome', items: ['reload_update'], notice: 'Bots are taking their turns', connection: 'lost', theme: { '--bsg-surface': '#fff8e7' } });
+    const bar = hostBar()!;
+    expect(bar.hidden).toBe(false);
+    expect([...bar.querySelectorAll('[role="status"] span')].map((line) => line.textContent)).toEqual([
+      'Bots are taking their turns',
+      'A new version of the game is ready.',
+      'Your connection was lost. Reconnecting...',
+    ]);
+    expect(bar.style.getPropertyValue('--bsg-surface')).toBe('#fff8e7');
+    button('Reload').click();
+    expect(sentToHost('host_action')).toEqual([{ source: TABLE_PAGE_SOURCE, type: 'host_action', action: 'reload_update' }]);
+
+    fromHost({ type: 'host_chrome', items: ['home'], connection: 'good' });
+    expect(bar.querySelector('[role="status"]')).toBeNull();
+    expect(bar.style.getPropertyValue('--bsg-surface')).toBe('');
+  });
+
   it('leaves the bar to the game during a lesson, and draws it again over the result', async () => {
     await mount();
     fromHost({ type: 'host_chrome', items: ['home'] });

@@ -99,9 +99,13 @@ function sameOriginRelay(): WebSocket {
 let relayRequests = 0;
 
 // Only an answer settles a request; the host's bar and look are the shell's to read, so a bad one cannot fail the connection.
-function relayAnswer(data: unknown): RelayAddressAnswer | null {
+function isRelayAnswer(data: unknown): boolean {
   const type = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined;
-  return type === 'relay-address' || type === 'relay-refused' ? (parseHostBridgeMessage(data) as RelayAddressAnswer | null) : null;
+  return type === 'relay-address' || type === 'relay-refused';
+}
+
+function relayAnswer(data: unknown): RelayAddressAnswer | null {
+  return isRelayAnswer(data) ? (parseHostBridgeMessage(data) as RelayAddressAnswer | null) : null;
 }
 
 // Resolves null when the host does not answer in time, which counts as a failed try, or answers once the page has stopped.
@@ -159,10 +163,10 @@ export function joinRealtimeHost(heard: (news: RealtimeHostNews) => void): Realt
   const host = window.parent;
   if (host === window || !new URL(location.href).searchParams.has(REALTIME_HOST_PARAM)) return null;
   const listener = (event: MessageEvent) => {
-    if (event.source !== host) return;
+    if (event.source !== host || isRelayAnswer(event.data)) return;
     try {
-      const message = parseHostBridgeMessage(event.data);
-      if (message !== null && message.type !== 'relay-address' && message.type !== 'relay-refused') heard(message);
+      const message = parseHostBridgeMessage(event.data) as RealtimeHostNews | null;
+      if (message !== null) heard(message);
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
     }

@@ -2,7 +2,7 @@
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
 import { joinRealtimeHost, type RealtimeHost, type RealtimeHostNews } from '../../realtime/client.js';
-import type { HostAction, HostChrome } from '../hostChrome.js';
+import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
 import { applySafeAreaInsets } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
@@ -228,8 +228,9 @@ function hearHost(news: RealtimeHostNews): void {
   if (news.type === 'safe_area') applySafeAreaInsets(news);
   else if (news.type === 'realtime_theme') applyTheme(news.theme, news.scheme === undefined ? undefined : { scheme: news.scheme });
   else {
-    const { source: _source, type: _type, ...chrome } = news;
-    hostChrome.value = chrome;
+    // The protocol checked it; reading it again keeps only the bar's own fields.
+    const chrome = readHostChrome(news);
+    if (typeof chrome !== 'string') hostChrome.value = chrome;
   }
 }
 let host: RealtimeHost | null = null;
