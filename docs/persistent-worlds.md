@@ -321,7 +321,10 @@ export const notes = rules.world({
   moves: { note, remind },
   wakes: {
     remind: rules.wake({
-      args: (stored: Json) => (typeof stored === 'number' ? stored : Number.NaN),
+      args: (stored: Json) => {
+        if (typeof stored === 'number' && Number.isInteger(stored) && stored >= 1 && stored <= WANDERERS) return stored;
+        throw new Error(`A reminder names a seat from 1 to ${WANDERERS}; this one gives ${JSON.stringify(stored)}.`);
+      },
       apply: ({ args, log }) => log('Look at your notes.', { to: [args] }),
     }),
   },
@@ -349,8 +352,8 @@ export const notes = rules.world({
   on `arrive`.
 - **A presence handler is not a move.** It gets the draft, the seat it is about, the tools and,
   where the rules declared wake moves, the clock; it takes no picks, no seat is ever offered one,
-  and none can be submitted. A world with no handler for a change changes nothing. How long the
-  platform waits before `depart` is the platform's, not the game's.
+  and none can be submitted. The platform runs `after` after each, and with no handler for a change
+  only `after` runs. How long the platform waits before `depart` is the platform's, not the game's.
 
 ## What each seat sees
 
@@ -382,10 +385,10 @@ Dev runs a world's wakes on real time: each runs when it falls due, as a step in
 ("The clock: settleBurn {...}"), and saving the rules replays them at the times they ran. While the
 table stands back at an earlier move, no wake runs. Dev has no Undo in a world with wake moves.
 
-Dev runs a world's presence handlers as steps in the move list: `arrive` when the first tab on a
+Dev runs a world's presence changes as steps in the move list: `arrive` when the first tab on a
 seat opens, `depart` two seconds after the last tab on it closes or switches seat, and `leave` from
-the bar's "Leave seat" button, which a world with a `leave` handler shows. A tab still on a seat
-that was left arrives again, as the next person in the chair.
+the bar's "Leave seat" button. A tab still on a seat that was left arrives again, as the next person
+in the chair. While the table stands back at an earlier move, none runs.
 
 Dev holds the whole world in memory as one state. It does not load partitions as the platform does,
 so a move that reads too much still works there. `boardsmith test` and the tests below are what
