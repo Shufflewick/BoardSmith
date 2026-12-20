@@ -41,15 +41,14 @@ function resolveWindowsTool(tool: string): string {
   throw missingTool(tool);
 }
 
-// The sandbox confines writes; Node 25 also denies the network under --permission, and vite looks up localhost.
-const ALLOW_NET = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ' --allow-net' : '';
+const allowed = (flag: string, also = ''): string => (process.allowedNodeEnvironmentFlags.has(flag) ? ` ${flag}${also}` : '');
 
-// What a fixture running vitest adds: it starts workers, and Node 25 also denies the inspector its coverage uses.
-export const VITEST_PERMISSIONS = ` --allow-child-process --allow-worker --allow-addons${process.allowedNodeEnvironmentFlags.has('--allow-inspector') ? ' --allow-inspector' : ''}`;
+// What a fixture running vitest adds: workers, and on Node 25+ the network (vite looks up localhost) and the inspector its coverage uses; --allow-net warns it is experimental, and fixtures assert their stderr.
+export const VITEST_PERMISSIONS = ` --allow-child-process --allow-worker --allow-addons${allowed('--allow-inspector')}${allowed('--allow-net', ' --disable-warning=ExperimentalWarning')}`;
 
 function nodeOptions(root: string): string {
   // Node 26 warns on stderr whenever a fixture adds --allow-child-process, and fixtures assert their stderr.
-  return `--permission --allow-fs-read=* --allow-fs-write=${root}${ALLOW_NET} --disable-warning=SecurityWarning`;
+  return `--permission --allow-fs-read=* --allow-fs-write=${root} --disable-warning=SecurityWarning`;
 }
 
 function windowsSandbox(root: string, bin: string, home: string, tmp: string, tools: string[]): NodeJS.ProcessEnv {
