@@ -8,6 +8,7 @@ import { CLI_BIN, spawnCli } from '../spawn-cli.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
+import { requestStop } from '../lib/process-tree.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -253,10 +254,11 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
   it('leaves no record behind when the run is interrupted (#2095)', async () => {
     const project = await gameProject({ 'tests/slow.test.ts': SLOW_TEST });
     const { FORCE_TTY: _workerTty, ...env } = process.env;
-    const cli = spawn(process.execPath, [CLI_BIN, 'test'], { cwd: project, env, stdio: 'ignore' });
+    // The IPC channel carries the stop on Windows, where a signal from another process ends the CLI before its handler runs.
+    const cli = spawn(process.execPath, [CLI_BIN, 'test'], { cwd: project, env, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
     const exited = once(cli, 'exit');
     while (!existsSync(join(project, 'slow-started'))) await delay(50);
-    cli.kill('SIGINT');
+    requestStop(cli, 'SIGINT');
     await exited;
 
     expect((await fs.readdir(join(project, '.boardsmith'))).filter((name) => name !== 'worktrees')).toEqual([]);
