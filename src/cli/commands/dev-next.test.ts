@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import open from 'open';
@@ -10,7 +10,8 @@ import type { GameRules } from '../../next/index.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { hostHoldings } from '../dev-host/shutdown.js';
 import { freePort } from '../lib/free-port.js';
-import { nextDevTutorial, startNextDevServer } from './dev-next.js';
+import { nextDevReset, nextDevTutorial, startNextDevServer } from './dev-next.js';
+import { caravan } from '../../next/examples/caravan.js';
 
 vi.mock('open', () => ({ default: vi.fn(async () => undefined) }));
 
@@ -38,6 +39,19 @@ describe('boardsmith dev on a boardsmith/next world', () => {
       log.mockRestore();
       await holdings.run();
     }
+  });
+});
+
+describe('boardsmith dev --reset on a boardsmith/next game', () => {
+  it('forgets what a campaign carried, so the next sitting is its first, and refuses a game that carries nothing', () => {
+    const cwd = tempTree('boardsmith-dev-next-reset-');
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    expect(nextDevReset({}, caravan, cwd)).toBeUndefined();
+    writeFileSync(store, JSON.stringify({ carried: { shared: 1, seats: { 1: 0 } } }));
+    expect(nextDevReset({ reset: true }, caravan, cwd)).toBe('Forgot what the campaign carried (.boardsmith-dev-store.json): the next sitting is its first.');
+    expect(existsSync(store)).toBe(false);
+    expect(nextDevReset({ reset: true }, caravan, cwd)).toBe('The campaign had carried nothing yet: the next sitting is its first.');
+    expect(() => nextDevReset({ reset: true }, checkers, cwd)).toThrow('--reset forgets what a campaign carried from one sitting to the next, but Checkers declares no carry. Leave --reset out.');
   });
 });
 

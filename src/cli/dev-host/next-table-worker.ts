@@ -1,4 +1,4 @@
-import type { GameRules, Json, PickOffer, PresenceChange } from '../../next/index.js';
+import type { Carried, GameRules, Json, PickOffer, PresenceChange } from '../../next/index.js';
 import type { Answer } from '../../next/ui/index.js';
 import type { RecordedStep, Recording } from '../../next/testing.js';
 import { createDevTable, type DevTableShown } from './next-dev-table.js';
@@ -9,6 +9,7 @@ export interface NextTableStart {
   readonly seats: number;
   readonly seed: string;
   readonly moves: readonly RecordedStep[];
+  readonly carried: Carried | null;
 }
 
 type MoveSoFar = { readonly move: string; readonly picks: Readonly<Record<string, Json>> };
@@ -23,7 +24,8 @@ export interface NextTableCalls {
   present: [[], number[]];
   undo: [[seat: number, request: { readonly step: number }], Answer];
   travel: [[to: number], void];
-  restart: [[], void];
+  carry: [[], Carried | null];
+  restart: [[carried: Carried | null], void];
   recording: [[], Recording];
 }
 
@@ -32,8 +34,8 @@ export interface NextTableCalls {
 export function serveNextTable(game: GameRules<unknown> | undefined, index: string): void {
   serveRules({ game }, ({ game: loaded }, data) => {
     if (loaded === undefined) throw new Error(`${index} no longer exports a game written with boardsmith/next.`);
-    const { seats, seed, moves } = data as NextTableStart;
-    const table = createDevTable(loaded, { seats, seed });
+    const { seats, seed, moves, carried } = data as NextTableStart;
+    const table = createDevTable(loaded, { seats, seed, carried });
     const dropped = table.resume(moves) ?? null;
     const handlers: { [K in keyof NextTableCalls]: (args: NextTableCalls[K][0]) => NextTableCalls[K][1] } = {
       shown: () => table.shown(),
@@ -45,7 +47,8 @@ export function serveNextTable(game: GameRules<unknown> | undefined, index: stri
       present: () => table.present(),
       undo: ([seat, request]) => table.undo(seat, request),
       travel: ([to]) => table.travel(to),
-      restart: () => table.restart(),
+      carry: () => table.carry(),
+      restart: ([next]) => table.restart(next),
       recording: () => table.recording(),
     };
     return { ready: { dropped }, handlers };

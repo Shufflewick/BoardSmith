@@ -1,4 +1,4 @@
-import { addressedTo, due, type Addressed, nextPick, offers, start, undo, view, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type UndoRow } from '../../next/index.js';
+import { addressedTo, carryOf, due, type Addressed, type Carried, nextPick, offers, start, undo, view, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type UndoRow } from '../../next/index.js';
 import type { Answer, TableView } from '../../next/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../next/testing.js';
 import { pendingAfter } from '../../next/clock.js';
@@ -31,7 +31,9 @@ interface Position {
 }
 
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it.
-export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string }) {
+export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string; readonly carried: Carried | null }) {
+  // What the last sitting of a campaign left this one; a new sitting replaces it.
+  let { carried } = options;
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
@@ -40,7 +42,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   let at = 0;
 
   const begin = (): Position => {
-    const started = start(game, { seed: options.seed, seats: options.seats });
+    const started = start(game, { seed: options.seed, seats: options.seats, carried });
     return { state: started.state, log: started.log, wakes: [] };
   };
 
@@ -114,9 +116,11 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     }
   };
 
+  const ended = (state: State<unknown>, seatOffers = offers(game, state)): boolean => due(game, state).work === null && Object.values(seatOffers).every(({ moves: offered }) => offered.length === 0);
+
   const frame = (seat: number, { state, log }: Position): SeatFrame => {
     const seatOffers = offers(game, state);
-    const isComplete = due(game, state).work === null && Object.values(seatOffers).every(({ moves: offered }) => offered.length === 0);
+    const isComplete = ended(state, seatOffers);
     return {
       view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers[seat]! },
       log: addressedTo(log, seat),
@@ -188,7 +192,14 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       if (!Number.isInteger(to) || to < 0 || to > moves.length) throw new Error(`There is no move ${to} to go back to: the table has ${moves.length} moves.`);
       at = to;
     },
-    restart(): void {
+    // What the game the table stands at leaves the next sitting: null for a game that is no campaign or has not ended. Throws what the engine refuses.
+    carry(): Carried | null {
+      const { state } = positions[at]!;
+      return game.carry === undefined || !ended(state) ? null : carryOf(game, state);
+    },
+    // A new sitting, from what the last one carried.
+    restart(next: Carried | null): void {
+      carried = next;
       replay([]);
     },
     resume(list: readonly RecordedStep[]): string | undefined {
@@ -196,7 +207,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
-      return { seats: options.seats, seed: options.seed, options: {}, moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
+      return { seats: options.seats, seed: options.seed, options: {}, ...(carried === null ? {} : { carried }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
     },
   };
 }
