@@ -38,6 +38,32 @@ export interface WakeContext<T, Args, E, A> extends Tools, Effects<E>, WorldCloc
   readonly args: Args;
 }
 
+/** What the host tells a world about a seat: its first page opened, its last page stayed closed for the host's grace, or the seat was given up. */
+export type PresenceChange = 'arrive' | 'depart' | 'leave';
+
+const PRESENCE_CHANGES: readonly PresenceChange[] = ['arrive', 'depart', 'leave'];
+
+/** What a presence handler is handed: the draft, the seat it is about, the engine's tools and, where the rules declared wake moves, the clock. */
+export type PresenceContext<T, E, A> = Tools & Effects<E> & ClockOf<A> & { readonly draft: Draft<T>; readonly seat: number };
+
+/** A world's presence handlers: run by the host with no picks, and never offered to a seat as moves. */
+export type Presence<T, E, A> = { readonly [K in PresenceChange]?: (context: PresenceContext<T, E, A>) => void };
+
+/** A presence change the host runs: the seat, what changed, and the time the host stamped on it. */
+export interface PresenceRun {
+  readonly seat: number;
+  readonly change: PresenceChange;
+  readonly now: number;
+}
+
+type AnyPresence = (context: PresenceContext<unknown, unknown, Record<string, Json>>) => void;
+
+// The change comes from the host, so it is checked; a world with no handler for it changes nothing but runs `after`.
+export function presenceToRun(game: { readonly presence?: Readonly<Partial<Record<PresenceChange, unknown>>> }, change: string): { readonly ok: true; readonly handler: AnyPresence } | { readonly ok: false; readonly reason: string } {
+  if (!(PRESENCE_CHANGES as readonly string[]).includes(change)) return { ok: false, reason: `${JSON.stringify(change)} is not a presence change. A host tells a world that a seat arrives, departs or leaves.` };
+  return { ok: true, handler: (game.presence?.[change as PresenceChange] as AnyPresence | undefined) ?? (() => {}) };
+}
+
 /** A move the world's clock runs, with no seat and no picks, made only by `rulesFor(schema).wake`. */
 export interface Wake<T, Args> {
   readonly [WAKE]: [T, (args: Args) => Args];

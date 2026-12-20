@@ -6,8 +6,8 @@ import type { Json, State } from './state.js';
 import type { Told } from './events.js';
 import { canUndo, undo, type Undone } from './undo.js';
 import { derivedFor } from './views.js';
-import { worldMove, worldNextPick, worldOffers, worldPlay, worldWake, type Missing, type Resident, type WorldMoved, type WorldPlayed } from './world.js';
-import type { WakeRun } from './clock.js';
+import { worldMove, worldNextPick, worldOffers, worldPlay, worldPresence, worldWake, type Missing, type Resident, type WorldMoved, type WorldPlayed } from './world.js';
+import type { PresenceRun, WakeRun } from './clock.js';
 
 /** A game's data as the wire carries it: a JSON object the host keeps and sends back without reading. */
 export type WireData = Readonly<Record<string, unknown>>;
@@ -53,6 +53,8 @@ export interface RulesWire {
   worldMove(resident: Resident, move: Submission & { readonly now: number }): WorldMoved;
   /** Run a wake the host stored once it falls due, with its due time as now, or name the partitions to load before running it again. */
   worldWake(resident: Resident, run: WakeRun): WorldMoved;
+  /** Run the world's handler for a seat that arrives, departs or leaves, at the time the host stamped on it, or name the partitions to load before running it again. */
+  worldPresence(resident: Resident, run: PresenceRun): WorldMoved;
 }
 
 export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>): RulesWire {
@@ -80,5 +82,6 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     worldPlay: (resident, submission) => worldPlay(game, resident, submission),
     worldMove: (resident, move) => worldMove(game, resident, move),
     worldWake: (resident, run) => worldWake(game, resident, run),
+    worldPresence: (resident, run) => worldPresence(game, resident, run),
   };
 }

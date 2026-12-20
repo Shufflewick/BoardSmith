@@ -119,6 +119,13 @@ type SeatViews<W extends Views, V extends SeatSee> = V extends 'owner'
   ? { seat: Owned<W>; spectator: [W['masked']] extends [Absent] ? Absent : { readonly others: SeatRecord<W['masked']> }; masked: Seats<W['masked']> }
   : { seat: Seats<W['seat']>; spectator: Seats<W['spectator']>; masked: Seats<W['masked']> };
 
+/** What each audience sees of a world: as of a game, except that a seat may have no copy of a per-seat field yet, as that copy is a partition a move creates. */
+export type WorldViewsOf<W extends Views> = {
+  seat: { readonly [K in keyof W['seat']]: W['seat'][K] extends { readonly mine: infer M } ? Flat<Omit<W['seat'][K], 'mine'> & { readonly mine?: M }> : W['seat'][K] };
+  spectator: W['spectator'];
+  masked: W['masked'];
+};
+
 /** What each audience sees of a field. */
 export type ViewsOf<F> = F extends Field<unknown, infer W> ? W : never;
 

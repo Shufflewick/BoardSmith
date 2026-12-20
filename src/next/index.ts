@@ -1,5 +1,5 @@
 export { value, piece, zone, perSeat, defineSchema, schemaJson, schemaFromJson } from './schema.js';
-export type { FaceDown, FaceUp, Field, FieldJson, Hidden, PieceKind, Schema, SchemaJson, SeatRecord, StateOf, Views } from './schema.js';
+export type { FaceDown, FaceUp, Field, FieldJson, Hidden, PieceKind, Schema, SchemaJson, SeatRecord, StateOf, Views, WorldViewsOf } from './schema.js';
 export { createState, edit, applyChanges } from './state.js';
 export type { State, Draft, DeepReadonly, Json, Change, Edit, Random, Tools, SetupTools } from './state.js';
 export { rulesFor, start, offers, nextPick, play } from './moves.js';
@@ -24,9 +24,9 @@ export type { NextManifest } from './manifest.js';
 export { cardFields, standardCard, standardDeck, handOf, movePiece, nextSeat } from './kit.js';
 export type { Suit, StandardCard } from './kit.js';
 export { directions, squareGrid, hexGrid } from './grids.js';
-export { worldOffers, worldNextPick, worldPlay, worldMove, worldWake } from './world.js';
+export { worldOffers, worldNextPick, worldPlay, worldMove, worldWake, worldPresence } from './world.js';
 export type { Missing, Resident, WorldPlayed, WorldMoved } from './world.js';
 export { wakes } from './clock.js';
-export type { SetWake, Wake, WakeContext, WakeOptions, WakeRun, Wakes, WakeTypes, WorldClock } from './clock.js';
+export type { Presence, PresenceChange, PresenceContext, PresenceRun, SetWake, Wake, WakeContext, WakeOptions, WakeRun, Wakes, WakeTypes, WorldClock } from './clock.js';
 export { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
 export type { Board, Cell, Offset } from './grids.js';

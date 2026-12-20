@@ -1,11 +1,11 @@
-import type { Schema, StateOf, Views, ViewsOf } from './schema.js';
+import type { Schema, StateOf, Views, ViewsOf, WorldViewsOf } from './schema.js';
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
-import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
+import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Presence, type PresenceChange, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
 declare const PICKS: unique symbol;
@@ -226,6 +226,8 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly result?: (state: DeepReadonly<T>) => GameResult;
   /** A world's wake moves by name, which its clock runs with no seat when a wake a move asked for falls due. */
   readonly wakes?: Readonly<Record<string, unknown>>;
+  /** A world's presence handlers, which the host runs for a seat as its pages open and close and when it is given up. */
+  readonly presence?: Readonly<Partial<Record<PresenceChange, unknown>>>;
 }
 
 /** Who won an ended game: the winning seats, or a draw. */
@@ -277,7 +279,7 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes' | 'presence'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
@@ -289,8 +291,10 @@ type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A>
   /** How many seats the world holds, numbered from 1. */
   readonly seats: number;
   readonly setup: (tools: SetupTools) => DeepReadonly<T>;
-  /** Runs after setup and every move and wake, for the steps nobody chooses. Where the rules declared wake moves it is lent the clock, whose `now` is undefined after setup. */
+  /** Runs after setup and every move, wake and presence handler, for the steps nobody chooses. Where the rules declared wake moves it is lent the clock, whose `now` is undefined after setup. */
   readonly after?: (draft: Draft<T>, tools: Tools & Effects<E> & AfterClockOf<A>) => void;
+  /** What the host runs for a seat, which no seat is offered: `arrive` when its first page opens, `depart` once its last page has stayed closed for the host's grace, and `leave` when the seat is given up, before its chair goes to anyone else. */
+  readonly presence?: Presence<T, E, A>;
 } & ([A] extends [never] ? { readonly wakes?: undefined } : { readonly wakes: { readonly [K in keyof A]: Wake<T, A[K]> } });
 
 export interface Rules<T, Phase, W extends Views, E, A = never> {
@@ -305,7 +309,7 @@ export interface Rules<T, Phase, W extends Views, E, A = never> {
    * partitions. A zone is one partition per piece, seen by the seats in each piece's `seenBy`; a
    * per-seat field is one partition per seat; any other field is one partition, seen by everyone.
    */
-  world<Shared = {}, Mine = {}, M extends Moves<T> = Moves<T>>(definition: WorldDefinition<T, W, Shared, Mine, E, M, A>): GameRules<T, W, Shared, Mine, E, M>;
+  world<Shared = {}, Mine = {}, M extends Moves<T> = Moves<T>>(definition: WorldDefinition<T, WorldViewsOf<W>, Shared, Mine, E, M, A>): GameRules<T, WorldViewsOf<W>, Shared, Mine, E, M>;
   /** Declare a move a world's clock runs when a wake a move asked for falls due: no seat, no picks, and args its parser reads back from the host's store. */
   wake<Args>(options: WakeOptions<T, Args, E, A>): Wake<T, Args>;
   /** Declare a reaction: seats asked out of turn, whose answers are its moves. While it asks, every other move waits, and play returns to where it was once nobody is asked. */
