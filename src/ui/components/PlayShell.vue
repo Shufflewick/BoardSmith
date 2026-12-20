@@ -238,7 +238,9 @@ const onlyThePanelAnswers = computed(() => {
 });
 const actionPanel = useActionPanel(() => props.boardFailed || onlyThePanelAnswers.value);
 const panelShown = actionPanel.shown;
-const panelForced = actionPanel.forced;
+const panelClosable = computed(() => panelShown.value && !actionPanel.forced.value);
+const customBoardMark = computed(() => actionPanel.customBoard.value || undefined);
+const barHasContent = computed(() => props.mayAct || props.canUndo || (props.awaitingPlayers?.length ?? 0) > 0);
 watch(() => props.actionPanelSeed, (seed) => actionPanel.seed(seed), { immediate: true });
 
 const barWaitsOnMe = computed(() => props.mayAct && !props.completed);
@@ -444,8 +446,8 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
 <template>
   <div
     class="game-shell__game"
-    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-closable': panelShown && !panelForced, 'drawer-leaves-controls': drawerLeavesControls }"
-    :data-bs-custom-board="actionPanel.customBoard.value || undefined"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-closable': panelClosable, 'drawer-leaves-controls': drawerLeavesControls }"
+    :data-bs-custom-board="customBoardMark"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
   >
@@ -576,7 +578,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
         <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084). -->
         <div v-if="panelShown" ref="actionBarFrameEl" class="actionbar-frame">
           <div ref="actionBarEl" id="bs-actionbar" class="actionbar" role="region" aria-label="Actions" data-testid="bs-actionbar">
-            <template v-if="mayAct || canUndo || (awaitingPlayers?.length ?? 0) > 0">
+            <template v-if="barHasContent">
               <PlayerToken
                 v-if="panelToken"
                 class="turn-token"
@@ -620,7 +622,7 @@ const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || pro
           </div>
 
           <!-- The bar's sibling, because the bar's scroller would clip it; it sits above the bar so it takes none of the bar's width. -->
-          <button v-if="!panelForced" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
+          <button v-if="panelClosable" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
           </button>
         </div>

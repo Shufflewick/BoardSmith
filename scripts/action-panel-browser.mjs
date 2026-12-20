@@ -185,6 +185,14 @@ function assertNoBottomChrome(shot, where) {
 
 const ONE_ROW = 44 + 2 * 9;
 
+async function pressAndSeeItGo(page, surface, control, title) {
+  await surface.locator(control).click();
+  await surface.locator('#bs-actionbar').waitFor({ state: 'detached' });
+  await check(title, async () => {
+    assertNoBottomChrome(await measure(page), title);
+  });
+}
+
 async function drive({ launch, hostUrl }) {
   const browser = await launch();
 
@@ -217,11 +225,7 @@ async function drive({ launch, hostUrl }) {
           });
         }
 
-        await surface.locator('[data-testid="bs-actionbar-close"]').click();
-        await surface.locator('#bs-actionbar').waitFor({ state: 'detached' });
-        await check(`${name}: X turns it OFF again, giving the board back its room`, async () => {
-          assertNoBottomChrome(await measure(page), `${name} closed`);
-        });
+        await pressAndSeeItGo(page, surface, '[data-testid="bs-actionbar-close"]', `${name}: X turns it OFF again, giving the board back its room`);
 
         await surface.locator('[data-fixture="start-tend"]').click();
         const asked = await waitUntil(() => measure(page), (shot) => shot.choice !== null && shot.choice.height > 0, 5_000);
@@ -230,11 +234,7 @@ async function drive({ launch, hostUrl }) {
           assert(asked.close === null, 'the panel offers X while only it can answer');
           assertOverlap(asked, `${name} held open`);
         });
-        await surface.locator('.action-config .cancel-btn').click();
-        await surface.locator('#bs-actionbar').waitFor({ state: 'detached' });
-        await check(`${name}: the panel goes away once the question ends, as the player left it`, async () => {
-          assertNoBottomChrome(await measure(page), `${name} after the question`);
-        });
+        await pressAndSeeItGo(page, surface, '.action-config .cancel-btn', `${name}: the panel goes away once the question ends, as the player left it`);
       });
     }
 
