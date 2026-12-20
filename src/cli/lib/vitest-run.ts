@@ -1,6 +1,5 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { extname, join, relative } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, existsSync } from 'node:fs';
+import { dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runToolLogged } from './run-tool.js';
 import { TEST_PROGRESS_FILE_ENV, type TestProgressEvent } from './test-progress-reporter.js';
@@ -21,8 +20,12 @@ export interface TestProgress {
 
 interface RecordedVitestRun extends VitestEnd {
   progress: TestProgress;
-  recordDir: string;
-  logPath: string;
+  // Undefined when the run passed. Otherwise it names the run's log, kept in lastTestRunDir.
+  verdict: string | undefined;
+}
+
+export function lastTestRunDir(cwd: string): string {
+  return join(cwd, '.boardsmith', 'last-test-run');
 }
 
 function progressReporterPath(): string {
@@ -59,7 +62,10 @@ export function readTestProgress(text: string): TestProgress {
 }
 
 export async function runVitestRecorded(args: string[], cwd: string): Promise<RecordedVitestRun> {
-  const recordDir = mkdtempSync(join(tmpdir(), 'boardsmith-test-'));
+  const lastRun = lastTestRunDir(cwd);
+  mkdirSync(dirname(lastRun), { recursive: true });
+  // A folder of its own while it runs, so two runs in one checkout never write the same log.
+  const recordDir = mkdtempSync(join(dirname(lastRun), 'test-run-'));
   const logPath = join(recordDir, 'output.log');
   const progressPath = join(recordDir, 'progress.jsonl');
   const env: NodeJS.ProcessEnv = { ...process.env, [TEST_PROGRESS_FILE_ENV]: progressPath };
@@ -78,11 +84,14 @@ export async function runVitestRecorded(args: string[], cwd: string): Promise<Re
     throw error;
   }
   const progress = readTestProgress(existsSync(progressPath) ? readFileSync(progressPath, 'utf-8') : '');
-  return { ...end, progress, recordDir, logPath };
-}
-
-export function discardRecord(run: RecordedVitestRun): void {
-  rmSync(run.recordDir, { recursive: true, force: true });
+  const verdict = testRunVerdict(end, progress, { cwd, logPath: join(lastRun, 'output.log') });
+  if (verdict === undefined) {
+    rmSync(recordDir, { recursive: true, force: true });
+  } else {
+    rmSync(lastRun, { recursive: true, force: true });
+    renameSync(recordDir, lastRun);
+  }
+  return { ...end, progress, verdict };
 }
 
 function plural(count: number, one: string, many: string): string {

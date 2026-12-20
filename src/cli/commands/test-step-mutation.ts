@@ -762,7 +762,7 @@ async function createRunner(projectDir: string, testFiles: ChunkTestFile[], work
     };
     checkStopped();
     await fs.rm(reportPath, { force: true });
-    const env = { ...process.env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir };
+    const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir };
     delete env.BOARDSMITH_MUTANT;
     delete env.BOARDSMITH_COVERAGE;
     delete env.BOARDSMITH_REACH;

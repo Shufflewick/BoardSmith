@@ -231,15 +231,19 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     expect(await logNamedIn(run.stderr)).toContain('Error: Channel closed');
   });
 
-  it('names the failing file of an ordinary failure', async () => {
+  it("names the failing file of an ordinary failure, keeping only the last failed run's record, in the project (#2095)", async () => {
     const project = await gameProject({
       'tests/fails.test.ts': "import { it, expect } from 'vitest';\nit('fails', () => { expect(1).toBe(2); });\n",
     });
+    const records = join(await fs.realpath(project), '.boardsmith');
 
+    await spawnCli(['test'], project);
     const run = await spawnCli(['test'], project);
 
     expect(run.code).toBe(1);
     expect(run.stderr).toContain('Tests failed in 1 file:\n  tests/fails.test.ts');
+    expect(run.stderr).toContain(`Full output: ${join(records, 'last-test-run', 'output.log')}`);
+    expect((await fs.readdir(records)).filter((name) => name.includes('test-run'))).toEqual(['last-test-run']);
     expect(await logNamedIn(run.stderr)).toContain('fails.test.ts');
   });
 
@@ -250,5 +254,6 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
 
     expect(run.code).toBe(0);
     expect(run.stdout + run.stderr).not.toContain('Full output:');
+    expect((await fs.readdir(join(project, '.boardsmith'))).filter((name) => name.includes('test-run'))).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { styleText } from 'node:util';
 import { getProjectContext } from '../lib/project-context.js';
 import { runTool } from '../lib/run-tool.js';
-import { discardRecord, runVitestRecorded, testRunVerdict } from '../lib/vitest-run.js';
+import { runVitestRecorded } from '../lib/vitest-run.js';
 import { requireGameProject } from '../lib/game-project.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
 import { projectEngineChecks } from '../lib/next-game.js';
@@ -44,12 +44,10 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
   }
 
   const run = await runVitestRecorded(args, cwd);
-  const verdict = testRunVerdict(run, run.progress, { cwd, logPath: run.logPath });
-  if (verdict !== undefined) {
-    fail(verdict, run.code !== null && run.code !== 0 ? run.code : 1);
+  if (run.verdict !== undefined) {
+    fail(run.verdict, run.code !== null && run.code !== 0 ? run.code : 1);
   }
 
-  discardRecord(run);
   if (context === 'standalone') await runEngineChecks(cwd, patterns, options);
   await reportPassed(cwd, run.progress.files, options);
 }

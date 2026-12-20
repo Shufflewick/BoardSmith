@@ -172,6 +172,7 @@ describe('boardsmith verify: a claim of green is refused when a test outside the
     expect(test.summary).toBe('1 test failed in the full suite, in a file you did not change: tests/bid.test.ts.');
     expect(test.next).toBe('Run `boardsmith test` to see it.');
     expect(test.counts).toEqual({ files: 2, tests: 3, passed: 2, failed: 1, skipped: 0 });
+    expect((await fs.readdir(join(dir, '.boardsmith'))).filter((name) => name.includes('test-run'))).toEqual([]);
 
     const problem = await verifiedProblem(dir);
     expect(problem).toContain('test: 1 test failed in the full suite, in a file you did not change: tests/bid.test.ts.');
