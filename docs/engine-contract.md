@@ -82,9 +82,13 @@ pick and play over only the partitions the host loaded, from version 5
 who won a game that has ended, from version 6 a world move stamped with
 the time the host gives it and a wake the host stored, each returning the
 wakes it set and took back, from version 7 a world's handler for a seat
-that arrives, departs or leaves, returning the same, and from version 8 a
+that arrives, departs or leaves, returning the same, from version 8 a
 campaign's setup from what the last sitting carried and what an ended game
-carries to the next). The host
+carries to the next, and from version 9 world moves, wakes and presence
+handlers whose wakes may repeat: each set wake carries its `every`, and a
+wake runs from its stored row and the time the host runs the clock to, so a
+repeating wake woken late runs once. Versions 6 to 8's members refuse a
+repeating wake, which their hosts would run only once). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the
 work, so the wire stays small.
 
