@@ -9,7 +9,7 @@ const tickArgs = (stored: unknown): Tick => {
   if (typeof every !== 'number') throw new Error(`A tick names how often it comes, in ms; this one gives ${JSON.stringify(stored)}.`);
   return { every };
 };
-const rules = rulesFor(schema, { wakes: wakes<{ tick: Tick; beat: { readonly upTo: number | null } }>() });
+const rules = rulesFor(schema, { wakes: wakes<{ tick: Tick; beat: { readonly upTo: number | null }; swarm: null }>() });
 
 const tick = rules.wake({
   args: tickArgs,
@@ -25,6 +25,14 @@ const beat = rules.wake({
   apply: ({ draft, args, now, missed, unwake }) => {
     draft.beats = [...draft.beats, { now, missed }];
     if (args.upTo !== null && draft.beats.length >= args.upTo) unwake('beat');
+  },
+});
+
+// Repeats, and sets as many other wakes as one move may.
+const swarm = rules.wake({
+  args: () => null,
+  apply: ({ now, wake }) => {
+    for (let i = 0; i < 32; i += 1) wake(`w${i}`, { at: now + 1, move: 'tick', args: { every: 1 } });
   },
 });
 
@@ -52,6 +60,7 @@ const clock = rules.world({
     // Rules must not remember anything outside the state; this one counts its runs.
     impure: asking('Impure', (now, wake) => wake(`k${(runs += 1)}`, { at: now + 1, move: 'tick', args: { every: 1 } })),
     pulse: beating(1000),
+    swarming: rules.move({ label: 'Swarm', who: () => [1] }).apply(({ now, wake }) => wake('swarm', { at: now + 1000, every: 1000, move: 'swarm', args: null })),
     pulseTwice: beating(1000, 2),
     halfMs: beating(0.5),
     never: beating(0),
@@ -64,7 +73,7 @@ const clock = rules.world({
   after: (draft, { now }) => {
     draft.note = now === undefined ? 'set up' : `after ran at ${now}`;
   },
-  wakes: { tick, beat },
+  wakes: { tick, beat, swarm },
 });
 
 describe('a world clock', () => {
@@ -123,6 +132,12 @@ describe('a world clock', () => {
     expect(beats.advance(3000).map(({ key, now }) => [key, now])).toEqual([['once', 3000], ['beat', 3000]]);
   });
 
+  it("counts a repeating wake's own repeat toward the wakes one move may set", () => {
+    const swarming = world(clock);
+    swarming.play(1, 'swarming');
+    expect(() => swarming.advance(1000)).toThrow('The wake swarm was refused, so the clock stands at 0, before it: This wake move sets 33 wakes, counting its own repeat, and one move may set at most 32.');
+  });
+
   it('stops repeating once its move takes its own key back', () => {
     const beats = world(clock);
     beats.play(1, 'pulseTwice');
@@ -158,7 +173,7 @@ describe('a world clock', () => {
   });
 
   it('throws on a wake naming a move the world does not declare, as the author\'s mistake', () => {
-    expect(() => world(clock).play(1, 'stray')).toThrow('The wake stray names chime, which is not one of Clock\'s wakes. Name one of: tick, beat.');
+    expect(() => world(clock).play(1, 'stray')).toThrow('The wake stray names chime, which is not one of Clock\'s wakes. Name one of: tick, beat, swarm.');
   });
 });
 

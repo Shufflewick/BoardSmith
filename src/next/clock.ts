@@ -208,5 +208,6 @@ export function wakeToRun(game: { readonly name: string; readonly wakes?: Readon
 // A repeating wake goes on after it runs, unless its move set its key again or took it back.
 export function repeated(run: WakeRun, now: number, moved: Wakes): Wakes {
   if (run.every === undefined || moved.unset.includes(run.key) || moved.set.some(({ key }) => key === run.key)) return moved;
+  if (moved.set.length >= WAKES_PER_MOVE) throw new WakeRefused(`This wake move sets ${moved.set.length + 1} wakes, counting its own repeat, and one move may set at most ${WAKES_PER_MOVE}.`);
   return { ...moved, set: [...moved.set, { key: run.key, at: now + run.every, every: run.every, move: run.move, args: run.args }] };
 }
