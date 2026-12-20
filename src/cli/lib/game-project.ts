@@ -51,7 +51,7 @@ export function requireGameProjectManifests(cwd: string): {
   if (!existsSync(pkgPath)) {
     throw new Error(
       'package.json not found.\n' +
-        'A BoardSmith game states its version in package.json, and the build reads it from there.',
+        'A BoardSmith game states its version in package.json; a real-time game\'s build reads it from there.',
     );
   }
   const pkg: GameProjectPackage = JSON.parse(readFileSync(pkgPath, 'utf-8'));
