@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { PickOffer } from '../moves.js';
+import { key, type PickOffer } from '../moves.js';
 import type { Json } from '../state.js';
 import { useSeat } from './seat.js';
 
@@ -36,13 +36,13 @@ async function enter(): Promise<void> {
 
 <template>
   <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options">
-    <button v-for="option in seat.choices" :key="described(option)" type="button" @click="seat.pick(option)">
+    <button v-for="option in seat.choices" :key="key(option)" type="button" @click="seat.pick(option)">
       {{ described(option) }}
     </button>
   </div>
   <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options">
     <legend>Choose {{ next.min }} to {{ next.max }}</legend>
-    <label v-for="option in seat.choices" :key="described(option)">
+    <label v-for="option in seat.choices" :key="key(option)">
       <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
       {{ described(option) }}
     </label>

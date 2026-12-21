@@ -5,8 +5,8 @@ import PickControls from './PickControls.vue';
 import { useSeat } from './seat.js';
 
 const props = defineProps<{
-  /** How an option of a pick reads to a player, when its value alone does not say: a piece's id, say. */
-  describe?: (pick: string, value: Json) => string;
+  /** The game's OptionLabel, from `src/ui/labels.ts`. Typed for no game here: the panel hands it only the options the game offers. */
+  label?: (option: never) => string | undefined;
 }>();
 
 const seat = useSeat();
@@ -14,7 +14,10 @@ const seat = useSeat();
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
-const described = (pick: string, value: Json): string => (props.describe ? props.describe(pick, value) : plainly(value));
+const described = (option: Json): string => {
+  const { move, next } = seat.making!;
+  return props.label?.({ move, pick: next.name, option, view: seat.view } as never) ?? plainly(option);
+};
 </script>
 
 <template>
@@ -25,9 +28,9 @@ const described = (pick: string, value: Json): string => (props.describe ? props
         <strong>{{ seat.making.label }}</strong>: {{ seat.making.next.prompt ?? seat.making.next.name }}
       </p>
       <p v-if="seat.making.path.length > 0" class="bs-stepped-panel__path">
-        So far: {{ described(seat.making.next.name, seat.making.path) }}
+        So far: {{ described(seat.making.path) }}
       </p>
-      <PickControls :next="seat.making.next" :described="(value: Json) => described(seat.making!.next.name, value)" />
+      <PickControls :next="seat.making.next" :described="described" />
       <div class="bs-stepped-panel__steps">
         <button type="button" @click="seat.back()">Back</button>
         <button type="button" @click="seat.cancel()">Cancel</button>

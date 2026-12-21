@@ -5,8 +5,8 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
-import { connectFrame, type FrameHostMessage, type FramePageMessage } from './frame.js';
-import { useSeat } from './seat.js';
+import { connectFrame, mountTable, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import { useSeat, type OptionLabel } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
 
@@ -62,6 +62,24 @@ describe('a table page in the host frame', () => {
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'End Turn')!.trigger('click');
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toBe('Move a piece first');
+  });
+
+  it("words a pick's options in the Action Panel as the game's labels say, from the seat's view", async () => {
+    const host = hostPage(jumpPosition());
+    const label: OptionLabel<typeof checkers> = ({ pick, option, view }) => (pick === 'piece' ? `The man on ${view.data.pieces[option]!.square}` : undefined);
+    const wrapper = mount(TablePage, { props: { frame: host.frame, label } });
+    host.showState();
+    await flushPromises();
+    await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'Move')!.trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('.bs-stepped-panel__options button').map((button) => button.text())).toEqual(['The man on c7']);
+  });
+
+  it('refuses a labels file that exports no label, saying what to export', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    expect(() => mountTable('#app', { labels: {} })).toThrow(
+      'src/ui/labels.ts has no default export, so the Action Panel cannot word options with it. Export its OptionLabel as the default: `export default label;`.',
+    );
   });
 
   it("shows the game's state as its fields when the game has no board", async () => {

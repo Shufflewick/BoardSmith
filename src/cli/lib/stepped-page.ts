@@ -9,6 +9,9 @@ import type { GameRules } from '../../stepped/index.js';
 // Where a boardsmith/stepped game keeps its board, if it has one; the page shows the action panel either way.
 export const STEPPED_BOARD = 'src/ui/Board.vue';
 
+// Where a boardsmith/stepped game words its pick options for the Action Panel, if it does: a default-exported OptionLabel.
+export const STEPPED_LABELS = 'src/ui/labels.ts';
+
 const ENTRY = '/@boardsmith/stepped-page.ts';
 const ENTRY_ID = '\0boardsmith-stepped-page';
 const TUTORIAL_ENTRY = '/@boardsmith/stepped-tutorial.ts';
@@ -36,12 +39,13 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
   ].join('\n');
 }
 
-// A glob, not an import, so dev notices a board added or deleted while it runs.
+// Globs, not imports, so dev notices a board or labels file added or deleted while it runs.
 const entryModule = (): string =>
   [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
     `const boards = import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}] });`,
+    `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
+    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}] });`,
     '',
   ].join('\n');
 
