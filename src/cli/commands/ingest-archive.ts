@@ -2,7 +2,7 @@ import {
   designRulebookDir,
 } from '../lib/project-paths.js';
 import { projectDirOption, resolveUserPath } from '../lib/user-path.js';
-import { sha256Hex } from '../lib/hash.js';
+import { codeHash, sha256Hex } from '../lib/hash.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { promises as fs } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -402,7 +402,7 @@ async function readSourceToArchive(
 async function assertArchiveSlotFree(source: SourceToArchive): Promise<void> {
   const existing = await readIfExists(source.archivePath, (p) => fs.readFile(p));
   if (existing === undefined) return;
-  if (sha256Hex(existing) !== sha256Hex(source.bytes)) {
+  if (codeHash(existing) !== codeHash(source.bytes)) {
     throw new Error(
       `${source.relArchivePath} already exists in this project and differs from ${source.sourcePath}.\n` +
         `Remove or rename the archived copy and re-run, or pass --project to target a different project.`,

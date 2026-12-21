@@ -1,4 +1,4 @@
-import { sha256Hex } from '../lib/hash.js';
+import { codeHash } from '../lib/hash.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { promises as fs } from 'node:fs';
 import { posix, resolve } from 'node:path';
@@ -164,11 +164,6 @@ async function needsDesignerPlaytest(projectDir: string, slug: string, chunkText
 
 const MISSING = 'missing';
 const OUTSIDE_PROJECT = 'outside-project';
-
-// Hashes the committed form: with core.autocrlf=true git checks the same blob out with CRLF (#2104).
-export function codeHash(content: Buffer): string {
-  return sha256Hex(Buffer.from(content.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'));
-}
 
 // design/ is left out: close writes the ledgers after the sign-off, and none of it is the code the designer played.
 export async function chunkCodeFiles(projectDir: string, chunkText: string): Promise<CodeFiles> {

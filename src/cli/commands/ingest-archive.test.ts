@@ -91,6 +91,19 @@ describe('ingest-archive — archiving', () => {
     );
   });
 
+  it('re-archives a text rulebook whose archived copy is checked out with CRLF (core.autocrlf=true, #2121)', async () => {
+    const project = join(dir, 'game');
+    await fs.mkdir(project, { recursive: true });
+    const rules = join(dir, 'RULES.md');
+    const lfBytes = Buffer.from('# Rules\n\nDraw a card.\n');
+    await fs.writeFile(rules, lfBytes);
+    await ingestArchiveCommand(rules, { project, json: true });
+    await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', 'source', 'RULES.md'), '# Rules\r\n\r\nDraw a card.\r\n');
+    await ingestArchiveCommand(rules, { project, json: true });
+    const index = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', 'INDEX.md'), 'utf-8');
+    expect(index).toContain(`Source hash: ${createHash('sha256').update(lfBytes).digest('hex')}`);
+  });
+
   // Windows chmod sets only the read-only flag, so it cannot make a file unreadable.
   it.skipIf(process.platform === 'win32')('refuses, naming the file, when the archived copy cannot be read, and leaves it as it was (#1110)', async () => {
     const project = await run();

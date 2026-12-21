@@ -27,7 +27,8 @@ import { type TestRunner, checkConstraints, runVitest, unranTestsProblem } from 
 import { chunkTests, designOnlyRefusal } from './verify.js';
 import { type TypeCheckRun, typeCheckProject } from './validate.js';
 import { chunkVerifyBase } from '../lib/chunk-commits.js';
-import { VERIFIED, assessSignoffs, checkSignoff, chunkCodeFiles, codeHash, readStatus, unaccountedEdits } from './chunk-signoff.js';
+import { codeHash } from '../lib/hash.js';
+import { VERIFIED, assessSignoffs, checkSignoff, chunkCodeFiles, readStatus, unaccountedEdits } from './chunk-signoff.js';
 import { verifiedAgainstIsCurrent } from './chunk-provenance.js';
 import { checkClaimQuotes } from './claim-quotes.js';
 import { ownTestFiles } from './test-step-check.js';

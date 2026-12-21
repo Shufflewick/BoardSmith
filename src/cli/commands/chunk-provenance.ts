@@ -8,7 +8,7 @@ import {
   DESIGN_DIR,
 } from '../lib/project-paths.js';
 import { assertBareName } from '../lib/user-name.js';
-import { sha256Hex } from '../lib/hash.js';
+import { codeHash, sha256Hex } from '../lib/hash.js';
 import { promises as fs } from 'node:fs';
 import { pathExists, readIfExists } from '../lib/read-if-exists.js';
 import { basename, join, resolve } from 'node:path';
@@ -25,7 +25,7 @@ import { ENGINE_REVISION } from '../../contract/index.js';
 import { hashSkillsTree } from '../lib/skills-tree-hash.js';
 import { fencedSectionBody, findHeadingIndex } from './build-manifest.js';
 import { chunkStructureProblems } from './chunk-structure.js';
-import { type SharedEdit, assessSignoffs, checkSignoff, codeHash, readStatus } from './chunk-signoff.js';
+import { type SharedEdit, assessSignoffs, checkSignoff, readStatus } from './chunk-signoff.js';
 import { projectDirOption } from '../lib/user-path.js';
 
 export const SCOPE_FULL = 'full';
@@ -167,9 +167,12 @@ export function scopeForDocuments(scope: VerificationScope, documents: readonly 
   return full;
 }
 
-// ingest-archive records the raw bytes; with core.autocrlf=true git checks a text source out with CRLF (#2121).
+// ingest-archive records the raw bytes, and git may check a text source out with the other line endings (#2121).
 function matchesRecordedHash(content: Buffer, recorded: string): boolean {
-  return sha256Hex(content) === recorded || codeHash(content) === recorded;
+  const lf = content.toString('latin1').replaceAll('\r\n', '\n');
+  return [content, Buffer.from(lf, 'latin1'), Buffer.from(lf.replaceAll('\n', '\r\n'), 'latin1')].some(
+    (form) => sha256Hex(form) === recorded,
+  );
 }
 
 async function verifyAdditionalSources(
