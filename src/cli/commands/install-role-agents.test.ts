@@ -69,14 +69,14 @@ describe('the role agents a global install writes into the home directory', () =
     );
     expect(settings).toEqual({
       claude: {
-        mechanical: ['haiku', undefined],
+        mechanical: ['haiku', 'low'],
         bounded: ['sonnet', 'medium'],
         judgement: ['opus', 'medium'],
         review: ['opus', 'high'],
         'second-opinion': ['sonnet', 'high'],
       },
       codex: {
-        mechanical: ['gpt-6-luna', undefined],
+        mechanical: ['gpt-6-luna', 'low'],
         bounded: ['gpt-6.2-sol', 'medium'],
         judgement: ['gpt-6.3-astra', 'medium'],
         review: ['gpt-6.3-astra', 'high'],
@@ -90,6 +90,14 @@ describe('the role agents a global install writes into the home directory', () =
         'second-opinion': ['flash', undefined],
       },
     });
+  });
+
+  it('gives every Antigravity agent the tools to edit, run commands and start a child agent, since one with no tools list gets a read-only set', () => {
+    for (const role of ROLES) {
+      expect(fields('antigravity', read('antigravity', role)).tools, `bs-${role}`).toEqual(
+        expect.arrayContaining(['read_file', 'edit_file', 'write_file', 'run_command', 'invoke_subagent']),
+      );
+    }
   });
 
   it.each(HARNESSES)('puts the %s second opinion on a different model from the judgement it checks, so the two stay independent', (harness) => {

@@ -10,7 +10,8 @@ type Tier = 'small' | 'medium' | 'large';
 interface RoleAgent {
   description: string;
   tier: Tier;
-  effort?: 'medium' | 'high';
+  // Required: Codex starts an agent with no effort at the session's, which a small model may refuse.
+  effort: 'low' | 'medium' | 'high';
 }
 
 export const ROLE_AGENTS: Record<Role, RoleAgent> = {
@@ -18,6 +19,7 @@ export const ROLE_AGENTS: Record<Role, RoleAgent> = {
     description:
       'BoardSmith mechanical role. Bulk edits applied the same way across many files, searches ("where is X used"), and summaries of logs or files. Work a machine can check. Never for rules questions, rulings, or deciding whether work is done.',
     tier: 'small',
+    effort: 'low',
   },
   bounded: {
     description:
@@ -62,8 +64,11 @@ export function roleAgentPromptSource(slashCommandDir: string, role: Role): stri
   return join(slashCommandDir, 'agents', `${defaultAgentType(role)}.md`);
 }
 
+// Antigravity gives an agent with no tools list a read-only set with no way to start a child agent.
+const ANTIGRAVITY_TOOLS = ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web', 'invoke_subagent'];
+
 // JSON strings are valid YAML double-quoted strings and TOML basic strings, so no text in a field can break either file.
-function fieldLines(fields: Record<string, string | undefined>, separator: ': ' | ' = '): string {
+function fieldLines(fields: Record<string, string | string[] | undefined>, separator: ': ' | ' = '): string {
   return Object.entries(fields).flatMap(([key, value]) => (value === undefined ? [] : [`${key}${separator}${JSON.stringify(value)}\n`])).join('');
 }
 
@@ -74,8 +79,11 @@ export function renderRoleAgent(harness: Harness, role: Role, prompt: string): s
   if (harness === 'codex') {
     return fieldLines({ name, description, model, model_reasoning_effort: effort, developer_instructions: prompt }, ' = ');
   }
-  // Antigravity has no effort setting.
-  return `---\n${fieldLines({ name, description, model, effort: harness === 'claude' ? effort : undefined }, ': ')}---\n\n${prompt}`;
+  if (harness === 'antigravity') {
+    // Antigravity has no effort setting.
+    return `---\n${fieldLines({ name, description, model, tools: ANTIGRAVITY_TOOLS }, ': ')}---\n\n${prompt}`;
+  }
+  return `---\n${fieldLines({ name, description, model, effort }, ': ')}---\n\n${prompt}`;
 }
 
 export const ROLE_AGENT_FILES: Array<{ harness: Harness; role: Role }> = HARNESSES.flatMap((harness) =>
