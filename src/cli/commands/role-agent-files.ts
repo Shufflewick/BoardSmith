@@ -1,9 +1,60 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, type Role, defaultAgentType } from '../lib/agent-roles.js';
+import { suggestKey } from '../lib/config-schema.js';
 
 export const HARNESSES = ['claude', 'codex', 'antigravity'] as const;
 
 export type Harness = (typeof HARNESSES)[number];
+
+export const HARNESS_NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+
+// Each harness sets one of these in every command it runs; a harness started inside another inherits the outer one's too.
+const HARNESS_VARIABLES: Record<Harness, string> = { claude: 'CLAUDECODE', codex: 'CODEX_THREAD_ID', antigravity: 'ANTIGRAVITY_AGENT' };
+
+const HARNESS_FLAG = `--harness ${HARNESSES.join('|')}`;
+
+export function parseHarness(value: string): Harness {
+  if ((HARNESSES as readonly string[]).includes(value)) return value as Harness;
+  const near = suggestKey(value, HARNESSES);
+  throw new Error(`Unknown harness "${value}"${near ? `; did you mean "${near}"?` : '.'} The harnesses are ${HARNESSES.join(', ')}.`);
+}
+
+export function runningHarness(override: string | undefined): Harness {
+  if (override !== undefined) return parseHarness(override);
+  const found = HARNESSES.filter((harness) => Boolean(process.env[HARNESS_VARIABLES[harness]]));
+  if (found.length === 1) return found[0];
+  if (found.length === 0) {
+    throw new Error(
+      `This command cannot tell which harness it runs in: none of ${Object.values(HARNESS_VARIABLES).join(', ')} is set. ` +
+        `Run it again with ${HARNESS_FLAG}, naming the one you are running in.`,
+    );
+  }
+  throw new Error(
+    `This command runs where ${found.map((harness) => HARNESS_NAMES[harness]).join(' and ')} have both set their variables, so it cannot tell which one is running it. ` +
+      `Run it again with ${HARNESS_FLAG}, naming the one you are running in.`,
+  );
+}
+
+export function roleAgentDirs(base: string, local: boolean): Record<Harness, string> {
+  // Codex keeps its config in $CODEX_HOME when that is set.
+  const codexHome = local ? join(base, '.codex') : process.env.CODEX_HOME || join(base, '.codex');
+  return {
+    claude: join(base, '.claude', 'agents'),
+    codex: join(codexHome, 'agents'),
+    antigravity: local ? join(base, '.agents', 'agents') : join(base, '.gemini', 'config', 'agents'),
+  };
+}
+
+// Where a harness looks for an agent file: the project's own, then the home directory's.
+export function agentSearchDirs(projectDir: string, harness: Harness): string[] {
+  return [roleAgentDirs(projectDir, true)[harness], roleAgentDirs(homedir(), false)[harness]];
+}
+
+export function isRoleAgentInstalled(projectDir: string, harness: Harness, role: Role): boolean {
+  return agentSearchDirs(projectDir, harness).some((dir) => existsSync(join(dir, roleAgentFileName(harness, role))));
+}
 
 type Tier = 'small' | 'medium' | 'large';
 

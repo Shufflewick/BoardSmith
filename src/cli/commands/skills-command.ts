@@ -9,7 +9,7 @@ import { filesContentHash, sha256Hex } from '../lib/hash.js';
 import { listFiles } from '../lib/source-files.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { SHARED_ROOT, SOURCE_STAMP, skillRootsUnder } from '../lib/skills-tree-hash.js';
-import { type Harness, ROLE_AGENT_FILES, renderRoleAgent, roleAgentFileName, roleAgentPromptSource } from './role-agent-files.js';
+import { type Harness, ROLE_AGENT_FILES, renderRoleAgent, roleAgentDirs, roleAgentFileName, roleAgentPromptSource } from './role-agent-files.js';
 
 interface InstallOptions {
   force?: boolean;
@@ -73,16 +73,7 @@ interface InstallLayout {
 
 function installLayout(local: boolean): InstallLayout {
   const base = local ? process.cwd() : homedir();
-  // Codex keeps its config in $CODEX_HOME when that is set.
-  const codexHome = local ? join(base, '.codex') : process.env.CODEX_HOME || join(base, '.codex');
-  return {
-    skillRoots: skillRootsUnder(base),
-    agentDirs: {
-      claude: join(base, '.claude', 'agents'),
-      codex: join(codexHome, 'agents'),
-      antigravity: local ? join(base, '.agents', 'agents') : join(base, '.gemini', 'config', 'agents'),
-    },
-  };
+  return { skillRoots: skillRootsUnder(base), agentDirs: roleAgentDirs(base, local) };
 }
 
 function agentFiles(layout: InstallLayout): Array<{ path: string; harness: Harness; role: (typeof ROLES)[number] }> {

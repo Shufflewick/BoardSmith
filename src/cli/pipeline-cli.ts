@@ -48,10 +48,14 @@ import {
 import { verifySourceFreeCheckCommand } from './commands/verify-source-free.js';
 import { verifyCloseRecordCommand } from './commands/verify-close-record.js';
 import { reviewGateCommand } from './commands/review-gate.js';
-import { agentCommand } from './commands/agent.js';
+import { agentCommand, agentsCheckCommand } from './commands/agent.js';
 import { verifyExampleEmitCommand } from './commands/example-test-emit.js';
 import { verifyExampleRunCommand } from './commands/example-test-run.js';
 import { doctorCommand } from './commands/doctor.js';
+
+const HARNESS_OPTION = '--harness <harness>';
+
+const HARNESS_OPTION_HELP = 'The harness running this command (claude, codex, antigravity), when its environment does not say';
 
 function discardResult<A extends unknown[]>(command: (...args: A) => Promise<unknown>) {
   return async (...args: A): Promise<void> => {
@@ -86,7 +90,17 @@ export function createPipelineProgram(): Command {
     )
     .option('--escalate', 'The step failed twice at this role: print the next role up and its agent type, or say to ask the designer')
     .option('--project <dir>', 'Project directory (defaults to cwd)')
-    .action((role: string, options: { escalate?: boolean; project?: string }) => agentCommand(role, options));
+    .option(HARNESS_OPTION, HARNESS_OPTION_HELP)
+    .action((role: string, options: { escalate?: boolean; project?: string; harness?: string }) => agentCommand(role, options));
+
+  program
+    .command('agents-check')
+    .description(
+      'Before a skill dispatches anything: check that the running harness can start the agent of every role, in this project or the home directory, and refuse naming the ones it cannot',
+    )
+    .option('--project <dir>', 'Project directory (defaults to cwd)')
+    .option(HARNESS_OPTION, HARNESS_OPTION_HELP)
+    .action((options: { project?: string; harness?: string }) => agentsCheckCommand(options));
 
   program
     .command('ingest-archive <rulebook>')
