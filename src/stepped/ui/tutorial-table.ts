@@ -63,7 +63,6 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
     nextPick(partial: { readonly move: string; readonly picks: Picks }): Answer<{ readonly next: PickOffer | null }> {
       return nextPick(game, position.state, { seat: learner, ...partial });
     },
-    /** Make the learner's step and the scripted replies after it, with the events they emitted to the learner. */
     play(submission: { readonly move: string; readonly picks: Picks; readonly step: number }): Answer<{ readonly events: readonly E[] }> {
       const played = followTutorial(game, position.state, position.done, { seat: learner, ...submission });
       if (!played.ok) return played;

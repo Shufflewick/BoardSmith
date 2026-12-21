@@ -196,4 +196,4 @@ const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0,
 2. **Dice are plain data.** Keep the faces showing as `value<number[]>()`, replaced whole on each roll.
 3. **A roll cannot be taken back.** The engine fences a move that drew from `random`; do not promise the designer an undo of a roll.
 4. **A move with no picks is one press.** `seat.start('roll')` sends it; read `seat.moves` for whether it is offered and why not.
-5. **Animate a roll from an event.** `emit` a roll event in `apply` and play it in the board with `seat.onEvent` (docs/ui.md "Animations"). A view sent again carries no events, so the dice must also show right from the view alone.
+5. **Animate a roll from an event.** `emit` a roll event in `apply` and play it in the board with `seat.onEvent` (node_modules/boardsmith/docs/ui.md "Animations"). A view sent again carries no events, so the dice must also show right from the view alone.
