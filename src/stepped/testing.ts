@@ -1,6 +1,6 @@
 import { nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
-import { advance, carryOf, due, expire, finish, gameResult } from './platform.js';
+import { advance, carryOf, due as platformDue, expire, finish, gameResult } from './platform.js';
 import type { Carried } from './carry.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
@@ -57,7 +57,7 @@ const WORK_UNITS = 1000;
 
 // Runs the work the game waits on to its result, unit by unit as the platform does, and applies it.
 function runWork(rules: GameRules<unknown>, state: State<unknown>, name: string): Played<unknown> {
-  const waiting = due(rules, state).work;
+  const waiting = platformDue(rules, state).work;
   // finish refuses work the game is not waiting on, in its own words.
   if (waiting?.name !== name) return finish(rules, state, { work: name, input: null, result: null });
   let progress: Json | undefined;
