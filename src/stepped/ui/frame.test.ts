@@ -217,6 +217,14 @@ describe("the host's bar on a table page", () => {
     errors.mockRestore();
   });
 
+  it("colours each seat as the host's init theme says, so a board drawn with --bsg-seat-N shows the colours players chose (#2115)", () => {
+    const host = hostPage(jumpPosition());
+    host.frame.receive({ source: 'shufflewick', type: 'init', seat: 1, theme: { '--bsg-seat-1': '#123456', '--bsg-seat-7': '#abcdef' } });
+    expect(document.documentElement.style.getPropertyValue('--bsg-seat-1')).toBe('#123456');
+    expect(document.documentElement.style.getPropertyValue('--bsg-seat-7')).toBe('#abcdef');
+    for (const seat of [1, 7]) document.documentElement.style.removeProperty(`--bsg-seat-${seat}`);
+  });
+
   it("applies the host's safe area, so the bar clears a notch", () => {
     const host = hostPage(jumpPosition());
     host.frame.receive({ source: 'shufflewick', type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });

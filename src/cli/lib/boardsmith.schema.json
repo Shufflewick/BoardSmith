@@ -57,6 +57,22 @@
       "minLength": 1,
       "description": "Optional single-sentence onboarding tip the platform shows on a player's first turn of their first game (#2024). Carried into dist/manifest.json and forwarded to the platform."
     },
+    "colorPalette": {
+      "x-convex-sink": true,
+      "type": "array",
+      "minItems": 1,
+      "description": "Optional colours a player may choose for their seat in the platform's lobby, for a table or world game (#2115). At least one per seat the game can have, each with its own id. `boardsmith build` checks it and carries it into dist/manifest.json; the host sends each seat's choice to the board as `--bsg-seat-N` in its `init` theme. The rules never see it. A real-time game refuses it.",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "hex"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+        }
+      }
+    },
     "audience": {
       "x-convex-sink": true,
       "type": "string",

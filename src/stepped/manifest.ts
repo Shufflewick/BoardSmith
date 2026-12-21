@@ -8,9 +8,13 @@ export type SteppedManifest = {
   readonly bot?: true;
   /** Set on a table whose rules declare carry, so a host knows it is a campaign and asks what each sitting leaves the next. A world never has it. */
   readonly carry?: true;
+  /** The colours a lobby offers each seat; the host sends each seat's choice to the board as `--bsg-seat-N`. The rules never see it. */
+  readonly colorPalette?: readonly SeatColour[];
   readonly engineRevision: number;
   readonly rulesWire: number;
 } & Seating;
+
+type SeatColour = { readonly id: string; readonly label: string; readonly hex: string };
 
 /** How the platform seats a game: a table by its seat range and options, a world up to its seats. */
 export type Seating =
@@ -117,6 +121,37 @@ export function firstTurnTipProblem(value: unknown, source: string): string | un
   return undefined;
 }
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const colours = (count: number): string => `${count} colour${count === 1 ? '' : 's'}`;
+
+// Throws a message starting with `source`, so boardsmith.json and an uploaded manifest are held to one rule, the platform's own.
+export function parseColorPalette(value: unknown, seats: number, source: string): readonly SeatColour[] {
+  const field = `${source} "colorPalette"`;
+  if (!Array.isArray(value)) throw new Error(`${field} must be a list of colours, each { "id", "label", "hex" }, got ${JSON.stringify(value)}.`);
+  if (value.length < seats) throw new Error(`${field} has ${colours(value.length)}, but the game seats up to ${seats} players: give at least one colour per seat.`);
+  const ids = new Set<string>();
+  return value.map((entry: unknown, index) => {
+    if (!isObject(entry)) throw new Error(`${field} colour ${index + 1} must be an object { "id", "label", "hex" }, got ${JSON.stringify(entry)}.`);
+    const { id, label, hex } = entry;
+    if (typeof id !== 'string' || id.trim() === '') throw new Error(`${field} colour ${index + 1} has no "id".`);
+    if (typeof label !== 'string' || label.trim() === '') throw new Error(`${field} colour ${id} has no "label".`);
+    if (typeof hex !== 'string' || !HEX.test(hex)) throw new Error(`${field} colour ${id} has hex ${JSON.stringify(hex)}; a hex is # and six hex digits, such as "#6f9e74".`);
+    if (ids.has(id)) throw new Error(`${field} names the colour ${id} twice; give each colour its own id.`);
+    ids.add(id);
+    return { id, label, hex };
+  });
+}
+
+function palette(raw: Record<string, unknown>, seating: Seating): Pick<SteppedManifest, 'colorPalette'> {
+  if (raw.colorPalette === undefined) return {};
+  const seats = seating.backend === 'world' ? seating.world.maxPlayers : seating.playerCount.max;
+  try {
+    return { colorPalette: parseColorPalette(raw.colorPalette, seats, 'The manifest\'s') };
+  } catch (error) {
+    refuse((error as Error).message);
+  }
+}
+
 // What a manifest may leave out: a first-turn tip, and `bot` and `carry`, written only when the rules define them.
 function optionalFields(raw: Record<string, unknown>): Pick<SteppedManifest, 'firstTurnTip' | 'bot' | 'carry'> {
   const { firstTurnTip } = raw;
@@ -132,10 +167,12 @@ export function parseSteppedManifest(raw: unknown): SteppedManifest {
   if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
   if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
+  const seats = seating(raw);
   return {
     displayName,
-    ...seating(raw),
+    ...seats,
     ...optionalFields(raw),
+    ...palette(raw, seats),
     engineRevision,
     rulesWire,
   };

@@ -242,9 +242,24 @@ For a `chooseMany` pick, `seat.pick(option)` marks and unmarks, `seat.isMarked(o
 The page sets these, and a board works inside them:
 
 - **Layout.** The board comes first, then a side column (at least 16rem wide) holding the ending line, the Action Panel and the log. They sit side by side when the window is wide enough for both, and the side column wraps below the board when it is not, which on a phone it is not. The page has 1rem padding and 1rem gaps. The page never scales the board: size it yourself.
-- **Theme tokens.** The page loads BoardSmith's theme as CSS custom properties named `--bsg-*` on the root: colours (`--bsg-bg`, `--bsg-surface`, `--bsg-surface-2`, `--bsg-surface-3`, `--bsg-ink`, `--bsg-ink-2`, `--bsg-line`, `--bsg-accent`, `--bsg-danger`, `--bsg-ok`, `--bsg-warn`, `--bsg-seat-1` to `--bsg-seat-6`), spacing (`--bsg-s1` to `--bsg-s6`), radii (`--bsg-r-sm`, `--bsg-r-md`, `--bsg-r-lg`), type (`--bsg-font`, `--bsg-text-xs` to `--bsg-text-2xl`) and `--bsg-tap-min`. Colour the board with them, not with fixed colours. The page sets no font of its own, so give the board `font-family: var(--bsg-font)` if it shows text. The host may send its own theme and a light or dark scheme; with none, the tokens follow the device's light or dark setting. A board drawn in tokens follows both. To give the game its own colours, set the tokens in a stylesheet the board imports, once per scheme, under the four selectors the page's light and dark follow: `:root` (dark, the default); `:root:not([data-theme])` inside `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`.
+- **Theme tokens.** The page loads BoardSmith's theme as CSS custom properties named `--bsg-*` on the root: colours (`--bsg-bg`, `--bsg-surface`, `--bsg-surface-2`, `--bsg-surface-3`, `--bsg-ink`, `--bsg-ink-2`, `--bsg-line`, `--bsg-accent`, `--bsg-danger`, `--bsg-ok`, `--bsg-warn`, `--bsg-seat-1` to `--bsg-seat-6`, see "Seat colours" below), spacing (`--bsg-s1` to `--bsg-s6`), radii (`--bsg-r-sm`, `--bsg-r-md`, `--bsg-r-lg`), type (`--bsg-font`, `--bsg-text-xs` to `--bsg-text-2xl`) and `--bsg-tap-min`. Colour the board with them, not with fixed colours. The page sets no font of its own, so give the board `font-family: var(--bsg-font)` if it shows text. The host may send its own theme and a light or dark scheme; with none, the tokens follow the device's light or dark setting. A board drawn in tokens follows both. To give the game its own colours, set the tokens in a stylesheet the board imports, once per scheme, under the four selectors the page's light and dark follow: `:root` (dark, the default); `:root:not([data-theme])` inside `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`.
 - **Scoped styles.** Put the board's CSS in `<style scoped>` in `Board.vue`. The Action Panel's classes (`bs-stepped-panel*`) and the page's (`bs-stepped-table*`) are not an API: do not style or hide them.
 - **Assets.** Put images and fonts in `public/` and name them by a path relative to the page: `public/cards/ace.png` is `cards/ace.png`, never `/cards/ace.png`. The platform serves a game from a folder of its own, so a path from the site root breaks once published, and `boardsmith validate` refuses one.
+
+### Seat colours
+
+Draw each seat's pieces in `var(--bsg-seat-N)`, where N is the seat number. With no more, every seat has the theme's colour: seats 1 to 6 have one each, and a game for more seats sets the rest in its stylesheet.
+
+To let players choose their colour, list the choices in `boardsmith.json`:
+
+```json
+"colorPalette": [
+  { "id": "red", "label": "Red", "hex": "#b5544e" },
+  { "id": "blue", "label": "Blue", "hex": "#5a7fa8" }
+]
+```
+
+Give at least one colour per seat the game can have, each with its own id, and a `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in `var(--bsg-seat-N)` shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` offers no choice: its seats keep the theme's colours. A real-time game does not take `colorPalette`.
 
 ## Playing on a Phone
 

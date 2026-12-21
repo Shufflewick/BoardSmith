@@ -15,12 +15,12 @@ import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requi
 import { STEPPED_BOARD, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, strayPageProblem } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
-import { GAME_BACKENDS, unknownKeyMessages } from '../lib/config-schema.js';
+import { GAME_BACKENDS, realtimePaletteProblem, unknownKeyMessages } from '../lib/config-schema.js';
 import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { GameRules, SteppedManifest } from '../../stepped/index.js';
 import type { Seating } from '../../stepped/manifest.js';
-import { firstTurnTipProblem } from '../../stepped/manifest.js';
+import { firstTurnTipProblem, parseColorPalette } from '../../stepped/manifest.js';
 import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/protocol.js';
 import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
 
@@ -73,6 +73,8 @@ function checkConfig(config: Record<string, unknown>): void {
   if (unknownKeys.length > 0) throw new Error(unknownKeys.join('\n\n'));
   const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (tipProblem !== undefined) throw new Error(tipProblem);
+  const paletteProblem = realtimePaletteProblem(config);
+  if (paletteProblem !== undefined) throw new Error(paletteProblem);
 }
 
 // What a boardsmith/stepped game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
@@ -104,11 +106,12 @@ export function deriveSteppedManifest(config: Record<string, unknown>, game: Gam
   checkConfig(config);
   const seating = steppedSeating(config, game);
   refuseStatedTwice(config);
-  const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, ...rest } = config;
+  const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, colorPalette, ...rest } = config;
   const owned: SteppedManifest = {
     displayName: game.name,
     ...seating,
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
+    ...(colorPalette === undefined ? {} : { colorPalette: parseColorPalette(colorPalette, game.players.max, 'boardsmith.json') }),
     ...(game.bot === undefined ? {} : { bot: true }),
     ...(game.carry === undefined ? {} : { carry: true }),
     engineRevision: ENGINE_REVISION,
