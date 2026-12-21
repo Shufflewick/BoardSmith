@@ -286,6 +286,75 @@ describe('verifyExampleEmitCommand', () => {
     expect(await runVitestIn(project)).toMatch(/2 passed|2 tests/i);
   });
 
+  it('merges overlapping named imports from one module into one statement, so the emitted file runs without a duplicate identifier (#2088)', async () => {
+    const project = await mkProject(dir, {
+      chunkSlug: 'chunk-overlap',
+      slicePath: 'rulebook/02-punch.md',
+      sliceText:
+        'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n' +
+        'p.2, Punch Examples:\nA second example, also about Guards.\n',
+    });
+    await recordExampleReplayVerdicts(project, [
+      translatedRecord(2, {
+        testCode:
+          "it('uses both names', () => {\n  expect(deepStrictEqual([1], [1])).toBeUndefined();\n  expect(strictEqual(1, 1)).toBeUndefined();\n});",
+        imports: ["import { strictEqual, deepStrictEqual } from 'node:assert';"],
+      }),
+      translatedRecord(
+        4,
+        {
+          sourceText: 'A second example, also about Guards.',
+          testCode: "it('uses one name', () => {\n  expect(strictEqual(2, 2)).toBeUndefined();\n});",
+          imports: ["import { strictEqual } from 'node:assert';", "import type { AssertionError } from 'node:assert';"],
+        },
+        { lineText: 'A second example, also about Guards.' },
+      ),
+    ]);
+
+    const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-overlap' });
+    const bytes = await fs.readFile(result.testFilePath, 'utf-8');
+    expect(bytes.match(/^import .* from 'node:assert';$/gm)).toEqual([
+      "import { type AssertionError, deepStrictEqual, strictEqual } from 'node:assert';",
+    ]);
+
+    expect(await runVitestIn(project)).toMatch(/2 passed|2 tests/i);
+  });
+
+  async function hoistedImportLines(slug: string, imports: string[][]): Promise<string[]> {
+    const project = await mkProject(dir, {
+      chunkSlug: slug,
+      slicePath: 'rulebook/02-punch.md',
+      sliceText: imports.map(() => 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n').join(''),
+    });
+    await recordExampleReplayVerdicts(project, imports.map((list, i) => translatedRecord(2 * i + 2, { imports: list })));
+    const result = await verifyExampleEmitCommand({ project, chunk: slug });
+    const bytes = await fs.readFile(result.testFilePath, 'utf-8');
+    return bytes.split('\n').filter((line) => line.startsWith('import ') && !line.includes("'vitest'"));
+  }
+
+  it('binds each name from a module once, whatever quotes, spacing, default or type forms the examples used (#2088)', async () => {
+    expect(
+      await hoistedImportLines('chunk-binding-forms', [
+        ["import assert, { strictEqual } from 'node:assert';", "import type { Foo } from 'm';", "import { type Bar } from 'm';"],
+        ['import { strictEqual } from "node:assert";', "import { Foo, a  as  b } from 'm';", "import type { Bar } from 'm';"],
+        ["import assert from 'node:assert';", "import { a as b } from 'm';"],
+      ]),
+    ).toEqual([
+      "import assert from 'node:assert';",
+      "import { strictEqual } from 'node:assert';",
+      "import { type Bar, Foo, a as b } from 'm';",
+    ]);
+  });
+
+  it('keeps a statement it cannot merge exactly as written (#2088)', async () => {
+    const kept = [
+      "import data from './data.json' with { type: 'json' };",
+      "import fs = require('node:fs');",
+      "import './setup.js';",
+    ];
+    expect(await hoistedImportLines('chunk-verbatim-imports', [kept, kept])).toEqual([...kept].sort());
+  });
+
   it('rejects a malformed translated import statement, naming the entry; writes nothing', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-bad-import',
