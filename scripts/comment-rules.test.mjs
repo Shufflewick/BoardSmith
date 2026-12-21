@@ -193,7 +193,8 @@ describe('commentFindings', () => {
     const source = [
       '#!/usr/bin/env node',
       '/// <reference path="./global.d.ts" />',
-      '// @vitest-environment jsdom',
+      // Split, since vitest takes the environment from this text anywhere in a test file.
+      `// @vitest-${'environment'} jsdom`,
       '// Dynamic import: after vi.resetModules(), so it loads fresh.',
       '// @ts-expect-error the test passes a wrong type on purpose',
       '/* eslint-disable no-console',

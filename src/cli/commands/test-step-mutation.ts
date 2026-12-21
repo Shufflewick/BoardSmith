@@ -362,7 +362,11 @@ const reported = (test) => {
   };
 };
 const reporter = {
-  modules: [],
+  // By project and file: vitest replaces a queued module's object once it collects the file.
+  modules: new Map(),
+  keep(module) {
+    this.modules.set(module.project.name + '\\0' + module.moduleId, module);
+  },
   onInit(ctx) {
     this.ctx = ctx;
     const configs = [ctx.config, ...ctx.projects.map((project) => project.config)];
@@ -388,7 +392,10 @@ const reporter = {
     throw new Error(refused);
   },
   onTestModuleQueued(module) {
-    this.modules.push(module);
+    this.keep(module);
+  },
+  onTestModuleCollected(module) {
+    this.keep(module);
   },
   // A test's result is final once retries, repeats and expected-failure inversion finish.
   // A time-out alone does not stop the run, since a later failure may still show the mutant caught.
@@ -396,7 +403,8 @@ const reporter = {
     if (!mutant || !process.send || this.stopped) return;
     const { state, errors = [] } = test.result();
     if (state !== 'failed' || (errors.length > 0 && errors.every((error) => TIME_OUT.test(String(error.message))))) return;
-    this.onTestRunEnd(this.modules);
+    this.keep(test.module);
+    this.onTestRunEnd([...this.modules.values()]);
     this.stopped = true;
     process.send({ type: 'boardsmith-mutant-failed' });
   },

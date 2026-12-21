@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import ts from 'typescript';
@@ -43,7 +43,8 @@ interface VueLanguageCore {
 // Set here, the list would replace the game's own, so the game's is read as vue-tsc resolves it, extends included.
 function gameDataAttributes(cwd: string): string[] {
   toolCommand('vue-tsc', [], cwd); // Stops with the install command when the game has no vue-tsc.
-  const core = createRequire(join(cwd, 'node_modules', 'vue-tsc', 'package.json'))('@vue/language-core') as VueLanguageCore;
+  // From the real package, since pnpm links vue-tsc beside its own dependencies, not under the game.
+  const core = createRequire(realpathSync(join(cwd, 'node_modules', 'vue-tsc', 'package.json')))('@vue/language-core') as VueLanguageCore;
   return core.createParsedCommandLine(ts, ts.sys, join(cwd, 'tsconfig.json').replaceAll('\\', '/')).vueOptions.dataAttributes;
 }
 
