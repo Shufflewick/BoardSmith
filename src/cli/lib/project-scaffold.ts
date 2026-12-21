@@ -84,8 +84,8 @@ export function generateTsConfig(): string {
       module: 'ESNext',
       moduleResolution: 'bundler',
       lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-      // vite/client types import.meta.env; listing types stops auto-including @types/*, so add any new ambient-globals package here.
-      types: ['vite/client'],
+      // vite/client types import.meta.env and node types the tests' node: imports; listing types stops auto-including @types/*.
+      types: ['vite/client', 'node'],
       // Resolve vue from this project, not BoardSmith's symlinked copy, whose Ref and DefineComponent would be nominally different types.
       paths: {
         vue: ['./node_modules/vue'],

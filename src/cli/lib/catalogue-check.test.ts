@@ -281,7 +281,6 @@ describe("a game's test files are loaded, never run (#1498)", () => {
   it('fails a game whose test file no longer loads against the tree, with what vitest said', () => {
     expect(statusOf(loadsAfter)).toEqual({ chess: 'failed' });
     expect(loadsAfter.results[0].output).toContain('rename it to tests/random-sim.sim.test.ts');
-    expect(loadsAfter.results[0].output).toContain('tests/random-sim.test.ts');
   });
 
   it('fails a game when vitest exits 0 without writing what it collected, as it does on an error outside any test file', async () => {

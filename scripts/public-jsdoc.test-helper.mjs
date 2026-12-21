@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { parse as parseSfc } from 'vue/compiler-sfc';
 
 // Links the files this reads, so `vitest run --changed` reruns its users when one changes; nothing loads (#1504).
-import.meta.glob(['/src/**/*.{ts,vue}', '/package.json']);
+import.meta.glob(['/src/**/*.{ts,vue}', '/package.json'], { query: '?raw' });
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VUE_MACROS = new Set(['defineProps', 'defineEmits', 'defineSlots', 'defineModel']);

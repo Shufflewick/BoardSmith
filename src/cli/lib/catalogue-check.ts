@@ -379,7 +379,8 @@ async function checkGame(slug: string, tree: string, dir: string, children: Chil
     + 'Each step takes well under a minute; find what never ends, or skip the game with --skip and an issue.\n';
   const collect = async (mode: string[], listed: string): Promise<string | undefined> => {
     const name = ['vitest list', ...mode].join(' ');
-    const args = ['list', ...mode, '--passWithNoTests', `--json=${listed}`];
+    // Vitest 5 parses test files without running them by default, which would pass a file that no longer loads.
+    const args = ['list', '--no-staticParse', ...mode, '--passWithNoTests', `--json=${listed}`];
     // The package's own script, the vitest checked above: node_modules/.bin/vitest is a shell script on Windows.
     const [vitest] = toolCommand('vitest', [], dir).commandArgs;
     const run = await children.run(vitest, args, dir, timeLimitMs);

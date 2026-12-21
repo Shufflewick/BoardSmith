@@ -39,8 +39,16 @@ export function setup(project) {
     // The run's own narrowing (--lastFailed, a --changed run's cached failures) would change the walk's answer.
     vitest.config.changed = undefined;
     vitest.config.cliOptions.lastFailed = undefined;
+    const unloadable = [];
     try {
+      // vitest counts a module it cannot load as changed by every change, so such a test's links say nothing.
+      vitest.config.related = [slashed(resolve(root, '.reads-guard-no-such-file'))];
+      const everywhere = new Set((await vitest.getRelevantTestSpecifications([...byTest.keys()])).map((spec) => resolve(spec.moduleId)));
       for (const [test, read] of byTest) {
+        if (everywhere.has(resolve(test))) {
+          unloadable.push(test);
+          continue;
+        }
         const missing = [];
         for (const file of new Set(read.map((entry) => entry.file))) {
           if (resolve(root, file) === resolve(test)) continue;
@@ -54,6 +62,13 @@ export function setup(project) {
     } finally {
       Object.assign(vitest.config, { related, changed });
       vitest.config.cliOptions.lastFailed = lastFailed;
+    }
+    if (unloadable.length > 0) {
+      throw new Error(
+        'These tests link a file vite cannot load, so `vitest run --changed` (agent-policy verify) reruns them for every ' +
+          `change and cannot tell what they read:\n${unloadable.map((test) => `  ${rel(test)} links a file vite cannot load`).join('\n')}\n` +
+          "Link a file that is not a module as text: `import.meta.glob([...], { query: '?raw' })`.",
+      );
     }
     if (unlinked.size === 0) return;
 

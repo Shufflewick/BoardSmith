@@ -16,16 +16,17 @@ const untestedPathspecs = untested.map((pattern) => `:(glob)${pattern.includes('
 const markdown = trackedFiles(['*.md']);
 const untestedMarkdown = new Set(untestedPathspecs.length ? trackedFiles(untestedPathspecs).filter((file) => file.endsWith('.md')) : []);
 
+// Vite and vitest key paths written with /, on Windows too.
+const viteKey = (path) => path.split(sep).join('/');
 // Walks every test's imports the way `--changed` does, here where no test timeout applies (#354).
-const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => join(ROOT, file)) }, { root: ROOT });
+const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => viteKey(join(ROOT, file))) }, { root: ROOT });
 await vitest.getRelevantTestSpecifications();
 const { moduleGraph } = vitest.projects[0].vite;
-// Vite keys its module graph by paths written with /, on Windows too.
-const viteKey = (path) => path.split(sep).join('/');
 // Guards that link every file they scan without reading it as a test would.
 const SCANNERS = new Set([viteKey(fileURLToPath(import.meta.url)), viteKey(join(ROOT, 'scripts/no-planning-folder.test.mjs'))]);
+// A raw import's module lists itself among its importers, so it is left out.
 const importedByATest = (file) =>
-  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => !SCANNERS.has(importer.file)));
+  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== mod.file && !SCANNERS.has(importer.file)));
 const imported = new Set(markdown.filter(importedByATest));
 await vitest.close();
 

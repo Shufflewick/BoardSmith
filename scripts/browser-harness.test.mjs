@@ -30,7 +30,8 @@ const REPO = join(SCRIPTS, '..');
 const read = (name) => readFileSync(join(SCRIPTS, name), 'utf8');
 
 const vitest = join(dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs');
-const listed = spawnSync(process.execPath, [vitest, 'list', '--config', BROWSER_SUITE_CONFIG], {
+// Run, not parsed, so each case of an it.each is listed by its own name.
+const listed = spawnSync(process.execPath, [vitest, 'list', '--no-staticParse', '--config', BROWSER_SUITE_CONFIG], {
   cwd: REPO,
   encoding: 'utf8',
 });

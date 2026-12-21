@@ -36,7 +36,7 @@ const REPO = dirname(DOCS);
 /** The Markdown read below, keyed by path from the repo root with a leading `/`. */
 const MARKDOWN = import.meta.glob<string>(
   ['/docs/ui.md', '/src/cli/slash-command/bs/build/build.md'],
-  { eager: true, import: 'default' },
+  { eager: true, query: '?raw', import: 'default' },
 );
 const read = (p: string): string => (p.endsWith('.md') ? MARKDOWN[`/${p}`] : readFileSync(join(REPO, p), 'utf8'));
 
