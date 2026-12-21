@@ -400,11 +400,17 @@ interface StartOptions {
   readonly carried?: Carried | null;
 }
 
-export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
+/** Throws unless the game is played with this many seats. */
+export function checkSeats(game: Pick<GameRules<unknown>, 'name' | 'players'>, seats: number): void {
   const { name, players } = game;
-  if (table.seats < players.min || table.seats > players.max) {
-    throw new Error(`${name} is played by ${players.min === players.max ? players.min : `${players.min} to ${players.max}`} players, so it cannot start with ${table.seats} seats.`);
+  if (seats < players.min || seats > players.max) {
+    throw new Error(`${name} is played by ${players.min === players.max ? players.min : `${players.min} to ${players.max}`} players, so it cannot start with ${seats} seat${seats === 1 ? '' : 's'}.`);
   }
+}
+
+export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
+  const { name } = game;
+  checkSeats(game as GameRules<unknown>, table.seats);
   const options = chooseOptions(name, game.options, table.options ?? {});
   const carried = carriedIn(name, game.carry as Carry<unknown, unknown, unknown> | undefined, table.carried, table.seats);
   const lent = game.carry === undefined ? { options } : { options, carried };

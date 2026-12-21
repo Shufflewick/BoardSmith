@@ -34,6 +34,13 @@ describe('the boardsmith/stepped test kit', () => {
     expect(() => game.refusal(1, 'move', { piece: 'a', path: ['e5', 'c3'] })).toThrow('Seat 1 made "move", which was expected to be refused');
   });
 
+  it('refuses a seat count the game is not played with, from a position or a recording as from a seed', () => {
+    const refused = 'Checkers is played by 2 players, so it cannot start with 1 seat.';
+    expect(() => table(checkers, { seats: 1 })).toThrow(refused);
+    expect(() => table(checkers, { seats: 1, data: jumps })).toThrow(refused);
+    expect(() => replay(checkers, { ...table(checkers, { seats: 2, data: jumps }).recording(), seats: 1 })).toThrow(refused);
+  });
+
   it('starts a game as a table does when given no position', () => {
     const game = table(cribbage, { seats: 2, seed: 'kit' });
     expect(game.offers(1).moves.map((offer) => offer.move)).toContain('discard');
