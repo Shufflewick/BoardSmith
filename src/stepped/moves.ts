@@ -400,7 +400,6 @@ interface StartOptions {
   readonly carried?: Carried | null;
 }
 
-/** Throws unless the game is played with this many seats. */
 export function checkSeats(game: Pick<GameRules<unknown>, 'name' | 'players'>, seats: number): void {
   const { name, players } = game;
   if (seats < players.min || seats > players.max) {
