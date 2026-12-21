@@ -28,12 +28,11 @@ export function isEnded(state: WorldState<unknown>): boolean {
   return state.ended === true;
 }
 
-/** Whether a seat a host or an author names is one of the state's seats: a whole number from its steps, so "1" sent as text is not. */
+// Object.hasOwn alone would take a seat sent as text, such as "1".
 export function isSeat(state: State<unknown>, seat: unknown): seat is number {
   return Number.isSafeInteger(seat) && Object.hasOwn(state.steps, seat as number);
 }
 
-/** The refusal for a seat that is not one of the state's seats, naming it as it was sent, or undefined for one that is. */
 export function seatRefusal(state: State<unknown>, seat: unknown, place: 'game' | 'world'): string | undefined {
   return isSeat(state, seat) ? undefined : `There is no seat ${JSON.stringify(seat)} in this ${place}.`;
 }
