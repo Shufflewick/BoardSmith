@@ -16,31 +16,11 @@ export function skillRootsUnder(base: string): string[] {
   return [join(base, '.claude', 'skills'), join(base, '.agents', 'skills')];
 }
 
-export async function resolveSkillsRoot(projectDir: string): Promise<string | null> {
-  for (const candidate of [...skillRootsUnder(projectDir), ...skillRootsUnder(homedir())]) {
-    if (await hasBsPrefixedEntry(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
-}
-
-async function hasBsPrefixedEntry(root: string): Promise<boolean> {
-  const entries = await readIfExists(root, (p) => fs.readdir(p, { withFileTypes: true }));
-  return (entries ?? []).some((entry) => entry.isDirectory() && entry.name.startsWith('bs-'));
-}
-
+// A bs- folder with no stamp was not written by a finished install, so it is passed over. The stamp's first line is the source hash.
 export async function hashSkillsTree(projectDir: string): Promise<string> {
-  const root = await resolveSkillsRoot(projectDir);
-  if (root === null) {
-    return SKILLS_TREE_ABSENT;
+  for (const root of [...skillRootsUnder(projectDir), ...skillRootsUnder(homedir())]) {
+    const stamp = await readIfExists(join(root, SOURCE_STAMP), (p) => fs.readFile(p, 'utf-8'));
+    if (stamp !== undefined) return stamp.split('\n')[0];
   }
-  const stamp = await readIfExists(join(root, SOURCE_STAMP), (p) => fs.readFile(p, 'utf-8'));
-  if (stamp === undefined) {
-    throw new Error(
-      `The BoardSmith skills in ${root} have no ${SOURCE_STAMP}, so they were installed by hand or their install was interrupted. ` +
-        'Run `npx boardsmith skills install --force` (add --local for a project install), then run this again.',
-    );
-  }
-  return stamp.trim();
+  return SKILLS_TREE_ABSENT;
 }

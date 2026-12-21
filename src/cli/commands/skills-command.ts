@@ -124,13 +124,18 @@ async function isFullyInstalled(layout: InstallLayout, sourceHash: string): Prom
   }
   for (const root of layout.skillRoots) {
     const stamped = await readIfExists(join(root, SOURCE_STAMP), (p) => fs.readFile(p, 'utf-8'));
-    if (stamped?.trim() !== sourceHash) return false;
+    if (stamped !== stampText(sourceHash, root)) return false;
     for (const skillName of RETIRED_SKILL_NAMES) {
       // A retired skill still on disk, even a broken link, must fall through to the pre-copy clean that removes it.
       if ((await readIfExists(join(root, skillName), fs.lstat)) !== undefined) return false;
     }
   }
   return true;
+}
+
+// The root is stamped too, since every installed path names it: a moved install must be rewritten.
+function stampText(sourceHash: string, root: string): string {
+  return `${sourceHash}\n${root}\n`;
 }
 
 function sharedDirSource(slashCommandDir: string, dirName: string): string {
@@ -169,7 +174,7 @@ function skillTreeFiles(slashCommandDir: string): Array<{ source: string; target
 
 // Only Claude Code expands ${CLAUDE_SKILL_DIR}, so install writes the absolute path every harness can read.
 function withAbsolutePaths(text: string, source: string, root: string): string {
-  const rewritten = text.replaceAll(SKILL_DIR_PREFIX, `${root}/`);
+  const rewritten = text.replaceAll(SKILL_DIR_PREFIX, () => `${root}/`);
   if (rewritten.includes('${CLAUDE_SKILL_DIR}')) {
     throw new Error(
       `${source} names \${CLAUDE_SKILL_DIR} other than as ${SKILL_DIR_PREFIX}<skill>/..., so install cannot make that path absolute. ` +
@@ -230,7 +235,7 @@ async function copySkillTree(boardsmithRoot: string, layout: InstallLayout, forc
 
   // Written last so a partial copy carries none; not the package version, which a checkout keeps across pulls.
   for (const root of layout.skillRoots) {
-    await fs.writeFile(join(root, SOURCE_STAMP), `${sourceHash}\n`);
+    await fs.writeFile(join(root, SOURCE_STAMP), stampText(sourceHash, root));
   }
   return true;
 }

@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## `boardsmith claude` is now `boardsmith skills install` (#2094)
+
+- Run `boardsmith skills install` (add `--local` for one project) in place of `boardsmith claude`, and `boardsmith skills uninstall` in place of `boardsmith claude uninstall`. It installs the bs- skills and role agents for Claude Code, Codex and Antigravity.
+- Each chunk verified before this change records its skills tree hash in the old form, so `chunk-check` reports once that the skills were reinstalled since it was verified. Nothing needs doing.
+
 ## `boardsmith.json` takes `colorPalette` again, for a table game (#2115)
 
 - A table game that let players choose their colour before #2060 can declare its `colorPalette` again; `boardsmith build` checks it and carries it into the manifest. Each seat's choice reaches the board as `--bsg-seat-N` (see [Seat colours](./ui.md#seat-colours)). A world or a real-time game still refuses it.

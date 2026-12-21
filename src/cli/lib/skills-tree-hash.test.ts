@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { hashSkillsTree, resolveSkillsRoot, SKILLS_TREE_ABSENT } from './skills-tree-hash.js';
+import { hashSkillsTree, SKILLS_TREE_ABSENT } from './skills-tree-hash.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { stubHome } from '../../testing/home.test-helper.js';
 import { installedSkillsTree } from '../commands/installed-skills.test-helper.js';
@@ -31,46 +31,18 @@ async function writeSkillsTree(root: string, files: Record<string, string>, harn
 
 const stamped = (hash: string) => ({
   'bs-build-chunk/SKILL.md': '# Build Chunk\nStep 1.\n',
-  'bs-shared/SOURCE-HASH': `${hash}\n`,
-});
-
-describe('resolveSkillsRoot', () => {
-  it('returns the project-local skills root when it exists and has a bs- entry', async () => {
-    await writeSkillsTree(dir, stamped('a'));
-    expect(await resolveSkillsRoot(dir)).toBe(join(dir, '.claude', 'skills'));
-  });
-
-  it('finds a project install made for Codex and Antigravity', async () => {
-    await writeSkillsTree(dir, stamped('a'), '.agents');
-    expect(await resolveSkillsRoot(dir)).toBe(join(dir, '.agents', 'skills'));
-  });
-
-  it('returns null when neither the project-local nor home skills roots have a bs- entry', async () => {
-    expect(await resolveSkillsRoot(dir)).toBeNull();
-  });
-
-  it('falls back to the home skills root when the project has none', async () => {
-    const fakeHome = tempTree('bs-skills-hash-home-');
-    stubHome(fakeHome);
-    await writeSkillsTree(fakeHome, stamped('a'), '.agents');
-    expect(await resolveSkillsRoot(dir)).toBe(join(fakeHome, '.agents', 'skills'));
-  });
-
-  it('names a project skills root it cannot read rather than falling back to the home one (#1174)', async () => {
-    const fakeHome = tempTree('bs-skills-hash-home-');
-    stubHome(fakeHome);
-    await writeSkillsTree(fakeHome, stamped('a'));
-    const skills = join(dir, '.claude', 'skills');
-    await fs.mkdir(join(dir, '.claude'), { recursive: true });
-    await fs.symlink(skills, skills);
-    await expect(resolveSkillsRoot(dir)).rejects.toThrow(`Could not read ${skills} (ELOOP)`);
-  });
+  'bs-shared/SOURCE-HASH': `${hash}\n/where/it/was/installed\n`,
 });
 
 describe('hashSkillsTree', () => {
   it('is the source hash the install was stamped with, so it does not depend on where the skills were installed', async () => {
     await writeSkillsTree(dir, stamped('abc123'));
     expect(await hashSkillsTree(dir)).toBe('abc123');
+  });
+
+  it('finds a project install made for Codex and Antigravity', async () => {
+    await writeSkillsTree(dir, stamped('agents'), '.agents');
+    expect(await hashSkillsTree(dir)).toBe('agents');
   });
 
   it('reads the project install before the home one', async () => {
@@ -81,10 +53,29 @@ describe('hashSkillsTree', () => {
     expect(await hashSkillsTree(dir)).toBe('project');
   });
 
-  it('refuses a bs- skills tree with no stamp, saying how to reinstall it', async () => {
-    const root = await writeSkillsTree(dir, { 'bs-build-chunk/SKILL.md': 'by hand\n' });
-    await expect(hashSkillsTree(dir)).rejects.toThrow(`The BoardSmith skills in ${root} have no`);
-    await expect(hashSkillsTree(dir)).rejects.toThrow('npx boardsmith skills install --force');
+  it('falls back to the home install when the project has none', async () => {
+    const fakeHome = tempTree('bs-skills-hash-home-');
+    stubHome(fakeHome);
+    await writeSkillsTree(fakeHome, stamped('home'), '.agents');
+    expect(await hashSkillsTree(dir)).toBe('home');
+  });
+
+  it('passes over a bs- folder no finished install wrote, such as a user\'s own skill', async () => {
+    const fakeHome = tempTree('bs-skills-hash-home-');
+    stubHome(fakeHome);
+    await writeSkillsTree(fakeHome, stamped('home'));
+    await writeSkillsTree(dir, { 'bs-mine/SKILL.md': 'my own skill\n' }, '.agents');
+    expect(await hashSkillsTree(dir)).toBe('home');
+  });
+
+  it('names a project skills root it cannot read rather than falling back to the home one (#1174)', async () => {
+    const fakeHome = tempTree('bs-skills-hash-home-');
+    stubHome(fakeHome);
+    await writeSkillsTree(fakeHome, stamped('home'));
+    const skills = join(dir, '.claude', 'skills');
+    await fs.mkdir(join(dir, '.claude'), { recursive: true });
+    await fs.symlink(skills, skills);
+    await expect(hashSkillsTree(dir)).rejects.toThrow(`Could not read ${join(skills, 'bs-shared', 'SOURCE-HASH')} (ELOOP)`);
   });
 
   it('returns SKILLS_TREE_ABSENT when no skills root can be found', async () => {

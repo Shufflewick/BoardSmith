@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, cpSync, symlinkSync, lstatSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
@@ -137,8 +137,8 @@ describe('installSkillsCommand — real install to temp dir (DIST-01, DIST-02)',
     });
 
     it('stamps both roots with the same source hash', () => {
-      const stamp = (root: string) => readFileSync(join(root, 'bs-shared', 'SOURCE-HASH'), 'utf-8');
-      expect(stamp(skills.agentsRoot)).toMatch(/^[0-9a-f]{64}\n$/);
+      const stamp = (root: string) => readFileSync(join(root, 'bs-shared', 'SOURCE-HASH'), 'utf-8').split('\n')[0];
+      expect(stamp(skills.agentsRoot)).toMatch(/^[0-9a-f]{64}$/);
       expect(stamp(skills.agentsRoot)).toBe(stamp(skills.root));
     });
 
@@ -285,7 +285,7 @@ describe('installSkillsCommand — refreshes skills when their sources changed (
     await installSkillsCommand({ local: true, skipLink: true });
 
     expect(readFileSync(entry, 'utf-8')).not.toBe('stale copy from earlier sources');
-    expect(readFileSync(stamp, 'utf-8').trim()).toMatch(/^[0-9a-f]{64}$/);
+    expect(readFileSync(stamp, 'utf-8').split('\n')[0]).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('a plain reinstall over an install of the same sources leaves it alone', async () => {
@@ -295,6 +295,40 @@ describe('installSkillsCommand — refreshes skills when their sources changed (
     await installSkillsCommand({ local: true, skipLink: true });
 
     expect(readFileSync(entry, 'utf-8')).toBe('edited after install');
+  });
+});
+
+describe('installSkillsCommand: the absolute paths it writes', () => {
+  function installIn(project: string): Promise<void> {
+    const origCwd = process.cwd();
+    process.chdir(project);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    return installSkillsCommand({ local: true, skipLink: true }).finally(() => {
+      log.mockRestore();
+      process.chdir(origCwd);
+    });
+  }
+  const sharedPathIn = (project: string) => `${realpathSync(project)}/.agents/skills/bs-shared/`;
+  const gameSkill = (project: string) => readFileSync(join(project, '.agents', 'skills', 'bs-build-game', 'SKILL.md'), 'utf-8');
+
+  it('a plain reinstall of a project install that moved rewrites its paths to the new place', async () => {
+    const first = join(tempTree('bs-install-moved-'), 'game');
+    mkdirSync(first);
+    await installIn(first);
+    const moved = join(tempTree('bs-install-moved-to-'), 'game');
+    cpSync(first, moved, { recursive: true });
+
+    await installIn(moved);
+
+    expect(gameSkill(moved)).toContain(sharedPathIn(moved));
+    expect(gameSkill(moved)).not.toContain(realpathSync(first));
+  });
+
+  it('writes a folder name holding $ characters as it is', async () => {
+    const project = join(tempTree('bs-install-dollar-'), 'a$&b$$c');
+    mkdirSync(project);
+    await installIn(project);
+    expect(gameSkill(project)).toContain(sharedPathIn(project));
   });
 });
 
