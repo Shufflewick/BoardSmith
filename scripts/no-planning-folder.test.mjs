@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links this guard to the files it scans, so `--changed` runs it when one changes; the folder itself is a rerun trigger in vitest.config.ts, so an ignored leftover there is never parsed (#2105).
-import.meta.glob(['/**/*.{md,ts,mjs,vue}']);
+import.meta.glob(['/**/*.{md,ts,mjs,vue}', '!/{dist,coverage,scratchpad}/**']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = 'scripts/no-planning-folder.test.mjs';
