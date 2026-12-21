@@ -100,6 +100,16 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
     ]);
   });
 
+  it('accepts the same claim when git checked the chunk and the slice out with CRLF line endings (#2118)', async () => {
+    await write('design/rulebook/08-combat.md', RULEBOOK_SLICE.replaceAll('\n', '\r\n'));
+    await writeChunk(`1. **Ties go against combatant 1.**
+   > Ties favour combatant 2: an equal roll sends damage to combatant 1.
+   Source: rulebook/08-combat.md §"The exchange"`);
+    const chunkPath = join(project, 'design/chunks/combat/CHUNK.md');
+    await fs.writeFile(chunkPath, (await fs.readFile(chunkPath, 'utf-8')).replaceAll('\n', '\r\n'));
+    expect((await checkClaimQuotes(project, 'combat')).refusals).toEqual([]);
+  });
+
   it('accepts a quote from a RULINGS.md entry cited by its heading', async () => {
     const refusals = await refusalsFor(`1. **A partial heal restores half.**
    > a partial heal restores half, rounded down.

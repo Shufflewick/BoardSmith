@@ -25,7 +25,7 @@ import { ENGINE_REVISION } from '../../contract/index.js';
 import { hashSkillsTree } from '../lib/skills-tree-hash.js';
 import { fencedSectionBody, findHeadingIndex } from './build-manifest.js';
 import { chunkStructureProblems } from './chunk-structure.js';
-import { type SharedEdit, assessSignoffs, checkSignoff, readStatus } from './chunk-signoff.js';
+import { type SharedEdit, assessSignoffs, checkSignoff, codeHash, readStatus } from './chunk-signoff.js';
 import { projectDirOption } from '../lib/user-path.js';
 
 export const SCOPE_FULL = 'full';
@@ -236,7 +236,7 @@ async function readCitedSlices(
   const documents = new Set<string>();
   for (const rel of resolved) {
     const bytes = await fs.readFile(join(designDir(projectDir), rel));
-    citedSlices.push({ path: rel, hash: sha256Hex(bytes) });
+    citedSlices.push({ path: rel, hash: codeHash(bytes) });
     const sliceSource = NON_SLICE_FILES.includes(basename(rel)) ? undefined : parseSliceSource(bytes.toString('utf-8'));
     for (const d of sliceDocuments(sliceSource, recorded)) documents.add(d);
   }
@@ -414,7 +414,7 @@ function compareToRecorded(
   const compared = engineUnknown
     ? previousBody.replace(PRE_ENGINE_LINE_RE, `${LABEL_ENGINE} ${record.engineRevision}`)
     : previousBody;
-  if (compared !== asRecorded) return { changed: true };
+  if (compared.replaceAll('\r\n', '\n') !== asRecorded) return { changed: true };
   return {
     changed: false,
     compared,
@@ -677,7 +677,7 @@ export function parseVerifiedAgainst(chunkText: string): ParsedVerifiedAgainst {
   if (fenced === 'absent') return unparsed(false);
   if (fenced === 'unfenced') return unparsed(true);
 
-  const body = chunkText.slice(fenced.start, fenced.end).trim();
+  const body = chunkText.slice(fenced.start, fenced.end).replaceAll('\r\n', '\n').trim();
   if (body === VERIFIED_AGAINST_EMPTY) return unparsed(false);
 
   const readLabel = (label: string): string | undefined => {
