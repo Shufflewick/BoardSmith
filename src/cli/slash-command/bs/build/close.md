@@ -23,7 +23,7 @@ Verified Checklist is confirmed.
 The light path reuses **only** this six-item sequence. It does NOT run the `## Sketch-Tail
 Delta Gate` or `## Propose the Next Chunk` sections below — both are user-gated duties of a full
 `close`. Like every close, the light path then ends with `## The Done Gate` below. A light-path chunk therefore defers sketch-tail re-derivation and the next-chunk
-proposal to `build-chunk.md` Step 2's lazy tail-entry detailing (which derives any undetailed
+proposal to `build-chunk.md` Step 1's lazy tail-entry detailing (which derives any undetailed
 tail entry when routing next reaches it) or to the next full chunk's `close`; it never silently
 details the tail from inside `playtest`. This matches `state-machine.md` "Step Names (exact, light
 path — trivial chunks)", which lists exactly these six light-path bookkeeping items (status
@@ -88,10 +88,11 @@ release) and no tail detailing.
    step is not a report: it is the point where a
    fix this chunk landed **re-touches** the filing or ruling it resolved or advanced — mark a
    closed library-gap filing resolved, update an advanced one, and do not leave the paperwork
-   stale once the code that made it stale has already landed. If nothing this chunk did changes
-   any of the four ledgers, record that explicitly ("no ledger changes this chunk") rather than
-   omitting the step — a reconciliation that never appears is indistinguishable from one that
-   never ran.
+   stale once the code that made it stale has already landed. Append what changed to CHUNK.md's
+   `## Ledger Reconciliation`, one line per ledger entry this step wrote or updated. If nothing
+   this chunk did changes any of the four ledgers, append "no ledger changes this chunk" there
+   rather than omitting the step — a reconciliation that never appears is indistinguishable from
+   one that never ran.
 
    Then run `npx --no-install boardsmith-pipeline ledger-check`. A non-zero exit means the ledgers are wrong: fix every
    entry it names, following the fix its message states, and run it again. This step
@@ -190,7 +191,7 @@ declined. You'll see this one on screen."
 
 **`close` does NOT create the next chunk's `chunks/<slug>/CHUNK.md`.** Proposing the next chunk
 names it; it never derives that chunk's CHUNK.md. CHUNK.md creation is
-always lazy — `build-chunk.md` Step 2's "Sketch-level tail-entry target" path details an
+always lazy — `build-chunk.md` Step 1's "Sketch-level tail-entry target" path details an
 undetailed tail entry when routing first reaches it, on the run's next dispatch of that chunk.
 `close` owns only tail *description* re-derivation (the `## Sketch-Tail Delta Gate` above) and the
 next-chunk proposal.

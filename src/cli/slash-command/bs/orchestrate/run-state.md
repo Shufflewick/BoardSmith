@@ -11,7 +11,7 @@ one left off, and when a run stops. It does not own chunk state — that is `CHU
 `CHUNK.md` cannot: which human gate was open when the run stopped, why the last run ended, and how
 many passes a chunk has taken. It never answers "is this chunk done" — that comes from the chunk's
 own `CHUNK.md` Status line and its Step Checklist, exactly as it does for `/bs-build-chunk`
-(`build-chunk.md` Step 2).
+(`build-chunk.md` Step 1).
 
 **On any disagreement, `CHUNK.md` wins and `RUN.md` is repaired to match.** A `RUN.md` entry saying
 a chunk closed, against a `CHUNK.md` that is still `built`, means the run died between the

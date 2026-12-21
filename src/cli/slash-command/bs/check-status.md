@@ -93,9 +93,9 @@ create one; detailing a tail entry is `/bs-build-chunk`'s job. If instead that c
 reads `stale — re-derive before build` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Status Enum (exact)"), report it as
 "stale — needs re-derivation (run `/bs-insert-chunk` or re-derive)" and do NOT report a step off its
 `## Step Checklist`: a stale chunk's checklist is invalid pending re-derivation, so `build-chunk.md`
-Step 2 stops routing on it (`build-chunk.md` "Status Enum and Stale Marker"). Otherwise, read that
+Step 1 stops routing on it (`build-chunk.md` "Status Enum and Stale Marker"). Otherwise, read that
 chunk's `## Step Checklist` and report the current step as the first unchecked `- [ ]` item, the
-first-incomplete-step rule of `build-chunk.md` Step 2.
+first-incomplete-step rule of `build-chunk.md` Step 1.
 
 **3. Outstanding playtest feedback.** If the current chunk is not yet detailed (a sketch-level tail
 entry with no `chunks/<slug>/CHUNK.md` yet — see the same guard in Item 2), report

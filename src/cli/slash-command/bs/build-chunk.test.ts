@@ -855,7 +855,7 @@ describe('UIQ-05 — final-acceptance', () => {
 });
 
 describe('UIQ-05 — final-acceptance router coherence', () => {
-  it('CR-01: build-chunk.md Step 2 has a Final-acceptance chunk resume-routing rule that dispatches final-acceptance.md', () => {
+  it('CR-01: build-chunk.md Step 1 has a Final-acceptance chunk resume-routing rule that dispatches final-acceptance.md', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/Final-acceptance chunk target/i);
     expect(buildChunk).toContain('## Mandated Chunks');
@@ -937,7 +937,7 @@ describe('UIQ-05 — final-acceptance coherent-cluster fixes', () => {
     expect(template.replace(/\s+/g, ' ')).toContain('unchecked items, in order: final-acceptance, playtest, revise, close');
   });
 
-  it('WR-01: build-chunk.md Step 3 exempts the final-acceptance chunk from full/light ceremony routing', () => {
+  it('WR-01: build-chunk.md Step 2 exempts the final-acceptance chunk from full/light ceremony routing', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/exempt from this full\/light ceremony routing/i);
   });
@@ -1573,6 +1573,15 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
     expect(items.size).toBeGreaterThan(0);
     const numbers = Array.from(items.keys()).sort((x, y) => x - y);
     expect(numbers).toEqual(Array.from({ length: numbers.length }, (_, i) => i + 1));
+  });
+
+  it('numbers every skill\'s steps with no gap, so a reader never looks for a step that is not there', () => {
+    const gaps = SKILL_FILES.flatMap((file) => {
+      const steps = [...new Set([...skillMarkdown(file).matchAll(/^#{2,3} Step (\d+)(?![a-z\d])/gm)].map((match) => Number(match[1])))].sort((a, b) => a - b);
+      const missing = steps.length === 0 ? [] : Array.from({ length: steps.at(-1)! - steps[0]! + 1 }, (_, i) => steps[0]! + i).filter((n) => !steps.includes(n));
+      return missing.length === 0 ? [] : [`${file} has no Step ${missing.join(', ')}`];
+    });
+    expect(gaps).toEqual([]);
   });
 
   it('every "Bookkeeping Sequence ... item N" citation under this directory names an N that exists and describes that item\'s actual duty', () => {

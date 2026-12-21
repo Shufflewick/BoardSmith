@@ -186,5 +186,5 @@ anything the designer can see, and then routes on `outcome` per `build-game.md` 
 **A `gate` outcome is answered, then re-dispatched — never resumed in the orchestrator's own
 thread.** The orchestrator holds the conversation and the answer; the *work* always happens in a
 fresh subagent, which picks up at the chunk's first incomplete step exactly as a cold resume does
-(`build-chunk.md` Step 2). The orchestrator never continues a chunk's pipeline steps itself — doing
+(`build-chunk.md` Step 1). The orchestrator never continues a chunk's pipeline steps itself — doing
 so would pull the whole context cost back into the thread this shape exists to protect.

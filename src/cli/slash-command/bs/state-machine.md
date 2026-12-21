@@ -528,7 +528,7 @@ incomplete step. What keeps the main thread lean is sub-agent offload of researc
 large reads and repairs (`build-chunk.md` "Context-Economics Hard Rule").
 
 **Final-acceptance chunk exception.** Its extra resume checkpoint between the `final-acceptance`
-step and `playtest` is `build-chunk.md` Step 2 "Final-acceptance chunk target".
+step and `playtest` is `build-chunk.md` Step 1 "Final-acceptance chunk target".
 
 ## Orchestrated Runs (`/bs-build-game`)
 

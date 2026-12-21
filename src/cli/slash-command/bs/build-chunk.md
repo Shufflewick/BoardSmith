@@ -164,7 +164,7 @@ Lock"). If the lock value is in the released/no-lock state (`Session Lock: none`
 `date -u +%Y-%m-%dT%H:%M:%SZ` clock-read — and continue; do NOT warn.
 
 Otherwise classify the lock against **the chunk this session is about to resume**: the chunk the
-brief names, the same target Step 2 routes. Implement ALL THREE outcomes literally, never collapse
+brief names, the same target Step 1 routes. Implement ALL THREE outcomes literally, never collapse
 them into one branch:
 
 1. **Same chunk resume** — the lock names the same chunk this session is about to resume.
@@ -177,7 +177,7 @@ them into one branch:
    `outcome: stuck` with `stuckDetail` reporting it as stale; the designer confirms clearing it
    before a session takes the lock.
 
-## Step 2: Resume Routing
+## Step 1: Resume Routing
 
 **No chunk is built before the design sign-off.** If `DESIGN.md` does not exist (`ls
 DESIGN.md` in `design/`), the design session
@@ -245,11 +245,11 @@ words or silently re-running an earlier step. `Status: built` alone is NOT the t
 ceremony chunk that has not yet run `audit`/`repair` also reads `Status: built`; only the
 checklist position decides.
 
-## Step 3: Ceremony Routing
+## Step 2: Ceremony Routing
 
 Every chunk declares its ceremony in `CHUNK.md`'s `## Ceremony` field: `full`, `light`, or
 `final-acceptance`. The `final-acceptance` chunk is exempt from this full/light ceremony routing;
-Step 2 routes it. For every other chunk, quote both step lists verbatim —
+Step 1 routes it. For every other chunk, quote both step lists verbatim —
 never paraphrase, never reorder:
 
 **Full ceremony (11 steps, exact):**
@@ -286,7 +286,7 @@ mid-build to need some. That bound, the light path's status transitions, and the
 bookkeeping a light chunk's `playtest` performs are
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Step Names (exact, light path — trivial
 chunks)". A light-path chunk does not detail the sketch tail
-or propose the next chunk: Step 2's lazy tail-entry detailing derives any undetailed tail entry
+or propose the next chunk: Step 1's lazy tail-entry detailing derives any undetailed tail entry
 when routing next reaches it.
 
 ## Step Group 1 Dispatch — `{investigate, redteam, ask}`
@@ -302,7 +302,7 @@ off that step's item on CHUNK.md's Step Checklist (a state-file write) before di
 next step — `investigate` is checked off after its return is recorded, `redteam` after its
 `### Redteam Round N` entry lands in CHUNK.md's `## Redteam Rounds` (see `${CLAUDE_SKILL_DIR}/../bs-shared/build/redteam.md`
 "Persisting the Round"), and `ask` as part of its write order (see `${CLAUDE_SKILL_DIR}/../bs-shared/build/ask.md`
-"The Write Sequence"). This is the state Step 2's first-incomplete-step routing routes on: an
+"The Write Sequence"). This is the state Step 1's first-incomplete-step routing routes on: an
 unchecked step is re-run from scratch on a cold resume, so a completed-but-unchecked step would
 duplicate work — never leave a completed step unchecked.
 
@@ -336,7 +336,7 @@ infers that from anything else.
 
 ## Step Groups 2–3 (dispatch prose lives in their own reference files)
 
-Group 2 `{spec, build, test}` and group 3 `{audit, repair}` are dispatched per the Step 3 table;
+Group 2 `{spec, build, test}` and group 3 `{audit, repair}` are dispatched per the Step 2 table;
 their delegation, persistence and end-of-group rules live in their own step files.
 
 The one thing this router enforces across the group-2 seam is the **red-before-green ordering**:
@@ -387,7 +387,7 @@ loop), delegate to `${CLAUDE_SKILL_DIR}/../bs-shared/build/close.md` — recordi
 commit hash, rolling up decisions, and presenting the sketch tail's delta (never a silent rewrite),
 returned as a `tail-delta` gate for the designer's explicit approval before SKETCH.md's
 `## Ordered Chunk List` is written. A light-path chunk runs this bookkeeping from inside its own
-`playtest` step (Step 3 "Light path").
+`playtest` step (Step 2 "Light path").
 
 End of the chunk: return `outcome: closed` once `close`'s Done Gate has passed. The run's loop,
 not this session, dispatches the next chunk.
