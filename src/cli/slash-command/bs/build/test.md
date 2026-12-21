@@ -38,8 +38,10 @@ below); it does not get silently worked around here.
        satisfied. That is a `build/build.md` "Never edit a spec test to make it pass" violation —
        restore the test and route the chunk back to `build`, never accept the shorter suite.
 
-   (b) **A `spec` test's assertion changed.** `git diff chunk-<slug>/step-spec -- <test files>`
-       shows what `build` did to the tests it was supposed to satisfy. New tests appended are
+   (b) **A `spec` test's assertion changed.** `git diff 'HEAD^{/^chunk-<slug>/step-spec}' -- <test files>`
+       shows what `build` did to the tests it was supposed to satisfy. `chunk-<slug>/step-spec` is a
+       commit subject, not a ref: `HEAD^{/^...}` names the newest commit on this branch whose message
+       starts with it. New tests appended are
        expected and fine; a changed expected value, a loosened matcher, or a removed case in a
        `spec`-authored test is the same violation as (a). Route back to `build`.
 

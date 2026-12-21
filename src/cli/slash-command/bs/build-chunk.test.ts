@@ -353,7 +353,7 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
     const test = read('build/test.md');
     expect(test).toMatch(/red-to-green check/i);
     expect(test).toMatch(/NOT authored here/);
-    expect(test).toContain('git diff chunk-<slug>/step-spec');
+    expect(test).toContain("git diff 'HEAD^{/^chunk-<slug>/step-spec}'");
     expect(test).toContain('## Spec Manifest');
   });
 
