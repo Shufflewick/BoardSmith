@@ -227,17 +227,16 @@ role. The roles come from the command's own `roles` field.
   `${CLAUDE_SKILL_DIR}/../bs-shared/verify/enumerate-facts.md`'s `BS-ENUMERATE-V1` handshake, as
   the agent `npx --no-install boardsmith-pipeline agent judgement` names.
 - **Enumerator B**, on another model family where one is available: run
-  `npx --no-install boardsmith-pipeline second-opinion --slice-path <slice> --out <file>`, with
-  `<file>` at `.boardsmith/second-opinion/<slice file name>.json`. It sends the same payload and
-  the contract to another harness's command line (Claude Code, Codex or Antigravity, never the one
-  you run in), skips any that is missing, signed out or returns no usable facts, and saves the
-  facts to `<file>`, which is enumerator B's return. Its entry's `Agent:` is the agent
-  `npx --no-install boardsmith-pipeline agent second-opinion` names, recorded before it runs like
-  any dispatch, and once it returns its `Detail: answered by <family>` is the family it printed
-  (`claude`, `codex` or `antigravity`). When it says no other family answered, or that
+  `npx --no-install boardsmith-pipeline second-opinion --slice-path <slice>`. It sends the same
+  payload and the contract to another harness's command line (Claude Code, Codex or Antigravity,
+  never the one you run in), skips any that is missing, signed out or returns no usable facts, and
+  saves the facts to the file it names, which is enumerator B's return. Its entry's `Agent:` is the
+  agent `npx --no-install boardsmith-pipeline agent second-opinion` names, recorded before it runs
+  like any dispatch, and once it returns its `Detail: answered by <family>` is what its `Run log:`
+  line prints (`claude`, `codex` or `antigravity`). When it says no other family answered, or that
   `boardsmith.json` maps `second-opinion` to its own agent, dispatch the payload as for enumerator
-  A, as the agent `npx --no-install boardsmith-pipeline agent second-opinion` names, and record the
-  family it printed for that case.
+  A, as the agent `npx --no-install boardsmith-pipeline agent second-opinion` names, and record
+  the `Detail` its `Run log:` line prints for that case.
 
 Two enumerators on the same agent would confirm each other's reading instead of reproducing the
 facts independently, which is why `boardsmith validate` refuses a `boardsmith.json` that maps

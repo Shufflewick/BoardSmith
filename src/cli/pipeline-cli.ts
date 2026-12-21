@@ -543,11 +543,10 @@ export function createPipelineProgram(): Command {
     .command('second-opinion')
     .description(
       "Enumerator B of verify-game Step 7: send one slice's enumeration to another model family's CLI (claude -p, codex exec read-only, agy -p), " +
-        'skipping any missing or failing, save its facts, and print which family answered, or that no other did and bs-second-opinion is dispatched instead',
+        'skipping any missing or failing, save its facts under .boardsmith/second-opinion/, and print which family answered, or that no other did and bs-second-opinion is dispatched instead',
     )
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .requiredOption('--slice-path <path>', 'The rulebook/ slice to enumerate, as verify-derive-check names it')
-    .requiredOption('--out <file>', "Where to save the other family's facts, to pass to verify-derive-record --enumerator-b")
     .option(HARNESS_OPTION, HARNESS_OPTION_HELP)
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(secondOpinionCommand));
