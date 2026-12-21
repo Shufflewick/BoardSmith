@@ -614,7 +614,7 @@ export const duel = rules.game({
 });
 ```
 
-After `attack`, if the attacked seat holds a shield, the game waits on it: that seat, whose turn it now is, sees its two answers and "Attack" greyed out with "Waiting on a block.", and `after` does not run. Each answer must change the state so that `asks` stops naming the seat; here both clear `hit`. With no shield, `asks` is `null`, so `after` runs straight away and lands the hit.
+After `attack`, if the attacked seat holds a shield, the game waits on it: that seat, whose turn it now is, sees its two answers and "Attack" greyed out with "Waiting on a block.", and `after` does not run. Each answer must change the state so that `asks` stops naming the seat; here both clear `hit`. An answer that changes nothing while `asks` still names its seat throws, since the table would wait forever. With no shield, `asks` is `null`, so `after` runs straight away and lands the hit.
 
 ## Timers and idle moves
 

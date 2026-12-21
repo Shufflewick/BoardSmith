@@ -689,16 +689,25 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
   const walked = walk(game, state, submission);
   if (!walked.ok) return walked;
   if (walked.next) return { ok: false, reason: `${walked.definition.options.label} needs a pick for ${walked.next.name}.` };
-  const { effect } = walked.definition;
-  return timing(game, now, (clock) =>
-    made(
+  const { effect, reaction, options } = walked.definition;
+  return timing(game, now, (clock) => {
+    const moved = made(
       game,
       state,
       { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) },
       (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
       clock,
-    ),
-  );
+    );
+    if (reaction !== undefined) checkAnswered(game, reaction, options.label, seat, moved);
+    return moved;
+  });
+}
+
+function checkAnswered<T>(game: GameRules<T>, reaction: ReactionOptions<unknown>, label: string, seat: number, moved: Settled<T>): void {
+  if (moved.changes.some(({ path }) => path[0] === 'data')) return;
+  const asked = reaction.asks(moved.state.data, seatsOf(moved.state as State<unknown>).length) ?? [];
+  if (!(typeof asked === 'number' ? [asked] : asked).includes(seat)) return;
+  throw new Error(`${game.name}: ${label} answers ${reaction.label} but changed nothing, so ${reaction.label} still asks seat ${seat} and the table would wait on it forever. Make every answer change the state so that asks stops naming the seat.`);
 }
 
 // A world's clock is made inside each run, so the purity check compares the wakes too. Without a time, a world's clock refuses to be read.

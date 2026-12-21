@@ -188,6 +188,21 @@ describe('moves', () => {
     expect([1, 2, 3].map((seat) => offers(circle, state)[seat]!.moves.find((offer) => offer.move === 'nod')?.available)).toEqual([true, true, true]);
   });
 
+  it('throws when an answer to a reaction changes nothing, since the reaction would ask the same seat forever', () => {
+    const duel = rulesFor(defineSchema({ hit: value<boolean>() }));
+    const struck = duel.reaction({ label: 'a block', asks: (state) => (state.hit ? 2 : null) });
+    const shrug = struck.move({ label: 'Shrug' }).apply(() => {});
+    const block = struck.move({ label: 'Block' }).apply(({ draft }) => {
+      draft.hit = false;
+    });
+    const game = duel.game({ name: 'Duel', players: { min: 2, max: 2 }, setup: () => ({ hit: true }), moves: { shrug, block } });
+    const first = start(game, { seed: 's', seats: 2 }).state;
+    expect(() => play(game, first, { seat: 2, move: 'shrug', picks: {}, step: 0 })).toThrow(
+      'Duel: Shrug answers a block but changed nothing, so a block still asks seat 2 and the table would wait on it forever. Make every answer change the state so that asks stops naming the seat.',
+    );
+    expect(play(game, first, { seat: 2, move: 'block', picks: {}, step: 0 }).ok).toBe(true);
+  });
+
   it('offers every seat its moves, with a reason on each move it cannot make', () => {
     const bidding = start(game, { seed: 's', seats: 2 }).state;
     expect(offers(game, bidding)[1]!.moves).toEqual([{ move: 'bid', label: 'Bid', prompt: 'Bid how many tricks you will take', group: 'Bidding', order: 0, available: true }]);
