@@ -454,6 +454,15 @@ describe('CHUNK.template.md comments hold no copy of a heading or checklist line
   });
 });
 
+describe('close records its ledger reconciliation where a reader can find it', () => {
+  it('names a CHUNK.md section for the record, one the template has', () => {
+    const close = skillMarkdown('bs/build/close.md');
+    const step = close.slice(close.indexOf('5. **Reconcile the paperwork ledgers.**'), close.indexOf('6. **Release the lock.**'));
+    expect(step).toContain('`## Ledger Reconciliation`');
+    expect(CHUNK_HEADINGS).toContain('## Ledger Reconciliation');
+  });
+});
+
 describe('parse-contract heading lists match each template\'s actual headings', () => {
   const EXPECTED_HEADINGS: Record<string, string[]> = {
     'templates/CHUNK.template.md': [...CHUNK_HEADINGS],

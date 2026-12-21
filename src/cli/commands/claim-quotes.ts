@@ -19,7 +19,7 @@ import {
 import { type ChunkCommit, type PinnedCommit, chunkHistory, chunkPins, commitName, fileAtCommit } from '../lib/chunk-commits.js';
 import { readGateTransition } from '../lib/gate-transition.js';
 import { shortQuoteProblem } from '../lib/quote-length.js';
-import { markdownHeading } from '../lib/slice-sections.js';
+import { sectionsNamed, sliceSections } from '../lib/slice-sections.js';
 import { LINE_LOCATION_HINT, type LineRange, fileLines, lineRangeProblem, splitLineLocation } from '../lib/line-location.js';
 import { projectDirOption } from '../lib/user-path.js';
 
@@ -72,7 +72,7 @@ const SEARCHED_LINE = /^\s*Searched:\s*(.+?)\s*$/;
 
 const FORMAT_HINT =
   'Write the exact source text as `> ` lines under the claim, followed by ' +
-  '`Source: <file> §"<heading>"` for a Markdown source or `Source: <file>:<line>-<line>` for code.';
+  '`Source: <file> §"<heading or citation prefix>"` for a Markdown source or `Source: <file>:<line>-<line>` for code.';
 
 type Item = { kind: 'claim'; claim: ParsedClaim } | { kind: 'question'; question: ParsedQuestion };
 
@@ -332,27 +332,23 @@ async function locate(chunk: ChunkSources, spec: string): Promise<Located> {
   return locateWithin(fileLines(file.text), source, file.shown);
 }
 
+// Sections as the sketch and parallel-check read them: headings, and citation prefixes named without their page.
 function sectionUnder(lines: string[], heading: string, shown: string): Located {
-  const headings = lines
-    .map((line, index) => {
-      const h = markdownHeading(line);
-      return h ? { index, ...h } : undefined;
-    })
-    .filter((h): h is { index: number; level: number; text: string } => h !== undefined);
-  const matches = headings.filter((h) => h.text === heading);
-  if (matches.length === 0) {
-    const available = headings.map((h) => `"${h.text}"`).join(', ') || 'none';
-    return { ok: false, problem: `${shown} has no heading "${heading}". Its headings are: ${available}.` };
+  const sections = sliceSections(lines.join('\n'));
+  const named = sectionsNamed(sections, heading);
+  // One run of adjacent sections is one passage: a citation prefix under a heading of its own name is part of it.
+  const matches = named.filter((section, i) => i === 0 || named[i - 1]!.to !== section.from - 1).length;
+  if (matches === 0) {
+    const available = [...new Set(sections.map((section) => section.name).filter((name) => name !== ''))].map((name) => `"${name}"`).join(', ') || 'none';
+    return { ok: false, problem: `${shown} has no heading or citation prefix "${heading}". Its sections are: ${available}.` };
   }
-  if (matches.length > 1) {
+  if (matches > 1) {
     return {
       ok: false,
-      problem: `${shown} has ${matches.length} headings named "${heading}". Cite the passage by line range instead.`,
+      problem: `${shown} has ${matches} sections named "${heading}". Cite the passage by line range instead.`,
     };
   }
-  const start = matches[0];
-  const next = headings.find((h) => h.index > start.index && h.level <= start.level);
-  return { ok: true, text: lines.slice(start.index, next ? next.index : lines.length).join('\n') };
+  return { ok: true, text: lines.slice(named[0].from - 1, named[named.length - 1].to).join('\n') };
 }
 
 function shownChunkPath(slug: string): string {

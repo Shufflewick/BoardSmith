@@ -28,8 +28,8 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
   return [
     '<!doctype html>',
     '<html lang="en">',
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(title)}</title></head>`,
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+    `<title>${escapeHtml(title)}</title><style>body { margin: 0; }</style></head>`,
     `<body><div id="app"></div><script type="module" src="${entry}"></script></body>`,
     '</html>',
     '',

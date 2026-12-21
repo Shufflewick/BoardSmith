@@ -197,14 +197,14 @@ Loop until there is nothing left to build or a stop condition fires
 1. **Derive the target chunk** with `npx --no-install boardsmith-pipeline next-chunk`: the first chunk in `SKETCH.md`
    that is not verified, is not parked in `RUN.md`'s `Open Gate:`, and has everything it depends on
    verified. With nothing parked that is the first entry whose derived status is neither
-   `verified` nor `verified (user-waived)`, exactly as `/bs-build-chunk` Step 2 routes. A non-zero
+   `verified` nor `verified (user-waived)`, exactly as `/bs-build-chunk` Step 1 routes. A non-zero
    exit means every remaining chunk waits on the designer: stop on `gate-open` (Step 5) and put the
    open gates to them. Chunk status comes from `SKETCH.md`, never from `RUN.md`'s journal
    (`orchestrate/run-state.md` "The One Authority Rule"); `Open Gate:` only says which chunks wait.
 2. **Pick the pipeline** for it:
    - the sketch's bot-opponent chunk → `bs-build-bot` (see Step 6);
    - anything else, including the mandated final-acceptance chunk → `bs-build-chunk`, which routes
-     ceremony and final-acceptance itself (`build-chunk.md` Steps 2-3). This skill never routes
+     ceremony and final-acceptance itself (`build-chunk.md` Steps 1-2). This skill never routes
      steps within a chunk.
 3. **Look for chunks that can be built beside it.** Take the target plus the next chunks
    `next-chunk` lists as buildable, in its order, that have citations and a `- Depends on:` line, and run
@@ -255,7 +255,11 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   "The Return Shape", `routing.md`). Then run `npx --no-install boardsmith-pipeline chunk-check <slug>` (with `--project` set to the chunk's
   worktree when it was built in one, then `npx --no-install boardsmith-pipeline chunk-merge <slug>` from the main checkout). A non-zero exit that names the
   sign-off means the chunk's verified status is not backed by the designer (or by a waiver naming
-  it): treat the chunk as still at its playtest gate, never as closed. Otherwise relay the
+  it): treat the chunk as still at its playtest gate, never as closed. For a chunk built in the
+  main checkout, then run `agent-policy verify` on its branch, still before any write: it runs the
+  checks the landing's merge runs, so a check that would refuse the landing fails here, while the
+  dispatch can still be recorded `failed` and retried at `judgement` as above, with the check's
+  output in the brief. A chunk recorded `closed` is never retried. Otherwise relay the
   subagent's `designerSummary`, and dispatch the record that fills its run log entry and records
   any `assetsRequested` and `filings`. For a chunk built in the main checkout, that record lands
   the chunk on `main` (`state-machine.md` "Branches and Landing"); a chunk of a batch lands with
@@ -336,7 +340,7 @@ one its sketch carries is a sketch error to remove the same way, since a world c
 
 **Final acceptance.** The sketch's mandated final-acceptance chunk is the run's last chunk and runs
 through `bs-build-chunk` like any other — its own routing dispatches the coverage check and design-QA
-pass and then the human playtest of the finished game (`build-chunk.md` Step 2 "Final-acceptance
+pass and then the human playtest of the finished game (`build-chunk.md` Step 1 "Final-acceptance
 chunk target"). When it closes, set `Run Status: complete` and tell the designer their game is
 finished, what it does, and anything still outstanding — open questions, asset debts, filings — in
 one short list. That is the run's terminus; there is no next command to print.

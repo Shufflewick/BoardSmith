@@ -192,9 +192,9 @@ The draft refuses, with a sentence saying what to do instead: `undefined` (delet
 
 ```ts
 interface SetupTools {
+  readonly seats: number;
   readonly random: Random;
   newId(): string;
-  readonly seats: number;
   perSeat<V>(make: (seat: number) => V): Record<number, V>;
 }
 ```
@@ -205,7 +205,7 @@ plus `options`, the values the table chose (see [Game options](#game-options)), 
 
 Seats are numbers from 1. `players: { min, max }` says how many seats a table may have; starting with any other number is refused. Setup reads the count as `seats`.
 
-Moves, `after` and `who` are not handed the seat count. Keep it in state or read it from a per-seat field: Card Race counts `Object.keys(state.scores)`. `nextSeat(seat, seats)` from the kit gives the seat after this one, wrapping to 1.
+Every rule is handed the count too: `who` and a reaction's `asks` as their second argument, `when`, each pick, `check` and `apply` in their context as `seats`, and `after` in its tools. `nextSeat(seat, seats)` from the kit gives the seat after this one, wrapping to 1.
 
 ## Moves
 
@@ -223,12 +223,12 @@ function rulesFor(schema, options?: { phase?: K; events?: EventTypes<E> }): Rule
 ```ts
 interface MoveOptions<T, Phase> {
   readonly label: string;          // its name in the Action Panel
-  readonly prompt?: string;        // carried with the move's offer; the Action Panel does not show it today
-  readonly group?: string;         // carried with the move's offer; the Action Panel does not group by it today
+  readonly prompt?: string;        // shown beside the move in the Action Panel
+  readonly group?: string;         // the heading the Action Panel lists it under
   readonly order?: number;         // where it sorts among a seat's moves, lowest first (default 0)
   readonly phase?: Phase;          // the phase it belongs to
-  readonly who: (state: DeepReadonly<T>) => number | readonly number[];
-  readonly when?: (context: { state: DeepReadonly<T>; seat: number }) => true | string;
+  readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];
+  readonly when?: (context: { state: DeepReadonly<T>; seat: number; seats: number }) => true | string;
   readonly irreversible?: string;  // why this seat may not take it back
 }
 ```
@@ -550,7 +550,7 @@ A reaction asks one or more seats a question out of turn, and holds the game unt
 ```ts
 interface ReactionOptions<T> {
   readonly label: string;                                              // "Waiting on <label>."
-  readonly asks: (state: DeepReadonly<T>) => number | readonly number[] | null;  // null or [] = not asking
+  readonly asks: (state: DeepReadonly<T>, seats: number) => number | readonly number[] | null;  // null or [] = not asking
 }
 ```
 
@@ -614,7 +614,7 @@ export const duel = rules.game({
 });
 ```
 
-After `attack`, if the attacked seat holds a shield, the game waits on it: that seat, whose turn it now is, sees its two answers and "Attack" greyed out with "Waiting on a block.", and `after` does not run. Each answer must change the state so that `asks` stops naming the seat; here both clear `hit`. With no shield, `asks` is `null`, so `after` runs straight away and lands the hit.
+After `attack`, if the attacked seat holds a shield, the game waits on it: that seat, whose turn it now is, sees its two answers and "Attack" greyed out with "Waiting on a block.", and `after` does not run. Each answer must change the state so that `asks` stops naming the seat; here both clear `hit`. An answer that changes nothing while `asks` still names its seat throws, since the table would wait forever. With no shield, `asks` is `null`, so `after` runs straight away and lands the hit.
 
 ## Timers and idle moves
 

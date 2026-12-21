@@ -36,13 +36,14 @@ export interface Random {
 
 /** What the engine lends setup and rules: ids and random draws, both kept in the state. */
 export interface Tools {
+  /** How many seats the game has, numbered from 1. */
+  readonly seats: number;
   readonly random: Random;
   /** A new id, unique in this game; the same seed issues the same ids. */
   newId(): string;
 }
 
 export interface SetupTools extends Tools {
-  readonly seats: number;
   /** A record with one entry per seat, keyed by seat number from 1. */
   perSeat<V>(make: (seat: number) => V): Record<number, V>;
 }
@@ -105,6 +106,7 @@ export function edit<T>(state: State<T>, rules: (draft: Draft<T>, tools: Tools) 
   let nextId = base.nextId;
   try {
     rules(root.proxy.data as Draft<T>, {
+      seats: Object.keys(base.steps).length,
       random: randomTools(random),
       newId: () => String(nextId++),
     });

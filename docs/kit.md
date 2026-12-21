@@ -48,7 +48,7 @@ Because the id stays the same, a card moved from a hidden hand to a table everyo
 function nextSeat(seat: number, seats: number): number;
 ```
 
-The seat after `seat` at a table of `seats`, from the last seat back to 1. A seat outside 1 to `seats` throws. Rules other than `setup` are not handed the seat count, so read it from a per-seat field, as below.
+The seat after `seat` at a table of `seats`, from the last seat back to 1. A seat outside 1 to `seats` throws. Every rule is handed `seats`: `who` as its second argument, `when`, picks and `apply` in their context, `setup` and `after` in their tools.
 
 ## A card game with the kit
 
@@ -90,7 +90,6 @@ const schema = defineSchema({
 });
 type Tricks = DeepReadonly<StateOf<typeof schema>>;
 
-const seatCount = (state: Tricks): number => Object.keys(state.tricks).length;
 // Aces high: rank 1 counts above the king.
 const high = (card: StandardCard): number => (card.rank === 1 ? 14 : card.rank);
 
@@ -107,11 +106,11 @@ const rules = rulesFor(schema);
 const play = rules
   .move({ label: 'Play a card', who: (state) => (state.over ? [] : state.turn) })
   .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card; follow the suit led if you can')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, seats, picks, log }) => {
     const card = movePiece(handOf(draft.hands, seat), draft.trick, picks.card);
     draft.playedBy = [...draft.playedBy, { card: picks.card, seat }];
     log(`Seat ${seat} played ${card.rank}${card.suit}.`);
-    draft.turn = nextSeat(seat, seatCount(draft));
+    draft.turn = nextSeat(seat, seats);
   });
 
 export const game = rules.game({
@@ -128,8 +127,7 @@ export const game = rules.game({
     tricks: eachSeat(() => 0),
     over: false,
   }),
-  after: (draft, { random, log }) => {
-    const seats = seatCount(draft);
+  after: (draft, { random, seats, log }) => {
     if (Object.keys(draft.deck).length === 52) {
       const order = random.shuffle(Object.keys(draft.deck));
       order.slice(0, HAND * seats).forEach((id, i) => movePiece(draft.deck, handOf(draft.hands, (i % seats) + 1), id));
@@ -157,7 +155,7 @@ What each helper does here:
 - `standardDeck(newId)` fills the deck in `setup`. `after` runs right after `setup`, sees a full deck, shuffles the ids with `random.shuffle` and deals with `movePiece` into each seat's hand.
 - `handOf(state.hands, seat)` reads a hand in the pick and in `after`, on the state and on a draft alike.
 - `movePiece` moves a card from a hand to the trick, then from the trick to `taken`. Each is a `standardCard` zone, so the card keeps its id and its type throughout.
-- `nextSeat(seat, seatCount(draft))` passes the turn; the seat count comes from the per-seat `tricks` field.
+- `nextSeat(seat, seats)` passes the turn, with the seat count `apply` is handed.
 - `playedBy` keeps the order of play as a list of `{ card, seat }`, replaced whole on each change (drafts never `push`). The cards themselves stay keyed by id in zones.
 
 Each seat sees its own hand and only the count of the others'; everyone sees the trick and the cards taken. Since playing a card shows it, no move here can be taken back.

@@ -262,7 +262,8 @@ to be genuinely exempt is usually a chunk that should have been tagged `light` a
 `state-machine.md` "Git Protocol": commit at every step completion
 (`chunk-<slug>/step-<name>`). This step's commit is `chunk-<slug>/step-spec`, and it is **the RED
 anchor**: it contains this chunk's failing tests and signature-only stubs, and no implementation.
-That commit is what makes the TDD claim auditable after the fact — `git show chunk-<slug>/step-spec`
+That commit is what makes the TDD claim auditable after the fact — `git show 'HEAD^{/^chunk-<slug>/step-spec}'`
+(the newest commit on the branch whose subject starts `chunk-<slug>/step-spec`; it is a subject, not a ref)
 either shows tests-without-implementation or it does not.
 
 Three commits, three distinct states, never conflated: `step-ask` is the verified baseline

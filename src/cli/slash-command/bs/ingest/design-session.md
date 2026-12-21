@@ -1,6 +1,6 @@
 # Design Session — Settle the Look Before Any Code
 
-Referenced by `build-game.md` Step 1b, which runs it, and `build-chunk.md` Step 2, which refuses to
+Referenced by `build-game.md` Step 1b, which runs it, and `build-chunk.md` Step 1, which refuses to
 build without it: it runs once per game, after
 the sketch is approved and before the first chunk is built, whenever `DESIGN.md` does not exist.
 **No game code is written until the designer signs off here.** It replaces any per-chunk design

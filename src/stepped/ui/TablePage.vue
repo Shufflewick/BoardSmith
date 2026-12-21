@@ -50,6 +50,7 @@ const ending = computed(() => {
   min-height: 100vh;
   box-sizing: border-box;
   padding: var(--bsg-safe-top, 0px) var(--bsg-safe-right, 0px) var(--bsg-safe-bottom, 0px) var(--bsg-safe-left, 0px);
+  font-family: var(--bsg-font);
   color: var(--bsg-ink);
   background: var(--bsg-bg);
 }

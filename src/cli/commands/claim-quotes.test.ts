@@ -107,6 +107,23 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
     expect(refusals).toEqual([]);
   });
 
+  it('accepts a quote from a citation-prefix section, named without its page as the sketch and parallel-check name it', async () => {
+    await write('design/rulebook/09-trade.md', 'p.2, Designer Decisions > Economy: coins never run out; the bank prints more.\np.3, Designer Decisions > Combat: armour stacks.\n');
+    expect(await refusalsFor(`1. **The bank never runs dry.**
+   > coins never run out; the bank prints more.
+   Source: rulebook/09-trade.md §"Designer Decisions > Economy"`)).toEqual([]);
+    expect(await refusalsFor(`1. **The bank never runs dry.**
+   > coins never run out; the bank prints more.
+   Source: rulebook/09-trade.md §"Designer Decisions > Combat"`)).toEqual([expect.stringMatching(/not found/)]);
+  });
+
+  it('reads a citation prefix under a heading of the same name as part of that heading, not as a second section', async () => {
+    await write('design/rulebook/10-setup.md', '## Setup\n\np.3, Setup: Each player takes five coins.\n\n## Play\n\nTake turns.\n');
+    expect(await refusalsFor(`1. **Each player starts with five coins.**
+   > Each player takes five coins.
+   Source: rulebook/10-setup.md §"Setup"`)).toEqual([]);
+  });
+
   it('refuses a claim with no quote and routes it to an open question', async () => {
     const refusals = await refusalsFor(`1. **Ties go against combatant 1.** — cites rulebook/08-combat.md`);
     expect(refusals).toHaveLength(1);
@@ -162,7 +179,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
     const refusals = await refusalsFor(`1. **Armour subtracts.**
    > Armour subtracts from damage.
    Source: rulebook/08-combat.md §"Armor"`);
-    expect(refusals[0]).toMatch(/no heading "Armor"/);
+    expect(refusals[0]).toMatch(/no heading or citation prefix "Armor"/);
     expect(refusals[0]).toMatch(/Armour/);
   });
 

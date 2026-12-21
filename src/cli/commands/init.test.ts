@@ -100,6 +100,16 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     expect(JSON.parse(git('show HEAD:.agent-policy.json'))).toEqual({ preset: 'boardsmith-game' });
   });
 
+  it('commits the archived rulebook with the scaffold, leaving nothing untracked', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const rules = join(tempTree('bs-init-rulebook-commit-'), 'rules.md');
+    writeFileSync(rules, '# Rules\n\nRoll a die.\n');
+    const { projectPath } = await scaffoldProject('bs-init-rulebook-git-', 'committed-rulebook-game', { rulebook: rules });
+    const git = (args: string) => execSync(`git ${args}`, { cwd: projectPath, encoding: 'utf-8' }).trim();
+    expect(git('status --porcelain')).toBe('');
+    expect(git('show HEAD:design/rulebook/INDEX.md')).toMatch(/^Source: rulebook\/source\/rules\.md$/m);
+  });
+
   it('is non-fatal to scaffolding when the commit fails (no git identity)', async () => {
     // No git identity makes the commit fail while git init and add succeed, forcing the failure path.
     parentDir = tempTree('bs-init-git-noid-');

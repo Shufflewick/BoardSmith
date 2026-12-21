@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Json } from '../state.js';
+import MoveList from './MoveList.vue';
 import PickControls from './PickControls.vue';
 import { useSeat } from './seat.js';
 
@@ -32,12 +33,7 @@ const described = (pick: string, value: Json): string => (props.describe ? props
         <button type="button" @click="seat.cancel()">Cancel</button>
       </div>
     </template>
-    <ul v-else class="bs-stepped-panel__moves">
-      <li v-for="offer in seat.moves" :key="offer.move">
-        <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ offer.label }}</button>
-        <span v-if="!offer.available" class="bs-stepped-panel__reason">{{ offer.reason }}</span>
-      </li>
-    </ul>
+    <MoveList v-else />
     <div v-if="seat.canUndo" class="bs-stepped-panel__steps">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>
@@ -51,15 +47,6 @@ const described = (pick: string, value: Json): string => (props.describe ? props
   gap: 0.5rem;
 }
 
-.bs-stepped-panel__moves {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .bs-stepped-panel__steps {
   display: flex;
   flex-wrap: wrap;
@@ -70,12 +57,8 @@ const described = (pick: string, value: Json): string => (props.describe ? props
   color: var(--bsg-danger);
 }
 
-.bs-stepped-panel__reason {
-  margin-left: 0.5rem;
-}
-
-button[aria-disabled='true'] {
-  color: var(--bsg-disabled-ink);
-  background: var(--bsg-disabled-surface);
+button {
+  min-width: var(--bsg-tap-min);
+  min-height: var(--bsg-tap-min);
 }
 </style>

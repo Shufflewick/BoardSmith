@@ -10,7 +10,8 @@ Status: proposed
      second-level headings, each once: "ui:", "Ceremony", "Step Checklist", "Interpretation",
      "Visibility Declaration", "Newly Discovered Citations", "Redteam Rounds", "Constraints Review",
      "Findings Ledger", "Revision Rounds", "Spec Manifest", "Build Manifest", "Playtest Test Script",
-     "Verified Checklist", "Sign-off", "Verified Commit Hash", "Verified Against", "Rules Staleness".
+     "Verified Checklist", "Sign-off", "Verified Commit Hash", "Ledger Reconciliation", "Verified Against",
+     "Rules Staleness".
      No comment in this file writes a heading or checklist line, so an edit that takes the first
      match lands on the real one; `npx --no-install boardsmith-pipeline chunk-check` refuses a file where one does, or where a
      section appears twice. If any required heading is missing, or the Status line doesn't match a recognized enum value above, a
@@ -33,7 +34,7 @@ none
      The `final-acceptance` value is reserved for the sketch's ONE mandated final-acceptance chunk
      (templates/SKETCH.template.md's "Mandated Chunks" section) — it is neither full nor light: its Step
      Checklist is the fixed 4-item group [final-acceptance, playtest, revise, close], build-chunk.md's
-     "Final-acceptance chunk target" rule (Step 2) owns its routing, and it is exempt from Step 3's
+     "Final-acceptance chunk target" rule (Step 1) owns its routing, and it is exempt from Step 2's
      full/light ceremony routing. -->
 full
 <!-- Valid values: full | light | final-acceptance -->
@@ -51,10 +52,10 @@ full
      templates/SKETCH.template.md's "Mandated Chunks" section), replace it with exactly these four
      unchecked items, in order: final-acceptance, playtest, revise, close.
      This third variant is filled by build-chunk.md's "Final-acceptance chunk target" rule
-     (Step 2) when that chunk is first detailed — the leading `final-acceptance` content step
+     (Step 1) when that chunk is first detailed — the leading `final-acceptance` content step
      dispatches build/final-acceptance.md (coverage check + 7-point design-QA pass), then
      playtest/revise/close run on top of it. It is NOT an ordinary chunk's full/light checklist,
-     and it is exempt from build-chunk.md Step 3's full/light ceremony routing.
+     and it is exempt from build-chunk.md Step 2's full/light ceremony routing.
      Writing the checklist to match the declared ceremony at proposal time is FILLING the
      template, not restructuring it (see state-machine.md "Step Names" sections for the
      light-path status transitions: light chunks move proposed → built directly — `approved`
@@ -255,6 +256,11 @@ _Not yet signed off._
      (state-machine.md "Git Protocol"). -->
 
 <!-- <commit-hash> -->
+
+## Ledger Reconciliation
+<!-- Appended at close (`build/close.md` "Bookkeeping Sequence" item 5): one line per FILINGS.md,
+     QUESTIONS.md, ASSETS.md or waived-chunk entry this chunk wrote or updated, or "no ledger
+     changes this chunk". -->
 
 ## Verified Against
 <!-- MACHINE-OWNED. Written by `npx --no-install boardsmith-pipeline chunk-check <slug>` and by nothing else — never

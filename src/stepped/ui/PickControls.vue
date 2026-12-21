@@ -60,4 +60,17 @@ async function enter(): Promise<void> {
   flex-wrap: wrap;
   gap: 0.25rem;
 }
+
+button,
+input,
+label {
+  min-width: var(--bsg-tap-min);
+  min-height: var(--bsg-tap-min);
+}
+
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
 </style>

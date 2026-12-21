@@ -27,18 +27,17 @@ const schema = defineSchema({
 });
 type Pig = DeepReadonly<StateOf<typeof schema>>;
 
-const seatCount = (state: Pig): number => Object.keys(state.scores).length;
 const mover = (state: Pig): number | number[] => (state.winner === null ? state.turn : []);
 
 const rules = rulesFor(schema);
 
-const roll = rules.move({ label: 'Roll the dice', who: mover }).apply(({ draft, seat, random, log }) => {
+const roll = rules.move({ label: 'Roll the dice', who: mover }).apply(({ draft, seat, seats, random, log }) => {
   draft.dice = Array.from({ length: DICE }, () => random.nextInt(SIDES) + 1);
   log(`Seat ${seat} rolled ${draft.dice.join(' and ')}.`);
   if (draft.dice.includes(1)) {
     log(`A 1: seat ${seat} loses ${draft.turnTotal} points this turn.`);
     draft.turnTotal = 0;
-    draft.turn = nextSeat(seat, seatCount(draft));
+    draft.turn = nextSeat(seat, seats);
     return;
   }
   draft.turnTotal += draft.dice.reduce((sum, face) => sum + face, 0);
@@ -46,13 +45,13 @@ const roll = rules.move({ label: 'Roll the dice', who: mover }).apply(({ draft, 
 
 const hold = rules
   .move({ label: 'Hold', who: mover, when: ({ state }) => (state.turnTotal > 0 ? true : 'Roll at least once first') })
-  .apply(({ draft, seat, log }) => {
+  .apply(({ draft, seat, seats, log }) => {
     draft.scores[seat]! += draft.turnTotal;
     log(`Seat ${seat} holds ${draft.turnTotal}, for ${draft.scores[seat]}.`);
     draft.turnTotal = 0;
     draft.dice = [];
     if (draft.scores[seat]! >= TARGET) draft.winner = seat;
-    else draft.turn = nextSeat(seat, seatCount(draft));
+    else draft.turn = nextSeat(seat, seats);
   });
 
 export const game = rules.game({

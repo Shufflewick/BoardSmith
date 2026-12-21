@@ -46,6 +46,7 @@ const LIMIT: 3 = 3;
       '4: && -> ||',
       '4: > -> >=',
       '4: 21 -> 22',
+      '4: 21 -> 20',
       '4: removed !',
       '4: return value replaced with undefined',
       '4: 0 -> 1',
@@ -54,6 +55,7 @@ const LIMIT: 3 = 3;
       '6: condition negated',
       '6: * -> /',
       '6: 2 -> 3',
+      '6: 2 -> 1',
     ]);
     for (const m of mutants) {
       expect(m.source).not.toBe(source);
@@ -62,9 +64,15 @@ const LIMIT: 3 = 3;
     expect(mutants.find((m) => m.description === '+ -> -')!.source).toContain('total = total - card');
   });
 
+  it('moves a number both up and down, so a bound such as players.min can be caught from either side', () => {
+    const players = 'export const players = { min: 2, max: 4, none: 0 };\n';
+    expect(generateMutants('src/rules/index.ts', players, lines(1)).map((m) => m.description)).toEqual(['2 -> 3', '2 -> 1', '4 -> 5', '4 -> 3', '0 -> 1']);
+  });
+
   it('never mutates a line it was not given, or a literal inside a type', () => {
     expect(generateMutants('src/score.ts', source, lines(1, 7, 8))).toEqual([
       expect.objectContaining({ line: 8, description: '3 -> 4' }),
+      expect.objectContaining({ line: 8, description: '3 -> 2' }),
     ]);
     expect(generateMutants('src/score.ts', source, lines(8))[0].source).toContain('const LIMIT: 3 = 4;');
   });
@@ -78,7 +86,7 @@ const LIMIT: 3 = 3;
   objectives: { lead: { weight: 3 } },
 };
 `;
-    expect(generateMutants('src/rules/bot.ts', bot, lines(1, 2, 3, 4, 5, 6, 7)).map((m) => `${m.line}: ${m.description}`)).toEqual(['6: 3 -> 4']);
+    expect(generateMutants('src/rules/bot.ts', bot, lines(1, 2, 3, 4, 5, 6, 7)).map((m) => `${m.line}: ${m.description}`)).toEqual(['6: 3 -> 4', '6: 3 -> 2']);
   });
 
   it('leaves a search size alone when its value is an expression rather than a bare number (#1941)', () => {
@@ -110,10 +118,12 @@ const big = computed(() => props.n > 3);
     expect(mutants.map((m) => `${m.line}: ${m.description}`)).toEqual([
       '4: > -> >=',
       '4: 3 -> 4',
+      '4: 3 -> 2',
       '8: removed !',
       '8: condition negated',
       '8: + -> -',
       '8: 1 -> 2',
+      '8: 1 -> 0',
       '9: true -> false',
     ]);
     const change = (description: string) => mutants.find((m) => m.description === description)!.source;
@@ -134,6 +144,7 @@ const big = computed(() => props.n > 3);
     const plain = '<template><p>{{ label }}</p></template>\n<script lang="ts">\nexport const limit = 5;\n</script>\n';
     expect(generateMutants('src/ui/Plain.vue', plain, lines(3)).map((m) => `${m.line}: ${m.description}`)).toEqual([
       '3: 5 -> 6',
+      '3: 5 -> 4',
     ]);
   });
 });
@@ -494,15 +505,15 @@ it('claim 1 — count runs', () => { count(3); expect(true).toBe(true); });
     await fs.mkdir(dirname(absPath), { recursive: true });
     await fs.writeFile(absPath, testSource);
     const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added: new Map([['src/count.ts', lines(4)]]), claims: [1], log: () => {} });
-    expect(result.summary).toMatchObject({ mutants: 2, survived: 1, timedOut: 1 });
+    expect(result.summary).toMatchObject({ mutants: 3, survived: 1, timedOut: 2 });
     expect(result.findings[1].detail).toContain("under the one small break the check tried in this chunk's code that it runs: src/count.ts:4 1 -> 2. ");
   }, 180_000);
 
   it('counts code a test reads but another take ran as code that test runs: load-time code, a module an earlier test loaded, a concurrent test (#1783 review)', async () => {
     const project = await makeProject({
       'vitest.config.ts': VITEST_CONFIG,
-      'src/t.ts': 'export function build(): number[] {\n  const n = 1;\n  return [n];\n}\nexport const TABLE = build();\n',
-      'src/u.ts': 'export const V = 1;\n',
+      'src/t.ts': 'export function build(): number[] {\n  const n = 0;\n  return [n];\n}\nexport const TABLE = build();\n',
+      'src/u.ts': 'export const V = 0;\n',
     });
     const sources: Record<string, string> = {
       'tests/load.test.ts': `import { it, expect } from 'vitest';
@@ -1206,8 +1217,11 @@ it('a fee exists', () => { expect(typeof fee).toBe('function'); });
     const result = await runDiffMutationCheck({ projectDir: project, added: new Map([['src/rules.ts', lines(2, 5)]]), log: () => {} });
 
     expect(result.notGreen).toBeUndefined();
-    expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 2, survived: 1, timedOut: 0, unreached: 0 });
-    expect(result.survivors).toEqual([{ file: 'src/rules.ts', line: 5, description: 'return value replaced with undefined' }]);
+    expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 1, survived: 2, timedOut: 0, unreached: 0 });
+    expect(result.survivors).toEqual([
+      { file: 'src/rules.ts', line: 5, description: '* -> /' },
+      { file: 'src/rules.ts', line: 5, description: '2 -> 1' },
+    ]);
     expect(await fs.readFile(join(project, 'src/rules.ts'), 'utf-8')).toBe(RULES_TWO);
     expectOtherRunsKept();
   }, 120_000);

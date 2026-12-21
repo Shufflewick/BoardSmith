@@ -38,8 +38,10 @@ below); it does not get silently worked around here.
        satisfied. That is a `build/build.md` "Never edit a spec test to make it pass" violation —
        restore the test and route the chunk back to `build`, never accept the shorter suite.
 
-   (b) **A `spec` test's assertion changed.** `git diff chunk-<slug>/step-spec -- <test files>`
-       shows what `build` did to the tests it was supposed to satisfy. New tests appended are
+   (b) **A `spec` test's assertion changed.** `git diff 'HEAD^{/^chunk-<slug>/step-spec}' -- <test files>`
+       shows what `build` did to the tests it was supposed to satisfy. `chunk-<slug>/step-spec` is a
+       commit subject, not a ref: `HEAD^{/^...}` names the newest commit on this branch whose message
+       starts with it. New tests appended are
        expected and fine; a changed expected value, a loosened matcher, or a removed case in a
        `spec`-authored test is the same violation as (a). Route back to `build`.
 
@@ -68,6 +70,13 @@ below); it does not get silently worked around here.
        manifest edits a finding asks for are removing a row that names a guard (that row never
        belonged there, and the guard's scans still run in the full suite) and adding a row for a new
        test file that runs the game, with `RED Observed: yes` only once its tests were seen failing.
+
+   (d) **The landing's mutation check — run `npx boardsmith mutate --base main`.** Landing runs it
+       (the game's `.agent-policy.json`), and it measures something else than (c): it breaks a
+       sample of every changed line under `src/`, the board's included, and runs the unit tests that
+       import each file. Run it here, once (c) passes, so a chunk never passes this step and then
+       fails at landing. A non-zero exit routes the chunk back per "Failures Loop Back to `build`",
+       naming each line it lists.
 
 3. **Worked-example tests** — this chunk's cited worked examples become executable
    tests as part of this same build, generated and immediately run, never left as a one-time

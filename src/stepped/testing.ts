@@ -1,4 +1,4 @@
-import { nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
+import { checkSeats, nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
 import { advance, carryOf, due as platformDue, expire, finish, gameResult } from './platform.js';
 import type { Carried } from './carry.js';
@@ -144,6 +144,7 @@ const carriedOf = <G>(setup: TableStart<G>): { readonly carried?: Carried } => {
 function firstState<G>(game: GameRules<unknown>, setup: TableStart<G>): State<unknown> {
   const seed = setup.seed ?? DEFAULT_SEED;
   if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: optionsOf(setup), ...carriedOf(setup) }).state;
+  checkSeats(game, setup.seats);
   return createState({ schema: game.schema, seed, seats: setup.seats, setup: () => setup.data as never });
 }
 
@@ -193,6 +194,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
 export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   const rules = game as unknown as GameRules<unknown>;
   const { seats, seed, position } = recording;
+  checkSeats(rules, seats);
   let state = position === undefined
     ? start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null }).state
     : createState({ schema: rules.schema, seed, seats, setup: () => position as never });

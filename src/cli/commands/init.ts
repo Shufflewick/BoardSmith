@@ -227,8 +227,6 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
 
     console.log(styleText('dim', `  boardsmith: ${boardsmithDependencySpec(projectPath)}`));
 
-    if (!options.intoExisting) await initVersionControl(projectPath);
-
     if (archive) {
       // The spinner stops for the archive's own report and succeeds only after it, so a failed archive never prints success first (#242).
       spinner.stop();
@@ -241,6 +239,8 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
         gameName: name,
       });
     }
+
+    if (!options.intoExisting) await initVersionControl(projectPath);
 
     // Last, so a failed init never leaves a hook behind in a repository it did not create.
     await installHookAndReport(projectPath);

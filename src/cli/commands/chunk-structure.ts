@@ -17,6 +17,7 @@ export const CHUNK_HEADINGS = [
   '## Verified Checklist',
   '## Sign-off',
   '## Verified Commit Hash',
+  '## Ledger Reconciliation',
   '## Verified Against',
   '## Rules Staleness',
 ] as const;

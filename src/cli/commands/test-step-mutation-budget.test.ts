@@ -17,7 +17,10 @@ export function fee(price: number): number {
 }
 `;
 
-const SURVIVORS = [{ file: 'src/rules.ts', line: 5, description: 'return value replaced with undefined' }];
+const SURVIVORS = [
+  { file: 'src/rules.ts', line: 5, description: '* -> /' },
+  { file: 'src/rules.ts', line: 5, description: '2 -> 1' },
+];
 
 const TRIAL = `import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -107,7 +110,7 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
     try {
       const dir = await project(2);
       const result = await check(dir, { trials: 2, workers: 2 });
-      expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 2, survived: 1, timedOut: 0, unreached: 0 });
+      expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 1, survived: 2, timedOut: 0, unreached: 0 });
       expect(result.survivors).toEqual(SURVIVORS);
 
       const trials = await seen(dir);

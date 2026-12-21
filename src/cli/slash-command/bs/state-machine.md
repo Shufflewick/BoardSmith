@@ -394,7 +394,9 @@ hand and never patches a refusal; it routes it:
 
 - **A failed check** is a failed dispatch of the piece (`routing.md`): the piece goes back to the
   agent that built it, the `judgement` role's for a chunk, with the refusal, to fix on its branch;
-  then the landing runs again.
+  then the landing runs again. For a chunk built in the main checkout, `agent-policy verify` runs
+  before the record of its `closed` return (`build-game.md` Step 4), so its failed check is recorded on the chunk's own
+  dispatch as `failed`, which the ledger lets a retry name.
 - **A risk** (`--approve <code>`, such as a first `.agent-policy.json`): put the risks to the
   designer, and once they agree, the session runs the printed command itself.
 - **A missing prerequisite** (no `origin` remote, `main` behind it, `agent-policy` not installed):
@@ -528,7 +530,7 @@ incomplete step. What keeps the main thread lean is sub-agent offload of researc
 large reads and repairs (`build-chunk.md` "Context-Economics Hard Rule").
 
 **Final-acceptance chunk exception.** Its extra resume checkpoint between the `final-acceptance`
-step and `playtest` is `build-chunk.md` Step 2 "Final-acceptance chunk target".
+step and `playtest` is `build-chunk.md` Step 1 "Final-acceptance chunk target".
 
 ## Orchestrated Runs (`/bs-build-game`)
 

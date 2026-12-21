@@ -70,7 +70,9 @@ interface MutationSite {
   tokens: ParsedSource['tokens'];
 }
 
-type Mutator = (site: MutationSite) => { description: string; edit: Edit } | undefined;
+type Change = { description: string; edit: Edit };
+
+type Mutator = (site: MutationSite) => Change | readonly Change[] | undefined;
 
 const nodeText = ({ node, source }: MutationSite, target: AstNode = node) => source.slice(target.range[0], target.range[1]);
 
@@ -107,8 +109,9 @@ const changeLiteral: Mutator = (site) => {
     return { description: `${node.value} -> ${!node.value}`, edit: [node.range[0], node.range[1], String(!node.value)] };
   }
   if (typeof node.value !== 'number') return undefined;
-  const next = node.value + 1;
-  return { description: `${nodeText(site)} -> ${next}`, edit: [node.range[0], node.range[1], String(next)] };
+  // Down as well as up, so a bound is caught from either side; never below zero, where `-` before the literal would read as `--`.
+  const values = node.value >= 1 ? [node.value + 1, node.value - 1] : [node.value + 1];
+  return values.map((next) => ({ description: `${nodeText(site)} -> ${next}`, edit: [node.range[0], node.range[1], String(next)] }));
 };
 
 const removeNot: Mutator = ({ node }) =>
@@ -161,16 +164,17 @@ function mutationSites(file: string, source: string, lines: ReadonlySet<number>)
       const line = region.firstLine + node.loc.start.line - 1;
       const mutator = MUTATORS[node.type];
       if (!mutator || !lines.has(line)) return;
-      const change = mutator({ node, ancestors, source: region.text, tokens });
-      if (!change) return;
-      const [from, to, replacement] = change.edit;
-      found.push({
-        start: region.offset + node.range[0],
-        order: found.length,
-        line,
-        description: change.description,
-        edit: [region.offset + from, region.offset + to, replacement],
-      });
+      const changes = mutator({ node, ancestors, source: region.text, tokens }) ?? [];
+      for (const change of Array.isArray(changes) ? changes : [changes]) {
+        const [from, to, replacement] = change.edit;
+        found.push({
+          start: region.offset + node.range[0],
+          order: found.length,
+          line,
+          description: change.description,
+          edit: [region.offset + from, region.offset + to, replacement],
+        });
+      }
     });
   }
   return found
