@@ -390,6 +390,20 @@ describe('the hook script itself', () => {
     expect(existsSync(join(stubs, 'npx-ran'))).toBe(false);
   });
 
+  it('says to run npm rebuild boardsmith when boardsmith is installed but its boardsmith-pipeline command is not linked (#2108)', async () => {
+    const p = await gitProject();
+    await installIngestHook(p);
+    await fs.mkdir(join(p, 'node_modules', 'boardsmith'), { recursive: true });
+    await fs.writeFile(join(p, '.gitignore'), 'node_modules\n');
+    await fs.mkdir(join(p, DESIGN_DIR, 'rulebook'), { recursive: true });
+    await fs.writeFile(join(p, DESIGN_DIR, 'rulebook', 'INDEX.md'), '# Index\n\n## Open Rules Gaps\n\n_None._\n');
+    await fs.writeFile(join(p, DESIGN_DIR, 'rulebook', '01-x.md'), 'Named-but-undefined (p.1): thing\n');
+    execSync('git add -A', { cwd: p, stdio: 'ignore' });
+    const commit = spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'slices'], { cwd: p, encoding: 'utf-8' });
+    expect(commit.status).toBe(0);
+    expect(commit.stderr).toContain('Run npm rebuild boardsmith');
+  });
+
   it('excludes INDEX.md and the visual survey when detecting slices', () => {
     expect(INGEST_PRE_COMMIT_HOOK).toContain("grep -v 'INDEX.md$'");
     expect(INGEST_PRE_COMMIT_HOOK).toContain("grep -v '00-visual-survey.md$'");

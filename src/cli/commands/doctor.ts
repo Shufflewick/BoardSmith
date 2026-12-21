@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { projectGitSucceeds } from '../lib/git-output.js';
 import { readIfExists } from '../lib/read-if-exists.js';
-import { ingestHookAdvice, ingestHookState, installIngestHook } from '../lib/ingest-hook.js';
+import { PIPELINE_LINK, PIPELINE_NOT_LINKED, ingestHookAdvice, ingestHookState, installIngestHook } from '../lib/ingest-hook.js';
 import { join, relative, resolve } from 'node:path';
 import { styleText } from 'node:util';
 import {
@@ -30,6 +30,7 @@ export type DoctorFindingKind =
   | 'test-config-needs-edit'
   | 'ingest-hook-not-current'
   | 'ingest-hook-not-executable'
+  | 'pipeline-not-linked'
   | 'move-conflict';
 
 export interface DoctorFinding {
@@ -51,7 +52,7 @@ export interface DoctorResult {
 // Deliberately narrow, a leading underscore only: a broader heuristic would one day move someone's real file.
 const SCRATCH_FILE_RE = /^_.*\.(mjs|cjs|js|ts)$/;
 
-const NEEDS_A_PERSON: ReadonlySet<DoctorFindingKind> = new Set(['move-conflict', 'test-config-needs-edit']);
+const NEEDS_A_PERSON: ReadonlySet<DoctorFindingKind> = new Set(['move-conflict', 'test-config-needs-edit', 'pipeline-not-linked']);
 
 const DESIGN_ENTRIES: readonly string[] = [...DESIGN_LEDGERS, RULEBOOK_DIR, CHUNKS_DIR];
 
@@ -216,6 +217,12 @@ async function sortConfigs(projectDir: string): Promise<{ built: string | undefi
   return { built, outdated };
 }
 
+async function pipelineLinkFindings(projectDir: string): Promise<DoctorFinding[]> {
+  if (!(await exists(join(projectDir, 'node_modules', 'boardsmith'))) || (await exists(join(projectDir, PIPELINE_LINK)))) return [];
+  const detail = `${PIPELINE_NOT_LINKED} Until then the ingest pre-commit hook skips the synthesis and every npx --no-install boardsmith-pipeline command fails.`;
+  return [{ kind: 'pipeline-not-linked', from: PIPELINE_LINK, to: PIPELINE_LINK, fixed: false, detail }];
+}
+
 async function ingestHookCheck(projectDir: string): Promise<{ findings: DoctorFinding[]; notes: string[] }> {
   const hook = await ingestHookState(projectDir);
   if (hook.state === 'no-git' || hook.state === 'current') return { findings: [], notes: [] };
@@ -281,6 +288,7 @@ export async function doctorCommand(
     ...(await strandedScratchFindings(projectDir)),
     ...(await gitignoreFindings(projectDir)),
     ...(await testScopeFindings(projectDir)),
+    ...(await pipelineLinkFindings(projectDir)),
     ...hook.findings,
   ];
 
@@ -335,6 +343,8 @@ function reportLine(f: DoctorFinding, rel: (p: string) => string): string {
       return `${styleText('red', 'conflict')} ${rel(f.from)}\n          ${f.detail}`;
     case 'test-config-needs-edit':
       return `${styleText('red', 'edit    ')} ${rel(f.from)}\n          ${f.detail}`;
+    case 'pipeline-not-linked':
+      return `${styleText('red', 'unlinked')} ${rel(f.from)}\n          ${f.detail}`;
     case 'scratch-dir-not-ignored':
       return `${f.fixed ? styleText('green', 'ignored ') : styleText('yellow', 'untracked')} ${rel(f.from)} ${styleText('dim', '->')} adds ${GITIGNORE_ENTRY}`;
     default:
