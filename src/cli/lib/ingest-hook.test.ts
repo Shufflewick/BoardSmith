@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookState, installIngestHook } from './ingest-hook.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-const PIPELINE_BIN = fileURLToPath(new URL('../../../bin/boardsmith-pipeline.js', import.meta.url));
+const BOARDSMITH_PACKAGE = fileURLToPath(new URL('../../..', import.meta.url));
 
 let dir: string;
 
@@ -42,8 +42,9 @@ async function projectWithSlices(): Promise<{ p: string; rulebook: string }> {
   execSync('git init', { cwd: p, stdio: 'ignore' });
   await installIngestHook(p);
   await fs.writeFile(join(p, 'package.json'), '{"name":"proj","private":true}\n');
-  await fs.mkdir(join(p, 'node_modules', '.bin'), { recursive: true });
-  await fs.symlink(PIPELINE_BIN, join(p, 'node_modules', '.bin', 'boardsmith-pipeline'));
+  // No node_modules/.bin link, as in a project installed before BoardSmith had the boardsmith-pipeline command (#2108).
+  await fs.mkdir(join(p, 'node_modules'));
+  await fs.symlink(BOARDSMITH_PACKAGE, join(p, 'node_modules', 'boardsmith'), 'junction');
   await fs.writeFile(join(p, '.gitignore'), 'node_modules\n');
   const rulebook = join(p, DESIGN_DIR, 'rulebook');
   await fs.mkdir(rulebook, { recursive: true });
@@ -371,7 +372,7 @@ describe('the hook script itself', () => {
     ).not.toThrow();
   });
 
-  it('skips the synthesis at once, without starting npx, when the project has not installed boardsmith-pipeline', async () => {
+  it('skips the synthesis at once, without starting npx, when the project has not installed boardsmith', async () => {
     const p = await gitProject();
     await installIngestHook(p);
     await fs.mkdir(join(p, DESIGN_DIR, 'rulebook'), { recursive: true });

@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import { projectGitSucceeds } from '../lib/git-output.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { ingestHookAdvice, ingestHookState, installIngestHook } from '../lib/ingest-hook.js';
@@ -30,6 +30,7 @@ export type DoctorFindingKind =
   | 'test-config-needs-edit'
   | 'ingest-hook-not-current'
   | 'ingest-hook-not-executable'
+  | 'pipeline-not-linked'
   | 'move-conflict';
 
 export interface DoctorFinding {
@@ -51,7 +52,7 @@ export interface DoctorResult {
 // Deliberately narrow, a leading underscore only: a broader heuristic would one day move someone's real file.
 const SCRATCH_FILE_RE = /^_.*\.(mjs|cjs|js|ts)$/;
 
-const NEEDS_A_PERSON: ReadonlySet<DoctorFindingKind> = new Set(['move-conflict', 'test-config-needs-edit']);
+const NEEDS_A_PERSON: ReadonlySet<DoctorFindingKind> = new Set(['move-conflict', 'test-config-needs-edit', 'pipeline-not-linked']);
 
 const DESIGN_ENTRIES: readonly string[] = [...DESIGN_LEDGERS, RULEBOOK_DIR, CHUNKS_DIR];
 
@@ -216,6 +217,24 @@ async function sortConfigs(projectDir: string): Promise<{ built: string | undefi
   return { built, outdated };
 }
 
+const PIPELINE_LINK = 'node_modules/.bin/boardsmith-pipeline';
+
+const REBUILD = 'npm rebuild boardsmith';
+
+// Followed, as npx follows it: a link to a file that is gone is no command.
+async function runnable(path: string): Promise<boolean> {
+  return fs.access(path, fsConstants.X_OK).then(() => true, () => false);
+}
+
+async function pipelineLinkFindings(projectDir: string): Promise<DoctorFinding[]> {
+  const installed = await fs.stat(join(projectDir, 'node_modules', 'boardsmith')).then(() => true, () => false);
+  if (!installed || (await runnable(join(projectDir, PIPELINE_LINK)))) return [];
+  const detail =
+    'node_modules/.bin has no working boardsmith-pipeline command, as in a project installed before BoardSmith had one, ' +
+    `so every npx --no-install boardsmith-pipeline command fails. Run ${REBUILD} to link it; unlike npm install, it leaves package-lock.json alone.`;
+  return [{ kind: 'pipeline-not-linked', from: PIPELINE_LINK, to: PIPELINE_LINK, fixed: false, detail }];
+}
+
 async function ingestHookCheck(projectDir: string): Promise<{ findings: DoctorFinding[]; notes: string[] }> {
   const hook = await ingestHookState(projectDir);
   if (hook.state === 'no-git' || hook.state === 'current') return { findings: [], notes: [] };
@@ -281,6 +300,7 @@ export async function doctorCommand(
     ...(await strandedScratchFindings(projectDir)),
     ...(await gitignoreFindings(projectDir)),
     ...(await testScopeFindings(projectDir)),
+    ...(await pipelineLinkFindings(projectDir)),
     ...hook.findings,
   ];
 
@@ -335,6 +355,8 @@ function reportLine(f: DoctorFinding, rel: (p: string) => string): string {
       return `${styleText('red', 'conflict')} ${rel(f.from)}\n          ${f.detail}`;
     case 'test-config-needs-edit':
       return `${styleText('red', 'edit    ')} ${rel(f.from)}\n          ${f.detail}`;
+    case 'pipeline-not-linked':
+      return `${styleText('red', 'unlinked')} ${rel(f.from)}\n          ${f.detail}`;
     case 'scratch-dir-not-ignored':
       return `${f.fixed ? styleText('green', 'ignored ') : styleText('yellow', 'untracked')} ${rel(f.from)} ${styleText('dim', '->')} adds ${GITIGNORE_ENTRY}`;
     default:
@@ -358,12 +380,13 @@ function printReport(result: DoctorResult, fixed: boolean): void {
   if (fixed) {
     console.log(`${moved} fixed, ${conflicts} conflict(s) left for you.`);
   } else {
-    console.log(closingAdvice(pending, conflicts));
+    console.log(closingAdvice(pending, conflicts, result.findings.some((f) => f.kind === 'pipeline-not-linked')));
   }
 }
 
-function closingAdvice(pending: number, conflicts: number): string {
-  const fixCommand = styleText('cyan', 'npx --no-install boardsmith-pipeline doctor --fix');
+function closingAdvice(pending: number, conflicts: number, unlinked: boolean): string {
+  const doctorFix = 'npx --no-install boardsmith-pipeline doctor --fix';
+  const fixCommand = styleText('cyan', unlinked ? `${REBUILD}, then ${doctorFix},` : doctorFix);
   const handEdit = '--fix cannot resolve them. Follow the instructions printed under each one above.';
   if (conflicts === 0) return `${pending} to fix.\nRun ${fixCommand} to put them right.`;
   if (pending === 0) return `${conflicts} conflict(s) need a hand edit; ${handEdit}`;
