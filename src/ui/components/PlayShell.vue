@@ -6,7 +6,7 @@ import PlayerToken from './PlayerToken.vue';
 import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
 import HostNotice from './HostNotice.vue';
-import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, type ActionsState, type HostBarItem } from './shellBar.js';
+import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, noticeWaiting, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { useActionPanel } from '../composables/actionPanel.js';
@@ -259,7 +259,7 @@ const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
 
 // The host carries this frame's traffic, so its trouble outranks whatever the adapter can see from inside.
 const shownConnection = computed<PlayConnection | null>(() => hostConnectionNote(props.hostChrome) ?? props.connection);
-const hostNoticed = computed(() => props.hostChrome?.notice !== undefined || props.hostChrome?.items.includes('reload_update') === true);
+const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 </script>
 
 <template>

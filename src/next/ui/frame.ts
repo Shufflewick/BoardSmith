@@ -1,5 +1,7 @@
 import { createApp, shallowRef, type Component } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
+import { applySafeAreaInsets } from '../../ui/safe-area.js';
+import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
 import TablePage from './TablePage.vue';
 import type { GameRules } from '../moves.js';
 import { createSeat, type Answer, type Seat, type TableLink, type TableView } from './seat.js';
@@ -9,12 +11,16 @@ const PAGE = 'shufflewick-game';
 
 type Picks = Readonly<Record<string, unknown>>;
 
-/** What a table page tells the host page that frames it. */
+/** What a table page tells the host page that frames it. Its game_ready says it draws the host's bar, so the host can drop its own. */
 export type FramePageMessage =
-  | { readonly source: typeof PAGE; readonly type: 'game_ready' }
+  | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true }
+  | HostActionMessage
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
+
+/** One of the host's bar items, picked. The page names the action and the host decides what it does. */
+export type HostActionMessage = { readonly source: typeof PAGE; readonly type: 'host_action'; readonly action: HostAction };
 
 /** What the host page sends the table page it frames. The page checks each one, since any frame can post. */
 export type FrameHostMessage =
@@ -29,7 +35,9 @@ export type FrameHostMessage =
       readonly isComplete: boolean;
       readonly winners: readonly number[];
     }
-  | { readonly source: typeof HOST; readonly type: 'server_response'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> };
+  | { readonly source: typeof HOST; readonly type: 'server_response'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> }
+  | ({ readonly source: typeof HOST; readonly type: 'host_chrome' } & HostChrome)
+  | { readonly source: typeof HOST; readonly type: 'safe_area'; readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
 
 /** How a game ended, as the page shows it. */
 export interface Ending {
@@ -41,8 +49,32 @@ export interface Frame {
   readonly seat: Seat<GameRules<unknown>>;
   readonly log: readonly string[];
   readonly ending: Ending | null;
+  readonly hostBar: HostBarState;
   /** Take a message the host page posted; anything else is ignored. */
   receive(message: unknown): void;
+}
+
+/** The bar the host offers a page it frames: null until the host sends one. */
+export interface HostBarState {
+  readonly chrome: HostChrome | null;
+  /** Take the host's host_chrome message; a malformed one is logged and the bar kept. */
+  take(message: object): void;
+  choose(action: HostAction): void;
+}
+
+export function joinHostBar(post: (message: HostActionMessage) => void): HostBarState {
+  const chrome = shallowRef<HostChrome | null>(null);
+  return {
+    get chrome() {
+      return chrome.value;
+    },
+    take(message) {
+      const read = readHostChrome(message);
+      if (typeof read === 'string') console.error(read);
+      else chrome.value = read;
+    },
+    choose: (action) => post({ source: PAGE, type: 'host_action', action }),
+  };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -69,21 +101,28 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const seat = createSeat<GameRules<unknown>>(link);
   const log = shallowRef<readonly string[]>([]);
   const ending = shallowRef<Ending | null>(null);
+  const hostBar = joinHostBar(post);
+
+  const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
+    server_response: ({ requestId, result }) => {
+      const answered = waiting.get(requestId);
+      waiting.delete(requestId);
+      answered?.(result);
+    },
+    game_state: (state) => {
+      log.value = state.log ?? [];
+      ending.value = state.isComplete ? { winners: state.winners } : null;
+      void seat.show(viewOf(state));
+    },
+    init: ({ theme, scheme }) => applyTheme(theme, { scheme }),
+    host_chrome: (chrome) => hostBar.take(chrome),
+    safe_area: (insets) => applySafeAreaInsets(insets),
+  };
 
   const receive = (message: unknown): void => {
     if (!isRecord(message) || message.source !== HOST) return;
     const data = message as FrameHostMessage;
-    if (data.type === 'server_response') {
-      const answered = waiting.get(data.requestId);
-      waiting.delete(data.requestId);
-      answered?.(data.result);
-    } else if (data.type === 'game_state') {
-      log.value = data.log ?? [];
-      ending.value = data.isComplete ? { winners: data.winners } : null;
-      void seat.show(viewOf(data));
-    } else if (data.type === 'init') {
-      applyTheme(data.theme, { scheme: data.scheme });
-    }
+    (handlers[data.type] as ((message: FrameHostMessage) => void) | undefined)?.(data);
   };
 
   return {
@@ -94,6 +133,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     get ending() {
       return ending.value;
     },
+    hostBar,
     receive,
   };
 }
@@ -107,5 +147,5 @@ export function mountTable(target: string | Element, options: { readonly board?:
     if (event.source === host) frame.receive(event.data);
   });
   createApp(TablePage, { frame, board: options.board }).mount(target);
-  host.postMessage({ source: PAGE, type: 'game_ready' } satisfies FramePageMessage, '*');
+  host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true } satisfies FramePageMessage, '*');
 }

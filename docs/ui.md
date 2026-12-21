@@ -296,7 +296,7 @@ Never show information only on hover. A coordinate, a card's text or why somethi
 
 ### Edges, notches and safe areas
 
-The table page does not receive the host's safe-area insets: `--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left` stay `0px` on it, and `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the page's normal flow, inside its 1rem padding, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner or the home indicator could cover it.
+The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's bar (home, help, chat, leave) at its top when the host offers one. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the page's normal flow, inside its 1rem padding, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator or Shufflewick's bar could cover it.
 
 ### Test it in a narrow window
 
@@ -336,4 +336,3 @@ There are none. Events the rules `emit` are not sent to the page, so a board can
 - No more than one board, no other UI entry point, and no other path than `src/ui/Board.vue`.
 - No drag and drop helper, and no animation hook (see above).
 - The Action Panel's own buttons are the browser's default size, under the tap floor on a phone.
-- No safe-area insets on the table page (see above).

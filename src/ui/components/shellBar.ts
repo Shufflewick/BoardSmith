@@ -40,6 +40,9 @@ export const hostConnectionNote = (chrome: HostChrome | null) => {
   return connection === 'slow' || connection === 'lost' ? HOST_CONNECTION_NOTES[connection] : null;
 };
 
+// Whether HostNotice shows: the host has a notice or an update waiting.
+export const noticeWaiting = (chrome: HostChrome | null) => chrome !== null && (chrome.notice !== undefined || chrome.items.includes('reload_update'));
+
 // The words HostNotice shows for the host's waiting update.
 export const UPDATE_WAITING = 'A new version of the game is ready.';
 
@@ -72,8 +75,11 @@ export function barButton(item: BarItem, chrome: HostChrome | null, actions: Act
     return { icon: item, label: 'Actions', showLabel: true, name: actions.name, attention: actions.attention, expanded: actions.expanded, controls: 'bs-actionbar' };
   }
   if (item === 'controls') return { icon: item, label: 'Game controls' };
-  return { icon: item, label: HOST_ITEM_LABELS[item], unread: unreadFor(item, chrome), href: item === 'help' ? chrome?.helpUrl : undefined };
+  return hostButton(item, chrome);
 }
+
+export const hostButton = (item: HostBarItem, chrome: HostChrome | null) =>
+  ({ icon: item, label: HOST_ITEM_LABELS[item], unread: unreadFor(item, chrome), href: item === 'help' ? chrome?.helpUrl : undefined });
 
 export function unreadFor(item: BarItem, chrome: HostChrome | null): number {
   if (item === 'chat' || item === 'messages') return chrome?.unread?.[item] ?? 0;
