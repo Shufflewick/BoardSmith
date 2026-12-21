@@ -241,10 +241,16 @@ describe('the bot', () => {
     expect(() => botMove(points([0]), state, 1, 'place')).toThrow("Points's bot listed a move seat 1 cannot make: point takes a whole number from 1 to 361, not 0. List only moves the seat may make now.");
   });
 
-  it('refuses an empty list of candidates for a seat that has moves', () => {
-    const empty = { ...marking, bot: { ...marking.bot!, candidates: () => [] } };
-    const { state } = start(empty, { seed: 'marks', seats: 2 });
-    expect(() => botMove(empty, state, 1, 'empty')).toThrow("Marking's bot listed no candidates for seat 1, which has moves to make. List at least one.");
+  it('takes an empty list of candidates as a seat with no move, when every pick its move offers is refused', () => {
+    const stuck = markRules.game({
+      name: 'Stuck',
+      players: { min: 2, max: 2 },
+      setup: () => ({ marks: [], turn: 1 }),
+      moves: { mark: markRules.move({ label: 'Mark', who: (state) => state.turn }).choose('mark', () => [1, 2]).check(() => 'Nothing may be marked.').apply(() => {}) },
+      bot: { fill: (view) => view, score: () => 0.5, candidates: () => [] },
+    });
+    const { state } = start(stuck, { seed: 'stuck', seats: 2 });
+    expect(searchMove(stuck, { view: viewOf(stuck.schema, state, 1), seats: 2, seat: 1, seed: 's', level: 'easy' })).toEqual({ ok: false, reason: 'Seat 1 has no move to make now.' });
   });
 
   it('never picks one option twice when the options repeat', () => {

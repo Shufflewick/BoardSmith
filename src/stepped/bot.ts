@@ -67,12 +67,22 @@ function choices<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
     eachMove(game, state, seats, (items) => items, (choice) => found.push(choice) < 0);
     return found;
   }
-  const moving = new Set(availableMoves(listOffers(game, state)).map((offer) => offer.seat).filter((one) => seats.includes(one)));
-  return [...moving].flatMap((seat) => {
-    const listed = bot.candidates!(state.data, seat);
-    if (listed.length === 0) throw new Error(`${game.name}'s bot listed no candidates for seat ${seat}, which has moves to make. List at least one.`);
-    return listed.map(({ move, picks }) => ({ seat, move, picks: picks as Record<string, Json> }));
-  });
+  return moving(game, state, seats).flatMap((seat) => listedFor(bot, state, seat));
+}
+
+// The seats offered a move; the game's bot lists none for a seat whose picks the rules would all refuse.
+const moving = <T>(game: GameRules<T>, state: State<T>, seats: readonly number[]): number[] => [...new Set(availableMoves(listOffers(game, state)).map((offer) => offer.seat).filter((one) => seats.includes(one)))];
+
+const listedFor = <T, W extends Views>(bot: Bot<T, W>, state: State<T>, seat: number): Choice[] => bot.candidates!(state.data, seat).map(({ move, picks }) => ({ seat, move, picks: picks as Record<string, Json> }));
+
+// A playout's next move: a seat drawn at random, as without candidates, then one of the moves listed for it.
+function playoutChoice<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seats: readonly number[], random: SeededRandom): Choice | null {
+  if (bot.candidates === undefined) return randomChoice(game, state, seats, random);
+  for (const seat of random.shuffle(moving(game, state, seats))) {
+    const listed = listedFor(bot, state, seat);
+    if (listed.length > 0) return random.pick(listed);
+  }
+  return null;
 }
 
 // A listed move is checked as a seat's submission would be, only when the search plays it, so a long list costs nothing for the moves never tried.
@@ -144,7 +154,7 @@ interface Search {
 function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): void {
   const path = descend(game, bot, state, root, search);
   for (let ply = 0; ply < search.depth; ply += 1) {
-    const next = bot.candidates === undefined ? randomChoice(game, state, search.everyone, search.random) : pickFrom(choices(game, bot, state, search.everyone), search.random);
+    const next = playoutChoice(game, bot, state, search.everyone, search.random);
     if (next === null) break;
     makeMove(game, bot, state, next, search.tools);
   }
@@ -154,8 +164,6 @@ function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
     if (visited.choice !== null) visited.reward += scores.get(visited.choice.seat)!;
   }
 }
-
-const pickFrom = (listed: readonly Choice[], random: SeededRandom): Choice | null => (listed.length === 0 ? null : random.pick(listed));
 
 // Follows the best bound while every move here has been tried, then tries one that has not: the first the game's bot lists, or else one at random. At the root only the bot's own seat moves.
 function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): Node[] {

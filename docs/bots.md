@@ -173,14 +173,14 @@ bot: {
 ```
 
 - With `candidates`, the search tries only the moves listed, for every seat: at the bot's turn,
-  deeper in the search and in playouts. It is asked for each seat that has a move to make, so list
-  moves for the other seats too. An empty list for such a seat throws "...'s bot listed no
-  candidates for seat N, which has moves to make."
+  deeper in the search and in playouts. It is asked for each seat offered a move, so list moves for
+  the other seats too. An empty list says the seat has no move to make: return one only when the
+  rules would refuse every pick.
 - The search tries the moves in the order listed, so the first are searched even when there are
   more than it has passes. Each pass tries one move it has not tried yet, so a list longer than the
   passes (150 at `easy`) is searched only at its head, each move once. Keep it short enough for the
   search to compare the moves, a few dozen at most.
-- A playout plays a move drawn at random from the list.
+- A playout draws a seat at random, then one of the moves listed for it.
 - A listed pick is not held to the 30 above. The search checks each move it plays against the
   move's rules, as it would a player's, so the bot still never makes an illegal move; one the rules
   refuse throws "...'s bot listed a move seat N cannot make: ..." with the rules' reason.
