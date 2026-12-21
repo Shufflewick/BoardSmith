@@ -110,6 +110,16 @@ function runCli(harness: Harness, prompt: string): Promise<CliRun> {
   });
 }
 
+function factProblem(fact: Partial<EnumeratorFactInput> | null, slicePath: string): string | undefined {
+  if (typeof fact?.statement !== 'string' || typeof fact.sourceSentence !== 'string') return 'a fact has no statement or sourceSentence';
+  try {
+    createEnumeratedFact({ statement: fact.statement, sourceSentence: fact.sourceSentence, numericValue: fact.numericValue, slicePath });
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
 function usableFacts(stdout: string, slicePath: string): EnumeratorReturn | string {
   let value: unknown;
   try {
@@ -119,15 +129,8 @@ function usableFacts(stdout: string, slicePath: string): EnumeratorReturn | stri
   }
   const facts = (value as { facts?: unknown } | null)?.facts;
   if (!Array.isArray(facts) || facts.length === 0) return 'it returned no usable "facts" list';
-  try {
-    for (const fact of facts as Array<Partial<EnumeratorFactInput> | null>) {
-      if (typeof fact?.statement !== 'string' || typeof fact.sourceSentence !== 'string') throw new Error('a fact has no statement or sourceSentence');
-      createEnumeratedFact({ statement: fact.statement, sourceSentence: fact.sourceSentence, numericValue: fact.numericValue, slicePath });
-    }
-  } catch (error) {
-    return `it returned no usable "facts" list: ${(error as Error).message}`;
-  }
-  return { facts } as EnumeratorReturn;
+  const problem = facts.map((fact) => factProblem(fact as Partial<EnumeratorFactInput> | null, slicePath)).find((p) => p !== undefined);
+  return problem === undefined ? ({ facts } as EnumeratorReturn) : `it returned no usable "facts" list: ${problem}`;
 }
 
 function report(result: SecondOpinionResult, mapped: boolean): void {
