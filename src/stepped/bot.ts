@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { definitionOf, key, listOffers, playInPlace, specOf, type Bot, type GameRules, type Move } from './moves.js';
+import { definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type GameRules, type Move } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
@@ -60,11 +60,31 @@ function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number
   }
 }
 
-function choices<T>(game: GameRules<T>, state: State<T>, seats: readonly number[]): Choice[] {
-  const found: Choice[] = [];
-  eachMove(game, state, seats, (items) => items, (choice) => found.push(choice) < 0);
-  return found;
+// The moves the search tries for these seats: the ones the game's bot lists, in its order, or else every move the rules offer.
+function choices<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seats: readonly number[]): Choice[] {
+  if (bot.candidates === undefined) {
+    const found: Choice[] = [];
+    eachMove(game, state, seats, (items) => items, (choice) => found.push(choice) < 0);
+    return found;
+  }
+  const moving = new Set(availableMoves(listOffers(game, state)).map((offer) => offer.seat).filter((one) => seats.includes(one)));
+  return [...moving].flatMap((seat) => {
+    const listed = bot.candidates!(state.data, seat);
+    if (listed.length === 0) throw new Error(`${game.name}'s bot listed no candidates for seat ${seat}, which has moves to make. List at least one.`);
+    return listed.map(({ move, picks }) => ({ seat, move, picks: picks as Record<string, Json> }));
+  });
 }
+
+// A listed move is checked as a seat's submission would be, only when the search plays it, so a long list costs nothing for the moves never tried.
+function checked<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, choice: Choice): Choice {
+  if (bot.candidates === undefined) return choice;
+  const walked = walk(game, state, choice);
+  if (walked.ok && walked.next === null) return { ...choice, picks: walked.picks as Record<string, Json> };
+  const refused = walked.ok ? `it has no pick for ${walked.next!.name}.` : walked.reason;
+  throw new Error(`${game.name}'s bot listed a move seat ${choice.seat} cannot make: ${refused} List only moves the seat may make now.`);
+}
+
+const makeMove = <T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, choice: Choice, tools: Tools): void => playInPlace(game, state, checked(game, bot, state, choice), tools);
 
 function randomChoice<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], random: SeededRandom): Choice | null {
   let chosen: Choice | null = null;
@@ -98,9 +118,9 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   if (key(viewOf(game.schema, first as State<unknown>, seat)) !== key(request.view)) {
     throw new Error(`${game.name}'s bot filled in seat ${seat}'s view as a state the seat would see differently. Keep everything in the view as it is, and guess only what the seat cannot see.`);
   }
-  const mine = choices(game, first, [seat]);
+  const mine = choices(game, bot, first, [seat]);
   if (mine.length === 0) return { ok: false, reason: `Seat ${seat} has no move to make now.` };
-  if (mine.length === 1) return { ok: true, ...pickOf(mine[0]!) };
+  if (mine.length === 1) return { ok: true, ...pickOf(checked(game, bot, first, mine[0]!)) };
 
   const root = node(null);
   const { iterations, depth } = LEVELS[request.level];
@@ -122,11 +142,11 @@ interface Search {
 
 // One pass: down the tree to one new move, a random playout from there, and every seat's score back up the path.
 function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): void {
-  const path = descend(game, state, root, search);
+  const path = descend(game, bot, state, root, search);
   for (let ply = 0; ply < search.depth; ply += 1) {
-    const next = randomChoice(game, state, search.everyone, search.random);
+    const next = bot.candidates === undefined ? randomChoice(game, state, search.everyone, search.random) : pickFrom(choices(game, bot, state, search.everyone), search.random);
     if (next === null) break;
-    playInPlace(game, state, next, search.tools);
+    makeMove(game, bot, state, next, search.tools);
   }
   const scores = new Map(search.everyone.map((one) => [one, scoreOf(game, bot, state, one)]));
   for (const visited of path) {
@@ -135,16 +155,18 @@ function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
   }
 }
 
-// Follows the best bound while every move here has been tried, then tries one that has not; at the root only the bot's own seat moves.
-function descend<T>(game: GameRules<T>, state: State<T>, root: Node, search: Search): Node[] {
+const pickFrom = (listed: readonly Choice[], random: SeededRandom): Choice | null => (listed.length === 0 ? null : random.pick(listed));
+
+// Follows the best bound while every move here has been tried, then tries one that has not: the first the game's bot lists, or else one at random. At the root only the bot's own seat moves.
+function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): Node[] {
   const path = [root];
   for (let at = root; ; ) {
-    const keyed = choices(game, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
+    const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
     if (keyed.length === 0) return path;
     const untried = keyed.filter(([known]) => !at.children.has(known));
-    const [chosen, choice] = untried.length > 0 ? search.random.pick(untried) : bestOf(at, keyed);
+    const [chosen, choice] = untried.length === 0 ? bestOf(at, keyed) : bot.candidates === undefined ? search.random.pick(untried) : untried[0]!;
     if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
-    playInPlace(game, state, choice, search.tools);
+    makeMove(game, bot, state, choice, search.tools);
     at = at.children.get(chosen)!;
     path.push(at);
     if (untried.length > 0) return path;

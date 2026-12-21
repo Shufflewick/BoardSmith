@@ -151,6 +151,41 @@ The bot tries what each pick offers:
 - `text`: one string of `minLength` copies of `x`. A bot cannot write meaningful text.
 
 A move's `when` and `check` rules apply as usual, so the bot only makes moves a player could make.
+A pick with more options than this, or more than the search has passes to try, needs `candidates`.
+
+## Point the search at the moves worth trying
+
+`candidates(state, seat)` is optional. It lists the moves worth searching for a seat, pruned to the
+promising ones and most promising first, each with every pick its move takes. Here a seat keeps 7
+of its 10 cards, 120 hands of which the search would otherwise try only 30:
+
+```ts
+bot: {
+  fill: (view) => view,
+  score: (state, seat) => scoreOf(state, seat),
+  // hands(cards, 7) lists every 7 of the cards; worth(hand) is what a hand scores.
+  candidates: (state, seat) =>
+    hands(state.cards[seat]!, 7)
+      .sort((a, b) => worth(b) - worth(a))
+      .slice(0, 20)
+      .map((cards) => ({ move: 'keep' as const, picks: { cards } })),
+},
+```
+
+- With `candidates`, the search tries only the moves listed, for every seat: at the bot's turn,
+  deeper in the search and in playouts. It is asked for each seat that has a move to make, so list
+  moves for the other seats too. An empty list for such a seat throws "...'s bot listed no
+  candidates for seat N, which has moves to make."
+- The search tries the moves in the order listed, so the first are searched even when there are
+  more than it has passes. Each pass tries one move it has not tried yet, so a list longer than the
+  passes (150 at `easy`) is searched only at its head, each move once. Keep it short enough for the
+  search to compare the moves, a few dozen at most.
+- A playout plays a move drawn at random from the list.
+- A listed pick is not held to the 30 above. The search checks each move it plays against the
+  move's rules, as it would a player's, so the bot still never makes an illegal move; one the rules
+  refuse throws "...'s bot listed a move seat N cannot make: ..." with the rules' reason.
+- Write the move's name `as const`, as above, so TypeScript checks it and its picks.
+- When the bot's seat has one move listed, the bot makes it without searching.
 
 ## How the platform runs it
 
