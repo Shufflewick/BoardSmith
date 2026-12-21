@@ -71,6 +71,13 @@ below); it does not get silently worked around here.
        belonged there, and the guard's scans still run in the full suite) and adding a row for a new
        test file that runs the game, with `RED Observed: yes` only once its tests were seen failing.
 
+   (d) **The landing's mutation check — run `npx boardsmith mutate --base main`.** Landing runs it
+       (the game's `.agent-policy.json`), and it measures something else than (c): it breaks a
+       sample of every changed line under `src/`, the board's included, and runs the unit tests that
+       import each file. Run it here, once (c) passes, so a chunk never passes this step and then
+       fails at landing. A non-zero exit routes the chunk back per "Failures Loop Back to `build`",
+       naming each line it lists.
+
 3. **Worked-example tests** — this chunk's cited worked examples become executable
    tests as part of this same build, generated and immediately run, never left as a one-time
    seed for hand-written tests to accumulate by hand. Run these sub-steps in order, citing the

@@ -357,6 +357,13 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
     expect(test).toContain('## Spec Manifest');
   });
 
+  it('test.md runs the mutation check landing runs, before verify, so a chunk that passes test does not fail at landing', () => {
+    const test = read('build/test.md');
+    const mutate = test.indexOf('`npx boardsmith mutate --base main`');
+    expect(mutate).toBeGreaterThan(test.indexOf('test-step-check <slug>'));
+    expect(mutate).toBeLessThan(test.indexOf('**The done gate: `boardsmith verify`**'));
+  });
+
   it('build-chunk.md never dispatches build for a chunk whose spec item is unchecked', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/`build` is never dispatched for a chunk\s*\n?whose `spec` item is unchecked/);
