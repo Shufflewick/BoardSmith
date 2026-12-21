@@ -37,7 +37,7 @@ In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
-Under `/bs-build-game` this skill is dispatched as the `judgement` role's agent for the
+Under `bs-build-game` this skill is dispatched as the `judgement` role's agent for the
 bot-opponent chunk, whose slug is the work package, and it ends with the same verify and review
 gates as any chunk.
 
@@ -48,19 +48,19 @@ bot to choose between, and `realtime.md` "Bot" says it gets no bot-opponent chun
 world cannot have a bot. A solo game needs none: its one seat is the player's. In each case stop
 and say so.
 
-`/bs-build-bot` runs as a **late** sketch chunk in a `/bs-ingest-rules` + `/bs-build-chunk`
+`bs-build-bot` runs as a **late** sketch chunk in a `bs-ingest-rules` + `bs-build-chunk`
 project: after the game-end and scoring chunk is built and verified, because `score` must say who
 won a finished game, and the search plays toward those finished games. A bot written before the
 game can end has nothing to play toward.
 
-Under a `/bs-build-game` run this skill is not typed by the designer at all: the run dispatches it
+Under a `bs-build-game` run this skill is not typed by the designer at all: the run dispatches it
 as the bot-opponent chunk's pipeline (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/chunk-dispatch.md`).
 
 ## Typed by the Designer
 
 The designer's session writes no file (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The
 Designer's Session Writes No File"), and Phases 4-6 write the bot. So when the designer typed
-`/bs-build-bot`, this session runs Phase 1's checks and asks the designer what this file asks them
+`bs-build-bot`, this session runs Phase 1's checks and asks the designer what this file asks them
 (Phase 1's existing-bot question, Phase 3, and Phase 7's positions), and dispatches the writing to
 the `judgement` role's agent in orchestrated mode: Phases 4 to 6, and each fix Phase 7's answers
 call for. Its brief is `orchestrate/chunk-dispatch.md`'s, with the resolved absolute path of this

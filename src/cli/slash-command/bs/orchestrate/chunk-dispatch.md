@@ -8,10 +8,10 @@ Rule", one level up).
 
 ## Dispatch Mechanics
 
-Dispatch with the **Agent tool**: one agent per dispatch, full tool access, running in the game
-project directory, as the `judgement` role's agent: a chunk touches rulings, so it is judgement
-work (`routing.md` "Which Role Each Step Uses"). Run `npx --no-install boardsmith-pipeline agent judgement` and dispatch
-exactly the agent type it prints: the one the project maps the role to in `boardsmith.json`, or
+One agent per dispatch, with full tool access, running in the game project directory, as the
+`judgement` role's agent: a chunk touches rulings, so it is judgement work (`routing.md` "Which
+Role Each Step Uses"). Run `npx --no-install boardsmith-pipeline agent judgement` and start a fresh
+agent of the type the command printed: the one the project maps the role to in `boardsmith.json`, or
 BoardSmith's own `bs-judgement`. Never name a model. The chunk's own steps are then dispatched
 role by role from inside it, as `routing.md` says. The subagent is told to **read the pipeline's own
 instructions and follow them verbatim**: `${CLAUDE_SKILL_DIR}/../bs-build-chunk/SKILL.md` for an
@@ -19,7 +19,7 @@ ordinary chunk, `${CLAUDE_SKILL_DIR}/../bs-build-bot/SKILL.md` for the bot-oppon
 `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md` for a sketch reshape. Hand it the path as
 written here: install made it absolute.
 
-Reading the sibling instructions is the only sanctioned handoff, exactly as `/bs-create-game`
+Reading the sibling instructions is the only sanctioned handoff, exactly as `bs-create-game`
 hands off to the kickoff instructions by reading them: it keeps one implementation of the chunk
 pipeline, executing in one context, with no second copy of its rules living in this file.
 
@@ -48,7 +48,7 @@ five; the last two are dispatches it is never asked about:
 - two chunks cite a section of a rulebook slice in common;
 - the chunk is the core-loop chunk or the final-acceptance chunk (they always run alone);
 - the chunk has no `- Depends on:` line, or no rulebook citations yet;
-- the dispatch is a sketch reshape (`/bs-insert-chunk`), which rewrites the whole Ordered Chunk List
+- the dispatch is a sketch reshape (`bs-insert-chunk`), which rewrites the whole Ordered Chunk List
   and so runs only when no chunk is being built;
 - any merge's cross-chunk references are still awaiting the audit (see step 5 below).
 

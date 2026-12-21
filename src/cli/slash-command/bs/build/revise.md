@@ -17,7 +17,7 @@ below). This chunk cannot close until every (a)-item is resolved.
 
 **(b) Future scope.** The item is real, but it is out of scope for this chunk — a good idea for
 later, not a defect in what this chunk promised. Route it to SKETCH.md's `## Ideas Backlog`, or
-hand it directly to `/bs-insert-chunk` if it clearly warrants its own chunk. This chunk closes regardless of how many
+hand it directly to `bs-insert-chunk` if it clearly warrants its own chunk. This chunk closes regardless of how many
 (b)-items remain open; future scope never blocks the current chunk.
 
 **(c) Not-built-yet.** The item matches something already named in the chunk's own "what you

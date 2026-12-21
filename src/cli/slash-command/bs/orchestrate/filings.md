@@ -133,4 +133,4 @@ A filing's `Blocked:` field says whether the chunk could proceed:
 
 `build/close.md`'s Bookkeeping Sequence re-touches filings at each chunk's close: a
 gap this chunk's own work resolved or advanced is updated, so the ledger never describes a library
-that has since moved. `/bs-check-status` reports the ledger's open filings; it never writes them.
+that has since moved. `bs-check-status` reports the ledger's open filings; it never writes them.

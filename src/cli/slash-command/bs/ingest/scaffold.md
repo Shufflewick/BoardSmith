@@ -87,7 +87,7 @@ It refuses, with nothing changed, in two cases:
   list; do not move or delete their files yourself.
 
 **`--rulebook` is part of this command line whenever a rulebook path is known** — i.e. whenever
-the designer passed one to `/bs-ingest-rules` (see its "Invocation" section). It is not a separate
+the designer passed one to `bs-ingest-rules` (see its "Invocation" section). It is not a separate
 step and not optional-when-convenient. With it, `init` archives the source to
 `rulebook/source/<filename>`, computes its SHA-256, and writes `rulebook/INDEX.md` with the four
 provenance header lines, empty `## Slices` and `## Term → Slice` tables for Step 3 to fill, and a
@@ -222,6 +222,6 @@ BoardSmith docs before generating any code: `node_modules/boardsmith/docs/gettin
 written with `boardsmith/stepped`: its rules are `src/rules/index.ts` (and any modules it imports),
 exporting `game`; its board, when it has one, is `src/ui/Board.vue`; its tests use `table` from
 `boardsmith/stepped/testing`. This file does not restate the docs' content;
-`/bs-build-chunk`'s own `investigate` step owns the full required-reading discipline for chunk
+`bs-build-chunk`'s own `investigate` step owns the full required-reading discipline for chunk
 work. This scaffold step's concern is limited to: names derived correctly, `init` run from the
 right place, and the empty skeleton proven to compile and serve before any rules are written.

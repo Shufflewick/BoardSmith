@@ -16,7 +16,7 @@ that scaffolded it.
 
 ## Choosing the Backend
 
-Chosen once, in `/bs-ingest-rules` before Step 1 scaffolds, since `init` writes it and nothing
+Chosen once, in `bs-ingest-rules` before Step 1 scaffolds, since `init` writes it and nothing
 changes it later. Before transcription or the interview starts:
 
 - If the designer said how the game is played, or the source plainly states it (players act at
@@ -142,7 +142,7 @@ returns no findings for a real-time game and says so.
 
 ## Bot
 
-A real-time game has no bot-opponent chunk: `/bs-build-bot` builds table bots only, and
+A real-time game has no bot-opponent chunk: `bs-build-bot` builds table bots only, and
 `boardsmith validate` asks no bot of it, so never insert one. Its bot, if it has one, is the
 optional `botInput` on `realtimeGame` (`node_modules/boardsmith/docs/realtime-games.md`), which
 `boardsmith dev --bot <seat>` plays; `dev` refuses `--bot` for a game without it.

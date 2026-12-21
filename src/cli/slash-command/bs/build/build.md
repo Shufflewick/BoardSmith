@@ -122,7 +122,7 @@ the wrong move (patch or suppress) is always out of bounds:
    (the library not doing what it documents) files the same way, even when the game routes around
    it. From there `orchestrate/filings.md` owns getting it upstream to the BoardSmith issue
    tracker, with the designer's say-so — that is where a gap actually gets fixed, and a
-   `/bs-build-game` run offers it automatically. Every filing made
+   `bs-build-game` run offers it automatically. Every filing made
    here is a durable ledger entry, not a one-off note: `build/close.md`'s Bookkeeping Sequence
    reconciles this filings/library-gap ledger against what each chunk actually
    changed and re-touches a filing when a later fix resolves or advances it — a filing recorded

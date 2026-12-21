@@ -1269,10 +1269,10 @@ describe('SKILLAUTO-04 — run-while-away', () => {
 describe('SKILLAUTO-05 — the run advances across chunks, a dispatched chunk returns (#1676)', () => {
   const flatRead = (file: string) => read(file).replace(/\s+/g, ' ');
 
-  it('state-machine.md says the /bs-build-game run carries across chunk boundaries, including generate-bot → final-acceptance', () => {
+  it('state-machine.md says the bs-build-game run carries across chunk boundaries, including generate-bot → final-acceptance', () => {
     const stateMachine = flatRead('state-machine.md');
     expect(stateMachine).toMatch(/generate-bot\s*(→|->)\s*final-acceptance/i);
-    expect(stateMachine).toMatch(/the `\/bs-build-game` run's loop dispatches the next chunk into its own fresh subagent/);
+    expect(stateMachine).toMatch(/the `bs-build-game` run's loop dispatches the next chunk into its own fresh subagent/);
     expect(stateMachine).not.toMatch(/ordinary session and auto-advances/);
     expect(stateMachine).not.toMatch(/re-enters `build-chunk\.md` Step 2/);
   });
@@ -1282,7 +1282,7 @@ describe('SKILLAUTO-05 — the run advances across chunks, a dispatched chunk re
     expect(close).toMatch(/the run's loop, not this step, dispatches the next chunk/);
     expect(close).not.toMatch(/Then auto-advance/);
     expect(close).not.toMatch(/the same session \*\*auto-advances\*\*/);
-    expect(close).not.toMatch(/Run `\/bs-build-chunk` to start it/);
+    expect(close).not.toMatch(/Run `bs-build-chunk` to start it/);
   });
 
   it('build-chunk.md keeps no prose for a session the designer types into beyond its handoff', () => {
@@ -1307,9 +1307,9 @@ describe('SKILLAUTO-05 — the run advances across chunks, a dispatched chunk re
     expect(playtest).toMatch(/`close` \(on the light path, to "Light-Path Bookkeeping" below\)/);
   });
 
-  it('state-machine.md says a crash or /clear is resumed by re-invoking /bs-build-game, which re-dispatches at the first incomplete step', () => {
+  it('state-machine.md says a crash or a fresh session is resumed by re-invoking bs-build-game, which re-dispatches at the first incomplete step', () => {
     const buildChunk = flatRead('state-machine.md');
-    expect(buildChunk).toMatch(/A `\/clear` or a crash is resumed by re-invoking `\/bs-build-game`/);
+    expect(buildChunk).toMatch(/A fresh session or a crash is resumed by re-invoking `bs-build-game`/);
   });
 });
 
@@ -1331,7 +1331,7 @@ describe('sub-agent offload, and no context stop (#1660)', () => {
     expect(buildChunk).toMatch(/orchestrator never reads rulebook slices, BoardSmith docs, or generated code itself/i);
   });
 
-  it('state-machine.md and build-chunk.md say there is no context stop, and a /clear resumes at the first incomplete step', () => {
+  it('state-machine.md and build-chunk.md say there is no context stop, and a fresh session resumes at the first incomplete step', () => {
     const stateMachine = read('state-machine.md').replace(/\s+/g, ' ');
     const buildChunk = read('build-chunk.md').replace(/\s+/g, ' ');
     expect(stateMachine).toMatch(/\*\*There is no context stop\.\*\*/);

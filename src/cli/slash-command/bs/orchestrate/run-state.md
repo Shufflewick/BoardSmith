@@ -10,7 +10,7 @@ one left off, and when a run stops. It does not own chunk state — that is `CHU
 `RUN.md` is a journal, not a second source of truth. It answers questions `SKETCH.md` and
 `CHUNK.md` cannot: which human gate was open when the run stopped, why the last run ended, and how
 many passes a chunk has taken. It never answers "is this chunk done" — that comes from the chunk's
-own `CHUNK.md` Status line and its Step Checklist, exactly as it does for `/bs-build-chunk`
+own `CHUNK.md` Status line and its Step Checklist, exactly as it does for `bs-build-chunk`
 (`build-chunk.md` Step 1).
 
 **On any disagreement, `CHUNK.md` wins and `RUN.md` is repaired to match.** A `RUN.md` entry saying
@@ -22,7 +22,7 @@ corrected entry, and continue. Never repair `CHUNK.md` to match `RUN.md`.
 ## Creating It
 
 `RUN.md` lives at `design/RUN.md` and is created from
-`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN.template.md` the first time `/bs-build-game` runs
+`${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN.template.md` the first time `bs-build-game` runs
 in a project — fill the placeholders, never restructure the file. If it does not exist, this is the
 run's first pass; create it with `Run Status: active`, `Open Gate: none`, `Stop Reason: none`, and
 no dispatch entries, then continue. Each chunk's dispatches go in that chunk's own run log,
@@ -36,7 +36,7 @@ A `RUN.md` that exists but does not parse against its template IS a parse failur
 designer (`state-machine.md` "Cold-Resume Parse Contract"). Never guess what an unrecognized
 `Run Status:` was meant to say.
 
-## Resume Algorithm (the `/clear`-and-crash path)
+## Resume Algorithm (the fresh-session-and-crash path)
 
 A resuming run reconstructs everything it needs from files, never from a conversation it no longer
 has. In this exact order:
@@ -122,6 +122,6 @@ An orchestrated run stops for exactly three reasons, and says which one in the d
 ## No Context Stop
 
 A run never stops because of context (`state-machine.md` "Session Handoff Seams", "There is no
-context stop"). A `/clear` or a crash costs only a re-invocation: resume is reconstructed from
+context stop"). A fresh session or a crash costs only a re-invocation: resume is reconstructed from
 `RUN.md`, `SKETCH.md`, `QUESTIONS.md` and each chunk's per-step saves in `CHUNK.md`, so no question
 is re-answered and no chunk is re-built.

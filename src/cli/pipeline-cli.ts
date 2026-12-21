@@ -659,7 +659,7 @@ export function createPipelineProgram(): Command {
 
   program
     .command('harness-ingest')
-    .description('Drive the live-agent /bs-ingest-rules produced-artifact harness (BoardSmith repo only)')
+    .description('Drive the live-agent bs-ingest-rules produced-artifact harness (BoardSmith repo only)')
     .argument('[args...]', 'Flags forwarded verbatim to the harness (pass --help for its options)')
     .allowUnknownOption()
     .helpOption(false)

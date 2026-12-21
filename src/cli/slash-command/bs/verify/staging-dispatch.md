@@ -162,7 +162,7 @@ short.
 The subagents write every staged slice; the orchestrator only records the completed units and the
 range-complete marker via `npx --no-install boardsmith-pipeline verify-run-record`. It does not accumulate `citedTerms[]`,
 does not build an INDEX, and does not synthesize anything from the subagent's return beyond the
-`slicePath` needed to record it — that synthesis is `/bs-ingest-rules` Step 3's job for a *live*
+`slicePath` needed to record it — that synthesis is `bs-ingest-rules` Step 3's job for a *live*
 ingest, and this pass performs none of it. A verify pass's only durable output per unit is: the
 staged file the subagent wrote, and the ledger record naming it.
 

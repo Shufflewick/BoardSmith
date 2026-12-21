@@ -1,16 +1,16 @@
 ---
 name: bs-verify-game
-description: Re-verify an existing bs-built game's rulebook against its archived source, staging the re-transcription non-destructively for later comparison. Use against a project /bs-ingest-rules already scaffolded, not to build or rebuild a game.
+description: Re-verify an existing bs-built game's rulebook against its archived source, staging the re-transcription non-destructively for later comparison. Use against a project bs-ingest-rules already scaffolded, not to build or rebuild a game.
 ---
 
-# `/bs-verify-game`: Stage a Re-Transcription Pass
+# `bs-verify-game`: Stage a Re-Transcription Pass
 
 This file routes: it detects state, resolves the source, hands each step to its `verify/` file, and
 closes the run. Status enum, consistency check and session lock live in
 `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`; cite its sections, do not restate them.
 
 **This skill does NOT run the BUILD pipeline's `investigate`/`redteam`/`ask`/`build` steps to
-scaffold a new chunk**; that is `/bs-build-chunk`'s job. It reads the archived rulebook, stages a
+scaffold a new chunk**; that is `bs-build-chunk`'s job. It reads the archived rulebook, stages a
 fresh re-transcription into a run-scoped, non-live directory, records each completed unit through
 the ledger CLI, classifies each staged/live pair's rule delta, adjudicates every `contradictory`
 verdict, and marks affected chunks rules-stale. Repair (Step 6, below) MAY change an EXISTING stale
@@ -42,7 +42,7 @@ from `judgement`, because that step depends on the two readings being independen
 ## Invocation
 
 ```
-/bs-verify-game
+bs-verify-game
 ```
 
 No arguments. It runs against the bs-built project in the current directory.
@@ -115,7 +115,7 @@ On entry, before any other work, run the consistency check in
 cite it, do not restate its items.
 
 **If this is not a bs-built project** (no `SKETCH.md`, no `rulebook/`), STOP and say so, naming
-what was missing. Do not offer to build one; that is `/bs-ingest-rules`'s job.
+what was missing. Do not offer to build one; that is `bs-ingest-rules`'s job.
 
 Then handle the session lock per `state-machine.md` ("Session Lock"), the same mechanism: the same
 `SKETCH.md` `Session Lock:` line, the same `date -u +%Y-%m-%dT%H:%M:%SZ` timestamp source, the same

@@ -1,8 +1,8 @@
 # Questions
 
 <!-- This is the ANSWER CACHE: every question this pipeline has put to the designer, and the
-     answer they gave. It exists so a question is asked exactly once. A session that ends in a
-     `/clear` or a crash loses its conversation, not its answers — the next session reads this
+     answer they gave. It exists so a question is asked exactly once. A session cut short by a
+     fresh session or a crash loses its conversation, not its answers — the next session reads this
      ledger before any gate and supplies the recorded answer instead of re-asking (see
      orchestrate/questions.md, and build/ask.md's "Never re-ask an already-granted approval").
 
@@ -18,7 +18,7 @@
        refuted-twice escalation, a repair round-3 triage — writes the question the moment it is
        posed, with the Answer field left `pending`.
      - Whoever receives the designer's answer fills that entry's Answer/Answered at/Recorded in
-       fields, once. Under `/bs-build-game` that is always the orchestrator, because the
+       fields, once. Under `bs-build-game` that is always the orchestrator, because the
        dispatched chunk subagent never talks to the designer directly. -->
 
 <!-- PARSE CONTRACT: this file must contain, in order: this H1 and the "## Ledger"

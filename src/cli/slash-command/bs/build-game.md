@@ -1,14 +1,14 @@
 ---
 name: bs-build-game
-description: Build a whole BoardSmith game from its approved sketch — orchestrates chunks in fresh subagents (independent ones side by side when the checks allow), handles every question and playtest itself, files BoardSmith bugs upstream, and resumes cleanly after a /clear or crash. Use to run or resume a full build.
+description: Build a whole BoardSmith game from its approved sketch — orchestrates chunks in fresh subagents (independent ones side by side when the checks allow), handles every question and playtest itself, files BoardSmith bugs upstream, and resumes cleanly in a fresh session or after a crash. Use to run or resume a full build.
 ---
 
-# `/bs-build-game` — Build the Whole Game
+# `bs-build-game` — Build the Whole Game
 
 This file is a **run loop**: it checks the project, resolves run state, dispatches each chunk into
 a fresh subagent of the `judgement` role (independent chunks side by side when `parallel-check`
 allows), conducts every human gate itself, and stops only when it must.
-`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`, `/bs-build-chunk` and the `orchestrate/`
+`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`, `bs-build-chunk` and the `orchestrate/`
 reference files own the chunk pipeline, the status enum and the session lock; cite them, never
 restate them.
 
@@ -19,7 +19,7 @@ Run to start or resume a full build.
 Each chunk is built by a **fresh subagent** that uses its own context window and returns a short
 report (`orchestrate/chunk-dispatch.md`). The orchestrator keeps only the conversation: the
 questions, the playtests, the decisions, and the run's own journal. So a whole game can be built in
-one sitting, and a `/clear` or a crash costs a re-invocation and nothing else.
+one sitting, and a fresh session or a crash costs a re-invocation and nothing else.
 
 Three things it owns that no single chunk can:
 
@@ -116,7 +116,7 @@ branch of the piece of work the run does next (`state-machine.md` "Branches and 
 `Open Gate:` names. Step 3 renames it `batch-<slug>` (`git branch -m`) when that chunk is built in
 a batch.
 
-Then run the checks `/bs-build-chunk` Step 0 owns, handling each as it says:
+Then run the checks `bs-build-chunk` Step 0 owns, handling each as it says:
 
 ```bash
 npx --no-install boardsmith-pipeline doctor
@@ -139,7 +139,7 @@ and silent.
 
 **If `SKETCH.md` does not exist,** there is no sketch to build from. Hand off to project kickoff by
 reading `${CLAUDE_SKILL_DIR}/../bs-ingest-rules/SKILL.md` and following it in this same turn (the
-handoff `/bs-create-game` uses — read the sibling instructions, never re-dispatch them as a separate
+handoff `bs-create-game` uses — read the sibling instructions, never re-dispatch them as a separate
 skill invocation). When it finishes, continue into Step 1 here.
 
 ## Step 1: Run State
@@ -199,7 +199,7 @@ Loop until there is nothing left to build or a stop condition fires
 1. **Derive the target chunk** with `npx --no-install boardsmith-pipeline next-chunk`: the first chunk in `SKETCH.md`
    that is not verified, is not parked in `RUN.md`'s `Open Gate:`, and has everything it depends on
    verified. With nothing parked that is the first entry whose derived status is neither
-   `verified` nor `verified (user-waived)`, exactly as `/bs-build-chunk` Step 1 routes. A non-zero
+   `verified` nor `verified (user-waived)`, exactly as `bs-build-chunk` Step 1 routes. A non-zero
    exit means every remaining chunk waits on the designer: stop on `gate-open` (Step 5) and put the
    open gates to them. Chunk status comes from `SKETCH.md`, never from `RUN.md`'s journal
    (`orchestrate/run-state.md` "The One Authority Rule"); `Open Gate:` only says which chunks wait.
@@ -309,7 +309,7 @@ Stop for exactly the three reasons `orchestrate/run-state.md` "Stop Conditions" 
 said stop, a gate is unanswered, or a dispatch is stuck — and never because the run is long or
 context "feels" full (`orchestrate/run-state.md` "No Context Stop"). The stopping record fills any
 run log entry the last return left `pending`, and writes `RUN.md`'s `Run Status:`/`Stop Reason:` last,
-after everything else has landed, and print the one command that resumes it: `/bs-build-game`.
+after everything else has landed, and print the one command that resumes it: `bs-build-game`.
 
 ## Step 6: The bot Opponent, Then Final Acceptance
 

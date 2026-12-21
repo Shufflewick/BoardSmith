@@ -2,8 +2,8 @@
 
 <!-- ONE WORK PACKAGE'S DISPATCH LOG, at design/run-log/<id>.md: every dispatch of work for it and
      every review round of it (routing.md "The Run Log"). For a chunk the id is its slug, and the
-     entry is written by whoever makes the dispatch: `/bs-build-game` for the chunk,
-     `/bs-build-chunk` for its steps and reviewers. `/bs-ingest-rules` keeps design/run-log/ingest-rules.md and `/bs-verify-game`
+     entry is written by whoever makes the dispatch: `bs-build-game` for the chunk,
+     `bs-build-chunk` for its steps and reviewers. `bs-ingest-rules` keeps design/run-log/ingest-rules.md and `bs-verify-game`
      keeps design/run-log/verify-game.md for their own dispatches (a verify-game repair of a stale
      chunk runs through that chunk's build pipeline and is logged in the chunk's file). The work
      package is the one this file is named for, so an entry has no Chunk field. It is a journal,

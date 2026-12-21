@@ -135,4 +135,4 @@ summary fields. For each confirmed section:
    Step 3).
 
 Interpretation is not the transcription subagent's job; it is the orchestrator's and, later,
-`/bs-build-chunk`'s. These fields feed Step 3 (Synthesis) in `ingest-rules.md`.
+`bs-build-chunk`'s. These fields feed Step 3 (Synthesis) in `ingest-rules.md`.

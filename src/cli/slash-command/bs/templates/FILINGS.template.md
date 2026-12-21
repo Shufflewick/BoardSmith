@@ -15,7 +15,7 @@
      - `build/close.md`'s Bookkeeping Sequence re-touches an existing filing when this chunk's
        own work resolved or advanced it, so the ledger never describes a gap the
        library no longer has.
-     - `/bs-check-status` reads this ledger; it never writes it. -->
+     - `bs-check-status` reads this ledger; it never writes it. -->
 
 <!-- PARSE CONTRACT: this file must contain, in order: this H1 and the "## Ledger"
      heading, and (once populated) entries each carrying Kind / Title / What happened / Blocked /

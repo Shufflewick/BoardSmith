@@ -5,7 +5,7 @@
      and repairs this file to match, never the reverse. See state-machine.md "Authority". -->
 
 Sketch Version: 1
-<!-- Bumped by /bs-insert-chunk on every structural change to the ordered chunk list below. -->
+<!-- Bumped by bs-insert-chunk on every structural change to the ordered chunk list below. -->
 
 Session Lock: <!-- none | "<slug> @ <session-id> — locked at <ISO timestamp>" -->
 <!-- A second concurrent session sees this lock note on entry and warns the user instead of

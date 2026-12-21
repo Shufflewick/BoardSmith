@@ -7,7 +7,7 @@
 <!-- This is the rulebook slice index: the first file a designer reads to understand what
      ingest produced. It is written at ingest Step 3 (Synthesis) from subagent-returned
      summaries only, never by re-reading a slice, and is updated by later steps (e.g.
-     /bs-insert-chunk) that add slices. -->
+     bs-insert-chunk) that add slices. -->
 
 <!-- PARSE CONTRACT: this file must contain, in order: this H1, the four header
      lines ("Edition:", "Source:", "Source hash:", "Transcribed:"), the "## Open Rules Gaps"
@@ -15,7 +15,7 @@
      are LITERAL TEXT: they are never reworded, abbreviated, translated, or given a
      parenthetical suffix appended after the heading text. Fill the placeholders beneath each
      heading; do not rename the heading itself.
-     `/bs-check-status` and every chunk's term→slice sweep parse the "## Slices" and
+     `bs-check-status` and every chunk's term→slice sweep parse the "## Slices" and
      "## Term → Slice" tables by these exact heading strings -- a renamed heading breaks both. -->
 
 Edition: <!-- The edition/printing, from the `edition` field the opening-pages transcription

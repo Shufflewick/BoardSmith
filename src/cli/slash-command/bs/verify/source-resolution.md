@@ -49,7 +49,7 @@ failure this independent re-check exists to catch.
 It answers a different, per-chunk question — whether any chunk in the project has ever had
 `chunk-check` run on it — and does not flip away from `"pre-provenance"` when `ingest-archive`
 succeeds; only a later, separate `chunk-check` invocation changes it. Checking it here produces a
-false STOP on every successful Case-2 adoption, since ordinary `/bs-verify-game` usage never runs
+false STOP on every successful Case-2 adoption, since ordinary `bs-verify-game` usage never runs
 `chunk-check`. `computeVerificationScope()` in `chunk-provenance.ts` is the code-level source of
 truth, and `Source hash:` presence-and-match is the disk-state test it performs.
 
