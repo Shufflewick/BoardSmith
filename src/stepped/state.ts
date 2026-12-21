@@ -51,7 +51,7 @@ export interface Tools {
 }
 
 /** What a world's moves, wake moves and presence handlers are lent to end it. */
-export interface Ending {
+export interface WorldEnd {
   /** End the world once this run is done: no move, wake or presence handler runs after it, and the host is told. A game ends by itself once no seat has a move, so in a game this throws. */
   end(): void;
 }

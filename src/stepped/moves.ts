@@ -1,7 +1,7 @@
 import type { Schema, StateOf, Views, ViewsOf, WorldViewsOf } from './schema.js';
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
-import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Ending, type Json, type SetupTools, type State, type Tools, isEnded, type WorldState } from './state.js';
+import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type WorldEnd, type Json, type SetupTools, type State, type Tools, isEnded, type WorldState } from './state.js';
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
@@ -23,7 +23,7 @@ export interface PickContext<T, P> extends MoveContext<T> {
   readonly picks: P;
 }
 
-export interface ApplyContext<T, P, E = never> extends Tools, Effects<E>, Ending {
+export interface ApplyContext<T, P, E = never> extends Tools, Effects<E>, WorldEnd {
   readonly draft: Draft<T>;
   readonly seat: number;
   readonly picks: P;
@@ -433,7 +433,7 @@ export const ENDED = 'This world has ended, so nothing more can happen in it.';
 const END: Change = { op: 'set', path: ['ended'], value: true };
 
 // The end a run asks for is set once the run is done, so `after` still runs on the draft.
-export function ending(game: Pick<GameRules<unknown>, 'name' | 'world'>): { readonly tools: Ending; settled<S extends object>(state: S, changes: readonly Change[]): { readonly state: S; readonly changes: readonly Change[] } } {
+export function ending(game: Pick<GameRules<unknown>, 'name' | 'world'>): { readonly tools: WorldEnd; settled<S extends object>(state: S, changes: readonly Change[]): { readonly state: S; readonly changes: readonly Change[] } } {
   let ends = false;
   return {
     tools: {
@@ -765,7 +765,7 @@ export function made<T, E>(
   game: GameRules<T, Views, unknown, unknown, E>,
   state: State<T>,
   row: Pick<UndoRow, 'seat' | 'move' | 'picks' | 'irreversible'>,
-  effect: (draft: Draft<T>, tools: Tools & Effects<E> & Ending) => void,
+  effect: (draft: Draft<T>, tools: Tools & Effects<E> & WorldEnd) => void,
   clock?: AnyClock,
 ): Extract<Played<T, E>, { ok: true }> {
   const { effects, told } = telling<E>(state as State<unknown>);

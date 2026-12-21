@@ -4,7 +4,7 @@ import { telling, type Effects, type Told } from './events.js';
 import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
-import { applyChanges, edit, freezeJson, isEnded, type Change, type Draft, type Ending, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
+import { applyChanges, edit, freezeJson, isEnded, type Change, type Draft, type WorldEnd, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
 import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
 type Stored = State<Readonly<Record<string, unknown>>>;
@@ -194,7 +194,7 @@ function inWorld<R>(game: GameRules<unknown>, resident: Resident, submission: Om
 }
 
 // A move or a wake on what is loaded, then `after`, both lent the clock.
-function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock, run: (draft: Draft<unknown>, tools: Tools & Effects<E> & Ending & AnyClock) => void): { readonly state: Kept; readonly changes: readonly Change[] } & Told<E> {
+function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock, run: (draft: Draft<unknown>, tools: Tools & Effects<E> & WorldEnd & AnyClock) => void): { readonly state: Kept; readonly changes: readonly Change[] } & Told<E> {
   const { effects, told } = telling<E>(world.state);
   const close = ending(game);
   const moved = edit(
@@ -315,7 +315,7 @@ export function presenceAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>
       const found = presenceToRun(rules, run.change);
       if (!found.ok) return found;
       const clock = clocked(rules, run.now);
-      const done = made(rules, state, { seat: 0, move: run.change, picks: {} }, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools as Tools & Effects<E> & Ending & AnyClock)), clock.tools);
+      const done = made(rules, state, { seat: 0, move: run.change, picks: {} }, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools as Tools & Effects<E> & WorldEnd & AnyClock)), clock.tools);
       return { ...done, undo: { ...done.undo, fence: `Seat ${run.seat}'s ${run.change} ran since, so no move before it can be taken back.` }, wakes: clock.wakes() };
     }) as Timed<T, E>,
   );
@@ -329,7 +329,7 @@ export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, st
       const found = wakeToRun(rules, run);
       if (!found.ok) return found;
       const clock = clocked(rules, found.now);
-      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools as Tools & Effects<E> & Ending & AnyClock)), clock.tools);
+      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools as Tools & Effects<E> & WorldEnd & AnyClock)), clock.tools);
       return { ...done, undo: { ...done.undo, fence: `The world's clock ran ${run.move} since, so no move before it can be taken back.` }, wakes: repeated(run, found.now, clock.wakes()) };
     }) as Timed<T, E>,
   );

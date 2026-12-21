@@ -1,5 +1,5 @@
 import type { Effects } from './events.js';
-import { detached, isEnded, type Draft, type Ending, type Json, type Tools, type WorldState } from './state.js';
+import { detached, isEnded, type Draft, type WorldEnd, type Json, type Tools, type WorldState } from './state.js';
 
 declare const WAKES: unique symbol;
 declare const WAKE: unique symbol;
@@ -36,7 +36,7 @@ export type ClockOf<A> = [A] extends [never] ? {} : WorldClock<A>;
 export type AfterClockOf<A> = [A] extends [never] ? {} : WorldClock<A> | { readonly now: undefined; readonly wake?: undefined; readonly unwake?: undefined };
 
 /** What a wake move's apply is handed: the draft, its args as its parser read them, the time it was due, and the engine's tools. */
-export interface WakeContext<T, Args, E, A> extends Tools, Effects<E>, Ending, WorldClock<A> {
+export interface WakeContext<T, Args, E, A> extends Tools, Effects<E>, WorldEnd, WorldClock<A> {
   readonly draft: Draft<T>;
   readonly args: Args;
   /** How many times a repeating wake fell due before `now` without running, because the host woke the world late; 0 otherwise. */
@@ -49,7 +49,7 @@ export type PresenceChange = 'arrive' | 'depart' | 'leave';
 const PRESENCE_CHANGES: readonly PresenceChange[] = ['arrive', 'depart', 'leave'];
 
 /** What a presence handler is handed: the draft, the seat it is about, the engine's tools and, where the rules declared wake moves, the clock. */
-export type PresenceContext<T, E, A> = Tools & Effects<E> & Ending & ClockOf<A> & { readonly draft: Draft<T>; readonly seat: number };
+export type PresenceContext<T, E, A> = Tools & Effects<E> & WorldEnd & ClockOf<A> & { readonly draft: Draft<T>; readonly seat: number };
 
 /** A world's presence handlers: run by the host with no picks, and never offered to a seat as moves. */
 export type Presence<T, E, A> = { readonly [K in PresenceChange]?: (context: PresenceContext<T, E, A>) => void };
