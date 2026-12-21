@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
+import { gitBytes, gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { join, posix, resolve } from 'node:path';
 import { styleText } from 'node:util';
 import {
@@ -403,8 +403,8 @@ async function signedText(ctx: MergeContext, path: string, signed: string): Prom
   const where = `${ctx.prefix}${path}`;
   const commits = (await git(ctx.top, ['log', '--format=%H', 'HEAD', ctx.branchCommit, '--', where])).split('\n').filter(Boolean);
   for (const commit of commits) {
-    const shown = await git(ctx.top, ['show', `${commit}:${where}`]).catch(() => undefined);
-    if (shown !== undefined && codeHash(shown) === signed) return shown;
+    const shown = await gitBytes(ctx.top, ['show', `${commit}:${where}`]).catch(() => undefined);
+    if (shown !== undefined && codeHash(shown) === signed) return shown.toString('utf-8');
   }
   return undefined;
 }
@@ -512,7 +512,7 @@ async function recordMergeSignoffs(ctx: MergeContext, shared: SharedFile[]): Pro
   const when = new Date().toISOString();
   const entries: MergeSignoff[] = [];
   for (const file of shared) {
-    const content = await readIfExists(join(ctx.projectDir, file.path), fs.readFile);
+    const content = await readIfExists(join(ctx.projectDir, file.path), (abs) => fs.readFile(abs));
     if (content !== undefined) entries.push({ path: file.path, content: codeHash(content), chunks: file.chunks, merge, when });
   }
   const path = designPath(ctx.projectDir, MERGE_SIGNOFFS_MD);
