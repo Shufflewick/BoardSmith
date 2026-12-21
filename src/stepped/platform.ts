@@ -2,7 +2,7 @@ import { ended, key, made, offers, play, waitingOn, type Advanced, type GameResu
 import { carriedOut, CarryRefused, type Carried, type Carry } from './carry.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
-import type { Json, State } from './state.js';
+import { seatRefusal, type Json, type State } from './state.js';
 
 /** What the platform owes a game now: a clock to run, and work to do. */
 export interface Due {
@@ -69,6 +69,8 @@ export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
 /** Make the idle move for a seat whose time ran out in the window named. The seat cannot take it, or its moves before it, back. */
 export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, request: { readonly seat: number; readonly window: string | number }): Played<T, E> {
   const { seat } = request;
+  const noSeat = seatRefusal(state, seat, 'game');
+  if (noSeat !== undefined) return { ok: false, reason: noSeat };
   const timer = pure('The timer', () => timerOf(game, state));
   if (timer === null || timer.window !== request.window) return { ok: false, reason: 'This time limit is for a window the game has left.' };
   const idle = offers(game, state)[seat]?.moves.find((offer) => offer.move === timer.idle && offer.available);

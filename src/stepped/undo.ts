@@ -37,6 +37,8 @@ function reach<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[],
 
 /** Whether the seat may take back its last move now: true, or the reason it may not. `rows` are every move's undo rows, oldest first. */
 export function canUndo<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[], seat: number): true | string {
+  const noSeat = seatRefusal(state, seat, 'game');
+  if (noSeat !== undefined) return noSeat;
   const found = reach(game, state, rows, seat);
   return found.ok ? true : found.reason;
 }

@@ -1,6 +1,6 @@
 import type { GameRules } from './moves.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type Hidden, type Schema, type Views } from './schema.js';
-import { freezeJson, type Change, type Json, type State } from './state.js';
+import { freezeJson, isSeat, type Change, type Json, type State } from './state.js';
 
 /** What one seat is sent: its view of the state, and the derived values for it. */
 export type SeatView<G> = G extends GameRules<infer _T, infer W, infer Shared, infer Mine> ? { readonly data: W['seat']; readonly derived: Shared & Mine } : never;
@@ -87,7 +87,7 @@ function fieldView(field: Field<unknown>, data: unknown, audience: Audience, mas
 /** What one seat, or a spectator, sees of this state: built from the state and the declared visibility alone, so a host needs no game code. */
 export function viewOf(schema: Schema<unknown>, state: State<unknown>, audience: number | 'spectator'): Json {
   const seats = Object.keys(state.steps).map(Number);
-  if (audience !== 'spectator' && !seats.includes(audience)) throw new Error(`There is no seat ${audience} in this game, so it has no view. Its seats are ${seats.join(', ')}.`);
+  if (audience !== 'spectator' && !isSeat(state, audience)) throw new Error(`There is no seat ${JSON.stringify(audience)} in this game, so it has no view. Its seats are ${seats.join(', ')}.`);
   // Frozen before any derived value reads it, so deriving cannot change what is sent.
   return freezeJson(fieldView(schema, state.data, { seat: audience === 'spectator' ? null : audience, seats }, false), 'view');
 }
@@ -104,6 +104,8 @@ export function view(game: GameRules<unknown>, state: State<unknown>, seat: numb
 export function derivedFor(game: GameRules<unknown>, spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json {
   const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, Json>;
   if (seat === undefined) return shared;
+  // No state comes with it, so only the seat's form can be checked.
+  if (!Number.isSafeInteger(seat.seat) || seat.seat < 1) throw new Error(`There is no seat ${JSON.stringify(seat.seat)} in this game.`);
   const mine = (game.derived?.mine?.(seat.view, seat.seat) ?? {}) as Record<string, Json>;
   const twice = Object.keys(mine).find((name) => Object.hasOwn(shared, name));
   if (twice !== undefined) throw new Error(`The derived value ${twice} is in both shared and mine. Give each derived value its own name.`);
