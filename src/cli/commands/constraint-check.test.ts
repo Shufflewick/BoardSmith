@@ -247,6 +247,17 @@ describe('a game whose hard rules are still in CLAUDE.md is told to move them to
     expect(refusals.slice(1).join('\n')).toMatch(/C2 quotes CLAUDE\.md/);
   });
 
+  it('reads a Source path written another way as the file it names', async () => {
+    const refusals = await refusalsFor({
+      'CLAUDE.md': AGENTS_MD,
+      'AGENTS.md': AGENTS_MD,
+      'tests/world-budget.test.ts': 'test\n',
+      'design/CONSTRAINTS.md': ledger(`${C1.replace('Source: AGENTS.md', 'Source: ./claude.md')}\n\n${C2.replace('Source: AGENTS.md', 'Source: ./AGENTS.md')}\n`),
+    });
+    expect(refusals.join('\n')).toMatch(/C1 quotes CLAUDE\.md/);
+    expect(refusals.join('\n')).not.toMatch(/declares its partitions/);
+  });
+
   it('accepts the migrated game: CLAUDE.md imports AGENTS.md, which holds the rules the ledger quotes', async () => {
     const refusals = await refusalsFor({
       'CLAUDE.md': '@AGENTS.md\n',

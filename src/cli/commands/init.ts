@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { existsSync, rmSync } from 'node:fs';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
@@ -193,6 +193,9 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
   const instructions = generateAgentInstructions(config).filter(
     (file) => !options.intoExisting || !existsSync(join(projectPath, file.path)),
   );
+  const ownClaudeMd = join(projectPath, 'CLAUDE.md');
+  const ownClaudeMdText =
+    instructions.some((file) => file.path === 'AGENTS.md') && existsSync(ownClaudeMd) ? readFileSync(ownClaudeMd, 'utf-8') : undefined;
   const archive = options.rulebook
     ? {
         rulebook: options.rulebook,
@@ -244,6 +247,11 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     }
 
     if (!options.intoExisting) await initVersionControl(projectPath);
+
+    // So Claude Code reads the AGENTS.md written beside a repository's own CLAUDE.md.
+    if (ownClaudeMdText !== undefined && !ownClaudeMdText.includes('@AGENTS.md')) {
+      await appendFile(ownClaudeMd, `${ownClaudeMdText.endsWith('\n') ? '' : '\n'}\n@AGENTS.md\n`);
+    }
 
     // Last, so a failed init never leaves a hook behind in a repository it did not create.
     await installHookAndReport(projectPath);

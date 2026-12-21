@@ -525,7 +525,7 @@ function sharedRunLogs(slugs: string[]): LedgerFinding[] {
       entry: `chunk ${slug}`,
       kind: 'run-log-shared' as const,
       detail:
-        `Chunk "${slug}" has the name of a work package that is not a chunk: /bs-${slug} keeps its own dispatches in ` +
+        `Chunk "${slug}" has the name of a work package that is not a chunk: bs-${slug} keeps its own dispatches in ` +
         `${DESIGN_DIR}/${RUN_LOG_DIR}/${slug}.md, the file this chunk's run log would be. Rename the chunk: remove it ` +
         'and add it back under another slug with `bs-insert-chunk`, so each work package has a run log of its own.',
     }));

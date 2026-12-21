@@ -109,6 +109,9 @@ function parseLedger(text: string): { constraints: HardConstraint[]; structures:
 const RULES_FILE = 'AGENTS.md';
 const OLD_RULES_FILE = 'CLAUDE.md';
 
+// Lower-cased because a game on macOS or Windows reads claude.md as CLAUDE.md.
+const sourceIs = (source: string, file: string): boolean => posix.normalize(source).toLowerCase() === file.toLowerCase();
+
 function hardRulesSection(text: string | undefined): { heading: string; bullets: string[] } | undefined {
   if (text === undefined) return undefined;
   const heading = /^#{1,3} Hard (constraints|rules)\b.*$/im.exec(text);
@@ -167,7 +170,7 @@ async function constraintRefusals(projectDir: string, constraints: HardConstrain
   for (const c of constraints) {
     if (!c.quote || !c.source) {
       refusals.push(`${c.id} needs both "- Quote:" and "- Source:" lines in design/${CONSTRAINTS_MD}.`);
-    } else if (c.source === OLD_RULES_FILE) {
+    } else if (sourceIs(c.source, OLD_RULES_FILE)) {
       refusals.push(
         `${c.id} quotes ${OLD_RULES_FILE}, and a game's hard rules live in ${RULES_FILE}. Move the rule to ` +
           `${RULES_FILE}'s hard rules section and write "- Source: ${RULES_FILE}" in design/${CONSTRAINTS_MD}.`,
@@ -182,7 +185,7 @@ async function constraintRefusals(projectDir: string, constraints: HardConstrain
 
 function coverageRefusals(agentsMd: string | undefined, constraints: HardConstraint[]): string[] {
   const quotes = constraints
-    .filter((c) => c.source === RULES_FILE && c.quote)
+    .filter((c) => sourceIs(c.source, RULES_FILE) && c.quote)
     .map((c) => normalize(c.quote));
   return (hardRulesSection(agentsMd)?.bullets ?? [])
     .filter((bullet) => !quotes.some((q) => q.includes(bullet)))

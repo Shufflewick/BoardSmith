@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SKILL_NAMES } from '../../commands/skills-command.js';
-import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { flat, SKILL_FILES, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const BS_DIR = fileURLToPath(new URL('.', import.meta.url));
 
@@ -178,8 +178,8 @@ const harnessOnlyWording = (text: string): string[] =>
   HARNESS_ONLY.filter(({ pattern }) => pattern.test(text)).map(({ fix }) => fix);
 
 describe('the skill text works in every harness the skills install into (#2123)', () => {
-  it('no skill file uses a Claude Code slash command or tool name', () => {
-    const found = allSkillFiles().flatMap((file) => harnessOnlyWording(read(file)).map((fix) => `${file}: ${fix}`));
+  it('no skill or role agent file uses a Claude Code slash command or tool name', () => {
+    const found = SKILL_FILES.flatMap((file) => harnessOnlyWording(skillMarkdown(file)).map((fix) => `${file}: ${fix}`));
     expect(found, 'Codex and Antigravity have no slash commands or Agent tool').toEqual([]);
   });
 

@@ -439,6 +439,17 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     expect(readFileSync(join(repo, 'CLAUDE.md'), 'utf-8')).toBe('@AGENTS.md\n\nRead notes.md first.\n');
   });
 
+  it("adds the AGENTS.md import to the repository's own CLAUDE.md, keeping what it says (#2123)", async () => {
+    const repo = researchRepo('bs-init-2123-import-');
+    writeFileSync(join(repo, 'CLAUDE.md'), 'Read notes.md first.\n');
+    process.chdir(repo);
+
+    await initCommand('sample-game', { rulebook: rulebook(), intoExisting: true });
+
+    expect(readFileSync(join(repo, 'CLAUDE.md'), 'utf-8')).toBe('Read notes.md first.\n\n@AGENTS.md\n');
+    expect(readFileSync(join(repo, 'AGENTS.md'), 'utf-8')).toMatch(/^## Hard rules$/m);
+  });
+
   it('treats an additional source already archived in the repository as a conflict, changing nothing (#305)', async () => {
     const repo = researchRepo('bs-init-305-conflict-');
     mkdirSync(join(repo, 'design', 'rulebook', 'source'), { recursive: true });

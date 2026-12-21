@@ -1,8 +1,8 @@
 # Run
 
 <!-- This is the ORCHESTRATED-RUN journal, written and read by `bs-build-game` only (see
-     orchestrate/run-state.md). It exists for exactly one reason: so a run cut off by a
-     fresh session, a crash, or a closed laptop can be picked up again without re-asking the designer
+     orchestrate/run-state.md). It exists for exactly one reason: so a run whose session
+     ended, crashed, or sat on a closed laptop can be picked up again without re-asking the designer
      anything and without re-doing a chunk that already closed.
 
      IT IS NOT AN AUTHORITY ON CHUNK STATE. Every chunk's status lives in its own

@@ -132,7 +132,7 @@ scaffolded by plain `init` (written with `boardsmith/stepped`); a real-time game
 the `init` line; `init` records it as `boardsmith.json` `backend`, which every
 later step reads.
 
-Delegate the entire scaffold-and-verify sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`: deriving
+Read `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` and follow it in this session (it is not a dispatch) for the whole scaffold-and-verify sequence: deriving
 the display and project names, running `boardsmith init`, verifying the empty skeleton compiles
 (`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
 must start from a known-good, verified-compiling baseline.

@@ -602,7 +602,7 @@ describe('ledgerCheck — the whole project', () => {
     commitAt(dir, '2026-09-23T12:00:00Z');
     const findings = (await ledgerCheck(dir, 'boardsmith-pipeline ledger-check')).findings;
     expect(findings.map((f) => `${f.ledger}:${f.entry}:${f.kind}`)).toEqual(['run-log/verify-game.md:chunk verify-game:run-log-shared']);
-    expect(findings[0].detail).toMatch(/bs-verify-game keeps its own dispatches in design\/run-log\/verify-game\.md.*Rename the chunk/);
+    expect(findings[0].detail).toMatch(/: bs-verify-game keeps its own dispatches in design\/run-log\/verify-game\.md.*Rename the chunk/);
   });
 
   it('refuses a project with a run log outside a git repository, saying why', async () => {

@@ -1,8 +1,8 @@
 # Questions
 
 <!-- This is the ANSWER CACHE: every question this pipeline has put to the designer, and the
-     answer they gave. It exists so a question is asked exactly once. A session cut short by a
-     fresh session or a crash loses its conversation, not its answers — the next session reads this
+     answer they gave. It exists so a question is asked exactly once. A session that ends (the
+     designer starts a fresh one) or crashes loses its conversation, not its answers — the next session reads this
      ledger before any gate and supplies the recorded answer instead of re-asking (see
      orchestrate/questions.md, and build/ask.md's "Never re-ask an already-granted approval").
 
