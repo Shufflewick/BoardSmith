@@ -264,7 +264,7 @@ handshake. Two dispatches, never one combined pass: a combined pass would let th
 backward from code it can already see. This skill never composes a translation prompt itself;
 `verify-example-translate` collects the game's API surface. Each translation is one test that
 starts a table at the example's position (`table(game, { seats, data })` from
-`boardsmith/next/testing`), plays the example's moves, and checks the table's data or a seat's
+`boardsmith/stepped/testing`), plays the example's moves, and checks the table's data or a seat's
 view; `translate-example.md` says how. Save the slice's translator returns to ONE file, a JSON object filing each return unchanged under the `exampleId` its payload came with:
 `{ "<exampleId>": <that example's return>, ... }`. Entries the command reports under
 `notTranslated[]` (an `example-inconsistent` extraction) need no translation; the record command

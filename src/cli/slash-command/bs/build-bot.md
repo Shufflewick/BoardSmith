@@ -189,12 +189,12 @@ answers `{ ok: false, reason }` naming the missing bot: that is each test's firs
 reason to see before writing Phase 5.
 
 Use these helpers, filling in the game's own state type and seat count. They play through the
-host calls from `boardsmith/next`, so any seat order, including seats moving at once, works.
+host calls from `boardsmith/stepped`, so any seat order, including seats moving at once, works.
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { nextPick, offers, play, searchMove, start, viewOf, type BotLevel, type Json, type State } from 'boardsmith/next';
-import { table } from 'boardsmith/next/testing';
+import { nextPick, offers, play, searchMove, start, viewOf, type BotLevel, type Json, type State } from 'boardsmith/stepped';
+import { table } from 'boardsmith/stepped/testing';
 import { game, type GameData } from '../src/rules/index.js';
 
 const SEATS = 2;
@@ -310,7 +310,7 @@ the random player.
 
 ## Phase 7: The Designer's Positions
 
-`boardsmith dev` cannot seat a bot in a game written with `boardsmith/next` yet, so neither the
+`boardsmith dev` cannot seat a bot in a game written with `boardsmith/stepped` yet, so neither the
 designer nor you can play a game against it. Do not work around that. The designer judges the bot
 through positions instead:
 

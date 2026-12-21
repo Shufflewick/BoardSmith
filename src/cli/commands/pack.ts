@@ -173,9 +173,9 @@ function validateRepoRoot(cwd: string): void {
     process.exit(1);
   }
 
-  if (!existsSync(join(cwd, 'src', 'next'))) {
+  if (!existsSync(join(cwd, 'src', 'stepped'))) {
     console.error(styleText('red', 'Error: This command must be run from the BoardSmith repository root'));
-    console.error(styleText('dim', 'Current directory does not contain src/next/'));
+    console.error(styleText('dim', 'Current directory does not contain src/stepped/'));
     process.exit(1);
   }
 }

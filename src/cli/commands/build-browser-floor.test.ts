@@ -42,7 +42,7 @@ const built = (dir: string, extension: string) => {
 };
 
 const shipped = project(
-  ['ui/index', 'next/ui/index', 'realtime/index']
+  ['ui/index', 'stepped/ui/index', 'realtime/index']
     .map((path, i) => `import * as ui${i} from ${JSON.stringify(join(repo, 'src', `${path}.ts`))};`)
     .join('\n') + '\nconsole.log(ui0, ui1, ui2);\n',
   { 'vite.config.mjs': `import { defineGameViteConfig } from ${JSON.stringify(pathToFileURL(join(repo, 'src', 'vite-config', 'index.js')).href)};\nexport default defineGameViteConfig();\n` },
@@ -101,7 +101,7 @@ const nested = project("import './style.css';\n", { 'src/style.css': '.panel { c
 const nestedError = await build(nested);
 
 describe('boardsmith build holds the bundle to the browser floor (#1633)', () => {
-  it('builds every file boardsmith/ui, boardsmith/next/ui and boardsmith/realtime ship', () => {
+  it('builds every file boardsmith/ui, boardsmith/stepped/ui and boardsmith/realtime ship', () => {
     expect(shippedError).toBeUndefined();
   });
 

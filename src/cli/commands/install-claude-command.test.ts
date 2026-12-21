@@ -7,7 +7,7 @@ import { installClaudeCommand, uninstallClaudeCommand, SKILL_NAMES, skillSourceF
 import { installedSkillsTree, uninstalledSkillsTree } from './installed-skills.test-helper.js';
 import { readBoardsmithVersion } from '../lib/boardsmith-version.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import type { Bot, Views } from '../../next/index.js';
+import type { Bot, Views } from '../../stepped/index.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..', '..');

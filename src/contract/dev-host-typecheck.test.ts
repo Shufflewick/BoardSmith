@@ -5,7 +5,7 @@ import { consumerInstall, declaredPeers } from './consumer-install.test-helper.j
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
 const DEV_HOST_ENTRY_POINTS = [
-  'src/cli/commands/next-dev-host.ts',
+  'src/cli/commands/stepped-dev-host.ts',
   'src/cli/commands/dev-realtime.ts',
   'src/cli/commands/dev-server.ts',
 ] as const;

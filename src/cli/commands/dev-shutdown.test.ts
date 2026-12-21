@@ -8,10 +8,10 @@ import { devProject, endsWithTest, EXIT_WITHIN_MS, spawnDev, type DevRunEnding }
 import { freePort } from '../lib/free-port.js';
 import { scratchDir } from '../lib/project-paths.js';
 import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
-import { NEXT_DEV_SOCKET } from './dev-next.js';
+import { STEPPED_DEV_SOCKET } from './dev-stepped.js';
 
 // The dev server serves host pages and entries by path; this links these tests to them, loading nothing (#1416).
-import.meta.glob(['../dev-host/host.html', '../dev-host/next-host-main.ts']);
+import.meta.glob(['../dev-host/host.html', '../dev-host/stepped-host-main.ts']);
 
 // .boardsmith/ also holds scratch files and chunk worktrees, which dev's teardown must not remove (#391).
 function plantAuthorFiles(cwd: string): () => void {
@@ -106,7 +106,7 @@ describe('boardsmith dev stopped with SIGTERM (#382)', () => {
   }
 
   it('with a page connected: closes its socket and exits whole (#979)', async () => {
-    await stopWithPageConnected(await devProject(), NEXT_DEV_SOCKET);
+    await stopWithPageConnected(await devProject(), STEPPED_DEV_SOCKET);
   });
 
   it('runs the whole teardown before it exits', async () => {

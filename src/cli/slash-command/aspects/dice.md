@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/rules.md` ("Randomness", "Undo") and `node_modules/boardsmith/docs/ui.md` before using this recipe. The kit has no dice: a die is a number in the schema, rolled with the `random` the engine hands `apply`.
 
-This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -10,7 +10,7 @@ Pig for two to four seats: roll two dice and add them to this turn's points, or 
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/next';
+import { defineSchema, nextSeat, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/stepped';
 
 export const SIDES = 6;
 const DICE = 2;
@@ -71,7 +71,7 @@ The board draws the dice and scores, and offers Roll and Hold by starting the mo
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/next/ui';
+import { useSeat } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();

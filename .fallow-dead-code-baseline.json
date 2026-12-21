@@ -16,11 +16,11 @@
   "unused_dev_dependencies": [],
   "circular_dependencies": [
     "src/cli/commands/verify-derive-check.ts->src/cli/commands/verify-enumerate.ts",
-    "src/next/consumer-typecheck.test.ts->src/next/moves.test.ts",
-    "src/next/consumer-typecheck.test.ts->src/next/moves.test.ts->src/next/schema.test.ts",
-    "src/next/consumer-typecheck.test.ts->src/next/schema.test.ts",
-    "src/next/consumer-typecheck.test.ts->src/next/moves.test.ts->src/next/schema.test.ts",
-    "src/next/moves.test.ts->src/next/schema.test.ts"
+    "src/stepped/consumer-typecheck.test.ts->src/stepped/moves.test.ts",
+    "src/stepped/consumer-typecheck.test.ts->src/stepped/moves.test.ts->src/stepped/schema.test.ts",
+    "src/stepped/consumer-typecheck.test.ts->src/stepped/schema.test.ts",
+    "src/stepped/consumer-typecheck.test.ts->src/stepped/moves.test.ts->src/stepped/schema.test.ts",
+    "src/stepped/moves.test.ts->src/stepped/schema.test.ts"
   ],
   "re_export_cycles": [],
   "unused_optional_dependencies": [],
@@ -47,9 +47,9 @@
   ],
   "unlisted_dependencies": [],
   "duplicate_exports": [
-    "WANDERERS|src/next/examples/hall.ts|src/next/examples/notes.ts",
+    "WANDERERS|src/stepped/examples/hall.ts|src/stepped/examples/notes.ts",
     "git|src/cli/commands/chunk-merge.test-helper.ts|src/cli/lib/verify-result.test-helper.ts",
-    "schema|src/next/examples/caravan.ts|src/next/examples/checkers.ts|src/next/examples/cribbage.ts|src/next/examples/epinephrine.ts|src/next/examples/hall.ts|src/next/examples/skirmish.ts"
+    "schema|src/stepped/examples/caravan.ts|src/stepped/examples/checkers.ts|src/stepped/examples/cribbage.ts|src/stepped/examples/epinephrine.ts|src/stepped/examples/hall.ts|src/stepped/examples/skirmish.ts"
   ],
   "type_only_dependencies": [],
   "test_only_dependencies": [],

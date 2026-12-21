@@ -58,7 +58,7 @@ pick up lanterns, light them, and call out to the rooms next door.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, perSeat, piece, rulesFor, value, zone } from 'boardsmith/next';
+import { defineSchema, perSeat, piece, rulesFor, value, zone } from 'boardsmith/stepped';
 
 const SEATS = 20;
 const everyone = Array.from({ length: SEATS }, (_, i) => i + 1);
@@ -200,7 +200,7 @@ platform to wake the world: it sets a **wake**, and when the wake falls due the 
 
 <!-- typecheck: game src/rules/campfire.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/next';
+import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/stepped';
 
 const SETTLERS = 4;
 const schema = defineSchema({
@@ -298,7 +298,7 @@ platform's grace, and `leave` when the seat is given up, before its chair goes t
 
 <!-- typecheck: game src/rules/notes.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/next';
+import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/stepped';
 
 const WANDERERS = 3;
 const schema = defineSchema({
@@ -404,7 +404,7 @@ check residency.
 
 ## Testing
 
-`world(game)` from `boardsmith/next/testing` hosts a world as the platform does: partitions stored
+`world(game)` from `boardsmith/stepped/testing` hosts a world as the platform does: partitions stored
 apart, each seat started from what it sees, and each move run again until everything it reached is
 loaded. `play` returns the move's log and how many runs it took; `partitions` holds every stored
 partition by name.
@@ -412,8 +412,8 @@ partition by name.
 <!-- typecheck: game tests/world.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { addressedTo } from 'boardsmith/next';
-import { world } from 'boardsmith/next/testing';
+import { addressedTo } from 'boardsmith/stepped';
+import { world } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the lanterns world', () => {
@@ -469,7 +469,7 @@ wake on time, advance one interval at a time. No real time passes:
 <!-- typecheck: game tests/campfire.test.ts -->
 ```ts
 import { expect, it } from 'vitest';
-import { world } from 'boardsmith/next/testing';
+import { world } from 'boardsmith/stepped/testing';
 import { campfire } from '../src/rules/campfire.js';
 
 it('settles a burn once the clock reaches it, and never runs one that was doused', () => {

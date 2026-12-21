@@ -21,7 +21,7 @@ Every investigate dispatch names, by exact filename, the docs relevant to this c
 
 - `node_modules/boardsmith/docs/getting-started.md`, `node_modules/boardsmith/docs/rules.md`,
   `node_modules/boardsmith/docs/kit.md`, `node_modules/boardsmith/docs/ui.md` and
-  `node_modules/boardsmith/docs/testing.md` — always. The game is written with `boardsmith/next`:
+  `node_modules/boardsmith/docs/testing.md` — always. The game is written with `boardsmith/stepped`:
   rules in `src/rules/index.ts`, the board in `src/ui/Board.vue`, tests through `table(...)`.
 - `node_modules/boardsmith/docs/bots.md` — when the chunk gives the game a bot.
 - `node_modules/boardsmith/docs/tutorials.md` — when the chunk writes the game's tutorial.
@@ -90,7 +90,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      rulebook slice, RULINGS.md, DECISIONS.md) by its heading, `§"<heading text>"`, or by line
      range. Cite code by file and line: `Source: ../old/lib/combat.pm:101-135`. Cite BoardSmith's
      own source or docs from the installed package, the version this project runs:
-     `Source: ../node_modules/boardsmith/src/next/undo.ts:40-52`, never
+     `Source: ../node_modules/boardsmith/src/stepped/undo.ts:40-52`, never
      `BoardSmith:src/...`, which names no file this project has. A claim about code this chunk
      replaces ("the draw path returns a loss today") stays quoted as it was: once build has
      changed the line, pin the location to a commit of this chunk that still has it, with

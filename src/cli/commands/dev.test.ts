@@ -141,15 +141,15 @@ describe('a startup failure after the flags is the same plain Error, through the
 });
 
 describe('dev bundles the rules against the project\'s own boardsmith, whatever its layout (#1731)', () => {
-  it('a project with a src/next directory is not bundled against this checkout', async () => {
-    const project = tempTree('bs-dev-next-dir-');
-    writeFileSync(join(project, 'boardsmith.json'), JSON.stringify({ name: 'next-dir-test', backend: 'table' }));
-    mkdirSync(join(project, 'src', 'next'), { recursive: true });
+  it('a project with a src/stepped directory is not bundled against this checkout', async () => {
+    const project = tempTree('bs-dev-stepped-dir-');
+    writeFileSync(join(project, 'boardsmith.json'), JSON.stringify({ name: 'stepped-dir-test', backend: 'table' }));
+    mkdirSync(join(project, 'src', 'stepped'), { recursive: true });
     mkdirSync(join(project, 'src', 'rules'), { recursive: true });
-    writeFileSync(join(project, 'src', 'rules', 'index.ts'), "export { game } from 'boardsmith/next';");
+    writeFileSync(join(project, 'src', 'rules', 'index.ts'), "export { game } from 'boardsmith/stepped';");
     const installed = tempTree('bs-dev-other-boardsmith-');
-    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'boardsmith', type: 'module', exports: { './next': './next.js' } }));
-    writeFileSync(join(installed, 'next.js'), "export const game = { name: 'Other', schema: { kind: 'schema' }, setup() {}, moves: {}, players: { min: 2, max: 2 } };");
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'boardsmith', type: 'module', exports: { './stepped': './stepped.js' } }));
+    writeFileSync(join(installed, 'stepped.js'), "export const game = { name: 'Other', schema: { kind: 'schema' }, setup() {}, moves: {}, players: { min: 2, max: 2 } };");
     mkdirSync(join(project, 'node_modules'));
     symlinkSync(installed, join(project, 'node_modules', 'boardsmith'), 'junction');
     const cli = realpathSync.native(fileURLToPath(new URL('../../..', import.meta.url)));

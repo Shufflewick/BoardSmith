@@ -160,8 +160,8 @@ describe('one name for the surface: "Action Panel"', () => {
 
   it('covers every file named for the surface, so none is covered by memory', () => {
     // A hand-written list missed a sibling test, which is how three comments in it survived (#233).
-    expect(surfaceOwnFiles()).toContain('src/next/ui/ActionPanel.vue');
-    expect(surfaceOwnFiles()).toContain('src/next/ui/ActionPanel.test.ts');
+    expect(surfaceOwnFiles()).toContain('src/stepped/ui/ActionPanel.vue');
+    expect(surfaceOwnFiles()).toContain('src/stepped/ui/ActionPanel.test.ts');
   });
 
   it.each(NAMED_SURFACES)('%s does not call it a "dock"', (path) => {

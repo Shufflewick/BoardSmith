@@ -721,7 +721,7 @@ describe('UIQ-03 — a11y floor', () => {
   });
 
   it('states the guard rule and allows removing a guard\'s row', () => {
-    expect(flatRead('build/spec.md')).toMatch(/A scan is a guard, and a guard runs nothing[^]*@vue\/test-utils[^]*boardsmith\/next\/testing/);
+    expect(flatRead('build/spec.md')).toMatch(/A scan is a guard, and a guard runs nothing[^]*@vue\/test-utils[^]*boardsmith\/stepped\/testing/);
     expect(flatRead('build/test.md')).toMatch(/The two manifest edits a finding asks for are removing a row that names a guard/);
   });
 
@@ -2002,7 +2002,7 @@ describe('#2100 — the build skills agree with ingest, the spec exemptions and 
   });
 });
 
-describe('the build skills teach boardsmith/next (#2059)', () => {
+describe('the build skills teach boardsmith/stepped (#2059)', () => {
   it('keeps the real-time smoke test out of every chunk, naming the commands that run it on request', () => {
     const test = flatRead('build/test.md');
     const gate = test.split('The done gate: `boardsmith verify`')[1].split('## The A11y Floor')[0];
@@ -2021,16 +2021,16 @@ describe('the build skills teach boardsmith/next (#2059)', () => {
   });
   it('spec.md drives every test through table(...) and writes a worked position as literal data', () => {
     const spec = flatRead('build/spec.md');
-    expect(spec).toMatch(/`table\(game, start\)` from `boardsmith\/next\/testing`/);
+    expect(spec).toMatch(/`table\(game, start\)` from `boardsmith\/stepped\/testing`/);
     expect(spec).toMatch(/A worked position is written as literal `data`/);
     for (const member of ['play(seat, \'move\', picks)', 'refusal(seat, \'move\', picks)', '`data`', 'view(seat)', 'offers(seat)']) {
       expect(spec).toContain(member);
     }
     expect(spec).toMatch(/mounts `src\/ui\/Board\.vue` with a seat the way `node_modules\/boardsmith\/docs\/testing\.md` "Testing a board" does/);
   });
-  it('test.md mounts the board with createSeat and provideSeat from boardsmith/next/ui, never with a faked seat', () => {
+  it('test.md mounts the board with createSeat and provideSeat from boardsmith/stepped/ui, never with a faked seat', () => {
     const floor = flatRead('build/test.md').split('## The A11y Floor')[1].split('## Failures Loop Back')[0];
-    expect(floor).toMatch(/beside the real `ActionPanel`, both under one seat made with `createSeat` and `provideSeat` from `boardsmith\/next\/ui`/);
+    expect(floor).toMatch(/beside the real `ActionPanel`, both under one seat made with `createSeat` and `provideSeat` from `boardsmith\/stepped\/ui`/);
     expect(floor).toMatch(/Never fake the seat or hand the board a made-up view/);
   });
   it('runs the a11y floor only for a ui: touches|major chunk', () => {
@@ -2053,7 +2053,7 @@ describe('the build skills teach boardsmith/next (#2059)', () => {
     const audit = flatRead('build/audit.md');
     expect(audit).toMatch(/\*\*Undo\*\* — does every move the rulebook treats as final, or as revealing information, carry `irreversible` or a fence the engine adds/);
     expect(audit).toMatch(/A final move none of them covers is a finding/);
-    expect(audit).toMatch(/`play`, `undo` and `canUndo` from `boardsmith\/next`/);
+    expect(audit).toMatch(/`play`, `undo` and `canUndo` from `boardsmith\/stepped`/);
   });
   it('leaves the host state limit to boardsmith test, and keeps a measurement test for the project\'s own budgets', () => {
     const audit = flatRead('build/audit.md');
@@ -2096,7 +2096,7 @@ describe('the build skills teach boardsmith/next (#2059)', () => {
     const fa = flatRead('build/final-acceptance.md');
     expect(fa).toMatch(/390×844 portrait \(compact\), 800 \(medium\), and 1440 \(wide\)/);
   });
-  it('pins the keyboard-alternates check and its build/test.md item-1 reuse, with no drag and drop, which boardsmith/next lacks (#2059)', () => {
+  it('pins the keyboard-alternates check and its build/test.md item-1 reuse, with no drag and drop, which boardsmith/stepped lacks (#2059)', () => {
     const fa = read('build/final-acceptance.md');
     expect(fa).not.toMatch(/drag/i);
     const keyboardIndex = fa.search(/Keyboard alternates end-to-end/);

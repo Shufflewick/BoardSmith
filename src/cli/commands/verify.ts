@@ -12,7 +12,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { requireGameProject } from '../lib/game-project.js';
 import { chunkMdPath } from '../lib/project-paths.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
-import { projectEngineChecks } from '../lib/next-game.js';
+import { projectEngineChecks } from '../lib/stepped-game.js';
 import { keepTestRecord, runVitestRecorded } from '../lib/vitest-run.js';
 import {
   VERIFY_CHECK_NAMES,
@@ -293,7 +293,7 @@ async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   return { ...(await withEngineChecks(ctx.projectDir, passed)), counts };
 }
 
-// The full suite of a boardsmith/next game also runs the checks every such game needs.
+// The full suite of a boardsmith/stepped game also runs the checks every such game needs.
 async function withEngineChecks(projectDir: string, passed: string): Promise<VerifyCheckOutcome> {
   try {
     const engine = await projectEngineChecks(projectDir, 'verify');

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describeMembers } from './describe-protocol.js';
 
-const WIRE_SOURCE = fileURLToPath(new URL('../next/wire.ts', import.meta.url));
+const WIRE_SOURCE = fileURLToPath(new URL('../stepped/wire.ts', import.meta.url));
 
 // Each member on its own, so a version can be checked member by member.
 export function computeRulesWireMembers(): Record<string, string> {

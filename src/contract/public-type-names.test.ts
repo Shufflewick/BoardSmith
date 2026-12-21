@@ -16,9 +16,9 @@ const LINKED = import.meta.glob([
   '/src/vite-config/index.d.ts',
   '/src/client/index.ts',
   '/src/realtime/index.ts',
-  '/src/next/index.ts',
-  '/src/next/testing.ts',
-  '/src/next/ui/index.ts',
+  '/src/stepped/index.ts',
+  '/src/stepped/testing.ts',
+  '/src/stepped/ui/index.ts',
   '/src/realtime/protocol.ts',
 ]);
 

@@ -5,7 +5,7 @@ import { styleText } from 'node:util';
 import ora from 'ora';
 import { generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
-import { nextScaffoldFiles } from '../lib/next-scaffold.js';
+import { steppedScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
 import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 import { assertGameName } from '../lib/user-name.js';
@@ -70,7 +70,7 @@ const TABLE_SCAFFOLD: ProjectScaffold = {
     tags: ['abstract'],
   }),
 
-  sources: (config) => nextScaffoldFiles(config.displayName),
+  sources: (config) => steppedScaffoldFiles(config.displayName),
 
   printNextSteps: (firstSteps) => {
     console.log(`${devFirst(firstSteps)}

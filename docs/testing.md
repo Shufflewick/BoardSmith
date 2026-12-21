@@ -2,7 +2,7 @@
 
 A game is tested in three layers:
 
-1. **Your tests**: Vitest files under `tests/` that play moves through the test kit, `boardsmith/next/testing`, and check what the rules did.
+1. **Your tests**: Vitest files under `tests/` that play moves through the test kit, `boardsmith/stepped/testing`, and check what the rules did.
 2. **The engine's checks**: `boardsmith test` also plays random games looking for hidden-information leaks and oversized state, replays the games you saved from `boardsmith dev`, and plays the tutorial through. You write none of these.
 3. **`boardsmith verify`**: tests, type check, build and validate together on a committed tree. `boardsmith publish` refuses a commit that has not passed it.
 
@@ -14,7 +14,7 @@ Showdown: each seat holds three cards. Both seats commit one card face down at t
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, handOf, movePiece, perSeat, piece, rulesFor, value, zone, type StateOf } from 'boardsmith/next';
+import { defineSchema, handOf, movePiece, perSeat, piece, rulesFor, value, zone, type StateOf } from 'boardsmith/stepped';
 
 const card = piece({ rank: value<number>() });
 type Card = StateOf<typeof card>;
@@ -119,7 +119,7 @@ A table starts one of two ways:
 <!-- typecheck: game tests/game.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { table } from 'boardsmith/next/testing';
+import { table } from 'boardsmith/stepped/testing';
 import { game, type Showdown } from '../src/rules/index.js';
 
 // Seat 1 holds 2, 6 and 9; seat 2 holds 4, 7 and 8.
@@ -179,15 +179,15 @@ The rules must draw only from the `random` the engine hands them. In tests and i
 
 ## Hidden information and views
 
-`table.data` holds everything. What a player gets is `table.view(seat)`, and that is what to check when a rule is about who sees what. For a spectator, call `view` from `boardsmith/next` on the table's state.
+`table.data` holds everything. What a player gets is `table.view(seat)`, and that is what to check when a rule is about who sees what. For a spectator, call `view` from `boardsmith/stepped` on the table's state.
 
 `boardsmith test` already runs `checkHiddenInformation` on random games (see [What `boardsmith test` checks](#what-boardsmith-test-checks-by-itself)). It changes what a seat cannot see, keeps the seat's view the same, and fails if anything the seat is offered or told (moves, reasons, options, log lines, events) comes out different, because then the seat could work out what it should not know. Call it yourself to play more games than `boardsmith test` does, or more seats:
 
 <!-- typecheck: game tests/views.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, view } from 'boardsmith/next';
-import { table } from 'boardsmith/next/testing';
+import { checkHiddenInformation, view } from 'boardsmith/stepped';
+import { table } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('what each seat sees', () => {
@@ -223,12 +223,12 @@ describe('what each seat sees', () => {
 
 ## Testing undo
 
-The test kit's `table` has no undo. Test undo with the calls a host makes, from `boardsmith/next`: `play` returns each move's undo row, the host keeps the rows in order, and `undo` and `canUndo` take them.
+The test kit's `table` has no undo. Test undo with the calls a host makes, from `boardsmith/stepped`: `play` returns each move's undo row, the host keeps the rows in order, and `undo` and `canUndo` take them.
 
 <!-- typecheck: game tests/undo.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { canUndo, play, start, undo, type State, type UndoRow } from 'boardsmith/next';
+import { canUndo, play, start, undo, type State, type UndoRow } from 'boardsmith/stepped';
 import { game, type Showdown } from '../src/rules/index.js';
 
 // Plays a move as a host does, keeping the undo row the host keeps for it.
@@ -297,7 +297,7 @@ Every full `boardsmith test` replays every `tests/recordings/*.json`, in file-na
 <!-- typecheck: game tests/recording.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { playTutorial, replay, table } from 'boardsmith/next/testing';
+import { playTutorial, replay, table } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('recordings and the tutorial', () => {
@@ -318,7 +318,7 @@ describe('recordings and the tutorial', () => {
 
 ## Testing a board
 
-A board is a Vue component, so it is tested by mounting it. Mount it beside the real `ActionPanel`, both under one seat, and drive the seat from the rules with `createSeat` and `provideSeat` from `boardsmith/next/ui`. A test then proves what players rely on: what the board highlights, what a press on it does, and that the panel offers the same thing. Put `// @vitest-environment jsdom` on the file's first line; `jsdom` and `@vue/test-utils` come with every new project.
+A board is a Vue component, so it is tested by mounting it. Mount it beside the real `ActionPanel`, both under one seat, and drive the seat from the rules with `createSeat` and `provideSeat` from `boardsmith/stepped/ui`. A test then proves what players rely on: what the board highlights, what a press on it does, and that the panel offers the same thing. Put `// @vitest-environment jsdom` on the file's first line; `jsdom` and `@vue/test-utils` come with every new project.
 
 The board under test:
 
@@ -326,7 +326,7 @@ The board under test:
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/next/ui';
+import { useSeat } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -364,7 +364,7 @@ const shown = computed(() => Object.values(seat.view?.data.shown ?? {}));
 </style>
 ```
 
-The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `boardsmith/next`, and after each accepted move a new view with the seat's offers. Everything sent to the page passes through JSON, as it does between a host and a real page.
+The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `boardsmith/stepped`, and after each accepted move a new view with the seat's offers. Everything sent to the page passes through JSON, as it does between a host and a real page.
 
 <!-- typecheck: game tests/board.test.ts -->
 ```ts
@@ -372,9 +372,9 @@ The test gives the seat a table link that answers from the rules, as a host does
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { nextPick, offers, play, view, type State } from 'boardsmith/next';
-import { ActionPanel, createSeat, provideSeat, type TableView } from 'boardsmith/next/ui';
-import { table } from 'boardsmith/next/testing';
+import { nextPick, offers, play, view, type State } from 'boardsmith/stepped';
+import { ActionPanel, createSeat, provideSeat, type TableView } from 'boardsmith/stepped/ui';
+import { table } from 'boardsmith/stepped/testing';
 import Board from '../src/ui/Board.vue';
 import { game, type Showdown } from '../src/rules/index.js';
 

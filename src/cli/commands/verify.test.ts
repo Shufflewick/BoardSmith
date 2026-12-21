@@ -213,15 +213,15 @@ describe('boardsmith verify: a claim of green is refused when a test outside the
 
 describe('the verbs check: every verb the game defines is dispatched through the engine by a test (#1486)', () => {
   const verbs = (projectDir: string) => VERIFY_CHECKS.verbs({ projectDir } as Parameters<typeof VERIFY_CHECKS.verbs>[0]);
-  const rulesWith = (moves: readonly string[]) => `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+  const rulesWith = (moves: readonly string[]) => `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 const rules = rulesFor(defineSchema({ n: value<number>() }));
 ${moves.map((move) => `const ${move} = rules.move({ who: () => 1 }).apply(() => {});`).join('\n')}
 export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: () => ({ n: 0 }), moves: { ${moves.join(', ')} } });
 `;
 
-  it('names a boardsmith/next move no test plays, and counts a refused one as not played (#2059)', async () => {
+  it('names a boardsmith/stepped move no test plays, and counts a refused one as not played (#2059)', async () => {
     const dir = await repo({
-      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 const rules = rulesFor(defineSchema({ n: value<number>() }));
 const take = rules.move({ who: () => 1 }).apply(() => {});
 const pass = rules.move({ who: () => 1 }).apply(() => {});
@@ -236,9 +236,9 @@ export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: 
     expect((await verbs(dir)).passed).toBe(true);
   });
 
-  it('reads a boardsmith/next move spread into moves from an object in the same file (#2059)', async () => {
+  it('reads a boardsmith/stepped move spread into moves from an object in the same file (#2059)', async () => {
     const dir = await repo({
-      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 const rules = rulesFor(defineSchema({ n: value<number>() }));
 const take = rules.move({ who: () => 1 }).apply(() => {});
 const pass = rules.move({ who: () => 1 }).apply(() => {});
@@ -250,9 +250,9 @@ export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: 
     expect((await verbs(dir)).summary).toBe('1 of 2 verbs the game defines is not dispatched through the engine by any test: take.');
   });
 
-  it('refuses to count verbs when a boardsmith/next game takes its moves from another file, rather than reporting none (#2059)', async () => {
+  it('refuses to count verbs when a boardsmith/stepped game takes its moves from another file, rather than reporting none (#2059)', async () => {
     const dir = await repo({
-      'src/rules/moves.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+      'src/rules/moves.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 export const rules = rulesFor(defineSchema({ n: value<number>() }));
 export const moves = { take: rules.move({ who: () => 1 }).apply(() => {}) };
 `,
@@ -264,10 +264,10 @@ export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: 
     await expect(verbs(dir)).rejects.toThrow(/src\/rules\/index\.ts[^]*moves[^]*object written where rules\.game is called/);
   });
 
-  it('refuses to count verbs when a boardsmith/next game takes its whole config from another file (#2059)', async () => {
+  it('refuses to count verbs when a boardsmith/stepped game takes its whole config from another file (#2059)', async () => {
     const dir = await repo({
       'src/rules/config.ts': "export const config = { name: 'x', moves: {} };\n",
-      'src/rules/index.ts': `import { rulesFor, defineSchema, value } from 'boardsmith/next';
+      'src/rules/index.ts': `import { rulesFor, defineSchema, value } from 'boardsmith/stepped';
 import { config } from './config.js';
 const rules = rulesFor(defineSchema({ n: value<number>() }));
 export const game = rules.game(config);
@@ -278,11 +278,11 @@ export const game = rules.game(config);
   });
 
   it.each([
-    ['spreads an imported config', "import { rulesFor } from 'boardsmith/next';\nimport { gameDefinition } from './config.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ ...gameDefinition, name: 'Variant' });\n"],
+    ['spreads an imported config', "import { rulesFor } from 'boardsmith/stepped';\nimport { gameDefinition } from './config.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ ...gameDefinition, name: 'Variant' });\n"],
     ['passes a config imported beside its rules', "import { rules, config } from './config.js';\nexport const game = rules.game(config);\n"],
   ])('refuses to count verbs when a game %s (#2059)', async (_what, index) => {
     const dir = await repo({
-      'src/rules/config.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nexport const rules = rulesFor(schema);\nexport const config = {};\nexport const gameDefinition = {};\n",
+      'src/rules/config.ts': "import { rulesFor } from 'boardsmith/stepped';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nexport const rules = rulesFor(schema);\nexport const config = {};\nexport const gameDefinition = {};\n",
       'src/rules/index.ts': index,
       'tests/game.test.ts': "it('nothing', () => {});\n",
     });
@@ -291,7 +291,7 @@ export const game = rules.game(config);
 
   it('passes over a game or world call that is not on the rules, such as a camera or an API client (#2059)', async () => {
     const dir = await repo({
-      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 import { api } from './api.js';
 declare const camera: { world(point: number): number };
 const rules = rulesFor(defineSchema({ n: value<number>() }));
@@ -308,7 +308,7 @@ export const game = rules.game({ name: 'x', players: { min: 2, max: 2 }, setup: 
 
   it('reads the moves of a game built with game taken out of the rules (#2059)', async () => {
     const dir = await repo({
-      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+      'src/rules/index.ts': `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 const rules = rulesFor(defineSchema({ n: value<number>() }));
 const { game: defineGame } = rules;
 const take = rules.move({ who: () => 1 }).apply(() => {});

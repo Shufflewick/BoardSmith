@@ -121,7 +121,7 @@ Three in a row on a 3 by 3 grid. The rules offer one move with one `choose` pick
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/next';
+import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
 
 export const CELLS = ['a1', 'b1', 'c1', 'a2', 'b2', 'c2', 'a3', 'b3', 'c3'] as const;
 export type Cell = (typeof CELLS)[number];
@@ -172,7 +172,7 @@ The board draws the grid, highlights the squares the seat may pick now, and pick
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/next/ui';
+import { useSeat } from 'boardsmith/stepped/ui';
 import { CELLS, type Cell, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -242,7 +242,7 @@ The page sets these, and a board works inside them:
 
 - **Layout.** The board comes first, then a side column (at least 16rem wide) holding the ending line, the Action Panel and the log. They sit side by side when the window is wide enough for both, and the side column wraps below the board when it is not, which on a phone it is not. The page has 1rem padding and 1rem gaps. The page never scales the board: size it yourself.
 - **Theme tokens.** The page loads BoardSmith's theme as CSS custom properties named `--bsg-*` on the root: colours (`--bsg-bg`, `--bsg-surface`, `--bsg-surface-2`, `--bsg-surface-3`, `--bsg-ink`, `--bsg-ink-2`, `--bsg-line`, `--bsg-accent`, `--bsg-danger`, `--bsg-ok`, `--bsg-warn`, `--bsg-seat-1` to `--bsg-seat-6`), spacing (`--bsg-s1` to `--bsg-s6`), radii (`--bsg-r-sm`, `--bsg-r-md`, `--bsg-r-lg`), type (`--bsg-font`, `--bsg-text-xs` to `--bsg-text-2xl`) and `--bsg-tap-min`. Colour the board with them, not with fixed colours. The page sets no font of its own, so give the board `font-family: var(--bsg-font)` if it shows text. The host may send its own theme and a light or dark scheme; with none, the tokens follow the device's light or dark setting. A board drawn in tokens follows both. To give the game its own colours, set the tokens in a stylesheet the board imports, once per scheme, under the four selectors the page's light and dark follow: `:root` (dark, the default); `:root:not([data-theme])` inside `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`.
-- **Scoped styles.** Put the board's CSS in `<style scoped>` in `Board.vue`. The Action Panel's classes (`bs-next-panel*`) and the page's (`bs-next-table*`) are not an API: do not style or hide them.
+- **Scoped styles.** Put the board's CSS in `<style scoped>` in `Board.vue`. The Action Panel's classes (`bs-stepped-panel*`) and the page's (`bs-stepped-table*`) are not an API: do not style or hide them.
 - **Assets.** Put images and fonts in `public/` and name them by a path relative to the page: `public/cards/ace.png` is `cards/ace.png`, never `/cards/ace.png`. The platform serves a game from a folder of its own, so a path from the site root breaks once published, and `boardsmith validate` refuses one.
 
 ## Playing on a Phone
@@ -278,7 +278,7 @@ The page must not scroll sideways at 390px wide. Use `minmax(0, 1fr)` or `minmax
 
 ### Every board move is a tap
 
-Make every move a board offers work with a single press: a `@click` that calls `seat.pick` or `seat.extend` works for a finger, a mouse and a pen alike. `boardsmith/next` has no drag and drop. A move that takes two presses (a piece, then a square) is two picks, which the seat already tracks; show the first press with `seat.isPicked` so the player sees it took.
+Make every move a board offers work with a single press: a `@click` that calls `seat.pick` or `seat.extend` works for a finger, a mouse and a pen alike. `boardsmith/stepped` has no drag and drop. A move that takes two presses (a piece, then a square) is two picks, which the seat already tracks; show the first press with `seat.isPicked` so the player sees it took.
 
 Do not set `touch-action` on large containers: it turns off scrolling and zoom over the whole area.
 

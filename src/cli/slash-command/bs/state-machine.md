@@ -48,7 +48,7 @@ So a file of your own in `design/` (one no skill names, like `design/NOTES.md`) 
   start, or move it there from scratch the moment you decide to cite it, and commit it with the
   chunk. Cite it by that path (`chunks/<slug>/evidence/food-invariant.mjs`), never by a bare file
   name. BoardSmith's own source and docs are cited from the installed package
-  (`../node_modules/boardsmith/src/next/state.ts`), which is the copy this project runs,
+  (`../node_modules/boardsmith/src/stepped/state.ts`), which is the copy this project runs,
   and every check reads it there. A path in any other repository is written `<repo>:<path>`
   (`other-game:src/rules/index.ts`) so it is not read as this game's.
   The design review's screenshots are not evidence: they are deleted when the review ends and no

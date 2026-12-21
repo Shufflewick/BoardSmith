@@ -287,7 +287,7 @@ describe('public JSDoc (#1889)', () => {
     (publicBlocks.get(path) ?? []).map(({ pos, end }) => readFileSync(join(ROOT, path), 'utf-8').slice(pos, end)).filter((text) => text.includes(needle));
 
   it('holds the block on an exported function', () => {
-    expect(publicText('src/next/moves.ts', 'The way to declare a game for this schema')).not.toEqual([]);
+    expect(publicText('src/stepped/moves.ts', 'The way to declare a game for this schema')).not.toEqual([]);
   });
 
   it('holds an exported Vue component’s props', () => {

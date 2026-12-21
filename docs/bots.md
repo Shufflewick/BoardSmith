@@ -22,7 +22,7 @@ so the bot has to guess what the other seat holds.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, handOf, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone } from 'boardsmith/next';
+import { defineSchema, handOf, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone } from 'boardsmith/stepped';
 
 const HAND = 5;
 
@@ -168,8 +168,8 @@ for each move of a whole game and play it.
 <!-- typecheck: game tests/bot.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { searchMove, viewOf } from 'boardsmith/next';
-import { table } from 'boardsmith/next/testing';
+import { searchMove, viewOf } from 'boardsmith/stepped';
+import { table } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the bot', () => {

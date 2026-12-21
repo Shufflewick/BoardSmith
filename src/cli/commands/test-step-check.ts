@@ -12,7 +12,7 @@ import {
 } from './build-manifest.js';
 import {
   DISPATCH_FORMS,
-  findNextMoves,
+  findSteppedMoves,
   findRulesExports,
   findDispatchWrappers,
   findTestFileDispatchedVerbs,
@@ -402,7 +402,7 @@ async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<s
   const verbs = new Set<string>();
   for (const { path, text } of implementation) {
     if (chunk !== undefined && !chunk.added.has(path)) continue;
-    const moves = chunk === undefined ? findNextMoves(text, path, rules) : await nextMovesAdded(projectDir, { path, text }, rules, chunk.commits);
+    const moves = chunk === undefined ? findSteppedMoves(text, path, rules) : await steppedMovesAdded(projectDir, { path, text }, rules, chunk.commits);
     moves.forEach((v) => verbs.add(v));
   }
   return [...verbs];
@@ -410,7 +410,7 @@ async function definedVerbs(projectDir: string, chunk?: ChunkChanges): Promise<s
 
 function movesIn(text: string, path: string, rules: RulesExports): string[] | undefined {
   try {
-    return findNextMoves(text, path, rules);
+    return findSteppedMoves(text, path, rules);
   } catch {
     return undefined;
   }
@@ -434,8 +434,8 @@ async function readableMovesAt(projectDir: string, revision: string, path: strin
 }
 
 // By the move names each chunk commit added, since one `moves: { a, b }` line or an imported move has no line of its own to blame.
-async function nextMovesAdded(projectDir: string, file: SourceFile, rules: RulesExports, commits: ReadonlySet<string>): Promise<string[]> {
-  const now = findNextMoves(file.text, file.path, rules);
+async function steppedMovesAdded(projectDir: string, file: SourceFile, rules: RulesExports, commits: ReadonlySet<string>): Promise<string[]> {
+  const now = findSteppedMoves(file.text, file.path, rules);
   if (now.length === 0) return [];
   const added = new Set<string>();
   const steps: Array<[string, Promise<string>]> = [...commits].map((commit) => [`${commit}^`, textAt(projectDir, commit, file.path)]);

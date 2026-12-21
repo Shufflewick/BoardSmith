@@ -59,7 +59,7 @@ describe('#231: the fixture game has one owner', () => {
 
   it.each(browserScripts())('%s cannot start a host or write a fixture on its own', (name) => {
     const source = read(name);
-    for (const lifetime of ['withFixtureRealtime', 'withBuiltNextTutorials']) {
+    for (const lifetime of ['withFixtureRealtime', 'withBuiltSteppedTutorials']) {
       expect(source, `${name} must not take the fixture lifetime apart`).not.toContain(lifetime);
     }
   });
@@ -181,12 +181,12 @@ describe('#533: every browser regression runs automatically', () => {
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/PlayShell.vue', 'src/cli/dev-host/next-host-main.ts', 'scripts/ordered-list-browser.mjs']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));
     expect(missing, `The browser suite runs these files, so add each to the browser step's whenChanged in .agent-policy.json:\n${missing.join('\n')}\n`).toEqual([]);
-    for (const path of ['src/next/game.ts', 'src/cli/commands/verify.ts', 'docs/browser-testing.md', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
+    for (const path of ['src/stepped/game.ts', 'src/cli/commands/verify.ts', 'docs/browser-testing.md', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
       expect(runsFor(path), path).toBe(false);
     }
   });

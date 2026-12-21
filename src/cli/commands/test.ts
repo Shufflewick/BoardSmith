@@ -7,7 +7,7 @@ import { keepTestRecord, runVitestRecorded } from '../lib/vitest-run.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { requireGameProject } from '../lib/game-project.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
-import { projectEngineChecks } from '../lib/next-game.js';
+import { projectEngineChecks } from '../lib/stepped-game.js';
 import { runTypecheck } from './typecheck.js';
 import { projectGitNames } from '../lib/git-output.js';
 import { SIM_FILE, SIM_MODE } from '../../vite-config/test-files.js';
@@ -57,7 +57,7 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
   await reportPassed(cwd, run.progress.files, options);
 }
 
-// A whole run of a boardsmith/next game's tests also runs the checks every such game needs, which ship here rather than in each game.
+// A whole run of a boardsmith/stepped game's tests also runs the checks every such game needs, which ship here rather than in each game.
 async function runEngineChecks(cwd: string, patterns: readonly string[], options: TestOptions): Promise<void> {
   if (patterns.length > 0 || options.sims || options.changed !== undefined) return;
   let passed: string[] | undefined;

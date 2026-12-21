@@ -31,7 +31,7 @@ export function createProgram(): Command {
 
   program
     .command('init <name>')
-    .description('Create a new BoardSmith game project: a table game written with boardsmith/next, one rules file played with dev, test and publish')
+    .description('Create a new BoardSmith game project: a table game written with boardsmith/stepped, one rules file played with dev, test and publish')
     .option('--rulebook <path>', 'Archive this source rulebook into the new project and write rulebook/INDEX.md provenance')
     .option('--edition <edition>', 'Edition string as stated in the rulebook (used with --rulebook)')
     .option('--additional-source <paths...>', 'Also archive these documents the rules incorporate (a companion reference, a card list), each with its own hash (used with --rulebook)')
@@ -167,7 +167,7 @@ export function createProgram(): Command {
     )
     .option(
       '--record-rules-wire',
-      'Record the next version of the wire a rules bundle exports, after adding a member to RulesWire (src/next/wire.ts)',
+      'Record the next version of the wire a rules bundle exports, after adding a member to RulesWire (src/stepped/wire.ts)',
     )
     .option(
       '--since <commit>',

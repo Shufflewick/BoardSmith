@@ -885,7 +885,7 @@ function isTakenFromRules(scoped: ScopedSource, callee: AstNode, rules: RulesExp
   return property !== undefined && ['game', 'world'].includes(staticKey(property.key, property.computed) ?? '') && isRules(scoped, declarator!.init, rules);
 }
 
-// A boardsmith/next game names its moves as the keys of `moves` in `rules.game({ ... })` or `rules.world({ ... })`.
+// A boardsmith/stepped game names its moves as the keys of `moves` in `rules.game({ ... })` or `rules.world({ ... })`.
 function isRulesGameCall(scoped: ScopedSource, node: AstNode, rules: RulesExports): boolean {
   if (node.type !== 'CallExpression') return false;
   const callee = node.callee as AstNode;
@@ -929,8 +929,8 @@ function moveKeys(scoped: ScopedSource, value: Value, file: string | undefined):
   });
 }
 
-// The names of the moves a boardsmith/next game in this file declares; throws when the file builds a game whose moves it cannot read.
-export function findNextMoves(source: string, file?: string, rules: RulesExports = NO_RULES_EXPORTS): string[] {
+// The names of the moves a boardsmith/stepped game in this file declares; throws when the file builds a game whose moves it cannot read.
+export function findSteppedMoves(source: string, file?: string, rules: RulesExports = NO_RULES_EXPORTS): string[] {
   if (!/\b(game|world)\b/.test(source)) return [];
   const moves = new Set<string>();
   const scoped = parseScoped(source, file);
@@ -950,7 +950,7 @@ export function findNextMoves(source: string, file?: string, rules: RulesExports
 const DISPATCH_ENTRY_POINTS: Readonly<Record<string, number>> = Object.freeze({ play: 1 });
 
 export const DISPATCH_FORMS =
-  "table.play(seat, 'move') or world.play(seat, 'move') from boardsmith/next/testing, " +
+  "table.play(seat, 'move') or world.play(seat, 'move') from boardsmith/stepped/testing, " +
   "or a helper of the project's own under tests/ that passes the move name it is given to one of these. " +
   'The name may be written at the call, or come from an it.each row, a for...of, forEach, map or flatMap over a literal list, ' +
   'a field of an object literal, or either branch of a conditional';

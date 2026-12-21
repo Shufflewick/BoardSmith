@@ -219,9 +219,9 @@ A fresh session about to touch the scaffolded project's output should still read
 BoardSmith docs before generating any code: `node_modules/boardsmith/docs/getting-started.md`,
 `node_modules/boardsmith/docs/rules.md`, `node_modules/boardsmith/docs/kit.md`,
 `node_modules/boardsmith/docs/ui.md` and `node_modules/boardsmith/docs/testing.md`. The game is
-written with `boardsmith/next`: its rules are `src/rules/index.ts` (and any modules it imports),
+written with `boardsmith/stepped`: its rules are `src/rules/index.ts` (and any modules it imports),
 exporting `game`; its board, when it has one, is `src/ui/Board.vue`; its tests use `table` from
-`boardsmith/next/testing`. This file does not restate the docs' content;
+`boardsmith/stepped/testing`. This file does not restate the docs' content;
 `/bs-build-chunk`'s own `investigate` step owns the full required-reading discipline for chunk
 work. This scaffold step's concern is limited to: names derived correctly, `init` run from the
 right place, and the empty skeleton proven to compile and serve before any rules are written.

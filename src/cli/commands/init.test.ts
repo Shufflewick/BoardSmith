@@ -134,7 +134,7 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
 
     expect(link.startsWith('file:')).toBe(true);
     expect(link.startsWith('file:/')).toBe(false);
-    expect(existsSync(join(projectPath, link.replace(/^file:/, ''), 'src', 'next'))).toBe(true);
+    expect(existsSync(join(projectPath, link.replace(/^file:/, ''), 'src', 'stepped'))).toBe(true);
   });
 
   it('declares no manifest asset it did not create', async () => {

@@ -31,13 +31,13 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { runToolCapturingStdout } from '../lib/run-tool.js';
 import { runVueTsc } from '../lib/vue-tsc.js';
 import { resolveRealtimeMode } from '../lib/realtime-mode.js';
-import { firstTurnTipProblem } from '../../next/manifest.js';
+import { firstTurnTipProblem } from '../../stepped/manifest.js';
 import { realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import { realtimeSmokeProblems, SMOKE_STEPS } from '../lib/realtime-smoke.js';
 import { ENGINE_CONTRACT, RULES_WIRE_MEMBERS } from '../../contract/index.js';
-import type { GameRules } from '../../next/index.js';
+import type { GameRules } from '../../stepped/index.js';
 import { engineChangeHint } from '../lib/engine-changes.js';
 import { isRecord } from '../../utils/is-record.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -65,8 +65,8 @@ export interface TypeCheckRun {
 
 type ProjectConfig = Record<string, unknown>;
 
-// A boardsmith/next game, table or world, is played and checked the same way; a real-time game has no server rules.
-type ValidatedBackend = 'next' | 'realtime';
+// A boardsmith/stepped game, table or world, is played and checked the same way; a real-time game has no server rules.
+type ValidatedBackend = 'stepped' | 'realtime';
 
 interface ValidationRun {
   results: ValidationResult[];
@@ -85,9 +85,9 @@ async function runValidation(
   requireGameProject(cwd);
   const config: ProjectConfig = await readProjectConfig(cwd, { command, purpose: 'validate the game' });
   const realtime = resolveRealtimeMode(config);
-  const backend: ValidatedBackend = realtime ? 'realtime' : 'next';
+  const backend: ValidatedBackend = realtime ? 'realtime' : 'stepped';
 
-  results.push(validateMetadata(config, backend === 'next'));
+  results.push(validateMetadata(config, backend === 'stepped'));
 
   const typeCheck = options.typeCheck ?? (await typeCheckProject(cwd));
   results.push(typeCheck.result);
@@ -103,31 +103,31 @@ async function runValidation(
   results.push(await validateBundleSize(cwd, backend));
 
   results.push(await validateRequiredFiles(cwd, backend, config));
-  results.push(...(backend === 'realtime' ? await validateRealtimeRules(cwd, config) : await validateNextRules(cwd, config)));
+  results.push(...(backend === 'realtime' ? await validateRealtimeRules(cwd, config) : await validateSteppedRules(cwd, config)));
 
   return { results, guidance: backend };
 }
 
-// A boardsmith/next game's manifest comes from its rules, and its rules.js must fit the host; its other checks run in `boardsmith test`.
-async function validateNextRules(cwd: string, config: ProjectConfig): Promise<ValidationResult[]> {
-  const { configuredNextGame } = await import('../lib/next-game.js');
-  const { deriveNextManifest } = await import('./build.js');
-  const { buildNextBundle } = await import('./game-runtime.js');
+// A boardsmith/stepped game's manifest comes from its rules, and its rules.js must fit the host; its other checks run in `boardsmith test`.
+async function validateSteppedRules(cwd: string, config: ProjectConfig): Promise<ValidationResult[]> {
+  const { configuredSteppedGame } = await import('../lib/stepped-game.js');
+  const { deriveSteppedManifest } = await import('./build.js');
+  const { buildSteppedBundle } = await import('./game-runtime.js');
   let game: GameRules<unknown>;
   try {
-    game = await configuredNextGame(cwd, config, 'validate');
+    game = await configuredSteppedGame(cwd, config, 'validate');
   } catch (error) {
     return [{ name: 'Rules', passed: false, message: 'The rules did not load, so they could not be checked', details: [(error as Error).message] }];
   }
   let manifest: ValidationResult = { name: 'Manifest', passed: true, message: '' };
   try {
-    deriveNextManifest(config, game);
+    deriveSteppedManifest(config, game);
   } catch (error) {
     manifest = { name: 'Manifest', passed: false, message: 'The manifest cannot be derived from the rules', details: [(error as Error).message] };
   }
   try {
     const code = await withCommandBuildDir(cwd, 'validate', (tempDir) =>
-      buildNextBundle({ rulesPath: resolveRulesDir(cwd, config), tempDir, context: getProjectContext(cwd), members: RULES_WIRE_MEMBERS }),
+      buildSteppedBundle({ rulesPath: resolveRulesDir(cwd, config), tempDir, context: getProjectContext(cwd), members: RULES_WIRE_MEMBERS }),
     );
     // A host runs a world's rules.js in the same sandbox as a table's, under the same limit.
     return [manifest, checkServerBundleSize(code)];
@@ -217,7 +217,7 @@ export function successGuidance(backend: ValidationRun['guidance'], warnings: nu
         ),
     styleText('cyan', 'Next steps:'),
   ];
-  if (backend === 'next') {
+  if (backend === 'stepped') {
     lines.push(
       styleText('dim', '  boardsmith dev      - Play it, a seat per tab'),
       styleText('dim', "  boardsmith test     - Run its tests and the engine's checks"),
@@ -239,7 +239,7 @@ export function successGuidance(backend: ValidationRun['guidance'], warnings: nu
 export function checkMetadataIssues(config: Record<string, unknown>, next = false): string[] {
   const issues: string[] = [];
 
-  // These seed the platform's game record on first publish; a boardsmith/next game's rules state its displayName, as `name`.
+  // These seed the platform's game record on first publish; a boardsmith/stepped game's rules state its displayName, as `name`.
   const required = ['name', 'backend', ...(next ? [] : ['displayName']), 'description', 'audience', 'tags', 'playtime', 'cooperative'];
   for (const field of required) {
     if (config[field] === undefined || config[field] === null || config[field] === '') {
