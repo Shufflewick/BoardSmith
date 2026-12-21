@@ -98,7 +98,7 @@ full
 
 1. **<!-- claim text -->**
    > <!-- the exact source text, copied character for character -->
-   Source: <!-- <file> §"<heading>", or <file>:<line>-<line> for code -->
+   Source: <!-- <file> §"<heading or citation prefix>", or <file>:<line>-<line> for code -->
 
 ## Visibility Declaration
 <!-- What is hidden from whom, keyed to the claims above (e.g. "claim 3: opponent's hand is
