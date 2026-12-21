@@ -79,9 +79,9 @@ export interface RulesWire {
   worldPresenceEnding(resident: Resident, run: PresenceRun): WorldMoved;
   /** The move a referred seat founds with, or null for a world that takes no referrals: the first time a referred seat makes it, the host claims the referral for its inviter. */
   readonly founding: string | null;
-  /** Run the world's onJoin for a seat just given to a referred player, before its first view, with the inviter's seat from the platform's record, as worldPresenceEnding runs a handler. Refused in a world that takes no referrals. */
+  /** Run the world's onJoin once for a seat just given to a referred player, before its first view, with the inviter's seat from the platform's record, as worldPresenceEnding runs a handler. The rules keep no record of it, so a host runs it once per seat it gives. Refused in a world that takes no referrals. */
   worldJoin(resident: Resident, run: JoinRun): WorldMoved;
-  /** Run the world's onGrant for the inviter's seat with the platform's referral grant, as worldPresenceEnding runs a handler. Refused in a world that takes no referrals. */
+  /** Run the world's onGrant for the inviter's seat with the platform's referral grant, as worldPresenceEnding runs a handler. Only `missing` asks the host to run it again: a refusal, such as in a world that has ended or takes no referrals, is final, so the host stops delivering that grant. */
   worldGrant(resident: Resident, run: GrantRun): WorldMoved;
 }
 

@@ -53,10 +53,11 @@ repeating wake woken late runs once, and from version 10 world moves, wakes
 and presence handlers that may end the world: the state they return then has
 `ended` and the run sets no wake. The host stores `ended` with the engine's
 other fields and hands it back, so the rules refuse every later move, wake
-and presence change and offer no move, and it drops every wake it holds, and
-from version 11 referrals: the move a referred seat founds with, and a
-world's handlers for a referred seat it gives a player and for each referral
-grant. Versions 6 to 8's members refuse a
+and presence change and offer no move, and it drops every wake it holds.
+From version 11 a world takes referrals: `founding` names the move a
+referred seat founds with, `worldJoin` runs the world's handler for a seat
+the host gives a referred player, and `worldGrant` its handler for each
+referral grant. Versions 6 to 8's members refuse a
 repeating wake, which their hosts would run only once, and versions 4 to 9's
 refuse a run that ends the world, which their hosts would never learn). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the

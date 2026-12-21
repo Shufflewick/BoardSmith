@@ -1,6 +1,6 @@
 import { defineSchema, perSeat, rulesFor, value } from '../index.js';
 
-// A frontier that takes referrals: a referred settler is given a plot beside the one who invited them, and each referral the platform grants earns the inviter stars, once per grant.
+// A frontier that takes referrals: a referred settler is given a plot beside the one who invited them, and each referral the platform grants earns the inviter a star, once per grant.
 
 export const FRONTIER_SEATS = 4;
 export const PLOTS_APART = 10;
@@ -35,8 +35,8 @@ export const frontier = rules.world({
     onGrant: ({ draft, seat, grant, log }) => {
       const box = draft.rewards[seat] ?? { grants: [], stars: 0 };
       if (box.grants.includes(grant.id)) return;
-      draft.rewards[seat] = { grants: [...box.grants, grant.id], stars: box.stars + (grant.ordinal % 5 === 0 ? 5 : 1) };
-      log(`Your referral number ${grant.ordinal} earned you stars.`, { to: [seat] });
+      draft.rewards[seat] = { grants: [...box.grants, grant.id], stars: box.stars + 1 };
+      log(`Your referral number ${grant.ordinal} earned you a star.`, { to: [seat] });
     },
   },
 });

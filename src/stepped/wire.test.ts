@@ -311,6 +311,10 @@ describe('referrals on the wire', () => {
     expect(sent(notesWire.worldGrant(idle, { seat: 1, grant: { id: 'g', ordinal: 1, claimedAt: 0 }, now: 0 }))).toEqual({ ok: false, reason: 'Notes takes no referrals: it declares no referral.' });
   });
 
+  it('refuses a grant that is not an object, as a host may send', () => {
+    expect(sent(wire.worldGrant(resident, { seat: 1, grant: null as never, now: 5 }))).toEqual({ ok: false, reason: 'A referral grant is an object with its id, ordinal and claimedAt; this one gives null.' });
+  });
+
   it('refuses a referral in a world that has ended', () => {
     const ended = { ...resident, state: { ...resident.state, ended: true as const } };
     expect(sent(wire.worldJoin(ended, { seat: 2, inviterSeat: 1, now: 5 }))).toEqual({ ok: false, reason: 'This world has ended, so nothing more can happen in it.' });

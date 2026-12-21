@@ -18,11 +18,11 @@ describe('a frontier world that takes referrals', () => {
   it("runs onGrant for the inviter's seat with the platform's grant, which the world takes once per grant id", () => {
     const run = world(frontier, { now: 1_000 });
     const first = run.grant(1, grant);
-    expect(addressedTo(first.log, 1)).toEqual(['Your referral number 1 earned you stars.']);
+    expect(addressedTo(first.log, 1)).toEqual(['Your referral number 1 earned you a star.']);
     expect(addressedTo(first.log, 2)).toEqual([]);
     run.grant(1, grant);
-    run.grant(1, { id: 'grant-5', ordinal: 5, claimedAt: 1_000 });
-    expect(run.partitions['rewards/1']).toEqual({ grants: ['grant-1', 'grant-5'], stars: 6 });
+    run.grant(1, { id: 'grant-2', ordinal: 2, claimedAt: 1_000 });
+    expect(run.partitions['rewards/1']).toEqual({ grants: ['grant-1', 'grant-2'], stars: 2 });
   });
 
   it('refuses a join whose seats are not two different seats of the world', () => {

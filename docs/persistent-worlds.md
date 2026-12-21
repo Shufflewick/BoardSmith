@@ -452,9 +452,10 @@ const everyone = () => Array.from({ length: SEATS }, (_, i) => i + 1);
 
 const settle = rules
   .move({ label: 'Settle', who: everyone, when: ({ state, seat }) => (state.settled.includes(seat) ? 'You have settled already.' : true) })
-  .apply(({ draft, seat }) => {
+  .apply(({ draft, seat, log }) => {
     draft.plots[seat] ??= seat * 10;
     draft.settled = [...draft.settled, seat];
+    log(`Seat ${seat} settles plot ${draft.plots[seat]}.`);
   });
 
 export const frontier = rules.world({

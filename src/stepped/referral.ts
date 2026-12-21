@@ -76,8 +76,10 @@ export function joinToRun(game: Taking, state: WorldState<unknown>, run: JoinRun
 
 const within = (value: unknown, min: number, max: number): boolean => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
 
-// The grant crosses from the platform, so each field is checked before the world reads it.
-function grantRefusal({ grant: { id, ordinal, claimedAt }, now }: GrantRun): string | undefined {
+// The grant crosses from the platform, so it is checked before the world reads it.
+function grantRefusal(grant: unknown, now: number): string | undefined {
+  if (typeof grant !== 'object' || grant === null) return `A referral grant is an object with its id, ordinal and claimedAt; this one gives ${JSON.stringify(grant)}.`;
+  const { id, ordinal, claimedAt } = grant as Partial<Record<keyof ReferralGrant, unknown>>;
   if (!(typeof id === 'string' && within(id.length, 1, GRANT_ID_CHARS))) return `A referral grant's id is a string of 1 to ${GRANT_ID_CHARS} characters; this one gives ${JSON.stringify(id)}.`;
   if (!within(ordinal, 1, Number.MAX_SAFE_INTEGER)) return `A referral grant's ordinal counts the inviter's referrals from 1; this one gives ${JSON.stringify(ordinal)}.`;
   if (!within(claimedAt, 0, now)) return `A referral grant's claim time is a whole number of ms from 0 to now (${now}); this one gives ${JSON.stringify(claimedAt)}.`;
@@ -87,7 +89,7 @@ function grantRefusal({ grant: { id, ordinal, claimedAt }, now }: GrantRun): str
 export function grantToRun(game: Taking, run: GrantRun): Found {
   const referral = declared(game);
   if (typeof referral === 'string') return { ok: false, reason: referral };
-  const refusal = grantRefusal(run);
+  const refusal = grantRefusal(run.grant, run.now);
   if (refusal !== undefined) return { ok: false, reason: refusal };
   const { id, ordinal, claimedAt } = run.grant;
   const grant: ReferralGrant = { id, ordinal, claimedAt };
