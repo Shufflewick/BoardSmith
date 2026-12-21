@@ -151,6 +151,12 @@ describe('generatePackageJson — axe-core scaffold devDependency', () => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf8'));
     expect(own.peerDependencies.vitest).toBe(own.devDependencies.vitest.replace(/^\^/, '>='));
   });
+
+  it('requires, as an optional peer, at least the jsdom it tests with, whose matchMedia the UI uses (#2124)', () => {
+    const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf8'));
+    expect(own.peerDependencies.jsdom).toBe(own.devDependencies.jsdom.replace(/^\^/, '>='));
+    expect(own.peerDependenciesMeta.jsdom).toEqual({ optional: true });
+  });
 });
 
 describe('single-vue guarantee — the symlinked-boardsmith duplicate-vue trap', () => {

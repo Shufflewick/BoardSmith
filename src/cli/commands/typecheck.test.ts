@@ -109,6 +109,13 @@ describe('boardsmith typecheck in a game', () => {
     expect(run.code).toBe(0);
   });
 
+  it("keeps the game's own data attributes beside data-*", async () => {
+    const dir = await game({ vueCompilerOptions: { dataAttributes: ['role'] } });
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
   it('names tsconfig.json, not the file it generates, in what the compiler says about the config', async () => {
     const run = await spawnCli(['typecheck'], await game({ include: ['nothing/**/*.ts'] }));
     expect(run.stdout).toContain("config file 'tsconfig.json'");

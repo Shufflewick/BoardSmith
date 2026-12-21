@@ -141,16 +141,17 @@ describe('defineGameViteConfig', () => {
     expect(listed.status).toBe(0);
   }, 60_000);
 
-  it('refuses a test project named by a path, which it cannot hold to the test classes, in a plain run and a sims run (#2003)', () => {
-    const game = packedGameWith('bs-vite-config-classes-project-refused-', {
-      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n",
-      'tests/b.sim.test.ts': PASSING,
-    });
+  it.each([
+    [{ 'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n" }, "The test project 'tests' is named by a path"],
+    [{ 'vitest.workspace.ts': 'export default [{ extends: true }];\n' }, 'A vitest.workspace or vitest.projects file'],
+    [{ 'vitest.projects.json': '[]\n' }, 'A vitest.workspace or vitest.projects file'],
+  ])('refuses test projects it cannot hold to the test classes, in a plain run and a sims run: %j (#2003, #2124)', (files, refusal) => {
+    const game = packedGameWith('bs-vite-config-classes-project-refused-', { ...files, 'tests/b.sim.test.ts': PASSING });
 
     for (const args of [[], ['--mode', 'sims']]) {
       const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
 
-      expect(`${listed.stdout}${listed.stderr}`).toContain("The test project 'tests' is named by a path");
+      expect(`${listed.stdout}${listed.stderr}`).toContain(refusal);
       expect(listed.status).not.toBe(0);
     }
   }, 60_000);

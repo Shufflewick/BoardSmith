@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { configDefaults, mergeConfig } from 'vitest/config';
@@ -107,6 +108,8 @@ function classedProject(project, mode) {
   }));
 }
 
+const WORKSPACE_FILE = /^vitest\.(workspace|projects)\.([cm]?[jt]s|json)$/;
+
 /** @param {string} mode */
 const classExclude = (mode) => (mode === SIM_MODE ? [] : [SIM_FILES]);
 
@@ -178,6 +181,10 @@ function testClasses() {
   return {
     name: 'boardsmith:test-classes',
     config(config, { mode }) {
+      // Vitest 5 ignores such a file without a word, so its projects would silently not run.
+      if (readdirSync(resolve(config.root || process.cwd())).some((name) => WORKSPACE_FILE.test(name))) {
+        throw new Error('A vitest.workspace or vitest.projects file is not read by Vitest 5, so its projects would not run. List them inline in test.projects in vite.config.ts instead, and delete the file.');
+      }
       if (config.test?.projects) config.test.projects = config.test.projects.map((project) => classedProject(project, mode));
       return { test: { exclude: classExclude(mode) } };
     },

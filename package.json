@@ -89,8 +89,14 @@
   },
   "peerDependencies": {
     "@vitejs/plugin-vue": ">=6.1.2",
+    "jsdom": ">=31.3.0",
     "vitest": ">=5.1.2",
     "vue": "^3.5.48"
+  },
+  "peerDependenciesMeta": {
+    "jsdom": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

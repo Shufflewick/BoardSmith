@@ -17,7 +17,7 @@ export async function runVueTsc(cwd: string, args: string[]): Promise<{ code: nu
         // TypeScript 6 defaults rootDir to this file's folder, which holds none of the game's sources.
         ...(rootDirSet(gameConfig, cwd) ? {} : { compilerOptions: { rootDir: '../..' } }),
         // HTML allows a data attribute on any element; vue-tsc would report each one as an unknown prop.
-        vueCompilerOptions: { checkUnknownProps: true, dataAttributes: ['data-*'] },
+        vueCompilerOptions: { checkUnknownProps: true, dataAttributes: ['data-*', ...gameDataAttributes(gameConfig)] },
       }),
     );
     const run = await runToolCapturingStdout('vue-tsc', ['--noEmit', ...args, '-p', project], { cwd });
@@ -32,6 +32,11 @@ export function nameGameConfig(stdout: string, project: string): string {
 
 function readGameConfig(cwd: string): unknown {
   return ts.readConfigFile(join(cwd, 'tsconfig.json'), ts.sys.readFile).config;
+}
+
+// Set here, the list would replace the game's own rather than add to it.
+function gameDataAttributes(config: unknown): string[] {
+  return (config as { vueCompilerOptions?: { dataAttributes?: string[] } } | undefined)?.vueCompilerOptions?.dataAttributes ?? [];
 }
 
 function rootDirSet(config: unknown, cwd: string): boolean {

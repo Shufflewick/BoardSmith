@@ -34,7 +34,11 @@ export function setup(project) {
     );
     const unlinked = new Map();
     const { vitest } = project;
-    const related = vitest.config.related;
+    const { related, changed } = vitest.config;
+    const { lastFailed } = vitest.config.cliOptions;
+    // The run's own narrowing (--lastFailed, a --changed run's cached failures) would change the walk's answer.
+    vitest.config.changed = undefined;
+    vitest.config.cliOptions.lastFailed = undefined;
     try {
       for (const [test, read] of byTest) {
         const missing = [];
@@ -48,7 +52,8 @@ export function setup(project) {
         if (missing.length > 0) unlinked.set(test, missing);
       }
     } finally {
-      vitest.config.related = related;
+      Object.assign(vitest.config, { related, changed });
+      vitest.config.cliOptions.lastFailed = lastFailed;
     }
     if (unlinked.size === 0) return;
 

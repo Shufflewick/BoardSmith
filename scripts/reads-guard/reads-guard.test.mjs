@@ -8,7 +8,7 @@ import { tempTree } from '../../src/testing/temp-tree.test-helper.ts';
 const PROJECT_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const GUARD_DIR = join(PROJECT_ROOT, 'scripts', 'reads-guard');
 
-function runGuardedVitest(files) {
+function runGuardedVitest(files, runs = [{ args: [], env: {} }]) {
   const root = tempTree('bs-reads-guard-');
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'data'));
@@ -25,11 +25,15 @@ function runGuardedVitest(files) {
   );
   for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body.join('\n'));
   execFileSync('git', ['add', '.'], { cwd: root });
-  const run = spawnSync(process.execPath, [join(PROJECT_ROOT, 'node_modules', 'vitest', 'vitest.mjs'), 'run'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
+  const run = runs
+    .map(({ args, env }) =>
+      spawnSync(process.execPath, [join(PROJECT_ROOT, 'node_modules', 'vitest', 'vitest.mjs'), 'run', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1', ...env },
+      }),
+    )
+    .at(-1);
   return { status: run.status, output: run.stdout + run.stderr };
 }
 
@@ -55,6 +59,16 @@ describe('the reads guard in a real vitest run', () => {
 
   it('passes the same run once the test links the folder it walks', () => {
     const run = runGuardedVitest({ 'walks.test.mjs': ["import.meta.glob('/data/*.txt');", ...WALKS_DATA] });
+
+    expect(run.status, run.output).toBe(0);
+  }, 120_000);
+
+  it('judges the links the same under --lastFailed, which narrows the run (#2124)', () => {
+    const failsOnce = "it('fails when told to', () => expect(process.env.READS_GUARD_FAIL).toBeUndefined());";
+    const run = runGuardedVitest({ 'walks.test.mjs': ["import.meta.glob('/data/*.txt');", ...WALKS_DATA, failsOnce] }, [
+      { args: [], env: { READS_GUARD_FAIL: '1' } },
+      { args: ['--lastFailed'], env: {} },
+    ]);
 
     expect(run.status, run.output).toBe(0);
   }, 120_000);
