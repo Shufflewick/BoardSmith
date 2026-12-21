@@ -44,6 +44,22 @@ const sorting = letters.game({
   },
 });
 
+// A path that is one whole option, so a label could take every path for a whole one.
+const trail = rulesFor(defineSchema({ walked: value<string>() }));
+const hiking = trail.game({
+  name: 'Hiking',
+  players: { min: 1, max: 1 },
+  setup: () => ({ walked: '' }),
+  moves: {
+    hike: trail
+      .move({ label: 'Hike', who: () => 1 })
+      .choose('route', () => [['n', 'e'] as const])
+      .apply(({ draft, picks }) => {
+        draft.walked = picks.route.join('');
+      }),
+  },
+});
+
 async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, label?: OptionLabel<G>) {
   await game.open();
   const wrapper = mount(
@@ -84,6 +100,15 @@ describe('the action panel', () => {
     await game.seat(1).extend('n');
     await nextTick();
     expect(wrapper.get('.bs-stepped-panel__path').text()).toBe('So far: Route n');
+  });
+
+  it('hands the label the path built so far, which is shorter than any option', async () => {
+    const label: OptionLabel<typeof hiking> = ({ option }) => (typeof option === 'string' ? undefined : option.length === 1 ? `Starting ${option[0]}` : `${option[0]} then ${option[1]}`);
+    const { game, wrapper } = await panelOn(table(hiking, start(hiking, { seed: 'hiking', seats: 1 }).state), label);
+    await game.seat(1).extend('n');
+    await nextTick();
+    expect(wrapper.get('.bs-stepped-panel__path').text()).toBe('So far: Starting n');
+    expect(wrapper.findAll('.bs-stepped-panel__options button').map((button) => button.text())).toEqual(['n then e']);
   });
 
   it('shows every option, even two that read the same, as the options move about', async () => {

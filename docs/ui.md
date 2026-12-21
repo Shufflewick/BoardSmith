@@ -61,7 +61,7 @@ const label: OptionLabel<typeof game> = ({ option }) => NAMES[option];
 export default label;
 ```
 
-Import the game with `type` only, so no rules code is bundled into the page. For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far. The page throws if the file has no default export. Like the board, the file is found while `boardsmith dev` runs.
+Import the game with `type` only, so no rules code is bundled into the page. For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). The page throws if the file has no default export. Like the board, the file is found while `boardsmith dev` runs.
 
 **Undo** shows while the host says the seat may take back its last move (the engine's `canUndo`, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
