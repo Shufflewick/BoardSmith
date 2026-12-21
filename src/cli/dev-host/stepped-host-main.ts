@@ -69,7 +69,7 @@ function showBar(table: DevTableShown): void {
   );
   leave.hidden = !table.isWorld;
   expire.hidden = table.timer === null;
-  if (table.timer !== null) expire.title = `The time limit is ${table.timer.seconds} seconds; when it runs out the platform makes ${table.timer.idle} for each seat offered it.`;
+  if (table.timer !== null) expire.title = `The time limit is ${table.timer.seconds} seconds; when it runs out the platform makes ${table.timer.idle} for each seat it is offered and available to.`;
 }
 
 function stepLabel(step: DevTableShown['moves'][number]): string {

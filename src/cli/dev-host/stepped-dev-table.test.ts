@@ -100,6 +100,47 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(table.expire()).toEqual({ ok: false, reason: 'The table stands back in time. Go to the last move to let time run out.' });
   });
 
+  it('stops running out the timer at the first seat whose time limit the expiries before it ended', () => {
+    const roll = rulesFor(defineSchema({ ready: value<number[]>() }));
+    const waiting = (state: { readonly ready: readonly number[] }) => [1, 2].filter((seat) => !state.ready.includes(seat));
+    const game = roll.game({
+      name: 'Roll call',
+      players: { min: 2, max: 2 },
+      setup: () => ({ ready: [] }),
+      moves: {
+        ready: roll.move({ label: 'Ready', who: waiting }).apply(({ draft, seat }) => {
+          draft.ready = [...draft.ready, seat];
+        }),
+      },
+      timer: (state) => (waiting(state).length === 0 ? null : { window: state.ready.length, seconds: 10, idle: 'ready' }),
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [] });
+    expect(table.expire()).toEqual({ ok: true });
+    expect(table.shown().moves).toEqual([{ expire: 1, window: 0 }]);
+  });
+
+  it('stops the bots after a long run of their moves with no other step between, and says so', () => {
+    const chat = rulesFor(defineSchema({ said: value<number>() }));
+    const game = chat.game({
+      name: 'Chatter',
+      players: { min: 2, max: 2 },
+      setup: () => ({ said: 0 }),
+      moves: {
+        talk: chat.move({ label: 'Talk', who: () => [1, 2] }).apply(({ draft }) => {
+          draft.said += 1;
+        }),
+      },
+      bot: { fill: (view) => view, score: () => 0.5 },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [2] });
+    let owed = table.owed();
+    for (let made = 0; owed?.ok === true; made += 1) owed = table.owed();
+    expect(owed).toEqual({ ok: false, reason: 'The bots have made 50 moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.' });
+    expect(table.shown().moves).toHaveLength(50);
+    table.play(1, { move: 'talk', picks: {}, step: table.shown().frames[1]!.view.offers!.step }, 0);
+    expect(table.owed()).toEqual({ ok: true });
+  });
+
   it('refuses to let time run out when no time limit is running', () => {
     expect(createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null, bots: [] }).expire()).toEqual({ ok: false, reason: 'No time limit is running now, so there is no time to run out.' });
   });

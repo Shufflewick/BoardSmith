@@ -277,6 +277,25 @@ describe("boardsmith dev's campaign", () => {
   });
 });
 
+describe("boardsmith dev's New game", () => {
+  it('keeps dealing from the seed it had when a new game fails to start, through a reload of the rules', async () => {
+    const refusing = campaignSource.replace("setup: ({ carried }) => ({", "setup: ({ carried }) => carried !== null ? (() => { throw new Error('no second sitting'); })() : ({");
+    const cwd = steppedProject({ 'src/rules/index.ts': refusing });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: join(cwd, '.boardsmith-dev-store.json'), bots: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: table().frames[1]!.view.offers!.step } });
+    await page.receive({ type: 'restart' });
+    expect(table().notice).toMatch(/no second sitting/);
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    await page.receive({ type: 'save' });
+    const saved = table().notice!.match(/^Saved (\S+);/)![1]!;
+    expect(JSON.parse(readFileSync(join(cwd, saved), 'utf8'))).toMatchObject({ seed: 'test', moves: [{ move: 'finish' }] });
+  });
+});
+
 async function porch() {
   const cwd = steppedProject({ 'src/rules/index.ts': porchSource });
   const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });

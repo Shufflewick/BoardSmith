@@ -38,6 +38,9 @@ interface Position {
 // Dev's bots search at the middle level: strong enough to judge, quick enough to wait for.
 const BOT_LEVEL = 'medium';
 
+// A game where a bot always has a move, such as one any seat may make at any time, would otherwise keep the bots moving forever.
+const BOT_RUN = 50;
+
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it. The bots play the seats named.
 export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string; readonly carried: Carried | null; readonly bots: readonly number[] }) {
   // What the last sitting of a campaign left this one, and the seed it started from; a new sitting replaces both.
@@ -148,11 +151,16 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
 
   const latest = (): boolean => at === moves.length;
 
+  const botMade = (step: RecordedStep): boolean => 'picks' in step && options.bots.includes(step.seat);
+
   // A bot seat's move, searched from what its seat sees, seeded by the move list so a replay finds the same move.
   const botMove = (state: State<unknown>): Answer | null => {
     const seatOffers = offers(game, state);
     const seat = options.bots.find((bot) => seatOffers[bot]!.moves.some((offer) => offer.available));
     if (seat === undefined) return null;
+    let run = 0;
+    while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
+    if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
     const answer = searchMove(game, { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL });
     if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
     const played = record({ seat, move: answer.move, picks: answer.picks });
@@ -178,12 +186,13 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     // Time runs out for every seat the timer's idle move is offered to, as the platform's clock would make it.
     expire(): Answer {
       if (!latest()) return { ok: false, reason: 'The table stands back in time. Go to the last move to let time run out.' };
-      const { state } = positions[at]!;
-      const timer = due(game, state).timer;
+      const timer = due(game, positions[at]!.state).timer;
       if (timer === null) return { ok: false, reason: 'No time limit is running now, so there is no time to run out.' };
-      const seatOffers = offers(game, state);
-      const idle = Object.keys(seatOffers).map(Number).filter((seat) => seatOffers[seat]!.moves.some((offer) => offer.move === timer.idle && offer.available));
-      for (const seat of idle) {
+      // Each seat's time runs out on the state the ones before it left, while the same time limit runs.
+      for (let seat = 1; seat <= options.seats; seat += 1) {
+        const { state } = positions[at]!;
+        if (due(game, state).timer?.window !== timer.window) break;
+        if (!offers(game, state)[seat]!.moves.some((offer) => offer.move === timer.idle && offer.available)) continue;
         const ran = record({ expire: seat, window: timer.window });
         if (!ran.ok) return ran;
       }

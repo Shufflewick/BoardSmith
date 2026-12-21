@@ -184,10 +184,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     return path;
   };
 
-  const nextSeed = (): string => {
+  // The seed is kept only once the new game has started from it, so a failed start leaves the host and the table on the same deal.
+  const restartWith = async (next: Carried | null): Promise<void> => {
+    const nextSeed = `${args.seed}-${sittings + 1}`;
+    await call('restart', next, nextSeed);
     sittings += 1;
-    seed = `${args.seed}-${sittings}`;
-    return seed;
+    seed = nextSeed;
   };
 
   // A game that has ended carries what it leaves into the next sitting, kept in the project folder; one that has not starts its sitting again.
@@ -195,12 +197,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const next = carryStore === null ? null : await call('carry');
     if (carryStore !== null && next !== null) {
       // Kept only once the next sitting has started from it, so a setup that throws on it leaves the store as it was.
-      await call('restart', next, nextSeed());
+      await restartWith(next);
       await writeCarried(carryStore, next);
       carried = next;
       return `Started the next sitting with what the last one carried, kept in ${relative(cwd, carryStore)}.`;
     }
-    await call('restart', carried, nextSeed());
+    await restartWith(carried);
     return carried === null ? undefined : 'The game had not ended, so this sitting starts again from what the last one carried.';
   };
 
@@ -240,8 +242,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await playOwed();
   };
 
-  // A bot in the first seat, or work the setup leaves, plays before anyone joins.
-  await inTurn(playOwed);
+  // A bot in the first seat, or work the setup leaves, plays once the host is up; pages that join wait their turn behind it.
+  void inTurn(playOwed);
 
   return {
     async join(page) {

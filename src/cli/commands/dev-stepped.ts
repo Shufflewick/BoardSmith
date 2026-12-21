@@ -29,12 +29,14 @@ export function steppedDevTutorial(options: { readonly tutorial?: boolean; reado
 }
 
 // `--bot` seats the game's bot in each seat it names, sorted and each once.
-export function steppedDevBots(named: readonly number[], options: { readonly tutorial?: boolean }, game: { readonly name: string; readonly world?: true; readonly bot?: object }): number[] {
+export function steppedDevBots(named: readonly number[], options: { readonly tutorial?: boolean }, game: { readonly name: string; readonly world?: true; readonly bot?: object }, seats: number): number[] {
   if (named.length === 0) return [];
   if (game.world === true) throw new Error(`--bot gives seats to a game’s bot, but ${game.name} is a world, which cannot have one. Leave --bot out.`);
   if (game.bot === undefined) throw new Error(`--bot gives seats to the game’s bot, but ${game.name} has none. Give its rules.game a bot (see Bots in the docs), or leave --bot out.`);
   if (options.tutorial === true) throw new Error('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
-  return [...new Set(named)].sort((a, b) => a - b);
+  const bots = [...new Set(named)].sort((a, b) => a - b);
+  if (bots.length >= seats) throw new Error('--bot names every seat at the table, so nobody would play the bot. Leave at least one seat out of --bot.');
+  return bots;
 }
 
 // `--reset` forgets what a campaign carried; returns what it did, for dev to say, or nothing without the flag.

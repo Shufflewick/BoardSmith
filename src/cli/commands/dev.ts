@@ -213,8 +213,8 @@ async function startSteppedDev(options: DevOptions, botPlayers: number[], cwd: s
   if (strayPage !== undefined) throw new Error(strayPage);
   const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
   const tutorial = steppedDevTutorial(options, game);
-  const bots = steppedDevBots(botPlayers, options, game);
-  validateBotSeats(bots, seats);
+  validateBotSeats(botPlayers, seats);
+  const bots = steppedDevBots(botPlayers, options, game, seats);
   const reset = steppedDevReset(options, game, cwd);
   if (reset !== undefined) console.log(styleText('dim', `  ${reset}`));
   await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, bots, ...serving, tutorial });

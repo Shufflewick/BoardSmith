@@ -44,12 +44,13 @@ describe('boardsmith dev on a boardsmith/stepped world', () => {
 });
 
 describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
-  it('seats the bot in each seat named, once, and refuses a game with no bot, a world and the tutorial', () => {
-    expect(steppedDevBots([], {}, checkers)).toEqual([]);
-    expect(steppedDevBots([2, 1, 2], {}, checkers)).toEqual([1, 2]);
-    expect(() => steppedDevBots([2], {}, cribbage)).toThrow('--bot gives seats to the game’s bot, but Cribbage has none. Give its rules.game a bot (see Bots in the docs), or leave --bot out.');
-    expect(() => steppedDevBots([2], {}, hall)).toThrow('--bot gives seats to a game’s bot, but The Hall is a world, which cannot have one. Leave --bot out.');
-    expect(() => steppedDevBots([2], { tutorial: true }, checkers)).toThrow('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
+  it('seats the bot in each seat named, once, and refuses every seat, a game with no bot, a world and the tutorial', () => {
+    expect(steppedDevBots([], {}, checkers, 2)).toEqual([]);
+    expect(steppedDevBots([2, 2], {}, checkers, 2)).toEqual([2]);
+    expect(() => steppedDevBots([2, 1], {}, checkers, 2)).toThrow('--bot names every seat at the table, so nobody would play the bot. Leave at least one seat out of --bot.');
+    expect(() => steppedDevBots([2], {}, cribbage, 2)).toThrow('--bot gives seats to the game’s bot, but Cribbage has none. Give its rules.game a bot (see Bots in the docs), or leave --bot out.');
+    expect(() => steppedDevBots([2], {}, hall, 40)).toThrow('--bot gives seats to a game’s bot, but The Hall is a world, which cannot have one. Leave --bot out.');
+    expect(() => steppedDevBots([2], { tutorial: true }, checkers, 2)).toThrow('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
   });
 
   it("opens a tab for each seat but the bot's, which the bot plays", async () => {
