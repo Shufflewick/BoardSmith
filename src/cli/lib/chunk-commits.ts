@@ -1,4 +1,4 @@
-import { gitNames, gitOutput as git } from './git-output.js';
+import { gitBytes, gitNames, gitOutput as git } from './git-output.js';
 import { DESIGN_DIR } from './project-paths.js';
 
 export interface ChunkCommit {
@@ -119,8 +119,12 @@ function pinnedCommit(history: ChunkCommit[], slug: string, ref: string): Pinned
 }
 
 export async function fileAtCommit(projectDir: string, commit: string, rel: string): Promise<string | undefined> {
+  return (await blobAtCommit(projectDir, commit, rel))?.toString('utf-8');
+}
+
+export async function blobAtCommit(projectDir: string, commit: string, rel: string): Promise<Buffer | undefined> {
   try {
-    return await git(projectDir, ['show', `${commit}:./${rel}`]);
+    return await gitBytes(projectDir, ['show', `${commit}:./${rel}`]);
   } catch {
     return undefined;
   }

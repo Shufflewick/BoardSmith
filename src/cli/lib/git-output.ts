@@ -1,18 +1,22 @@
 import { execFile } from 'node:child_process';
 
 // Every CLI git call goes through here (#531), so core.quotePath=false and the large buffer apply everywhere.
-export function gitOutput(dir: string, args: string[], options: { env?: NodeJS.ProcessEnv } = {}): Promise<string> {
+export async function gitOutput(dir: string, args: string[], options: { env?: NodeJS.ProcessEnv } = {}): Promise<string> {
+  return String(await gitBytes(dir, args, options));
+}
+
+export function gitBytes(dir: string, args: string[], options: { env?: NodeJS.ProcessEnv } = {}): Promise<Buffer> {
   return new Promise((resolvePromise, reject) => {
     execFile(
       'git',
       ['-c', 'core.quotePath=false', ...args],
-      { cwd: dir, maxBuffer: 256 * 1024 * 1024, env: options.env },
+      { cwd: dir, maxBuffer: 256 * 1024 * 1024, env: options.env, encoding: 'buffer' },
       (error, stdout, stderr) => {
         if (error) {
           const said = String(stderr).trim();
           const message = `git ${args.join(' ')} failed: ${said || error.message.trim()}`;
           reject(Object.assign(new Error(message), { code: error.code, stderr: said }));
-        } else resolvePromise(String(stdout));
+        } else resolvePromise(stdout);
       },
     );
   });

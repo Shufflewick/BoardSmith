@@ -30,7 +30,7 @@ import { checkConstraints } from './constraint-check.js';
 import { verifiedProblem } from '../lib/verify-result.js';
 import { escapeRegExp } from '../../utils/regexp.js';
 import { gitOutput as git, gitSucceeds } from '../lib/git-output.js';
-import { type ChunkCommit, commitName, fileAtCommit } from '../lib/chunk-commits.js';
+import { type ChunkCommit, blobAtCommit, commitName } from '../lib/chunk-commits.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { bodyField } from '../lib/ledger-entries.js';
 import { projectDirOption } from '../lib/user-path.js';
@@ -165,6 +165,11 @@ async function needsDesignerPlaytest(projectDir: string, slug: string, chunkText
 const MISSING = 'missing';
 const OUTSIDE_PROJECT = 'outside-project';
 
+// Hashes the committed form: with core.autocrlf=true git checks the same blob out with CRLF (#2104).
+export function codeHash(content: Buffer): string {
+  return sha256Hex(Buffer.from(content.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'));
+}
+
 // design/ is left out: close writes the ledgers after the sign-off, and none of it is the code the designer played.
 export async function chunkCodeFiles(projectDir: string, chunkText: string): Promise<CodeFiles> {
   const design = designDir(projectDir);
@@ -177,8 +182,8 @@ export async function chunkCodeFiles(projectDir: string, chunkText: string): Pro
       continue;
     }
     if (isSameOrInside(design, abs)) continue;
-    const content = await readIfExists(abs, fs.readFile);
-    files[path] = content ? sha256Hex(content) : MISSING;
+    const content = await readIfExists(abs, (file) => fs.readFile(file));
+    files[path] = content ? codeHash(content) : MISSING;
   }
   return files;
 }
@@ -611,9 +616,9 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
       throw new Error(`${commitName({ hash, label })} changed ${path}. Sign off the editing chunk with \`npx --no-install boardsmith-pipeline chunk-signoff ${slug}\`.`);
     }
   }
-  const before = await fileAtCommit(dir, base, path);
+  const before = await blobAtCommit(dir, base, path);
   if (before === undefined) throw new Error(`Cannot read ${path} at ${base}. Pass --base <commit-before-fix> with the signed file.`);
-  return sha256Hex(before);
+  return codeHash(before);
 }
 
 export async function planFixSignoffs(dir: string, changed: Set<string>, base: string, fix: string): Promise<MergeSignoff[]> {
