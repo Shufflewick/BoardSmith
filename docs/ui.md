@@ -248,7 +248,7 @@ The page sets these, and a board works inside them:
 
 ### Seat colours
 
-Draw each seat's pieces in `var(--bsg-seat-N)`, where N is the seat number. With no more, every seat has the theme's colour: seats 1 to 6 have one each, and a game for more seats sets the rest in its stylesheet.
+Draw each seat's pieces in its token, `--bsg-seat-N` for seat N: seat 2's in `var(--bsg-seat-2)`. By default each seat has the theme's colour: seats 1 to 6 have one each, and a game for more seats sets the rest in its stylesheet.
 
 To let players choose their colour, list the choices in `boardsmith.json`:
 
@@ -259,7 +259,7 @@ To let players choose their colour, list the choices in `boardsmith.json`:
 ]
 ```
 
-Give at least one colour per seat the game can have, each with its own id and its own `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in `var(--bsg-seat-N)` shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` offers no choice: its seats keep the theme's colours. Only a table game takes `colorPalette`: a world seats players as they arrive, and a real-time game's page never receives a choice.
+Give at least one colour per seat the game can have, each with its own id and its own `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in those tokens shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` offers no choice: its seats keep the theme's colours. Only a table game takes `colorPalette`: a world seats players as they arrive, and a real-time game's page never receives a choice.
 
 ## Playing on a Phone
 
