@@ -40,7 +40,7 @@ function entryProblem(key: string, value: unknown): string | undefined {
   }
   if (isAgentTypeName(value)) return undefined;
   return (
-    `"agents.${key}" must be the name of a Claude Code agent type, with no spaces, e.g. "${key === 'review' ? 'reviewer' : 'senior'}". ` +
+    `"agents.${key}" must be the name of an agent your harness can start (Claude Code, Codex or Antigravity), with no spaces, e.g. "${key === 'review' ? 'reviewer' : 'senior'}". ` +
     `Got ${JSON.stringify(value)}. Leave the role out to dispatch it as ${defaultAgentType(key as Role)}.`
   );
 }
