@@ -8,8 +8,9 @@ import { createState, type DeepReadonly, type Json, type State, type WorldState 
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { presenceAt, wakeAt, worldMove, worldNextPick, worldOffers, worldPresence, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
+import { presenceAt, wakeAt, worldMove, worldNextPick, worldGrant, worldJoin, worldOffers, worldPresence, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
 import { nextDue, pendingAfter, runsAt, type PresenceChange, type SetWake, type WakeRun, type Wakes } from './clock.js';
+import type { ReferralGrant } from './referral.js';
 import { SeededRandom } from '../utils/random.js';
 
 type DataOf<G> = G extends GameRules<infer T> ? T : never;
@@ -300,6 +301,10 @@ export interface HostedWorld<G> {
   depart(seat: number): WorldMove;
   /** Run the world's `leave` handler, as a host does when the seat is given up, before its chair goes to anyone else. */
   leave(seat: number): WorldMove;
+  /** Run the world's referral onJoin, as a host does when it gives `seat` to a player `inviterSeat` referred; throws the world's reason when it is refused. */
+  join(seat: number, inviterSeat: number): WorldMove;
+  /** Run the world's referral onGrant for the inviter's seat with the platform's grant, claimed by now; throws the world's reason when it is refused. */
+  grant(seat: number, grant: ReferralGrant): WorldMove;
 }
 
 // A world held as a host holds one: each partition stored apart, a seat shown what it sees, and each call run again with what it reached loaded.
@@ -342,8 +347,17 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
     nextPick: (partial: Omit<Submission, 'step'>) => loading(partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
     // Started from what the seat sees, as a move is: a handler is about its seat.
     presence(seat: number, change: PresenceChange): WorldMove {
-      const { answer, runs } = loading(seat, (given) => worldPresence(rules, given, { seat, change, now }));
-      if (!answer.ok) throw new Error(`Seat ${seat}'s ${change} was refused: ${answer.reason}`);
+      return this.handle(seat, change, (given) => worldPresence(rules, given, { seat, change, now }));
+    },
+    join(seat: number, inviterSeat: number): WorldMove {
+      return this.handle(seat, 'join', (given) => worldJoin(rules, given, { seat, inviterSeat, now }));
+    },
+    grant(seat: number, grant: ReferralGrant): WorldMove {
+      return this.handle(seat, 'grant', (given) => worldGrant(rules, given, { seat, grant, now }));
+    },
+    handle(seat: number, name: string, run: (given: Resident) => WorldMoved<unknown>): WorldMove {
+      const { answer, runs } = loading(seat, run);
+      if (!answer.ok) throw new Error(`Seat ${seat}'s ${name} was refused: ${answer.reason}`);
       this.keep(answer);
       return { runs, log: answer.log, events: answer.events };
     },
@@ -420,6 +434,8 @@ export function world<G>(game: G, setup: { readonly seed?: string; readonly now?
     arrive: (seat) => host.presence(seat, 'arrive'),
     depart: (seat) => host.presence(seat, 'depart'),
     leave: (seat) => host.presence(seat, 'leave'),
+    join: (seat, inviterSeat) => host.join(seat, inviterSeat),
+    grant: (seat, grant) => host.grant(seat, grant),
   };
 }
 

@@ -3,6 +3,7 @@ import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentStat
 import { hall } from './examples/hall.js';
 import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { notes } from './examples/notes.js';
+import { frontier } from './examples/frontier.js';
 import { DAY_MS, season, STEWARD } from './examples/season.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
@@ -280,5 +281,38 @@ describe('a world that ends on the wire', () => {
     expect(sent(wire.worldMove(before, calling))).toEqual(refused);
     expect(sent(wire.worldPlay(before, { seat: STEWARD, move: 'call', picks: {}, step: 1 }))).toEqual(refused);
     expect(sent(wire.worldPresenceRepeating(before, { seat: STEWARD, change: 'leave', now: 10 }))).toEqual(refused);
+  });
+});
+
+describe('referrals on the wire', () => {
+  const wire = rulesWire(frontier);
+  const schema = schemaFromJson(sent(wire.schema));
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 4, options: {} })).state;
+  const resident = { state: residentState(schema, engine, partitionsOf(schema, data as Record<string, Json>)), absent: [] };
+
+  it('names the move a referred seat founds with, so a host claims the referral when that seat makes it, and null for a world that takes none', () => {
+    expect(sent(wire.founding)).toBe('settle');
+    expect(sent(rulesWire(notes).founding)).toBeNull();
+  });
+
+  it("runs onJoin with the host's trusted inviter seat, and onGrant with the platform's grant", () => {
+    const joined = sent(wire.worldJoin(resident, { seat: 2, inviterSeat: 1, now: 5 }));
+    expect(joined.ok && joined.changes).toEqual([{ op: 'set', path: ['data', 'plots', '2'], value: 11 }]);
+    const granted = sent(wire.worldGrant({ ...resident, absent: ['rewards/1'] }, { seat: 1, grant: { id: 'g', ordinal: 1, claimedAt: 5 }, now: 5 }));
+    expect(granted.ok && granted.changes).toEqual([{ op: 'set', path: ['data', 'rewards', '1'], value: { grants: ['g'], stars: 1 } }]);
+  });
+
+  it('answers a host delivering a referral to a world that takes none with a refusal it can show', () => {
+    const notesWire = rulesWire(notes);
+    const notesSchema = schemaFromJson(sent(notesWire.schema));
+    const started = sent(notesWire.setup({ seed: 'wire', seats: 3, options: {} })).state;
+    const { data: notesData, ...notesEngine } = started;
+    const idle = { state: residentState(notesSchema, notesEngine, partitionsOf(notesSchema, notesData as Record<string, Json>)), absent: [] };
+    expect(sent(notesWire.worldGrant(idle, { seat: 1, grant: { id: 'g', ordinal: 1, claimedAt: 0 }, now: 0 }))).toEqual({ ok: false, reason: 'Notes takes no referrals: it declares no referral.' });
+  });
+
+  it('refuses a referral in a world that has ended', () => {
+    const ended = { ...resident, state: { ...resident.state, ended: true as const } };
+    expect(sent(wire.worldJoin(ended, { seat: 2, inviterSeat: 1, now: 5 }))).toEqual({ ok: false, reason: 'This world has ended, so nothing more can happen in it.' });
   });
 });

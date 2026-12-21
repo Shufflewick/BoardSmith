@@ -6,6 +6,7 @@ import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
 import { carriedIn, carriedOut, checkCarry, CarryRefused, type Carried, type CarriedTools, type Carry } from './carry.js';
+import { checkReferral, type Referral, type Referring } from './referral.js';
 import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Presence, type PresenceChange, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
@@ -232,6 +233,8 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly wakes?: Readonly<Record<string, unknown>>;
   /** A world's presence handlers, which the host runs for a seat as its pages open and close and when it is given up. */
   readonly presence?: Readonly<Partial<Record<PresenceChange, unknown>>>;
+  /** How a world takes the referrals only the platform knows of: the move a referred seat founds with, and the handlers the host runs. */
+  readonly referral?: Referring;
 }
 
 /** Who won an ended game: the winning seats, or a draw. */
@@ -283,7 +286,7 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes' | 'presence' | 'carry'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes' | 'presence' | 'referral' | 'carry'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
@@ -301,6 +304,8 @@ type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A>
   readonly after?: (draft: Draft<T>, tools: Tools & Effects<E> & AfterClockOf<A>) => void;
   /** What the host runs for a seat, which no seat is offered: `arrive` when its first page opens, `depart` once its last page has stayed closed for the host's grace, and `leave` when the seat is given up, before its chair goes to anyone else. */
   readonly presence?: Presence<T, E, A>;
+  /** How the world takes the referrals only the platform knows of: the move a referred seat founds with, where to place a referred seat, and the rewards its inviter is granted. */
+  readonly referral?: Referral<T, E, A, NoInfer<keyof M & string>>;
 } & ([A] extends [never] ? { readonly wakes?: undefined } : { readonly wakes: { readonly [K in keyof A]: Wake<T, A[K]> } });
 
 export interface Rules<T, Phase, W extends Views, E, A = never> {
@@ -356,6 +361,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
       if (Object.hasOwn(definition, 'carry')) throw new Error(`${definition.name} declares carry, but a world cannot: its state already lasts. Leave carry out.`);
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
+      checkReferral(definition.name, definition.moves, definition.referral);
       return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
     game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, Moves<StateOf<S>>, unknown, unknown>) => {
