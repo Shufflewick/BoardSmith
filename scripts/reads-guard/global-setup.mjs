@@ -24,6 +24,7 @@ export function setup(project) {
   return async () => {
     const reads = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
     rmSync(logDir, { recursive: true, force: true });
+    if (reads.length === 0) return;
     // Untracked too, so a new file is checked before its first commit.
     const files = new Set(
       execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0'),
@@ -32,6 +33,8 @@ export function setup(project) {
       reads.filter(({ test, file }) => files.has(file) && !UNLINKABLE.has(rel(test)) && !rerunsAll(`${slashed(root)}/${file}`, project.config.forceRerunTriggers)),
       ({ test }) => test,
     );
+    // An empty filter would make the walk below cover every test in the repository.
+    if (byTest.size === 0) return;
     const unlinked = new Map();
     const { vitest } = project;
     const { related, changed } = vitest.config;

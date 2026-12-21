@@ -368,7 +368,6 @@ const reporter = {
     this.modules.set(module.project.name + '\\0' + module.moduleId, module);
   },
   onInit(ctx) {
-    this.ctx = ctx;
     const configs = [ctx.config, ...ctx.projects.map((project) => project.config)];
     if (process.env.BOARDSMITH_REACH && configs.some((config) => config.globalSetup?.length > 0)) {
       writeFileSync(process.env.BOARDSMITH_REACH + '/${GLOBAL_SETUP_MARK}', '');
@@ -409,7 +408,8 @@ const reporter = {
     process.send({ type: 'boardsmith-mutant-failed' });
   },
   onTestRunEnd(modules = [], errors = []) {
-    if (this.refused) return;
+    // Once stopped, the report is written and the run is being killed; a second write could leave it half-written.
+    if (this.refused || this.stopped) return;
     const report = modules.map((module) => ({
       path: module.moduleId,
       failed: module.state() === 'failed',
