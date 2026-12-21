@@ -67,8 +67,9 @@ export interface RulesWire {
   /** What a game that has ended leaves the next sitting, for the host to call once: each part JSON its parsers read back, within the cap, null where nothing is carried. Throws when a part does not fit. */
   carry(state: State<WireData>): Carried;
   /**
-   * worldMoveRepeating, which may end the world: its state then has `ended`. The host stores it with the engine's other fields and hands
-   * it back on every world call, where no move, wake or presence handler runs and no seat is offered a move.
+   * worldMoveRepeating, which may end the world: its state then has `ended`, and it sets no wake. The host stores `ended` with the engine's
+   * other fields and hands it back on every world call, where no move, wake or presence handler runs and no seat is offered a move, and
+   * drops every wake it holds.
    */
   worldMoveEnding(resident: Resident, move: Submission & { readonly now: number }): WorldMoved;
   /** worldWakeRepeating, which may end the world as worldMoveEnding does. */

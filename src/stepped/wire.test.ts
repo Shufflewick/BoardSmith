@@ -165,7 +165,13 @@ describe('a repeating wake on the wire', () => {
     name: 'Metronome',
     seats: 1,
     setup: () => ({ beats: [] }),
-    moves: { start: rules.move({ label: 'Start', who: () => [1] }).apply(({ now, wake }) => wake('beat', { at: now + 60_000, every: 60_000, move: 'beat', args: null })) },
+    moves: {
+      start: rules.move({ label: 'Start', who: () => [1] }).apply(({ now, wake }) => wake('beat', { at: now + 60_000, every: 60_000, move: 'beat', args: null })),
+      last: rules.move({ label: 'Last beat', who: () => [1] }).apply(({ now, wake, end }) => {
+        wake('beat', { at: now + 60_000, move: 'beat', args: null });
+        end();
+      }),
+    },
     wakes: {
       beat: rules.wake({
         args: () => null,
@@ -188,6 +194,11 @@ describe('a repeating wake on the wire', () => {
     const woken = sent(wire.worldWakeRepeating({ state: started.state, absent: [] }, { ...row!, until: 72 * 3_600_000 + 30_000 }));
     expect(woken.ok && woken.state.data).toEqual({ beats: [{ now: 72 * 3_600_000, missed: 72 * 60 - 1 }] });
     expect(woken.ok && woken.wakes).toEqual({ set: [{ key: 'beat', at: 72 * 3_600_000 + 60_000, every: 60_000, move: 'beat', args: null }], unset: [] });
+  });
+
+  it('sets no wake for a host to store in a run that ends the world, which will run none', () => {
+    const ended = sent(wire.worldMoveEnding(resident, { ...startMove, move: 'last' }));
+    expect(ended.ok && ended.wakes).toEqual({ set: [], unset: [] });
   });
 
   it('refuses a wake the host runs before it is due', () => {

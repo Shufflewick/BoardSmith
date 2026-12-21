@@ -11,13 +11,20 @@ describe('a season world its rules end', () => {
     run.play(STEWARD, 'open');
     run.play(2, 'score');
     expect(run.ended).toBe(false);
-    const woken = run.advance(SEASON_MS + DAY_MS);
-    expect(woken.map(({ key, now }) => [key, now])).toEqual([['close', SEASON_MS]]);
-    expect(addressedTo(woken[0]!.log, 2)).toEqual(['Thirty days have passed: the season is over.']);
+    const woken = Array.from({ length: 31 }, () => run.advance(DAY_MS)).flat();
+    expect(woken.at(-1)!.key).toBe('close');
+    expect(addressedTo(woken.at(-1)!.log, 2)).toEqual(['Thirty days have passed: the season is over.']);
     expect(run.ended).toBe(true);
+    expect(run.partitions['days']).toBe(30);
     expect(run.wakes).toEqual([]);
-    expect(run.partitions['days']).toBe(0);
     expect(run.advance(SEASON_MS)).toEqual([]);
+  });
+
+  it('never runs a repeating wake woken late past the end, which runs at the last time it fell due', () => {
+    const run = world(season);
+    run.play(STEWARD, 'open');
+    expect(run.advance(SEASON_MS + DAY_MS).map(({ key, now }) => [key, now])).toEqual([['close', SEASON_MS]]);
+    expect(run.partitions['days']).toBe(0);
   });
 
   it('offers no move once it has ended, and refuses one submitted anyway', () => {

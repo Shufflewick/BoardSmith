@@ -35,6 +35,11 @@ export type WorldMoved<E = Json, S extends Stored = Kept> =
   | { readonly ok: false; readonly reason: string }
   | Missing;
 
+// A world that has ended runs no wake, so a run that ends it sets none for the host to store.
+function wakesAfter(state: Kept, wakes: Wakes): Wakes {
+  return isEnded(state) ? { set: [], unset: [] } : wakes;
+}
+
 class Unreached extends Error {
   constructor(readonly partitions: readonly string[]) {
     super(`The rules reached ${partitions.join(', ')}, which ${partitions.length === 1 ? 'is' : 'are'} not loaded.`);
@@ -256,7 +261,7 @@ function moveAt<E>(game: GameRules<unknown>, resident: Resident, submission: Sub
       const clock = clocked(game, now);
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => walked.definition.effect(joined({ draft, seat, picks: walked.picks }, tools)));
       const raise: Change = { op: 'set', path: ['steps', String(seat)], value: world.state.steps[seat]! + 1 };
-      return { ok: true as const, ...moved, state: applyChanges(moved.state, [raise]), changes: [...moved.changes, raise], wakes: clock.wakes() };
+      return { ok: true as const, ...moved, state: applyChanges(moved.state, [raise]), changes: [...moved.changes, raise], wakes: wakesAfter(moved.state, clock.wakes()) };
     }),
   );
 }
@@ -276,7 +281,7 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
       if (!found.ok) return found;
       const clock = clocked(game, found.now);
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools)));
-      return { ok: true as const, ...moved, wakes: repeated(run, found.now, clock.wakes()) };
+      return { ok: true as const, ...moved, wakes: wakesAfter(moved.state, repeated(run, found.now, clock.wakes())) };
     }),
   );
 }
@@ -296,7 +301,7 @@ export function worldPresence<T, E>(rules: GameRules<T, Views, unknown, unknown,
       if (!found.ok) return found;
       const clock = clocked(game, run.now);
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools)));
-      return { ok: true as const, ...moved, wakes: clock.wakes() };
+      return { ok: true as const, ...moved, wakes: wakesAfter(moved.state, clock.wakes()) };
     }),
   );
 }

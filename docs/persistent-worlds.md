@@ -419,6 +419,10 @@ export const season = rules.world({
 - **After it, nothing more happens.** No seat is offered a move, and a move, a wake or a presence
   change is refused with "This world has ended, so nothing more can happen in it." The wakes
   pending never run. Seats can still look at the world as it was left.
+- **A repeating wake woken late past the end never runs**, as it runs once at the last time it
+  fell due, after the end. A world woken a day late with a daily tick and a season that closes
+  in between loses that tick's catch-up run, so a wake that ends the world settles from `now`
+  whatever the repeats still owed.
 - **Keep the final standings in your own state** and show them on the board or in the log, as
   `close` does. The platform records that the world ended, not who led it.
 - **`end()` is a world's only.** A game ends by itself once no seat has a move, so a game's move

@@ -4,7 +4,7 @@ import { replay } from '../../stepped/testing.js';
 import { createDevTable } from './stepped-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../stepped/examples/campfire.js';
 import { notes, REMIND_MS, WANDERERS } from '../../stepped/examples/notes.js';
-import { season, SEASON_SEATS, STEWARD } from '../../stepped/examples/season.js';
+import { season, SEASON_MS, SEASON_SEATS, STEWARD } from '../../stepped/examples/season.js';
 import { caravan, FIRST_SUPPLIES, RESUPPLY } from '../../stepped/examples/caravan.js';
 import { DEPLOY_SECONDS, skirmish } from '../../stepped/examples/skirmish.js';
 
@@ -431,5 +431,12 @@ describe("the dev host's table for a world its rules end", () => {
     expect(table.presence(2, 'arrive', 20)).toEqual({ ok: true });
     expect(table.shown()).toMatchObject({ moves: [{ move: 'open' }, { move: 'call' }] });
     expect(table.shown().notice).toBeUndefined();
+  });
+
+  it('records no presence change that arrives after a wake due before it has ended the world', () => {
+    const table = createDevTable(ending, { seats: SEASON_SEATS, seed: 'dev', carried: null, bots: [] });
+    table.play(STEWARD, { move: 'open', picks: {}, step: 0 }, 0);
+    expect(table.presence(2, 'arrive', SEASON_MS + 1)).toEqual({ ok: true });
+    expect(table.shown().moves).toMatchObject([{ move: 'open' }, { wake: 'noon' }, { wake: 'close' }]);
   });
 });

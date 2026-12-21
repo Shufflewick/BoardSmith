@@ -19,14 +19,14 @@ function noArgs(stored: Json): null {
   throw new Error(`The season's wakes take no args; this one gives ${JSON.stringify(stored)}.`);
 }
 
-const rules = rulesFor(schema, { wakes: wakes<{ dawn: null; close: null }>() });
+const rules = rulesFor(schema, { wakes: wakes<{ noon: null; close: null }>() });
 const everyone = () => Array.from({ length: SEASON_SEATS }, (_, i) => i + 1);
 
 const open = rules
   .move({ label: 'Open the season', who: () => [STEWARD], when: ({ state }) => (state.open ? 'The season is already open.' : true) })
   .apply(({ draft, now, wake }) => {
     draft.open = true;
-    wake('dawn', { at: now + DAY_MS, every: DAY_MS, move: 'dawn', args: null });
+    wake('noon', { at: now + DAY_MS / 2, every: DAY_MS, move: 'noon', args: null });
     wake('close', { at: now + SEASON_MS, move: 'close', args: null });
   });
 
@@ -49,7 +49,7 @@ export const season = rules.world({
   setup: () => ({ open: false, days: 0, points: Object.fromEntries(everyone().map((seat) => [seat, 0])) }),
   moves: { open, score, call },
   wakes: {
-    dawn: rules.wake({
+    noon: rules.wake({
       args: noArgs,
       apply: ({ draft, missed }) => {
         draft.days += 1 + missed;
