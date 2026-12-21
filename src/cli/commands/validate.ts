@@ -7,7 +7,7 @@ import { scanSandboxViolations } from '../lib/sandbox-scan.js';
 import { listFiles } from '../lib/source-files.js';
 import {
   findUnknownKeysIn,
-  realtimePaletteProblem,
+  paletteBackendProblem,
   unknownKeyMessages,
   ALLOWED_PLATFORM_KEYS,
   ALLOWED_PLATFORM_ID_KEYS,
@@ -335,7 +335,7 @@ function checkPlatformBlockShapes(config: Record<string, unknown>): string[] {
 
   const firstTurnTip = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (firstTurnTip !== undefined) issues.push(firstTurnTip);
-  const palette = realtimePaletteProblem(config);
+  const palette = paletteBackendProblem(config);
   if (palette !== undefined) issues.push(palette);
 
   return issues;

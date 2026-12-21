@@ -658,10 +658,9 @@ scaffold's with Crazy Eights':
   `players`). Build refuses `displayName`, and validate refuses `playerCount`.
 - `firstTurnTip` is an optional one-sentence tip for a player's first turn.
 - `colorPalette` is an optional list of colours a player may choose for their
-  seat in the platform's lobby, each `{ "id": "red", "label": "Red", "hex":
-  "#b5544e" }`: at least one per seat, each with its own id. The rules never see
-  it, so log seats, not colour names. See "Seat colours" in
-  [Building the UI](./ui.md).
+  seat in a table game's lobby, each `{ "id": "red", "label": "Red", "hex":
+  "#b5544e" }`: at least one per seat, each with its own id and hex. The rules never see
+  it, so log seats, not colour names. See [Seat colours](./ui.md#seat-colours).
 - `thumbnail` is an optional path to a thumbnail image. Add it only once the
   file exists: `boardsmith validate` fails on a declared asset path that names
   no file.

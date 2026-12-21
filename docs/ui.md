@@ -259,7 +259,7 @@ To let players choose their colour, list the choices in `boardsmith.json`:
 ]
 ```
 
-Give at least one colour per seat the game can have, each with its own id, and a `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in `var(--bsg-seat-N)` shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` offers no choice: its seats keep the theme's colours. A real-time game does not take `colorPalette`.
+Give at least one colour per seat the game can have, each with its own id and its own `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in `var(--bsg-seat-N)` shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` offers no choice: its seats keep the theme's colours. Only a table game takes `colorPalette`: a world seats players as they arrive, and a real-time game's page never receives a choice.
 
 ## Playing on a Phone
 

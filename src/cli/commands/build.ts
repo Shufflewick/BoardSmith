@@ -15,7 +15,7 @@ import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requi
 import { STEPPED_BOARD, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, strayPageProblem } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
-import { GAME_BACKENDS, realtimePaletteProblem, unknownKeyMessages } from '../lib/config-schema.js';
+import { GAME_BACKENDS, paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
 import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { GameRules, SteppedManifest } from '../../stepped/index.js';
@@ -73,7 +73,7 @@ function checkConfig(config: Record<string, unknown>): void {
   if (unknownKeys.length > 0) throw new Error(unknownKeys.join('\n\n'));
   const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (tipProblem !== undefined) throw new Error(tipProblem);
-  const paletteProblem = realtimePaletteProblem(config);
+  const paletteProblem = paletteBackendProblem(config);
   if (paletteProblem !== undefined) throw new Error(paletteProblem);
 }
 
@@ -92,7 +92,13 @@ function steppedSeating(config: Record<string, unknown>, game: GameRules<unknown
     return { backend, world: { maxPlayers: game.players.max } };
   }
   const options = Object.entries(game.options).map(([id, option]) => ({ id, ...option }));
-  return { backend, playerCount: { min: game.players.min, max: game.players.max }, ...(options.length === 0 ? {} : { gameOptions: options }) };
+  const { colorPalette } = config;
+  return {
+    backend,
+    playerCount: { min: game.players.min, max: game.players.max },
+    ...(options.length === 0 ? {} : { gameOptions: options }),
+    ...(colorPalette === undefined ? {} : { colorPalette: parseColorPalette(colorPalette, game.players.max, 'boardsmith.json') }),
+  };
 }
 
 function refuseStatedTwice(config: Record<string, unknown>): void {
@@ -106,12 +112,11 @@ export function deriveSteppedManifest(config: Record<string, unknown>, game: Gam
   checkConfig(config);
   const seating = steppedSeating(config, game);
   refuseStatedTwice(config);
-  const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, colorPalette, ...rest } = config;
+  const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, ...rest } = config;
   const owned: SteppedManifest = {
     displayName: game.name,
     ...seating,
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
-    ...(colorPalette === undefined ? {} : { colorPalette: parseColorPalette(colorPalette, game.players.max, 'boardsmith.json') }),
     ...(game.bot === undefined ? {} : { bot: true }),
     ...(game.carry === undefined ? {} : { carry: true }),
     engineRevision: ENGINE_REVISION,

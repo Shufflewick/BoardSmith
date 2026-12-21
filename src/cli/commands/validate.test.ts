@@ -476,12 +476,14 @@ describe('platform-consumed blocks', () => {
     }
   });
 
-  it('takes a colorPalette for a table or world game and refuses one for a real-time game (#2115)', () => {
+  it('takes a colorPalette for a table game and refuses one for a world or a real-time game (#2115)', () => {
     const colorPalette = [{ id: 'red', label: 'Red', hex: '#b5544e' }];
     expect(checkMetadataIssues({ ...validConfig(), colorPalette })).toEqual([]);
-    expect(checkMetadataIssues({ ...validConfig(), backend: 'realtime', colorPalette })).toEqual([
-      expect.stringContaining('boardsmith.json "colorPalette" is for a table or world game'),
-    ]);
+    for (const backend of ['world', 'realtime']) {
+      expect(checkMetadataIssues({ ...validConfig(), backend, colorPalette })).toEqual([
+        expect.stringContaining('boardsmith.json "colorPalette" is for a table game'),
+      ]);
+    }
   });
 
   it.each(['gameOptions', 'playerOptions', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'])(

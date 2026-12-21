@@ -40,7 +40,7 @@ describe('deriveRealtimeManifest - the game version', () => {
 
   it('refuses a colorPalette, which no real-time host sends to the page (#2115)', () => {
     expect(() => deriveRealtimeManifest({ ...config, colorPalette: [] }, { name: 'fixture', version: '1.1.12' }, game)).toThrow(
-      'boardsmith.json "colorPalette" is for a table or world game',
+      'boardsmith.json "colorPalette" is for a table game',
     );
   });
 

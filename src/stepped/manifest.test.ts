@@ -131,7 +131,16 @@ describe('parseSteppedManifest reads the colours a player may choose for their s
     expect(refusal({ colorPalette: [red, blue, { ...red, label: 'Crimson' }] })).toContain('names the colour red twice');
   });
 
-  it('needs a colour for every seat of a world too', () => {
-    expect(() => parseSteppedManifest({ ...world, colorPalette: palette })).toThrow('has 3 colours, but the game seats up to 40 players');
+  it('trims each id and label, so two ids that differ only by spaces are the same colour', () => {
+    expect(parseSteppedManifest({ ...owned, colorPalette: [{ ...red, label: ' Red ' }, blue, palette[2]] }).colorPalette).toEqual(palette);
+    expect(refusal({ colorPalette: [red, blue, { ...palette[2], id: ' red ' }] })).toContain('names the colour red twice');
+  });
+
+  it('refuses one colour listed twice, comparing hexes without case, since two seats would look alike', () => {
+    expect(refusal({ colorPalette: [red, blue, { id: 'crimson', label: 'Crimson', hex: '#B5544E' }] })).toContain('colours red and crimson are both #B5544E; give each colour its own hex.');
+  });
+
+  it('refuses a palette on a world, which seats players as they arrive and offers no lobby to choose in', () => {
+    expect(() => parseSteppedManifest({ ...world, colorPalette: palette })).toThrow('A world carries no "colorPalette"');
   });
 });
