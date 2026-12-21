@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, cpSync, symlinkSync, lstatSync } from 'node:fs';
+import { rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, cpSync, symlinkSync, lstatSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { installClaudeCommand, uninstallClaudeCommand, SKILL_NAMES, skillSourceFiles } from './install-claude-command.js';
+import { installSkillsCommand, uninstallSkillsCommand, SKILL_NAMES, skillSourceFiles } from './skills-command.js';
 import { installedSkillsTree, uninstalledSkillsTree } from './installed-skills.test-helper.js';
 import { readBoardsmithVersion } from '../lib/boardsmith-version.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import type { Bot, Views } from '../../stepped/index.js';
+import { escapeRegExp } from '../../utils/regexp.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..', '..');
@@ -47,9 +48,9 @@ function isGameProjectArtifact(stripped: string): boolean {
   return GAME_PROJECT_ARTIFACTS.some((artifact) => stripped === artifact || stripped.startsWith(artifact));
 }
 
-function extractAnchoredRefs(body: string): string[] {
+function extractAnchoredRefs(body: string, root: string): string[] {
   const refs: string[] = [];
-  const re = /`(\$\{CLAUDE_SKILL_DIR\}\/\.\.\/|\.\.\/)([^`]*)`/g;
+  const re = new RegExp(`\`(${escapeRegExp(root)}/|\\.\\./)([^\`]*)\``, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(body)) !== null) {
     refs.push(m[2]);
@@ -57,7 +58,7 @@ function extractAnchoredRefs(body: string): string[] {
   return refs;
 }
 
-describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)', () => {
+describe('installSkillsCommand — real install to temp dir (DIST-01, DIST-02)', () => {
   const skills = installedSkillsTree('bs-install-');
 
   describe('DIST-01', () => {
@@ -102,16 +103,18 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
       expect(installedFiles).toEqual(sourceFiles);
     });
 
-    it('no dangling references: every entry-point SKILL.md relative reference resolves', () => {
+    it.each(['Claude Code', 'Codex and Antigravity'])('no dangling references: every %s SKILL.md path resolves inside its own skills root', (harness) => {
+      // Install writes the path the process sees as its working folder, which is the real path.
+      const root = realpathSync(harness === 'Claude Code' ? skills.root : skills.agentsRoot);
       let checkedAtLeastOne = false;
       for (const name of SKILL_NAMES) {
-        const body = readFileSync(join(skills.root, name, 'SKILL.md'), 'utf-8');
-        for (const ref of extractAnchoredRefs(body)) {
+        const body = readFileSync(join(root, name, 'SKILL.md'), 'utf-8');
+        for (const ref of extractAnchoredRefs(body, root)) {
           // Markdown wraps long code spans; a real path has no whitespace, so collapse wraps first.
           const stripped = ref.replace(/\s+/g, '');
           if (!stripped || isGameProjectArtifact(stripped)) continue;
           checkedAtLeastOne = true;
-          const resolved = join(skills.root, stripped);
+          const resolved = join(root, stripped);
           expect(
             existsSync(resolved),
             `${name}/SKILL.md references "${ref}" -> expected ${resolved} to exist`
@@ -119,6 +122,24 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
         }
       }
       expect(checkedAtLeastOne).toBe(true);
+    });
+
+    it('installs the same files for Codex and Antigravity, with each ${CLAUDE_SKILL_DIR} written as an absolute path into its own root, which every harness can read', () => {
+      expect(walk(skills.agentsRoot).sort()).toEqual(walk(skills.root).sort());
+      for (const root of [skills.root, skills.agentsRoot]) {
+        for (const file of walk(root)) {
+          expect(readFileSync(join(root, file), 'utf-8'), file).not.toContain('${CLAUDE_SKILL_DIR}');
+        }
+      }
+      const gameSkill = readFileSync(join(skills.agentsRoot, 'bs-build-game', 'SKILL.md'), 'utf-8');
+      expect(gameSkill).toContain(`${realpathSync(skills.agentsRoot)}/bs-shared/`);
+      expect(gameSkill).not.toContain(realpathSync(skills.root));
+    });
+
+    it('stamps both roots with the same source hash', () => {
+      const stamp = (root: string) => readFileSync(join(root, 'bs-shared', 'SOURCE-HASH'), 'utf-8');
+      expect(stamp(skills.agentsRoot)).toMatch(/^[0-9a-f]{64}\n$/);
+      expect(stamp(skills.agentsRoot)).toBe(stamp(skills.root));
     });
 
     it('aspects/index.md resolves via ingest/interview-fallback.md-style ../aspects/ reference within bs-shared/', () => {
@@ -142,7 +163,7 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
       expect(designGameFiles).toEqual([]);
 
       const installerSource = readFileSync(
-        join(REPO_ROOT, 'src', 'cli', 'commands', 'install-claude-command.ts'),
+        join(REPO_ROOT, 'src', 'cli', 'commands', 'skills-command.ts'),
         'utf-8'
       );
       expect(installerSource).not.toContain('design-game');
@@ -171,7 +192,7 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
   });
 });
 
-describe('installClaudeCommand — bs- skill handoff contract (no Skill-tool self-dispatch)', () => {
+describe('installSkillsCommand — bs- skill handoff contract (no Skill-tool self-dispatch)', () => {
   const skills = installedSkillsTree('bs-install-handoff-');
 
   it('no bs- skill carries disable-model-invocation (agents must be able to self-invoke)', () => {
@@ -203,7 +224,7 @@ describe('installClaudeCommand — bs- skill handoff contract (no Skill-tool sel
   });
 });
 
-describe('installClaudeCommand — retires bs-generate-bot (issue #16)', () => {
+describe('installSkillsCommand — retires bs-generate-bot (issue #16)', () => {
   const skills = installedSkillsTree('bs-install-retired-');
 
   it('a plain reinstall (no --force) deletes a leftover bs-generate-bot/ install', async () => {
@@ -212,7 +233,7 @@ describe('installClaudeCommand — retires bs-generate-bot (issue #16)', () => {
     writeFileSync(join(retired, 'SKILL.md'), '---\nname: bs-generate-bot\n---\nstale copy');
     expect(existsSync(join(retired, 'SKILL.md'))).toBe(true);
 
-    await installClaudeCommand({ local: true, skipLink: true });
+    await installSkillsCommand({ local: true, skipLink: true });
 
     expect(existsSync(retired)).toBe(false);
     expect(existsSync(join(skills.root, 'bs-build-bot', 'SKILL.md'))).toBe(true);
@@ -223,7 +244,7 @@ describe('installClaudeCommand — retires bs-generate-bot (issue #16)', () => {
     mkdirSync(retired, { recursive: true });
     writeFileSync(join(retired, 'SKILL.md'), 'stale copy');
 
-    await uninstallClaudeCommand({ local: true });
+    await uninstallSkillsCommand({ local: true });
 
     expect(existsSync(retired)).toBe(false);
     for (const name of SKILL_NAMES) {
@@ -232,14 +253,14 @@ describe('installClaudeCommand — retires bs-generate-bot (issue #16)', () => {
   });
 });
 
-describe('installClaudeCommand: a retired skill it cannot look at is still removed (#1174)', () => {
+describe('installSkillsCommand: a retired skill it cannot look at is still removed (#1174)', () => {
   const skills = installedSkillsTree('bs-install-retired-loop-');
 
   it('a plain reinstall removes a leftover bs-generate-bot that links to itself', async () => {
     const retired = join(skills.root, 'bs-generate-bot');
     rmSync(retired, { force: true });
     symlinkSync(retired, retired);
-    await installClaudeCommand({ local: true, skipLink: true });
+    await installSkillsCommand({ local: true, skipLink: true });
     expect(() => lstatSync(retired)).toThrow(/ENOENT/);
   });
 
@@ -247,12 +268,12 @@ describe('installClaudeCommand: a retired skill it cannot look at is still remov
     const retired = join(skills.root, 'bs-generate-bot');
     rmSync(retired, { force: true });
     symlinkSync(retired, retired);
-    await uninstallClaudeCommand({ local: true });
+    await uninstallSkillsCommand({ local: true });
     expect(() => lstatSync(retired)).toThrow(/ENOENT/);
   });
 });
 
-describe('installClaudeCommand — refreshes skills when their sources changed (#846)', () => {
+describe('installSkillsCommand — refreshes skills when their sources changed (#846)', () => {
   const skills = installedSkillsTree('bs-install-upgrade-');
 
   it('a plain reinstall over an install stamped with the same version but other content rewrites it', async () => {
@@ -261,7 +282,7 @@ describe('installClaudeCommand — refreshes skills when their sources changed (
     writeFileSync(stamp, `${readBoardsmithVersion()}\n`);
     writeFileSync(entry, 'stale copy from earlier sources');
 
-    await installClaudeCommand({ local: true, skipLink: true });
+    await installSkillsCommand({ local: true, skipLink: true });
 
     expect(readFileSync(entry, 'utf-8')).not.toBe('stale copy from earlier sources');
     expect(readFileSync(stamp, 'utf-8').trim()).toMatch(/^[0-9a-f]{64}$/);
@@ -271,13 +292,13 @@ describe('installClaudeCommand — refreshes skills when their sources changed (
     const entry = join(skills.root, 'bs-build-bot', 'SKILL.md');
     writeFileSync(entry, 'edited after install');
 
-    await installClaudeCommand({ local: true, skipLink: true });
+    await installSkillsCommand({ local: true, skipLink: true });
 
     expect(readFileSync(entry, 'utf-8')).toBe('edited after install');
   });
 });
 
-describe('installClaudeCommand — clean reinstall removes orphans (WR-01)', () => {
+describe('installSkillsCommand — clean reinstall removes orphans (WR-01)', () => {
   const skills = installedSkillsTree('bs-install-orphan-');
 
   it('a --force reinstall deletes orphaned files left in installer-owned dirs', async () => {
@@ -288,7 +309,7 @@ describe('installClaudeCommand — clean reinstall removes orphans (WR-01)', () 
     expect(existsSync(orphanShared)).toBe(true);
     expect(existsSync(orphanSkillFile)).toBe(true);
 
-    await installClaudeCommand({ local: true, force: true, skipLink: true });
+    await installSkillsCommand({ local: true, force: true, skipLink: true });
 
     expect(existsSync(orphanShared)).toBe(false);
     expect(existsSync(orphanSkillFile)).toBe(false);
@@ -303,7 +324,7 @@ describe('installClaudeCommand — clean reinstall removes orphans (WR-01)', () 
   });
 });
 
-describe('installClaudeCommand — reinstall never deletes an unrelated user skill (WR-01a)', () => {
+describe('installSkillsCommand — reinstall never deletes an unrelated user skill (WR-01a)', () => {
   const skills = installedSkillsTree('bs-install-collision-');
 
   it('an unrelated ~/.claude/skills/templates/ dir is NOT deleted by a --force reinstall', async () => {
@@ -320,7 +341,7 @@ describe('installClaudeCommand — reinstall never deletes an unrelated user ski
     const unrelatedRootFile = join(skills.root, 'state-machine.md');
     writeFileSync(unrelatedRootFile, 'an unrelated top-level file');
 
-    await installClaudeCommand({ local: true, force: true, skipLink: true });
+    await installSkillsCommand({ local: true, force: true, skipLink: true });
 
     expect(existsSync(unrelatedSkillFile)).toBe(true);
     expect(readFileSync(unrelatedSkillFile, 'utf-8')).toContain('nothing to do with BoardSmith');
@@ -334,10 +355,10 @@ describe('installClaudeCommand — reinstall never deletes an unrelated user ski
   });
 });
 
-describe('installClaudeCommand — link detection never fetches from registry (WR-02)', () => {
+describe('installSkillsCommand — link detection never fetches from registry (WR-02)', () => {
   it('uses a network-free global-presence probe, not a bare `npx boardsmith` that can fetch', () => {
     const source = readFileSync(
-      join(REPO_ROOT, 'src', 'cli', 'commands', 'install-claude-command.ts'),
+      join(REPO_ROOT, 'src', 'cli', 'commands', 'skills-command.ts'),
       'utf-8'
     );
     // A bare npx boardsmith fetches from the registry when nothing is linked locally.
@@ -346,7 +367,7 @@ describe('installClaudeCommand — link detection never fetches from registry (W
   });
 });
 
-describe('installClaudeCommand — partial install is not misreported as complete (WR-03)', () => {
+describe('installSkillsCommand — partial install is not misreported as complete (WR-03)', () => {
   const skills = uninstalledSkillsTree('bs-install-partial-');
 
   beforeAll(() => {
@@ -355,7 +376,7 @@ describe('installClaudeCommand — partial install is not misreported as complet
   });
 
   it('a non-force install over a partial tree completes it instead of short-circuiting', async () => {
-    await installClaudeCommand({ local: true, force: false, skipLink: true });
+    await installSkillsCommand({ local: true, force: false, skipLink: true });
 
     for (const name of SKILL_NAMES) {
       expect(existsSync(join(skills.root, name, 'SKILL.md'))).toBe(true);
@@ -367,7 +388,7 @@ describe('installClaudeCommand — partial install is not misreported as complet
   });
 });
 
-describe('installClaudeCommand — empty shared dir is detected as partial, not complete (WR-03a)', () => {
+describe('installSkillsCommand — empty shared dir is detected as partial, not complete (WR-03a)', () => {
   const skills = uninstalledSkillsTree('bs-install-emptyshared-');
 
   beforeAll(() => {
@@ -381,7 +402,7 @@ describe('installClaudeCommand — empty shared dir is detected as partial, not 
   });
 
   it('a non-force install over empty shared dirs completes them instead of short-circuiting', async () => {
-    await installClaudeCommand({ local: true, force: false, skipLink: true });
+    await installSkillsCommand({ local: true, force: false, skipLink: true });
 
     expect(existsSync(join(skills.root, 'bs-shared', 'state-machine.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'templates', 'SKETCH.template.md'))).toBe(true);
@@ -393,7 +414,7 @@ describe('installClaudeCommand — empty shared dir is detected as partial, not 
   });
 });
 
-describe('installClaudeCommand — partial verify/ shared dir is detected and repaired (WR-03a, verify)', () => {
+describe('installSkillsCommand — partial verify/ shared dir is detected and repaired (WR-03a, verify)', () => {
   const skills = installedSkillsTree('bs-install-verify-partial-');
 
   beforeAll(() => {
@@ -405,7 +426,7 @@ describe('installClaudeCommand — partial verify/ shared dir is detected and re
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-resolution.md'))).toBe(false);
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-free-mode.md'))).toBe(false);
 
-    await installClaudeCommand({ local: true, force: false, skipLink: true });
+    await installSkillsCommand({ local: true, force: false, skipLink: true });
 
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-resolution.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'staging-dispatch.md'))).toBe(true);
@@ -413,7 +434,7 @@ describe('installClaudeCommand — partial verify/ shared dir is detected and re
   });
 });
 
-describe('installClaudeCommand — uninstall removes bs-verify-game with no orphan', () => {
+describe('installSkillsCommand — uninstall removes bs-verify-game with no orphan', () => {
   const skills = installedSkillsTree('bs-install-uninstall-');
 
   it('uninstall removes bs-verify-game/ and bs-shared/verify/, leaving no orphan', async () => {
@@ -421,7 +442,7 @@ describe('installClaudeCommand — uninstall removes bs-verify-game with no orph
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-resolution.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-free-mode.md'))).toBe(true);
 
-    await uninstallClaudeCommand({ local: true });
+    await uninstallSkillsCommand({ local: true });
 
     expect(existsSync(join(skills.root, 'bs-verify-game'))).toBe(false);
     expect(existsSync(join(skills.root, 'bs-shared'))).toBe(false);
@@ -430,7 +451,7 @@ describe('installClaudeCommand — uninstall removes bs-verify-game with no orph
   });
 });
 
-describe('installClaudeCommand — SKILL_NAMES has one source of truth (structural drift guard)', () => {
+describe('installSkillsCommand — SKILL_NAMES has one source of truth (structural drift guard)', () => {
   const SELF_PATH = fileURLToPath(import.meta.url);
 
   function extractSkillNameLiterals(source: string): Array<{ names: string[]; index: number }> {
@@ -461,7 +482,7 @@ describe('installClaudeCommand — SKILL_NAMES has one source of truth (structur
       expect(
         found,
         `A hardcoded "const SKILL_NAMES = [...]" literal has reappeared in describe block ` +
-          `"${label}" (file offset ${index}) and has drifted from install-claude-command.ts's ` +
+          `"${label}" (file offset ${index}) and has drifted from skills-command.ts's ` +
           `exported SKILL_NAMES. Expected: [${expected.join(', ')}]. Found: [${found.join(', ')}]. ` +
           `Fix: delete the local literal and use the imported SKILL_NAMES instead — it is the ` +
           `single source of truth, derived from SKILL_ENTRY_POINTS.`

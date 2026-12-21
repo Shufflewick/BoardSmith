@@ -114,7 +114,7 @@ already-written slice with the correction; never "fix it yourself" by opening th
 hold unconfirmed transcription text in your own context awaiting confirmation.
 
 **Every subagent return carries a `nextStep` field. Act on it.** When the last section is
-confirmed, do not continue from memory. Re-open `${CLAUDE_SKILL_DIR}/SKILL.md` and re-read Step 3
+confirmed, do not continue from memory. Re-open `${CLAUDE_SKILL_DIR}/../bs-ingest-rules/SKILL.md` and re-read Step 3
 as an actual file read before taking any Step 3 action (`ingest-rules.md` Step 3 says why).
 Leaving this loop is the highest-risk handoff in the skill.
 

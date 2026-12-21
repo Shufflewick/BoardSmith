@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { hashSkillsTree, resolveSkillsRoot, SKILLS_TREE_ABSENT } from './skills-tree-hash.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { stubHome } from '../../testing/home.test-helper.js';
+import { installedSkillsTree } from '../commands/installed-skills.test-helper.js';
 
 // A test asserting no skills root must point $HOME at an empty dir, or it passes on the real install.
 
@@ -11,17 +12,15 @@ let dir: string;
 
 beforeEach(async () => {
   dir = tempTree('bs-skills-hash-');
+  stubHome(tempTree('bs-skills-hash-home-'));
 });
 
 afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-async function writeSkillsTree(
-  root: string,
-  files: Record<string, string>
-): Promise<string> {
-  const skillsRoot = join(root, '.claude', 'skills');
+async function writeSkillsTree(root: string, files: Record<string, string>, harness: '.claude' | '.agents' = '.claude'): Promise<string> {
+  const skillsRoot = join(root, harness, 'skills');
   for (const [relPath, content] of Object.entries(files)) {
     const fullPath = join(skillsRoot, relPath);
     await fs.mkdir(join(fullPath, '..'), { recursive: true });
@@ -30,41 +29,37 @@ async function writeSkillsTree(
   return skillsRoot;
 }
 
-const BASE_TREE = {
+const stamped = (hash: string) => ({
   'bs-build-chunk/SKILL.md': '# Build Chunk\nStep 1.\n',
-  'bs-shared/state-machine.md': '## States\nIdle -> Running\n',
-};
+  'bs-shared/SOURCE-HASH': `${hash}\n`,
+});
 
 describe('resolveSkillsRoot', () => {
   it('returns the project-local skills root when it exists and has a bs- entry', async () => {
-    await writeSkillsTree(dir, BASE_TREE);
-    const root = await resolveSkillsRoot(dir);
-    expect(root).toBe(join(dir, '.claude', 'skills'));
+    await writeSkillsTree(dir, stamped('a'));
+    expect(await resolveSkillsRoot(dir)).toBe(join(dir, '.claude', 'skills'));
   });
 
-  it('returns null when neither the project-local nor home skills root has a bs- entry', async () => {
-    const emptyHome = tempTree('bs-skills-hash-emptyhome-');
-    stubHome(emptyHome);
-    const emptyProject = join(dir, 'empty-project');
-    await fs.mkdir(emptyProject, { recursive: true });
-    const root = await resolveSkillsRoot(emptyProject);
-    expect(root).toBeNull();
+  it('finds a project install made for Codex and Antigravity', async () => {
+    await writeSkillsTree(dir, stamped('a'), '.agents');
+    expect(await resolveSkillsRoot(dir)).toBe(join(dir, '.agents', 'skills'));
+  });
+
+  it('returns null when neither the project-local nor home skills roots have a bs- entry', async () => {
+    expect(await resolveSkillsRoot(dir)).toBeNull();
   });
 
   it('falls back to the home skills root when the project has none', async () => {
     const fakeHome = tempTree('bs-skills-hash-home-');
     stubHome(fakeHome);
-    await writeSkillsTree(fakeHome, BASE_TREE);
-    const emptyProject = join(dir, 'empty-project');
-    await fs.mkdir(emptyProject, { recursive: true });
-    const root = await resolveSkillsRoot(emptyProject);
-    expect(root).toBe(join(fakeHome, '.claude', 'skills'));
+    await writeSkillsTree(fakeHome, stamped('a'), '.agents');
+    expect(await resolveSkillsRoot(dir)).toBe(join(fakeHome, '.agents', 'skills'));
   });
 
   it('names a project skills root it cannot read rather than falling back to the home one (#1174)', async () => {
     const fakeHome = tempTree('bs-skills-hash-home-');
     stubHome(fakeHome);
-    await writeSkillsTree(fakeHome, BASE_TREE);
+    await writeSkillsTree(fakeHome, stamped('a'));
     const skills = join(dir, '.claude', 'skills');
     await fs.mkdir(join(dir, '.claude'), { recursive: true });
     await fs.symlink(skills, skills);
@@ -73,84 +68,39 @@ describe('resolveSkillsRoot', () => {
 });
 
 describe('hashSkillsTree', () => {
-  it('returns a 64-char lowercase hex string for a populated fixture', async () => {
-    await writeSkillsTree(dir, BASE_TREE);
-    const hash = await hashSkillsTree(dir);
-    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+  it('is the source hash the install was stamped with, so it does not depend on where the skills were installed', async () => {
+    await writeSkillsTree(dir, stamped('abc123'));
+    expect(await hashSkillsTree(dir)).toBe('abc123');
   });
 
-  it('changes when one byte inside a covered file changes', async () => {
-    await writeSkillsTree(dir, BASE_TREE);
-    const hashBefore = await hashSkillsTree(dir);
-
-    await writeSkillsTree(dir, {
-      ...BASE_TREE,
-      'bs-build-chunk/SKILL.md': '# Build Chunk\nStep 2.\n',
-    });
-    const hashAfter = await hashSkillsTree(dir);
-
-    expect(hashAfter).not.toBe(hashBefore);
+  it('reads the project install before the home one', async () => {
+    const fakeHome = tempTree('bs-skills-hash-home-');
+    stubHome(fakeHome);
+    await writeSkillsTree(fakeHome, stamped('home'));
+    await writeSkillsTree(dir, stamped('project'), '.agents');
+    expect(await hashSkillsTree(dir)).toBe('project');
   });
 
-  it('changes when a file is renamed without changing its content (path is hashed too)', async () => {
-    const dirA = tempTree('bs-skills-hash-a-');
-    const dirB = tempTree('bs-skills-hash-b-');
-    await writeSkillsTree(dirA, {
-      'bs-build-chunk/SKILL.md': 'identical content\n',
-    });
-    await writeSkillsTree(dirB, {
-      'bs-build-chunk/RENAMED.md': 'identical content\n',
-    });
-
-    const hashA = await hashSkillsTree(dirA);
-    const hashB = await hashSkillsTree(dirB);
-
-    expect(hashA).not.toBe(hashB);
-  });
-
-  it('covers dot files and dot folders inside an installed skill (#1048)', async () => {
-    await writeSkillsTree(dir, BASE_TREE);
-    const hashBefore = await hashSkillsTree(dir);
-    await writeSkillsTree(dir, { ...BASE_TREE, 'bs-build-chunk/.notes/a.md': 'x\n' });
-    expect(await hashSkillsTree(dir)).not.toBe(hashBefore);
-  });
-
-  it('does NOT change when a non-bs- sibling directory is added to the skills root', async () => {
-    await writeSkillsTree(dir, BASE_TREE);
-    const hashBefore = await hashSkillsTree(dir);
-
-    const skillsRoot = join(dir, '.claude', 'skills');
-    await fs.mkdir(join(skillsRoot, 'unrelated-user-skill'), { recursive: true });
-    await fs.writeFile(join(skillsRoot, 'unrelated-user-skill', 'SKILL.md'), 'not ours\n');
-
-    const hashAfter = await hashSkillsTree(dir);
-    expect(hashAfter).toBe(hashBefore);
-  });
-
-  it('produces the same hash for identical content written in a different order', async () => {
-    const dirA = tempTree('bs-skills-hash-order-a-');
-    const dirB = tempTree('bs-skills-hash-order-b-');
-    await writeSkillsTree(dirA, {
-      'bs-build-chunk/SKILL.md': 'alpha\n',
-      'bs-shared/state-machine.md': 'beta\n',
-    });
-    await writeSkillsTree(dirB, {
-      'bs-shared/state-machine.md': 'beta\n',
-      'bs-build-chunk/SKILL.md': 'alpha\n',
-    });
-
-    const hashA = await hashSkillsTree(dirA);
-    const hashB = await hashSkillsTree(dirB);
-    expect(hashA).toBe(hashB);
+  it('refuses a bs- skills tree with no stamp, saying how to reinstall it', async () => {
+    const root = await writeSkillsTree(dir, { 'bs-build-chunk/SKILL.md': 'by hand\n' });
+    await expect(hashSkillsTree(dir)).rejects.toThrow(`The BoardSmith skills in ${root} have no`);
+    await expect(hashSkillsTree(dir)).rejects.toThrow('npx boardsmith skills install --force');
   });
 
   it('returns SKILLS_TREE_ABSENT when no skills root can be found', async () => {
-    const emptyHome = tempTree('bs-skills-hash-emptyhome2-');
-    stubHome(emptyHome);
-    const emptyProject = join(dir, 'no-skills-here');
-    await fs.mkdir(emptyProject, { recursive: true });
-    const hash = await hashSkillsTree(emptyProject);
+    const hash = await hashSkillsTree(dir);
     expect(hash).toBe(SKILLS_TREE_ABSENT);
     expect(hash).toBe('not installed');
+  });
+});
+
+describe('hashSkillsTree over a real install', () => {
+  const skills = installedSkillsTree('bs-skills-hash-installed-');
+
+  it('gives the same hash from the Claude Code copy and from the Codex and Antigravity copy', async () => {
+    const fromClaude = await hashSkillsTree(skills.project);
+    expect(fromClaude).toMatch(/^[0-9a-f]{64}$/);
+    await fs.rm(skills.root, { recursive: true });
+    expect(await hashSkillsTree(skills.project)).toBe(fromClaude);
   });
 });

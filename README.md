@@ -52,7 +52,8 @@ from start to publish. The full index is [docs/README.md](./docs/README.md).
 - [UI](./docs/ui.md) for the Action Panel and a board of your own
 - [Testing](./docs/testing.md) for the test kit and the checks `boardsmith test` runs
 
-The game-building skills for Claude Code (`boardsmith claude` installs them) run
+The game-building skills for Claude Code, Codex and Antigravity (`boardsmith skills install`
+installs them) run
 their checks through a second command, `boardsmith-pipeline`, that an author does
 not need.
 

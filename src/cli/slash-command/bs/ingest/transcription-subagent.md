@@ -202,7 +202,7 @@ designer. Inventing a resolution here would silently encode a source error as fa
   entry lives in your return.
 - **(g) `nextStep`** — this exact string, copied verbatim, in every return you make:
 
-  > `BEFORE ANY STEP 3 ACTION: re-read Step 3 of ${CLAUDE_SKILL_DIR}/SKILL.md as an actual file read. Do not proceed from memory. Step 3 delegates rulebook/INDEX.md to a record agent; writing INDEX.md directly is the known failure.`
+  > `BEFORE ANY STEP 3 ACTION: re-read Step 3 of ${CLAUDE_SKILL_DIR}/../bs-ingest-rules/SKILL.md as an actual file read. Do not proceed from memory. Step 3 delegates rulebook/INDEX.md to a record agent; writing INDEX.md directly is the known failure.`
 
   It will look redundant to you. Include it anyway: by the time your return lands, the
   orchestrator is many turns from when it last read its own Step 3, and your return is one of

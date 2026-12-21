@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SKILL_NAMES } from '../../commands/install-claude-command.js';
+import { SKILL_NAMES } from '../../commands/skills-command.js';
 import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const BS_DIR = fileURLToPath(new URL('.', import.meta.url));

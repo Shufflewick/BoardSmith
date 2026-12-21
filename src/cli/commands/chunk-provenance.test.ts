@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
+import { sha256Hex } from '../lib/hash.js';
 import { renderIndex, EDITION_UNKNOWN, ingestArchiveCommand } from './ingest-archive.js';
 import {
   computeVerificationScope,
@@ -561,10 +562,12 @@ describe('chunk-check', () => {
   }
 
   describe('a skills reinstall is reported, never stale (#438)', () => {
-    const skillFile = (project: string) => join(project, '.claude', 'skills', 'bs-build-chunk', 'SKILL.md');
+    const skillsRoot = (project: string) => join(project, '.claude', 'skills');
     async function install(project: string, text: string): Promise<void> {
-      await fs.mkdir(dirname(skillFile(project)), { recursive: true });
-      await fs.writeFile(skillFile(project), text);
+      await fs.mkdir(join(skillsRoot(project), 'bs-build-chunk'), { recursive: true });
+      await fs.mkdir(join(skillsRoot(project), 'bs-shared'), { recursive: true });
+      await fs.writeFile(join(skillsRoot(project), 'bs-build-chunk', 'SKILL.md'), text);
+      await fs.writeFile(join(skillsRoot(project), 'bs-shared', 'SOURCE-HASH'), sha256Hex(text));
     }
     const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
     const skillsLine = (text: string) => /^Skills tree hash: (.*)$/m.exec(text)?.[1];

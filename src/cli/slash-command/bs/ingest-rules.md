@@ -171,7 +171,7 @@ them from the designer's confirmed answers (`ingest/interview-fallback.md` "Outp
 
 > **STOP. Re-read this step from the file before doing anything in it.**
 >
-> Open `${CLAUDE_SKILL_DIR}/SKILL.md` and re-read Step 3 in full, right now, as an actual file
+> Open `${CLAUDE_SKILL_DIR}/../bs-ingest-rules/SKILL.md` and re-read Step 3 in full, right now, as an actual file
 > read. Do not proceed from memory.
 >
 > Step 2's per-section confirmation loop takes many turns. Measured: a session reaching Step 3 in

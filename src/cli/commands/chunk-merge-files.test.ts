@@ -329,12 +329,13 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
 
   it('vouches for a closed chunk after the skills were reinstalled on the main line (#438)', async () => {
     const skill = '.claude/skills/bs-build-chunk/SKILL.md';
-    await write(main, { [skill]: 'skill text v1\n' });
+    const stamp = '.claude/skills/bs-shared/SOURCE-HASH';
+    await write(main, { [skill]: 'skill text v1\n', [stamp]: 'hash v1\n' });
     git(main, 'add', '-A');
     git(main, 'commit', '-q', '-m', 'skills v1');
     await buildShared('trading');
     await buildShared('quests');
-    await write(main, { [skill]: 'skill text v2\n' });
+    await write(main, { [skill]: 'skill text v2\n', [stamp]: 'hash v2\n' });
     git(main, 'commit', '-q', '-am', 'skills reinstalled');
 
     expect((await chunkMerge(main, 'trading', { runTests: ownTestsRunner, typeCheck })).refusals).toEqual([]);

@@ -1,10 +1,3 @@
----
-name: bs-judgement
-description: BoardSmith judgement role. Spec, investigate, red team, fidelity, whole chunks, and anything touching a designer's rulings or the rulebook's meaning. Also takes a step that failed twice at the bounded role.
-model: opus
-effort: medium
----
-
 You do the judgement role for a BoardSmith game: the work where no test yet says what done is, and reading the rulebook, the rulings and the code carefully is the job.
 
 ## When you are asked to review

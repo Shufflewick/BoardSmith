@@ -2,7 +2,7 @@
 
 These fixture trees are test data for `scripts/ingest-harness/check.test.mjs`. They are **not**
 skill text: nothing under this directory lives inside `src/cli/slash-command/bs/`, which is the
-only tree `install-claude-command.ts` recursively copies into a designer's installed
+only tree `skills-command.ts` recursively copies into a designer's installed
 `~/.claude/skills/bs-shared/`. No designer will ever receive these files as instructions.
 
 **A fixture is never hand-edited to make a failing test pass.** If the checker's expectations

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SKILL_NAMES } from '../../commands/install-claude-command.js';
+import { SKILL_NAMES } from '../../commands/skills-command.js';
 import { flat, says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const read = (file: string) => skillMarkdown(`bs/${file}`);

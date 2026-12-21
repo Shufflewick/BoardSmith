@@ -60,7 +60,7 @@ describe('boardsmith-pipeline agent <role>', () => {
   it('refuses a bs- default that is not installed, and says how to install it', async () => {
     await config();
     await expect(agentCommand('review', { project })).rejects.toThrow(
-      /dispatched as bs-review, which is not installed.*Run `npx boardsmith claude`/s,
+      /dispatched as bs-review, which is not installed.*Run `npx boardsmith skills install`/s,
     );
   });
 

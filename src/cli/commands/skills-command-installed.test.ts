@@ -11,7 +11,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'
 
 // Bundled the way dist/cli.js is, so the installer runs from one file under dist/.
 const bundle = await build({
-  entryPoints: [join(REPO_ROOT, 'src', 'cli', 'commands', 'install-claude-command.ts')],
+  entryPoints: [join(REPO_ROOT, 'src', 'cli', 'commands', 'skills-command.ts')],
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -48,7 +48,7 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
       [
         '--input-type=module',
         '-e',
-        'const m = await import(process.argv[1]); await m.installClaudeCommand({ force: true, skipLink: process.argv[2] !== "link" });',
+        'const m = await import(process.argv[1]); await m.installSkillsCommand({ force: true, skipLink: process.argv[2] !== "link" });',
         pathToFileURL(join(pkg, 'dist', 'cli.js')).href,
         options.link ? 'link' : 'no-link',
       ],
@@ -62,7 +62,7 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
   return { run, staleSkill, npmCalls };
 }
 
-describe('installClaudeCommand from an installed copy (#723)', () => {
+describe('skills install from an installed copy (#723)', () => {
   it('reads the skills from the boardsmith package, not the game that installed it', () => {
     const { run, staleSkill } = installedLayout('bs-723-installed-', { shipsSource: true });
 
@@ -71,7 +71,7 @@ describe('installClaudeCommand from an installed copy (#723)', () => {
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     expect(readFileSync(staleSkill, 'utf8')).toBe(
-      skillMarkdown('bs/create-game.md'),
+      skillMarkdown('bs/create-game.md').replaceAll('${CLAUDE_SKILL_DIR}/../', `${dirname(dirname(staleSkill))}/`),
     );
   });
 
@@ -86,7 +86,7 @@ describe('installClaudeCommand from an installed copy (#723)', () => {
   });
 });
 
-describe('the global link from boardsmith claude (#942)', () => {
+describe('the global link from boardsmith skills install (#942)', () => {
   it('is skipped from an installed copy, saying why and what to do instead', () => {
     const { run, npmCalls } = installedLayout('bs-942-installed-', { shipsSource: true, link: true });
 

@@ -1,7 +1,7 @@
 // skipLink is fixed: npm link would reach outside the temp tree and touch the machine.
 import { afterAll, beforeAll, vi } from 'vitest';
 import { join } from 'node:path';
-import { installClaudeCommand } from './install-claude-command.js';
+import { installSkillsCommand } from './skills-command.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { stubHome } from '../../testing/home.test-helper.js';
 // The installer copies the skill Markdown from disk; importing it links these suites to it (#1370).
@@ -12,6 +12,10 @@ class SkillsTree {
 
   get root(): string {
     return join(this.project, '.claude', 'skills');
+  }
+
+  get agentsRoot(): string {
+    return join(this.project, '.agents', 'skills');
   }
 }
 
@@ -35,7 +39,7 @@ function chdirIntoTempTree(prefix: string): SkillsTree {
 export function installedSkillsTree(prefix: string): SkillsTree {
   const tree = chdirIntoTempTree(prefix);
   beforeAll(async () => {
-    await installClaudeCommand({ local: true, force: true, skipLink: true });
+    await installSkillsCommand({ local: true, force: true, skipLink: true });
   });
   return tree;
 }
@@ -51,7 +55,7 @@ export function globalInstallInTempHome(prefix: string): { home: () => string } 
     stubHome(home);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await installClaudeCommand({ force: true, skipLink: true });
+      await installSkillsCommand({ force: true, skipLink: true });
     } finally {
       log.mockRestore();
     }
