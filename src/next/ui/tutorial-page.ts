@@ -96,12 +96,15 @@ export function mountTutorial(game: GameRules<unknown>): void {
     show();
   };
 
+  const fromHost = (message: Record<string, unknown>): void => {
+    if (message.type === 'safe_area') takeSafeArea(message);
+    else if (message.type === 'host_chrome') hostBar.take(message);
+  };
+
   window.addEventListener('message', (event: MessageEvent) => {
     const data = event.data as Record<string, unknown> | null;
-    if (event.source === frame.contentWindow && data?.source === PAGE) return fromFrame(data);
-    if (host === null || event.source !== host || data?.source !== HOST) return;
-    if (data.type === 'safe_area') takeSafeArea(data);
-    else if (data.type === 'host_chrome') hostBar.take(data);
+    if (event.source === frame.contentWindow && data?.source === PAGE) fromFrame(data);
+    else if (host !== null && event.source === host && data?.source === HOST) fromHost(data);
   });
 
   show();

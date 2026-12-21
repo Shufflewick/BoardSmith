@@ -103,24 +103,26 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const ending = shallowRef<Ending | null>(null);
   const hostBar = joinHostBar(post);
 
+  const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
+    server_response: ({ requestId, result }) => {
+      const answered = waiting.get(requestId);
+      waiting.delete(requestId);
+      answered?.(result);
+    },
+    game_state: (state) => {
+      log.value = state.log ?? [];
+      ending.value = state.isComplete ? { winners: state.winners } : null;
+      void seat.show(viewOf(state));
+    },
+    init: ({ theme, scheme }) => applyTheme(theme, { scheme }),
+    host_chrome: (chrome) => hostBar.take(chrome),
+    safe_area: (insets) => applySafeAreaInsets(insets),
+  };
+
   const receive = (message: unknown): void => {
     if (!isRecord(message) || message.source !== HOST) return;
     const data = message as FrameHostMessage;
-    if (data.type === 'server_response') {
-      const answered = waiting.get(data.requestId);
-      waiting.delete(data.requestId);
-      answered?.(data.result);
-    } else if (data.type === 'game_state') {
-      log.value = data.log ?? [];
-      ending.value = data.isComplete ? { winners: data.winners } : null;
-      void seat.show(viewOf(data));
-    } else if (data.type === 'init') {
-      applyTheme(data.theme, { scheme: data.scheme });
-    } else if (data.type === 'host_chrome') {
-      hostBar.take(data);
-    } else if (data.type === 'safe_area') {
-      applySafeAreaInsets(data);
-    }
+    (handlers[data.type] as ((message: FrameHostMessage) => void) | undefined)?.(data);
   };
 
   return {
