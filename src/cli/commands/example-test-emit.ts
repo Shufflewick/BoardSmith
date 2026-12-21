@@ -94,28 +94,55 @@ function isTranslatedRecord(record: ExampleReplayRecord): record is TranslatedRe
   return record.translation !== undefined;
 }
 
-type ParsedImport = {
-  importKind: 'type' | 'value';
-  source: { raw: string };
-  specifiers: Array<{ type: string; range: [number, number] }>;
+type ParsedNode = { type: string; range: [number, number]; name?: string };
+type ParsedSpecifier = ParsedNode & { local: ParsedNode; imported?: ParsedNode; importKind?: 'type' | 'value' };
+type ParsedStatement = ParsedNode & {
+  importKind?: 'type' | 'value';
+  source?: { value: string };
+  specifiers?: ParsedSpecifier[];
+  attributes?: unknown[];
 };
 
-function parseImport(statement: string): ParsedImport | null {
+function parseImport(statement: string): ParsedStatement | null {
   try {
-    const ast = parseTypeScript(statement, { range: true, sourceType: 'module' }) as unknown as {
-      body: Array<{ type: string }>;
+    const { body } = parseTypeScript(statement, { range: true, sourceType: 'module' }) as unknown as {
+      body: ParsedStatement[];
     };
-    const [decl] = ast.body;
-    return ast.body.length === 1 && decl.type === 'ImportDeclaration' ? (decl as unknown as ParsedImport) : null;
+    const ok = body.length === 1 && ['ImportDeclaration', 'TSImportEqualsDeclaration'].includes(body[0].type);
+    return ok ? body[0] : null;
   } catch {
     return null;
   }
 }
 
-// Overlapping named imports from one module must become one statement, or TypeScript reports a duplicate identifier (#2088).
+type ModuleBindings = {
+  defaults: Set<string>;
+  namespaces: Set<string>;
+  named: Map<string, { imported: string; typeOnly: boolean }>;
+};
+
+function renderModuleImports(source: string, bindings: ModuleBindings): string[] {
+  const from = `from '${stringLiteralSafe(source)}';`;
+  const lines = [
+    ...[...bindings.defaults].map((local) => `import ${local} ${from}`),
+    ...[...bindings.namespaces].map((local) => `import * as ${local} ${from}`),
+  ];
+  const named = [...bindings.named].sort(([a], [b]) => (a < b ? -1 : 1));
+  if (named.length > 0) {
+    const allTypes = named.every(([, n]) => n.typeOnly);
+    const specifiers = named.map(([local, n]) => {
+      const name = n.imported === local ? local : `${n.imported} as ${local}`;
+      return n.typeOnly && !allTypes ? `type ${name}` : name;
+    });
+    lines.push(`import${allTypes ? ' type' : ''} { ${specifiers.join(', ')} } ${from}`);
+  }
+  return lines;
+}
+
+// Imports from one module are merged by the name each binds, or two examples sharing a name give a duplicate identifier (#2088).
 function collectHoistedImports(records: readonly TranslatedRecord[]): string[] {
-  const whole = new Set<string>();
-  const named = new Map<string, Set<string>>();
+  const verbatim = new Set<string>();
+  const modules = new Map<string, ModuleBindings>();
   for (const record of records) {
     for (const imp of record.translation.imports) {
       const trimmed = imp.trim();
@@ -127,22 +154,29 @@ function collectHoistedImports(records: readonly TranslatedRecord[]): string[] {
             `Re-dispatch the translator; writing nothing.`,
         );
       }
-      if (decl.specifiers.length === 0 || decl.specifiers.some((s) => s.type !== 'ImportSpecifier')) {
-        whole.add(trimmed);
+      const specifiers = decl.specifiers ?? [];
+      if (decl.type !== 'ImportDeclaration' || specifiers.length === 0 || (decl.attributes ?? []).length > 0) {
+        verbatim.add(trimmed);
         continue;
       }
-      const head = `import${decl.importKind === 'type' ? ' type' : ''}`;
-      const key = `${head}\0${decl.source.raw}`;
-      const names = named.get(key) ?? new Set<string>();
-      for (const s of decl.specifiers) names.add(trimmed.slice(s.range[0], s.range[1]));
-      named.set(key, names);
+      const source = decl.source!.value;
+      const bindings = modules.get(source) ?? { defaults: new Set(), namespaces: new Set(), named: new Map() };
+      modules.set(source, bindings);
+      for (const s of specifiers) {
+        const local = s.local.name!;
+        if (s.type === 'ImportDefaultSpecifier') bindings.defaults.add(local);
+        else if (s.type === 'ImportNamespaceSpecifier') bindings.namespaces.add(local);
+        else {
+          const imported = trimmed.slice(s.imported!.range[0], s.imported!.range[1]);
+          const typeOnly = decl.importKind === 'type' || s.importKind === 'type';
+          const typeOnlyEverywhere = typeOnly && (bindings.named.get(local)?.typeOnly ?? true);
+          bindings.named.set(local, { imported, typeOnly: typeOnlyEverywhere });
+        }
+      }
     }
   }
-  for (const [key, names] of named) {
-    const [head, source] = key.split('\0');
-    whole.add(`${head} { ${[...names].sort().join(', ')} } from ${source};`);
-  }
-  return [...whole].sort();
+  const merged = [...modules].flatMap(([source, bindings]) => renderModuleImports(source, bindings));
+  return [...new Set([...verbatim, ...merged])].sort();
 }
 
 export interface VerifyExampleEmitResult {
