@@ -104,6 +104,7 @@ type ParsedStatement = ParsedNode & {
 };
 
 function parseImport(statement: string): ParsedStatement | null {
+  if (!SINGLE_IMPORT_STATEMENT_RE.test(statement)) return null;
   try {
     const { body } = parseTypeScript(statement, { range: true, sourceType: 'module' }) as unknown as {
       body: ParsedStatement[];
@@ -113,6 +114,23 @@ function parseImport(statement: string): ParsedStatement | null {
   } catch {
     return null;
   }
+}
+
+function parseTranslatedImport(record: TranslatedRecord, imp: string): { statement: string; decl: ParsedStatement } {
+  const statement = imp.trim();
+  const decl = parseImport(statement);
+  if (!decl) {
+    throw new Error(
+      `Translated import for ${record.slicePath}:${record.lineNumber} is not a single ` +
+        `well-formed "import ... ;" statement: ${JSON.stringify(imp)}\n` +
+        `Re-dispatch the translator; writing nothing.`,
+    );
+  }
+  return { statement, decl };
+}
+
+function isMergeable(decl: ParsedStatement): boolean {
+  return decl.type === 'ImportDeclaration' && (decl.specifiers ?? []).length > 0 && (decl.attributes ?? []).length === 0;
 }
 
 type ModuleBindings = {
@@ -139,40 +157,34 @@ function renderModuleImports(source: string, bindings: ModuleBindings): string[]
   return lines;
 }
 
+function addBindings(bindings: ModuleBindings, decl: ParsedStatement, statement: string): void {
+  for (const s of decl.specifiers ?? []) {
+    const local = s.local.name!;
+    if (s.type === 'ImportDefaultSpecifier') bindings.defaults.add(local);
+    else if (s.type === 'ImportNamespaceSpecifier') bindings.namespaces.add(local);
+    else {
+      const imported = statement.slice(s.imported!.range[0], s.imported!.range[1]);
+      const typeOnly = decl.importKind === 'type' || s.importKind === 'type';
+      bindings.named.set(local, { imported, typeOnly: typeOnly && (bindings.named.get(local)?.typeOnly ?? true) });
+    }
+  }
+}
+
 // Imports from one module are merged by the name each binds, or two examples sharing a name give a duplicate identifier (#2088).
 function collectHoistedImports(records: readonly TranslatedRecord[]): string[] {
   const verbatim = new Set<string>();
   const modules = new Map<string, ModuleBindings>();
   for (const record of records) {
     for (const imp of record.translation.imports) {
-      const trimmed = imp.trim();
-      const decl = SINGLE_IMPORT_STATEMENT_RE.test(trimmed) ? parseImport(trimmed) : null;
-      if (!decl) {
-        throw new Error(
-          `Translated import for ${record.slicePath}:${record.lineNumber} is not a single ` +
-            `well-formed "import ... ;" statement: ${JSON.stringify(imp)}\n` +
-            `Re-dispatch the translator; writing nothing.`,
-        );
-      }
-      const specifiers = decl.specifiers ?? [];
-      if (decl.type !== 'ImportDeclaration' || specifiers.length === 0 || (decl.attributes ?? []).length > 0) {
-        verbatim.add(trimmed);
+      const { statement, decl } = parseTranslatedImport(record, imp);
+      if (!isMergeable(decl)) {
+        verbatim.add(statement);
         continue;
       }
       const source = decl.source!.value;
       const bindings = modules.get(source) ?? { defaults: new Set(), namespaces: new Set(), named: new Map() };
       modules.set(source, bindings);
-      for (const s of specifiers) {
-        const local = s.local.name!;
-        if (s.type === 'ImportDefaultSpecifier') bindings.defaults.add(local);
-        else if (s.type === 'ImportNamespaceSpecifier') bindings.namespaces.add(local);
-        else {
-          const imported = trimmed.slice(s.imported!.range[0], s.imported!.range[1]);
-          const typeOnly = decl.importKind === 'type' || s.importKind === 'type';
-          const typeOnlyEverywhere = typeOnly && (bindings.named.get(local)?.typeOnly ?? true);
-          bindings.named.set(local, { imported, typeOnly: typeOnlyEverywhere });
-        }
-      }
+      addBindings(bindings, decl, statement);
     }
   }
   const merged = [...modules].flatMap(([source, bindings]) => renderModuleImports(source, bindings));
