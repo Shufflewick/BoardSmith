@@ -116,7 +116,7 @@ describe('parseSteppedManifest reads the colours a player may choose for their s
 
   it('returns each colour as its id, label and hex, and leaves out any other key', () => {
     expect(parseSteppedManifest({ ...owned, colorPalette: palette })).toEqual({ ...owned, colorPalette: palette });
-    expect(parseSteppedManifest({ ...owned, colorPalette: [{ ...red, name: 'x' }, blue, palette[2]] }).colorPalette).toEqual(palette);
+    expect(parseSteppedManifest({ ...owned, colorPalette: [{ ...red, name: 'x' }, blue, palette[2]] })).toEqual({ ...owned, colorPalette: palette });
   });
 
   it('refuses a palette a lobby could not offer, naming the colour and the fix', () => {
@@ -132,7 +132,7 @@ describe('parseSteppedManifest reads the colours a player may choose for their s
   });
 
   it('trims each id and label, so two ids that differ only by spaces are the same colour', () => {
-    expect(parseSteppedManifest({ ...owned, colorPalette: [{ ...red, label: ' Red ' }, blue, palette[2]] }).colorPalette).toEqual(palette);
+    expect(parseSteppedManifest({ ...owned, colorPalette: [{ ...red, label: ' Red ' }, blue, palette[2]] })).toEqual({ ...owned, colorPalette: palette });
     expect(refusal({ colorPalette: [red, blue, { ...palette[2], id: ' red ' }] })).toContain('names the colour red twice');
   });
 
