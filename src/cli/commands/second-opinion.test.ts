@@ -19,8 +19,7 @@ const SLICE_TEXT = 'Card numbers range from 1 to 7.\n\nDerived (p.1): There are 
 
 const facts = (statement: string) => JSON.stringify({ facts: [{ statement, sourceSentence: 'Card numbers range from 1 to 7.' }] });
 
-// Answers only a prompt carrying the enumeration contract and the slice's quotes, never its Derived line.
-// Claude and Codex read it on stdin; Antigravity reads it from prompt.md, its argument saying so.
+// Answers only a prompt (on stdin, or in prompt.md for Antigravity) carrying the contract and the quotes, never the Derived line.
 function answering(reply: string): string {
   return [
     'if [ -f prompt.md ]; then case "$*" in *prompt.md*) prompt="$(cat prompt.md)";; *) echo "not told to read prompt.md"; exit 5;; esac; else prompt="$(cat)"; fi',

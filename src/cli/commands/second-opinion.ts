@@ -12,8 +12,7 @@ import { buildEnumeratorPayload, createEnumeratedFact } from './verify-enumerate
 
 const PROMPT_FILE = 'prompt.md';
 
-// Each family's own CLI, run so it can change nothing: Claude with no tools, Codex in its read-only sandbox, Antigravity in plan mode.
-// Antigravity takes no prompt on stdin, and a whole slice may not fit on a command line, so it reads the prompt from a file.
+// Run so it can change nothing; Antigravity reads its prompt from a file, as it takes none on stdin and a slice may not fit on a command line.
 const FAMILY_CLIS: Record<Harness, { command: string; args: string[]; prompt: 'stdin' | 'file' }> = {
   claude: { command: 'claude', args: ['-p', '--tools', ''], prompt: 'stdin' },
   codex: { command: 'codex', args: ['exec', '-s', 'read-only', '--skip-git-repo-check', '-'], prompt: 'stdin' },
