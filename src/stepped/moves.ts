@@ -224,7 +224,7 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   /** Long work the game hands the platform, by name, whose result the platform applies as its own move. */
   readonly work?: Readonly<Record<string, Work<T>>>;
   /** How a bot plays this game, when one can. */
-  readonly bot?: Bot<T, W>;
+  readonly bot?: Bot<T, W, M>;
   /** A tutorial: the moves a learner makes, one step at a time, from a position of its own. */
   readonly tutorial?: Tutorial<T, M>;
   /** Who won a game that has ended, for the host to record. A game with no result, or no winners, is a loss for every seat. */
@@ -270,12 +270,17 @@ export interface Tutorial<T, M> {
 }
 
 /** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
-export interface Bot<T, W extends Views> {
+export interface Bot<T, W extends Views, M = Moves<T>> {
   /** A whole state that agrees with the seat's view, with what the seat cannot see guessed. Handed the view, never the state, so it cannot read what the seat may not see. */
   fill(view: W['seat'], tools: Tools & { readonly seat: number }): DeepReadonly<T>;
   /** How the position stands for the seat, from 0 (lost) to 1 (won): read where the game ends and where a playout stops. */
   score(state: DeepReadonly<T>, seat: number): number;
+  /** The only moves the search tries for a seat that has a move to make, most promising first, in place of every move the rules offer. Each is checked as a seat's submission would be. */
+  candidates?(state: DeepReadonly<T>, seat: number): readonly BotMove<M>[];
 }
+
+/** A whole move a bot may make: the move's name and every pick it takes. */
+export type BotMove<M> = { [K in keyof M & string]: { readonly move: K; readonly picks: PicksOfMove<M[K]> } }[keyof M & string];
 
 // Methods rather than function properties, so a game with its own views still passes where any game is expected.
 export interface Derived<W extends Views, Shared, Mine> {

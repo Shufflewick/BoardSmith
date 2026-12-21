@@ -5,7 +5,8 @@ description: Give a BoardSmith game its bot opponent by writing and testing the 
 
 # BoardSmith Bot Instructions
 
-A game's bot is the `bot: { fill, score }` field of `rules.game` in `src/rules/index.ts`. You do not
+A game's bot is the `bot: { fill, score }` field of `rules.game` in `src/rules/index.ts`, with
+an optional `candidates` when the search needs pointing at the moves worth trying. You do not
 write the bot's play. BoardSmith searches the game's own moves (a Monte Carlo tree search at three
 fixed levels, `easy`, `medium` and `hard`), so a bot never makes an illegal move and a rule change
 needs no bot change. Your job is two functions and the tests that prove them:
@@ -112,12 +113,21 @@ field. There is nothing else to register.
 
 **What the search tries**: every option of a `choose`, up to 30 combinations of a `chooseMany`,
 up to 30 values of a `number` counting up from `min`, and one string for a `text`. A `number`
-range wider than 30 is searched only at its low end, and a bot cannot write meaningful text. When
-a move the bot needs to play well is shaped that way, say so in the report as a BoardSmith gap;
-never reshape the game's moves to suit the bot.
+range wider than 30 is searched only at its low end, and a bot cannot write meaningful text. Never
+reshape the game's moves to suit the bot.
 
-The levels, their numbers and the search are BoardSmith's. There is no setting to tune, no per-game
-level, and no other hook.
+**`candidates(state, seat)`** is for a move the search cannot cover that way: a `chooseMany` or
+`number` past 30, or more options than the 150 passes at `easy` can try (a wide board). It returns
+the moves worth searching for the seat, pruned and most promising first, each
+`{ move: 'name' as const, picks: { ... } }` with every pick. The search then tries only those, in
+that order, for every seat with a move, in playouts too, and checks each against the move's rules
+when it plays it. Keep the list to a few dozen, and order it by a cheap judgement of the position,
+not by running the search yourself. Read bots.md "Point the search at the moves worth trying".
+Leave it out when the search already tries every move; a bot meant to write text is a BoardSmith
+gap to report.
+
+The levels, their numbers and the search are BoardSmith's. There is no setting to tune and no
+per-game level.
 
 ---
 
@@ -365,7 +375,8 @@ The designer judges the bot by playing it:
 3. **The handed `random` and `newId`**: never `Math.random`, in `fill` or anywhere in the rules.
 4. **`score` in 0..1**: the result at a finished game, a gradient before it, clamped.
 5. **Seats are numbered from 1**: in a two-seat game, 1 and 2.
-6. **The search is BoardSmith's**: write no move choice of your own and reshape no move for it.
+6. **The search is BoardSmith's**: `candidates` may prune and order what it tries, but write no
+   move choice of your own and reshape no move for it.
 7. **`boardsmith typecheck`**, never plain `tsc`.
 8. **The designer plays the bot** with `boardsmith dev --bot <seats>`, and what they find becomes
    position tests.

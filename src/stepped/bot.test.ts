@@ -69,6 +69,101 @@ const laying = tableRules.game({
   bot: { fill: (view) => view, score: () => 0.5 },
 });
 
+const HAND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const combinations = (items: readonly number[], size: number): number[][] =>
+  size === 0 ? [[]] : items.flatMap((item, i) => combinations(items.slice(i + 1), size - 1).map((rest) => [item, ...rest]));
+const handSum = (cards: readonly number[]) => cards.reduce((sum, card) => sum + HAND[card]!, 0);
+const scoringSchema = defineSchema({ kept: value<readonly number[] | null>() });
+const scoringRules = rulesFor(scoringSchema);
+const keep = scoringRules
+  .move({ label: 'Keep', who: (state) => (state.kept === null ? 1 : []) })
+  .chooseMany('cards', () => ({ from: HAND.map((_, i) => i), min: 7, max: 7 }))
+  .apply(({ draft, picks }) => {
+    draft.kept = picks.cards;
+  });
+const scoring = scoringRules.game({
+  name: 'Scoring',
+  players: { min: 1, max: 1 },
+  setup: () => ({ kept: null }),
+  moves: { keep },
+  bot: {
+    fill: (view) => view,
+    score: (state) => (state.kept === null ? 0 : handSum(state.kept) / handSum([3, 4, 5, 6, 7, 8, 9])),
+    candidates: () => combinations(HAND.map((_, i) => i), 7)
+      .sort((a, b) => handSum(b) - handSum(a))
+      .map((cards) => ({ move: 'keep' as const, picks: { cards } })),
+  },
+});
+
+const pointSchema = defineSchema({ point: value<number | null>() });
+const pointRules = rulesFor(pointSchema);
+const placeStone = pointRules
+  .move({ label: 'Place', who: (state) => (state.point === null ? 1 : []) })
+  .number('point', () => ({ min: 1, max: 361 }))
+  .apply(({ draft, picks }) => {
+    draft.point = picks.point;
+  });
+const points = (listed: readonly number[]) =>
+  pointRules.game({
+    name: 'Points',
+    players: { min: 1, max: 1 },
+    setup: () => ({ point: null }),
+    moves: { place: placeStone },
+    bot: {
+      fill: (view) => view,
+      score: (state) => (state.point === null ? 0 : 1 - Math.abs(state.point - 300) / 361),
+      candidates: () => listed.map((point) => ({ move: 'place' as const, picks: { point } })),
+    },
+  });
+
+const gridSchema = defineSchema({ placed: value<{ readonly x: number; readonly y: number } | null>() });
+const gridRules = rulesFor(gridSchema);
+const cells = Array.from({ length: 50 * 62 }, (_, i) => ({ x: i % 50, y: Math.floor(i / 50) }));
+const distance = (cell: { readonly x: number; readonly y: number }) => Math.abs(cell.x - 40) + Math.abs(cell.y - 50);
+const placeUnit = gridRules
+  .move({ label: 'Place', who: (state) => (state.placed === null ? 1 : []) })
+  .choose('space', () => cells)
+  .apply(({ draft, picks }) => {
+    draft.placed = picks.space;
+  });
+const grid = gridRules.game({
+  name: 'Grid',
+  players: { min: 1, max: 1 },
+  setup: () => ({ placed: null }),
+  moves: { place: placeUnit },
+  bot: {
+    fill: (view) => view,
+    score: (state) => (state.placed === null ? 0 : Math.max(0, 1 - distance(state.placed) / 5)),
+    // Promising spaces lie near the front line, row 50; the best of them is not listed first.
+    candidates: () => cells.filter((cell) => cell.y === 50 && cell.x >= 30).map((space) => ({ move: 'place' as const, picks: { space } })),
+  },
+});
+
+const markSchema = defineSchema({ marks: value<readonly number[]>(), turn: value<number>() });
+const markRules = rulesFor(markSchema);
+const mark = markRules
+  .move({ label: 'Mark', who: (state) => (state.marks.length < 10 ? state.turn : []) })
+  .choose('mark', () => Array.from({ length: 20 }, (_, i) => i + 1))
+  .apply(({ draft, seat, picks }) => {
+    draft.marks = [...draft.marks, picks.mark];
+    draft.turn = 3 - seat;
+  });
+const scored: (readonly number[])[] = [];
+const marking = markRules.game({
+  name: 'Marking',
+  players: { min: 2, max: 2 },
+  setup: () => ({ marks: [], turn: 1 }),
+  moves: { mark },
+  bot: {
+    fill: (view) => view,
+    score: (state) => {
+      scored.push(state.marks);
+      return 0.5;
+    },
+    candidates: (state) => [2, 4, 6].map((value) => ({ move: 'mark' as const, picks: { mark: value + state.marks.length } })),
+  },
+});
+
 function botMove<T, W extends Views>(game: GameRules<T, W>, state: State<T>, seat: number, seed: string) {
   const found = searchMove(game, { view: viewOf(game.schema, state as State<unknown>, seat), seats: Object.keys(state.steps).length, seat, seed, level: 'easy' });
   if (!found.ok) throw new Error(found.reason);
@@ -115,6 +210,47 @@ describe('the bot', () => {
   it('plays its picks on copies, so a move cannot change the piece it picked where it lay', () => {
     const { state } = start(laying, { seed: 'lay', seats: 1 });
     expect(botMove(laying, state, 1, 'lay').move).toBe('lay');
+  });
+
+  it('finds the best 7 of 10 cards, a hand past the first 30 combinations, when the game lists its candidates', () => {
+    const { state } = start(scoring, { seed: 'scoring', seats: 1 });
+    expect(botMove(scoring, state, 1, 'keep').picks).toEqual({ cards: [3, 4, 5, 6, 7, 8, 9] });
+  });
+
+  it('tries the candidates in the order listed when there are more of them than passes', () => {
+    const nearest = points(Array.from({ length: 361 }, (_, i) => i + 1).sort((a, b) => Math.abs(a - 300) - Math.abs(b - 300)));
+    const { state } = start(nearest, { seed: 'points', seats: 1 });
+    expect(botMove(nearest, state, 1, 'place').picks).toEqual({ point: 300 });
+  });
+
+  it('finds the best space on a wide grid among the candidates it is given', () => {
+    const { state } = start(grid, { seed: 'grid', seats: 1 });
+    expect(botMove(grid, state, 1, 'place').picks).toEqual({ space: { x: 40, y: 50 } });
+  });
+
+  it('plays only the listed candidates in its playouts, for every seat', () => {
+    scored.length = 0;
+    const { state } = start(marking, { seed: 'marks', seats: 2 });
+    botMove(marking, state, 1, 'marks');
+    expect(scored.flatMap((marks) => marks.filter((value, ply) => ![2, 4, 6].includes(value - ply)))).toEqual([]);
+  });
+
+  it('refuses a listed candidate the move would refuse, even when it is the only one', () => {
+    const { state } = start(points([]), { seed: 'points', seats: 1 });
+    expect(() => botMove(points([362, 300]), state, 1, 'place')).toThrow("Points's bot listed a move seat 1 cannot make: point takes a whole number from 1 to 361, not 362. List only moves the seat may make now.");
+    expect(() => botMove(points([0]), state, 1, 'place')).toThrow("Points's bot listed a move seat 1 cannot make: point takes a whole number from 1 to 361, not 0. List only moves the seat may make now.");
+  });
+
+  it('takes an empty list of candidates as a seat with no move, when every pick its move offers is refused', () => {
+    const stuck = markRules.game({
+      name: 'Stuck',
+      players: { min: 2, max: 2 },
+      setup: () => ({ marks: [], turn: 1 }),
+      moves: { mark: markRules.move({ label: 'Mark', who: (state) => state.turn }).choose('mark', () => [1, 2]).check(() => 'Nothing may be marked.').apply(() => {}) },
+      bot: { fill: (view) => view, score: () => 0.5, candidates: () => [] },
+    });
+    const { state } = start(stuck, { seed: 'stuck', seats: 2 });
+    expect(searchMove(stuck, { view: viewOf(stuck.schema, state, 1), seats: 2, seat: 1, seed: 's', level: 'easy' })).toEqual({ ok: false, reason: 'Seat 1 has no move to make now.' });
   });
 
   it('never picks one option twice when the options repeat', () => {
