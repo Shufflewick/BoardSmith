@@ -6,7 +6,7 @@ import { checkers } from '../../stepped/examples/checkers.js';
 import type { GameRules } from '../../stepped/index.js';
 import { steppedProject } from '../commands/stepped-project.test-helper.js';
 import { freePort } from './free-port.js';
-import { STEPPED_BOARD, steppedPageConfig, steppedPageHtml } from './stepped-page.js';
+import { STEPPED_BOARD, STEPPED_LABELS, steppedPageConfig, steppedPageHtml } from './stepped-page.js';
 
 // Starting Vite under full-suite load can pass Vitest's default. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 60_000 });
@@ -48,6 +48,23 @@ describe("a boardsmith/stepped game's table page in dev", () => {
       expect(await mounted()).toBe(false);
     } finally {
       socket.close();
+      await server.close();
+    }
+  });
+});
+
+describe("a boardsmith/stepped game's table page entry", () => {
+  it("hands the Action Panel the game's labels file when it has one", async () => {
+    const cwd = steppedProject();
+    mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
+    writeFileSync(join(cwd, STEPPED_LABELS), 'export default () => undefined;\n');
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
+    const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
+    try {
+      const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
+      expect(entry).toMatch(/^import \* as \w+ from "[^"]*\/src\/ui\/labels\.ts";/m);
+      expect(entry).toMatch(/mountTable\('#app', \{ board: [^,]+, labels: \w+\["\/src\/ui\/labels\.ts"\] \}\)/);
+    } finally {
       await server.close();
     }
   });

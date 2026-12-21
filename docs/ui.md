@@ -38,7 +38,30 @@ Once a move is started, the panel shows its label and the prompt of the pick it 
 
 While a path is being built (a `choose` whose options are lists, see [Paths](#paths-and-picks-of-several)) the panel shows "So far:" and the squares chosen. **Back** takes back the last square, mark or pick; **Cancel** drops the move. When the move needs no more picks it is sent.
 
-An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. So give options values a player can read: a square name like `c5` reads well, an id like `17` does not (see [Gaps](#what-the-page-does-not-do)).
+An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. A square name like `c5` reads well; an id like `17` does not, so word such options in a labels file.
+
+### Wording options: `src/ui/labels.ts`
+
+A game may add `src/ui/labels.ts`, exactly that path, whose default export says how the Action Panel words an option. It is handed the move, the pick, the option and this seat's view, typed from the rules, and returns the words, or `undefined` to show the option's value:
+
+<!-- typecheck: game src/ui/labels.ts -->
+```ts
+import type { OptionLabel } from 'boardsmith/stepped/ui';
+import type { Cell, game } from '../rules/index.js';
+
+const NAMES: Record<Cell, string> = {
+  a1: 'top left', b1: 'top middle', c1: 'top right',
+  a2: 'middle left', b2: 'centre', c2: 'middle right',
+  a3: 'bottom left', b3: 'bottom middle', c3: 'bottom right',
+};
+
+// For the Three in a Row game below. A game of several moves tells them apart by move and pick.
+const label: OptionLabel<typeof game> = ({ option }) => NAMES[option];
+
+export default label;
+```
+
+Import the game with `type` only, so no rules code is bundled into the page. For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far. The page throws if the file has no default export. Like the board, the file is found while `boardsmith dev` runs.
 
 **Undo** shows while the host says the seat may take back its last move (the engine's `canUndo`, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
@@ -358,6 +381,5 @@ For a change of view that no event names, use CSS transitions on the board's own
 
 ## What the page does not do
 
-- No way to word an option other than by its value: the Action Panel shows a piece's id as is. Use readable option values (square names, card names) when the panel would otherwise show ids.
-- No more than one board, no other UI entry point, and no other path than `src/ui/Board.vue`.
+- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue` and `src/ui/labels.ts`.
 - No drag and drop helper.

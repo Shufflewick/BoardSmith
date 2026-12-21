@@ -40,6 +40,15 @@ export type PickOption<G> = unknown extends G ? Json : PickValue<G> | Element<Pi
 /** One square of a path, for a pick whose options are paths that a board builds square by square. */
 export type PathSquare<G> = unknown extends G ? Json : Element<PickValue<G>>;
 
+type LabelledOption<G> = {
+  [K in keyof MovesOf<G> & string]: {
+    [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly option: PicksOf<G, K>[N] | Element<PicksOf<G, K>[N]>; readonly view: SeatView<G> };
+  }[keyof PicksOf<G, K> & string];
+}[keyof MovesOf<G> & string];
+
+/** How the Action Panel words an option of a pick, as `src/ui/labels.ts` exports it; undefined shows the option's value. The "So far" line hands it the path built so far as the option. */
+export type OptionLabel<G> = (option: LabelledOption<G>) => string | undefined;
+
 /** An event the rules emitted to this seat, typed from the game's rules. */
 type SeatEvent<G> = unknown extends G ? Json : GameEvent<G>;
 

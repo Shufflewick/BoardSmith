@@ -215,6 +215,6 @@ const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D'
 1. **Cards are `standardCard` pieces in zones.** Rank 1 is the ace, 13 the king. A game that needs more fields spreads `cardFields` into its own `piece` kind (`node_modules/boardsmith/docs/kit.md`).
 2. **Visibility is in the schema.** The deck is `see: 'nobody'` (a count), hands are `perSeat(..., { see: 'owner' })`, the discard pile is open. The board reads `hands.mine` and `hands.others[seat].count`; it cannot read another seat's cards.
 3. **Move cards with `movePiece`.** It keeps the card's id, so a card that moves from a hidden hand to the open pile is shown by the move itself. There is no reveal call.
-4. **Readable ids.** The Action Panel shows a pick by its value, so a card's id is its name (`QH`). With `standardDeck(newId)` the panel would show numbers.
+4. **Readable ids.** The Action Panel shows a pick by its value unless `src/ui/labels.ts` words it (`node_modules/boardsmith/docs/ui.md`), so a card's id is its name (`QH`). With `standardDeck(newId)` and no labels the panel would show numbers.
 5. **Shuffle with `random.shuffle`** in `setup`, `apply` or `after`. A draw cannot be taken back.
 6. **A private line goes `to` its seat.** What a seat is told must not depend on what it cannot see; `boardsmith test` checks this.

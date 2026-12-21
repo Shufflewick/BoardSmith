@@ -5,7 +5,7 @@ import HostBar from './HostBar.vue';
 import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
 
-const props = defineProps<{ frame: Frame; board?: Component }>();
+const props = defineProps<{ frame: Frame; board?: Component; label?: (option: never) => string | undefined }>();
 
 provideSeat(props.frame.seat);
 
@@ -33,7 +33,7 @@ const ending = computed(() => {
       </dl>
       <div class="bs-stepped-table__side">
         <p v-if="ending" class="bs-stepped-table__ending" role="status">{{ ending }}</p>
-        <ActionPanel />
+        <ActionPanel :label="label" />
         <section v-if="frame.log.length > 0" class="bs-stepped-table__log" aria-label="Message log">
           <ol>
             <li v-for="(line, index) in frame.log" :key="index">{{ line }}</li>

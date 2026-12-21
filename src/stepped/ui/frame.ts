@@ -141,14 +141,18 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   };
 }
 
-/** Mount a table page in the frame a host page holds: the game's board, if it has one, with the action panel and the message log. */
-export function mountTable(target: string | Element, options: { readonly board?: Component } = {}): void {
+/** Mount a table page in the frame a host page holds: the game's board, if it has one, with the action panel and the message log, wording options as the game's labels module says. */
+export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: { readonly default?: unknown } } = {}): void {
+  const label = options.labels?.default;
+  if (options.labels !== undefined && typeof label !== 'function') {
+    throw new Error('src/ui/labels.ts has no default export, so the Action Panel cannot word options with it. Export its OptionLabel as the default: `export default label;`.');
+  }
   applyTheme();
   const host = window.parent;
   const frame = connectFrame((message) => host.postMessage(message, '*'));
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board }).mount(target);
+  createApp(TablePage, { frame, board: options.board, label }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true } satisfies FramePageMessage, '*');
 }
