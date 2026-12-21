@@ -1,14 +1,19 @@
+import { createApp, h } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import { readSafeAreaInsets } from '../../ui/safe-area.js';
 import type { GameRules } from '../moves.js';
-import type { FrameHostMessage, FramePageMessage } from './frame.js';
+import { joinHostBar, type FrameHostMessage, type FramePageMessage, type HostActionMessage, type HostBarState } from './frame.js';
+import HostBar from './HostBar.vue';
 import { createTutorialTable } from './tutorial-table.js';
 
 const HOST = 'shufflewick';
 const PAGE = 'shufflewick-game';
 
-// Its game_over_shown means the tutorial's last step is made, though the game itself is not over.
-type TutorialPageMessage = { readonly source: typeof PAGE; readonly type: 'game_ready' | 'game_over_shown' };
+// Its game_ready says it draws the host's bar; its game_over_shown means the tutorial's last step is made, though the game itself is not over.
+type TutorialPageMessage =
+  | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true }
+  | { readonly source: typeof PAGE; readonly type: 'game_over_shown' }
+  | HostActionMessage;
 
 const STYLE = `
 body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column;
@@ -17,6 +22,8 @@ body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display
   background: var(--bsg-surface); border-bottom: 1px solid var(--bsg-line); }
 .bs-tutorial-bar__text { flex: 1 1 16rem; margin: 0; }
 .bs-tutorial-bar__progress { color: var(--bsg-ink-2); font-variant-numeric: tabular-nums; }
+.bs-tutorial-bar__host { flex-basis: 100%; }
+.bs-tutorial-bar__host:empty { display: none; }
 iframe { flex: 1; min-height: 0; width: 100%; border: 0; }`;
 
 type Unsourced<M> = M extends unknown ? Omit<M, 'source'> : never;
@@ -31,15 +38,17 @@ function takeSafeArea(message: Record<string, unknown>): void {
   for (const [side, inset] of Object.entries(insets)) document.documentElement.style.setProperty(`--safe-${side}`, `${inset}px`);
 }
 
-// The bar with the step to make and its progress, above the frame holding the game's table page.
-function mountLayout(title: string) {
+// The bar with the host's items, the step to make and its progress, above the frame holding the game's table page, which draws no host bar of its own.
+function mountLayout(title: string, hostBar: HostBarState) {
   document.head.append(element('style', { textContent: STYLE }));
   const progress = element('span', { className: 'bs-tutorial-bar__progress' });
   const text = element('p', { className: 'bs-tutorial-bar__text' });
   text.setAttribute('aria-live', 'polite');
   const bar = element('header', { className: 'bs-tutorial-bar' });
   bar.setAttribute('aria-label', 'Tutorial');
-  bar.append(progress, text);
+  const items = element('div', { className: 'bs-tutorial-bar__host' });
+  createApp({ render: () => h(HostBar, { chrome: hostBar.chrome, onChoose: hostBar.choose }) }).mount(items);
+  bar.append(items, progress, text);
   const frame = element('iframe', { src: './index.html', title });
   document.body.append(bar, frame);
   return { progress, text, frame };
@@ -51,8 +60,9 @@ export function mountTutorial(game: GameRules<unknown>): void {
   applyTheme();
   const table = createTutorialTable(game);
   const host = window.parent === window ? null : window.parent;
-  const toHost = (type: TutorialPageMessage['type']) => host?.postMessage({ source: PAGE, type } satisfies TutorialPageMessage, '*');
-  const { progress, text, frame } = mountLayout(game.name);
+  const toHost = (message: TutorialPageMessage) => host?.postMessage(message, '*');
+  const hostBar = joinHostBar(toHost);
+  const { progress, text, frame } = mountLayout(game.name, hostBar);
   const toFrame = (message: Unsourced<FrameHostMessage>) => frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
   let frameReady = false;
   let toldOver = false;
@@ -64,7 +74,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (frameReady) toFrame({ type: 'game_state', view: shown.view, log: shown.log, isComplete: false, winners: [] });
     if (shown.text === null && !toldOver) {
       toldOver = true;
-      toHost('game_over_shown');
+      toHost({ source: PAGE, type: 'game_over_shown' });
     }
   };
 
@@ -88,10 +98,12 @@ export function mountTutorial(game: GameRules<unknown>): void {
 
   window.addEventListener('message', (event: MessageEvent) => {
     const data = event.data as Record<string, unknown> | null;
-    if (event.source === frame.contentWindow && data?.source === PAGE) fromFrame(data);
-    else if (host !== null && event.source === host && data?.source === HOST && data.type === 'safe_area') takeSafeArea(data);
+    if (event.source === frame.contentWindow && data?.source === PAGE) return fromFrame(data);
+    if (host === null || event.source !== host || data?.source !== HOST) return;
+    if (data.type === 'safe_area') takeSafeArea(data);
+    else if (data.type === 'host_chrome') hostBar.take(data);
   });
 
   show();
-  toHost('game_ready');
+  toHost({ source: PAGE, type: 'game_ready', hostBar: true });
 }

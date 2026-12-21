@@ -430,7 +430,12 @@ Every bridge message has `source: "boardsmith-realtime"`
   and `theme`, `--bsg-*` tokens for the bar alone. All but `items` may be left
   out. The host offers `reload_update` only while an update is waiting, and
   sends a new `host_chrome` whenever any of it changes. A page that hears none
-  offers no host items. Table and world frames take the same message.
+  offers no host items. A `boardsmith/next` table, world or tutorial page
+  takes the same `host_chrome` and `safe_area` on its own frame messages
+  (`source: 'shufflewick'`), says it draws the bar with `hostBar: true` on its
+  `game_ready`, and posts `{ source: 'shufflewick-game', type: 'host_action',
+  action }`, with no `version`. A tutorial page draws the bar over its steps,
+  and the table page it frames draws none.
 
 `RealtimeShell` does the page's side of the last five on its own: it posts
 `realtime_ready` with `hostBar: true` once mounted, draws the host's items in

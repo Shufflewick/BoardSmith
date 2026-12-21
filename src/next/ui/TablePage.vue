@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import ActionPanel from './ActionPanel.vue';
+import HostBar from './HostBar.vue';
 import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
 
@@ -20,27 +21,39 @@ const ending = computed(() => {
 </script>
 
 <template>
-  <main class="bs-next-table">
-    <component :is="board" v-if="board" />
-    <dl v-else class="bs-next-table__fields" aria-label="Game state">
-      <template v-for="[name, value] in fields" :key="name">
-        <dt>{{ name }}</dt>
-        <dd>{{ JSON.stringify(value) }}</dd>
-      </template>
-    </dl>
-    <div class="bs-next-table__side">
-      <p v-if="ending" class="bs-next-table__ending" role="status">{{ ending }}</p>
-      <ActionPanel />
-      <section v-if="frame.log.length > 0" class="bs-next-table__log" aria-label="Message log">
-        <ol>
-          <li v-for="(line, index) in frame.log" :key="index">{{ line }}</li>
-        </ol>
-      </section>
-    </div>
-  </main>
+  <div class="bs-next-page">
+    <HostBar :chrome="frame.hostBar.chrome" @choose="frame.hostBar.choose" />
+    <main class="bs-next-table">
+      <component :is="board" v-if="board" />
+      <dl v-else class="bs-next-table__fields" aria-label="Game state">
+        <template v-for="[name, value] in fields" :key="name">
+          <dt>{{ name }}</dt>
+          <dd>{{ JSON.stringify(value) }}</dd>
+        </template>
+      </dl>
+      <div class="bs-next-table__side">
+        <p v-if="ending" class="bs-next-table__ending" role="status">{{ ending }}</p>
+        <ActionPanel />
+        <section v-if="frame.log.length > 0" class="bs-next-table__log" aria-label="Message log">
+          <ol>
+            <li v-for="(line, index) in frame.log" :key="index">{{ line }}</li>
+          </ol>
+        </section>
+      </div>
+    </main>
+  </div>
 </template>
 
 <style scoped>
+/* The host's safe area is kept clear around the whole page, its bar included. */
+.bs-next-page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: var(--bsg-safe-top, 0px) var(--bsg-safe-right, 0px) var(--bsg-safe-bottom, 0px) var(--bsg-safe-left, 0px);
+  color: var(--bsg-ink);
+  background: var(--bsg-bg);
+}
+
 .bs-next-table {
   display: flex;
   flex-wrap: wrap;
@@ -48,10 +61,6 @@ const ending = computed(() => {
   align-items: flex-start;
   gap: 1rem;
   padding: 1rem;
-  color: var(--bsg-ink);
-  background: var(--bsg-bg);
-  min-height: 100vh;
-  box-sizing: border-box;
 }
 
 .bs-next-table__side {

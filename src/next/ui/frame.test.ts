@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
@@ -88,5 +88,65 @@ describe('a table page in the host frame', () => {
     await flushPromises();
     expect(wrapper.get('[role="status"]').text()).toBe('The game is over. Seat 2 won.');
     expect(wrapper.findAll('.bs-next-panel button')).toEqual([]);
+  });
+});
+
+describe("the host's bar on a table page", () => {
+  const offer = (chrome: object) => ({ source: 'shufflewick', type: 'host_chrome', ...chrome });
+
+  it("draws the items the host offers and sends the one picked as host_action", async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    expect(wrapper.find('nav[aria-label="Shufflewick"]').exists()).toBe(false);
+    host.frame.receive(offer({ items: ['leave', 'home', 'chat'], unread: { chat: 2 }, theme: { '--bsg-accent': '#00d9ff' } }));
+    await flushPromises();
+    const bar = wrapper.get('nav[aria-label="Shufflewick"]');
+    expect(bar.findAll('button').map((button) => button.attributes('aria-label'))).toEqual(['Back to Shufflewick', 'Table chat, 2 unread', 'Leave table']);
+    expect(bar.attributes('style')).toContain('--bsg-accent: #00d9ff');
+    await bar.get('button[aria-label="Leave table"]').trigger('click');
+    expect(host.posted.at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'leave' });
+  });
+
+  it("shows the host's notice, its waiting update and a lost connection, and Reload sends reload_update", async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    host.frame.receive(offer({ items: ['reload_update'], notice: 'Bots are taking their turns', connection: 'lost' }));
+    await flushPromises();
+    expect(wrapper.findAll('[role="status"]').map((status) => status.text())).toEqual([
+      'Your connection was lost. Reconnecting...',
+      'Bots are taking their turnsA new version of the game is ready.Reload',
+    ]);
+    await wrapper.findAll('button').find((button) => button.text() === 'Reload')!.trigger('click');
+    expect(host.posted.at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'reload_update' });
+  });
+
+  it("opens Help at the host's helpUrl rather than asking the host", async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    host.frame.receive(offer({ items: ['help'], helpUrl: 'https://example.com/rules' }));
+    await flushPromises();
+    const help = wrapper.get('nav a[aria-label="Rules and tutorials"]');
+    expect(help.attributes('href')).toBe('https://example.com/rules');
+    await help.trigger('click');
+    expect(host.posted.some((message) => message.type === 'host_action')).toBe(false);
+  });
+
+  it('keeps the bar it had and says why when a host_chrome message is malformed', async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    host.frame.receive(offer({ items: ['home'] }));
+    host.frame.receive(offer({ items: ['home', 'teleport'] }));
+    await flushPromises();
+    expect(wrapper.findAll('nav button').map((button) => button.attributes('aria-label'))).toEqual(['Back to Shufflewick']);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
+    errors.mockRestore();
+  });
+
+  it("applies the host's safe area, so the bar clears a notch", () => {
+    const host = hostPage(jumpPosition());
+    host.frame.receive({ source: 'shufflewick', type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
+    expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
+    expect(document.documentElement.style.getPropertyValue('--bsg-safe-bottom')).toBe('34px');
   });
 });
