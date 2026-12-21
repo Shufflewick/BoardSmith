@@ -29,11 +29,11 @@ export function isEnded(state: WorldState<unknown>): boolean {
 }
 
 // Object.hasOwn alone would take a seat sent as text, such as "1".
-export function isSeat(state: State<unknown>, seat: unknown): seat is number {
+export function isSeat(state: Pick<State<unknown>, 'steps'>, seat: unknown): seat is number {
   return Number.isSafeInteger(seat) && Object.hasOwn(state.steps, seat as number);
 }
 
-export function seatRefusal(state: State<unknown>, seat: unknown, place: 'game' | 'world'): string | undefined {
+export function seatRefusal(state: Pick<State<unknown>, 'steps'>, seat: unknown, place: 'game' | 'world'): string | undefined {
   return isSeat(state, seat) ? undefined : `There is no seat ${JSON.stringify(seat)} in this ${place}.`;
 }
 

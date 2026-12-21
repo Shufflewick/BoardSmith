@@ -705,6 +705,8 @@ export function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Su
 /** The next pick a move needs after the picks so far, or null when the move is ready to submit. */
 export function nextPick<T>(game: GameRules<T>, state: State<T>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } {
   return pure(`Move "${partial.move}"`, () => {
+    const noSeat = seatRefusal(state, partial.seat, 'game');
+    if (noSeat !== undefined) return { ok: false as const, reason: noSeat };
     const walked = walk(game, state, partial);
     return walked.ok ? { ok: true as const, next: walked.next } : walked;
   });

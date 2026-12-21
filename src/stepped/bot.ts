@@ -1,7 +1,7 @@
 import { SeededRandom } from '../utils/random.js';
 import { definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type GameRules, type Move } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
-import { randomTools, type Json, type State, type Tools } from './state.js';
+import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
 import { viewOf } from './views.js';
 
@@ -122,6 +122,8 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const tools: Tools = { seats, random: randomTools(random), newId: () => `bot${++ids}` };
   const everyone = Array.from({ length: seats }, (_, i) => i + 1);
   const steps = Object.fromEntries(everyone.map((one) => [one, 0]));
+  const noSeat = seatRefusal({ steps }, seat, 'game');
+  if (noSeat !== undefined) return { ok: false, reason: noSeat };
   const guess = (): State<T> => ({ data: JSON.parse(JSON.stringify(bot.fill(request.view as W['seat'], { ...tools, seat }))) as unknown, random: '', nextId: 0, steps }) as unknown as State<T>;
 
   const first = guess();

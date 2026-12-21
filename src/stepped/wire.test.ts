@@ -36,6 +36,12 @@ describe('the rules wire', () => {
     const refused = { ok: false, reason: 'There is no seat "1" in this game.' };
     expect(sent(wire.play(state, { seat: '1' as never, move: 'endTurn', picks: {}, step: 0 }))).toEqual(refused);
     expect(sent(wire.undo(state, [], { seat: '1' as never, step: 0 }))).toEqual(refused);
+    expect(wire.canUndo(state, [], '1' as never)).toBe(refused.reason);
+    expect(sent(wire.nextPick(state, { seat: '1' as never, move: 'move', picks: {} }))).toEqual(refused);
+    expect(sent(wire.expire(state, { seat: '1' as never, window: 0 }))).toEqual(refused);
+    const schema = schemaFromJson(sent(wire.schema));
+    expect(() => viewOf(schema, state, '1' as never)).toThrow('There is no seat "1" in this game');
+    expect(sent(wire.bot({ view: viewOf(schema, state, 1), seats: 2, seat: '1' as never, seed: 'bot', level: 'easy' }))).toEqual(refused);
   });
 
   it('ships the schema and the derived values the host sends with each view', () => {
