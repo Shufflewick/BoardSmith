@@ -171,3 +171,19 @@ describe('a seat shared by a board and an action panel', () => {
     expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
   });
 });
+
+describe("a seat's event listeners", () => {
+  it('stops handing events to a listener as soon as another listener stops it, within the same view', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const heard: string[] = [];
+    seat.onEvent(() => {
+      heard.push('first');
+      stopSecond();
+    });
+    const stopSecond = seat.onEvent(() => heard.push('second'));
+    await seat.show(shown(game.state, 1), [{ type: 'a' }, { type: 'b' }]);
+    expect(heard).toEqual(['first', 'first']);
+  });
+});

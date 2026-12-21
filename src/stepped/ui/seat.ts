@@ -348,7 +348,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
         firsts.value = new Map();
       }
       const asked = reask();
-      for (const event of events) for (const listener of [...listeners]) listener(event);
+      for (const event of events) for (const listener of [...listeners]) if (listeners.has(listener)) listener(event);
       return asked;
     },
   };
