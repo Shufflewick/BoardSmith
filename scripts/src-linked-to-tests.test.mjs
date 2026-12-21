@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
 import { execFileSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Links this guard to the code and tests it checks, so `--changed` runs it when one changes; nothing loads.
@@ -17,8 +17,9 @@ const source = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '-
 
 // Asks the walk `--changed` does which tests a change to each file alone reruns, here where no test timeout applies (#354).
 const vitest = await createVitest('test', { watch: false }, { root: ROOT });
+// vitest compares forward-slash paths, Windows ones included.
 const rerunFor = async (file) => {
-  vitest.config.related = [file];
+  vitest.config.related = [file.split(sep).join('/')];
   return new Set((await vitest.getRelevantTestSpecifications()).map((spec) => resolve(spec.moduleId)));
 };
 // Tests that check no file in particular: one linking a module vite cannot load reruns for every change, and one linking this guard reaches all of src/ through its glob.

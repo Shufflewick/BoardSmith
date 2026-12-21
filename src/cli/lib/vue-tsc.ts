@@ -1,8 +1,9 @@
 import { writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { withCommandBuildDir } from './command-build-dir.js';
-import { runToolCapturingStdout } from './run-tool.js';
+import { runToolCapturingStdout, toolCommand } from './run-tool.js';
 
 // The generated tsconfig lives under .boardsmith, not a temp dir, because TypeScript resolves types upward from its own directory.
 export async function runVueTsc(cwd: string, args: string[]): Promise<{ code: number; stdout: string }> {
@@ -17,7 +18,7 @@ export async function runVueTsc(cwd: string, args: string[]): Promise<{ code: nu
         // TypeScript 6 defaults rootDir to this file's folder, which holds none of the game's sources.
         ...(rootDirSet(gameConfig, cwd) ? {} : { compilerOptions: { rootDir: '../..' } }),
         // HTML allows a data attribute on any element; vue-tsc would report each one as an unknown prop.
-        vueCompilerOptions: { checkUnknownProps: true, dataAttributes: ['data-*', ...gameDataAttributes(gameConfig)] },
+        vueCompilerOptions: { checkUnknownProps: true, dataAttributes: ['data-*', ...gameDataAttributes(cwd)] },
       }),
     );
     const run = await runToolCapturingStdout('vue-tsc', ['--noEmit', ...args, '-p', project], { cwd });
@@ -34,9 +35,16 @@ function readGameConfig(cwd: string): unknown {
   return ts.readConfigFile(join(cwd, 'tsconfig.json'), ts.sys.readFile).config;
 }
 
-// Set here, the list would replace the game's own rather than add to it.
-function gameDataAttributes(config: unknown): string[] {
-  return (config as { vueCompilerOptions?: { dataAttributes?: string[] } } | undefined)?.vueCompilerOptions?.dataAttributes ?? [];
+// The game's own copy, loaded at run time, so only what is used here is typed.
+interface VueLanguageCore {
+  createParsedCommandLine(typescript: typeof ts, host: ts.ParseConfigHost, configFileName: string): { vueOptions: { dataAttributes: string[] } };
+}
+
+// Set here, the list would replace the game's own, so the game's is read as vue-tsc resolves it, extends included.
+function gameDataAttributes(cwd: string): string[] {
+  toolCommand('vue-tsc', [], cwd); // Stops with the install command when the game has no vue-tsc.
+  const core = createRequire(join(cwd, 'node_modules', 'vue-tsc', 'package.json'))('@vue/language-core') as VueLanguageCore;
+  return core.createParsedCommandLine(ts, ts.sys, join(cwd, 'tsconfig.json').replaceAll('\\', '/')).vueOptions.dataAttributes;
 }
 
 function rootDirSet(config: unknown, cwd: string): boolean {

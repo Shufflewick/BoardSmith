@@ -53,6 +53,7 @@ describe('defineGameViteConfig', () => {
       '.boardsmith/**',
       '.worktrees/**',
       '**/tests/browser/**',
+      '**/dist/**',
       'tests/tdd/**',
     ]);
     expect(config.resolve?.dedupe).toEqual(['vue']);

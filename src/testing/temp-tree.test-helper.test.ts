@@ -60,7 +60,8 @@ describe('#236: the temp tree has one owner', () => {
   it('removes the tree a bare test body made', () => {
     const output = execFileSync(
       process.execPath,
-      [VITEST_SCRIPT, 'run', 'src/testing/temp-tree.probe.test.ts'],
+      // Named, since under a coding agent vitest picks a reporter that hides a passing test's logs.
+      [VITEST_SCRIPT, 'run', '--reporter=default', 'src/testing/temp-tree.probe.test.ts'],
       { cwd: REPO, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
 

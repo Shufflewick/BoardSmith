@@ -250,6 +250,23 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     expect(await logNamedIn(run.stderr)).toContain('fails.test.ts');
   });
 
+  it('fails a file that passes in one test project and fails in another, whichever finishes first (#2124)', async () => {
+    const project = await gameProject({
+      'vite.config.ts':
+        "import { defineGameViteConfig } from 'boardsmith/vite-config';\n" +
+        "export default defineGameViteConfig({ test: { projects: [\n" +
+        "  { extends: true, test: { name: 'passes', sequence: { groupOrder: 0 } } },\n" +
+        "  { extends: true, test: { name: 'fails', env: { FAIL: '1' }, sequence: { groupOrder: 1 } } },\n" +
+        "] } });\n",
+      'tests/ok.test.ts': "import { it, expect } from 'vitest';\nit('holds unless told', () => { expect(process.env.FAIL).toBeUndefined(); });\n",
+    });
+
+    const run = await spawnCli(['test'], project);
+
+    expect(run.stderr).toContain('Tests failed in 1 file:\n  tests/ok.test.ts');
+    expect(run.code).toBe(1);
+  });
+
   it('leaves no record behind when the run is interrupted (#2095)', async () => {
     const project = await gameProject({ 'tests/slow.test.ts': SLOW_TEST });
     const { FORCE_TTY: _workerTty, ...env } = process.env;

@@ -12,7 +12,10 @@ export type TestProgressEvent =
 
 export default class TestProgressReporter implements Reporter {
   private readonly path: string;
-  private readonly done = new Set<string>();
+  // A file runs once per project that includes it, and is done once every one of those runs is.
+  private readonly runs = new Map<string, number>();
+  private readonly ended = new Set<TestModule>();
+  private readonly states = new Map<string, TestModuleState[]>();
 
   constructor() {
     const path = process.env[TEST_PROGRESS_FILE_ENV];
@@ -29,15 +32,20 @@ export default class TestProgressReporter implements Reporter {
     appendFileSync(this.path, `${JSON.stringify(event)}\n`);
   }
 
-  private finish(file: string, state: TestModuleState): void {
-    if (this.done.has(file)) return;
-    this.done.add(file);
-    this.write({ event: 'done', file, state });
+  private finish(module: TestModule, state: TestModuleState): void {
+    if (this.ended.has(module)) return;
+    this.ended.add(module);
+    const file = module.moduleId;
+    const states = [...(this.states.get(file) ?? []), state];
+    this.states.set(file, states);
+    if (states.length < (this.runs.get(file) ?? 1)) return;
+    this.write({ event: 'done', file, state: states.includes('failed') ? 'failed' : states.every((s) => s === 'skipped') ? 'skipped' : 'passed' });
   }
 
   // One specification per project, so a file two projects run is listed once.
   onTestRunStart(specifications: ReadonlyArray<TestSpecification>): void {
-    this.write({ event: 'paths', files: [...new Set(specifications.map((spec) => spec.moduleId))] });
+    for (const { moduleId } of specifications) this.runs.set(moduleId, (this.runs.get(moduleId) ?? 0) + 1);
+    this.write({ event: 'paths', files: [...this.runs.keys()] });
   }
 
   // Before the file's imports, so a file that hangs while importing shows as still running.
@@ -46,13 +54,13 @@ export default class TestProgressReporter implements Reporter {
   }
 
   onTestModuleEnd(module: TestModule): void {
-    this.finish(module.moduleId, module.state());
+    this.finish(module, module.state());
   }
 
   onTestRunEnd(modules: ReadonlyArray<TestModule>): void {
     for (const module of modules) {
       const state = module.state();
-      if (state !== 'queued' && state !== 'pending') this.finish(module.moduleId, state);
+      if (state !== 'queued' && state !== 'pending') this.finish(module, state);
     }
     this.write({ event: 'finished' });
   }

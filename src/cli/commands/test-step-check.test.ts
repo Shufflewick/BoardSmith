@@ -1191,6 +1191,7 @@ it('regression: the game is defined', () => { expect(game).toBeTruthy(); });
       'src/rules/auction.ts': RULES,
       'design/chunks/auction/evidence/budget.test.ts': `import { bid } from '../../../../src/rules/auction';\nvoid bid;\n`,
       'tests/browser/flow.spec.ts': `import { bid } from '../../src/rules/auction';\nvoid bid;\n`,
+      'dist/auction.test.js': `import { bid } from '../src/rules/auction.js';\nvoid bid;\n`,
     });
     expect(findings).toEqual([]);
   });

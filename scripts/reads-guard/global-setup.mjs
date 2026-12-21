@@ -45,7 +45,7 @@ export function setup(project) {
         for (const file of new Set(read.map((entry) => entry.file))) {
           if (resolve(root, file) === resolve(test)) continue;
           // vitest's own walk for `--changed`: does a change to this file alone rerun the test?
-          vitest.config.related = [resolve(root, file)];
+          vitest.config.related = [slashed(resolve(root, file))];
           const rerun = await vitest.getRelevantTestSpecifications([test]);
           if (!rerun.some((spec) => resolve(spec.moduleId) === resolve(test))) missing.push(file);
         }

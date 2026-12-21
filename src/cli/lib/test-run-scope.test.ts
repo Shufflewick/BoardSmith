@@ -56,7 +56,7 @@ describe('a scaffolded project leaves chunk worktrees and the browser smoke test
       linkGameModules(project);
 
       expect(await testRunScopeProblem(project)).toBeUndefined();
-      const run = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: project, encoding: 'utf-8' });
+      const run = spawnSync(process.execPath, [VITEST_SCRIPT, 'run', '--reporter=verbose'], { cwd: project, encoding: 'utf-8' });
       const output = `${run.stdout}${run.stderr}`;
       expect(output).toContain('ok.test.ts');
       expect(output).not.toContain('wip.test.ts');
