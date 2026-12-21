@@ -98,7 +98,8 @@ record the verdict and the reopen, and play after the fix. Then go on to the tes
 
 ## The User Owns the Server
 
-This chunk's `build`/`test` steps already completed; `Status: built` is on CHUNK.md. Playtest
+This chunk's `build`/`test` steps (for the final-acceptance chunk, its `final-acceptance` step)
+already completed; `Status: built` is on CHUNK.md. Playtest
 hands the user ONE command they run themselves — `npx boardsmith dev` — plus the URL it prints,
 and nothing more. The skill never starts, stops, or otherwise controls that server; it is not
 a process an agent was dispatched to run, it is the user's own terminal session for as long as they want

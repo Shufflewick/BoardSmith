@@ -839,6 +839,11 @@ describe('UIQ-05 — final-acceptance', () => {
     expect(fa).toMatch(/kill/i);
   });
 
+  it('checking off its content step writes Status: built, CHUNK.md first, so chunk-signoff accepts the chunk (#2109)', () => {
+    const fa = read('build/final-acceptance.md').replace(/\s+/g, ' ');
+    expect(fa).toMatch(/writes `Status: built` to CHUNK\.md, then SKETCH\.md's derived pointer/);
+    expect(fa).toContain('chunk-signoff');
+  });
 
 });
 

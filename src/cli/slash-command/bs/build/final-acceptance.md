@@ -226,6 +226,11 @@ The `final-acceptance` content-step Step Checklist item is checked off **only** 
 above have landed; until then a resume re-enters this step and continues from the first unrecorded
 sub-part, never from the top.
 
+This chunk has no `test` step, so no other step makes it `built` (`build/test.md` does that for an
+ordinary chunk). The commit that checks off the `final-acceptance` item also writes `Status: built`
+to CHUNK.md, then SKETCH.md's derived pointer (`state-machine.md` "Write Order"). Without it the
+chunk stays `proposed`, and `chunk-signoff` refuses its playtest sign-off.
+
 ## Game-Complete Banner + Summary Card
 
 Once THIS chunk (the sketch's one mandated `final-acceptance` chunk) reaches `close` — every
