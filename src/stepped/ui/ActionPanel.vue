@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import type { Offer } from '../moves.js';
 import type { Json } from '../state.js';
 import PickControls from './PickControls.vue';
 import { useSeat } from './seat.js';
@@ -14,6 +16,15 @@ const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
 const described = (pick: string, value: Json): string => (props.describe ? props.describe(pick, value) : plainly(value));
+
+// The moves with no group come first; each group sits where its first move sorts.
+const groups = computed(() => {
+  const byName = new Map<string | undefined, Offer[]>();
+  for (const offer of seat.moves) byName.set(offer.group, [...(byName.get(offer.group) ?? []), offer]);
+  const ungrouped = byName.get(undefined);
+  byName.delete(undefined);
+  return [...(ungrouped ? [{ name: undefined, moves: ungrouped }] : []), ...[...byName].map(([name, moves]) => ({ name, moves }))];
+});
 </script>
 
 <template>
@@ -32,12 +43,18 @@ const described = (pick: string, value: Json): string => (props.describe ? props
         <button type="button" @click="seat.cancel()">Cancel</button>
       </div>
     </template>
-    <ul v-else class="bs-stepped-panel__moves">
-      <li v-for="offer in seat.moves" :key="offer.move">
-        <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ offer.label }}</button>
-        <span v-if="!offer.available" class="bs-stepped-panel__reason">{{ offer.reason }}</span>
-      </li>
-    </ul>
+    <div v-else class="bs-stepped-panel__moves">
+      <section v-for="group in groups" :key="group.name ?? ''" class="bs-stepped-panel__group">
+        <h3 v-if="group.name !== undefined">{{ group.name }}</h3>
+        <ul>
+          <li v-for="offer in group.moves" :key="offer.move">
+            <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ offer.label }}</button>
+            <span v-if="offer.prompt" class="bs-stepped-panel__note">{{ offer.prompt }}</span>
+            <span v-if="!offer.available" class="bs-stepped-panel__note">{{ offer.reason }}</span>
+          </li>
+        </ul>
+      </section>
+    </div>
     <div v-if="seat.canUndo" class="bs-stepped-panel__steps">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>
@@ -51,13 +68,19 @@ const described = (pick: string, value: Json): string => (props.describe ? props
   gap: 0.5rem;
 }
 
-.bs-stepped-panel__moves {
+.bs-stepped-panel__moves,
+.bs-stepped-panel__group ul {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.bs-stepped-panel__group h3 {
+  margin: 0.25rem 0;
+  font-size: 1rem;
 }
 
 .bs-stepped-panel__steps {
@@ -70,7 +93,7 @@ const described = (pick: string, value: Json): string => (props.describe ? props
   color: var(--bsg-danger);
 }
 
-.bs-stepped-panel__reason {
+.bs-stepped-panel__note {
   margin-left: 0.5rem;
 }
 

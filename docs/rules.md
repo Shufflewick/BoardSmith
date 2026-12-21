@@ -223,8 +223,8 @@ function rulesFor(schema, options?: { phase?: K; events?: EventTypes<E> }): Rule
 ```ts
 interface MoveOptions<T, Phase> {
   readonly label: string;          // its name in the Action Panel
-  readonly prompt?: string;        // carried with the move's offer; the Action Panel does not show it today
-  readonly group?: string;         // carried with the move's offer; the Action Panel does not group by it today
+  readonly prompt?: string;        // shown beside the move in the Action Panel
+  readonly group?: string;         // the heading the Action Panel lists it under
   readonly order?: number;         // where it sorts among a seat's moves, lowest first (default 0)
   readonly phase?: Phase;          // the phase it belongs to
   readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];

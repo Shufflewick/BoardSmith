@@ -21,7 +21,7 @@ Do not put an `index.html` (or `world.html`, or with a tutorial `tutorial.html`)
 
 ## The Action Panel
 
-The Action Panel is the text panel every seat plays from. It lists the seat's moves as buttons, in each move's `order` (lowest first).
+The Action Panel is the text panel every seat plays from. It lists the seat's moves as buttons, in each move's `order` (lowest first), with each move's `prompt` beside it. Moves with no `group` come first; each `group` follows under its name as a heading, where its first move sorts.
 
 - An **available** move is a plain button. Pressing it starts the move.
 - An **unavailable** move (its seat is in `who`, but `when` returned a reason) is listed with `aria-disabled` and its reason beside it. Pressing it shows the reason as the panel's error.
@@ -77,7 +77,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | Member | What it is for |
 |---|---|
 | `view` | What this seat sees now: `{ data, derived }`, typed from the rules. `null` until the table first shows the seat. Read it with `seat.view?.data`. |
-| `moves` | The seat's moves now, as the panel lists them: `move`, `label`, `prompt`, `order`, `available`, and `reason` when not available. |
+| `moves` | The seat's moves now, as the panel lists them: `move`, `label`, `prompt`, `group`, `order`, `available`, and `reason` when not available. |
 | `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
 | `choices` | The options of the next pick still open. While a path is built, only the options that continue it. |
 | `error` | Why the last thing this seat tried was refused or could not be sent, or `null`. |
@@ -344,7 +344,6 @@ For a change of view that no event names, use CSS transitions on the board's own
 ## What the page does not do
 
 - No way to word an option other than by its value: the Action Panel shows a piece's id as is. Use readable option values (square names, card names) when the panel would otherwise show ids.
-- No grouping of moves in the panel: `group` on a move is not shown.
 - No more than one board, no other UI entry point, and no other path than `src/ui/Board.vue`.
 - No drag and drop helper.
 - The Action Panel's own buttons are the browser's default size, under the tap floor on a phone.
