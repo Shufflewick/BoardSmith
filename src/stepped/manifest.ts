@@ -87,6 +87,17 @@ function parsePlayerCount(playerCount: unknown): { min: number; max: number } {
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const colours = (count: number): string => `${count} colour${count === 1 ? '' : 's'}`;
 
+function parseColour(entry: unknown, index: number, field: string): SeatColour {
+  if (!isObject(entry)) throw new Error(`${field} colour ${index + 1} must be an object { "id", "label", "hex" }, got ${JSON.stringify(entry)}.`);
+  const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+  const label = typeof entry.label === 'string' ? entry.label.trim() : '';
+  const { hex } = entry;
+  if (id === '') throw new Error(`${field} colour ${index + 1} has no "id".`);
+  if (label === '') throw new Error(`${field} colour ${id} has no "label".`);
+  if (typeof hex !== 'string' || !HEX.test(hex)) throw new Error(`${field} colour ${id} has hex ${JSON.stringify(hex)}; a hex is # and six hex digits, such as "#6f9e74".`);
+  return { id, label, hex };
+}
+
 // Throws a message starting with `source`, so boardsmith.json and an uploaded manifest are held to one rule, the platform's own.
 export function parseColorPalette(value: unknown, seats: number, source: string): readonly SeatColour[] {
   const field = `${source} "colorPalette"`;
@@ -95,19 +106,13 @@ export function parseColorPalette(value: unknown, seats: number, source: string)
   const ids = new Set<string>();
   const hexes = new Map<string, string>();
   return value.map((entry: unknown, index) => {
-    if (!isObject(entry)) throw new Error(`${field} colour ${index + 1} must be an object { "id", "label", "hex" }, got ${JSON.stringify(entry)}.`);
-    const id = typeof entry.id === 'string' ? entry.id.trim() : '';
-    const label = typeof entry.label === 'string' ? entry.label.trim() : '';
-    const { hex } = entry;
-    if (id === '') throw new Error(`${field} colour ${index + 1} has no "id".`);
-    if (label === '') throw new Error(`${field} colour ${id} has no "label".`);
-    if (typeof hex !== 'string' || !HEX.test(hex)) throw new Error(`${field} colour ${id} has hex ${JSON.stringify(hex)}; a hex is # and six hex digits, such as "#6f9e74".`);
-    if (ids.has(id)) throw new Error(`${field} names the colour ${id} twice; give each colour its own id.`);
-    const alike = hexes.get(hex.toLowerCase());
-    if (alike !== undefined) throw new Error(`${field} colours ${alike} and ${id} are both ${hex}; give each colour its own hex.`);
-    ids.add(id);
-    hexes.set(hex.toLowerCase(), id);
-    return { id, label, hex };
+    const colour = parseColour(entry, index, field);
+    if (ids.has(colour.id)) throw new Error(`${field} names the colour ${colour.id} twice; give each colour its own id.`);
+    const alike = hexes.get(colour.hex.toLowerCase());
+    if (alike !== undefined) throw new Error(`${field} colours ${alike} and ${colour.id} are both ${colour.hex}; give each colour its own hex.`);
+    ids.add(colour.id);
+    hexes.set(colour.hex.toLowerCase(), colour.id);
+    return colour;
   });
 }
 
