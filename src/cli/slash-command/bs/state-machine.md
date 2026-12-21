@@ -394,8 +394,8 @@ hand and never patches a refusal; it routes it:
 
 - **A failed check** is a failed dispatch of the piece (`routing.md`): the piece goes back to the
   agent that built it, the `judgement` role's for a chunk, with the refusal, to fix on its branch;
-  then the landing runs again. For a chunk, `agent-policy verify` runs before the record of its
-  `closed` return (`build-game.md` Step 4), so its failed check is recorded on the chunk's own
+  then the landing runs again. For a chunk built in the main checkout, `agent-policy verify` runs
+  before the record of its `closed` return (`build-game.md` Step 4), so its failed check is recorded on the chunk's own
   dispatch as `failed`, which the ledger lets a retry name.
 - **A risk** (`--approve <code>`, such as a first `.agent-policy.json`): put the risks to the
   designer, and once they agree, the session runs the printed command itself.

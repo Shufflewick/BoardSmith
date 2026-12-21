@@ -34,7 +34,7 @@ none
      The `final-acceptance` value is reserved for the sketch's ONE mandated final-acceptance chunk
      (templates/SKETCH.template.md's "Mandated Chunks" section) — it is neither full nor light: its Step
      Checklist is the fixed 4-item group [final-acceptance, playtest, revise, close], build-chunk.md's
-     "Final-acceptance chunk target" rule (Step 2) owns its routing, and it is exempt from Step 3's
+     "Final-acceptance chunk target" rule (Step 1) owns its routing, and it is exempt from Step 2's
      full/light ceremony routing. -->
 full
 <!-- Valid values: full | light | final-acceptance -->
@@ -52,7 +52,7 @@ full
      templates/SKETCH.template.md's "Mandated Chunks" section), replace it with exactly these four
      unchecked items, in order: final-acceptance, playtest, revise, close.
      This third variant is filled by build-chunk.md's "Final-acceptance chunk target" rule
-     (Step 2) when that chunk is first detailed — the leading `final-acceptance` content step
+     (Step 1) when that chunk is first detailed — the leading `final-acceptance` content step
      dispatches build/final-acceptance.md (coverage check + 7-point design-QA pass), then
      playtest/revise/close run on top of it. It is NOT an ordinary chunk's full/light checklist,
      and it is exempt from build-chunk.md Step 2's full/light ceremony routing.

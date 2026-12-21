@@ -17,6 +17,7 @@ const bazaar = market.game({
   setup: () => ({ coins: 0 }),
   moves: {
     rest: trade('Rest', { order: 0 }),
+    wait: trade('Wait', { group: '', order: 0 }),
     buy: trade('Buy', { group: 'Trade', prompt: 'Spend a coin on a good', order: 1 }),
     pray: trade('Pray', { group: 'Temple', order: 2 }),
     sell: trade('Sell', { group: 'Trade', order: 3 }),
@@ -89,7 +90,7 @@ describe('the action panel', () => {
       moves: group.findAll('li').map((item) => item.findAll('button, span').map((part) => part.text())),
     }));
     expect(groups).toEqual([
-      { heading: null, moves: [['Rest']] },
+      { heading: null, moves: [['Rest'], ['Wait']] },
       { heading: 'Trade', moves: [['Buy', 'Spend a coin on a good'], ['Sell']] },
       { heading: 'Temple', moves: [['Pray']] },
     ]);

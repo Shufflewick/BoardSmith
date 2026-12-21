@@ -193,8 +193,11 @@ that is itself broken while the claim it pins stands: its setup, a helper, the A
 `build` returns `outcome: spec-defect` naming the test and what is wrong with it, record its
 dispatch `Outcome: spec-defect` (not `failed`, so it spends no retry), dispatch `spec` at the
 `judgement` role with `Retry of: none`, handed that report, to fix the test or rule that it is
-right, then dispatch `build` again with `Retry of: none`. A test whose claim is wrong is a question
-for the designer instead (`build/build.md`).
+right, then dispatch `build` again with `Retry of: none`. `spec` commits a fix as
+`chunk-<slug>/spec-fix`, never as `step-spec`, so the RED anchor stays the commit that held the
+tests before any implementation. This route runs once per chunk: a second `spec-defect`, or one
+`spec` ruled right, is recorded `failed` and goes on as any failure does. A test whose claim is
+wrong is a question for the designer instead (`build/build.md`).
 
 The failures are counted per line of work, whatever their kind: a verify failure, a check's
 refusal and a review round that asks for changes at the same role are all failures there, so no

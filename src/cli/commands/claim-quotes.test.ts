@@ -117,6 +117,13 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
    Source: rulebook/09-trade.md §"Designer Decisions > Combat"`)).toEqual([expect.stringMatching(/not found/)]);
   });
 
+  it('reads a citation prefix under a heading of the same name as part of that heading, not as a second section', async () => {
+    await write('design/rulebook/10-setup.md', '## Setup\n\np.3, Setup: Each player takes five coins.\n\n## Play\n\nTake turns.\n');
+    expect(await refusalsFor(`1. **Each player starts with five coins.**
+   > Each player takes five coins.
+   Source: rulebook/10-setup.md §"Setup"`)).toEqual([]);
+  });
+
   it('refuses a claim with no quote and routes it to an open question', async () => {
     const refusals = await refusalsFor(`1. **Ties go against combatant 1.** — cites rulebook/08-combat.md`);
     expect(refusals).toHaveLength(1);

@@ -44,7 +44,6 @@ const schema = defineSchema({
 });
 type Match = DeepReadonly<StateOf<typeof schema>>;
 
-const seatCount = (state: Match): number => Object.keys(state.hands).length;
 const mover = (state: Match): number | number[] => (state.winner === null ? state.turn : []);
 
 // A card matches the top of the discard pile by rank or by suit.
@@ -59,17 +58,17 @@ const rules = rulesFor(schema);
 const play = rules
   .move({ label: 'Play a card', who: mover, when: ({ state, seat }) => (playable(state, seat).length > 0 ? true : 'No card in your hand matches') })
   .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card that matches the rank or suit')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, seats, picks, log }) => {
     const card = movePiece(handOf(draft.hands, seat), draft.discard, picks.card);
     draft.top = picks.card;
     log(`Seat ${seat} played ${cardName(card)}.`);
     if (Object.keys(handOf(draft.hands, seat)).length === 0) draft.winner = seat;
-    else draft.turn = nextSeat(seat, seatCount(draft));
+    else draft.turn = nextSeat(seat, seats);
   });
 
 const draw = rules
   .move({ label: 'Draw a card', who: mover, when: ({ state, seat }) => (playable(state, seat).length === 0 ? true : 'You have a card you can play') })
-  .apply(({ draft, seat, random, log }) => {
+  .apply(({ draft, seat, seats, random, log }) => {
     // An empty deck is refilled from the discard pile, all but its top card, shuffled.
     if (Object.keys(draft.deck).length === 0) {
       for (const id of random.shuffle(Object.keys(draft.discard).filter((id) => id !== draft.top))) movePiece(draft.discard, draft.deck, id);
@@ -78,7 +77,7 @@ const draw = rules
     if (next !== undefined) movePiece(draft.deck, handOf(draft.hands, seat), next);
     log(next === undefined ? `Seat ${seat} could not draw and passes.` : `Seat ${seat} drew a card.`);
     if (next !== undefined) log(`You drew ${cardName(handOf(draft.hands, seat)[next]!)}.`, { to: [seat] });
-    draft.turn = nextSeat(seat, seatCount(draft));
+    draft.turn = nextSeat(seat, seats);
   });
 
 export const game = rules.game({

@@ -336,7 +336,8 @@ async function locate(chunk: ChunkSources, spec: string): Promise<Located> {
 function sectionUnder(lines: string[], heading: string, shown: string): Located {
   const sections = sliceSections(lines.join('\n'));
   const named = sectionsNamed(sections, heading);
-  const matches = named.filter((section) => section.name === heading).length;
+  // One run of adjacent sections is one passage: a citation prefix under a heading of its own name is part of it.
+  const matches = named.filter((section, i) => i === 0 || named[i - 1]!.to !== section.from - 1).length;
   if (matches === 0) {
     const available = [...new Set(sections.map((section) => section.name).filter((name) => name !== ''))].map((name) => `"${name}"`).join(', ') || 'none';
     return { ok: false, problem: `${shown} has no heading or citation prefix "${heading}". Its sections are: ${available}.` };

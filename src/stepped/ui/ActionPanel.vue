@@ -17,10 +17,13 @@ const plainly = (value: Json): string =>
 
 const described = (pick: string, value: Json): string => (props.describe ? props.describe(pick, value) : plainly(value));
 
-// The moves with no group come first; each group sits where its first move sorts.
+// The moves with no group (or an empty one) come first; each group sits where its first move sorts.
 const groups = computed(() => {
   const byName = new Map<string | undefined, Offer[]>();
-  for (const offer of seat.moves) byName.set(offer.group, [...(byName.get(offer.group) ?? []), offer]);
+  for (const offer of seat.moves) {
+    const group = offer.group || undefined;
+    byName.set(group, [...(byName.get(group) ?? []), offer]);
+  }
   const ungrouped = byName.get(undefined);
   byName.delete(undefined);
   return [...(ungrouped ? [{ name: undefined, moves: ungrouped }] : []), ...[...byName].map(([name, moves]) => ({ name, moves }))];
@@ -49,8 +52,8 @@ const groups = computed(() => {
         <ul>
           <li v-for="offer in group.moves" :key="offer.move">
             <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ offer.label }}</button>
-            <span v-if="offer.prompt" class="bs-stepped-panel__note">{{ offer.prompt }}</span>
-            <span v-if="!offer.available" class="bs-stepped-panel__note">{{ offer.reason }}</span>
+            <span v-if="offer.prompt" class="bs-stepped-panel__hint">{{ offer.prompt }}</span>
+            <span v-if="!offer.available" class="bs-stepped-panel__reason">{{ offer.reason }}</span>
           </li>
         </ul>
       </section>
@@ -93,7 +96,8 @@ const groups = computed(() => {
   color: var(--bsg-danger);
 }
 
-.bs-stepped-panel__note {
+.bs-stepped-panel__hint,
+.bs-stepped-panel__reason {
   margin-left: 0.5rem;
 }
 
