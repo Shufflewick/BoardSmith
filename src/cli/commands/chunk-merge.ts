@@ -2,7 +2,6 @@ import { promises as fs } from 'node:fs';
 import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { join, posix, resolve } from 'node:path';
 import { styleText } from 'node:util';
-import { sha256Hex } from '../lib/hash.js';
 import {
   CROSS_CHUNK_MD,
   DESIGN_DIR,
@@ -28,7 +27,7 @@ import { type TestRunner, checkConstraints, runVitest, unranTestsProblem } from 
 import { chunkTests, designOnlyRefusal } from './verify.js';
 import { type TypeCheckRun, typeCheckProject } from './validate.js';
 import { chunkVerifyBase } from '../lib/chunk-commits.js';
-import { VERIFIED, assessSignoffs, checkSignoff, chunkCodeFiles, readStatus, unaccountedEdits } from './chunk-signoff.js';
+import { VERIFIED, assessSignoffs, checkSignoff, chunkCodeFiles, codeHash, readStatus, unaccountedEdits } from './chunk-signoff.js';
 import { verifiedAgainstIsCurrent } from './chunk-provenance.js';
 import { checkClaimQuotes } from './claim-quotes.js';
 import { ownTestFiles } from './test-step-check.js';
@@ -113,8 +112,8 @@ function sharedRunFiles(ctx: MergeContext): string[] {
     );
 }
 
-const CONFLICT = /^<<<<<<< [^\n]*\n([\s\S]*?)^\|\|\|\|\|\|\| [^\n]*\n([\s\S]*?)^=======\n([\s\S]*?)^>>>>>>> [^\n]*\n/gm;
-const LOCK_ONLY = (block: string) => block.split('\n').every((line) => line === '' || line.startsWith('Session Lock:'));
+const CONFLICT = /^<<<<<<< [^\n]*\n([\s\S]*?)^\|\|\|\|\|\|\| [^\n]*\n([\s\S]*?)^=======\r?\n([\s\S]*?)^>>>>>>> [^\n]*\n/gm;
+const LOCK_ONLY = (block: string) => block.split(/\r?\n/).every((line) => line === '' || line.startsWith('Session Lock:'));
 
 export function resolveDesignConflicts(text: string): { text: string; unresolved: number } {
   let unresolved = 0;
@@ -405,7 +404,7 @@ async function signedText(ctx: MergeContext, path: string, signed: string): Prom
   const commits = (await git(ctx.top, ['log', '--format=%H', 'HEAD', ctx.branchCommit, '--', where])).split('\n').filter(Boolean);
   for (const commit of commits) {
     const shown = await git(ctx.top, ['show', `${commit}:${where}`]).catch(() => undefined);
-    if (shown !== undefined && sha256Hex(Buffer.from(shown)) === signed) return shown;
+    if (shown !== undefined && codeHash(shown) === signed) return shown;
   }
   return undefined;
 }
@@ -514,7 +513,7 @@ async function recordMergeSignoffs(ctx: MergeContext, shared: SharedFile[]): Pro
   const entries: MergeSignoff[] = [];
   for (const file of shared) {
     const content = await readIfExists(join(ctx.projectDir, file.path), fs.readFile);
-    if (content !== undefined) entries.push({ path: file.path, content: sha256Hex(content), chunks: file.chunks, merge, when });
+    if (content !== undefined) entries.push({ path: file.path, content: codeHash(content), chunks: file.chunks, merge, when });
   }
   const path = designPath(ctx.projectDir, MERGE_SIGNOFFS_MD);
   const existing = await readIfExists(path, (file) => fs.readFile(file, 'utf-8'));

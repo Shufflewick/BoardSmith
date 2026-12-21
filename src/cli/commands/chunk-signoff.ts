@@ -165,6 +165,11 @@ async function needsDesignerPlaytest(projectDir: string, slug: string, chunkText
 const MISSING = 'missing';
 const OUTSIDE_PROJECT = 'outside-project';
 
+// Hashes the committed form: with core.autocrlf=true git checks the same blob out with CRLF (#2104).
+export function codeHash(content: string | Buffer): string {
+  return sha256Hex(Buffer.from(Buffer.from(content).toString('latin1').replaceAll('\r\n', '\n'), 'latin1'));
+}
+
 // design/ is left out: close writes the ledgers after the sign-off, and none of it is the code the designer played.
 export async function chunkCodeFiles(projectDir: string, chunkText: string): Promise<CodeFiles> {
   const design = designDir(projectDir);
@@ -178,7 +183,7 @@ export async function chunkCodeFiles(projectDir: string, chunkText: string): Pro
     }
     if (isSameOrInside(design, abs)) continue;
     const content = await readIfExists(abs, fs.readFile);
-    files[path] = content ? sha256Hex(content) : MISSING;
+    files[path] = content ? codeHash(content) : MISSING;
   }
   return files;
 }
@@ -613,7 +618,7 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
   }
   const before = await fileAtCommit(dir, base, path);
   if (before === undefined) throw new Error(`Cannot read ${path} at ${base}. Pass --base <commit-before-fix> with the signed file.`);
-  return sha256Hex(before);
+  return codeHash(before);
 }
 
 export async function planFixSignoffs(dir: string, changed: Set<string>, base: string, fix: string): Promise<MergeSignoff[]> {

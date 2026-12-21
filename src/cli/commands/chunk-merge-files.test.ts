@@ -527,6 +527,17 @@ describe('resolveDesignConflicts', () => {
     expect(result).toEqual({ text: 'before\nSession Lock: "a,b @ run"\nafter\n', unresolved: 0 });
   });
 
+  it('resolves the same conflicts in a file git checked out with CRLF line endings (#2104)', () => {
+    const crlf = (text: string) => text.replaceAll('\n', '\r\n');
+    expect(resolveDesignConflicts(crlf(conflict('- idea a\n', '', '- idea b\n')))).toEqual({
+      text: crlf('before\n- idea a\n- idea b\nafter\n'),
+      unresolved: 0,
+    });
+    expect(
+      resolveDesignConflicts(crlf(conflict('Session Lock: "a,b @ run"\n', 'Session Lock: "a,b @ old"\n', 'Session Lock: none\n'))),
+    ).toEqual({ text: crlf('before\nSession Lock: "a,b @ run"\nafter\n'), unresolved: 0 });
+  });
+
   it('leaves a real edit conflict for a person to resolve', () => {
     const result = resolveDesignConflicts(conflict('- Decision: yes\n', '- Decision: maybe\n', '- Decision: no\n'));
     expect(result.unresolved).toBe(1);
