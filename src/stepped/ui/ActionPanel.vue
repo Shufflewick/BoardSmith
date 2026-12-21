@@ -38,7 +38,7 @@ const described = (pick: string, value: Json): string => (props.describe ? props
         <span v-if="!offer.available" class="bs-stepped-panel__reason">{{ offer.reason }}</span>
       </li>
     </ul>
-    <div v-if="seat.playing" class="bs-stepped-panel__steps">
+    <div v-if="seat.canUndo" class="bs-stepped-panel__steps">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>
   </section>

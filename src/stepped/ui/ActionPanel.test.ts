@@ -48,17 +48,18 @@ describe('the action panel', () => {
     expect(ticked()).toEqual([false, false, true]);
   });
 
-  it("takes back the seat's last move with Undo, and shows the reason one is refused", async () => {
+  it("offers Undo once the seat has a move to take back, and takes it back", async () => {
     const { game, wrapper, press } = await panel();
-    await press('Undo');
-    expect(wrapper.get('[role="alert"]').text()).toBe('You have no moves to take back.');
+    const undoShown = () => wrapper.findAll('button').some((button) => button.text() === 'Undo');
+    expect(undoShown()).toBe(false);
     await press('Bid');
     await wrapper.get('input[type="number"]').setValue('4');
     await wrapper.get('form').trigger('submit');
     await game.settled();
+    expect(undoShown()).toBe(true);
     await press('Undo');
     expect(game.state.data.done).toEqual([]);
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(undoShown()).toBe(false);
   });
 
   it('offers a spectator no Undo', async () => {

@@ -10,7 +10,7 @@ import type { GameRules } from '../../stepped/index.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { hostHoldings } from '../dev-host/shutdown.js';
 import { freePort } from '../lib/free-port.js';
-import { steppedDevReset, steppedDevTutorial, startSteppedDevServer } from './dev-stepped.js';
+import { steppedDevBots, steppedDevReset, steppedDevTutorial, startSteppedDevServer } from './dev-stepped.js';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { caravan } from '../../stepped/examples/caravan.js';
 
@@ -33,9 +33,34 @@ describe('boardsmith dev on a boardsmith/stepped world', () => {
     const holdings = hostHoldings();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: hall as unknown as GameRules<unknown>, seats: 40, port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false });
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: hall as unknown as GameRules<unknown>, seats: 40, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false });
       expect(vi.mocked(open)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(open).mock.calls[0]![0]).toMatch(/\/\?seat=1$/);
+    } finally {
+      log.mockRestore();
+      await holdings.run();
+    }
+  });
+});
+
+describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
+  it('seats the bot in each seat named, once, and refuses a game with no bot, a world and the tutorial', () => {
+    expect(steppedDevBots([], {}, checkers)).toEqual([]);
+    expect(steppedDevBots([2, 1, 2], {}, checkers)).toEqual([1, 2]);
+    expect(() => steppedDevBots([2], {}, cribbage)).toThrow('--bot gives seats to the game’s bot, but Cribbage has none. Give its rules.game a bot (see Bots in the docs), or leave --bot out.');
+    expect(() => steppedDevBots([2], {}, hall)).toThrow('--bot gives seats to a game’s bot, but The Hall is a world, which cannot have one. Leave --bot out.');
+    expect(() => steppedDevBots([2], { tutorial: true }, checkers)).toThrow('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
+  });
+
+  it("opens a tab for each seat but the bot's, which the bot plays", async () => {
+    const cwd = checkersProject();
+    const holdings = hostHoldings();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.mocked(open).mockClear();
+    try {
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [2], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false });
+      expect(vi.mocked(open).mock.calls.map(([url]) => url)).toEqual([expect.stringMatching(/\/\?seat=1$/)]);
+      expect(log.mock.calls.flat().join('\n')).toContain('The bot plays seat 2.');
     } finally {
       log.mockRestore();
       await holdings.run();
@@ -99,7 +124,7 @@ describe('boardsmith dev --tutorial on a boardsmith/stepped game', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath, game: checkers as unknown as GameRules<unknown>, seats: 2, port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, tutorial: true });
+      await startSteppedDevServer({ cwd, rulesPath, game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, tutorial: true });
       const url = vi.mocked(open).mock.calls[0]![0];
       // Vite's /@fs/ takes the path with /, a Windows drive included.
       const served = `/@fs/${rulesPath.split(sep).join('/').replace(/^\//, '')}/index.ts`;
@@ -116,7 +141,7 @@ describe('boardsmith dev --tutorial on a boardsmith/stepped game', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, tutorial: true });
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, tutorial: true });
       expect(vi.mocked(open)).toHaveBeenCalledTimes(1);
       const url = vi.mocked(open).mock.calls[0]![0];
       expect(url).toMatch(/\/tutorial\.html$/);

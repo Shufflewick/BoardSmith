@@ -1,6 +1,6 @@
 import { nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
-import { carryOf, gameResult } from './platform.js';
+import { advance, carryOf, due, expire, finish, gameResult } from './platform.js';
 import type { Carried } from './carry.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
@@ -38,8 +38,36 @@ export interface RecordedPresence {
   readonly now: number;
 }
 
-/** A move, or in a world a wake its clock ran or a presence handler its host ran. */
-export type RecordedStep = RecordedMove | RecordedWake | RecordedPresence;
+/** The work the game waited on, which the host ran to its result and applied. */
+export interface RecordedWork {
+  readonly work: string;
+}
+
+/** A seat's time running out in the timer's window, which makes the timer's idle move for it. */
+export interface RecordedExpiry {
+  readonly expire: number;
+  readonly window: string | number;
+}
+
+/** A move, the platform's work or a seat's time running out, or in a world a wake its clock ran or a presence handler its host ran. */
+export type RecordedStep = RecordedMove | RecordedWork | RecordedExpiry | RecordedWake | RecordedPresence;
+
+// The platform stops work that has not finished after this many units.
+const WORK_UNITS = 1000;
+
+// Runs the work the game waits on to its result, unit by unit as the platform does, and applies it.
+function runWork(rules: GameRules<unknown>, state: State<unknown>, name: string): Played<unknown> {
+  const waiting = due(rules, state).work;
+  // finish refuses work the game is not waiting on, in its own words.
+  if (waiting?.name !== name) return finish(rules, state, { work: name, input: null, result: null });
+  let progress: Json | undefined;
+  for (let unit = 0; unit < WORK_UNITS; unit += 1) {
+    const advanced = advance(rules, { work: name, input: waiting.input, ...(progress === undefined ? {} : { progress }) });
+    if ('result' in advanced) return finish(rules, state, { work: name, input: waiting.input, result: advanced.result });
+    progress = advanced.progress;
+  }
+  throw new Error(`The work "${name}" had not finished after ${WORK_UNITS} units, where the platform stops it. Do more in each unit, or less work in all.`);
+}
 
 /** Play one recorded step on the whole state: a move, at its time when it has one, a wake or a presence handler. */
 export function playStep(rules: GameRules<unknown>, state: State<unknown>, step: RecordedStep): Played<unknown> & { readonly wakes?: Wakes } {
@@ -49,12 +77,19 @@ export function playStep(rules: GameRules<unknown>, state: State<unknown>, step:
     const { wake: key, ...run } = step;
     return wakeAt(rules, state, { key, ...run });
   }
+  if ('work' in step) return runWork(rules, state, step.work);
+  if ('expire' in step) return expire(rules, state, { seat: step.expire, window: step.window });
   if ('presence' in step) return presenceAt(rules, state, { seat: step.seat, change: step.presence, now: step.now });
   const submission = { seat: step.seat, move: step.move, picks: step.picks, step: state.steps[step.seat] ?? 0 };
   return step.now === undefined ? play(rules, state, submission) : playAt(rules, state, submission, step.now);
 }
 
-const stepName = (step: RecordedStep): string => ('wake' in step ? `the wake ${step.wake} "${step.move}"` : 'presence' in step ? `seat ${step.seat}'s ${step.presence}` : `seat ${step.seat} "${step.move}"`);
+function stepName(step: RecordedStep): string {
+  if ('wake' in step) return `the wake ${step.wake} "${step.move}"`;
+  if ('work' in step) return `the work "${step.work}"`;
+  if ('expire' in step) return `seat ${step.expire}'s time running out`;
+  return 'presence' in step ? `seat ${step.seat}'s ${step.presence}` : `seat ${step.seat} "${step.move}"`;
+}
 
 /** A game played at a table: how it started, every move in order, and the position it reached. Plain JSON, so a test can keep it in a file. */
 export interface Recording {

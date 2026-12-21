@@ -146,12 +146,12 @@ npx boardsmith dev                    # opens one browser tab per seat, at the f
 npx boardsmith dev --players <count>  # states the seat count for this chunk: one tab per seat
 ```
 
-The designer plays every seat themselves, one tab per seat: the address says the seat
-(`/?seat=2`), and the bar's seat picker switches a tab to another seat. There are no bots in the
-dev host, and game options always take their defaults there. Also teach, once, the rest of the
-bar: **New game** starts again from the same deal (stop and start `boardsmith dev` for a new one), the move list goes back to any earlier move when clicked (a move
+The designer plays every seat no bot plays, one tab per seat: the address says the seat
+(`/?seat=2`), and the bar's seat picker switches a tab to another seat. `--bot <seats>` gives seats
+to the game's bot when its rules declare one, and game options always take their defaults there. Also teach, once, the rest of the
+bar: **New game** starts a new game with a new deal, the move list goes back to any earlier move when clicked (a move
 made from there replaces the later ones), **Undo** in the Action Panel takes back the seat's own
-last move, and **Save as test** writes the moves so far to `tests/recordings/`, which
+last move, **Run out the timer** (shown while a time limit runs) makes the idle move as the platform's clock would, and **Save as test** writes the moves so far to `tests/recordings/`, which
 `boardsmith test` replays from then on: a position worth keeping is one click away from being a
 regression test. Saving a rules file replays the moves so far into the new rules.
 

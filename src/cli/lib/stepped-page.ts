@@ -36,16 +36,14 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
   ].join('\n');
 }
 
-function entryModule(cwd: string): string {
-  const board = join(cwd, STEPPED_BOARD);
-  const hasBoard = existsSync(board);
-  return [
+// A glob, not an import, so dev notices a board added or deleted while it runs.
+const entryModule = (): string =>
+  [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
-    ...(hasBoard ? [`import board from ${JSON.stringify(toPosix(board))};`] : []),
-    `mountTable('#app'${hasBoard ? ', { board }' : ''});`,
+    `const boards = import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
+    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}] });`,
     '',
   ].join('\n');
-}
 
 // The rules run in the tutorial page itself: a tutorial has no bot to search, so it needs no worker.
 const tutorialEntryModule = (rulesPath: string): string =>
@@ -72,7 +70,7 @@ function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unkno
     name: 'boardsmith:stepped-page',
     enforce: 'pre',
     resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) ? id : undefined),
-    load: (id) => (id === ENTRY_ID ? entryModule(cwd) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id)),
+    load: (id) => (id === ENTRY_ID ? entryModule() : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id)),
   };
 }
 

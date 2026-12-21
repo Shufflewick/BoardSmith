@@ -28,8 +28,8 @@ function hostPage(first: State<unknown>) {
     showState();
     reply({ ok: true });
   });
-  const showState = () =>
-    frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1] }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
+  const showState = (canUndo = true) =>
+    frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1], canUndo }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
   return { frame, posted, showState };
 }
 
@@ -81,6 +81,14 @@ describe('a table page in the host frame', () => {
     await flushPromises();
     expect(host.posted.at(-1)).toMatchObject({ type: 'server_request', op: 'undo', payload: { step: 0 } });
     expect(wrapper.get('[role="alert"]').text()).toBe('You have no moves to take back.');
+  });
+
+  it('offers no Undo when the host says the seat has no move to take back', async () => {
+    const host = hostPage(jumpPosition());
+    const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    host.showState(false);
+    await flushPromises();
+    expect(wrapper.findAll('.bs-stepped-panel button').map((button) => button.text())).not.toContain('Undo');
   });
 
   it('says the game is over and who won, and offers no move or Undo', async () => {

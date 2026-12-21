@@ -40,7 +40,7 @@ While a path is being built (a `choose` whose options are lists, see [Paths](#pa
 
 An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. So give options values a player can read: a square name like `c5` reads well, an id like `17` does not (see [Gaps](#what-the-page-does-not-do)).
 
-**Undo** shows whenever the seat is playing (not a spectator, and the game is not over). It asks the table to take back this seat's last move; when the rules refuse (see "Undo" in [Writing rules](./rules.md)) the reason shows as the panel's error.
+**Undo** shows while the host says the seat may take back its last move (the engine's `canUndo`, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
 Errors (a refused move, a refused undo, a table that could not be reached) show at the top of the panel with `role="alert"`.
 
@@ -60,7 +60,7 @@ Keyboard and screen-reader players play from the Action Panel. So:
 
 The board is `src/ui/Board.vue`, exactly that path, with a default export (every `.vue` file has one). The page looks for that file and nowhere else: `paths.ui` in `boardsmith.json` does not move it, and there is one board per game.
 
-`boardsmith dev` looks for the file when it starts. After you create or delete `src/ui/Board.vue`, stop `boardsmith dev` and start it again. Edits to an existing board reach the open page straight away, keeping the game in progress.
+Creating or deleting `src/ui/Board.vue` while `boardsmith dev` runs reloads the page with or without it. Edits to an existing board reach the open page straight away, keeping the game in progress.
 
 A board takes no props. Everything it needs comes from `useSeat`:
 
@@ -324,7 +324,7 @@ Before you launch, hand a real phone running the game to five players who do not
 
 ## Game over
 
-The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." The page names winners ("Seat 2 won.") only when the host sends them; `boardsmith dev` never does, and the rules have no way to declare winners. Show the result on the board yourself, from state the rules keep (such as `winner` above).
+The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above).
 
 ## Animations
 
@@ -337,7 +337,7 @@ seat.onEvent((event) => {
 });
 ```
 
-The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. The tutorial page sends a step's events the same way, with those of the scripted moves after it. `boardsmith dev` does not send events yet (#2096).
+The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. The tutorial page sends a step's events the same way, with those of the scripted moves after it, and `boardsmith dev` sends each move's events, a bot's and the platform's work included.
 
 For a change of view that no event names, use CSS transitions on the board's own elements.
 

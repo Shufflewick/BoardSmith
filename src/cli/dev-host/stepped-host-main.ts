@@ -24,11 +24,13 @@ seatPicker.setAttribute('aria-label', 'Seat');
 const restart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'New game' });
 const save = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save as test' });
 const leave = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Leave seat', hidden: true });
+// The platform's clock runs out a time limit; dev's runs out only when this is pressed.
+const expire = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Run out the timer', hidden: true });
 const moves = Object.assign(document.createElement('ol'), { className: 'moves' });
 moves.setAttribute('aria-label', 'Moves');
 const notice = Object.assign(document.createElement('p'), { className: 'notice' });
 notice.setAttribute('role', 'status');
-bar.append(seatPicker, restart, save, leave, moves, notice);
+bar.append(seatPicker, restart, save, leave, expire, moves, notice);
 const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
 document.body.append(bar, frame);
 
@@ -41,10 +43,13 @@ const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}:/
 const send = (message: object) => socket.send(JSON.stringify(message));
 const toFrame = (message: object) => frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
 
-function showFrame(): void {
+// A table's events go to the frame with the showing they came in, never again with a view sent once more.
+function showFrame(fresh: boolean): void {
   if (!frameReady || shown === null) return;
   const seatFrame = shown.frames[seat];
-  if (seatFrame !== undefined) toFrame({ type: 'game_state', ...seatFrame });
+  if (seatFrame === undefined) return;
+  const { events, ...rest } = seatFrame;
+  toFrame({ type: 'game_state', ...rest, ...(fresh && events.length > 0 ? { events } : {}) });
 }
 
 function moveButton(label: string, to: number, current: boolean): HTMLLIElement {
@@ -63,10 +68,14 @@ function showBar(table: DevTableShown): void {
     ...table.moves.map((step, i) => moveButton(`${i + 1}. ${stepLabel(step)}`, i + 1, table.at === i + 1)),
   );
   leave.hidden = !table.isWorld;
+  expire.hidden = table.timer === null;
+  if (table.timer !== null) expire.title = `The time limit is ${table.timer.seconds} seconds; when it runs out the platform makes ${table.timer.idle} for each seat offered it.`;
 }
 
 function stepLabel(step: DevTableShown['moves'][number]): string {
   if ('wake' in step) return `The clock: ${step.move} ${JSON.stringify(step.args)}`;
+  if ('work' in step) return `The platform: ${step.work}`;
+  if ('expire' in step) return `Seat ${step.expire}'s time ran out`;
   if ('presence' in step) return `Seat ${step.seat} ${step.presence === 'arrive' ? 'arrives' : step.presence === 'depart' ? 'departs' : 'leaves'}`;
   return `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`;
 }
@@ -81,6 +90,7 @@ seatPicker.addEventListener('change', () => {
 leave.addEventListener('click', () => send({ type: 'leave', seat }));
 restart.addEventListener('click', () => send({ type: 'restart' }));
 save.addEventListener('click', () => send({ type: 'save' }));
+expire.addEventListener('click', () => send({ type: 'expire' }));
 
 // An address naming no seat at the table plays seat 1, and says so.
 function seatProblem(table: DevTableShown): string | undefined {
@@ -106,7 +116,7 @@ socket.addEventListener('message', (event) => {
   notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
   if (first) send({ type: 'seat', seat });
   showBar(message);
-  showFrame();
+  showFrame(true);
 });
 socket.addEventListener('close', () => {
   notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
@@ -119,7 +129,7 @@ window.addEventListener('message', (event) => {
   if (data.type === 'game_ready') {
     frameReady = true;
     toFrame({ type: 'init', seat });
-    showFrame();
+    showFrame(false);
   } else if (data.type === 'server_request') {
     send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });
   }

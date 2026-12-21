@@ -54,10 +54,12 @@ describe('the browser tutorial table of a boardsmith/stepped game', () => {
     expect(table.shown().view.offers?.moves.map(({ move }) => move)).toEqual(['add']);
   });
 
-  it('undoes the learner’s last step with the scripted reply after it, back to the earlier instruction', () => {
+  it('offers and undoes the learner’s last step with the scripted reply after it, back to the earlier instruction', () => {
     const table = createTutorialTable(counting);
+    expect(table.shown().view.canUndo).toBe(false);
     expect(table.undo({ step: 0 })).toEqual({ ok: false, reason: 'You have made no step of the tutorial yet, so there is nothing to undo.' });
     table.play({ move: 'add', picks: { amount: 2 }, step: 0 });
+    expect(table.shown().view.canUndo).toBe(true);
     const { step } = table.shown().view.offers!;
     expect(table.undo({ step })).toEqual({ ok: true });
     expect(table.undo({ step })).toEqual({ ok: false, reason: 'This undo was asked for against an earlier step of the tutorial. Look at the board again.' });

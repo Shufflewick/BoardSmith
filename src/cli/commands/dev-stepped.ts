@@ -28,6 +28,15 @@ export function steppedDevTutorial(options: { readonly tutorial?: boolean; reado
   return true;
 }
 
+// `--bot` seats the game's bot in each seat it names, sorted and each once.
+export function steppedDevBots(named: readonly number[], options: { readonly tutorial?: boolean }, game: { readonly name: string; readonly world?: true; readonly bot?: object }): number[] {
+  if (named.length === 0) return [];
+  if (game.world === true) throw new Error(`--bot gives seats to a game’s bot, but ${game.name} is a world, which cannot have one. Leave --bot out.`);
+  if (game.bot === undefined) throw new Error(`--bot gives seats to the game’s bot, but ${game.name} has none. Give its rules.game a bot (see Bots in the docs), or leave --bot out.`);
+  if (options.tutorial === true) throw new Error('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
+  return [...new Set(named)].sort((a, b) => a - b);
+}
+
 // `--reset` forgets what a campaign carried; returns what it did, for dev to say, or nothing without the flag.
 export function steppedDevReset(options: { readonly reset?: boolean }, game: { readonly name: string; readonly carry?: object }, cwd: string): string | undefined {
   if (options.reset !== true) return undefined;
@@ -63,6 +72,7 @@ export async function startSteppedDevServer(options: {
   readonly rulesPath: string;
   readonly game: GameRules<unknown>;
   readonly seats: number;
+  readonly bots: readonly number[];
   readonly port: number;
   readonly host: string;
   readonly holdings: HostHoldings;
@@ -72,7 +82,7 @@ export async function startSteppedDevServer(options: {
 }): Promise<void> {
   const { cwd, rulesPath } = options;
   const host = await options.holdings.acquire(
-    () => startSteppedDevHost({ cwd, rulesPath, seats: options.seats, seed: `dev-${Date.now()}`, carryStore: options.game.carry === undefined ? null : devStorePath(cwd) }),
+    () => startSteppedDevHost({ cwd, rulesPath, seats: options.seats, seed: `dev-${Date.now()}`, carryStore: options.game.carry === undefined ? null : devStorePath(cwd), bots: options.bots }),
     (started) => [{ name: 'the rules worker', close: () => started.close() }],
   );
 
@@ -117,12 +127,13 @@ export async function startSteppedDevServer(options: {
   } else {
     announceHost({ hostUrl: served.localUrl, what: 'Dev host', join: 'each tab plays a seat', networkUrls: served.networkUrls });
     console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. Each tab plays the seat in its address (?seat=2); the bar switches it.`));
+    if (options.bots.length > 0) console.log(styleText('dim', `  The bot plays ${options.bots.length === 1 ? 'seat' : 'seats'} ${options.bots.join(' and ')}.`));
     console.log(styleText('dim', '  Click a move in the list to go back to it. Saving the rules replays the moves into them.'));
     console.log(styleText('dim', `  "Save as test" writes the moves so far to ${RECORDINGS_DIR}/, which \`boardsmith test\` replays.`));
     // A world may hold hundreds of seats, so it opens one tab; its bar switches seats.
     const tabs = options.game.world === true ? 1 : options.seats;
     if (options.openBrowser) {
-      for (let seat = 1; seat <= tabs; seat += 1) await open(`${served.localUrl}/?seat=${seat}`);
+      for (let seat = 1; seat <= tabs; seat += 1) if (!options.bots.includes(seat)) await open(`${served.localUrl}/?seat=${seat}`);
     }
   }
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
