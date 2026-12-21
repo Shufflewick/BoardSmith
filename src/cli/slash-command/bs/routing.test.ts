@@ -166,6 +166,22 @@ describe('roles, never models (#454)', () => {
     expect(dispatch).toMatch(/first line of the brief is `Work package: <slug>`/);
     expect(flat(read('routing.md'))).toMatch(/The first line of every dispatch prompt, in every `bs-` skill, is: ``` Work package: <id> ```/);
   });
+
+  it('no role agent\'s prompt forbids a file the skills tell that role to write (#2126)', () => {
+    const backticked = (text: string) => [...text.matchAll(/`([^`]+\.md)`/g)].map((m) => m[1]);
+    const forbidden = (role: string) => {
+      const ban = /never write to ((?:`[^`]+`(?:,? or |, )?)+)/.exec(flat(skillMarkdown(`agents/bs-${role}.md`)));
+      expect(ban, `bs-${role}.md must list the files it never writes as "never write to ..."`).not.toBeNull();
+      return backticked(ban![1]);
+    };
+    const bookkeeping = /\*\*Bookkeeping\*\* \(([^)]*)\) is recorded by the `mechanical` role's agent/.exec(flat(read('routing.md')));
+    expect(bookkeeping, 'routing.md must say which bookkeeping files the mechanical role records').not.toBeNull();
+    const mechanicalWrites = backticked(bookkeeping![1]);
+    expect(mechanicalWrites).toContain('QUESTIONS.md');
+    expect(forbidden('mechanical').filter((file) => mechanicalWrites.includes(file))).toEqual([]);
+    expect(flat(section(read('build/build.md'), 'Decisions — Append to DECISIONS.md'))).toMatch(/is appended to `DECISIONS.md` as it is made/);
+    expect(forbidden('bounded')).not.toContain('DECISIONS.md');
+  });
 });
 
 const HARNESS_ONLY = [
