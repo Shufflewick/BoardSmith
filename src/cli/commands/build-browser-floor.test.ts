@@ -10,7 +10,7 @@ import guide from '../../../docs/ui.md';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
 // These builds read the shipped UI and the folders it imports by path; this links them, loading nothing (#1415).
-import.meta.glob(['/src/{ui,next,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
+import.meta.glob(['/src/{ui,stepped,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
 
 // A real-time game's page is its own, so each case is a page that runs only its own main.ts.
 function project(main: string, files: Record<string, string> = {}): string {

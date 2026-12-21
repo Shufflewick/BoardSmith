@@ -12,7 +12,7 @@ const DEV_HOST_ENTRY_POINTS = [
 
 describe("BoardSmith's development host type-checks from a consumer's install (#273)", () => {
   it('reports zero vue-tsc errors with only the declared dependencies present', () => {
-    // A game installs every peer, and the next page build loads one of them (@vitejs/plugin-vue).
+    // A game installs every peer, and the stepped page build loads one of them (@vitejs/plugin-vue).
     const root = consumerInstall({ entryPoints: DEV_HOST_ENTRY_POINTS, alsoInstalled: declaredPeers() });
 
     expectCleanCompile(
