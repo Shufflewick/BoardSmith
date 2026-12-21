@@ -53,8 +53,8 @@ describe('config-schema', () => {
   });
 
   it('the editor schema requires exactly the fields validate requires, per backend', () => {
-    const requiredBy = (next: boolean) =>
-      checkMetadataIssues({}, next).flatMap((issue) => issue.match(/^Missing required field: (\w+)$/)?.slice(1) ?? []).sort();
+    const requiredBy = (stepped: boolean) =>
+      checkMetadataIssues({}, stepped).flatMap((issue) => issue.match(/^Missing required field: (\w+)$/)?.slice(1) ?? []).sort();
     const realtimeRule = (boardsmithSchema as { allOf?: { if: unknown; then: { required: string[] } }[] }).allOf?.find(
       (rule) => JSON.stringify(rule.if) === JSON.stringify({ properties: { backend: { const: 'realtime' } } }),
     );

@@ -182,8 +182,8 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const platformUrl = getPlatformUrl(target);
   const gameSlug = toSlug(config.name || pkg.name || 'game');
   // The platform numbers a boardsmith/stepped game's versions and finds it by publisher and slug, so ids copied with a project cannot misdirect it (#2071).
-  const next = manifest.rulesWire !== undefined;
-  const release = next
+  const stepped = manifest.rulesWire !== undefined;
+  const release = stepped
     ? steppedRelease(displayName, options.publisher ?? config.publisher, gameSlug, manifest)
     : realtimeRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
   const { request, version } = release;
@@ -263,7 +263,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     reportPublishFailure(`The platform at ${platformUrl} did not number this version, so it cannot publish a boardsmith/stepped game yet. Update the platform and publish again.`);
   }
 
-  let configDirty = next
+  let configDirty = stepped
     ? forgetPlatformIds(config)
     : recordPlatformIds(config, target, { gameId: initResult.gameId, publisherId: initResult.publisherId });
   if (options.publisher && options.publisher !== config.publisher) {

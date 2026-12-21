@@ -236,11 +236,11 @@ export function successGuidance(backend: ValidationRun['guidance'], warnings: nu
 }
 
 // Player count is not checked here: the rules are its only source.
-export function checkMetadataIssues(config: Record<string, unknown>, next = false): string[] {
+export function checkMetadataIssues(config: Record<string, unknown>, stepped = false): string[] {
   const issues: string[] = [];
 
   // These seed the platform's game record on first publish; a boardsmith/stepped game's rules state its displayName, as `name`.
-  const required = ['name', 'backend', ...(next ? [] : ['displayName']), 'description', 'audience', 'tags', 'playtime', 'cooperative'];
+  const required = ['name', 'backend', ...(stepped ? [] : ['displayName']), 'description', 'audience', 'tags', 'playtime', 'cooperative'];
   for (const field of required) {
     if (config[field] === undefined || config[field] === null || config[field] === '') {
       issues.push(`Missing required field: ${field}`);
@@ -358,8 +358,8 @@ function checkPlaytimeShape(playtime: unknown): string[] {
   return [];
 }
 
-function validateMetadata(config: ProjectConfig, next: boolean): ValidationResult {
-  const issues = checkMetadataIssues(config, next);
+function validateMetadata(config: ProjectConfig, stepped: boolean): ValidationResult {
+  const issues = checkMetadataIssues(config, stepped);
   return {
     name: 'Metadata',
     passed: issues.length === 0,
