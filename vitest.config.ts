@@ -27,6 +27,8 @@ export default defineConfig({
       'node_modules',
       'dist',
     ],
+    // A file added to the retired folder reruns every test, so its guard runs without vite parsing ignored leftovers there (#2105).
+    forceRerunTriggers: ['**/.planning/**'],
     // A run fails when a test leaves a file in the checkout that git neither tracks nor
     // ignores (#579): scripts/untracked-guard/guard.mjs says why and how to fix one. It also fails
     // when a test reads a repository file it does not link (#1504): scripts/reads-guard/global-setup.mjs.

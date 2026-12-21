@@ -4,11 +4,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
-// Links this guard to the files it scans, so `--changed` runs it when one changes; nothing loads.
-import.meta.glob(['/**/*.{md,ts,mjs,vue}', '/.planning/**']);
+// Links this guard to the files it scans, so `--changed` runs it when one changes; the folder itself is a rerun trigger in vitest.config.ts, so an ignored leftover there is never parsed (#2105).
+import.meta.glob(['/**/*.{md,ts,mjs,vue}', '!/{dist,coverage,scratchpad}/**']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = 'scripts/no-planning-folder.test.mjs';
+const CONFIG = 'vitest.config.ts';
 const FOLDER = '.planning';
 
 // A leading identifier character or `)` means a member access such as `host.planning(`, not the folder.
@@ -20,7 +21,7 @@ const DOCUMENT_MENTION =
 
 function mentions(pattern) {
   try {
-    return execFileSync('git', ['grep', '-n', '-E', pattern, '--', `:!${SELF}`], { cwd: ROOT, encoding: 'utf-8' })
+    return execFileSync('git', ['grep', '-n', '-E', pattern, '--', `:!${SELF}`, `:!${CONFIG}`], { cwd: ROOT, encoding: 'utf-8' })
       .split('\n')
       .filter(Boolean);
   } catch (error) {
