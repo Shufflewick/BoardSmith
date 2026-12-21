@@ -256,7 +256,7 @@ export function interpretationLines(chunkText: string): InterpretationLine[] | u
   if (body === undefined) return undefined;
   const headingLine = chunkText.slice(0, findHeadingIndex(chunkText, '## Interpretation')).split('\n').length;
   let inComment = false;
-  return body.split('\n').map((raw, index) => {
+  return body.split(/\r?\n/).map((raw, index) => {
     const startsInComment = inComment;
     const uncommented = uncomment(raw, inComment);
     inComment = uncommented.inComment;

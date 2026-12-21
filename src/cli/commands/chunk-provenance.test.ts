@@ -747,6 +747,43 @@ describe('chunk-check', () => {
     expect(crossText).not.toContain('Unresolved citations:');
   });
 
+  describe('files git checked out with CRLF line endings (#2118)', () => {
+    const toCrlf = async (path: string): Promise<void> =>
+      fs.writeFile(path, (await fs.readFile(path, 'utf-8')).replaceAll('\n', '\r\n'));
+    const chunkPath = (project: string): string => join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+
+    it('a block recorded with LF is still current once the CHUNK.md is CRLF', async () => {
+      const { project } = await makeCheckProject();
+      await makeChunk(project, 'jab', JAB_CITES);
+      await chunkCheckCommand('jab', { project, json: true });
+      await toCrlf(chunkPath(project));
+      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(true);
+    });
+
+    it('a cited slice recorded with LF is still current once it is CRLF', async () => {
+      const { project } = await makeCheckProject();
+      await makeChunk(project, 'jab', JAB_CITES);
+      await chunkCheckCommand('jab', { project, json: true });
+      await toCrlf(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'));
+      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(true);
+    });
+
+    it('a CRLF block parses to the same cited slices and unresolved citations', async () => {
+      const { project } = await makeCheckProject();
+      await makeChunk(
+        project,
+        'jab',
+        `${JAB_CITES}\n2. Hook — cites rulebook/09-does-not-exist.md`,
+      );
+      await chunkCheckCommand('jab', { project, json: true });
+      const lf = await fs.readFile(chunkPath(project), 'utf-8');
+      const parsed = parseVerifiedAgainst(lf);
+      expect(parsed.citedSlices).toEqual(['rulebook/01-setup-and-round-structure.md']);
+      expect(parsed.unresolved).toEqual(['rulebook/09-does-not-exist.md']);
+      expect(parseVerifiedAgainst(lf.replaceAll('\n', '\r\n'))).toEqual(parsed);
+    });
+  });
+
   it('a fence-less "## Verified Against" section throws an actionable error naming both markers, and does NOT modify the file', async () => {
     const { project } = await makeCheckProject();
     await makeChunk(project, 'jab', JAB_CITES);
