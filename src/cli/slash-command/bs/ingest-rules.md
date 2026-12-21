@@ -27,6 +27,8 @@ Which role does each piece of work, when review may start, and what happens when
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
 In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
 "The Designer's Session Writes No File".
+On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
+and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
 Its dispatches use the work package `ingest-rules`: reading and transcribing the rulebook is
 `judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded before

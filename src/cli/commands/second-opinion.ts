@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, promises as fs, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { agentTypeFor, defaultAgentType, readProjectConfig } from '../lib/agent-roles.js';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
@@ -136,8 +136,10 @@ export async function secondOpinionCommand(options: SecondOpinionOptions): Promi
         result.skipped.push({ harness, problem: facts });
         continue;
       }
-      await atomicWriteFile(options.out, `${JSON.stringify(facts, null, 2)}\n`);
-      Object.assign(result, { answeredBy: harness, out: options.out });
+      const out = resolve(projectDir, options.out);
+      await fs.mkdir(dirname(out), { recursive: true });
+      await atomicWriteFile(out, `${JSON.stringify(facts, null, 2)}\n`);
+      Object.assign(result, { answeredBy: harness, out });
       break;
     }
   }

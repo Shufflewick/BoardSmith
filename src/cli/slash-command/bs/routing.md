@@ -18,7 +18,7 @@ The skills name roles, never models. A project decides which agent does each rol
 | `bounded` | Implementation where failing tests already say what done is: a chunk's `build` step, after `spec` observed its tests failing. |
 | `judgement` | `spec`, `investigate`, the red team, the fidelity lens, the cross-chunk lens, whole chunks, and anything touching a ruling or the rulebook's meaning. |
 | `review` | The review of finished work, run once `boardsmith verify --chunk` has passed for it: the audit's visibility, undo and constraints lenses, the design review, and the final-acceptance pass. |
-| `second-opinion` | An independent second reading of work the `judgement` role also does: `/bs-verify-game`'s second enumerator. Its value is that it is not the same agent, so `boardsmith validate` refuses a mapping that sends it and `judgement` to the same agent type, and its default agent runs on a different model family from `bs-judgement`'s. |
+| `second-opinion` | An independent second reading of work the `judgement` role also does: `/bs-verify-game`'s second enumerator. Its value is that it is not the same agent, so `boardsmith validate` refuses a mapping that sends it and `judgement` to the same agent type. Its reading comes from another model family where one answers: `boardsmith-pipeline second-opinion` asks another harness's command line (Claude Code, Codex or Antigravity). When none answers, `bs-second-opinion` gives it in the skill's own harness, on a different model from `bs-judgement`'s but the same family, and the run log records which family gave it. |
 
 The mechanical checks need no agent at all. The session that needs one runs it itself:
 `boardsmith verify`, `test-step-check`, `chunk-check`, `ledger-check`, `claim-quote-check`,
@@ -77,6 +77,27 @@ generic agent and never a model named in the prompt. The type is the one the pro
 a sensible default model and effort. Nothing is detected or guessed: the mapping is what the project
 says, or the default. A refusal (a mapping `boardsmith validate` would also refuse, or a `bs-`
 agent that is not installed) says what to fix; fix it before dispatching anything.
+
+## Before the First Dispatch: Can This Harness Start the Role Agents?
+
+The skills run in Claude Code, Codex or Antigravity, and each role is dispatched as a named agent
+the harness must be able to start. So every skill that dispatches, on entry and before it
+dispatches anything, runs:
+
+```bash
+npx --no-install boardsmith-pipeline agents-check
+```
+
+It looks, for the harness it runs in, for the agent file of every role the project dispatches as
+its `bs-` default, in the project and then in the home directory. It works before `boardsmith.json`
+exists, as at the start of `/bs-ingest-rules`. A role `boardsmith.json` maps to another agent needs
+no file, since that may be one the harness has built in. When it refuses, it names the harness and
+the missing agents: stop, dispatch nothing, and tell the designer, in their terms, that
+BoardSmith's helpers are not installed for the tool they are using and that
+`npx boardsmith skills install` installs them. When it says it cannot tell which harness it runs
+in, run it again naming the one you are running in, `--harness claude`, `--harness codex` or
+`--harness antigravity`, and pass the same `--harness` to every `boardsmith-pipeline agent` and
+`boardsmith-pipeline second-opinion` call after it.
 
 ## Every Dispatch Prompt Starts With the Work Package
 

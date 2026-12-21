@@ -41,7 +41,7 @@ async function project(config: Record<string, unknown> = {}): Promise<string> {
 beforeEach(async () => {
   tree = tempTree('bs-second-opinion-');
   bin = join(tree, 'bin');
-  out = join(tree, 'enumerator-b.json');
+  out = join(tree, 'second-opinion', 'enumerator-b.json');
   await fs.mkdir(bin);
   // Only the stubs, so a harness CLI installed on this machine is never run.
   vi.stubEnv('PATH', `${bin}:/usr/bin:/bin`);

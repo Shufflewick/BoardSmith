@@ -25,6 +25,8 @@ Which role does each piece of work, when review may start, and what happens when
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
 In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
 "The Designer's Session Writes No File".
+On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
+and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
 Its ledgers are written by the `boardsmith` commands it runs, and every other write this file or
 a `verify/` file has it make (the session lock, a run log entry, a Findings Ledger entry
@@ -217,15 +219,30 @@ and is not scoped to the chunks Step 6 touched. Run `npx --no-install boardsmith
 `Derived` line surviving `isPresentationLine` exclusion is enumerated PROJECT-WIDE, all of them,
 never scoped to stale chunks.
 
-For each slice the command reports as pending, dispatch the same `slices[].enumeratorPayload`
-bytes TWICE, unchanged, to two independent subagents carrying
-`${CLAUDE_SKILL_DIR}/../bs-shared/verify/enumerate-facts.md`'s `BS-ENUMERATE-V1` handshake:
-enumerator A as the agent `npx --no-install boardsmith-pipeline agent judgement` names, enumerator B as the agent
-`npx --no-install boardsmith-pipeline agent second-opinion` names, each a `Work: enumerate <slice>` entry in the run log
-with its own role. The roles come from the command's own `roles` field. Two enumerators on the same
-agent would confirm each other's reading instead of reproducing the facts independently, which is
-why `boardsmith validate` refuses a `boardsmith.json` that maps `second-opinion` to the same agent
-type as `judgement`.
+For each slice the command reports as pending, enumerate the same `slices[].enumeratorPayload`
+bytes TWICE, independently, each a `Work: enumerate <slice>` entry in the run log with its own
+role. The roles come from the command's own `roles` field.
+
+- **Enumerator A**: dispatch the payload unchanged to a subagent carrying
+  `${CLAUDE_SKILL_DIR}/../bs-shared/verify/enumerate-facts.md`'s `BS-ENUMERATE-V1` handshake, as
+  the agent `npx --no-install boardsmith-pipeline agent judgement` names.
+- **Enumerator B**, on another model family where one is available: run
+  `npx --no-install boardsmith-pipeline second-opinion --slice-path <slice> --out <file>`, with
+  `<file>` at `.boardsmith/second-opinion/<slice file name>.json`. It sends the same payload and
+  the contract to another harness's command line (Claude Code, Codex or Antigravity, never the one
+  you run in), skips any that is missing, signed out or returns no usable facts, and saves the
+  facts to `<file>`, which is enumerator B's return. Its entry's `Agent:` is the agent
+  `npx --no-install boardsmith-pipeline agent second-opinion` names, recorded before it runs like
+  any dispatch, and once it returns its `Detail: answered by <family>` is the family it printed
+  (`claude`, `codex` or `antigravity`). When it says no other family answered, or that
+  `boardsmith.json` maps `second-opinion` to its own agent, dispatch the payload as for enumerator
+  A, as the agent `npx --no-install boardsmith-pipeline agent second-opinion` names, and record the
+  family it printed for that case.
+
+Two enumerators on the same agent would confirm each other's reading instead of reproducing the
+facts independently, which is why `boardsmith validate` refuses a `boardsmith.json` that maps
+`second-opinion` to the same agent type as `judgement`, and why enumerator B goes to another model
+family first.
 
 Dispatch a THIRD subagent, as the agent `npx --no-install boardsmith-pipeline agent judgement` names
 (`Work: reconcile <slice>`), carrying

@@ -148,6 +148,18 @@ describe('roles, never models (#454)', () => {
     expect(routing).toMatch(/Nothing is detected or guessed/);
   });
 
+  it('every skill that dispatches checks, before anything else, that its harness can start every role agent (#2122)', () => {
+    const CHECK = 'run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything';
+    for (const file of ENTRY_POINTS.filter((f) => !['create-game.md', 'check-status.md'].includes(f))) {
+      expect(flat(section(read(file), 'Model Routing')), file).toContain(CHECK);
+    }
+    routingSays(
+      /## Before the First Dispatch.*npx --no-install boardsmith-pipeline agents-check/,
+      /When it refuses, it names the harness and the missing agents: stop, dispatch nothing/,
+      /--harness claude.*--harness codex.*--harness antigravity/,
+    );
+  });
+
   it('the chunk dispatch sends a whole chunk to the judgement role\'s agent, and every brief starts with the work package', () => {
     const dispatch = flat(read('orchestrate/chunk-dispatch.md'));
     expect(dispatch).toContain('npx --no-install boardsmith-pipeline agent judgement');
