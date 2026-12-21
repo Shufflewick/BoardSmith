@@ -50,7 +50,7 @@ function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number
   for (const { seat, move } of order(moves)) {
     const definition = definitionOf(game.moves[move] as Move<unknown>);
     const follow = (index: number, picks: Record<string, unknown>): boolean => {
-      const context = { state: state.data, seat, picks };
+      const context = { state: state.data, seat, seats: Object.keys(state.steps).length, picks };
       if (index === definition.stages.length) return definition.checks.every((check) => check(context) === true) && found({ seat, move, picks: picks as Record<string, Json> });
       const stage = definition.stages[index]!;
       const options = candidates({ name: stage.name, ...specOf(move, seat, stage, context) });
@@ -89,10 +89,10 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const random = new SeededRandom(seed);
   let ids = 0;
   // Ids the search issues are not numbers, so none can match an id the game issued.
-  const tools: Tools = { random: randomTools(random), newId: () => `bot${++ids}` };
+  const tools: Tools = { seats, random: randomTools(random), newId: () => `bot${++ids}` };
   const everyone = Array.from({ length: seats }, (_, i) => i + 1);
   const steps = Object.fromEntries(everyone.map((one) => [one, 0]));
-  const guess = (): State<T> => ({ data: JSON.parse(JSON.stringify(bot.fill(request.view as W['seat'], { ...tools, seat, seats }))) as unknown, random: '', nextId: 0, steps }) as unknown as State<T>;
+  const guess = (): State<T> => ({ data: JSON.parse(JSON.stringify(bot.fill(request.view as W['seat'], { ...tools, seat }))) as unknown, random: '', nextId: 0, steps }) as unknown as State<T>;
 
   const first = guess();
   if (key(viewOf(game.schema, first as State<unknown>, seat)) !== key(request.view)) {

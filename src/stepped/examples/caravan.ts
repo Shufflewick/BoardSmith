@@ -27,11 +27,11 @@ const rules = rulesFor(schema);
 const travel = rules
   .move({ label: 'Travel', who: (state) => (state.leg < LEGS ? state.turn : []) })
   .number('spend', ({ state }) => ({ min: 0, max: Math.min(MOST_SPENT, state.supplies) }), 'How many supplies to spend on this leg')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, seats, picks, log }) => {
     draft.supplies -= picks.spend;
     draft.renown[seat] = (draft.renown[seat] ?? 0) + picks.spend;
     draft.leg += 1;
-    draft.turn = nextSeat(seat, Object.keys(draft.renown).length);
+    draft.turn = nextSeat(seat, seats);
     log(`Seat ${seat} spends ${picks.spend} supplies on leg ${draft.leg}.`);
   });
 

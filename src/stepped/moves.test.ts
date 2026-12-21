@@ -3,7 +3,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { toPosix } from '../cli/lib/posix-path.js';
 import { fileURLToPath } from 'node:url';
-import { defineSchema, nextPick, offers, perSeat, piece, play, rulesFor, start, value, zone, type MovesOf, type PicksOf, type State, type StateOf } from './index.js';
+import { defineSchema, nextPick, nextSeat, offers, perSeat, piece, play, rulesFor, start, value, zone, type MovesOf, type PicksOf, type State, type StateOf } from './index.js';
 
 // Links the files the snippets below compile against, so `--changed` runs this test when it changes; nothing loads.
 import.meta.glob(['./*.ts', '../types/node-globals.d.ts']);
@@ -154,6 +154,38 @@ describe('moves', () => {
     expect(dealt.data.phase).toBe('play');
     expect(dealt.data.deals).toBe(1);
     expect(Object.keys(dealt.data.hands[1]!)).toHaveLength(3);
+  });
+
+  it('tells who, when, each pick, apply, after and asks how many seats the game has, so a rule can pass the turn', () => {
+    const ring = rulesFor(defineSchema({ turn: value<number>(), passes: value<number>(), asked: value<boolean>() }));
+    const pass = ring
+      .move({ label: 'Pass', who: (state) => state.turn, when: ({ seats }) => (seats === 3 ? true : 'three seats') })
+      .choose('to', ({ seat, seats }) => [nextSeat(seat, seats)])
+      .apply(({ draft, picks, seats }) => {
+        draft.turn = picks.to;
+        draft.passes += seats;
+      });
+    const ask = ring.reaction({ label: 'everyone', asks: (state, seats) => (state.asked ? Array.from({ length: seats }, (_, i) => i + 1) : null) });
+    const nod = ask.move({ label: 'Nod' }).apply(({ draft }) => {
+      draft.asked = false;
+    });
+    const circle = ring.game({
+      name: 'Ring',
+      players: { min: 3, max: 3 },
+      setup: () => ({ turn: 1, passes: 0, asked: false }),
+      after: (draft, { seats }) => {
+        if (draft.passes === seats * 2) draft.asked = true;
+      },
+      moves: { pass, nod },
+    });
+    let state = start(circle, { seed: 's', seats: 3 }).state;
+    for (const seat of [1, 2]) {
+      const result = play(circle, state, { seat, move: 'pass', picks: { to: nextSeat(seat, 3) }, step: state.steps[seat]! });
+      if (!result.ok) throw new Error(result.reason);
+      state = result.state;
+    }
+    expect(state.data).toEqual({ turn: 3, passes: 6, asked: true });
+    expect([1, 2, 3].map((seat) => offers(circle, state)[seat]!.moves.find((offer) => offer.move === 'nod')?.available)).toEqual([true, true, true]);
   });
 
   it('offers every seat its moves, with a reason on each move it cannot make', () => {

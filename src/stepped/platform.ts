@@ -14,7 +14,7 @@ type AnyWork = WorkOptions<unknown, Json, Json, Json, unknown>;
 
 function timerOf<T>(game: GameRules<T>, state: State<T>): Timer | null {
   const timer = game.timer?.(state.data) ?? null;
-  if (timer === null || waitingOn(game, state.data) !== null) return null;
+  if (timer === null || waitingOn(game, state.data, Object.keys(state.steps).length) !== null) return null;
   if (!Number.isFinite(timer.seconds) || timer.seconds <= 0) throw new Error(`${game.name}'s timer gives ${timer.seconds} seconds. Give a time limit of more than 0 seconds, or return null for none.`);
   checkIdle(game, timer.idle);
   return timer;
@@ -29,7 +29,7 @@ function checkIdle<T>(game: GameRules<T>, idle: string): void {
 /** The time limit the game is under now, and the work it waits on, for the host to run. */
 export function due<T>(game: GameRules<T>, state: State<T>): Due {
   return pure('The timer and the work the game waits on', () => {
-    const waiting = waitingOn(game, state.data);
+    const waiting = waitingOn(game, state.data, Object.keys(state.steps).length);
     return { timer: timerOf(game, state), work: waiting !== null && 'work' in waiting ? { name: waiting.work, input: waiting.input } : null };
   });
 }
@@ -52,7 +52,7 @@ export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   const work = workNamed(game, report.work);
   if (work === undefined) return { ok: false, reason: `This game has no work named "${report.work}".` };
   return pure(`The work "${report.work}"`, () => {
-    const waiting = waitingOn(game, state.data);
+    const waiting = waitingOn(game, state.data, Object.keys(state.steps).length);
     if (waiting === null || !('work' in waiting) || waiting.work !== report.work) return { ok: false, reason: `The game is not waiting on ${work.label}.` };
     if (key(waiting.input) !== key(report.input)) return { ok: false, reason: `This result was worked out from other input than the one ${work.label} waits on.` };
     let done;

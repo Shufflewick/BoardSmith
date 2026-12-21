@@ -11,10 +11,11 @@ import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type Cl
 declare const MOVE: unique symbol;
 declare const PICKS: unique symbol;
 
-/** What `who`, `when` and each pick stage read: the state, and the seat asking. */
+/** What `when` and each pick stage read: the state, the seat asking, and how many seats the game has. */
 export interface MoveContext<T> {
   readonly state: DeepReadonly<T>;
   readonly seat: number;
+  readonly seats: number;
 }
 
 export interface PickContext<T, P> extends MoveContext<T> {
@@ -48,7 +49,7 @@ export interface MoveOptions<T, Phase> {
   /** The phase it belongs to; a move with none belongs to every phase. */
   readonly phase?: Phase;
   /** The seat or seats that may make it. Several seats make it a simultaneous choice: each seat makes its own. */
-  readonly who: (state: DeepReadonly<T>) => number | readonly number[];
+  readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];
   /** Whether the seat may make it now: true, or the reason it may not, shown on the greyed-out move. */
   readonly when?: (context: MoveContext<T>) => true | string;
   /** Why the rules forbid taking this move back, when they do: told to a seat that tries. */
@@ -142,7 +143,7 @@ export interface ReactionOptions<T> {
   /** What the table waits on, as each paused move's reason reads it: "Waiting on <label>." */
   readonly label: string;
   /** The seat or seats asked now; none (null or empty) while nothing waits on this reaction. */
-  readonly asks: (state: DeepReadonly<T>) => number | readonly number[] | null;
+  readonly asks: (state: DeepReadonly<T>, seats: number) => number | readonly number[] | null;
 }
 
 /** A reaction being declared: its moves, made only by the seats it asks. */
@@ -268,7 +269,7 @@ export interface Tutorial<T, M> {
 /** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
 export interface Bot<T, W extends Views> {
   /** A whole state that agrees with the seat's view, with what the seat cannot see guessed. Handed the view, never the state, so it cannot read what the seat may not see. */
-  fill(view: W['seat'], tools: Tools & { readonly seat: number; readonly seats: number }): DeepReadonly<T>;
+  fill(view: W['seat'], tools: Tools & { readonly seat: number }): DeepReadonly<T>;
   /** How the position stands for the seat, from 0 (lost) to 1 (won): read where the game ends and where a playout stops. */
   score(state: DeepReadonly<T>, seat: number): number;
 }
@@ -345,7 +346,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     reaction: (reaction) => ({
       move: (move) => {
         const asks = reaction as ReactionOptions<unknown>;
-        return builder({ options: { ...move, who: (state) => asks.asks(state) ?? [] } as MoveDefinition['options'], stages: [], checks: [], hints: [], reaction: asks }) as never;
+        return builder({ options: { ...move, who: (state, seats) => asks.asks(state, seats) ?? [] } as MoveDefinition['options'], stages: [], checks: [], hints: [], reaction: asks }) as never;
       },
     }),
     work: (work) => work as unknown as Work<never>,
@@ -419,29 +420,29 @@ export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, firs
 
 // The steps nobody chooses run only while nothing waits: a reaction or work holds the game where it is.
 export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft: Draft<T>, tools: Tools & Effects<E>): void {
-  if (game.after && waitingOn(game, draft as DeepReadonly<T>) === null) game.after(draft, tools);
+  if (game.after && waitingOn(game, draft as DeepReadonly<T>, tools.seats) === null) game.after(draft, tools);
 }
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
 
 export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readonly<Record<number, SeatOffers>> = offers(game, state)): boolean {
-  return waitingOn(game, state.data) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
+  return waitingOn(game, state.data, seatsOf(state as State<unknown>).length) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
 }
 
-export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting | null {
-  const waiting = [...reactionsAsking(game, data), ...workWaiting(game, data)];
+export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>, seats: number): Waiting | null {
+  const waiting = [...reactionsAsking(game, data, seats), ...workWaiting(game, data)];
   if (waiting.length > 1) {
     throw new Error(`${game.name} waits on ${waiting.map(({ label }) => label).join(' and ')} at once. Let one wait at a time: open the next only once the last has nothing to wait on.`);
   }
   return waiting[0] ?? null;
 }
 
-function reactionsAsking<T>(game: GameRules<T>, data: DeepReadonly<T>): Waiting[] {
+function reactionsAsking<T>(game: GameRules<T>, data: DeepReadonly<T>, seats: number): Waiting[] {
   const reactions = new Set(Object.values(game.moves).flatMap((move) => definitionOf(move as Move<unknown>).reaction ?? []));
   return [...reactions].flatMap((reaction) => {
-    const asked = reaction.asks(data) ?? [];
-    const seats = typeof asked === 'number' ? [asked] : asked;
-    return seats.length > 0 ? [{ label: reaction.label, reaction, seats }] : [];
+    const asked = reaction.asks(data, seats) ?? [];
+    const named = typeof asked === 'number' ? [asked] : asked;
+    return named.length > 0 ? [{ label: reaction.label, reaction, seats: named }] : [];
   });
 }
 
@@ -512,7 +513,7 @@ function seatsOf(state: State<unknown>): number[] {
 }
 
 function whoOf(name: string, definition: MoveDefinition, state: State<unknown>): readonly number[] {
-  const who = definition.options.who(state.data);
+  const who = definition.options.who(state.data, seatsOf(state).length);
   const seats = typeof who === 'number' ? [who] : who;
   for (const seat of seats) {
     if (!Object.hasOwn(state.steps, seat)) throw new Error(`Move "${name}" names seat ${seat} in who, but this game's seats are ${seatsOf(state).join(', ')}.`);
@@ -527,7 +528,7 @@ function inPhase<T>(game: GameRules<T>, definition: MoveDefinition, state: State
 
 function allowedNow<T>(definition: MoveDefinition, state: State<T>, seat: number, waiting: Waiting | null): true | string {
   if (waiting !== null && paused(waiting, definition)) return `Waiting on ${waiting.label}.`;
-  return definition.options.when?.({ state: state.data, seat }) ?? true;
+  return definition.options.when?.({ state: state.data, seat, seats: seatsOf(state as State<unknown>).length }) ?? true;
 }
 
 export function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number, waiting: Waiting | null): Offer[] {
@@ -555,7 +556,7 @@ export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, S
 }
 
 export function listOffers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
-  const waiting = waitingOn(game, state.data);
+  const waiting = waitingOn(game, state.data, seatsOf(state as State<unknown>).length);
   return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat, waiting) }]));
 }
 
@@ -628,9 +629,10 @@ export function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number
   const { label, when } = definition.options;
   if (!inPhase(game, definition, state)) return refuse(`${label} is not part of this phase of the game.`);
   if (!whoOf(name, definition, state as State<unknown>).includes(seat)) return refuse(`${label} is not yours to make now.`);
-  const waiting = waitingOn(game, state.data);
+  const seats = seatsOf(state as State<unknown>).length;
+  const waiting = waitingOn(game, state.data, seats);
   if (waiting !== null && paused(waiting, definition)) return refuse(`The game is waiting on ${waiting.label}.`);
-  const allowed = when?.({ state: state.data, seat }) ?? true;
+  const allowed = when?.({ state: state.data, seat, seats }) ?? true;
   return allowed === true ? { ok: true, definition } : refuse(allowed);
 }
 
@@ -642,12 +644,13 @@ export function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Su
   const stray = Object.keys(submitted).find((pick) => !definition.stages.some((stage) => stage.name === pick));
   if (stray !== undefined) return refuse(`${definition.options.label} has no pick named ${stray}.`);
   const picks: Record<string, unknown> = {};
+  const seats = seatsOf(state as State<unknown>).length;
   const hinted = (at: number) => {
-    if (prefetch !== undefined) for (const hint of definition.hints) if (hint.at === at) prefetch(hint.loads({ state: state.data, seat, picks }));
+    if (prefetch !== undefined) for (const hint of definition.hints) if (hint.at === at) prefetch(hint.loads({ state: state.data, seat, seats, picks }));
   };
   for (const [at, stage] of definition.stages.entries()) {
     hinted(at);
-    const spec = specOf(name, seat, stage, { state: state.data, seat, picks });
+    const spec = specOf(name, seat, stage, { state: state.data, seat, seats, picks });
     if (!Object.hasOwn(submitted, stage.name)) {
       return { ok: true, picks, definition, next: { name: stage.name, ...(stage.prompt === undefined ? {} : { prompt: stage.prompt }), ...spec } };
     }
@@ -656,7 +659,7 @@ export function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Su
     picks[stage.name] = picked.value;
   }
   hinted(definition.stages.length);
-  const verdict = definition.checks.map((check) => check({ state: state.data, seat, picks })).find((result) => result !== true);
+  const verdict = definition.checks.map((check) => check({ state: state.data, seat, seats, picks })).find((result) => result !== true);
   return verdict === undefined ? { ok: true, picks, definition, next: null } : refuse(verdict);
 }
 

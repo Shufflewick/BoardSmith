@@ -209,7 +209,7 @@ export function worldOffers<T>(rules: GameRules<T>, resident: Resident, seat: nu
     const world = residency(game, resident);
     if (!Object.hasOwn(world.state.steps, seat)) throw new Error(`There is no seat ${seat} in this world.`);
     const state = { ...world.state, data: readable(world, seeing(world, seat)) };
-    return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data)) };
+    return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data, Object.keys(state.steps).length)) };
   });
 }
 
