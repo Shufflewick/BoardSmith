@@ -1724,9 +1724,9 @@ describe('#288 — the audit dispatches a constraints lens', () => {
     }
   });
 
-  it('the constraints lens reads CLAUDE.md and CONSTRAINTS.md, not the rulebook, and gives every constraint a verdict', () => {
+  it('the constraints lens reads AGENTS.md and CONSTRAINTS.md, not the rulebook, and gives every constraint a verdict', () => {
     const lens = lensTemplates.get('constraints') ?? '';
-    expect(lens).toContain('CLAUDE.md');
+    expect(lens).toContain('AGENTS.md');
     expect(lens).toContain('design/CONSTRAINTS.md');
     expect(lens).not.toContain('{slicePaths}');
     expect(lens).toMatch(/held.*violated.*not applicable/s);

@@ -298,8 +298,9 @@ No File"). The agent does the following, commits, and returns the paths and the 
 - Create `chunks/<slug>/CHUNK.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md` for the detailed next 2-3
   chunks only (tail entries get no directory and no stub — see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`).
 - Seed `CONSTRAINTS.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md`, adding a
-  `### C<n>` entry that quotes each bullet of the project `CLAUDE.md`'s "Hard constraints"
-  section, if it has one. `npx --no-install boardsmith-pipeline constraint-check` refuses a project without this file,
+  `### C<n>` entry that quotes each bullet of the project `AGENTS.md`'s "Hard rules"
+  section, if it has any (`boardsmith init` writes `AGENTS.md`, and a `CLAUDE.md` that only
+  imports it). `npx --no-install boardsmith-pipeline constraint-check` refuses a project without `CONSTRAINTS.md`,
   and `npx --no-install boardsmith-pipeline chunk-signoff` will not sign a chunk off until it holds.
 - Seed `RULINGS.md` and `DECISIONS.md` as empty ledgers from their templates, so the later gates
   that first write them append to an existing ledger.

@@ -146,7 +146,7 @@ describe('a structure that grows needs a cap the code enforces, or a designer ru
   });
 });
 
-const CLAUDE_MD = [
+const AGENTS_MD = [
   '# My Game',
   '',
   '## Hard constraints',
@@ -163,7 +163,7 @@ const CLAUDE_MD = [
 const C1 = [
   '### C1',
   '- Quote: A partition is refused past 512 KiB, in UTF-8 bytes, at genesis and at every checkpoint.',
-  '- Source: CLAUDE.md',
+  '- Source: AGENTS.md',
   '- Kind: measured',
   '- Test: tests/world-budget.test.ts',
 ].join('\n');
@@ -171,14 +171,14 @@ const C1 = [
 const C2 = [
   '### C2',
   '- Quote: A command declares its partitions from arguments and seat alone, before anything is loaded.',
-  '- Source: CLAUDE.md',
+  '- Source: AGENTS.md',
   '- Kind: reviewed',
 ].join('\n');
 
-describe("every hard constraint in the project's CLAUDE.md is in the ledger", () => {
+describe("every hard constraint in the project's AGENTS.md is in the ledger", () => {
   it('accepts a ledger that quotes every hard-constraint bullet', async () => {
     const refusals = await refusalsFor({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': 'test\n',
       'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n`),
     });
@@ -187,16 +187,16 @@ describe("every hard constraint in the project's CLAUDE.md is in the ledger", ()
 
   it('refuses a hard constraint no entry quotes, quoting it back', async () => {
     const refusals = await refusalsFor({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': 'test\n',
       'design/CONSTRAINTS.md': ledger(`${C1}\n`),
     });
-    expectOneRefusal(refusals, /CLAUDE\.md/, /declares its partitions/);
+    expectOneRefusal(refusals, /AGENTS\.md/, /declares its partitions/);
   });
 
   it('refuses a quote its source does not contain', async () => {
     const refusals = await refusalsFor({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': 'test\n',
       'design/CONSTRAINTS.md': ledger(`${C1.replace('512 KiB', '1 MiB')}\n\n${C2}\n`),
     });
@@ -206,18 +206,18 @@ describe("every hard constraint in the project's CLAUDE.md is in the ledger", ()
   it('refuses an empty or one- or two-word quote, which would match nearly any text (#819)', async () => {
     for (const quote of ['**', 'A', 'A partition']) {
       const refusals = await refusalsFor({
-        'CLAUDE.md': CLAUDE_MD,
+        'AGENTS.md': AGENTS_MD,
         'tests/world-budget.test.ts': 'test\n',
         'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n\n${C1.replace(/C1/, 'C3').replace(/- Quote: .*/, `- Quote: ${quote}`)}\n`),
       });
-      expectOneRefusal(refusals, /C3's quote .*at least 3.*Quote the whole constraint from CLAUDE\.md/);
+      expectOneRefusal(refusals, /C3's quote .*at least 3.*Quote the whole constraint from AGENTS\.md/);
     }
   });
 
   it('counts a hard constraint as quoted only by a quote holding the whole bullet (#819)', async () => {
     const part = C1.replace(/- Quote: .*/, '- Quote: A partition is refused past 512 KiB');
     const refusals = await refusalsFor({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': 'test\n',
       'design/CONSTRAINTS.md': ledger(`${part}\n\n${C2}\n`),
     });
@@ -226,10 +226,35 @@ describe("every hard constraint in the project's CLAUDE.md is in the ledger", ()
 
   it('refuses a measured constraint whose test does not exist', async () => {
     const refusals = await refusalsFor({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n`),
     });
     expect(refusals.join('\n')).toMatch(/C1.*tests\/world-budget\.test\.ts/s);
+  });
+});
+
+describe('a game whose hard rules are still in CLAUDE.md is told to move them to AGENTS.md (#2123)', () => {
+  it('refuses the hard rules left in CLAUDE.md and every entry quoting CLAUDE.md, saying what to move', async () => {
+    const refusals = await refusalsFor({
+      'CLAUDE.md': AGENTS_MD,
+      'tests/world-budget.test.ts': 'test\n',
+      'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n`.replaceAll('Source: AGENTS.md', 'Source: CLAUDE.md')),
+    });
+    expect(refusals).toHaveLength(3);
+    expect(refusals[0]).toMatch(/CLAUDE\.md has a "## Hard constraints" section with 2 rule/);
+    expect(refusals[0]).toMatch(/Move the section to AGENTS\.md.*@AGENTS\.md/s);
+    expect(refusals.slice(1).join('\n')).toMatch(/C1 quotes CLAUDE\.md.*"- Source: AGENTS\.md"/s);
+    expect(refusals.slice(1).join('\n')).toMatch(/C2 quotes CLAUDE\.md/);
+  });
+
+  it('accepts the migrated game: CLAUDE.md imports AGENTS.md, which holds the rules the ledger quotes', async () => {
+    const refusals = await refusalsFor({
+      'CLAUDE.md': '@AGENTS.md\n',
+      'AGENTS.md': AGENTS_MD,
+      'tests/world-budget.test.ts': 'test\n',
+      'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n`),
+    });
+    expect(refusals).toEqual([]);
   });
 });
 
@@ -238,7 +263,7 @@ const chunk = (review: string): string =>
 
 describe("a chunk's constraints review covers every constraint, and none is violated", () => {
   const base = {
-    'CLAUDE.md': CLAUDE_MD,
+    'AGENTS.md': AGENTS_MD,
     'tests/world-budget.test.ts': 'test\n',
     'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n`),
   };
@@ -280,7 +305,7 @@ describe("a chunk's constraints review covers every constraint, and none is viol
 describe('measured constraints run as code', () => {
   it('runs every measured test and every cap measurement, and refuses when they fail', async () => {
     const project = await makeProject({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': 'test\n',
       'tests/mail-budget.test.ts': 'MAILBOX_CAP\n',
       'src/rules/mail.ts': 'export const MAILBOX_CAP = 20;\n',
@@ -303,7 +328,7 @@ describe('measured constraints run as code', () => {
 
   it('refuses a measurement named as a sim, which no constraint run includes (#1501)', async () => {
     const refusals = await refusalsFor({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.sim.test.ts': 'test\n',
       'tests/mail-budget.sim.test.ts': 'MAILBOX_CAP\n',
       'src/rules/mail.ts': 'export const MAILBOX_CAP = 20;\n',
@@ -319,7 +344,7 @@ describe('measured constraints run as code', () => {
 
   it('refuses a constraint whose test file did not run, or a run that cannot say which ran (#821)', async () => {
     const project = await makeProject({
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': 'test\n',
       'design/CONSTRAINTS.md': ledger(`${C1}\n\n${C2}\n`),
     });
@@ -331,7 +356,7 @@ describe('measured constraints run as code', () => {
 
   it('refuses a constraint whose test file the real vitest config excludes, and holds once it runs (#821)', async () => {
     const files = {
-      'CLAUDE.md': CLAUDE_MD,
+      'AGENTS.md': AGENTS_MD,
       'tests/world-budget.test.ts': "import { it } from 'vitest';\nit('holds', () => {});\n",
       // A second named file that does run, so vitest still exits 0 with the excluded one skipped.
       'tests/mail-budget.test.ts': "import { it } from 'vitest';\n// MAILBOX_CAP\nit('holds', () => {});\n",

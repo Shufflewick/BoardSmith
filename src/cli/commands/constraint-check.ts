@@ -106,11 +106,14 @@ function parseLedger(text: string): { constraints: HardConstraint[]; structures:
   return { constraints, structures };
 }
 
-function hardConstraintBullets(claudeMd: string | undefined): string[] {
-  if (claudeMd === undefined) return [];
-  const heading = /^#{1,3} Hard (constraints|rules)\b.*$/im.exec(claudeMd);
-  if (!heading) return [];
-  const rest = claudeMd.slice(heading.index + heading[0].length);
+const RULES_FILE = 'AGENTS.md';
+const OLD_RULES_FILE = 'CLAUDE.md';
+
+function hardRulesSection(text: string | undefined): { heading: string; bullets: string[] } | undefined {
+  if (text === undefined) return undefined;
+  const heading = /^#{1,3} Hard (constraints|rules)\b.*$/im.exec(text);
+  if (!heading) return undefined;
+  const rest = text.slice(heading.index + heading[0].length);
   const next = /^#{1,3} /m.exec(rest);
   const lines = stripHtmlComments(next ? rest.slice(0, next.index) : rest).split('\n');
   const bullets: string[] = [];
@@ -118,7 +121,7 @@ function hardConstraintBullets(claudeMd: string | undefined): string[] {
     if (/^[-*] /.test(line)) bullets.push(line.slice(2));
     else if (/^\s+\S/.test(line) && bullets.length) bullets[bullets.length - 1] += ` ${line.trim()}`;
   }
-  return bullets.map(normalize);
+  return { heading: heading[0].trim(), bullets: bullets.map(normalize) };
 }
 
 async function fileMentions(projectDir: string, file: string, identifier: string): Promise<boolean | undefined> {
@@ -164,6 +167,11 @@ async function constraintRefusals(projectDir: string, constraints: HardConstrain
   for (const c of constraints) {
     if (!c.quote || !c.source) {
       refusals.push(`${c.id} needs both "- Quote:" and "- Source:" lines in design/${CONSTRAINTS_MD}.`);
+    } else if (c.source === OLD_RULES_FILE) {
+      refusals.push(
+        `${c.id} quotes ${OLD_RULES_FILE}, and a game's hard rules live in ${RULES_FILE}. Move the rule to ` +
+          `${RULES_FILE}'s hard rules section and write "- Source: ${RULES_FILE}" in design/${CONSTRAINTS_MD}.`,
+      );
     } else {
       refusals.push(quoteRefusal(c, await readIfExists(join(projectDir, c.source), (path) => fs.readFile(path, 'utf-8'))));
     }
@@ -172,17 +180,28 @@ async function constraintRefusals(projectDir: string, constraints: HardConstrain
   return refusals.filter((r): r is string => r !== undefined);
 }
 
-function coverageRefusals(claudeMd: string | undefined, constraints: HardConstraint[]): string[] {
+function coverageRefusals(agentsMd: string | undefined, constraints: HardConstraint[]): string[] {
   const quotes = constraints
-    .filter((c) => c.source === 'CLAUDE.md' && c.quote)
+    .filter((c) => c.source === RULES_FILE && c.quote)
     .map((c) => normalize(c.quote));
-  return hardConstraintBullets(claudeMd)
+  return (hardRulesSection(agentsMd)?.bullets ?? [])
     .filter((bullet) => !quotes.some((q) => q.includes(bullet)))
     .map(
       (bullet) =>
-        `CLAUDE.md states the hard constraint "${bullet}", and no entry in design/${CONSTRAINTS_MD} ` +
+        `${RULES_FILE} states the hard constraint "${bullet}", and no entry in design/${CONSTRAINTS_MD} ` +
         `quotes it whole. Add a "### C<n>" entry quoting the whole bullet, so the constraints lens checks every chunk against it.`,
     );
+}
+
+function oldRulesFileRefusals(claudeMd: string | undefined): string[] {
+  const section = hardRulesSection(claudeMd);
+  if (!section?.bullets.length) return [];
+  return [
+    `${OLD_RULES_FILE} has a "${section.heading}" section with ${section.bullets.length} rule(s), and a game's hard ` +
+      `rules live in ${RULES_FILE}, which every agent harness reads. Move the section to ${RULES_FILE}, leave ` +
+      `"@${RULES_FILE}" in ${OLD_RULES_FILE} so Claude Code still reads it, and change every "- Source: ${OLD_RULES_FILE}" ` +
+      `in design/${CONSTRAINTS_MD} to "- Source: ${RULES_FILE}".`,
+  ];
 }
 
 function malformedHeadingRefusals(text: string): string[] {
@@ -407,7 +426,8 @@ export async function checkConstraints(
   const refusals = [
     ...malformedHeadingRefusals(text),
     ...duplicateIdRefusals([...constraints, ...structures]),
-    ...coverageRefusals(await readIfExists(join(dir, 'CLAUDE.md'), (path) => fs.readFile(path, 'utf-8')), constraints),
+    ...oldRulesFileRefusals(await readIfExists(join(dir, OLD_RULES_FILE), (path) => fs.readFile(path, 'utf-8'))),
+    ...coverageRefusals(await readIfExists(join(dir, RULES_FILE), (path) => fs.readFile(path, 'utf-8')), constraints),
     ...(await constraintRefusals(dir, constraints)),
     ...(await structureRefusals(dir, structures)),
     ...(options.slug === undefined ? [] : await reviewRefusals(dir, options.slug, constraints)),

@@ -3,7 +3,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
-import { generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
+import { generateAgentInstructions, generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
 import { steppedScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
@@ -190,6 +190,9 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     ...scaffold.sources(config),
     ...(options.intoExisting ? [] : [{ path: '.agent-policy.json', content: '{ "preset": "boardsmith-game" }\n' }]),
   ];
+  const instructions = generateAgentInstructions(config).filter(
+    (file) => !options.intoExisting || !existsSync(join(projectPath, file.path)),
+  );
   const archive = options.rulebook
     ? {
         rulebook: options.rulebook,
@@ -218,7 +221,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
       await makeDir(join(projectPath, dir));
     }
 
-    for (const file of files) {
+    for (const file of [...files, ...instructions]) {
       const path = join(projectPath, file.path);
       await makeDir(dirname(path));
       created.push(path);

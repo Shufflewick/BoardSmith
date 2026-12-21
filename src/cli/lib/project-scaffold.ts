@@ -147,6 +147,19 @@ export function generateScaffoldFiles(config: ProjectConfig, projectPath: string
   ];
 }
 
+// AGENTS.md because every agent harness reads it; constraint-check holds design/CONSTRAINTS.md to its hard rules.
+export function generateAgentInstructions(config: ProjectConfig): GeneratedFile[] {
+  return [
+    {
+      path: 'AGENTS.md',
+      content:
+        `# ${config.displayName}\n\n## Hard rules\n\n` +
+        '<!-- One bullet per rule every chunk must hold. design/CONSTRAINTS.md quotes each bullet whole. -->\n',
+    },
+    { path: 'CLAUDE.md', content: '@AGENTS.md\n' },
+  ];
+}
+
 export function getRequiredDirectories(): string[] {
   return [
     'src',

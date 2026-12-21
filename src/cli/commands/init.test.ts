@@ -100,6 +100,15 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     expect(JSON.parse(git('show HEAD:.agent-policy.json'))).toEqual({ preset: 'boardsmith-game' });
   });
 
+  it("commits the game's agent instructions: hard rules in AGENTS.md, which CLAUDE.md imports (#2123)", async () => {
+    parentDir = tempTree('bs-init-agents-');
+    process.chdir(parentDir);
+    await initCommand('agents-test-game', { withoutRulebook: true });
+    const git = (args: string) => execSync(`git ${args}`, { cwd: join(parentDir, 'agents-test-game'), encoding: 'utf-8' });
+    expect(git('show HEAD:CLAUDE.md')).toBe('@AGENTS.md\n');
+    expect(git('show HEAD:AGENTS.md')).toMatch(/^## Hard rules$/m);
+  });
+
   it('commits the archived rulebook with the scaffold, leaving nothing untracked', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const rules = join(tempTree('bs-init-rulebook-commit-'), 'rules.md');
@@ -416,6 +425,18 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     expect(message).toContain(join('design', 'rulebook', 'INDEX.md'));
     expect(message).not.toContain('package.json');
     expect(snapshot(repo)).toEqual(before);
+  });
+
+  it("keeps the repository's own AGENTS.md and CLAUDE.md (#2123)", async () => {
+    const repo = researchRepo('bs-init-2123-instructions-');
+    writeFileSync(join(repo, 'AGENTS.md'), '# Research\n\n## Hard rules\n\n- Never publish the notes.\n');
+    writeFileSync(join(repo, 'CLAUDE.md'), '@AGENTS.md\n\nRead notes.md first.\n');
+    process.chdir(repo);
+
+    await initCommand('sample-game', { rulebook: rulebook(), intoExisting: true });
+
+    expect(readFileSync(join(repo, 'AGENTS.md'), 'utf-8')).toBe('# Research\n\n## Hard rules\n\n- Never publish the notes.\n');
+    expect(readFileSync(join(repo, 'CLAUDE.md'), 'utf-8')).toBe('@AGENTS.md\n\nRead notes.md first.\n');
   });
 
   it('treats an additional source already archived in the repository as a conflict, changing nothing (#305)', async () => {

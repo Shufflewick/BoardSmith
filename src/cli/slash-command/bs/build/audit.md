@@ -63,9 +63,9 @@ upstream step is exactly what would defeat an independent audit.
    `irreversible` or a fence the engine adds, and does Undo do the right thing with this chunk's
    moves? A real-time game has no undo, so this lens finds nothing there (`realtime.md` "Undo").
 4. **Constraints** — does the chunk hold the project's own hard constraints (the project
-   `CLAUDE.md`'s "Hard constraints" section, recorded in `design/CONSTRAINTS.md`), and is every
+   `AGENTS.md`'s "Hard rules" section, recorded in `design/CONSTRAINTS.md`), and is every
    structure it adds to persistent state that grows with players or with time capped? This lens
-   reads `CLAUDE.md`, `design/CONSTRAINTS.md`, `RULINGS.md` and the code, never the rulebook, so
+   reads `AGENTS.md`, `design/CONSTRAINTS.md`, `RULINGS.md` and the code, never the rulebook, so
    it works the same whether the project was built from a rulebook or from existing code. See
    "The Constraints Lens" below for what the orchestrator does with its report.
 
@@ -254,7 +254,7 @@ commit under review:
 
 {verifyResult}
 
-Read the project's CLAUDE.md (its "Hard constraints" or "Hard Rules" section, if it
+Read the project's AGENTS.md (its "Hard rules" or "Hard constraints" section, if it
 has one), design/CONSTRAINTS.md, and RULINGS.md. Then read the built code at: {codeFilePaths},
 which is every file this chunk wrote or changed. Do NOT read CHUNK.md
 "## Interpretation" or the rulebook: this lens checks the code against the project's
@@ -264,7 +264,7 @@ Judgement checks (the only ones you make):
 
 1. For EVERY hard constraint in design/CONSTRAINTS.md (C1, C2, ...), give a verdict: held,
    violated, or not applicable, with a citation (file and line, or the test that proves it).
-   A constraint in CLAUDE.md that the ledger does not list is itself a finding.
+   A constraint in AGENTS.md that the ledger does not list is itself a finding.
 2. Find every list, map, queue or counter this chunk adds to persistent state that grows with
    the number of players or with time. Each one needs a cap the code enforces, or a designer
    ruling in RULINGS.md that lets it grow. A structure with no cap is a finding by default.
@@ -296,7 +296,7 @@ orchestrator, before `repair` starts:
 
 1. If `design/CONSTRAINTS.md` does not exist yet, copies it from
    `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md`. It adds a `### C<n>`
-   entry for any CLAUDE.md hard constraint the lens found missing, and a `### G<n>` entry for
+   entry for any AGENTS.md hard rule the lens found missing, and a `### G<n>` entry for
    every growing structure the lens reported, with the cap or ruling it has (or neither).
 2. Writes this chunk's `## Constraints Review` in CHUNK.md: one line per constraint,
    `- C1: held. <citation>` (or `not applicable` or `violated`), exactly as the lens gave it.
@@ -304,7 +304,8 @@ orchestrator, before `repair` starts:
    growing structure with no cap
    enforced in code and no RULINGS.md ruling, a cap whose measurement test never uses it, a
    hard constraint the ledger leaves out, a missing or `violated` verdict, and a failing
-   measurement test. Every refusal, and every `violated` lens entry, becomes a finding in this
+   measurement test, and a game whose hard rules are still in `CLAUDE.md` (it says what to move
+   to `AGENTS.md`). Every refusal, and every `violated` lens entry, becomes a finding in this
    round's `### Audit Round N` entry with `lens: 'constraints'`.
 
 `repair` fixes a constraints finding by adding the cap in code (and the test that fills it to
@@ -323,7 +324,7 @@ cap. Its row follows `build/spec.md` "Persistence"; then run `npx --no-install b
 <slug>`.
 
 The rules are the same for a project built from a rulebook or from existing code: the check
-reads CLAUDE.md, the ledger and the code, never the rulebook. With no slug,
+reads AGENTS.md, the ledger and the code, never the rulebook. With no slug,
 `npx --no-install boardsmith-pipeline constraint-check` checks the whole tree and runs
 every measurement test, which is what a merge re-runs on the combined result when chunks were built on separate branches
 (`npx --no-install boardsmith-pipeline chunk-merge` does exactly that).

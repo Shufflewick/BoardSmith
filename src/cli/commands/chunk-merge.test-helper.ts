@@ -52,7 +52,7 @@ export function sketchEntry(slug: string, citations: string, milestone = 'none')
   ].join('\n');
 }
 
-const CLAUDE_MD = '# Game\n\n## Hard constraints\n\n- The world partition stays under 512 bytes.\n';
+const AGENTS_MD = '# Game\n\n## Hard constraints\n\n- The world partition stays under 512 bytes.\n';
 const CONSTRAINTS_MD = [
   '# Constraints',
   '',
@@ -60,7 +60,7 @@ const CONSTRAINTS_MD = [
   '',
   '### C1',
   '- Quote: The world partition stays under 512 bytes.',
-  '- Source: CLAUDE.md',
+  '- Source: AGENTS.md',
   '- Kind: measured',
   '- Test: tests/budget.test.ts',
   '',
@@ -83,7 +83,7 @@ export async function setUp(): Promise<void> {
   main = join(tree, 'game');
   await write(main, {
     'boardsmith.json': JSON.stringify({ name: 'game' }),
-    'CLAUDE.md': CLAUDE_MD,
+    'AGENTS.md': AGENTS_MD,
     'tests/budget.test.ts': '// measures the world partition\n',
     'src/core.ts': 'export const PARTITION_BYTES = 100;\n',
     'design/CONSTRAINTS.md': CONSTRAINTS_MD,
