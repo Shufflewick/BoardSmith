@@ -101,7 +101,7 @@ export async function computeVerificationScope(projectDir: string): Promise<Veri
     };
   }
 
-  if (sha256Hex(archivedBuf) !== sourceHash) {
+  if (!matchesRecordedHash(archivedBuf, sourceHash)) {
     return {
       scope: SCOPE_CODE_ONLY,
       reason: 'source-hash-mismatch',
@@ -167,6 +167,11 @@ export function scopeForDocuments(scope: VerificationScope, documents: readonly 
   return full;
 }
 
+// ingest-archive records the raw bytes; with core.autocrlf=true git checks a text source out with CRLF (#2121).
+function matchesRecordedHash(content: Buffer, recorded: string): boolean {
+  return sha256Hex(content) === recorded || codeHash(content) === recorded;
+}
+
 async function verifyAdditionalSources(
   dir: string,
   index: string,
@@ -180,7 +185,7 @@ async function verifyAdditionalSources(
       failedAdditionalSources.push({ ...row, reason: 'additional-source-missing' });
       continue;
     }
-    if (sha256Hex(buf) === record.sourceHash) {
+    if (matchesRecordedHash(buf, record.sourceHash)) {
       additionalSources.push(row);
     } else {
       failedAdditionalSources.push({ ...row, reason: 'additional-source-hash-mismatch' });
