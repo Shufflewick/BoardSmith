@@ -298,7 +298,7 @@ function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: (state: 
       const woke = wakeAt(game, state, run);
       if (!woke.ok) throw new Error(`${base}, ${named} was refused: ${woke.reason}`);
       // A wake is used up when it runs: one its move sets again under the same key is a new wake.
-      pending = pendingAfter(pending.filter((wake) => wake !== due), woke.wakes);
+      pending = pendingAfter(pending.filter((wake) => wake !== due), woke.wakes, woke.state);
       const again = (variant: State<T>) => {
         const replayed = wakeAt(game, variant, run);
         return replayed.ok ? replayed : null;
@@ -314,7 +314,7 @@ function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: (state: 
       return now;
     },
     moved(wakes, position) {
-      pending = pendingAfter(pending, wakes);
+      pending = pendingAfter(pending, wakes, position.state);
       return runUntil(now + random.nextInt(CLOCK_STEP_MS), position);
     },
     idle(position, checked) {

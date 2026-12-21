@@ -3,6 +3,7 @@ import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentStat
 import { hall } from './examples/hall.js';
 import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { notes } from './examples/notes.js';
+import { DAY_MS, season, STEWARD } from './examples/season.js';
 import { rulesWire } from './wire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
@@ -233,5 +234,40 @@ describe("a game's result", () => {
     expect(over(() => ({ winners: [1], draw: true }))).toThrow("Instant's result gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.");
     expect(over(() => null as never)).toThrow("Instant's result gives neither winners nor a draw.");
     expect(over(() => ({}) as never)).toThrow("Instant's result gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.");
+  });
+});
+
+describe('a world that ends on the wire', () => {
+  const wire = rulesWire(season);
+  const schema = schemaFromJson(sent(wire.schema));
+  const { data, ...engine } = sent(wire.setup({ seed: 'wire', seats: 3, options: {} })).state;
+  const resident = { state: residentState(schema, engine, partitionsOf(schema, data as Record<string, Json>)), absent: [] };
+  const opened = sent(wire.worldMoveEnding(resident, { seat: STEWARD, move: 'open', picks: {}, step: 0, now: 0 }));
+  if (!opened.ok) throw new Error('missing' in opened ? opened.missing.join() : opened.reason);
+  const calling = { seat: STEWARD, move: 'call', picks: {}, step: 1, now: 10 };
+
+  it("hands a host built for rules wire 10 the world's end in its state, which every later call refuses or offers nothing on", () => {
+    const called = sent(wire.worldMoveEnding({ state: opened.state, absent: [] }, calling));
+    if (!called.ok) throw new Error('missing' in called ? called.missing.join() : called.reason);
+    expect(called.state.ended).toBe(true);
+    expect(called.changes).toContainEqual({ op: 'set', path: ['ended'], value: true });
+    const ended = { state: called.state, absent: [] };
+    expect(wire.worldOffers(ended, 2).moves).toEqual([]);
+    const refused = { ok: false, reason: 'This world has ended, so nothing more can happen in it.' };
+    expect(sent(wire.worldMoveEnding(ended, { seat: 2, move: 'score', picks: {}, step: 0, now: 20 }))).toEqual(refused);
+    expect(sent(wire.worldWakeEnding(ended, { ...opened.wakes.set[0]!, until: DAY_MS }))).toEqual(refused);
+    expect(sent(wire.worldPresenceEnding(ended, { seat: 2, change: 'arrive', now: 20 }))).toEqual(refused);
+  });
+
+  it('refuses a run that ends the world to a host built for an earlier wire, which would never learn it ended', () => {
+    const refused = {
+      ok: false,
+      reason: 'This ends the world, which this host cannot record: it was built for rules wire 9 or earlier. A host built for rules wire 10 calls worldMoveEnding, worldWakeEnding and worldPresenceEnding.',
+    };
+    const before = { state: opened.state, absent: [] };
+    expect(sent(wire.worldMoveRepeating(before, calling))).toEqual(refused);
+    expect(sent(wire.worldMove(before, calling))).toEqual(refused);
+    expect(sent(wire.worldPlay(before, { seat: STEWARD, move: 'call', picks: {}, step: 1 }))).toEqual(refused);
+    expect(sent(wire.worldPresenceRepeating(before, { seat: STEWARD, change: 'leave', now: 10 }))).toEqual(refused);
   });
 });

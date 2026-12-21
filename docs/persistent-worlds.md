@@ -1,7 +1,7 @@
 # Persistent worlds
 
 A persistent world is a game that keeps running instead of being played as a match. It has many
-seats, players come and go, and it never ends. A world is written with the same schema, moves and
+seats, players come and go, and it runs until its rules end it, if they ever do. A world is written with the same schema, moves and
 views as any game ([Rules](./rules.md)); what changes is how the platform stores and runs it.
 
 This page assumes you have built a game from [Getting started](./getting-started.md).
@@ -363,6 +363,67 @@ export const notes = rules.world({
   and none can be submitted. The platform runs `after` after each, and with no handler for a change
   only `after` runs. How long the platform waits before `depart` is the platform's, not the game's.
 
+## Ending a world
+
+A world runs until a move, a wake move or a presence handler calls **`end()`**, as a season does
+once its days have passed. `season.ts` closes after thirty days, or when the steward calls it:
+
+<!-- typecheck: game src/rules/season.ts -->
+```ts
+import { defineSchema, rulesFor, value, wakes, type Json } from 'boardsmith/stepped';
+
+const SEASON_MS = 30 * 86_400_000;
+const schema = defineSchema({ open: value<boolean>(), points: value<Record<number, number>>() });
+
+function noArgs(stored: Json): null {
+  if (stored === null) return null;
+  throw new Error(`Closing the season takes no args; this one gives ${JSON.stringify(stored)}.`);
+}
+
+const rules = rulesFor(schema, { wakes: wakes<{ close: null }>() });
+const everyone = () => [1, 2, 3];
+
+export const season = rules.world({
+  name: 'Season',
+  seats: 3,
+  setup: () => ({ open: false, points: { 1: 0, 2: 0, 3: 0 } }),
+  moves: {
+    open: rules
+      .move({ label: 'Open the season', who: () => [1], when: ({ state }) => (state.open ? 'The season is already open.' : true) })
+      .apply(({ draft, now, wake }) => {
+        draft.open = true;
+        wake('close', { at: now + SEASON_MS, move: 'close', args: null });
+      }),
+    score: rules
+      .move({ label: 'Score', who: everyone, when: ({ state }) => (state.open ? true : 'The season has not opened yet.') })
+      .apply(({ draft, seat }) => {
+        draft.points[seat]! += 1;
+      }),
+    call: rules.move({ label: 'Call the season', who: () => [1] }).apply(({ end }) => end()),
+  },
+  wakes: {
+    close: rules.wake({
+      args: noArgs,
+      apply: ({ draft, log, end }) => {
+        const best = Math.max(...Object.values(draft.points));
+        log(`The season is over. The best score is ${best}.`);
+        end();
+      },
+    }),
+  },
+});
+```
+
+- **The world ends once the run that called `end()` is done**: the rest of the run and `after`
+  still happen, and their changes are kept.
+- **After it, nothing more happens.** No seat is offered a move, and a move, a wake or a presence
+  change is refused with "This world has ended, so nothing more can happen in it." The wakes
+  pending never run. Seats can still look at the world as it was left.
+- **Keep the final standings in your own state** and show them on the board or in the log, as
+  `close` does. The platform records that the world ended, not who led it.
+- **`end()` is a world's only.** A game ends by itself once no seat has a move, so a game's move
+  that calls `end()` throws.
+
 ## What each seat sees
 
 A seat's view holds only the partitions it sees: the rooms whose `seenBy` lists it, every seat's
@@ -456,7 +517,9 @@ describe('the lanterns world', () => {
 `world()` also has `offers(seat)` and `view(seat)`, built from that seat's partitions alone. A
 `runs` count is a good thing to pin: a move that starts reaching more than it should shows up as a
 changed count. `arrive(seat)`, `depart(seat)` and `leave(seat)` run the world's presence handlers
-as the platform does, at the test clock's `now`, and return what `play` returns.
+as the platform does, at the test clock's `now`, and return what `play` returns. `ended` says
+whether the world's rules have ended it; after that `play`, `arrive`, `depart` and `leave` throw
+the refusal, `offers` lists nothing, and `advance` runs no wake.
 
 A test world has a clock that stands still until the test moves it. It starts at 0 (or
 `world(game, { now })`), and each move is stamped with `now`. `advance(ms)` moves it forward as
@@ -507,7 +570,6 @@ running. The platform keeps the latest 500 lines of a world's log.
   them, and `boardsmith dev --tutorial` refuses a world.
 - There is no undo in a world on the platform. Dev's Undo works on a world only because dev runs it
   as one state.
-- The number of seats is fixed by `seats`. There is no move or hook for a player arriving or
-  leaving.
+- The number of seats is fixed by `seats`.
 - `rules.world` has no migration step: nothing converts partitions written by an older version of
   the rules.

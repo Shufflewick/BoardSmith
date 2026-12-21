@@ -3,6 +3,7 @@ import { gameResult } from '../../stepped/platform.js';
 import type { Answer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
+import { isEnded } from '../../stepped/state.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
@@ -65,7 +66,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     if (!played.ok) return played;
     // A wake is used up when it runs: one its move sets again under the same key is a new wake.
     const standing = 'wake' in step ? before.wakes.filter(({ key }) => key !== step.wake) : before.wakes;
-    const wakes = played.wakes === undefined ? standing : pendingAfter(standing, played.wakes);
+    const wakes = played.wakes === undefined ? standing : pendingAfter(standing, played.wakes, played.state);
     return { ok: true, row: played.undo, events: played.events as readonly Addressed<Json>[], position: { state: played.state, log: [...before.log, ...played.log], wakes } };
   };
 
@@ -212,7 +213,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     },
     // Recorded whether or not the world has a handler for it, as `after` runs either way; a table game has no presence, and none is recorded while the table stands back in time.
     presence(seat: number, change: PresenceChange, now: number): Answer {
-      if (game.world !== true || at !== moves.length) return { ok: true };
+      if (game.world !== true || at !== moves.length || isEnded(positions[at]!.state)) return { ok: true };
       if (clocked) wakeUntil(now);
       return record({ presence: change, seat, now });
     },

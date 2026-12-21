@@ -49,8 +49,13 @@ campaign's setup from what the last sitting carried and what an ended game
 carries to the next, and from version 9 world moves, wakes and presence
 handlers whose wakes may repeat: each set wake carries its `every`, and a
 wake runs from its stored row and the time the host runs the clock to, so a
-repeating wake woken late runs once. Versions 6 to 8's members refuse a
-repeating wake, which their hosts would run only once). The host
+repeating wake woken late runs once, and from version 10 world moves, wakes
+and presence handlers that may end the world: the state they return then has
+`ended`, which the host stores with the engine's other fields and hands back,
+so the rules refuse every later move, wake and presence change and offer no
+move. Versions 6 to 8's members refuse a
+repeating wake, which their hosts would run only once, and versions 4 to 9's
+refuse a run that ends the world, which their hosts would never learn). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the
 work, so the wire stays small.
 

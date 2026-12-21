@@ -4,7 +4,7 @@ import { advance, carryOf, due as platformDue, expire, finish, gameResult } from
 import type { Carried } from './carry.js';
 import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
-import { createState, type DeepReadonly, type Json, type State } from './state.js';
+import { createState, type DeepReadonly, type Json, type State, type WorldState } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
@@ -285,8 +285,10 @@ export interface HostedWorld<G> {
   readonly partitions: Readonly<Record<string, Json>>;
   /** The time on the world's clock, which only `advance` moves: each move is stamped with it. */
   readonly now: number;
-  /** The wakes pending, in the order they fall due. */
+  /** The wakes pending, in the order they fall due: none once the world has ended. */
   readonly wakes: readonly SetWake[];
+  /** Whether the world's rules have ended it, after which it refuses every move, wake and presence change. */
+  readonly ended: boolean;
   /**
    * Move the clock forward, as a host that wakes the world after `ms`: every wake that falls due on the way runs, in time order, each at its
    * own due time, and a repeating wake late by more than one interval runs once, at the last time it fell due. No real time passes.
@@ -304,7 +306,7 @@ export interface HostedWorld<G> {
 function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
   const { schema } = rules;
   const { data, ...first } = start(rules, { seed, seats: rules.players.max }).state;
-  let engine: Omit<State<unknown>, 'data'> = first;
+  let engine: Omit<WorldState<unknown>, 'data'> = first;
   let now = startAt;
   // Kept in due order; wakes due together stay in the order they were set.
   let pending: SetWake[] = [];
@@ -351,7 +353,7 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       for (const name of deleted) stored.delete(name);
       const { data: _, ...after } = played.state;
       engine = after;
-      pending = pendingAfter(pending, played.wakes);
+      pending = pendingAfter(pending, played.wakes, played.state);
     },
     advance(ms: number): WokenMove[] {
       if (!Number.isFinite(ms) || ms < 0) throw new Error(`advance(${ms}) would move the clock by no finite time forward. Give it the milliseconds to move on, 0 or more.`);
@@ -375,6 +377,9 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
     },
     get pending() {
       return pending;
+    },
+    get ended() {
+      return engine.ended === true;
     },
     offers: (seat: number) => worldOffers(rules, resident(seenBy(seat), new Set()), seat),
     view: (seat: number) => view(rules, resident(seenBy(seat), new Set()).state, seat),
@@ -407,6 +412,9 @@ export function world<G>(game: G, setup: { readonly seed?: string; readonly now?
     },
     get wakes() {
       return host.pending;
+    },
+    get ended() {
+      return host.ended;
     },
     advance: (ms) => host.advance(ms),
     arrive: (seat) => host.presence(seat, 'arrive'),

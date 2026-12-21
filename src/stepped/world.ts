@@ -1,15 +1,18 @@
 import { isDevMode } from '../utils/dev.js';
-import { allowedMove, goOn, made, seatMoves, waitingOn, walk, type GameRules, type Timed, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
+import { allowedMove, ENDED, ending, goOn, made, seatMoves, waitingOn, walk, type GameRules, type Timed, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
 import { telling, type Effects, type Told } from './events.js';
 import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
-import { applyChanges, edit, freezeJson, type Change, type Draft, type Json, type State, type Tools, type Unloaded } from './state.js';
+import { applyChanges, edit, freezeJson, isEnded, type Change, type Draft, type Ending, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
 import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
+type Stored = State<Readonly<Record<string, unknown>>>;
+type Kept = WorldState<Readonly<Record<string, unknown>>>;
+
 /** A world's state as a host hands it to the rules: the partitions it loaded, and those it found do not exist. */
-export interface Resident {
-  readonly state: State<Readonly<Record<string, unknown>>>;
+export interface Resident<S extends Stored = Kept> {
+  readonly state: S;
   /** Partitions the host looked for and found do not exist, so reading one gives nothing rather than asking for it. */
   readonly absent: readonly string[];
 }
@@ -21,14 +24,14 @@ export interface Missing {
 }
 
 /** A move made in a world, with its changes and what it told the seats; the reason it was refused; or the partitions it needs first. */
-export type WorldPlayed<E = Json> =
-  | ({ readonly ok: true; readonly state: State<Readonly<Record<string, unknown>>>; readonly changes: readonly Change[] } & Told<E>)
+export type WorldPlayed<E = Json, S extends Stored = Kept> =
+  | ({ readonly ok: true; readonly state: S; readonly changes: readonly Change[] } & Told<E>)
   | { readonly ok: false; readonly reason: string }
   | Missing;
 
 /** A move or wake run in a world with the time the host gave it: its changes, what it told the seats and the wakes it set and took back; the reason it was refused; or the partitions it needs first. */
-export type WorldMoved<E = Json> =
-  | ({ readonly ok: true; readonly state: State<Readonly<Record<string, unknown>>>; readonly changes: readonly Change[]; readonly wakes: Wakes } & Told<E>)
+export type WorldMoved<E = Json, S extends Stored = Kept> =
+  | ({ readonly ok: true; readonly state: S; readonly changes: readonly Change[]; readonly wakes: Wakes } & Told<E>)
   | { readonly ok: false; readonly reason: string }
   | Missing;
 
@@ -42,7 +45,7 @@ const LISTED = 'Rules cannot list every partition of a world: that would load al
 
 interface Residency {
   readonly schema: Schema<unknown>;
-  readonly state: State<Readonly<Record<string, unknown>>>;
+  readonly state: Kept;
   readonly layout: Readonly<Record<string, Part>>;
   readonly records: ReadonlyMap<object, string>;
   readonly absent: ReadonlySet<string>;
@@ -53,7 +56,7 @@ interface Residency {
 
 function residency(game: GameRules<unknown>, resident: Resident): Residency {
   const layout = layoutOf(game.schema);
-  const state = freezeJson(resident.state, 'state') as unknown as State<Readonly<Record<string, unknown>>>;
+  const state = freezeJson(resident.state, 'state') as unknown as Kept;
   const data = state.data as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   const records = new Map<object, string>();
   for (const [field, part] of Object.entries(layout)) {
@@ -186,12 +189,13 @@ function inWorld<R>(game: GameRules<unknown>, resident: Resident, submission: Om
 }
 
 // A move or a wake on what is loaded, then `after`, both lent the clock.
-function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock, run: (draft: Draft<unknown>, tools: Tools & Effects<E> & AnyClock) => void): { readonly state: State<Readonly<Record<string, unknown>>>; readonly changes: readonly Change[] } & Told<E> {
+function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock, run: (draft: Draft<unknown>, tools: Tools & Effects<E> & Ending & AnyClock) => void): { readonly state: Kept; readonly changes: readonly Change[] } & Told<E> {
   const { effects, told } = telling<E>(world.state);
+  const close = ending(game);
   const moved = edit(
     world.state,
     (draft, tools) => {
-      const lent = joined({ ...tools, ...effects }, clock);
+      const lent = joined({ ...tools, ...effects, ...close.tools }, clock);
       run(draft as Draft<unknown>, lent);
       goOn(game, draft, lent as never);
     },
@@ -199,7 +203,7 @@ function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock,
   );
   const whole = moved.changes.find(({ path }) => path[0] === 'data' && path.length === 2 && world.layout[path[1]!]!.kind !== 'single');
   if (whole !== undefined) throw new Error(`A move replaced every partition of ${whole.path[1]} at once. Set or delete them one at a time, so the ones not loaded are kept.`);
-  return { state: moved.state, changes: moved.changes, ...told };
+  return { ...close.settled<Kept>(moved.state, moved.changes), ...told };
 }
 
 /** A seat's moves in a world, worked out from the partitions it sees: whether a move is available never loads one. */
@@ -267,6 +271,7 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
   return pure(`The wake ${run.key}`, () =>
     caught(() => {
       const world = residency(game, resident);
+      if (isEnded(world.state)) return { ok: false as const, reason: ENDED };
       const found = wakeToRun(game, run);
       if (!found.ok) return found;
       const clock = clocked(game, found.now);
@@ -285,6 +290,7 @@ export function worldPresence<T, E>(rules: GameRules<T, Views, unknown, unknown,
   return pure(`Seat ${run.seat}'s ${run.change}`, () =>
     caught(() => {
       const world = residency(game, resident);
+      if (isEnded(world.state)) return { ok: false as const, reason: ENDED };
       if (!Object.hasOwn(world.state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
       const found = presenceToRun(game, run.change);
       if (!found.ok) return found;
@@ -296,27 +302,29 @@ export function worldPresence<T, E>(rules: GameRules<T, Views, unknown, unknown,
 }
 
 // Like a wake: no seat's step goes up for it, and it is fenced, as undo replays later moves without their times.
-export function presenceAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, run: PresenceRun): Timed<T, E> {
+export function presenceAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: WorldState<T>, run: PresenceRun): Timed<T, E> {
   return pure(`Seat ${run.seat}'s ${run.change}`, () =>
     caught(() => {
+      if (isEnded(state)) return { ok: false as const, reason: ENDED };
       if (!Object.hasOwn(state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
       const found = presenceToRun(rules, run.change);
       if (!found.ok) return found;
       const clock = clocked(rules, run.now);
-      const done = made(rules, state, { seat: 0, move: run.change, picks: {} }, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools as Tools & Effects<E> & AnyClock)), clock.tools);
+      const done = made(rules, state, { seat: 0, move: run.change, picks: {} }, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools as Tools & Effects<E> & Ending & AnyClock)), clock.tools);
       return { ...done, undo: { ...done.undo, fence: `Seat ${run.seat}'s ${run.change} ran since, so no move before it can be taken back.` }, wakes: clock.wakes() };
     }) as Timed<T, E>,
   );
 }
 
 // A wake is fenced: undo replays later moves without their times, so none before it can be taken back.
-export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, run: WakeRun): Timed<T, E> {
+export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: WorldState<T>, run: WakeRun): Timed<T, E> {
   return pure(`The wake ${run.key}`, () =>
     caught(() => {
+      if (isEnded(state)) return { ok: false as const, reason: ENDED };
       const found = wakeToRun(rules, run);
       if (!found.ok) return found;
       const clock = clocked(rules, found.now);
-      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools as Tools & Effects<E> & AnyClock)), clock.tools);
+      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed }, tools as Tools & Effects<E> & Ending & AnyClock)), clock.tools);
       return { ...done, undo: { ...done.undo, fence: `The world's clock ran ${run.move} since, so no move before it can be taken back.` }, wakes: repeated(run, found.now, clock.wakes()) };
     }) as Timed<T, E>,
   );

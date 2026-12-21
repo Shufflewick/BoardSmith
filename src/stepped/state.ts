@@ -21,6 +21,13 @@ export interface State<T> {
   readonly steps: Readonly<Record<number, number>>;
 }
 
+/** A world's state, which gains `ended` once its rules end it. The rules wire's State predates it, so it is a type of its own. */
+export type WorldState<T> = State<T> & { readonly ended?: true };
+
+export function isEnded(state: WorldState<unknown>): boolean {
+  return state.ended === true;
+}
+
 /** One recorded change: a value set at a path, or the key at a path deleted. */
 export type Change =
   | { readonly op: 'set'; readonly path: readonly string[]; readonly value: Json }
@@ -41,6 +48,12 @@ export interface Tools {
   readonly random: Random;
   /** A new id, unique in this game; the same seed issues the same ids. */
   newId(): string;
+}
+
+/** What a world's moves, wake moves and presence handlers are lent to end it. */
+export interface Ending {
+  /** End the world once this run is done: no move, wake or presence handler runs after it, and the host is told. A game ends by itself once no seat has a move, so in a game this throws. */
+  end(): void;
 }
 
 export interface SetupTools extends Tools {
