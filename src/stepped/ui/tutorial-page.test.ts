@@ -2,19 +2,52 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { checkers } from '../examples/checkers.js';
+import { defineSchema, events, rulesFor, value, type GameRules } from '../index.js';
 import { mountTutorial } from './tutorial-page.js';
 
 // The platform page that frames the tutorial.
-function framedTutorial() {
+function framedTutorial(game: GameRules<unknown> = checkers as never) {
   const host = { postMessage: vi.fn() };
   vi.spyOn(window, 'parent', 'get').mockReturnValue(host as unknown as Window);
-  mountTutorial(checkers as never);
+  mountTutorial(game);
   const table = document.querySelector('iframe')!.contentWindow!;
   const toTable = vi.spyOn(table, 'postMessage');
   const fromHost = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick', ...data }, source: host as unknown as Window }));
+  const fromTable = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source: table }));
   const told = () => host.postMessage.mock.calls.map(([message]) => message as Record<string, unknown>);
-  return { fromHost, told, toTable };
+  const toldTable = () => toTable.mock.calls.map(([message]) => message as Record<string, unknown>);
+  return { fromHost, fromTable, told, toldTable, toTable };
 }
+
+const adding = rulesFor(defineSchema({ total: value<number>() }), { events: events<{ type: 'added'; amount: number }>() });
+const counting = adding.game({
+  name: 'Counting',
+  players: { min: 1, max: 1 },
+  setup: () => ({ total: 0 }),
+  moves: {
+    add: adding
+      .move({ label: 'Add', who: () => 1 })
+      .choose('amount', () => [1, 2])
+      .apply(({ draft, picks, emit }) => {
+        draft.total += picks.amount;
+        emit({ type: 'added', amount: picks.amount });
+      }),
+  },
+  tutorial: { learner: 1, steps: [{ move: 'add', picks: { amount: 2 }, text: 'Add two.' }] },
+});
+
+describe("the rules' events on a tutorial page", () => {
+  it("sends the table page a played step's events with the view it led to, and only then", () => {
+    const page = framedTutorial(counting as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    page.fromTable({ type: 'server_request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
+    expect(page.toldTable().filter(({ type }) => type !== 'init')).toEqual([
+      expect.not.objectContaining({ events: expect.anything() }),
+      expect.objectContaining({ type: 'game_state', events: [{ type: 'added', amount: 2 }] }),
+      { source: 'shufflewick', type: 'server_response', requestId: 'r1', result: { ok: true } },
+    ]);
+  });
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

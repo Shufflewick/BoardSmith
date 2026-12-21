@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
-import { nextPick, offers, play, view, type State } from '../index.js';
+import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
 import { connectFrame, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import { useSeat } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
 
@@ -88,6 +90,70 @@ describe('a table page in the host frame', () => {
     await flushPromises();
     expect(wrapper.get('[role="status"]').text()).toBe('The game is over. Seat 2 won.');
     expect(wrapper.findAll('.bs-stepped-panel button')).toEqual([]);
+  });
+});
+
+type Added = { type: 'added'; amount: number; by: number };
+const adding = rulesFor(defineSchema({ total: value<number>() }), { events: events<Added>() });
+const counting = adding.game({
+  name: 'Counting',
+  players: { min: 1, max: 1 },
+  setup: () => ({ total: 0 }),
+  moves: {
+    add: adding
+      .move({ label: 'Add', who: () => 1 })
+      .choose('amount', () => [1, 2])
+      .apply(({ draft, seat, picks, emit }) => {
+        draft.total += picks.amount;
+        emit({ type: 'added', amount: picks.amount, by: seat });
+      }),
+  },
+});
+
+// A board that lists the events its seat is told, as one that animates them would hear them.
+function listening(heard: Added[]) {
+  return defineComponent(() => {
+    const seat = useSeat<typeof counting>();
+    seat.onEvent((event) => {
+      expectTypeOf(event).toEqualTypeOf<GameEvent<typeof counting>>();
+      heard.push(event);
+    });
+    return () => h('p', `${heard.length} heard`);
+  });
+}
+
+describe("the rules' events on a table page", () => {
+  it('hands the board each event a game_state carries, once, and none from a resent state', async () => {
+    let state = start(counting, { seed: 'events', seats: 1 }).state;
+    const frame = connectFrame((message) => {
+      if (message.type === 'server_request' && message.op === 'nextPick') {
+        const { requestId } = message;
+        queueMicrotask(() => frame.receive(sent({ source: 'shufflewick', type: 'server_response', requestId, result: nextPick(counting, state, { seat: 1, ...message.payload }) })));
+      }
+    });
+    const gameState = (extra: object = {}) =>
+      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(counting, state, 1), offers: offers(counting, state)[1] }, isComplete: false, winners: [], ...extra }));
+    const heard: Added[] = [];
+    mount(TablePage, { props: { frame, board: listening(heard) } });
+    gameState();
+
+    const played = play(counting, state, { seat: 1, move: 'add', picks: { amount: 2 }, step: 0 });
+    if (!played.ok) throw new Error(played.reason);
+    state = played.state;
+    gameState({ events: addressedTo(played.events, 1) });
+    gameState();
+    await flushPromises();
+
+    expect(heard).toEqual([{ type: 'added', amount: 2, by: 1 }]);
+  });
+
+  it('stops handing a board events once it is unmounted', () => {
+    const frame = connectFrame(() => {});
+    const heard: Added[] = [];
+    const wrapper = mount(TablePage, { props: { frame, board: listening(heard) } });
+    wrapper.unmount();
+    frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: { total: 1 }, derived: {} }, events: [{ type: 'added', amount: 1, by: 1 }], isComplete: false, winners: [] });
+    expect(heard).toEqual([]);
   });
 });
 

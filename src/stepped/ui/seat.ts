@@ -1,6 +1,6 @@
-import { computed, inject, provide, shallowRef, type InjectionKey } from 'vue';
+import { computed, getCurrentScope, inject, onScopeDispose, provide, shallowRef, type InjectionKey } from 'vue';
 import { key } from '../moves.js';
-import type { MovesOf, Offer, PickOffer, PicksOf, SeatOffers } from '../moves.js';
+import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf, SeatOffers } from '../moves.js';
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
 
@@ -37,6 +37,9 @@ export type PickOption<G> = unknown extends G ? Json : PickValue<G> | Element<Pi
 
 /** One square of a path, for a pick whose options are paths that a board builds square by square. */
 export type PathSquare<G> = unknown extends G ? Json : Element<PickValue<G>>;
+
+/** An event the rules emitted to this seat, typed from the game's rules. */
+type SeatEvent<G> = unknown extends G ? Json : GameEvent<G>;
 
 /** A move the seat has started and not yet played: its picks so far and the pick it needs next. */
 export interface Making {
@@ -83,8 +86,10 @@ export interface Seat<G> {
   isPicked(value: PickOption<G> | PathSquare<G>): boolean;
   /** Whether this option is marked, for a pick that takes several. */
   isMarked(option: PickOption<G>): boolean;
-  /** Show the table's latest view of this seat; settles once the seat has asked the table what each move may pick now. */
-  show(view: TableView): Promise<void>;
+  /** Hear each event the rules emit to this seat, as the view it led to is shown. Called in a board's setup, it stops when the board unmounts; the function it returns stops it sooner. */
+  onEvent(handler: (event: SeatEvent<G>) => void): () => void;
+  /** Show the table's latest view of this seat, and hand its listeners the events of the move that led to it; settles once the seat has asked the table what each move may pick now. */
+  show(view: TableView, events?: readonly Json[]): Promise<void>;
 }
 
 type Next = Answer<{ readonly next: PickOffer | null }>;
@@ -134,6 +139,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const firsts = shallowRef<ReadonlyMap<string, PickOffer>>(new Map());
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
+  const listeners = new Set<(event: Json) => void>();
   // Bumped whenever an answer on its way could no longer apply: a later pick, a new view, or the move being dropped.
   let turn = 0;
   let shows = 0;
@@ -325,7 +331,14 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     canExtend: (square) => squares.value.some((one) => same(one, square)),
     isPicked: (value) => pickedNow.value.some((one) => same(one, value)),
     isMarked: (option) => making.value?.marked.some((one) => same(one, option)) ?? false,
-    show: (view) => {
+    onEvent: (handler) => {
+      const listener = handler as (event: Json) => void;
+      listeners.add(listener);
+      const stop = () => void listeners.delete(listener);
+      if (getCurrentScope() !== undefined) onScopeDispose(stop);
+      return stop;
+    },
+    show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
       if (moved) {
@@ -334,7 +347,9 @@ export function createSeat<G>(link: TableLink): Seat<G> {
         error.value = null;
         firsts.value = new Map();
       }
-      return reask();
+      const asked = reask();
+      for (const event of events) for (const listener of [...listeners]) if (listeners.has(listener)) listener(event);
+      return asked;
     },
   };
 }
