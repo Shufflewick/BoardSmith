@@ -181,7 +181,7 @@ describe('defineGameViteConfig', () => {
     commitAll(game, 'base');
     appendFileSync(join(game, changed), '\n');
     expect(git(game, 'status', '--porcelain')).toBe(` M ${changed}\n`);
-    return spawnSync(process.execPath, [VITEST_SCRIPT, 'run', '--changed', 'HEAD', '--passWithNoTests'], { cwd: game, encoding: 'utf-8' });
+    return spawnSync(process.execPath, [VITEST_SCRIPT, 'run', '--changed', 'HEAD', '--passWithNoTests', '--reporter=verbose'], { cwd: game, encoding: 'utf-8' });
   }
 
   it.each([
