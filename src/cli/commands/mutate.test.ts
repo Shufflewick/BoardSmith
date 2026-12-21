@@ -100,16 +100,15 @@ describe('boardsmith mutate', () => {
     expect(run.stdout).toContain('Run `boardsmith mutate` again when the machine is less busy');
   });
 
-  it('says a file loaded only by a setup file counts as imported by no test (#1499)', async () => {
+  it('runs a test that reaches the changed file only through a setup file, which Vitest 5 follows (#1499, #2124)', async () => {
     const dir = await gameWithBranch(KILLS_FEE, {
       'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\n\nexport default defineGameViteConfig({ test: { setupFiles: ['./setup.ts'] } });\n",
       'setup.ts': "import { fee } from './src/fee';\n(globalThis as { fee?: typeof fee }).fee = fee;\n",
       'tests/fee.test.ts': "import { it, expect } from 'vitest';\nit('the fee is twice the price', () => { expect((globalThis as { fee?: (p: number) => number }).fee!(3)).toBe(6); });\n",
     });
     const run = await spawnCli(['mutate', '--base', 'main', '--project', dir]);
-    expect(run.code).toBe(1);
-    expect(run.stdout).toContain('src/fee.ts:2');
-    expect(run.stdout).toContain('A file a test reaches only through a setup file counts as imported by none');
+    expect(run.stdout).not.toContain('no test imports');
+    expect(run.code).toBe(0);
   });
 
   it('fails on a mounted component with styles whose test checks nothing its mutants change, rather than counting a broken load as a kill (#2127)', async () => {

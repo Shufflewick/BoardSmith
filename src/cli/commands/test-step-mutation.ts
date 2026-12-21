@@ -588,10 +588,11 @@ async function reportOnFile(reportPath: string): Promise<{ files: ReportedFile[]
 }
 
 function failedOnlyOnTimeOuts(report: { files: ReportedFile[]; errors: string[] }): boolean {
-  const errors = [...report.errors, ...report.files.filter((file) => file.failed).flatMap((file) => {
+  // Every file, since a run stopped early reports a file still running with a failed test but not yet failed itself.
+  const errors = [...report.errors, ...report.files.flatMap((file) => {
     const failedTests = file.tests.filter((t) => t.status === 'failed');
     const testErrors = failedTests.flatMap((t) => (t.errors.length > 0 ? t.errors.map((e) => e.message) : [undefined]));
-    return [...file.errors, ...testErrors, ...(file.errors.length + failedTests.length === 0 ? [undefined] : [])];
+    return [...file.errors, ...testErrors, ...(file.failed && file.errors.length + failedTests.length === 0 ? [undefined] : [])];
   })];
   return errors.length > 0 && errors.every((error) => error !== undefined && VITEST_TIME_OUT.test(error));
 }
@@ -1411,7 +1412,7 @@ function apartError(what: string, red: string[], rerun: string): Error {
   );
 }
 
-// Unreached includes a file a test reaches only by a runtime path or a setup file, which vitest related cannot follow (#1499).
+// Unreached includes a file a test reaches only by a runtime path, which vitest related cannot follow (#1499).
 export async function runDiffMutationCheck(
   input: DiffMutationInput,
 ): Promise<DiffMutationResult> {

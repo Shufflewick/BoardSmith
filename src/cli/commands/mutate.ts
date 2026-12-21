@@ -50,7 +50,6 @@ function verdict(since: string, run: DiffMutationRun): MutateVerdict {
     said.push(`${unreached.length} ${of} were in a file no test imports, so no test could notice the change`);
     next.push(
       'Only the test files that import a changed file, directly or through other files, run here. ' +
-        'A file a test reaches only through a setup file counts as imported by none, since Vitest does not follow setup files to the tests. ' +
         'For each file no test imports, add a test that imports it and checks what the changed lines do, then run `boardsmith mutate` again.',
     );
   }
