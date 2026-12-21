@@ -4,7 +4,7 @@ import { telling, type Effects, type Told } from './events.js';
 import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
-import { applyChanges, edit, freezeJson, isEnded, type Change, type Draft, type WorldEnd, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
+import { applyChanges, edit, freezeJson, isEnded, seatRefusal, type Change, type Draft, type WorldEnd, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
 import { grantToRun, joinToRun, type GrantRun, type JoinRun } from './referral.js';
 import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
@@ -187,7 +187,8 @@ function caught<R>(run: () => R): R | { readonly ok: false; readonly reason: str
 function inWorld<R>(game: GameRules<unknown>, resident: Resident, submission: Omit<Submission, 'step'>, run: (world: Residency, state: State<unknown>) => R): R | { readonly ok: false; readonly reason: string } | Missing {
   return caught(() => {
     const world = residency(game, resident);
-    if (!Object.hasOwn(world.state.steps, submission.seat)) return { ok: false as const, reason: `There is no seat ${submission.seat} in this world.` };
+    const noSeat = seatRefusal(world.state, submission.seat, 'world');
+    if (noSeat !== undefined) return { ok: false as const, reason: noSeat };
     const allowed = allowedMove(game, { ...world.state, data: readable(world, seeing(world, submission.seat)) }, submission.seat, submission.move);
     if (!allowed.ok) return allowed;
     return run(world, { ...world.state, data: readable(world, moving(world)) });
@@ -217,7 +218,8 @@ export function worldOffers<T>(rules: GameRules<T>, resident: Resident, seat: nu
   const game = asWorld(rules);
   return pure("Listing a seat's moves", () => {
     const world = residency(game, resident);
-    if (!Object.hasOwn(world.state.steps, seat)) throw new Error(`There is no seat ${seat} in this world.`);
+    const noSeat = seatRefusal(world.state, seat, 'world');
+    if (noSeat !== undefined) throw new Error(noSeat);
     const state = { ...world.state, data: readable(world, seeing(world, seat)) };
     return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data, Object.keys(state.steps).length)) };
   });
@@ -313,7 +315,8 @@ function hostRun<E>(game: GameRules<unknown>, resident: Resident, run: { readonl
     caught(() => {
       const world = residency(game, resident);
       if (isEnded(world.state)) return { ok: false as const, reason: ENDED };
-      if (!Object.hasOwn(world.state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
+      const noSeat = seatRefusal(world.state, run.seat, 'world');
+      if (noSeat !== undefined) return { ok: false as const, reason: noSeat };
       const found = find(game, world.state);
       if (!found.ok) return found;
       const clock = clocked(game, run.now);
@@ -329,7 +332,8 @@ export function presenceAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>
   return pure(`Seat ${run.seat}'s ${run.change}`, () =>
     caught(() => {
       if (isEnded(state)) return { ok: false as const, reason: ENDED };
-      if (!Object.hasOwn(state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
+      const noSeat = seatRefusal(state, run.seat, 'world');
+      if (noSeat !== undefined) return { ok: false as const, reason: noSeat };
       const found = presenceToRun(rules, run.change);
       if (!found.ok) return found;
       const clock = clocked(rules, run.now);

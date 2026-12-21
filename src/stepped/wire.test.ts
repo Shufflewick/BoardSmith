@@ -31,6 +31,13 @@ describe('the rules wire', () => {
     expect(sent(wire.play(started.state, { seat: 2, move: 'move', picks: {}, step: 0 }))).toEqual({ ok: false, reason: 'Move is not yours to make now.' });
   });
 
+  it('refuses a seat a host sends as text, naming it as sent', () => {
+    const { state } = sent(wire.setup({ seed: 'wire', seats: 2, options: {} }));
+    const refused = { ok: false, reason: 'There is no seat "1" in this game.' };
+    expect(sent(wire.play(state, { seat: '1' as never, move: 'endTurn', picks: {}, step: 0 }))).toEqual(refused);
+    expect(sent(wire.undo(state, [], { seat: '1' as never, step: 0 }))).toEqual(refused);
+  });
+
   it('ships the schema and the derived values the host sends with each view', () => {
     const cribbageWire = rulesWire(cribbage);
     const { state } = sent(cribbageWire.setup({ seed: 'wire', seats: 2, options: { target: 61 } }));
@@ -147,6 +154,14 @@ describe("a world's presence handlers on the wire", () => {
     const everything = { state: reminded.state, absent: ['boxes/1', 'boxes/2', 'boxes/3'] };
     expect(sent(wire.worldPresence(everything, { seat: 1, change: 'wander' as never, now: 1 }))).toEqual({ ok: false, reason: '"wander" is not a presence change. A host tells a world that a seat arrives, departs or leaves.' });
     expect(sent(wire.worldPresence(everything, { seat: 9, change: 'arrive', now: 1 }))).toEqual({ ok: false, reason: 'There is no seat 9 in this world.' });
+  });
+
+  it('refuses a seat a host sends as text, naming it as sent', () => {
+    const everything = { state: reminded.state, absent: ['boxes/1', 'boxes/2', 'boxes/3'] };
+    const refused = { ok: false, reason: 'There is no seat "2" in this world.' };
+    expect(sent(wire.worldPresence(everything, { seat: '2' as never, change: 'leave', now: 1 }))).toEqual(refused);
+    expect(sent(wire.worldMove(everything, { seat: '2' as never, move: 'remind', picks: {}, step: 1, now: 1 }))).toEqual(refused);
+    expect(() => wire.worldOffers(everything, '2' as never)).toThrow('There is no seat "2" in this world.');
   });
 
   it('changes nothing for a change the world has no handler for', () => {
@@ -313,6 +328,14 @@ describe('referrals on the wire', () => {
 
   it('refuses a grant that is not an object, as a host may send', () => {
     expect(sent(wire.worldGrant(resident, { seat: 1, grant: null as never, now: 5 }))).toEqual({ ok: false, reason: 'A referral grant is an object with its id, ordinal and claimedAt; this one gives null.' });
+  });
+
+  it('refuses a seat a host sends as text, so a referred seat cannot pass as its own inviter', () => {
+    expect(sent(wire.worldJoin(resident, { seat: 2, inviterSeat: '2' as never, now: 5 }))).toEqual({
+      ok: false,
+      reason: 'Seat 2 was referred by seat "2", which is not a seat in this world. Give the inviter\'s seat from 1 to 4.',
+    });
+    expect(sent(wire.worldJoin(resident, { seat: '2' as never, inviterSeat: 1, now: 5 }))).toEqual({ ok: false, reason: 'There is no seat "2" in this world.' });
   });
 
   it('refuses a referral in a world that has ended', () => {

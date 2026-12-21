@@ -32,12 +32,19 @@ describe('a frontier world that takes referrals', () => {
     expect(() => run.join(2, 2)).toThrow("Seat 2's join was refused: Seat 2 cannot have referred itself. Give the seat of the player who invited it.");
   });
 
-  it("refuses a grant that is not the platform's: no id, an ordinal that is no count, or a claim after now", () => {
+  it("refuses a grant that is not the platform's: no id, an ordinal that is no count, or a claim time that is no time", () => {
     const run = world(frontier, { now: 1_000 });
     expect(() => run.grant(1, { ...grant, id: '' })).toThrow("Seat 1's grant was refused: A referral grant's id is a string of 1 to 128 characters; this one gives \"\".");
     expect(() => run.grant(1, { ...grant, ordinal: 0 })).toThrow("Seat 1's grant was refused: A referral grant's ordinal counts the inviter's referrals from 1; this one gives 0.");
-    expect(() => run.grant(1, { ...grant, claimedAt: 1_001 })).toThrow("Seat 1's grant was refused: A referral grant's claim time is a whole number of ms from 0 to now (1000); this one gives 1001.");
+    expect(() => run.grant(1, { ...grant, claimedAt: -1 })).toThrow("Seat 1's grant was refused: A referral grant's claim time is a whole number of ms, 0 or more; this one gives -1.");
+    expect(() => run.grant(1, { ...grant, claimedAt: 1.5 })).toThrow("Seat 1's grant was refused: A referral grant's claim time is a whole number of ms, 0 or more; this one gives 1.5.");
     expect(run.partitions).not.toHaveProperty('rewards/1');
+  });
+
+  it("takes a grant the platform claimed after the host's clock, as the two clocks are not the same", () => {
+    const run = world(frontier, { now: 1_000 });
+    run.grant(1, { ...grant, claimedAt: 1_001 });
+    expect(run.partitions['rewards/1']).toEqual({ grants: ['grant-1'], stars: 1 });
   });
 
   it('refuses a join and a grant in a world that declares no referral', () => {

@@ -1,7 +1,7 @@
 import type { Schema, StateOf, Views, ViewsOf, WorldViewsOf } from './schema.js';
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
-import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type WorldEnd, type Json, type SetupTools, type State, type Tools, isEnded, type WorldState } from './state.js';
+import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type WorldEnd, type Json, type SetupTools, type State, type Tools, isEnded, isSeat, seatRefusal, type WorldState } from './state.js';
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
@@ -550,7 +550,7 @@ function whoOf(name: string, definition: MoveDefinition, state: State<unknown>):
   const who = definition.options.who(state.data, seatsOf(state).length);
   const seats = typeof who === 'number' ? [who] : who;
   for (const seat of seats) {
-    if (!Object.hasOwn(state.steps, seat)) throw new Error(`Move "${name}" names seat ${seat} in who, but this game's seats are ${seatsOf(state).join(', ')}.`);
+    if (!isSeat(state, seat)) throw new Error(`Move "${name}" names seat ${JSON.stringify(seat)} in who, but this game's seats are ${seatsOf(state).join(', ')}.`);
   }
   return seats;
 }
@@ -723,7 +723,8 @@ export function playAt<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
 
 function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, submission: Submission, now: number | undefined): Played<T, E> | Timed<T, E> {
   const { seat } = submission;
-  if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
+  const noSeat = seatRefusal(state, seat, 'game');
+  if (noSeat !== undefined) return { ok: false, reason: noSeat };
   if (submission.step !== state.steps[seat]) return { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
   const walked = walk(game, state, submission);
   if (!walked.ok) return walked;
