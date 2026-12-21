@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { checkGame } from '../next/testing.js';
-import type { GameRules } from '../next/index.js';
+import { checkGame } from '../stepped/testing.js';
+import type { GameRules } from '../stepped/index.js';
 import { consumerInstall, declaredPeers } from './consumer-install.test-helper.js';
 import { gameTsConfig } from '../cli/lib/game-tsconfig.test-helper.js';
 import { gameBlockFiles, markedDocBlocks } from './doc-typecheck-blocks.test-helper.js';

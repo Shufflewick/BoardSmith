@@ -30,7 +30,7 @@ const SLICE_TEXT = [
 ].join('\n');
 
 const RULES_SOURCE = [
-  "import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/next';",
+  "import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/stepped';",
   '',
   "export type Guard = 'READY' | 'EXHAUSTED';",
   '',

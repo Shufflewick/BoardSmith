@@ -21,7 +21,7 @@ What the two sides must still agree on is recorded in `src/contract/`:
 
 | Record | Lives in | Moves when | Who reads it |
 |---|---|---|---|
-| rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/next/wire.ts`), what a rules bundle built from `boardsmith/next` exports; a recorded member never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
+| rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/stepped/wire.ts`), what a rules bundle built from `boardsmith/stepped` exports; a recorded member never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
 | real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update` | information only (see [The engine revision](#the-engine-revision)) |
 
@@ -34,8 +34,8 @@ CLI, the docs or the UI moves none of them, so it needs no contract step.
 
 ## The rules wire version
 
-A game written with `boardsmith/next` builds to a `rules.js` that exports
-`RulesWire` (`src/next/wire.ts`): the schema with who sees each part, and pure
+A game written with `boardsmith/stepped` builds to a `rules.js` that exports
+`RulesWire` (`src/stepped/wire.ts`): the schema with who sees each part, and pure
 functions over JSON state (set up, the legal moves, the next pick, play, undo,
 derived values, and from version 2 the time limit and work the game waits on,
 one unit of that work, its result and a timed-out seat's idle move, from

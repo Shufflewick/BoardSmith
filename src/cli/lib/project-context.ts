@@ -4,10 +4,10 @@ import { join } from 'node:path';
 
 export type ProjectContext = 'monorepo' | 'standalone';
 
-const LIBRARY_MARKER = join('src', 'next');
+const LIBRARY_MARKER = join('src', 'stepped');
 
 export function getProjectContext(cwd: string): ProjectContext {
-  // boardsmith.json first: a game may keep its own code under src/next (#1732).
+  // boardsmith.json first: a game may keep its own code under src/stepped (#1732).
   if (existsSync(join(cwd, 'boardsmith.json'))) return 'standalone';
   if (existsSync(join(cwd, LIBRARY_MARKER))) return 'monorepo';
 

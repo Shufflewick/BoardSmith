@@ -14,7 +14,7 @@ export function getPlatformUrl(target: PlatformTarget): string {
 interface InitiateResponse {
   versionId: string;
   gameId: string;
-  // The number the platform gave a boardsmith/next game's version; a platform from before #2071 sends none.
+  // The number the platform gave a boardsmith/stepped game's version; a platform from before #2071 sends none.
   version?: string;
   uploadUrl: string;
   uploadCode: string;
@@ -76,13 +76,13 @@ function buildInitiateManifest(
 
   return {
     ...forwarded,
-    // A boardsmith/next game carries its rules wire and no capability set; the platform reads the one to know it is new.
+    // A boardsmith/stepped game carries its rules wire and no capability set; the platform reads the one to know it is new.
     ...(manifest.rulesWire === undefined ? { capabilities: manifest.capabilities } : { rulesWire: manifest.rulesWire }),
     displayName: manifest.displayName ?? manifest.name ?? gameSlug,
   };
 }
 
-// A boardsmith/next game sends no version, gameId or publisherId: the platform numbers it and finds it by publisher and slug (#2071).
+// A boardsmith/stepped game sends no version, gameId or publisherId: the platform numbers it and finds it by publisher and slug (#2071).
 export interface InitiateRequest {
   gameSlug: string;
   manifest: Record<string, unknown>;

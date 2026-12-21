@@ -156,8 +156,8 @@ export function summarise(what) {
 async function loadFixtures(script) {
   try {
     await import('tsx');
-    const { withBuiltNextTutorials, withFixtureRealtime } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureRealtime, withBuiltNextTutorials };
+    const { withBuiltSteppedTutorials, withFixtureRealtime } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureRealtime, withBuiltSteppedTutorials };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture game cannot be served.\n' +
@@ -170,13 +170,13 @@ async function loadFixtures(script) {
   }
 }
 
-// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/next tutorials, or the real-time scaffold.
+// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/stepped tutorials, or the real-time scaffold.
 function fixtureServer(run) {
-  if (run.nextTutorials !== undefined) return (fixtures, drive) => fixtures.withBuiltNextTutorials(run.nextTutorials, drive);
+  if (run.steppedTutorials !== undefined) return (fixtures, drive) => fixtures.withBuiltSteppedTutorials(run.steppedTutorials, drive);
   const options = run.realtime === true ? {} : run.realtime;
   const { devFlags = [], files = {} } = options ?? {};
   if (options === null || typeof options !== 'object' || files === null || typeof files !== 'object' || !Array.isArray(devFlags)) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`nextTutorials\`.`);
+    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`steppedTutorials\`.`);
   }
   return (fixtures, drive) => fixtures.withFixtureRealtime(drive, devFlags, files);
 }

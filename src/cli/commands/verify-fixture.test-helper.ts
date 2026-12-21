@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
-import { nextScaffoldFiles } from '../lib/next-scaffold.js';
+import { steppedScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { commitAll, git, initRepo, writeFiles as write } from '../lib/verify-result.test-helper.js';
 import { makeChunkProject } from './chunk-project.test-helper.js';
 import { recordSignoff } from './chunk-signoff.js';
@@ -48,8 +48,8 @@ export async function gameOnBranch(breakBid: boolean): Promise<string> {
     'boardsmith.json': JSON.stringify({ name: 'fixture', backend: 'table', paths: { rules: 'src/game' } }),
     'vite.config.ts': GAME_VITE_CONFIG,
     'tsconfig.json': TSCONFIG,
-    'src/game/index.ts': nextScaffoldFiles('Fixture')[0].content,
-    'tests/game.test.ts': nextScaffoldFiles('Fixture')[1].content.replace('../src/rules/index.js', '../src/game/index.js'),
+    'src/game/index.ts': steppedScaffoldFiles('Fixture')[0].content,
+    'tests/game.test.ts': steppedScaffoldFiles('Fixture')[1].content.replace('../src/rules/index.js', '../src/game/index.js'),
     'src/rules.ts': RULES,
     'tests/bid.test.ts': BID_TEST,
   });

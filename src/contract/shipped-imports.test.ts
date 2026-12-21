@@ -173,7 +173,7 @@ describe('the published package imports only what an install provides (#380)', (
     expect(SHIPPED_SOURCE).toContain('bin/boardsmith.js');
     expect(SHIPPED_SOURCE).toContain('bin/boardsmith-pipeline.js');
     expect(SHIPPED_SOURCE).toContain('src/cli/cli.ts');
-    expect(SHIPPED_SOURCE).toContain('src/next/index.ts');
+    expect(SHIPPED_SOURCE).toContain('src/stepped/index.ts');
     expect(SHIPPED_SOURCE.length).toBeGreaterThan(200);
   });
 

@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync,
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildRuntimeBundle, cliSourceFile, loadNextGame } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile, loadSteppedGame } from './game-runtime.js';
 import { toPosix } from '../lib/posix-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
@@ -11,7 +11,7 @@ const REPO = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..',
 function game(install: (target: string) => void): string {
   const dir = tempTree('boardsmith-one-engine-');
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-  writeFileSync(join(dir, 'src', 'rules', 'index.ts'), `export { rulesFor } from 'boardsmith/next';\n`);
+  writeFileSync(join(dir, 'src', 'rules', 'index.ts'), `export { rulesFor } from 'boardsmith/stepped';\n`);
   mkdirSync(join(dir, 'node_modules'));
   install(join(dir, 'node_modules', 'boardsmith'));
   return dir;
@@ -87,9 +87,9 @@ const crashingGame = tempTree('boardsmith-crash-');
 mkdirSync(join(crashingGame, 'src', 'rules'), { recursive: true });
 writeFileSync(join(crashingGame, 'src', 'rules', 'index.ts'), `// A game that crashes as it sets up.\n${CRASH_LINE}\n`);
 const crashingTempDir = tempTree('boardsmith-crash-build-');
-const crashing = await loadNextGame(join(crashingGame, 'src', 'rules'), crashingTempDir, 'monorepo');
+const crashing = await loadSteppedGame(join(crashingGame, 'src', 'rules'), crashingTempDir, 'monorepo');
 
-describe('loadNextGame: a crash names the line in the game it came from (#1103)', () => {
+describe('loadSteppedGame: a crash names the line in the game it came from (#1103)', () => {
   it("throws with a stack at the game's own source line and column, not the bundle's", () => {
     let crash: unknown;
     try {
@@ -103,7 +103,7 @@ describe('loadNextGame: a crash names the line in the game it came from (#1103)'
 
   it("keeps the map to its line mappings, without a copy of every source file's text", () => {
     // boardsmith dev imports a new bundle on every rules save and Node never unloads the old ones.
-    const bundled = readFileSync(join(realpathSync(crashingTempDir), 'next-game-bundle.mjs'), 'utf8');
+    const bundled = readFileSync(join(realpathSync(crashingTempDir), 'stepped-game-bundle.mjs'), 'utf8');
     const inline = /\/\/# sourceMappingURL=data:application\/json;base64,(\S+)\s*$/.exec(bundled);
     expect(inline).not.toBeNull();
     const map = JSON.parse(Buffer.from(inline![1], 'base64').toString('utf8'));

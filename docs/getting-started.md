@@ -72,7 +72,7 @@ cd crazy-eights
 npm install
 ```
 
-`init` makes a table game written with `boardsmith/next`; `--realtime` makes a
+`init` makes a table game written with `boardsmith/stepped`; `--realtime` makes a
 real-time game instead. Every `init` also needs a rulebook decision: `--without-rulebook` says there is none, and
 `--rulebook <path>` archives one into the project for the `bs-` skills.
 
@@ -233,7 +233,7 @@ a seat something that depends on cards it cannot see.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, handOf, movePiece, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone, type DeepReadonly, type Draft, type StandardCard, type StateOf, type Suit } from 'boardsmith/next';
+import { defineSchema, handOf, movePiece, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone, type DeepReadonly, type Draft, type StandardCard, type StateOf, type Suit } from 'boardsmith/stepped';
 
 const HAND_SIZE = 5;
 export const SUITS: Suit[] = ['H', 'D', 'C', 'S'];
@@ -349,7 +349,7 @@ the rules' `name`, and the seat range is the rules' `players`.
 
 ## Test it
 
-`table(game, { seats, ... })` from `boardsmith/next/testing` plays the game
+`table(game, { seats, ... })` from `boardsmith/stepped/testing` plays the game
 headlessly. Start it from a seed, as a real table does, or from a position
 written out in full with `data`, which skips setup. Move names and picks are
 typed from the rules, so a misspelt move or pick is a type error.
@@ -364,7 +364,7 @@ typed from the rules, so a misspelt move or pick is a type error.
 <!-- typecheck: game tests/game.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { table } from 'boardsmith/next/testing';
+import { table } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 // Seat 1 holds 9 of hearts and 8 of clubs, seat 2 holds king of spades and 2 of diamonds; 4 of hearts is on the pile.
@@ -533,7 +533,7 @@ the seat's move.
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/next/ui';
+import { useSeat } from 'boardsmith/stepped/ui';
 import { named, SUITS, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();

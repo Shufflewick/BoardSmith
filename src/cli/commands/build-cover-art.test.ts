@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
 import { readDistDir } from '../lib/zip.js';
 import { jpegBytes, pngBytes } from '../lib/cover-art.test-helper.js';
-import { nextProject } from './next-project.test-helper.js';
+import { steppedProject } from './stepped-project.test-helper.js';
 
 const ART = {
   'art/backdrop.jpg': jpegBytes(1500, 500),
@@ -13,7 +13,7 @@ const ART = {
 };
 
 function project(art: Record<string, unknown>): string {
-  const dir = nextProject();
+  const dir = steppedProject();
   const config = JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf-8')) as Record<string, unknown>;
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ ...config, ...art }));
   for (const [path, bytes] of Object.entries(ART)) {

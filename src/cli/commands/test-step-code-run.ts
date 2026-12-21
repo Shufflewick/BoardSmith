@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import { isSameOrInside, mayBeSameOrInside } from '../lib/path-inside.js';
 import { findDispatches, parseSource, resolveScript, walk, type AstNode, type DispatchWrappers } from './test-step-ast.js';
 
-const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/next/testing']);
+const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/stepped/testing']);
 
 // Scans may import literal constants only from here: a contrast check needs a TS palette, which a WebGL scene cannot read from CSS.
 const THEME_CONSTANTS_DIR = 'src/ui/';

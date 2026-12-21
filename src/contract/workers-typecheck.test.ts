@@ -8,7 +8,7 @@ import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
 const PLATFORM_ENTRY_POINTS = [
   'src/persistence/index.ts',
-  'src/next/index.ts',
+  'src/stepped/index.ts',
 ] as const;
 
 const WORKERS_GLOBALS = `

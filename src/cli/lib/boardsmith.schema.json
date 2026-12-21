@@ -39,7 +39,7 @@
         "world",
         "realtime"
       ],
-      "description": "WHICH BACKEND RUNS THIS GAME, and the only place it is declared. `table` is a game declared with `rulesFor(schema).game` in `boardsmith/next`, and `world` a persistent world declared with `rulesFor(schema).world`. `realtime` runs the rules entry's `realtimeGame` step function in every player's browser in step with a relay, many steps a second, and ships no server rules. Required, because a default would be a backend nobody chose. It is declared HERE rather than derived from the compiled rules because `boardsmith dev` has to know which host to start before it loads any rules, but a declaration that contradicts the code is refused: `boardsmith build` checks it against the rules."
+      "description": "WHICH BACKEND RUNS THIS GAME, and the only place it is declared. `table` is a game declared with `rulesFor(schema).game` in `boardsmith/stepped`, and `world` a persistent world declared with `rulesFor(schema).world`. `realtime` runs the rules entry's `realtimeGame` step function in every player's browser in step with a relay, many steps a second, and ships no server rules. Required, because a default would be a backend nobody chose. It is declared HERE rather than derived from the compiled rules because `boardsmith dev` has to know which host to start before it loads any rules, but a declaration that contradicts the code is refused: `boardsmith build` checks it against the rules."
     },
     "displayName": {
       "x-convex-sink": true,

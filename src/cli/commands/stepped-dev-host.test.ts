@@ -1,0 +1,272 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { liveRulesWorkers } from '../dev-host/rules-worker.js';
+import { steppedHostHtml } from './dev-stepped.js';
+import { startSteppedDevHost, type FromPage, type SteppedDevHost, type ToPage } from './stepped-dev-host.js';
+import { steppedProject } from './stepped-project.test-helper.js';
+
+// The worker bundles boardsmith/stepped and the dev host's table by path; this links the tests to them, loading nothing (#1415).
+import.meta.glob(['../../stepped/*.ts', '../dev-host/stepped-*.ts']);
+
+// Each start and reload bundles the rules. A hang guard, not a budget.
+vi.setConfig({ testTimeout: 120_000 });
+
+// Take one to three stones a turn; a take of `throwsAt` throws, as rules being edited may.
+const rulesSource = (throwsAt?: number) => `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema);
+export const game = rules.game({
+  name: 'Stones',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: 15, turn: 1 }),
+  moves: {
+    take: rules
+      .move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) })
+      .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }))
+      .apply(({ draft, picks, seat }) => {
+        if (picks.count === ${throwsAt ?? 0}) throw new Error('the take is broken');
+        draft.stones -= picks.count;
+        draft.turn = 3 - seat;
+      }),
+  },
+});
+`;
+
+const hosts: SteppedDevHost[] = [];
+afterEach(async () => {
+  await Promise.all(hosts.splice(0).map((host) => host.close()));
+});
+
+async function hosted(throwsAt?: number) {
+  const cwd = steppedProject({ 'src/rules/index.ts': rulesSource(throwsAt) });
+  const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null });
+  hosts.push(host);
+  const told: ToPage[] = [];
+  const page = await host.join((message) => told.push(message));
+  let requests = 0;
+  const take = async (seat: number, count: number) => {
+    const shown = told.filter((message) => message.type === 'table').at(-1)!;
+    const step = shown.frames[seat]!.view.offers!.step;
+    const requestId = `r${++requests}`;
+    await page.receive({ type: 'request', requestId, seat, op: 'play', payload: { move: 'take', picks: { count }, step } } satisfies FromPage);
+    return told.find((message) => message.type === 'answer' && message.requestId === requestId);
+  };
+  const edit = async (source: string) => {
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), source);
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    return told.at(-1)!;
+  };
+  return { host, told, page, take, edit };
+}
+
+describe("boardsmith dev's table for a boardsmith/stepped game", () => {
+  it('answers a move the rules throw at as refused, so the page never waits on it', async () => {
+    const { take, told } = await hosted(3);
+    expect(await take(1, 3)).toEqual({ type: 'answer', requestId: 'r1', result: { ok: false, reason: 'the take is broken' } });
+    expect(told.at(-1)).toMatchObject({ type: 'table', notice: 'the take is broken', moves: [] });
+  });
+
+  it('replays the moves into saved rules, and keeps showing the table when the rules throw or do not load', async () => {
+    const { take, edit } = await hosted();
+    await take(1, 1);
+    await take(2, 3);
+
+    expect(await edit(rulesSource(3))).toMatchObject({
+      type: 'table',
+      at: 1,
+      notice: expect.stringMatching(/^Move 2 no longer plays under the changed rules, so the table stands after move 1: the rules threw: the take is broken$/),
+      frames: { 1: { view: { data: { stones: 14, turn: 2 } } } },
+    });
+    expect(await edit('export const game = ;\n')).toMatchObject({ type: 'table', at: 1, notice: expect.stringMatching(/^The rules did not reload: /) });
+    expect(await edit(rulesSource())).toMatchObject({ type: 'table', at: 1, notice: 'Reloaded the rules after src/rules/index.ts changed, and replayed the moves.' });
+    expect(await take(2, 3)).toMatchObject({ result: { ok: true } });
+  });
+
+  it("answers a seat's undo from the engine's undo", async () => {
+    const { take, told, page } = await hosted();
+    await take(1, 2);
+    const step = told.filter((message) => message.type === 'table').at(-1)!.frames[1]!.view.offers!.step;
+    await page.receive({ type: 'request', requestId: 'undo', seat: 1, op: 'undo', payload: { step } } satisfies FromPage);
+    expect(told.at(-1)).toEqual({ type: 'answer', requestId: 'undo', result: { ok: false, reason: 'Your last move changed what another player may do, so it cannot be taken back.' } });
+  });
+
+  it("runs each save's rules in a worker of its own, and stops the last one's", async () => {
+    const before = liveRulesWorkers();
+    const { edit, host } = await hosted();
+    await edit(rulesSource());
+    await edit(rulesSource());
+    expect(liveRulesWorkers()).toBe(before + 1);
+    await host.close();
+    expect(liveRulesWorkers()).toBe(before);
+  });
+
+  it("escapes the game's name in the host page's title", () => {
+    expect(steppedHostHtml('A<B & "C"', '/main.ts')).toContain('<title>A&lt;B &amp; &quot;C&quot; (dev)</title>');
+  });
+});
+
+// A bell that rings a moment after it is struck, run by the world's clock.
+const bellSource = `import { defineSchema, rulesFor, value, wakes } from 'boardsmith/stepped';
+const schema = defineSchema({ rung: value<number>() });
+const rules = rulesFor(schema, { wakes: wakes<{ ring: null }>() });
+export const game = rules.world({
+  name: 'Bell',
+  seats: 1,
+  setup: () => ({ rung: 0 }),
+  moves: { strike: rules.move({ label: 'Strike', who: () => [1] }).apply(({ now, wake }) => wake('bell', { at: now + 20, move: 'ring', args: null })) },
+  wakes: { ring: rules.wake({ args: () => null, apply: ({ draft }) => { draft.rung += 1; } }) },
+});
+`;
+
+describe("boardsmith dev's table for a boardsmith/stepped world with a clock", () => {
+  it('runs a wake on real time once it falls due, and shows it in the move list', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': bellSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: null });
+    hosts.push(host);
+    let rang: (shown: ToPage) => void = () => {};
+    const rung = new Promise<ToPage>((resolve) => (rang = resolve));
+    const page = await host.join((message) => {
+      if (message.type === 'table' && message.moves.some((step) => 'wake' in step)) rang(message);
+    });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'strike', picks: {}, step: 0 } });
+    expect(await rung).toMatchObject({ moves: [{ seat: 1, move: 'strike' }, { wake: 'bell', move: 'ring', args: null }], frames: { 1: { view: { data: { rung: 1 } } } } });
+  });
+});
+
+// A porch that notes who comes and goes, run by the host as pages open and close.
+const porchSource = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ comings: value<string[]>() });
+const rules = rulesFor(schema);
+export const game = rules.world({
+  name: 'Porch',
+  seats: 2,
+  setup: () => ({ comings: [] }),
+  moves: { wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(() => {}) },
+  presence: {
+    arrive: ({ draft, seat }) => { draft.comings = [...draft.comings, 'arrive ' + seat]; },
+    depart: ({ draft, seat }) => { draft.comings = [...draft.comings, 'depart ' + seat]; },
+    leave: ({ draft, seat }) => { draft.comings = [...draft.comings, 'leave ' + seat]; },
+  },
+});
+`;
+
+describe("boardsmith dev's table for a boardsmith/stepped world with presence handlers", () => {
+  it("runs arrive when a seat's first page opens, depart once its last has stayed closed, and leave when it is given up", async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': porchSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null });
+    hosts.push(host);
+    const shown: ToPage[] = [];
+    let waiting: { readonly until: number; readonly resolve: () => void } | null = null;
+    const comings = () => {
+      const table = shown.filter((message) => message.type === 'table').at(-1);
+      return table === undefined ? [] : (table.frames[1]!.view.data as { comings: string[] }).comings;
+    };
+    const told = (count: number) =>
+      new Promise<void>((resolve) => {
+        waiting = { until: count, resolve };
+        if (comings().length >= count) resolve();
+      });
+    const watch = (message: ToPage) => {
+      shown.push(message);
+      if (waiting !== null && comings().length >= waiting.until) waiting.resolve();
+    };
+    const first = await host.join(watch);
+    await first.receive({ type: 'seat', seat: 1 });
+    const second = await host.join(() => {});
+    await second.receive({ type: 'seat', seat: 1 });
+    await second.receive({ type: 'seat', seat: 2 });
+    expect(comings()).toEqual(['arrive 1', 'arrive 2']);
+
+    await first.receive({ type: 'leave', seat: 1 });
+    expect(comings()).toEqual(['arrive 1', 'arrive 2', 'leave 1', 'arrive 1']);
+
+    second.leave();
+    await told(5);
+    expect(comings()).toEqual(['arrive 1', 'arrive 2', 'leave 1', 'arrive 1', 'depart 2']);
+    expect(shown.at(-1)).toMatchObject({ type: 'table', isWorld: true });
+  });
+
+  it('never seats a page that closed before its seat message ran', async () => {
+    const { host, comings } = await porch();
+    const watcher = await host.join(() => {});
+    await watcher.receive({ type: 'seat', seat: 1 });
+    const closed = await host.join(() => {});
+    closed.leave();
+    await closed.receive({ type: 'seat', seat: 2 });
+    await watcher.receive({ type: 'seat', seat: 1 });
+    expect(comings()).toEqual(['arrive 1']);
+  });
+
+  it('arrives a seat whose page is open once a move made back in time drops the arrive it had', async () => {
+    const { host, comings, moves } = await porch();
+    const page = await host.join(() => {});
+    await page.receive({ type: 'seat', seat: 1 });
+    await page.receive({ type: 'travel', to: 0 });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'wave', picks: {}, step: 0 } });
+    expect(moves()).toEqual(['wave', 'arrive 1']);
+    expect(comings()).toEqual(['arrive 1']);
+  });
+});
+
+// A campaign of one take: each sitting carries on the count of sittings played.
+const campaignSource = `import { defineSchema, rulesFor, value, type Json } from 'boardsmith/stepped';
+const schema = defineSchema({ sittings: value<number>(), done: value<boolean>() });
+const rules = rulesFor(schema);
+function count(stored: Json): number {
+  if (typeof stored !== 'number') throw new Error('The count of sittings is a number.');
+  return stored;
+}
+export const game = rules.game({
+  name: 'Sittings',
+  players: { min: 1, max: 1 },
+  carry: { shared: count, of: (state) => ({ shared: state.sittings }) },
+  setup: ({ carried }) => ({ sittings: (carried?.shared ?? 0) + 1, done: false }),
+  moves: {
+    finish: rules.move({ label: 'Finish', who: (state) => (state.done ? [] : 1) }).apply(({ draft }) => {
+      draft.done = true;
+    }),
+  },
+});
+`;
+
+describe("boardsmith dev's campaign", () => {
+  it('carries what an ended sitting leaves into the next, kept in the project folder for the next run of the host', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource });
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    const open = async () => {
+      const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store });
+      hosts.push(host);
+      const told: ToPage[] = [];
+      const page = await host.join((message) => told.push(message));
+      const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+      return { page, table, sittings: () => (table().frames[1]!.view.data as { sittings: number }).sittings };
+    };
+    const first = await open();
+    expect(first.sittings()).toBe(1);
+    await first.page.receive({ type: 'restart' });
+    expect(first.table().notice).toBeUndefined();
+    await first.page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: first.table().frames[1]!.view.offers!.step } });
+    await first.page.receive({ type: 'restart' });
+    expect(first.table()).toMatchObject({ notice: 'Started the next sitting with what the last one carried, kept in .boardsmith-dev-store.json.', moves: [] });
+    expect(first.sittings()).toBe(2);
+    expect(JSON.parse(readFileSync(store, 'utf8'))).toEqual({ carried: { shared: 1, seats: { 1: null } } });
+
+    const again = await open();
+    expect(again.sittings()).toBe(2);
+  });
+});
+
+async function porch() {
+  const cwd = steppedProject({ 'src/rules/index.ts': porchSource });
+  const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null });
+  hosts.push(host);
+  const shown: ToPage[] = [];
+  await host.join((message) => shown.push(message));
+  const table = () => shown.filter((message) => message.type === 'table').at(-1)!;
+  return {
+    host,
+    comings: () => (table().frames[1]!.view.data as { comings: string[] }).comings,
+    moves: () => table().moves.map((step) => ('presence' in step ? `${step.presence} ${step.seat}` : step.move)),
+  };
+}

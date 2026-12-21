@@ -785,8 +785,8 @@ it('claim 1 and 2', async () => {
     expect(result.findings).toEqual([]);
   });
 
-  it('counts only the boardsmith/next move this chunk added when it appends one to a moves line an earlier chunk wrote (#2059)', async () => {
-    const head = "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nconst playCard = rules.move({}).apply(() => {});\n";
+  it('counts only the boardsmith/stepped move this chunk added when it appends one to a moves line an earlier chunk wrote (#2059)', async () => {
+    const head = "import { rulesFor } from 'boardsmith/stepped';\ndeclare const rules: ReturnType<typeof rulesFor>;\nconst playCard = rules.move({}).apply(() => {});\n";
     await write(project, { 'src/rules/cards.ts': `${head}export const game = rules.game({ moves: { playCard } });\n` });
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'chunk-cards/step-build');
@@ -802,8 +802,8 @@ it('claim 1 and 2', async () => {
 
   it('counts only the move this chunk added when the moves are imported, or a new name is given to an existing move (#2059)', async () => {
     await write(project, {
-      'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const playCard = rules.move({}).apply(() => {});\nexport const draw = rules.move({}).apply(() => {});\n",
-      'src/rules/schema.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nexport const rules = rulesFor(schema);\n",
+      'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/stepped';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const playCard = rules.move({}).apply(() => {});\nexport const draw = rules.move({}).apply(() => {});\n",
+      'src/rules/schema.ts': "import { rulesFor } from 'boardsmith/stepped';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nexport const rules = rulesFor(schema);\n",
       'src/rules/cards.ts': "import { rules } from './schema.js';\nimport { playCard } from './moves.js';\nexport const game = rules.game({ moves: { playCard } });\n",
     });
     git(project, 'add', '-A');
@@ -821,14 +821,14 @@ it('claim 1 and 2', async () => {
   it('lets a later commit of the chunk fix moves the verbs check could not read in an earlier one (#2059)', async () => {
     await build(
       {
-        'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/next';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const moves = { draw: rules.move({}).apply(() => {}) };\n",
-        'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves });\n",
+        'src/rules/moves.ts': "import { rulesFor } from 'boardsmith/stepped';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const moves = { draw: rules.move({}).apply(() => {}) };\n",
+        'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/stepped';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves });\n",
         'tests/auction.test.ts': "import { it } from 'vitest';\nit('claim 1 and 2', () => { played.play(1, 'draw'); });\n",
       },
       '| tests/auction.test.ts | 1, 2 | yes |\n',
     );
     await write(project, {
-      'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves: { draw: moves.draw } });\n",
+      'src/rules/cards.ts': "import { rulesFor } from 'boardsmith/stepped';\nimport { moves } from './moves.js';\ndeclare const rules: ReturnType<typeof rulesFor>;\nexport const game = rules.game({ moves: { draw: moves.draw } });\n",
     });
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'chunk-auction/step-build');
@@ -836,7 +836,7 @@ it('claim 1 and 2', async () => {
   });
 
   it('does not count moves an earlier chunk added as new when a chunk commit leaves the moves unreadable for a while (#2059)', async () => {
-    const head = "import { rulesFor } from 'boardsmith/next';\nimport { moves } from './moves.js';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nconst rules = rulesFor(schema);\n";
+    const head = "import { rulesFor } from 'boardsmith/stepped';\nimport { moves } from './moves.js';\ndeclare const schema: Parameters<typeof rulesFor>[0];\nconst rules = rulesFor(schema);\n";
     await write(project, {
       'src/rules/moves.ts': "export const moves = {};\n",
       'src/rules/cards.ts': `${head}const playCard = rules.move({}).apply(() => {});\nexport const game = rules.game({ moves: { playCard } });\n`,
@@ -953,7 +953,7 @@ it('no bare <img>', () => { expect(readFileSync('src/ui/Board.vue', 'utf-8')).no
   it.each([
     ['imports a component', `import Bid from '../../src/ui/Bid.vue';\nit('x', () => { expect(Bid).toBeTruthy(); });\n`, 1],
     ['mounts with @vue/test-utils', `import { mount } from '@vue/test-utils';\nit('x', () => { mount({}); });\n`, 1],
-    ['uses boardsmith/next/testing', `import { table } from 'boardsmith/next/testing';\nit('x', () => { table(); });\n`, 1],
+    ['uses boardsmith/stepped/testing', `import { table } from 'boardsmith/stepped/testing';\nit('x', () => { table(); });\n`, 1],
     ['plays a move', `import { it } from 'vitest';\nit('x', () => {\n  table.play(1, 'bid');\n});\n`, 3],
   ])('reports a guard the chunk wrote that %s, and says where the test belongs (#443)', async (_what, guard, line) => {
     const findings = await findingsFor({ 'src/rules/auction.ts': RULES, 'tests/guards/a11y-floor.test.ts': guard });
@@ -1115,7 +1115,7 @@ it('regression: the game is defined', () => { expect(game).toBeTruthy(); });
 
   it.each([
     ['imports a game module', 'tests/regression.test.ts', RUNS_GAME, 2],
-    ['builds a game with boardsmith/next/testing', 'tests/state-budget.test.ts', `import { table } from 'boardsmith/next/testing';\ntable();\n`, 1],
+    ['builds a game with boardsmith/stepped/testing', 'tests/state-budget.test.ts', `import { table } from 'boardsmith/stepped/testing';\ntable();\n`, 1],
     ['plays a move', 'tests/edge/bids.test.ts', `import { it } from 'vitest';\nit('x', () => { table.play(1, 'bid'); });\n`, 2],
     ['imports a support file that imports the game', 'tests/budget.test.ts', `import { helper } from './support/game';\nhelper();\n`, 1],
   ])('reports a new test file the chunk wrote outside the Spec Manifest that %s (#485)', async (_what, path, text, line) => {
@@ -1199,7 +1199,7 @@ it('regression: the game is defined', () => { expect(game).toBeTruthy(); });
   it('accepts a new sim, which only boardsmith test --sims runs (#1497)', async () => {
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
-      'tests/auction.sim.test.ts': `import { checkGame } from 'boardsmith/next/testing';\nimport { game } from '../src/rules/auction';\nvoid checkGame(game, { maxStateBytes: 1 });\n`,
+      'tests/auction.sim.test.ts': `import { checkGame } from 'boardsmith/stepped/testing';\nimport { game } from '../src/rules/auction';\nvoid checkGame(game, { maxStateBytes: 1 });\n`,
     });
     expect(findings).toEqual([]);
   });
@@ -1255,7 +1255,7 @@ it('regression: the game is defined', () => { expect(game).toBeTruthy(); });
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
       'tests/browser/smoke.spec.ts': `import { bid } from '../../src/rules/auction';\nvoid bid;\n`,
-      'tests/examples/auction.examples.test.ts': `import { table } from 'boardsmith/next/testing';\ntable();\n`,
+      'tests/examples/auction.examples.test.ts': `import { table } from 'boardsmith/stepped/testing';\ntable();\n`,
       'tests/scan.test.ts': `import { readFileSync } from 'node:fs';\nimport raw from '../src/rules/auction.ts?raw';\nreadFileSync('src/rules/auction.ts', 'utf-8') + raw;\n`,
       'tests/support/game.ts': `import { game } from '../../src/rules/auction.js';\nexport const helper = () => game;\n`,
     });

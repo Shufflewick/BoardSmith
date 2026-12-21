@@ -53,8 +53,8 @@ describe('config-schema', () => {
   });
 
   it('the editor schema requires exactly the fields validate requires, per backend', () => {
-    const requiredBy = (next: boolean) =>
-      checkMetadataIssues({}, next).flatMap((issue) => issue.match(/^Missing required field: (\w+)$/)?.slice(1) ?? []).sort();
+    const requiredBy = (stepped: boolean) =>
+      checkMetadataIssues({}, stepped).flatMap((issue) => issue.match(/^Missing required field: (\w+)$/)?.slice(1) ?? []).sort();
     const realtimeRule = (boardsmithSchema as { allOf?: { if: unknown; then: { required: string[] } }[] }).allOf?.find(
       (rule) => JSON.stringify(rule.if) === JSON.stringify({ properties: { backend: { const: 'realtime' } } }),
     );
@@ -363,7 +363,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   async function measure(build: (cwd: string) => void): Promise<{ passed: boolean; details: string }> {
     const cwd = tempTree('bs-bundle-size-');
     build(cwd);
-    const result = await validateBundleSize(cwd, 'next');
+    const result = await validateBundleSize(cwd, 'stepped');
     return { passed: result.passed, details: (result.details ?? []).join('\n') };
   }
 
@@ -390,7 +390,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   }, 60_000);
 
   it('WARNS, never passes, when there is no build to measure (#845)', async () => {
-    const result = await validateBundleSize(tempTree('bs-bundle-size-'), 'next');
+    const result = await validateBundleSize(tempTree('bs-bundle-size-'), 'stepped');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
   });
@@ -399,7 +399,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     const cwd = tempTree('bs-bundle-size-');
     makeDist(cwd, 16);
     rmSync(join(cwd, 'dist', 'manifest.json'));
-    const result = await validateBundleSize(cwd, 'next');
+    const result = await validateBundleSize(cwd, 'stepped');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
     expect((result.details ?? []).join('\n')).toMatch(/not measurable/);
@@ -711,12 +711,12 @@ describe('validateRequiredFiles asks for the rules index, and a real-time game\'
   });
 
   it('passes a table or world game with its rules index', async () => {
-    expect(await validateRequiredFiles(dir, 'next', {})).toMatchObject({ passed: true, details: [] });
+    expect(await validateRequiredFiles(dir, 'stepped', {})).toMatchObject({ passed: true, details: [] });
   });
 
   it('names the rules index a game is missing', async () => {
     rmSync(join(dir, 'src', 'rules', 'index.ts'));
-    expect((await validateRequiredFiles(dir, 'next', {})).details).toEqual(['src/rules/index.ts']);
+    expect((await validateRequiredFiles(dir, 'stepped', {})).details).toEqual(['src/rules/index.ts']);
   });
 
   it('asks a real-time game for its page too', async () => {
@@ -728,10 +728,10 @@ describe('validateRequiredFiles asks for the rules index, and a real-time game\'
   it('reads the rules from paths.rules, as build does, and names the resolved path when missing (#843)', async () => {
     const config = { paths: { rules: 'rules' } };
     rmSync(join(dir, 'src', 'rules'), { recursive: true });
-    expect((await validateRequiredFiles(dir, 'next', config)).details).toEqual(['rules/index.ts']);
+    expect((await validateRequiredFiles(dir, 'stepped', config)).details).toEqual(['rules/index.ts']);
     mkdirSync(join(dir, 'rules'));
     writeFileSync(join(dir, 'rules', 'index.ts'), '');
-    expect(await validateRequiredFiles(dir, 'next', config)).toMatchObject({ passed: true, details: [] });
+    expect(await validateRequiredFiles(dir, 'stepped', config)).toMatchObject({ passed: true, details: [] });
   });
 });
 
@@ -757,11 +757,11 @@ describe('only a failed check that is not a warning blocks', () => {
 
 describe("#196: what validation tells an author to do next", () => {
   // styleText may or may not colour, depending on where the suite runs.
-  const plain = (backend: 'next' | 'realtime', warnings = 0): string =>
+  const plain = (backend: 'stepped' | 'realtime', warnings = 0): string =>
     successGuidance(backend, warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
 
   it('a table or world game is told to play it, test it and publish it', () => {
-    const text = plain('next');
+    const text = plain('stepped');
     expect(text).toContain('boardsmith dev');
     expect(text).toContain('boardsmith test');
     expect(text).toContain('boardsmith publish');
@@ -774,7 +774,7 @@ describe("#196: what validation tells an author to do next", () => {
   });
 
   it('a run with warnings says so instead of claiming every check passed', () => {
-    const text = plain('next', 2);
+    const text = plain('stepped', 2);
     expect(text).not.toContain('All validation checks passed!');
     expect(text).toContain('2 warning(s)');
   });

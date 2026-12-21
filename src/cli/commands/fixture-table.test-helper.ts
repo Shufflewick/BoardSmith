@@ -83,7 +83,7 @@ addEventListener('message', (event) => {
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
-async function buildNextGame(parent: string, name: string, rules: string): Promise<string> {
+async function buildSteppedGame(parent: string, name: string, rules: string): Promise<string> {
   const dir = join(parent, name);
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name, backend: 'table', description: 'A tutorial.' }));
@@ -100,13 +100,13 @@ async function buildNextGame(parent: string, name: string, rules: string): Promi
   return join(dir, 'dist', 'ui');
 }
 
-// Each boardsmith/next game, by name, built from its rules and its built pages served at /<name>/, with /<name>/host.html framing its tutorial.html as the platform does.
-export async function withBuiltNextTutorials<T>(games: Readonly<Record<string, string>>, body: (served: ServedTable) => Promise<T>): Promise<T> {
+// Each boardsmith/stepped game, by name, built from its rules and its built pages served at /<name>/, with /<name>/host.html framing its tutorial.html as the platform does.
+export async function withBuiltSteppedTutorials<T>(games: Readonly<Record<string, string>>, body: (served: ServedTable) => Promise<T>): Promise<T> {
   // On macOS the temp root is a symlink, and Vite resolves the project by its real path.
-  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-next-tutorials-')));
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-stepped-tutorials-')));
   try {
     const pages = new Map<string, string>();
-    for (const [name, rules] of Object.entries(games)) pages.set(name, await buildNextGame(parent, name, rules));
+    for (const [name, rules] of Object.entries(games)) pages.set(name, await buildSteppedGame(parent, name, rules));
     const server = createServer((request, response) => {
       const [, name = '', ...rest] = new URL(request.url ?? '/', 'http://localhost').pathname.split('/');
       const file = normalize(rest.join('/'));

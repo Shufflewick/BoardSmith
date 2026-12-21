@@ -40,9 +40,9 @@ async function workspace(files: Record<string, string>): Promise<string> {
   const tree = tempTree('bs-typecheck-');
   return writeTree(join(tree, 'boardsmith'), {
     'tsconfig.json': JSON.stringify(TSCONFIG),
-    'src/next/answer.ts': CLEAN_TS,
+    'src/stepped/answer.ts': CLEAN_TS,
     'src/ui/Counter.vue': CLEAN_VUE,
-    'src/next/answer.test.ts':
+    'src/stepped/answer.test.ts':
       "import { it, expect } from 'vitest';\nimport { answer } from './answer.js';\nit('answers', () => { expect(answer).toBe(42); });\n",
     ...files,
   });
@@ -69,8 +69,8 @@ describe('boardsmith typecheck', () => {
   });
 
   it('fails on a type error in a .ts file, and names it', async () => {
-    const run = await spawnCli(['typecheck'], await workspace({ 'src/next/answer.ts': BAD_TS }));
-    expect(run.stdout + run.stderr).toMatch(/src\/next\/answer\.ts.*error TS2322/);
+    const run = await spawnCli(['typecheck'], await workspace({ 'src/stepped/answer.ts': BAD_TS }));
+    expect(run.stdout + run.stderr).toMatch(/src\/stepped\/answer\.ts.*error TS2322/);
     expect(run.code).not.toBe(0);
   });
 
@@ -119,7 +119,7 @@ describe('boardsmith test in the BoardSmith repository', () => {
   });
 
   it('runs no test at all when the type check fails', async () => {
-    const run = await spawnCli(['test'], await workspace({ 'src/next/answer.ts': BAD_TS }));
+    const run = await spawnCli(['test'], await workspace({ 'src/stepped/answer.ts': BAD_TS }));
     expect(run.stdout + run.stderr).toMatch(/error TS2322/);
     expect(run.stdout + run.stderr).toContain('boardsmith typecheck');
     expect(run.stdout).not.toContain('answer.test.ts');

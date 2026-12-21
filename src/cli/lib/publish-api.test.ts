@@ -228,23 +228,23 @@ describe('initiatePublish manifest payload', () => {
     expect(sent.capabilities).toEqual(capabilities);
   });
 
-  it("marks a boardsmith/next game's version with its rules wire, and sends no capability set it does not have", async () => {
+  it("marks a boardsmith/stepped game's version with its rules wire, and sends no capability set it does not have", async () => {
     const sent = await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 1 });
     expect(sent.rulesWire).toBe(1);
     expect(sent).not.toHaveProperty('capabilities');
   });
 
-  it("sends a boardsmith/next game's bot, which the lobby needs to offer bot seats, and omits it for a game with none (#2077)", async () => {
+  it("sends a boardsmith/stepped game's bot, which the lobby needs to offer bot seats, and omits it for a game with none (#2077)", async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 4, bot: true })).bot).toBe(true);
     expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 4 })).not.toHaveProperty('bot');
   });
 
-  it("sends that a boardsmith/next game is a campaign, which the host needs to store what each sitting carries, and omits it for one that is not (#2091)", async () => {
+  it("sends that a boardsmith/stepped game is a campaign, which the host needs to store what each sitting carries, and omits it for one that is not (#2091)", async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 8, carry: true })).carry).toBe(true);
     expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 8 })).not.toHaveProperty('carry');
   });
 
-  it("sends a boardsmith/next game's options, which the lobby offers its players, and omits them for a game with none", async () => {
+  it("sends a boardsmith/stepped game's options, which the lobby offers its players, and omits them for a game with none", async () => {
     const gameOptions = [{ id: 'target', kind: 'number', label: 'Points to win', min: 5, max: 21, default: 11 }];
     expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 9, gameOptions })).gameOptions).toEqual(gameOptions);
     expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 9 })).not.toHaveProperty('gameOptions');

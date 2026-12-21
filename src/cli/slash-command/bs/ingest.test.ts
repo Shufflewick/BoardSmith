@@ -7,7 +7,7 @@ import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.
 import { createProgram } from '../../cli.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
-import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev-next.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
+import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev-stepped.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -781,15 +781,15 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     expect(scaffold).toContain('Once the verification sequence has passed and the `ingest-rules` branch exists');
   });
 
-  it('points code-writing sessions at the boardsmith/next docs', () => {
+  it('points code-writing sessions at the boardsmith/stepped docs', () => {
     const scaffold = read('ingest/scaffold.md');
     for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing']) {
       expect(scaffold).toContain(`node_modules/boardsmith/docs/${doc}.md`);
     }
   });
 
-  it('dev-next.ts still emits the load-bearing ready line scaffold.md waits for verbatim', () => {
-    const devSrc = readFileSync(join(__dirname, '../../commands/dev-next.ts'), 'utf-8');
+  it('dev-stepped.ts still emits the load-bearing ready line scaffold.md waits for verbatim', () => {
+    const devSrc = readFileSync(join(__dirname, '../../commands/dev-stepped.ts'), 'utf-8');
     const readyLine = 'Ready! Press Ctrl+C to stop.';
     expect(devSrc).toContain(readyLine);
     const scaffold = read('ingest/scaffold.md');

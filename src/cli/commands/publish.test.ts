@@ -381,7 +381,7 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       expect(buildCommand).not.toHaveBeenCalled();
     });
 
-    it('publishes a boardsmith/next game under the version the platform assigns, by publisher and slug, and drops ids copied with the project (#2071)', async () => {
+    it('publishes a boardsmith/stepped game under the version the platform assigns, by publisher and slug, and drops ids copied with the project (#2071)', async () => {
       const manifest = { ...TABLE_MANIFEST, displayName: 'Stones', rulesWire: 1, engineRevision: 1 };
       const { dir, head } = await game({
         config: { name: 'stones', backend: 'table', publisher: 'pub', platforms: { dev: { gameId: 'copied', publisherId: 'copied-pub' } } },
@@ -396,7 +396,7 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       expect(JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf8'))).toEqual({ name: 'stones', backend: 'table', publisher: 'pub' });
     });
 
-    it('refuses a boardsmith/next game on a platform that does not number its versions, cleaning up the started publish (#2071)', async () => {
+    it('refuses a boardsmith/stepped game on a platform that does not number its versions, cleaning up the started publish (#2071)', async () => {
       const { dir, head } = await game({ config: { name: 'stones', backend: 'table', publisher: 'pub' }, pkg: { name: 'stones' }, manifest: { ...TABLE_MANIFEST, rulesWire: 1 } });
       await verified(dir, head);
       await expect(published(dir, { dev: true }, undefined)).rejects.toThrow('did not number this version');

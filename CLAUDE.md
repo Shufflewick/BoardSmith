@@ -37,12 +37,12 @@ Have a subagent read the relevant docs in the docs folder to get started (docs/R
 
 # Modules
 
-- **next** - The engine every new game is written with (`boardsmith/next`): a schema of plain data, moves declared once (who, picks, check, apply) that give the Action Panel, a board and bots what may be chosen, an `after` hook, hidden fields declared in the schema with typed per-seat views, undo by reversing recorded changes, worlds as games with many partitions, the test kit (`boardsmith/next/testing`) and the UI (`boardsmith/next/ui`: the table page, the Action Panel and `useSeat`). The author docs teach this module for table games and worlds.
+- **stepped** - The engine every new game is written with (`boardsmith/stepped`): a schema of plain data, moves declared once (who, picks, check, apply) that give the Action Panel, a board and bots what may be chosen, an `after` hook, hidden fields declared in the schema with typed per-seat views, undo by reversing recorded changes, worlds as games with many partitions, the test kit (`boardsmith/stepped/testing`) and the UI (`boardsmith/stepped/ui`: the table page, the Action Panel and `useSeat`). The author docs teach this module for table games and worlds.
 - **realtime** - Real-time games (`boardsmith/realtime`): a deterministic simulation every player's browser runs over the same input log, its wire (`boardsmith/realtime/protocol`) and the relay a host runs.
 - **ui** - Vue 3 shell for real-time games: RealtimeShell, the shared chrome in PlayShell, PlayerToken, ControlsMenu, and theming.
 - **client** - Browser helpers a game's page uses (`boardsmith/client`): audio, touch controls and handedness.
 - **persistence** - What a host stores for a game between sittings.
-- **testing** - The real-time browser smoke test (`boardsmith/testing/browser`) and this repo's test helpers. A table game's test kit is `boardsmith/next/testing`.
+- **testing** - The real-time browser smoke test (`boardsmith/testing/browser`) and this repo's test helpers. A table game's test kit is `boardsmith/stepped/testing`.
 - **contract** - The records a bundle and the platform agree on: the rules wire, the real-time protocol and the engine revision (`docs/engine-contract.md`).
 - **eslint-plugin** - ESLint rules enforcing game design constraints (no-network, no-timers, no-nondeterministic, etc).
 - **cli** - Two command-line interfaces: `boardsmith` (`src/cli/cli.ts`) for authors and this repo (init, dev, test, build, publish, verify, audit...), and `boardsmith-pipeline` (`src/cli/pipeline-cli.ts`) for the checks and ledgers the bs- skills run while they build a game.
@@ -55,7 +55,7 @@ This library is developed alongside the example games. When a BoardSmith change 
 
 # `boardsmith dev` host (CLI)
 
-`npx boardsmith dev` serves a game in the browser: for a table game or world, the next host (`src/cli/commands/next-dev-host.ts`, page `src/cli/dev-host/next-host-main.ts`), whose rules run in a worker thread; for a real-time game, the game's own page with a relay (`src/cli/commands/dev-realtime.ts`, `--lobby` to check browsers in first). Each browser page is a player.
+`npx boardsmith dev` serves a game in the browser: for a table game or world, the stepped host (`src/cli/commands/stepped-dev-host.ts`, page `src/cli/dev-host/stepped-host-main.ts`), whose rules run in a worker thread; for a real-time game, the game's own page with a relay (`src/cli/commands/dev-realtime.ts`, `--lobby` to check browsers in first). Each browser page is a player.
 
 # Shared Agent Rules
 
@@ -64,7 +64,7 @@ The rules every Shufflewick repo shares, and which model and reasoning level eac
 # Hard Rules
 - **No Backward Compatibility**: Always pursue the cleanest implementation. No deprecation cycles—remove the bad thing and add the good thing. We're a library in active development, not a legacy system.
 - **Prove Before Fix**: When fixing a bug, never guess at the cause. Always prove the root cause through investigation before attempting a fix.
-- Every UI interaction must work in the Action Panel. One the Custom UI also offers must share its state with the panel through the seat (`useSeat` from `boardsmith/next/ui`; in a real-time game, through RealtimeShell's one input state of held controls), so the two never show different states
+- Every UI interaction must work in the Action Panel. One the Custom UI also offers must share its state with the panel through the seat (`useSeat` from `boardsmith/stepped/ui`; in a real-time game, through RealtimeShell's one input state of held controls), so the two never show different states
 - **Stop only the processes you started, by their pid. Never by name** (`pkill -f vitest`, `killall node`): every agent on this machine runs vitest, and a kill by name ends all of their runs and any merge in progress. That is what cut `boardsmith test` short in #429.
 
 # Testing

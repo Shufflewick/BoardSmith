@@ -27,15 +27,15 @@ describe('boardsmith/* resolution is derived from the package exports', () => {
     expect(absent).toEqual([]);
   });
 
-  it('resolves boardsmith/next', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/next')).toBe(
-      resolve(cliMonorepoRoot, 'src/next/index.ts'),
+  it('resolves boardsmith/stepped', () => {
+    expect(boardsmithSourceEntries().get('boardsmith/stepped')).toBe(
+      resolve(cliMonorepoRoot, 'src/stepped/index.ts'),
     );
   });
 
   it('resolves a nested subpath the old layout guess could not reach', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/next/ui')).toBe(
-      resolve(cliMonorepoRoot, 'src/next/ui/index.ts'),
+    expect(boardsmithSourceEntries().get('boardsmith/stepped/ui')).toBe(
+      resolve(cliMonorepoRoot, 'src/stepped/ui/index.ts'),
     );
   });
 

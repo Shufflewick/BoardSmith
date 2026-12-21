@@ -10,7 +10,7 @@ import guide from '../../../docs/ui.md';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
 // These builds read the shipped UI and the folders it imports by path; this links them, loading nothing (#1415).
-import.meta.glob(['/src/{ui,next,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
+import.meta.glob(['/src/{ui,stepped,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
 
 // A real-time game's page is its own, so each case is a page that runs only its own main.ts.
 function project(main: string, files: Record<string, string> = {}): string {
@@ -42,7 +42,7 @@ const built = (dir: string, extension: string) => {
 };
 
 const shipped = project(
-  ['ui/index', 'next/ui/index', 'realtime/index']
+  ['ui/index', 'stepped/ui/index', 'realtime/index']
     .map((path, i) => `import * as ui${i} from ${JSON.stringify(join(repo, 'src', `${path}.ts`))};`)
     .join('\n') + '\nconsole.log(ui0, ui1, ui2);\n',
   { 'vite.config.mjs': `import { defineGameViteConfig } from ${JSON.stringify(pathToFileURL(join(repo, 'src', 'vite-config', 'index.js')).href)};\nexport default defineGameViteConfig();\n` },
@@ -101,7 +101,7 @@ const nested = project("import './style.css';\n", { 'src/style.css': '.panel { c
 const nestedError = await build(nested);
 
 describe('boardsmith build holds the bundle to the browser floor (#1633)', () => {
-  it('builds every file boardsmith/ui, boardsmith/next/ui and boardsmith/realtime ship', () => {
+  it('builds every file boardsmith/ui, boardsmith/stepped/ui and boardsmith/realtime ship', () => {
     expect(shippedError).toBeUndefined();
   });
 

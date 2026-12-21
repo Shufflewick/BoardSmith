@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A square grid") and `node_modules/boardsmith/docs/ui.md` ("Paths and picks of several") before using this recipe.
 
-This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -10,7 +10,7 @@ Breakthrough on a 6 by 6 board: each seat starts with two rows of pawns. A pawn 
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, piece, rulesFor, squareGrid, value, zone, type DeepReadonly, type Offset, type StateOf } from 'boardsmith/next';
+import { defineSchema, nextSeat, piece, rulesFor, squareGrid, value, zone, type DeepReadonly, type Offset, type StateOf } from 'boardsmith/stepped';
 
 // A fixed shape, not state: made once, and imported by the board too.
 export const board = squareGrid(6, 6);
@@ -88,7 +88,7 @@ The board draws the squares in a CSS grid, highlights what the seat may pick now
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/next/ui';
+import { useSeat } from 'boardsmith/stepped/ui';
 import { board, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();

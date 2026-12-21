@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, w
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { buildCommand, buildProject, outDirRefusal } from './build.js';
-import { nextProject } from './next-project.test-helper.js';
+import { steppedProject } from './stepped-project.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 function rulesSource(maxPlayers: number): string {
-  return `import { defineSchema, rulesFor, value } from 'boardsmith/next';
+  return `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 const rules = rulesFor(defineSchema({ turn: value<number>() }));
 export const game = rules.game({ name: 'Fixture', players: { min: 3, max: ${maxPlayers} }, setup: () => ({ turn: 1 }), moves: {} });
 `;
@@ -16,7 +16,7 @@ function customRulesProject(decoy: boolean): string {
   // One level down, so a test can hand build a folder holding the project that is still its own.
   const tree = tempTree('boardsmith-build-rules-path-');
   const dir = join(tree, 'game');
-  renameSync(nextProject(), dir);
+  renameSync(steppedProject(), dir);
   const config = JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf-8')) as Record<string, unknown>;
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ ...config, paths: { rules: 'custom/rules' } }));
   mkdirSync(join(dir, 'custom', 'rules'), { recursive: true });

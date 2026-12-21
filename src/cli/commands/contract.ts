@@ -156,7 +156,7 @@ function brokenMembers(head: RulesWireRecord, members: Readonly<Record<string, s
   }
   return [...firstRecorded].flatMap(([member, [version, recorded]]) => {
     if (!Object.hasOwn(members, member)) {
-      return [`The rules wire no longer has ${member}, which version ${version} has, and a host built for version ${version} calls it. Put it back in RulesWire, in src/next/wire.ts.`];
+      return [`The rules wire no longer has ${member}, which version ${version} has, and a host built for version ${version} calls it. Put it back in RulesWire, in src/stepped/wire.ts.`];
     }
     if (members[member] === recorded) return [];
     return [

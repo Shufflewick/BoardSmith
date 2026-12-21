@@ -53,7 +53,7 @@ overload), a const's type (and its value, when its type is that literal value, a
 public members. A second section, `Types those declarations reference`, gives the declarations of
 the types those mention that the game declares under `src/` (interfaces, type aliases, enums,
 classes), then the types those mention, nearest first, each once. Names from a package (such as
-`boardsmith/next`'s `GameRules` or `Move`) or the standard library appear in declarations but are
+`boardsmith/stepped`'s `GameRules` or `Move`) or the standard library appear in declarations but are
 not declared. None of this is an implementation: no function body, initializer expression, comment,
 or private or protected member is ever printed. Use the declarations to construct real values of
 the right shape and to call each symbol correctly; a declaration is the compiler's own, never a
@@ -102,7 +102,7 @@ only the spec and the real API surface.
 **`transition`:** Translate the example as a table started at the example's position, the
 example's moves played on it, and the outcome checked:
 
-1. Import `table` from `boardsmith/next/testing` and `game` from the rules entry.
+1. Import `table` from `boardsmith/stepped/testing` and `game` from the rules entry.
 2. Start `const played = table(game, { seats, data })`, with `data` a literal holding exactly the
    position `setup` describes, every field of the game's state present and typed against it. The
    position is used as it is: the game's setup does not run first, so put in it everything the move
@@ -134,7 +134,7 @@ Never invent an `isSet([5, 5, 5])`-shaped function that does not appear in the s
 and never call a move's internals directly: a move is played through the table or not at all.
 
 Whichever branch applies, use ONLY symbols that actually appear in the supplied
-`exportedSymbols` listing, plus `table` from `boardsmith/next/testing`. The listing is mechanical,
+`exportedSymbols` listing, plus `table` from `boardsmith/stepped/testing`. The listing is mechanical,
 not curated for this example — not every symbol in it is relevant, but nothing outside it is
 usable. A type in the referenced-types
 section may be imported with `import type` from the module it is listed at, under the name it is
@@ -177,7 +177,7 @@ list (state which one applies; do not invent another without naming it as a genu
 ## The generated code must obey `GENERATED_TEST_SANDBOX_RULES`
 
 The emitted code targets the generated project's own idiom: `vitest`'s `describe`/`it`/`expect`,
-importing only from the project's own module paths and `boardsmith/next/testing` (nothing outside
+importing only from the project's own module paths and `boardsmith/stepped/testing` (nothing outside
 its dependency tree). Before you write any code, know the exact rules the CLI scans your returned
 code against (`GENERATED_TEST_SANDBOX_RULES`, `example-test-emit.ts`):
 
@@ -246,7 +246,7 @@ and a move `punch` with no picks, the return is exactly:
 {
   "testCode": "it('a punch exhausts the READY Guard', () => {\n  const played = table(game, { seats: 2, data: { guards: { 1: ['READY', 'READY', 'READY'], 2: ['READY', 'EXHAUSTED', 'EXHAUSTED'] }, turn: 1 } });\n  played.play(1, 'punch');\n  expect(played.data.guards[2]).toEqual(['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']);\n});",
   "imports": [
-    "import { table } from 'boardsmith/next/testing';",
+    "import { table } from 'boardsmith/stepped/testing';",
     "import { game } from '../../src/rules/index.js';"
   ],
   "verdictHint": "agrees"

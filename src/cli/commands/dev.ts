@@ -11,10 +11,10 @@ import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtim
 import { realtimePagePath, requireGameProject, resolveRulesDir, requireProjectUi } from '../lib/game-project.js';
 import { resolveRealtimeMode } from '../lib/realtime-mode.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
-import { nextDevReset, nextDevTutorial, startNextDevServer } from './dev-next.js';
-import { nextGameIn } from '../lib/next-game.js';
+import { steppedDevReset, steppedDevTutorial, startSteppedDevServer } from './dev-stepped.js';
+import { steppedGameIn } from '../lib/stepped-game.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
-import { strayPageProblem } from '../lib/next-page.js';
+import { strayPageProblem } from '../lib/stepped-page.js';
 import { startRealtimeDevServer } from './dev-realtime.js';
 
 interface DevOptions {
@@ -42,11 +42,11 @@ function refuseRealtimeFlags(options: DevOptions): void {
   throw new Error(`${refused.join(', ')} ${one ? 'does' : 'do'} not apply to a real-time game, which has no tutorial or campaign. Leave ${one ? 'it' : 'them'} out.`);
 }
 
-const NEXT_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [['bot', '--bot'], ['lobby', '--lobby']];
+const STEPPED_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [['bot', '--bot'], ['lobby', '--lobby']];
 
-// --tutorial and --reset are nextDevTutorial's and nextDevReset's to check.
-function refuseNextFlags(options: DevOptions): void {
-  const refused = NEXT_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
+// --tutorial and --reset are steppedDevTutorial's and steppedDevReset's to check.
+function refuseSteppedFlags(options: DevOptions): void {
+  const refused = STEPPED_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
   if (refused.length === 0) return;
   throw new Error(`${refused.join(', ')} ${refused.length === 1 ? 'is' : 'are'} for a real-time game; a table or world game has none in dev yet. Leave ${refused.length === 1 ? 'it' : 'them'} out.`);
 }
@@ -143,7 +143,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   const config: BoardSmithConfig = JSON.parse(readFileSync(configPath, 'utf-8'));
   const realtimeMode = resolveRealtimeMode(config);
   if (realtimeMode) refuseRealtimeFlags(options);
-  else refuseNextFlags(options);
+  else refuseSteppedFlags(options);
   const botPlayers = parseBotSeats(options.bot);
 
   // A taken port is refused before anything opens: before --reset forgets a campaign (#345).
@@ -166,7 +166,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
 
   const serving: Serving = { port, host, holdings, openBrowser, watch: options.watch !== false };
   if (realtimeMode) await startRealtimeDev(options, botPlayers, cwd, config, tempDir, serving);
-  else await startNextDev(options, cwd, config, tempDir, serving);
+  else await startSteppedDev(options, cwd, config, tempDir, serving);
 }
 
 interface Serving {
@@ -202,10 +202,10 @@ async function startRealtimeDev(options: DevOptions, botPlayers: number[], cwd: 
   });
 }
 
-async function startNextDev(options: DevOptions, cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
+async function startSteppedDev(options: DevOptions, cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
   let game;
   try {
-    game = await nextGameIn(cwd, config, tempDir);
+    game = await steppedGameIn(cwd, config, tempDir);
   } catch (error) {
     // Thrown, not printed, so cli.ts renders one line with no stack or absolute paths (#240); only a stack the rules threw is kept (#885).
     throw new Error(
@@ -216,8 +216,8 @@ async function startNextDev(options: DevOptions, cwd: string, config: BoardSmith
   const strayPage = strayPageProblem(cwd, game);
   if (strayPage !== undefined) throw new Error(strayPage);
   const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
-  const tutorial = nextDevTutorial(options, game);
-  const reset = nextDevReset(options, game, cwd);
+  const tutorial = steppedDevTutorial(options, game);
+  const reset = steppedDevReset(options, game, cwd);
   if (reset !== undefined) console.log(styleText('dim', `  ${reset}`));
-  await startNextDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, ...serving, tutorial });
+  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, ...serving, tutorial });
 }

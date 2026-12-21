@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Cards", "Hands and moving pieces"), `node_modules/boardsmith/docs/rules.md` ("Hidden information") and `node_modules/boardsmith/docs/ui.md` ("A seat sees only its view") before using this recipe.
 
-This recipe is a whole small game written with `boardsmith/next`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -24,7 +24,7 @@ import {
   type StandardCard,
   type StateOf,
   type Suit,
-} from 'boardsmith/next';
+} from 'boardsmith/stepped';
 
 const SUITS: readonly Suit[] = ['H', 'D', 'C', 'S'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const;
@@ -106,7 +106,7 @@ The board shows the other seats' card counts, the deck and the top of the discar
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/next/ui';
+import { useSeat } from 'boardsmith/stepped/ui';
 import { cardName, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();

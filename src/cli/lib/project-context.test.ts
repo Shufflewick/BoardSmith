@@ -11,7 +11,7 @@ describe('requireBoardsmithWorkspace', () => {
   });
 
   const workspaces: Array<[label: string, make: (dir: string) => void, context: string]> = [
-    ['the library repo', (dir) => mkdirSync(join(dir, 'src', 'next'), { recursive: true }), 'monorepo'],
+    ['the library repo', (dir) => mkdirSync(join(dir, 'src', 'stepped'), { recursive: true }), 'monorepo'],
     ['a game project', (dir) => writeFileSync(join(dir, 'boardsmith.json'), '{}'), 'standalone'],
   ];
 
@@ -26,10 +26,10 @@ describe('requireBoardsmithWorkspace', () => {
     expect(getProjectContext(dir)).toBe(context);
   });
 
-  it('classes a game with a src/next directory as a game, not the library repo (#1732)', () => {
+  it('classes a game with a src/stepped directory as a game, not the library repo (#1732)', () => {
     const dir = tempTree('bs-context-');
     writeFileSync(join(dir, 'boardsmith.json'), '{}');
-    mkdirSync(join(dir, 'src', 'next'), { recursive: true });
+    mkdirSync(join(dir, 'src', 'stepped'), { recursive: true });
 
     expect(getProjectContext(dir)).toBe('standalone');
   });

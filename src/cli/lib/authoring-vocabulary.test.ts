@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { generateScaffoldFiles } from './project-scaffold.js';
-import { nextScaffoldFiles } from './next-scaffold.js';
+import { steppedScaffoldFiles } from './stepped-scaffold.js';
 import { realtimeScaffoldFiles } from './realtime-scaffold.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,7 @@ function scaffoldSurfaces(): Surface[] {
       `/tmp/gate-${backend}`,
     );
   return [
-    ...[...files('table'), ...nextScaffoldFiles('Gate')].map((file) => ({ where: `init: ${file.path}`, text: file.content })),
+    ...[...files('table'), ...steppedScaffoldFiles('Gate')].map((file) => ({ where: `init: ${file.path}`, text: file.content })),
     ...[...files('realtime'), ...realtimeScaffoldFiles('Gate')].map((file) => ({
       where: `init --realtime: ${file.path}`,
       text: file.content,

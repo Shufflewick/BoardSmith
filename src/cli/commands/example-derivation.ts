@@ -1011,10 +1011,10 @@ export function buildExampleTranslationPayload(
       ? 'This is a PREDICATE example. Translate it as a direct call on an exported function below ' +
         'that decides it, with plain argument values of its declared types built from Setup, or, ' +
         'when no function decides it, through a table: start table(game, { seats, data }) from ' +
-        "'boardsmith/next/testing' at a position where a move is accepted (played.play) or refused " +
+        "'boardsmith/stepped/testing' at a position where a move is accepted (played.play) or refused " +
         '(played.refusal) only as the definition holds, and assert against Expected.'
       : 'This is a TRANSITION example. Translate it as a table test: start ' +
-        "table(game, { seats, data }) from 'boardsmith/next/testing' with data a literal holding the " +
+        "table(game, { seats, data }) from 'boardsmith/stepped/testing' with data a literal holding the " +
         "position Setup describes (every field of the game's state), play the move this example " +
         "names with played.play(seat, '<move>', { <picks> }) using the move and pick names in game's " +
         'declaration, and assert Expected on played.data or played.view(seat).data.';

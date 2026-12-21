@@ -56,7 +56,7 @@ below); it does not get silently worked around here.
        the tests to `build/spec.md` "Tests That Can Fail" and its "Persistence" rules. A move the
        chunk adds is a key of `moves` in `rules.game({ ... })` (or `rules.world({ ... })`) that one
        of the chunk's commits added, so list the moves by name in that call. It counts as dispatched
-       by `table.play(seat, 'move', picks)` from `boardsmith/next/testing` (`world.play` for a
+       by `table.play(seat, 'move', picks)` from `boardsmith/stepped/testing` (`world.play` for a
        world), or by a helper of the project's own under `tests/` that passes the name to one, with
        the name a literal the check can trace: written there, or read from an `it.each` row, a
        `for...of`, `forEach`, `map` or `flatMap` over a literal list, a field of an object literal,
@@ -218,9 +218,9 @@ void the earlier sign-off.
 Every item that mounts the board mounts it the one way
 `node_modules/boardsmith/docs/testing.md` "Testing a board" shows: `src/ui/Board.vue` beside the
 real `ActionPanel`, both under one seat made with `createSeat` and `provideSeat` from
-`boardsmith/next/ui`, whose table link answers from the rules (`nextPick` and `play` from
-`boardsmith/next`), with `// @vitest-environment jsdom` on the file's first line. Start the
-position from a `table(game, { seats, data })` of `boardsmith/next/testing`. Never fake the seat or
+`boardsmith/stepped/ui`, whose table link answers from the rules (`nextPick` and `play` from
+`boardsmith/stepped`), with `// @vitest-environment jsdom` on the file's first line. Start the
+position from a `table(game, { seats, data })` of `boardsmith/stepped/testing`. Never fake the seat or
 hand the board a made-up view: the board only ever gets the seat's view, and a hand-built one can
 hold what the seat never sees.
 

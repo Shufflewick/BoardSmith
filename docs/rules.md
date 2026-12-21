@@ -1,6 +1,6 @@
 # Writing rules
 
-A game's rules are one TypeScript file, `src/rules/index.ts`, that imports from `boardsmith/next` and exports `game`. From that one file BoardSmith builds the table page, the Action Panel, the message log, each seat's view, undo, and the checks `boardsmith test` runs.
+A game's rules are one TypeScript file, `src/rules/index.ts`, that imports from `boardsmith/stepped` and exports `game`. From that one file BoardSmith builds the table page, the Action Panel, the message log, each seat's view, undo, and the checks `boardsmith test` runs.
 
 This page is the reference for that file. For the cards, hands, turn order and grids it uses, see [the standard kit](./kit.md). For the board, see [UI](./ui.md); for tests, [Testing](./testing.md).
 
@@ -35,7 +35,7 @@ import {
   type Draft,
   type StandardCard,
   type StateOf,
-} from 'boardsmith/next';
+} from 'boardsmith/stepped';
 
 // A card on the table remembers who played it.
 const playedCard = piece({ ...cardFields, by: value<number>() });
@@ -260,7 +260,7 @@ An example with every kind, where later picks depend on earlier ones:
 
 <!-- typecheck: game src/rules/picks-example.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value } from 'boardsmith/next';
+import { defineSchema, nextSeat, perSeat, rulesFor, value } from 'boardsmith/stepped';
 
 const schema = defineSchema({
   turn: value<number>(),
@@ -391,7 +391,7 @@ A parser reads a stored value back: it returns it typed, and throws a readable e
 carried: { shared: Shared | null; seats: Record<number, Mine | null> } | null;
 ```
 
-`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The caravan example (`src/next/examples/caravan.ts`) carries its supplies as `shared` and each traveller's renown as `perSeat`:
+`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The caravan example (`src/stepped/examples/caravan.ts`) carries its supplies as `shared` and each traveller's renown as `perSeat`:
 
 ```ts
 carry: {
@@ -558,7 +558,7 @@ interface ReactionOptions<T> {
 
 <!-- typecheck: game src/rules/reaction-example.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value, type Draft, type StateOf } from 'boardsmith/next';
+import { defineSchema, nextSeat, perSeat, rulesFor, value, type Draft, type StateOf } from 'boardsmith/stepped';
 
 const schema = defineSchema({
   turn: value<number>(),
@@ -657,7 +657,7 @@ rules.work({
 
 <!-- typecheck: game src/rules/work-example.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/next';
+import { defineSchema, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/stepped';
 
 const schema = defineSchema({
   round: value<number>(),
@@ -720,7 +720,7 @@ export const skirmish = rules.game({
 
 Here both seats deploy at the same time on a 30-second clock; a seat that has not readied when time runs out is readied by the platform. Once both are ready, `after` sets `battle`, the game waits on the work, and the platform fights it and applies the result.
 
-**Work runs only on the platform.** In `boardsmith dev` a game that waits on work stays waiting, with every move greyed out. Test work by doing what the platform does, with three functions from `boardsmith/next`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
+**Work runs only on the platform.** In `boardsmith dev` a game that waits on work stays waiting, with every move greyed out. Test work by doing what the platform does, with three functions from `boardsmith/stepped`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
 
 ## Not covered here
 

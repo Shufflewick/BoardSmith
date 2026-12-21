@@ -2,6 +2,12 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## `boardsmith/next` is renamed `boardsmith/stepped` (#2117)
+
+- Import `boardsmith/stepped`, `boardsmith/stepped/ui` and `boardsmith/stepped/testing` in place of `boardsmith/next`, `boardsmith/next/ui` and `boardsmith/next/testing`. The old paths no longer resolve.
+- `parseNextManifest` is now `parseSteppedManifest`, and the type `NextManifest` is now `SteppedManifest`.
+- The table page's CSS classes `bs-next-panel`, `bs-next-table` and `bs-next-page` are now `bs-stepped-panel`, `bs-stepped-table` and `bs-stepped-page`.
+
 ## The element-tree engine is deleted (#2060)
 
 - A game is written with `boardsmith/next` (a table game or a world) or `boardsmith/realtime`. The exports `boardsmith`, `boardsmith/session`, `boardsmith/runtime`, `boardsmith/world`, `boardsmith/view-patch`, `boardsmith/testing`, `boardsmith/sim`, `boardsmith/bot`, `boardsmith/ui/auto-ui`, `boardsmith/ui/dice`, `boardsmith/ui/debug` and `boardsmith/asset-scan` are gone, with GameShell, AutoUI, the dice and the drag-and-drop helpers. `boardsmith/testing/browser` now holds only the real-time smoke test.

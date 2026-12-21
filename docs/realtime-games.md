@@ -430,7 +430,7 @@ Every bridge message has `source: "boardsmith-realtime"`
   and `theme`, `--bsg-*` tokens for the bar alone. All but `items` may be left
   out. The host offers `reload_update` only while an update is waiting, and
   sends a new `host_chrome` whenever any of it changes. A page that hears none
-  offers no host items. A `boardsmith/next` table, world or tutorial page
+  offers no host items. A `boardsmith/stepped` table, world or tutorial page
   takes the same `host_chrome` and `safe_area` on its own frame messages
   (`source: 'shufflewick'`), says it draws the bar with `hostBar: true` on its
   `game_ready`, and posts `{ source: 'shufflewick-game', type: 'host_action',

@@ -7,14 +7,14 @@ BoardSmith source for this one chunk, and nothing beyond it.
 
 ## Where the Code Goes
 
-The game is written with `boardsmith/next` only (`node_modules/boardsmith/docs/getting-started.md`,
+The game is written with `boardsmith/stepped` only (`node_modules/boardsmith/docs/getting-started.md`,
 `rules.md`, `kit.md`, `ui.md`, `testing.md`):
 
 - **Rules** live in `src/rules/index.ts`, which exports `game` from `rules.game({ ... })`. Other
   rules modules may sit beside it in `src/rules/`, imported by it. Everything the game remembers is
   a field of the schema, with who may see it; rules keep no state anywhere else.
 - **The board**, when the chunk has one, is `src/ui/Board.vue`, the one board component BoardSmith
-  mounts, reading the seat through `useSeat` from `boardsmith/next/ui`. It gets only the seat's
+  mounts, reading the seat through `useSeat` from `boardsmith/stepped/ui`. It gets only the seat's
   view, so it cannot show what the seat may not see. With no board the page is the Action Panel and
   a listing of the seat's view, so a chunk with no UI of its own is still playable.
 - **Art and fonts** go in `public/` and are named by a relative path (`cards/ace.png`, never

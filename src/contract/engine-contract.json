@@ -1,5 +1,5 @@
 {
-  "revision": 695,
+  "revision": 696,
   "history": [
     {
       "revision": 1,
@@ -3475,6 +3475,11 @@
       "revision": 695,
       "date": "2026-12-20",
       "summary": "Real-time protocol version 9: boardsmith/realtime/protocol replaces parseRelayAddressAnswer with parseHostBridgeMessage, which also reads the host's safe_area, realtime_theme and host_chrome, and parsePageBridgeMessage also reads a page's realtime_ready { hostBar? } and host_action { action }; HOST_ACTIONS, HostAction and HostChrome describe the host bar every frame protocol shares (#2083)."
+    },
+    {
+      "revision": 696,
+      "date": "2026-12-21",
+      "summary": "boardsmith/next is renamed boardsmith/stepped (with /ui and /testing), and parseNextManifest is parseSteppedManifest"
     }
   ]
 }

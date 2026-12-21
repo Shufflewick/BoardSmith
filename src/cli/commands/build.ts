@@ -5,22 +5,22 @@ import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
 import { ENGINE_REVISION, RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
-import { buildNextBundle, loadNextGame, loadRealtimeGame } from './game-runtime.js';
+import { buildSteppedBundle, loadSteppedGame, loadRealtimeGame } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir } from '../lib/game-project.js';
-import { NEXT_BOARD, NEXT_TUTORIAL, nextPageConfig, nextPageFile, nextPages, strayPageProblem } from '../lib/next-page.js';
+import { STEPPED_BOARD, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, strayPageProblem } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { GAME_BACKENDS, unknownKeyMessages } from '../lib/config-schema.js';
 import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
 import type { RealtimeGame } from '../../realtime/index.js';
-import type { GameRules, NextManifest } from '../../next/index.js';
-import type { Seating } from '../../next/manifest.js';
-import { firstTurnTipProblem } from '../../next/manifest.js';
+import type { GameRules, SteppedManifest } from '../../stepped/index.js';
+import type { Seating } from '../../stepped/manifest.js';
+import { firstTurnTipProblem } from '../../stepped/manifest.js';
 import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/protocol.js';
 import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
 
@@ -75,11 +75,11 @@ function checkConfig(config: Record<string, unknown>): void {
   if (tipProblem !== undefined) throw new Error(tipProblem);
 }
 
-// What a boardsmith/next game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
+// What a boardsmith/stepped game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
 const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name' };
 
 // How the platform seats the game, by the backend boardsmith.json declares, which must be the one the rules declare.
-function nextSeating(config: Record<string, unknown>, game: GameRules<unknown>): Seating {
+function steppedSeating(config: Record<string, unknown>, game: GameRules<unknown>): Seating {
   const backend = game.world === true ? 'world' : 'table';
   if (config.backend !== backend) {
     const declared = backend === 'world' ? 'world' : 'game';
@@ -100,12 +100,12 @@ function refuseStatedTwice(config: Record<string, unknown>): void {
 }
 
 // Everything the definition states comes from it, so the author writes each once (#2052); no version, which the platform assigns (#2071).
-export function deriveNextManifest(config: Record<string, unknown>, game: GameRules<unknown>): NextManifest & Record<string, unknown> {
+export function deriveSteppedManifest(config: Record<string, unknown>, game: GameRules<unknown>): SteppedManifest & Record<string, unknown> {
   checkConfig(config);
-  const seating = nextSeating(config, game);
+  const seating = steppedSeating(config, game);
   refuseStatedTwice(config);
   const { agents: _agents, platforms: _platforms, publisher: _publisher, firstTurnTip, ...rest } = config;
-  const owned: NextManifest = {
+  const owned: SteppedManifest = {
     displayName: game.name,
     ...seating,
     ...(typeof firstTurnTip === 'string' ? { firstTurnTip: firstTurnTip.trim() } : {}),
@@ -149,21 +149,21 @@ interface BuiltSurfaces {
   readonly layout: readonly string[];
 }
 
-// A boardsmith/next game's rules, which the host runs, and its table page, built around its board.
-async function buildNextRules(
+// A boardsmith/stepped game's rules, which the host runs, and its table page, built around its board.
+async function buildSteppedRules(
   project: { cwd: string; outDir: string; config: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
   spinner: Ora,
 ): Promise<BuiltSurfaces> {
   const { cwd, outDir, context, rulesPath } = project;
-  const manifest = deriveNextManifest(project.config, project.game);
+  const manifest = deriveSteppedManifest(project.config, project.game);
   spinner.start('Building game rules...');
-  const bundle = await withCommandBuildDir(cwd, 'build', (tempDir) => buildNextBundle({ rulesPath, tempDir, context, members: RULES_WIRE_MEMBERS }));
+  const bundle = await withCommandBuildDir(cwd, 'build', (tempDir) => buildSteppedBundle({ rulesPath, tempDir, context, members: RULES_WIRE_MEMBERS }));
   mkdirSync(join(outDir, 'rules'), { recursive: true });
   writeFileSync(join(outDir, 'rules', 'rules.js'), bundle);
   spinner.succeed('Game rules built');
   spinner.start('Building the page...');
-  const file = nextPageFile(project.game);
-  const page = await nextPageConfig(cwd, rulesPath, project.game);
+  const file = steppedPageFile(project.game);
+  const page = await steppedPageConfig(cwd, rulesPath, project.game);
   await viteBuild({
     ...page,
     base: './',
@@ -172,15 +172,15 @@ async function buildNextRules(
       outDir: join(outDir, 'ui'),
       copyPublicDir: false,
       emptyOutDir: true,
-      rollupOptions: { input: [...nextPages(cwd, project.game).keys()] },
+      rollupOptions: { input: [...steppedPages(cwd, project.game).keys()] },
     },
     esbuild: floorEsbuildOptions,
     plugins: [...page.plugins!, browserFloorCheck()],
     logLevel: 'warn',
   });
   spinner.succeed('Page built');
-  const tutorial = project.game.tutorial === undefined ? [] : [`  ${NEXT_TUTORIAL} - the tutorial, played in the browser with no server`];
-  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, NEXT_BOARD)) ? `, with ${NEXT_BOARD}` : ''}`, ...tutorial] };
+  const tutorial = project.game.tutorial === undefined ? [] : [`  ${STEPPED_TUTORIAL} - the tutorial, played in the browser with no server`];
+  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, STEPPED_BOARD)) ? `, with ${STEPPED_BOARD}` : ''}`, ...tutorial] };
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
@@ -269,9 +269,9 @@ function emptyBuildOutputDir(projectDir: string, outDir: string): void {
 }
 
 // Rules that fail to load fail as any build of them does, named as a build failure.
-async function findNextGame(cwd: string, rulesPath: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown>> {
+async function findSteppedGame(cwd: string, rulesPath: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown>> {
   try {
-    return await withCommandBuildDir(cwd, 'build', (tempDir) => loadNextGame(rulesPath, tempDir, context));
+    return await withCommandBuildDir(cwd, 'build', (tempDir) => loadSteppedGame(rulesPath, tempDir, context));
   } catch (error) {
     throw new Error(`Building this game failed: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -309,7 +309,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   const backend = readBackend(config);
   const rulesPath = resolveRulesDir(cwd, config);
   requireRulesIndex(rulesPath);
-  const game = backend === 'realtime' ? undefined : await findNextGame(cwd, rulesPath, context);
+  const game = backend === 'realtime' ? undefined : await findSteppedGame(cwd, rulesPath, context);
   if (game === undefined) {
     resolveGameVersion(config, pkg);
     requireProjectUi(cwd, config);
@@ -327,7 +327,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   try {
     const built = game === undefined
       ? await buildRealtimeSurfaces(cwd, outDir, config, pkg, spinner)
-      : await buildNextRules({ cwd, outDir, config, context, rulesPath, game }, spinner);
+      : await buildSteppedRules({ cwd, outDir, config, context, rulesPath, game }, spinner);
 
     const publicDir = join(cwd, 'public');
     if (existsSync(publicDir)) {

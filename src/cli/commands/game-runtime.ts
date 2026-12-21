@@ -4,7 +4,7 @@ import { toPosix } from '../lib/posix-path.js';
 import { build, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
-import type { GameRules } from '../../next/index.js';
+import type { GameRules } from '../../stepped/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
@@ -215,12 +215,12 @@ function requireNoModuleState(inputs: readonly string[]): void {
   );
 }
 
-// A rules bundle for a game written with boardsmith/next: the wire's members over JSON, from the game's `game` export, requiring nothing (#2052).
-export async function buildNextBundle(args: { rulesPath: string; tempDir: string; context: 'monorepo' | 'standalone'; members: readonly string[] }): Promise<string> {
-  const glue = JSON.stringify(toPosix(packageSourceFile('next/wire.ts')));
+// A rules bundle for a game written with boardsmith/stepped: the wire's members over JSON, from the game's `game` export, requiring nothing (#2052).
+export async function buildSteppedBundle(args: { rulesPath: string; tempDir: string; context: 'monorepo' | 'standalone'; members: readonly string[] }): Promise<string> {
+  const glue = JSON.stringify(toPosix(packageSourceFile('stepped/wire.ts')));
   const { code, inputs } = await bundleForRelease({
     ...args,
-    name: 'next',
+    name: 'stepped',
     entry: [
       `import { game } from ${JSON.stringify(toPosix(join(args.rulesPath, 'index.ts')))};`,
       `import { rulesWire } from ${glue};`,
@@ -233,13 +233,13 @@ export async function buildNextBundle(args: { rulesPath: string; tempDir: string
   return code;
 }
 
-// The rules' `game` export: a table game or a world written with boardsmith/next.
-export async function loadNextGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown>> {
-  const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'next-game', context, exports: ['export const game = rules.game;'] });
+// The rules' `game` export: a table game or a world written with boardsmith/stepped.
+export async function loadSteppedGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown>> {
+  const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'stepped-game', context, exports: ['export const game = rules.game;'] });
   const { game } = await importRules(bundlePath);
-  if (!declaredWithNext(game)) {
+  if (!declaredWithStepped(game)) {
     throw new Error(
-      `${join(rulesPath, 'index.ts')} must export the game as game, declared with boardsmith/next: ` +
+      `${join(rulesPath, 'index.ts')} must export the game as game, declared with boardsmith/stepped: ` +
         '`export const game = rulesFor(schema).game({ ... })`, or `rulesFor(schema).world({ ... })` for a world.',
     );
   }
@@ -255,7 +255,7 @@ async function importRules(bundlePath: string): Promise<Record<string, unknown>>
   }
 }
 
-function declaredWithNext(game: unknown): game is GameRules<unknown> {
+function declaredWithStepped(game: unknown): game is GameRules<unknown> {
   const declared = game as Partial<GameRules<unknown>> | null;
   return typeof declared === 'object' && declared !== null && declared.schema?.kind === 'schema' && typeof declared.setup === 'function' && typeof declared.moves === 'object';
 }

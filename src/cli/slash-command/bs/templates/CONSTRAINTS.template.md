@@ -43,7 +43,7 @@
        population (every per-seat list full) and checks the size budget. It must use the
        cap constant, so the measurement is tied to the cap the code enforces. A unit test that
        builds the full structure directly, as a position
-       (table(game, { seats, data }) from boardsmith/next/testing).
+       (table(game, { seats, data }) from boardsmith/stepped/testing).
      - Ruling: instead of Cap, "Ruling <n>": a RULINGS.md ruling where the designer
        allowed it to grow without a cap.
 

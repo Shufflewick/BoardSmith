@@ -14,7 +14,7 @@ game where the seat that takes the last stone wins, with a three-step tutorial:
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/next';
+import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
 
 const schema = defineSchema({
   stones: value<number>(),
@@ -125,7 +125,7 @@ state:
 <!-- typecheck: game tests/tutorial.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { playTutorial } from 'boardsmith/next/testing';
+import { playTutorial } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the tutorial', () => {
