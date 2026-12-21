@@ -364,6 +364,14 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
     expect(mutate).toBeLessThan(test.indexOf('**The done gate: `boardsmith verify`**'));
   });
 
+  it('build-game.md runs the landing\'s checks before recording a chunk closed, so a failed check is a failed dispatch the ledger can retry', () => {
+    const closed = read('build-game.md').split('- **`closed`**:')[1]!.split('- **`gate`')[0]!;
+    const verify = closed.indexOf('`agent-policy verify`');
+    expect(verify).toBeGreaterThan(-1);
+    expect(verify).toBeLessThan(closed.indexOf('dispatch the record that fills its run log entry'));
+    expect(read('state-machine.md').split('- **A failed check**')[1]!.split('- **A risk**')[0]).toContain('`agent-policy verify`');
+  });
+
   it('build-chunk.md never dispatches build for a chunk whose spec item is unchecked', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/`build` is never dispatched for a chunk\s*\n?whose `spec` item is unchecked/);
