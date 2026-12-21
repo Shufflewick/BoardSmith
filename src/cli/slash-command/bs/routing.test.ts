@@ -171,7 +171,8 @@ describe('roles, never models (#454)', () => {
     const backticked = (text: string) => [...text.matchAll(/`([^`]+\.md)`/g)].map((m) => m[1]);
     const forbidden = (role: string) => {
       const ban = /never write to ((?:`[^`]+`(?:,? or |, )?)+)/.exec(flat(skillMarkdown(`agents/bs-${role}.md`)));
-      return ban ? backticked(ban[1]) : [];
+      expect(ban, `bs-${role}.md must list the files it never writes as "never write to ..."`).not.toBeNull();
+      return backticked(ban![1]);
     };
     const bookkeeping = /\*\*Bookkeeping\*\* \(([^)]*)\) is recorded by the `mechanical` role's agent/.exec(flat(read('routing.md')));
     expect(bookkeeping, 'routing.md must say which bookkeeping files the mechanical role records').not.toBeNull();
