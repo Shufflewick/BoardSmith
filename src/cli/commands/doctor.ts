@@ -1,7 +1,7 @@
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import { projectGitSucceeds } from '../lib/git-output.js';
 import { readIfExists } from '../lib/read-if-exists.js';
-import { PIPELINE_LINK, PIPELINE_NOT_LINKED, ingestHookAdvice, ingestHookState, installIngestHook } from '../lib/ingest-hook.js';
+import { ingestHookAdvice, ingestHookState, installIngestHook } from '../lib/ingest-hook.js';
 import { join, relative, resolve } from 'node:path';
 import { styleText } from 'node:util';
 import {
@@ -217,9 +217,21 @@ async function sortConfigs(projectDir: string): Promise<{ built: string | undefi
   return { built, outdated };
 }
 
+const PIPELINE_LINK = 'node_modules/.bin/boardsmith-pipeline';
+
+const REBUILD = 'npm rebuild boardsmith';
+
+// Followed, as npx follows it: a link to a file that is gone is no command.
+async function runnable(path: string): Promise<boolean> {
+  return fs.access(path, fsConstants.X_OK).then(() => true, () => false);
+}
+
 async function pipelineLinkFindings(projectDir: string): Promise<DoctorFinding[]> {
-  if (!(await exists(join(projectDir, 'node_modules', 'boardsmith'))) || (await exists(join(projectDir, PIPELINE_LINK)))) return [];
-  const detail = `${PIPELINE_NOT_LINKED} Until then the ingest pre-commit hook skips the synthesis and every npx --no-install boardsmith-pipeline command fails.`;
+  const installed = await fs.stat(join(projectDir, 'node_modules', 'boardsmith')).then(() => true, () => false);
+  if (!installed || (await runnable(join(projectDir, PIPELINE_LINK)))) return [];
+  const detail =
+    'node_modules/.bin has no working boardsmith-pipeline command, as in a project installed before BoardSmith had one, ' +
+    `so every npx --no-install boardsmith-pipeline command fails. Run ${REBUILD} to link it; unlike npm install, it leaves package-lock.json alone.`;
   return [{ kind: 'pipeline-not-linked', from: PIPELINE_LINK, to: PIPELINE_LINK, fixed: false, detail }];
 }
 
@@ -368,12 +380,13 @@ function printReport(result: DoctorResult, fixed: boolean): void {
   if (fixed) {
     console.log(`${moved} fixed, ${conflicts} conflict(s) left for you.`);
   } else {
-    console.log(closingAdvice(pending, conflicts));
+    console.log(closingAdvice(pending, conflicts, result.findings.some((f) => f.kind === 'pipeline-not-linked')));
   }
 }
 
-function closingAdvice(pending: number, conflicts: number): string {
-  const fixCommand = styleText('cyan', 'npx --no-install boardsmith-pipeline doctor --fix');
+function closingAdvice(pending: number, conflicts: number, unlinked: boolean): string {
+  const doctorFix = 'npx --no-install boardsmith-pipeline doctor --fix';
+  const fixCommand = styleText('cyan', unlinked ? `${REBUILD}, then ${doctorFix},` : doctorFix);
   const handEdit = '--fix cannot resolve them. Follow the instructions printed under each one above.';
   if (conflicts === 0) return `${pending} to fix.\nRun ${fixCommand} to put them right.`;
   if (pending === 0) return `${conflicts} conflict(s) need a hand edit; ${handEdit}`;

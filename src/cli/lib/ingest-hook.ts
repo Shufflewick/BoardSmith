@@ -5,12 +5,6 @@ import { projectGitNames, projectGitOutput } from './git-output.js';
 import { DESIGN_DIR, RULEBOOK_DIR } from './project-paths.js';
 import { readIfExists } from './read-if-exists.js';
 
-export const PIPELINE_LINK = 'node_modules/.bin/boardsmith-pipeline';
-
-export const PIPELINE_NOT_LINKED =
-  'boardsmith is installed but node_modules/.bin has no boardsmith-pipeline command, as in a project installed before BoardSmith had one. ' +
-  'Run npm rebuild boardsmith to link it; unlike npm install, it leaves package-lock.json alone.';
-
 // A hook because every prompt-based way to make ingest run the synthesis was skipped; it fixes and stages, never failing a commit.
 export const INGEST_PRE_COMMIT_HOOK = `#!/bin/sh
 # BoardSmith ingest synthesis — installed by \`boardsmith init\`.
@@ -36,14 +30,11 @@ fi
 SLICES=$(ls "$RULEBOOK"/*.md 2>/dev/null | grep -v 'INDEX.md$' | grep -v '00-visual-survey.md$' | head -1)
 [ -n "$SLICES" ] || exit 0
 
-# The project's own install, run directly: npx would take seconds just to find it missing.
-PIPELINE=${PIPELINE_LINK}
-if [ ! -x "$PIPELINE" ] && [ -d node_modules/boardsmith ]; then
-  echo "boardsmith: ingest synthesis skipped: ${PIPELINE_NOT_LINKED}" >&2
-  exit 0
-fi
+# The project's own install, run directly: npx would take seconds just to find it missing, and a
+# project installed before BoardSmith had this command has no node_modules/.bin link to it.
+PIPELINE=node_modules/boardsmith/bin/boardsmith-pipeline.js
 CHANGED=$(mktemp) || exit 0
-if [ ! -x "$PIPELINE" ] || ! "$PIPELINE" ingest-gaps --print-changed >"$CHANGED" 2>/dev/null; then
+if [ ! -f "$PIPELINE" ] || ! node "$PIPELINE" ingest-gaps --print-changed >"$CHANGED" 2>/dev/null; then
   rm -f "$CHANGED"
   echo "boardsmith: ingest synthesis skipped (could not run 'boardsmith-pipeline ingest-gaps')." >&2
   echo "boardsmith: run it manually before relying on $RULEBOOK/INDEX.md." >&2

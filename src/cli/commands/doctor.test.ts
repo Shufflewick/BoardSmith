@@ -516,7 +516,7 @@ describe('boardsmith-pipeline doctor', () => {
     async function installed(bins: string[]): Promise<string> {
       const projectDir = await project({ 'node_modules/boardsmith/package.json': '{"name":"boardsmith"}\n' });
       await fs.mkdir(join(projectDir, 'node_modules', '.bin'));
-      for (const bin of bins) await fs.writeFile(join(projectDir, 'node_modules', '.bin', bin), '');
+      for (const bin of bins) await fs.writeFile(join(projectDir, 'node_modules', '.bin', bin), '', { mode: 0o755 });
       return projectDir;
     }
 
@@ -532,6 +532,22 @@ describe('boardsmith-pipeline doctor', () => {
       const fixed = await doctorCommand({ project: projectDir, fix: true });
       expect(fixed.counts).toEqual({ moved: 0, pending: 0, conflicts: 1 });
       expect(process.exitCode).toBe(1);
+    });
+
+    it.skipIf(process.platform === 'win32')('reports a boardsmith-pipeline link whose target is gone', async () => {
+      const projectDir = await installed(['boardsmith']);
+      await fs.symlink('../boardsmith/bin/gone.js', join(projectDir, 'node_modules', '.bin', 'boardsmith-pipeline'));
+
+      expect((await doctorCommand({ project: projectDir })).findings.map((f) => f.kind)).toEqual(['pipeline-not-linked']);
+    });
+
+    it('says to link the command before running doctor --fix for the rest, since doctor --fix needs the link', async () => {
+      const projectDir = await installed(['boardsmith']);
+      await fs.writeFile(join(projectDir, 'SKETCH.md'), 'x\n');
+
+      await doctorCommand({ project: projectDir });
+
+      expect(printed()).toContain('Run npm rebuild boardsmith, then npx --no-install boardsmith-pipeline doctor --fix, to put the 1 fixable finding(s) right.');
     });
 
     it('finds nothing when both commands are linked', async () => {
