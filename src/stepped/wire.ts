@@ -7,8 +7,9 @@ import type { Json, State } from './state.js';
 import type { Told } from './events.js';
 import { canUndo, undo, type Undone } from './undo.js';
 import { derivedFor } from './views.js';
-import { worldMove, worldNextPick, worldOffers, worldPlay, worldPresence, worldWake, type Missing, type Resident, type WorldMoved, type WorldPlayed } from './world.js';
+import { worldMove, worldNextPick, worldOffers, worldGrant, worldJoin, worldPlay, worldPresence, worldWake, type Missing, type Resident, type WorldMoved, type WorldPlayed } from './world.js';
 import type { PresenceRun, SetWake, WakeRun } from './clock.js';
+import type { GrantRun, JoinRun } from './referral.js';
 
 /** A game's data as the wire carries it: a JSON object the host keeps and sends back without reading. */
 export type WireData = Readonly<Record<string, unknown>>;
@@ -76,6 +77,12 @@ export interface RulesWire {
   worldWakeEnding(resident: Resident, run: WakeRun): WorldMoved;
   /** worldPresenceRepeating, which may end the world as worldMoveEnding does. */
   worldPresenceEnding(resident: Resident, run: PresenceRun): WorldMoved;
+  /** The move a referred seat founds with, or null for a world that takes no referrals: the first time a referred seat makes it, the host claims the referral for its inviter. */
+  readonly founding: string | null;
+  /** Run the world's onJoin once for a seat just given to a referred player, before its first view, with the inviter's seat from the platform's record, as worldPresenceEnding runs a handler. The rules keep no record of it, so a host runs it once per seat it gives. Refused in a world that takes no referrals. */
+  worldJoin(resident: Resident, run: JoinRun): WorldMoved;
+  /** Run the world's onGrant for the inviter's seat with the platform's referral grant, as worldPresenceEnding runs a handler. Only `missing` asks the host to run it again: a refusal, such as in a world that has ended or takes no referrals, is final, so the host stops delivering that grant. */
+  worldGrant(resident: Resident, run: GrantRun): WorldMoved;
 }
 
 // What rules wire 4 to 9 carry: a world's state from before a world could end, as their hosts store no `ended`.
@@ -131,5 +138,8 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     worldMoveEnding: (resident, move) => worldMove(game, resident, move),
     worldWakeEnding: (resident, run) => worldWake(game, resident, run),
     worldPresenceEnding: (resident, run) => worldPresence(game, resident, run),
+    founding: game.referral?.founding ?? null,
+    worldJoin: (resident, run) => worldJoin(game, resident, run),
+    worldGrant: (resident, run) => worldGrant(game, resident, run),
   };
 }

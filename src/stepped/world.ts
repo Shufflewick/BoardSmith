@@ -5,6 +5,7 @@ import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
 import { applyChanges, edit, freezeJson, isEnded, type Change, type Draft, type WorldEnd, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
+import { grantToRun, joinToRun, type GrantRun, type JoinRun } from './referral.js';
 import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
 type Stored = State<Readonly<Record<string, unknown>>>;
@@ -291,16 +292,33 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
  * and raises no step. When it reaches a partition that is not loaded, nothing changes and the answer names what to load.
  */
 export function worldPresence<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, run: PresenceRun): WorldMoved<E> {
-  const game = asWorld(rules);
-  return pure(`Seat ${run.seat}'s ${run.change}`, () =>
+  return hostRun<E>(asWorld(rules), resident, run, `Seat ${run.seat}'s ${run.change}`, (game) => presenceToRun(game, run.change));
+}
+
+/** Run a world's onJoin for a seat the host has just given a referred player, with the inviter's seat, as worldPresence runs a handler. */
+export function worldJoin<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, run: JoinRun): WorldMoved<E> {
+  return hostRun<E>(asWorld(rules), resident, run, `Seat ${run.seat}'s join`, (game, state) => joinToRun(game, state, run));
+}
+
+/** Run a world's onGrant for the inviter's seat with the platform's referral grant, as worldPresence runs a handler. */
+export function worldGrant<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, run: GrantRun): WorldMoved<E> {
+  return hostRun<E>(asWorld(rules), resident, run, `Seat ${run.seat}'s grant`, (game) => grantToRun(game, run));
+}
+
+type Handled = { readonly ok: true; readonly handler: (context: never) => void } | { readonly ok: false; readonly reason: string };
+
+// A handler the host runs for a seat, with no picks: it raises no step.
+function hostRun<E>(game: GameRules<unknown>, resident: Resident, run: { readonly seat: number; readonly now: number }, label: string, find: (game: GameRules<unknown>, state: Kept) => Handled): WorldMoved<E> {
+  return pure(label, () =>
     caught(() => {
       const world = residency(game, resident);
       if (isEnded(world.state)) return { ok: false as const, reason: ENDED };
       if (!Object.hasOwn(world.state.steps, run.seat)) return { ok: false as const, reason: `There is no seat ${run.seat} in this world.` };
-      const found = presenceToRun(game, run.change);
+      const found = find(game, world.state);
       if (!found.ok) return found;
       const clock = clocked(game, run.now);
-      const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools)));
+      const handler = found.handler as (context: object) => void;
+      const moved = applied<E>(game, world, clock.tools, (draft, tools) => handler(joined({ draft, seat: run.seat }, tools)));
       return { ok: true as const, ...moved, wakes: wakesAfter(moved.state, clock.wakes()) };
     }),
   );

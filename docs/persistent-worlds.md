@@ -428,6 +428,70 @@ export const season = rules.world({
 - **`end()` is a world's only.** A game ends by itself once no seat has a move, so a game's move
   that calls `end()` throws.
 
+## Referrals
+
+Only the platform knows who invited whom. A world that rewards invitations declares a
+**`referral`**: the move a referred player **founds** with, an optional `onJoin` that places a
+referred player when it is first given a seat, and `onGrant`, which the platform runs for the
+inviter's seat with each reward it grants. `frontier.ts` settles a referred player beside its
+inviter and gives the inviter stars for each referral:
+
+<!-- typecheck: game src/rules/frontier.ts -->
+```ts
+import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/stepped';
+
+const SEATS = 4;
+const schema = defineSchema({
+  plots: value<Record<number, number>>(),
+  settled: value<number[]>(),
+  rewards: perSeat(value<{ grants: string[]; stars: number }>(), { see: 'owner' }),
+});
+
+const rules = rulesFor(schema);
+const everyone = () => Array.from({ length: SEATS }, (_, i) => i + 1);
+
+const settle = rules
+  .move({ label: 'Settle', who: everyone, when: ({ state, seat }) => (state.settled.includes(seat) ? 'You have settled already.' : true) })
+  .apply(({ draft, seat, log }) => {
+    draft.plots[seat] ??= seat * 10;
+    draft.settled = [...draft.settled, seat];
+    log(`Seat ${seat} settles plot ${draft.plots[seat]}.`);
+  });
+
+export const frontier = rules.world({
+  name: 'Frontier',
+  seats: SEATS,
+  setup: () => ({ plots: {}, settled: [], rewards: {} }),
+  moves: { settle },
+  referral: {
+    founding: 'settle',
+    onJoin: ({ draft, seat, inviterSeat }) => {
+      draft.plots[seat] = (draft.plots[inviterSeat] ?? inviterSeat * 10) + 1;
+    },
+    onGrant: ({ draft, seat, grant, log }) => {
+      const box = draft.rewards[seat] ?? { grants: [], stars: 0 };
+      if (box.grants.includes(grant.id)) return;
+      draft.rewards[seat] = { grants: [...box.grants, grant.id], stars: box.stars + 1 };
+      log(`Your referral number ${grant.ordinal} earned you a star.`, { to: [seat] });
+    },
+  },
+});
+```
+
+- **`founding` names one of the world's moves.** The first time a referred seat makes it, the
+  platform claims the referral for the inviter. Until then the inviter is granted nothing.
+- **`onJoin` runs once, when the platform gives a referred player a seat**, before that seat's
+  first view and before `arrive`. It is handed `seat` and `inviterSeat`, the inviter's seat from
+  the platform's own record, never from a browser. A player nobody referred gets no `onJoin`.
+- **`onGrant` runs for the inviter's seat** with `grant`: its `id`, its `ordinal` (which of the
+  inviter's referrals it is, counted from 1) and `claimedAt`, when the referral was claimed. The
+  platform delivers a grant until the world has taken it, so the same grant can arrive twice:
+  keep the ids taken, as `onGrant` does, and do nothing for one seen before. How much a referral
+  is worth is the world's to decide.
+- **Neither handler is a move.** Like a presence handler, each gets the draft, the tools and,
+  where the rules declared wake moves, the clock; no seat is offered one, and `after` runs after
+  each. A world that declares no `referral` refuses both.
+
 ## What each seat sees
 
 A seat's view holds only the partitions it sees: the rooms whose `seenBy` lists it, every seat's
@@ -461,7 +525,8 @@ table stands back at an earlier move, no wake runs. Dev has no Undo in a world w
 Dev runs a world's presence changes as steps in the move list: `arrive` when the first tab on a
 seat opens, `depart` two seconds after the last tab on it closes or switches seat, and `leave` from
 the bar's "Leave seat" button. A tab still on a seat that was left arrives again, as the next person
-in the chair. While the table stands back at an earlier move, none runs.
+in the chair. While the table stands back at an earlier move, none runs. Dev has no referrals, so
+it runs no `onJoin` or `onGrant`: test them with `join` and `grant` ([Testing](#testing)).
 
 Dev holds the whole world in memory as one state. It does not load partitions as the platform does,
 so a move that reads too much still works there. `boardsmith test` and the tests below are what
@@ -523,7 +588,9 @@ describe('the lanterns world', () => {
 changed count. `arrive(seat)`, `depart(seat)` and `leave(seat)` run the world's presence handlers
 as the platform does, at the test clock's `now`, and return what `play` returns. `ended` says
 whether the world's rules have ended it; after that `play`, `arrive`, `depart` and `leave` throw
-the refusal, `offers` lists nothing, and `advance` runs no wake.
+the refusal, `offers` lists nothing, and `advance` runs no wake. `join(seat, inviterSeat)` and
+`grant(seat, { id, ordinal, claimedAt })` run a world's referral handlers as the platform does, and
+throw the world's reason when it refuses one.
 
 A test world has a clock that stands still until the test moves it. It starts at 0 (or
 `world(game, { now })`), and each move is stamped with `now`. `advance(ms)` moves it forward as
