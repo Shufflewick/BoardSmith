@@ -1,16 +1,68 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, type Role, defaultAgentType } from '../lib/agent-roles.js';
+import { suggestKey } from '../lib/config-schema.js';
 
 export const HARNESSES = ['claude', 'codex', 'antigravity'] as const;
 
 export type Harness = (typeof HARNESSES)[number];
+
+export const HARNESS_NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+
+// Each harness sets one of these in every command it runs; a harness started inside another inherits the outer one's too.
+const HARNESS_VARIABLES: Record<Harness, string> = { claude: 'CLAUDECODE', codex: 'CODEX_THREAD_ID', antigravity: 'ANTIGRAVITY_AGENT' };
+
+const HARNESS_FLAG = `--harness ${HARNESSES.join('|')}`;
+
+export function parseHarness(value: string): Harness {
+  if ((HARNESSES as readonly string[]).includes(value)) return value as Harness;
+  const near = suggestKey(value, HARNESSES);
+  throw new Error(`Unknown harness "${value}"${near ? `; did you mean "${near}"?` : '.'} The harnesses are ${HARNESSES.join(', ')}.`);
+}
+
+export function runningHarness(override: string | undefined): Harness {
+  if (override !== undefined) return parseHarness(override);
+  const found = HARNESSES.filter((harness) => Boolean(process.env[HARNESS_VARIABLES[harness]]));
+  if (found.length === 1) return found[0];
+  if (found.length === 0) {
+    throw new Error(
+      `This command cannot tell which harness it runs in: none of ${Object.values(HARNESS_VARIABLES).join(', ')} is set. ` +
+        `Run it again with ${HARNESS_FLAG}, naming the one you are running in.`,
+    );
+  }
+  throw new Error(
+    `This command runs where ${found.map((harness) => HARNESS_NAMES[harness]).join(' and ')} have both set their variables, so it cannot tell which one is running it. ` +
+      `Run it again with ${HARNESS_FLAG}, naming the one you are running in.`,
+  );
+}
+
+export function roleAgentDirs(base: string, local: boolean): Record<Harness, string> {
+  // Codex keeps its config in $CODEX_HOME when that is set.
+  const codexHome = local ? join(base, '.codex') : process.env.CODEX_HOME || join(base, '.codex');
+  return {
+    claude: join(base, '.claude', 'agents'),
+    codex: join(codexHome, 'agents'),
+    antigravity: local ? join(base, '.agents', 'agents') : join(base, '.gemini', 'config', 'agents'),
+  };
+}
+
+// Where a harness looks for an agent file: the project's own, then the home directory's.
+export function agentSearchDirs(projectDir: string, harness: Harness): string[] {
+  return [roleAgentDirs(projectDir, true)[harness], roleAgentDirs(homedir(), false)[harness]];
+}
+
+export function isRoleAgentInstalled(projectDir: string, harness: Harness, role: Role): boolean {
+  return agentSearchDirs(projectDir, harness).some((dir) => existsSync(join(dir, roleAgentFileName(harness, role))));
+}
 
 type Tier = 'small' | 'medium' | 'large';
 
 interface RoleAgent {
   description: string;
   tier: Tier;
-  effort?: 'medium' | 'high';
+  // Required: Codex starts an agent with no effort at the session's, which a small model may refuse.
+  effort: 'low' | 'medium' | 'high';
 }
 
 export const ROLE_AGENTS: Record<Role, RoleAgent> = {
@@ -18,6 +70,7 @@ export const ROLE_AGENTS: Record<Role, RoleAgent> = {
     description:
       'BoardSmith mechanical role. Bulk edits applied the same way across many files, searches ("where is X used"), and summaries of logs or files. Work a machine can check. Never for rules questions, rulings, or deciding whether work is done.',
     tier: 'small',
+    effort: 'low',
   },
   bounded: {
     description:
@@ -62,8 +115,11 @@ export function roleAgentPromptSource(slashCommandDir: string, role: Role): stri
   return join(slashCommandDir, 'agents', `${defaultAgentType(role)}.md`);
 }
 
+// Antigravity gives an agent with no tools list a read-only set with no way to start a child agent.
+const ANTIGRAVITY_TOOLS = ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web', 'invoke_subagent'];
+
 // JSON strings are valid YAML double-quoted strings and TOML basic strings, so no text in a field can break either file.
-function fieldLines(fields: Record<string, string | undefined>, separator: ': ' | ' = '): string {
+function fieldLines(fields: Record<string, string | string[] | undefined>, separator: ': ' | ' = '): string {
   return Object.entries(fields).flatMap(([key, value]) => (value === undefined ? [] : [`${key}${separator}${JSON.stringify(value)}\n`])).join('');
 }
 
@@ -74,8 +130,11 @@ export function renderRoleAgent(harness: Harness, role: Role, prompt: string): s
   if (harness === 'codex') {
     return fieldLines({ name, description, model, model_reasoning_effort: effort, developer_instructions: prompt }, ' = ');
   }
-  // Antigravity has no effort setting.
-  return `---\n${fieldLines({ name, description, model, effort: harness === 'claude' ? effort : undefined }, ': ')}---\n\n${prompt}`;
+  if (harness === 'antigravity') {
+    // Antigravity has no effort setting.
+    return `---\n${fieldLines({ name, description, model, tools: ANTIGRAVITY_TOOLS }, ': ')}---\n\n${prompt}`;
+  }
+  return `---\n${fieldLines({ name, description, model, effort }, ': ')}---\n\n${prompt}`;
 }
 
 export const ROLE_AGENT_FILES: Array<{ harness: Harness; role: Role }> = HARNESSES.flatMap((harness) =>

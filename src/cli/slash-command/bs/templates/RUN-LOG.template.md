@@ -76,7 +76,10 @@
        records `Retry of: Dispatch N`. A reviewer's request for changes is not written here: it is
        the review round's Outcome, and the retry names the round.
      - Detail: one line — for `gate`, which gate; for `filing`, the filing id; for `stuck`, what
-       was stuck; for `failed`, which check failed; otherwise "n/a"
+       was stuck; for `failed`, which check failed; for an `enumerate` at the `second-opinion`
+       role, who gave the reading, as `npx --no-install boardsmith-pipeline second-opinion` printed it: the model
+       family, `answered by claude|codex|antigravity`, or the agent `boardsmith.json` maps the
+       role to; otherwise "n/a"
 
      Each "### Review Round N" section records one review round, once `npx --no-install boardsmith-pipeline review-gate`
      is open, with exactly these fields:

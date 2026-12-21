@@ -787,6 +787,15 @@ describe('verify-game.md — CHECK-04 routing', () => {
     expect(skill).toContain('boardsmith-pipeline verify-derive-record');
   });
 
+  it('Step 7 asks another model family for enumerator B, falls back to the second-opinion agent, and logs which family answered (#2122)', () => {
+    const skill = read('verify-game.md');
+    const step7 = flat(skill.slice(skill.indexOf('## Step 7: Derived-Line Re-Check'), skill.indexOf('## Step 8: Worked-Example Replay')));
+    expect(step7).toContain('`npx --no-install boardsmith-pipeline second-opinion --slice-path <slice>`');
+    expect(step7).toMatch(/no other family answered.*dispatch.*`npx --no-install boardsmith-pipeline agent second-opinion`/);
+    expect(step7).toMatch(/`Agent:`.*`Detail: answered by <family>`/);
+    expect(flat(read('templates/RUN-LOG.template.md'))).toMatch(/`answered by claude\|codex\|antigravity`/);
+  });
+
   it('Step 7 names the two enumerators\' roles, which validate keeps on different agents (#454)', () => {
     const skill = read('verify-game.md');
     const step7 = skill.slice(

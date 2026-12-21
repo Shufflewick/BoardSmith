@@ -50,6 +50,8 @@ Which role does each piece of work, when review may start, and what happens when
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
 In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
 "The Designer's Session Writes No File".
+On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
+and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
 Each chunk is dispatched as the `judgement` role's agent (`orchestrate/chunk-dispatch.md`). No
 review step starts until `npx boardsmith verify --chunk <slug>` has passed and

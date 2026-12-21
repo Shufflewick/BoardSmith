@@ -68,7 +68,7 @@ describe('the "agents" block of boardsmith.json (#454)', () => {
     const problems = agentsBlockProblems({ mechanical: '', bounded: 3, judgement: 'my senior' });
     expect(problems).toHaveLength(3);
     for (const problem of problems) {
-      expect(problem).toMatch(/^"agents\.(mechanical|bounded|judgement)" must be the name of a Claude Code agent type/);
+      expect(problem).toMatch(/^"agents\.(mechanical|bounded|judgement)" must be the name of an agent your harness can start \(Claude Code, Codex or Antigravity\)/);
     }
   });
 
