@@ -6,6 +6,10 @@ import { initCommand, type InitOptions } from './init.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { ingestHookAdvice } from '../lib/ingest-hook.js';
 import { rejectionMessage } from '../../testing/rejection.test-helper.js';
+import { stubHome } from '../../testing/home.test-helper.js';
+import { installSkillsCommand } from './skills-command.js';
+import { agentCommand } from './agent.js';
+import { hashSkillsTree, SKILLS_TREE_ABSENT } from '../lib/skills-tree-hash.js';
 
 async function scaffoldProject(
   prefix: string,
@@ -74,6 +78,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
 
   afterEach(() => {
     process.chdir(originalCwd);
+    vi.unstubAllEnvs();
   });
 
   it('initializes a git repository in the scaffolded project directory', async () => {
@@ -87,13 +92,10 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
   it('commits the scaffold on main with the agent-policy config the merges read (#1675)', async () => {
     parentDir = tempTree('bs-init-main-');
     process.chdir(parentDir);
-    const prev = { ...process.env };
-    Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'init.defaultBranch', GIT_CONFIG_VALUE_0: 'master' });
-    try {
-      await initCommand('git-main-test-game', { withoutRulebook: true });
-    } finally {
-      process.env = prev;
-    }
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'init.defaultBranch');
+    vi.stubEnv('GIT_CONFIG_VALUE_0', 'master');
+    await initCommand('git-main-test-game', { withoutRulebook: true });
     const projectPath = join(parentDir, 'git-main-test-game');
     const git = (args: string) => execSync(`git ${args}`, { cwd: projectPath, encoding: 'utf-8' }).trim();
     expect(git('symbolic-ref --short HEAD')).toBe('main');
@@ -123,21 +125,12 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     // No git identity makes the commit fail while git init and add succeed, forcing the failure path.
     parentDir = tempTree('bs-init-git-noid-');
     process.chdir(parentDir);
-    const prev = { ...process.env };
-    process.env.GIT_CONFIG_GLOBAL = '/dev/null';
-    process.env.GIT_CONFIG_SYSTEM = '/dev/null';
-    process.env.GIT_AUTHOR_NAME = '';
-    process.env.GIT_AUTHOR_EMAIL = '';
-    process.env.GIT_COMMITTER_NAME = '';
-    process.env.GIT_COMMITTER_EMAIL = '';
-    try {
-      await expect(initCommand('git-init-noid-game', { withoutRulebook: true })).resolves.toBeUndefined();
-      const projectPath = join(parentDir, 'git-init-noid-game');
-      expect(existsSync(join(projectPath, 'package.json'))).toBe(true);
-      expect(existsSync(join(projectPath, '.git'))).toBe(true);
-    } finally {
-      process.env = prev;
-    }
+    for (const variable of ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM']) vi.stubEnv(variable, '/dev/null');
+    for (const variable of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) vi.stubEnv(variable, '');
+    await expect(initCommand('git-init-noid-game', { withoutRulebook: true })).resolves.toBeUndefined();
+    const projectPath = join(parentDir, 'git-init-noid-game');
+    expect(existsSync(join(projectPath, 'package.json'))).toBe(true);
+    expect(existsSync(join(projectPath, '.git'))).toBe(true);
   });
 });
 
@@ -579,3 +572,69 @@ describe('initCommand --into-existing — scaffold into the repository you are i
 });
 
 
+
+describe('initCommand — a game made where the skills are installed locally gets its own copy (#2125)', () => {
+  const originalCwd = process.cwd();
+  let home: string;
+  let parent: string;
+
+  beforeEach(async () => {
+    const tree = tempTree('bs-init-2125-');
+    home = join(tree, 'home');
+    parent = join(tree, 'parent');
+    mkdirSync(home);
+    mkdirSync(parent);
+    stubHome(home);
+    // The test's home has no .gitconfig, so the scaffold commit needs an identity of its own.
+    for (const variable of ['GIT_AUTHOR_NAME', 'GIT_COMMITTER_NAME']) vi.stubEnv(variable, 'Test');
+    for (const variable of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) vi.stubEnv(variable, 'test@example.com');
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    process.chdir(originalCwd);
+  });
+
+  async function initUnder(dir: string): Promise<string> {
+    process.chdir(dir);
+    await installSkillsCommand({ local: true, skipLink: true });
+    await initCommand('pebble-race', { withoutRulebook: true });
+    return join(dir, 'pebble-race');
+  }
+
+  it('lets every role agent and the skills tree be found inside the game, and keeps them out of git', async () => {
+    const game = await initUnder(parent);
+
+    for (const harness of ['claude', 'codex', 'antigravity']) {
+      vi.mocked(console.log).mockClear();
+      await agentCommand('mechanical', { project: game, harness });
+      expect(vi.mocked(console.log).mock.calls.flat()).toEqual(['mechanical: bs-mechanical']);
+    }
+    expect(await hashSkillsTree(game)).toBe(await hashSkillsTree(parent));
+    expect(await hashSkillsTree(game)).not.toBe(SKILLS_TREE_ABSENT);
+    expect(execSync('git status --porcelain', { cwd: game, encoding: 'utf-8' })).toBe('');
+
+    mkdirSync(join(game, '.claude', 'skills', 'bs-house-rules'));
+    writeFileSync(join(game, '.claude', 'skills', 'bs-house-rules', 'SKILL.md'), '# House rules\n');
+    expect(execSync('git status --porcelain --untracked-files=all', { cwd: game, encoding: 'utf-8' })).toBe('?? .claude/skills/bs-house-rules/SKILL.md\n');
+  });
+
+  it('scaffolds a game when the home folder does not exist', async () => {
+    stubHome(join(parent, 'no-such-home'));
+    process.chdir(parent);
+
+    await initCommand('pebble-race', { withoutRulebook: true });
+
+    expect(existsSync(join(parent, 'pebble-race', 'package.json'))).toBe(true);
+  });
+
+  it('copies nothing when init runs in the home folder, whose install every session already loads', async () => {
+    const game = await initUnder(home);
+
+    expect(existsSync(join(game, '.claude'))).toBe(false);
+    expect(existsSync(join(game, '.agents'))).toBe(false);
+    expect(existsSync(join(game, '.codex'))).toBe(false);
+  });
+});

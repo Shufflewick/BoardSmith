@@ -11,6 +11,7 @@ import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 import { assertGameName } from '../lib/user-name.js';
 import { gitOutput } from '../lib/git-output.js';
 import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-version.js';
+import { hasLocalInstall, installLocalSkills } from './skills-command.js';
 
 export interface InitOptions {
   // A flag on init, not a separate step: sessions always run init but skipped every separate archive step tried.
@@ -254,6 +255,11 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
         additionalSource: options.additionalSource,
         gameName: name,
       });
+    }
+
+    if (!options.intoExisting && hasLocalInstall(process.cwd())) {
+      await installLocalSkills(projectPath);
+      console.log(styleText('dim', "  (this folder has BoardSmith's skills and role agents, so the game got its own copy, left out of git)"));
     }
 
     if (!options.intoExisting) await initVersionControl(projectPath);

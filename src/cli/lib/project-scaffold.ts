@@ -3,6 +3,7 @@ import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from './test-run-scope.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
 import { relative, resolve } from 'node:path';
 import { toPosix } from './posix-path.js';
+import { localInstallIgnores } from '../commands/skills-command.js';
 
 export interface ProjectConfig {
   name: string;
@@ -134,6 +135,10 @@ dist/
 # that directory is deleted on shutdown and this has to survive exactly that. It
 # is never carried by \`boardsmith publish\`, which ships dist/ and nothing else.
 .boardsmith-dev-store.json
+
+# BoardSmith's skills and role agents, from \`boardsmith skills install --local\`.
+# They name this machine's absolute paths, so each machine installs its own.
+${localInstallIgnores().join('\n')}
 `;
 }
 
