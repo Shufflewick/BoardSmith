@@ -104,6 +104,8 @@ export function view(game: GameRules<unknown>, state: State<unknown>, seat: numb
 export function derivedFor(game: GameRules<unknown>, spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json {
   const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, Json>;
   if (seat === undefined) return shared;
+  // No state comes with it, so only the seat's form can be checked.
+  if (!Number.isSafeInteger(seat.seat) || seat.seat < 1) throw new Error(`There is no seat ${JSON.stringify(seat.seat)} in this game.`);
   const mine = (game.derived?.mine?.(seat.view, seat.seat) ?? {}) as Record<string, Json>;
   const twice = Object.keys(mine).find((name) => Object.hasOwn(shared, name));
   if (twice !== undefined) throw new Error(`The derived value ${twice} is in both shared and mine. Give each derived value its own name.`);

@@ -41,6 +41,7 @@ describe('the rules wire', () => {
     expect(sent(wire.expire(state, { seat: '1' as never, window: 0 }))).toEqual(refused);
     const schema = schemaFromJson(sent(wire.schema));
     expect(() => viewOf(schema, state, '1' as never)).toThrow('There is no seat "1" in this game');
+    expect(() => wire.derived(viewOf(schema, state, 'spectator'), { view: viewOf(schema, state, 1), seat: '1' as never })).toThrow('There is no seat "1" in this game.');
     expect(sent(wire.bot({ view: viewOf(schema, state, 1), seats: 2, seat: '1' as never, seed: 'bot', level: 'easy' }))).toEqual(refused);
   });
 
