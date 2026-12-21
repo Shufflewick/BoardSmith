@@ -289,7 +289,11 @@ export const overlay = () => ({
       name: 'boardsmith-mutant',
       enforce: 'pre',
       load(id) {
-        return mutant && normalizePath(id.split('?')[0]) === mutantFile ? mutant.source : null;
+        const [path, query = ''] = id.split('?');
+        const params = new URLSearchParams(query);
+        // Vue fills a component's own blocks from the mutated source it already parsed; a src block it reads from disk (#2127).
+        const vueBlock = params.has('vue') && !params.has('src');
+        return mutant && !vueBlock && normalizePath(path) === mutantFile ? mutant.source : null;
       },
     },
   ],
