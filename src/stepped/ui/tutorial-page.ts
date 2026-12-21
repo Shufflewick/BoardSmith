@@ -18,7 +18,7 @@ type TutorialPageMessage =
 
 const STYLE = `
 body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column;
-  padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px); background: var(--bsg-bg); color: var(--bsg-ink); font-family: var(--bsg-ui, system-ui, sans-serif); }
+  padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px); background: var(--bsg-bg); color: var(--bsg-ink); font-family: var(--bsg-font); }
 .bs-tutorial-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: calc(0.5rem + var(--safe-top, 0px)) 1rem 0.5rem;
   background: var(--bsg-surface); border-bottom: 1px solid var(--bsg-line); }
 .bs-tutorial-bar__text { flex: 1 1 16rem; margin: 0; }

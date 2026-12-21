@@ -346,4 +346,3 @@ For a change of view that no event names, use CSS transitions on the board's own
 - No way to word an option other than by its value: the Action Panel shows a piece's id as is. Use readable option values (square names, card names) when the panel would otherwise show ids.
 - No more than one board, no other UI entry point, and no other path than `src/ui/Board.vue`.
 - No drag and drop helper.
-- The Action Panel's own buttons are the browser's default size, under the tap floor on a phone.
