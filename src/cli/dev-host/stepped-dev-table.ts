@@ -3,7 +3,7 @@ import { gameResult } from '../../stepped/platform.js';
 import type { Answer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
-import { isEnded } from '../../stepped/state.js';
+import { isEnded, seatRefusal } from '../../stepped/state.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
@@ -205,7 +205,8 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     // Wakes already due run first, so the move list's times never go back.
     play(seat: number, submission: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number }, now: number): Answer {
       const stale: Answer = { ok: false, reason: 'This move was made against an earlier step of the game. Look at the board again and choose again.' };
-      if (!Object.hasOwn(positions[at]!.state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
+      const noSeat = seatRefusal(positions[at]!.state, seat, 'game');
+      if (noSeat !== undefined) return { ok: false, reason: noSeat };
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
       if (clocked) wakeUntil(now);
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;

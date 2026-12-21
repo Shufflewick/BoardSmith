@@ -1,5 +1,5 @@
 import { key, play, settle, type GameRules, type Settled, type UndoRow } from './moves.js';
-import { applyChanges, type State } from './state.js';
+import { applyChanges, seatRefusal, type State } from './state.js';
 
 export type Undone<T> = ({ readonly ok: true; readonly rows: readonly UndoRow[] } & Settled<T>) | { readonly ok: false; readonly reason: string };
 
@@ -47,7 +47,8 @@ export function canUndo<T>(game: GameRules<T>, state: State<T>, rows: readonly U
  */
 export function undo<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[], request: { readonly seat: number; readonly step: number }): Undone<T> {
   const { seat } = request;
-  if (!Object.hasOwn(state.steps, seat)) return { ok: false, reason: `There is no seat ${seat} in this game.` };
+  const noSeat = seatRefusal(state, seat, 'game');
+  if (noSeat !== undefined) return { ok: false, reason: noSeat };
   if (request.step !== state.steps[seat]) return { ok: false, reason: 'This undo was asked for against an earlier step of the game. Look at the board again.' };
   const found = reach(game, state, rows, seat);
   if (!found.ok) return found;

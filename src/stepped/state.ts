@@ -28,6 +28,15 @@ export function isEnded(state: WorldState<unknown>): boolean {
   return state.ended === true;
 }
 
+// Object.hasOwn alone would take a seat sent as text, such as "1".
+export function isSeat(state: State<unknown>, seat: unknown): seat is number {
+  return Number.isSafeInteger(seat) && Object.hasOwn(state.steps, seat as number);
+}
+
+export function seatRefusal(state: State<unknown>, seat: unknown, place: 'game' | 'world'): string | undefined {
+  return isSeat(state, seat) ? undefined : `There is no seat ${JSON.stringify(seat)} in this ${place}.`;
+}
+
 /** One recorded change: a value set at a path, or the key at a path deleted. */
 export type Change =
   | { readonly op: 'set'; readonly path: readonly string[]; readonly value: Json }
