@@ -168,6 +168,17 @@ describe('dispatch entries', () => {
     ]);
   });
 
+  it('send a build that shows a defect in a spec test to spec at judgement, and back to build with no retry spent (#2096)', () => {
+    const text = log(
+      dispatch(1, { Outcome: 'spec-defect', Detail: 'tests/deal.test.ts deals from an empty deck in its setup' }),
+      dispatch(2, { Work: 'spec', ...J }),
+      dispatch(3, {}),
+      dispatch(4, { Outcome: 'failed' }),
+      dispatch(5, { 'Retry of': 'Dispatch 4' }),
+    );
+    expect(details(text)).toEqual([]);
+  });
+
   it('allow exactly one retry at the same role after a first failure, and refuse moving up before it', () => {
     const text = log(
       dispatch(1, { Outcome: 'failed' }),

@@ -372,6 +372,13 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
     expect(read('state-machine.md').split('- **A failed check**')[1]!.split('- **A risk**')[0]).toContain('`agent-policy verify`');
   });
 
+  it('a defect build shows in a spec test goes straight to spec at judgement, spending no build retry', () => {
+    const failing = read('routing.md').split('## When a Step Fails')[1]!.split('\n## ')[0]!;
+    expect(failing).toContain('`Outcome: spec-defect`');
+    expect(failing).toMatch(/`spec` at the\s+`judgement` role/);
+    expect(read('build/build.md')).toContain('`outcome: spec-defect`');
+  });
+
   it('build-chunk.md never dispatches build for a chunk whose spec item is unchecked', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).toMatch(/`build` is never dispatched for a chunk\s*\n?whose `spec` item is unchecked/);

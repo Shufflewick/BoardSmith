@@ -34,7 +34,10 @@ not a design choice).
 to relax an expected value. A `spec` test encodes an ask-approved claim from `## Interpretation`;
 if the test is genuinely wrong, then the claim behind it is wrong, and that is an interpretation
 change — surfaced as a question (`build/ask.md` "Ask Triple-Gate"), never settled inside
-`build`. This is the same "surface, don't unilaterally decide" boundary the
+`build`. A test that is broken while its claim stands (its setup, a helper, the API it calls) is
+not yours to fix either: stop and return `outcome: spec-defect`, naming the test and what is wrong
+with it, and `spec` fixes it (`routing.md` "When a Step Fails"). This is the same "surface, don't
+unilaterally decide" boundary the
 restructuring gate below enforces for code shape, applied to the definition of correct behavior.
 An implementation edited until the test passes is the point of this pipeline; a test edited until
 the implementation passes is its exact inversion.
