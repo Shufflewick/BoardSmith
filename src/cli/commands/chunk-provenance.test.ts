@@ -210,6 +210,39 @@ describe('computeVerificationScope — additional sources (#305)', () => {
     expect(result.failedAdditionalSources).toEqual([]);
   });
 
+  it('text sources checked out with CRLF (core.autocrlf=true) still match their recorded hashes → full (#2121)', async () => {
+    const project = await projectWithReference();
+    for (const rel of ['rulebook/source/RULES.md', REL_REFERENCE]) {
+      const path = join(project, DESIGN_DIR, rel);
+      await fs.writeFile(path, (await fs.readFile(path, 'utf-8')).replaceAll('\n', '\r\n'));
+    }
+    const result = await computeVerificationScope(project);
+    expect(result.reason).toBeUndefined();
+    expect(result.scope).toBe(SCOPE_FULL);
+  });
+
+  it('text sources archived with CRLF and checked out with LF still match their recorded hashes → full (#2121)', async () => {
+    const project = join(dir, 'windows-ingest');
+    await fs.mkdir(project, { recursive: true });
+    const rules = join(dir, 'CRLF-RULES.md');
+    const reference = join(dir, 'CRLF-REFERENCE.md');
+    await fs.writeFile(rules, '# Rules\r\n\r\nBattles follow the reference.\r\n');
+    await fs.writeFile(reference, '# Reference\r\n\r\nUnit stats.\r\n');
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await ingestArchiveCommand(rules, { project, json: true, additionalSource: [reference] });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    for (const rel of ['rulebook/source/CRLF-RULES.md', 'rulebook/source/CRLF-REFERENCE.md']) {
+      const path = join(project, DESIGN_DIR, rel);
+      await fs.writeFile(path, (await fs.readFile(path, 'utf-8')).replaceAll('\r\n', '\n'));
+    }
+    const result = await computeVerificationScope(project);
+    expect(result.reason).toBeUndefined();
+    expect(result.scope).toBe(SCOPE_FULL);
+  });
+
   it('an additional source whose archived copy is gone → additional-source-missing, naming it', async () => {
     const project = await projectWithReference();
     await fs.rm(join(project, DESIGN_DIR, REL_REFERENCE));
