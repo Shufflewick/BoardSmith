@@ -203,6 +203,10 @@ does NOT route against the plain `full` or `light` Step Checklist. Its ceremony 
 - [ ] revise
 - [ ] close
 
+A final-acceptance chunk whose `final-acceptance` item is checked but its Status still reads
+`proposed` was left there by a pipeline that did not yet write it: write `Status: built` to
+CHUNK.md, then SKETCH.md's derived pointer, and commit, before routing on.
+
 Route to the **first incomplete item** as everywhere else. `final-acceptance` dispatches
 `${CLAUDE_SKILL_DIR}/../bs-shared/build/final-acceptance.md` (its coverage check and 7-point check,
 the design-QA pass); its output becomes this chunk's playtest script, and `playtest`/`revise`/`close`

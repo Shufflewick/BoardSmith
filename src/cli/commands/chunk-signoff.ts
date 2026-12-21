@@ -854,7 +854,8 @@ async function readBuiltChunk(dir: string, slug: string): Promise<string> {
   if (status !== 'built') {
     throw new Error(
       `${rel} is "${status ?? 'missing a Status line'}", not built. A chunk is signed off once ` +
-        `its build and test steps are done and its playtest (or waiver) has happened.`,
+        `its build and test steps (for the final-acceptance chunk, its final-acceptance step) are done ` +
+        `and its playtest (or waiver) has happened.`,
     );
   }
   return chunkText;
