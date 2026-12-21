@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links this guard to the files it scans, so `--changed` runs it when one changes; nothing loads.
-import.meta.glob(['/**/*.{md,ts,mjs,vue}', '/.planning/**']);
+import.meta.glob(['/**/*.{md,ts,mjs,vue}', '/.planning/**/*.{md,ts,mjs,vue,json}']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = 'scripts/no-planning-folder.test.mjs';
