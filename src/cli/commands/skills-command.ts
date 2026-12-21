@@ -260,15 +260,15 @@ function linkGlobally(boardsmithRoot: string): void {
   }
 }
 
-// Every file a local install writes is a bs- entry of one of these folders, and each names this machine's absolute paths.
+// Exact names, not bs-*, so an author's own bs- skill or agent stays in git; every installed file names this machine's absolute paths.
 export function localInstallIgnores(): string[] {
-  const { skillRoots, agentDirs } = installLayout('', true);
-  return [...skillRoots, ...Object.values(agentDirs)].map((dir) => `${toPosix(dir)}/bs-*`);
+  return ownedPaths(installLayout('', true)).map((path) => `/${toPosix(path)}`);
 }
 
 // The home folder's install is loaded by every session, so only another folder's own install needs copying.
 export function hasLocalInstall(dir: string): boolean {
-  if (realpathSync(dir) === realpathSync(homedir())) return false;
+  const home = homedir();
+  if (existsSync(home) && realpathSync(dir) === realpathSync(home)) return false;
   const layout = installLayout(dir, true);
   return layout.skillRoots.some((root) => existsSync(join(root, SOURCE_STAMP))) || agentFiles(layout).some(({ path }) => existsSync(path));
 }

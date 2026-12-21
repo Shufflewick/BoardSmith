@@ -259,7 +259,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
 
     if (!options.intoExisting && hasLocalInstall(process.cwd())) {
       await installLocalSkills(projectPath);
-      console.log(styleText('dim', "  (installed this folder's BoardSmith skills and role agents into the game, left out of git)"));
+      console.log(styleText('dim', "  (this folder has BoardSmith's skills and role agents, so the game got its own copy, left out of git)"));
     }
 
     if (!options.intoExisting) await initVersionControl(projectPath);

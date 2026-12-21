@@ -585,6 +585,9 @@ describe('initCommand — a game made where the skills are installed locally get
     mkdirSync(home);
     mkdirSync(parent);
     stubHome(home);
+    // The test's home has no .gitconfig, so the scaffold commit needs an identity of its own.
+    for (const variable of ['GIT_AUTHOR_NAME', 'GIT_COMMITTER_NAME']) vi.stubEnv(variable, 'Test');
+    for (const variable of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) vi.stubEnv(variable, 'test@example.com');
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
 
@@ -612,6 +615,19 @@ describe('initCommand — a game made where the skills are installed locally get
     expect(await hashSkillsTree(game)).toBe(await hashSkillsTree(parent));
     expect(await hashSkillsTree(game)).not.toBe(SKILLS_TREE_ABSENT);
     expect(execSync('git status --porcelain', { cwd: game, encoding: 'utf-8' })).toBe('');
+
+    mkdirSync(join(game, '.claude', 'skills', 'bs-house-rules'));
+    writeFileSync(join(game, '.claude', 'skills', 'bs-house-rules', 'SKILL.md'), '# House rules\n');
+    expect(execSync('git status --porcelain --untracked-files=all', { cwd: game, encoding: 'utf-8' })).toBe('?? .claude/skills/bs-house-rules/SKILL.md\n');
+  });
+
+  it('scaffolds a game when the home folder does not exist', async () => {
+    stubHome(join(parent, 'no-such-home'));
+    process.chdir(parent);
+
+    await initCommand('pebble-race', { withoutRulebook: true });
+
+    expect(existsSync(join(parent, 'pebble-race', 'package.json'))).toBe(true);
   });
 
   it('copies nothing when init runs in the home folder, whose install every session already loads', async () => {
