@@ -715,7 +715,7 @@ it.only('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
     expect(result.findings[0].detail).toContain('No test citing claim 1 ran and passed');
   }, 60_000);
 
-  it('mutates a component the chunk changed, so a mounted test of it is credited and a tautology is not (#425)', async () => {
+  it('mutates a component the chunk changed, so a mounted test of it is credited and a tautology is not, with its styles processed (#425, #2127)', async () => {
     const component = `<script setup lang="ts">
 import { computed } from 'vue';
 const props = defineProps<{ score: number }>();
@@ -726,11 +726,15 @@ const verdict = computed(() => (props.score > 10 ? 'won' : 'lost'));
   <p class="result">{{ verdict }}</p>
   <p class="double">{{ props.score * 2 }}</p>
 </template>
+
+<style>
+.result { color: red; }
+</style>
 `;
     const project = await makeProject({
       'vitest.config.ts': `import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
-export default defineConfig({ plugins: [vue()], test: { environment: 'jsdom', include: ['tests/**/*.test.ts'] } });
+export default defineConfig({ plugins: [vue()], test: { environment: 'jsdom', css: true, include: ['tests/**/*.test.ts'] } });
 `,
       'src/ui/Result.vue': component,
     });

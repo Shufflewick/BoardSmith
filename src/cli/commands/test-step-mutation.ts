@@ -288,8 +288,9 @@ export const overlay = () => ({
     {
       name: 'boardsmith-mutant',
       enforce: 'pre',
+      // Only the bare id: Vue asks for a component's style and template blocks with a query and fills them itself (#2127).
       load(id) {
-        return mutant && normalizePath(id.split('?')[0]) === mutantFile ? mutant.source : null;
+        return mutant && !id.includes('?') && normalizePath(id) === mutantFile ? mutant.source : null;
       },
     },
   ],

@@ -112,6 +112,31 @@ describe('boardsmith mutate', () => {
     expect(run.stdout).toContain('A file a test reaches only through a setup file counts as imported by none');
   });
 
+  it('fails on a mounted component with styles whose test checks nothing its mutants change, rather than counting a broken load as a kill (#2127)', async () => {
+    const dir = await gameWithBranch("import { it } from 'vitest';\nit('holds', () => {});\n", {
+      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\n\nexport default defineGameViteConfig({ test: { environment: 'jsdom', css: true } });\n",
+      'src/fee.ts': '',
+      'src/ui/Result.vue': `<script setup lang="ts">
+import { computed } from 'vue';
+const props = defineProps<{ score: number }>();
+const verdict = computed(() => (props.score > 10 ? 'won' : 'lost'));
+</script>
+
+<template>
+  <p class="result">{{ verdict }}</p>
+</template>
+
+<style>
+.result { color: red; }
+</style>
+`,
+      'tests/result.test.ts': "import { it, expect } from 'vitest';\nimport { mount } from '@vue/test-utils';\nimport Result from '../src/ui/Result.vue';\nit('shows a result', () => { expect(mount(Result, { props: { score: 11 } }).find('.result').exists()).toBe(true); });\n",
+    });
+    const run = await spawnCli(['mutate', '--base', 'main', '--project', dir]);
+    expect(run.stdout).toMatch(/src\/ui\/Result\.vue:\d+ .+: no test failed/);
+    expect(run.code).toBe(1);
+  });
+
   it('refuses a boardsmith.json that is not valid JSON, naming it, before any git work (#1499)', async () => {
     const tree = tempTree('bs-mutate-');
     const dir = join(tree, 'game');
