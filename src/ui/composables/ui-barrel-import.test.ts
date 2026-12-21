@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// Deliberately installs no matchMedia stub: importing the barrel under jsdom without one is the test.
 import { describe, it, expect } from 'vitest';
 
 // Loaded at collection, where no test timeout applies (#365); the rejection is kept so the first test fails by name.
@@ -9,12 +8,12 @@ const barrel: { module?: typeof import('../index.js'); error?: unknown } = await
 );
 
 describe('boardsmith/ui barrel import — TOOL-03 (D19): side-effect-free under jsdom', () => {
-  it('imports the ui barrel under jsdom with no matchMedia stub without throwing', () => {
+  it('imports the ui barrel under jsdom without throwing', () => {
     expect(barrel.error).toBeUndefined();
     expect(barrel.module).toBeDefined();
   });
 
-  it('prefersReducedMotion is defined on the barrel after a no-stub import', () => {
+  it('prefersReducedMotion is defined on the barrel', () => {
     expect(barrel.module?.prefersReducedMotion).toBeDefined();
   });
 

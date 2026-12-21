@@ -18,7 +18,7 @@ function unreported(stdout: string): string {
 
 async function runVerifyCli(args: string[], stallAfterMs: number): Promise<SpawnResult> {
   const started = new Started();
-  // vitest 3 sets FORCE_TTY="" in its workers, and the vitest a CLI starts reads any FORCE_TTY as a terminal.
+  // vitest sets FORCE_TTY="" in its workers, and the vitest a CLI starts reads any FORCE_TTY as a terminal.
   const { child } = started.spawn([CLI_BIN, 'verify', ...args], REPO_ROOT, { FORCE_TTY: undefined }, { ownGroup: true });
   let stdout = '';
   let stderr = '';

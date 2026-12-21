@@ -28,7 +28,7 @@ export async function spawnPipelineCli(args: string[], cwd: string = REPO_ROOT):
 
 async function spawnBin(bin: string, args: string[], cwd: string): Promise<SpawnResult> {
   try {
-    // vitest 3 sets FORCE_TTY="" in its workers, and the vitest a CLI starts reads any FORCE_TTY as a terminal and prints colours.
+    // vitest sets FORCE_TTY="" in its workers, and the vitest a CLI starts reads any FORCE_TTY as a terminal and prints colours.
     const { FORCE_TTY: _workerTty, ...env } = process.env;
     // vitest colours its output on Windows even off a terminal, so the run is told plainly to print none.
     const { stdout, stderr } = await execFileAsync(process.execPath, [bin, ...args], { cwd, env: { ...env, NO_COLOR: '1' } });

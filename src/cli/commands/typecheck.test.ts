@@ -90,6 +90,25 @@ describe('boardsmith typecheck in a game', () => {
     expect(commandBuildDirs(dir, 'typecheck')).toEqual([]);
   });
 
+  it("passes a game whose tsconfig emits to an outDir and sets no rootDir, as the scaffold's does", async () => {
+    const dir = await game({
+      compilerOptions: { ...TSCONFIG.compilerOptions, noEmit: undefined, declaration: true, outDir: './dist' },
+      include: ['src/**/*.ts'],
+    });
+    await fs.writeFile(join(dir, 'src', 'answer.ts'), CLEAN_TS);
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
+  it('passes a data attribute on a native element, which HTML allows on any element', async () => {
+    const dir = await game({ include: ['src/ui/Tile.vue'] });
+    await fs.writeFile(join(dir, 'src', 'ui', 'Tile.vue'), '<template><button data-square="a1">a1</button></template>\n');
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
   it('names tsconfig.json, not the file it generates, in what the compiler says about the config', async () => {
     const run = await spawnCli(['typecheck'], await game({ include: ['nothing/**/*.ts'] }));
     expect(run.stdout).toContain("config file 'tsconfig.json'");

@@ -38,7 +38,14 @@ if (session) {
 
   const takes = [];
   // By script, not path: a component's scoped-style module has the component's own path (#1937).
-  const scriptPaths = new Map();
+  const scripts = {};
+  // vitest inlines no source map unless a debugger listens, so each one comes from the module it ran, read before a reload can drop it.
+  const sourceMapOf = (path, source) => {
+    for (const module of globalThis.__vitest_worker__?.evaluatedModules?.getModulesByFile(path) ?? []) {
+      if (module.meta?.sourceMap && source.includes(module.meta.code)) return module.meta.sourceMap;
+    }
+    return null;
+  };
   let testPath;
   // Concurrent tests' takes overlap, so no test's own share can be told apart.
   let apart = true;
@@ -49,25 +56,26 @@ if (session) {
       const raw = script.url.startsWith('file://') ? fileURLToPath(script.url) : script.url;
       const path = raw.replaceAll('/', pathSep);
       if (!normalize(path).startsWith(normSourceDir) || path.includes('?')) continue;
-      scriptPaths.set(script.scriptId, path);
+      if (!scripts[script.scriptId]) {
+        const source = (await post('Debugger.getScriptSource', { scriptId: script.scriptId })).scriptSource;
+        scripts[script.scriptId] = { path, source, sourceMap: sourceMapOf(raw.split(pathSep).join('/'), source) };
+      }
       modules[script.scriptId] = script.functions.flatMap((f) => f.ranges.map((r) => [r.startOffset, r.endOffset, r.count]));
     }
     takes.push({ test, modules });
   }
   // The file's own task names it: a shared worker's expect state still names the file before.
-  beforeAll(async (file) => {
+  beforeAll(async ({}, file) => {
     testPath = file.filepath;
     await take(null);
   });
   beforeEach(() => take(null));
-  afterEach((context) => {
-    if (context.task.concurrent) apart = false;
-    return take({ name: fullName(context.task), line: context.task.location?.line ?? null });
+  afterEach(({ task }) => {
+    if (task.concurrent) apart = false;
+    return take({ name: fullName(task), line: task.location?.line ?? null });
   });
   afterAll(async () => {
     await take(null);
-    const scripts = {};
-    for (const [scriptId, path] of scriptPaths) scripts[scriptId] = { path, source: (await post('Debugger.getScriptSource', { scriptId })).scriptSource };
     writeFileSync(outFile(testPath), JSON.stringify({ takes, scripts, apart }));
     session.disconnect();
   });
@@ -83,7 +91,7 @@ interface CoveredTest {
 
 interface CoverageFile {
   takes: Array<{ test: CoveredTest | null; modules: Record<string, Range[]> }>;
-  scripts: Record<string, { path: string; source: string }>;
+  scripts: Record<string, { path: string; source: string; sourceMap: string | null }>;
   apart: boolean;
 }
 
@@ -163,10 +171,9 @@ const VITE_NODE_WRAPPER = /^'use strict';async \([^)]*\)=>\{\{/;
 
 type LineRuns = Map<number, Array<{ column: number; ran: boolean[] }>>;
 
-function scriptRuns(text: string, takes: CoverageFile['takes'], scriptId: string, byLine: LineRuns): void {
-  const map = /\/\/# sourceMappingURL=data:application\/json;[^,]*base64,([A-Za-z0-9+/=]+)\s*$/m.exec(text);
-  if (!map) return;
-  const mappings = (JSON.parse(Buffer.from(map[1], 'base64').toString('utf-8')) as { mappings: string }).mappings;
+function scriptRuns(text: string, sourceMap: string | null, takes: CoverageFile['takes'], scriptId: string, byLine: LineRuns): void {
+  if (sourceMap === null) return;
+  const mappings = (JSON.parse(sourceMap) as { mappings: string }).mappings;
   const wrapper = VITE_NODE_WRAPPER.exec(text)?.[0].length ?? 0;
   const lineStarts = [0];
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
@@ -192,14 +199,14 @@ function scriptRuns(text: string, takes: CoverageFile['takes'], scriptId: string
 function moduleRuns(file: CoverageFile, projectPath: (absPath: string) => string): { ranAnywhere: Map<string, boolean[]>; positions: Map<string, LineRuns> } {
   const ranAnywhere = new Map<string, boolean[]>();
   const positions = new Map<string, LineRuns>();
-  for (const [scriptId, { path, source }] of Object.entries(file.scripts)) {
+  for (const [scriptId, { path, source, sourceMap }] of Object.entries(file.scripts)) {
     const anyRan = file.takes.map((t) => (t.modules[scriptId] ?? []).some((r) => r[2] > 0));
     if (!anyRan.some(Boolean)) continue;
     const module = projectPath(path);
     const before = ranAnywhere.get(module);
     ranAnywhere.set(module, before ? anyRan.map((r, i) => r || before[i]) : anyRan);
     const byLine = positions.get(module) ?? new Map();
-    scriptRuns(source, file.takes, scriptId, byLine);
+    scriptRuns(source, sourceMap, file.takes, scriptId, byLine);
     positions.set(module, byLine);
   }
   for (const byLine of positions.values()) for (const entries of byLine.values()) entries.sort((a, b) => a.column - b.column);

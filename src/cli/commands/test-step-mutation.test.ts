@@ -924,7 +924,8 @@ import { fee } from '../src/fee';
 it('runs', () => { fee(NAMES.length); expect(1).toBe(1); });
 `,
         {
-          'src/names.ts': `export const NAMES = "a"${' + "b"'.repeat(20_000)};\n`,
+          // Deep enough for the check's parser to give up, shallow enough for vitest itself to load.
+          'src/names.ts': `export const NAMES = "a"${' + "b"'.repeat(2_000)};\n`,
           'src/fee.ts': 'export function fee(n: number): number {\n  return n + 1;\n}\n',
         },
       );
@@ -1136,7 +1137,7 @@ export function fee(price: number): number {
       'vitest',
       "const { dirname, join } = require('node:path');\n" +
         "require('node:fs').mkdirSync(join(dirname(process.argv[process.argv.indexOf('--config') + 1]), 'report.json'));\n",
-      { version: '3.2.0' },
+      { version: '5.1.2' },
     );
     for (const key of ['HOME', 'TMPDIR', 'PATH', 'NODE_OPTIONS'] as const) vi.stubEnv(key, sandbox.env[key]!);
     try {
@@ -1153,7 +1154,7 @@ export function fee(price: number): number {
     const project = await designProjectFixtures(() => sandbox.root).makeProject({
       'src/rules.ts': 'export const enabled = true;\n',
       'vitest.config.ts': `export default { test: {
-  include: ['tests/**/*.test.ts'], pool: 'forks', minWorkers: 2, maxWorkers: 2,
+  include: ['tests/**/*.test.ts'], pool: 'forks', maxWorkers: 2,
   testTimeout: 120000, cache: false,
 } };\n`,
     });
@@ -1205,7 +1206,7 @@ it('catches the changed value after the other worker starts', async () => {
     const project = await designProjectFixtures(() => sandbox.root).makeProject({
       'src/rules.ts': 'export const enabled = true;\n',
       'vitest.config.ts': `export default { test: {
-  include: ['tests/**/*.test.ts'], minWorkers: 1, maxWorkers: 1, cache: false,
+  include: ['tests/**/*.test.ts'], maxWorkers: 1, cache: false,
 } };\n`,
     });
     await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), DIR_SYMLINK);
@@ -1422,7 +1423,7 @@ it('reads the rule', () => { expect(ready).toBe(true); expect(typeof enabled).to
     expect(result.summary.mutants).toBe(0);
   }, 60_000);
 
-  describe('a project with Vitest workspace projects (#937)', () => {
+  describe('a project with Vitest test projects (#937)', () => {
     const PROJECT_CONFIG = `import { defineConfig } from 'vitest/config';
 export default defineConfig({ test: { include: ['tests/**/*.test.ts'], environment: 'node' } });
 `;
@@ -1431,62 +1432,32 @@ import { bid } from '../src/rules';
 it('a higher offer wins', () => { expect(bid(3, 4)).toBe(true); });
 it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
 `;
-    const workspace = (entry: string) =>
-      `import { defineWorkspace } from 'vitest/config';\nexport default defineWorkspace([${entry}]);\n`;
-    const INLINE = "{ extends: './project.config.mts', test: { name: 'separate-project' } }";
+    const projects = (entry: string) =>
+      `import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { projects: [${entry}] } });\n`;
+    const INLINE = "{ extends: './vitest.project.config.mts', test: { name: 'separate-project' } }";
 
     async function diffCheck(files: Record<string, string>) {
-      const project = await makeProject({ 'src/rules.ts': RULES, 'project.config.mts': PROJECT_CONFIG, 'tests/bid.test.ts': BID_TEST, ...files });
+      const project = await makeProject({ 'src/rules.ts': RULES, 'vitest.project.config.mts': PROJECT_CONFIG, 'tests/bid.test.ts': BID_TEST, ...files });
       return runDiffMutationCheck({ projectDir: project, added: new Map([['src/rules.ts', lines(2)]]), log: () => {} });
     }
 
     it('runs each mutant in an inline project the config names', async () => {
-      const result = await diffCheck({
-        'vitest.config.ts': "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { workspace: './projects.mts' } });\n",
-        'projects.mts': workspace(INLINE),
-      });
+      const result = await diffCheck({ 'vitest.config.mts': projects(INLINE) });
       expect(result.survivors).toEqual([]);
       expect(result.summary.killed).toBe(result.summary.mutants);
       expect(result.summary.mutants).toBeGreaterThan(0);
-    }, 120_000);
-
-    it("finds the game's own vitest.workspace file and runs each mutant in its projects", async () => {
-      const result = await diffCheck({
-        'vitest.config.ts': "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['none/**'] } });\n",
-        'vitest.workspace.mts': workspace(INLINE),
-      });
-      expect(result.notGreen).toBeUndefined();
-      expect(result.survivors).toEqual([]);
-      expect(result.summary.killed).toBe(result.summary.mutants);
     }, 120_000);
 
     it('refuses a project named by its config file path, which the mutant cannot reach', async () => {
-      await expect(diffCheck({ 'vitest.workspace.mts': workspace("'./project.config.mts'") })).rejects.toThrow(
-        /Vitest project ".+" \(project\.config\.mts\) does not load the mutation check's mutant, so its tests would run against the original code\. Name it in the workspace as an inline project, \{ extends: '\.\/project\.config\.mts' \}, and run the check again\./,
+      await expect(diffCheck({ 'vitest.config.mts': projects("'./vitest.project.config.mts'") })).rejects.toThrow(
+        /Vitest project ".+" \(vitest\.project\.config\.mts\) does not load the mutation check's mutant, so its tests would run against the original code\. Name it in test\.projects as an inline project, \{ extends: '\.\/vitest\.project\.config\.mts' \}, and run the check again\./,
       );
     }, 120_000);
 
-    it('runs each mutant in a project the workspace defines by a function', async () => {
+    it('runs each mutant in a project the config defines by a function', async () => {
       const result = await diffCheck({
-        'vitest.workspace.mts': workspace("async () => ({ extends: './project.config.mts', test: { name: 'from-a-function' } })"),
+        'vitest.config.mts': projects("async () => ({ extends: './vitest.project.config.mts', test: { name: 'from-a-function' } })"),
       });
-      expect(result.survivors).toEqual([]);
-      expect(result.summary.killed).toBe(result.summary.mutants);
-      expect(result.summary.mutants).toBeGreaterThan(0);
-    }, 120_000);
-
-    it('refuses a workspace that names the root config itself, which the mutant cannot reach', async () => {
-      await expect(diffCheck({ 'vitest.config.mts': PROJECT_CONFIG, 'vitest.workspace.mts': workspace("'./vitest.config.mts'") })).rejects.toThrow(
-        /Vitest project ".+" \(vitest\.config\.mts\) does not load the mutation check's mutant[^]*\{ extends: '\.\/vitest\.config\.mts' \}/,
-      );
-    }, 120_000);
-
-    it("resolves a workspace file's root against that file, as the installed Vitest 3 does", async () => {
-      const result = await diffCheck({
-        'vitest.config.ts': "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { workspace: './config/projects.mts' } });\n",
-        'config/projects.mts': "export default [{ extends: '../project.config.mts', root: '..', test: { name: 'nested' } }];\n",
-      });
-      expect(result.notGreen).toBeUndefined();
       expect(result.survivors).toEqual([]);
       expect(result.summary.killed).toBe(result.summary.mutants);
       expect(result.summary.mutants).toBeGreaterThan(0);
@@ -1519,27 +1490,25 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       );
     });
 
-    it('refuses a project with Vitest 2 installed, saying how to upgrade it (#1435)', async () => {
-      await expect(pnpmProject({ version: '2.1.9' })).rejects.toThrow(
-        'The mutation check needs Vitest 3 or later, and this project has Vitest 2.1.9 installed.\n' +
-          'Upgrade it with: npm install -D vitest@3',
+    it('refuses a project with Vitest 4 installed, saying how to upgrade it (#1435)', async () => {
+      await expect(pnpmProject({ version: '4.1.10' })).rejects.toThrow(
+        'The mutation check needs Vitest 5 or later, and this project has Vitest 4.1.10 installed.\n' +
+          'Upgrade it with: npm install -D vitest@5',
       );
     });
 
-    describe('the generated config, as Vitest 3 reads it', () => {
+    describe('the generated config, as Vitest reads it', () => {
       const HOOK = 'boardsmith-mutant';
       const hasHook = (project: { plugins?: Array<{ name?: string }> }) => project.plugins?.some((p) => p.name === HOOK) ?? false;
 
-      async function generated(files: Record<string, string>, vitestMajor: number) {
+      async function generated(files: Record<string, string>) {
         const project = await makeProject({ 'src/rules.ts': RULES, ...files });
         const workDir = join(project, '.boardsmith', 'run');
         await fs.mkdir(workDir, { recursive: true });
-        const configPath = await writeRunConfig(project, workDir, vitestMajor);
-        vi.stubEnv('BOARDSMITH_WORKSPACE', undefined);
-        onTestFinished(() => { vi.unstubAllEnvs(); });
+        const configPath = await writeRunConfig(project, workDir);
         // Dynamic import: the config this test just generated.
         const { default: config } = await import(configPath);
-        return { project, workDir, config: await config({ command: 'serve', mode: 'test' }) };
+        return { project, config: await config({ command: 'serve', mode: 'test' }) };
       }
 
       it('adds the mutant to each inline project of test.projects, resolving its paths against the root', async () => {
@@ -1547,7 +1516,7 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
           'vitest.config.ts': `import { defineConfig } from 'vitest/config';
 export default defineConfig({ test: { projects: [{ extends: './a.config.ts', root: './sub', test: { name: 'a' } }, './b.config.ts'] } });
 `,
-        }, 3);
+        });
         const [inline, byPath] = config.test.projects;
         const hooked = await inline;
         expect(hasHook(hooked)).toBe(true);
@@ -1555,33 +1524,8 @@ export default defineConfig({ test: { projects: [{ extends: './a.config.ts', roo
         expect(hooked.root).toBe(join(project, 'sub'));
         expect(hooked.test.name).toBe('a');
         expect(byPath).toBe('./b.config.ts');
-        expect(config.test.workspace).toBeUndefined();
       });
 
-      it('adds the mutant to each inline project of an array test.workspace', async () => {
-        const { config } = await generated({
-          'vitest.config.ts': `import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { workspace: [{ test: { name: 'a' } }] } });
-`,
-        }, 3);
-        expect(hasHook(await config.test.workspace[0])).toBe(true);
-      });
-
-      it("resolves a workspace file's extends and root against that file", async () => {
-        const { project, workDir, config } = await generated({
-          'vitest.config.ts': `import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { workspace: './config/projects.ts' } });
-`,
-          'config/projects.ts': "export default [{ extends: '../a.config.ts', root: '../sub' }];\n",
-        }, 3);
-        expect(config.test.workspace).toBe(join(workDir, 'workspace.mjs'));
-        // Dynamic import: the workspace module this test just generated.
-        const { default: entries } = await import(config.test.workspace);
-        const hooked = await entries[0];
-        expect(hasHook(hooked)).toBe(true);
-        expect(hooked.extends).toBe(join(project, 'a.config.ts'));
-        expect(hooked.root).toBe(join(project, 'sub'));
-      });
     });
   });
 
@@ -1683,20 +1627,18 @@ describe('resolveVitest (#2074)', () => {
     const resolved = await resolveVitest(project);
     expect(resolved.command).toBe(process.execPath);
     expect(resolved.prefixArgs).toEqual([join(project, 'node_modules', 'vitest', 'vitest.mjs')]);
-    expect(resolved.major).toBeGreaterThanOrEqual(3);
   });
 
   it('supports a string bin field in node_modules/vitest/package.json', async () => {
     const tree = tempTree('bs-resolve-vitest-');
     const project = await designProjectFixtures(() => tree).makeProject({
-      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.7', bin: './cli.mjs' }),
+      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '5.1.2', bin: './cli.mjs' }),
       'node_modules/vitest/cli.mjs': 'export {};\n',
     });
     const resolved = await resolveVitest(project);
     expect(resolved).toEqual({
       command: process.execPath,
       prefixArgs: [join(project, 'node_modules', 'vitest', 'cli.mjs')],
-      major: 3,
     });
   });
 
@@ -1704,7 +1646,7 @@ describe('resolveVitest (#2074)', () => {
     const tree = tempTree('bs-resolve-vitest-');
     const project = await designProjectFixtures(() => tree).makeProject({
       'node_modules/.bin/vitest': '#!/usr/bin/env node\n',
-      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.7' }),
+      'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '5.1.2' }),
     });
     await expect(resolveVitest(project)).rejects.toThrow(
       "This project's node_modules/vitest has no vitest script to run, so its install is incomplete.\nReinstall it with: npm install -D vitest",
@@ -1715,7 +1657,7 @@ describe('resolveVitest (#2074)', () => {
     const project = await makeProject({
       'src/rules.ts': 'export const enabled = true;\n',
       'vitest.config.ts': `export default { test: {
-  include: ['tests/**/*.test.ts'], pool: 'forks', minWorkers: 2, maxWorkers: 2,
+  include: ['tests/**/*.test.ts'], pool: 'forks', maxWorkers: 2,
   testTimeout: 120000, cache: false,
 } };\n`,
       'tests/busy.test.ts': `import { it } from 'vitest';

@@ -71,7 +71,7 @@ describe('every doc block that shows its imports is compiled (#1050)', () => {
   });
 
   it('finds none in docs/*.md and docs/api/*.md', () => {
-    const docs = import.meta.glob<string>(['/docs/*.md', '/docs/api/*.md'], { eager: true, import: 'default' });
+    const docs = import.meta.glob<string>(['/docs/*.md', '/docs/api/*.md'], { query: '?raw', eager: true, import: 'default' });
     const unmarked = Object.entries(docs).flatMap(([path, text]) =>
       unmarkedFileBlocks(text).map((line) => `${path.slice(1)}:${line}`),
     );

@@ -38,7 +38,7 @@ if (node && lines.length === 0) {
   await post('Debugger.setSkipAllPauses', { skip: true });
 }
 // The file's own task names it: a shared worker's expect state still names the file before.
-beforeAll((file) => {
+beforeAll(({}, file) => {
   if (!node) return;
   record = node.path.join(process.env.BOARDSMITH_REACH, encodeURIComponent(node.fs.realpathSync(file.filepath)));
   node.fs.appendFileSync(record, lines.map((line) => line + '\\n').join(''));

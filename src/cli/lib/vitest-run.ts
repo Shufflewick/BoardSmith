@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { posixRelative, toPosix } from './posix-path.js';
 import { runToolLogged } from './run-tool.js';
+import type { TestModuleState } from 'vitest/node';
 import { TEST_PROGRESS_FILE_ENV, type TestProgressEvent } from './test-progress-reporter.js';
 
 // vitest prints its summary last, so a killed run names nothing; the log and progress file let it say how it ended (#429).
@@ -15,7 +16,7 @@ interface VitestEnd {
 export interface TestProgress {
   files: string[] | undefined;
   started: Set<string>;
-  done: Map<string, string>;
+  done: Map<string, TestModuleState>;
   finished: boolean;
 }
 
@@ -125,7 +126,7 @@ function finishedRun(end: VitestEnd, progress: TestProgress, files: string[], sh
       'A file stops without a result when the worker process running it exited, so its tests did not all run.',
     ];
   }
-  const failed = files.filter((f) => progress.done.get(f) === 'fail');
+  const failed = files.filter((f) => progress.done.get(f) === 'failed');
   if (failed.length > 0) return [`Tests failed in ${plural(failed.length, 'file', 'files')}:`, ...failed.map(show)];
   if (end.code !== 0) {
     return [

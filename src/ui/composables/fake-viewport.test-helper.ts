@@ -1,4 +1,4 @@
-// jsdom ships no matchMedia; this answers only the queries the shells ask, such as `(width < Npx)`.
+// jsdom's matchMedia knows one fixed screen; this answers only the queries the shells ask, such as `(width < Npx)`, for a size the test sets.
 type Size = { width: number; height: number };
 type Listener = (event: { matches: boolean; media: string }) => void;
 

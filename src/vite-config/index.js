@@ -1,4 +1,3 @@
-import { readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { configDefaults, mergeConfig } from 'vitest/config';
@@ -48,7 +47,7 @@ export function defineGameViteConfig(overrides = {}) {
       resolve: { dedupe: ['vue'] },
       test: {
         exclude: [...configDefaults.exclude, ...GAME_EXCLUDES],
-        poolOptions: TEST_POOL_OPTIONS,
+        execArgv: TEST_EXEC_ARGV,
       },
     },
     overrides,
@@ -58,14 +57,12 @@ export function defineGameViteConfig(overrides = {}) {
 }
 
 // Node 25+ defines a global localStorage that is undefined without --localstorage-file and hides jsdom's.
-const WORKER_EXEC_ARGV = ['--no-experimental-webstorage'];
-export const TEST_POOL_OPTIONS = { forks: { execArgv: WORKER_EXEC_ARGV }, threads: { execArgv: WORKER_EXEC_ARGV } };
+export const TEST_EXEC_ARGV = ['--no-experimental-webstorage'];
 
 /**
  * Files no test imports whose change makes `vitest --changed` run the whole suite: vitest's own
- * triggers, the project's `vite.config.*` or `vitest.config.*` (vitest 3's default glob ends in `/**`
- * and so misses the file itself, #1419, #1420), and its `boardsmith.json`,
- * which a game's tests may read (#1211). BoardSmith's own vitest config uses it too.
+ * triggers (among them the project's `vite.config.*` and `vitest.config.*`, #1419, #1420), and its
+ * `boardsmith.json`, which a game's tests may read (#1211). BoardSmith's own vitest config uses it too.
  *
  * Every trigger is anchored at the project root (vite's `root`, not a `test.root` inside it), which a
  * plugin learns from the config it is handed (#1307): vitest matches triggers against absolute paths
@@ -80,12 +77,10 @@ export function rerunTriggers() {
     config(config) {
       // vitest compares forward-slash paths, so a Windows root is written with them before glob characters are escaped.
       const root = resolve(config.root || process.cwd()).split(sep).join('/').replace(/[\\*?[\]{}()!+@|]/g, '\\$&');
-      return { test: { forceRerunTriggers: [...configDefaults.forceRerunTriggers, '{vitest,vite}.config.*', 'boardsmith.json'].map((trigger) => `${root}/${trigger}`) } };
+      return { test: { forceRerunTriggers: [...configDefaults.forceRerunTriggers, 'boardsmith.json'].map((trigger) => `${root}/${trigger}`) } };
     },
   };
 }
-
-const WORKSPACE_FILE = /^vitest\.(workspace|projects)\.([cm]?[jt]s|json)$/;
 
 /**
  * Gives each inline test project the run's test class (#2003). vitest starts an inline project in its
@@ -183,13 +178,6 @@ function testClasses() {
   return {
     name: 'boardsmith:test-classes',
     config(config, { mode }) {
-      const projectRoot = resolve(config.root || process.cwd());
-      if (config.test?.workspace !== undefined || (!config.test?.projects && readdirSync(projectRoot).some((name) => WORKSPACE_FILE.test(name)))) {
-        throw new Error(
-          "A Vitest workspace (test.workspace, or a vitest.workspace or vitest.projects file) builds configs that would not keep to the run's test class. " +
-            'List the projects inline in test.projects in vite.config.ts instead, and delete the workspace.',
-        );
-      }
       if (config.test?.projects) config.test.projects = config.test.projects.map((project) => classedProject(project, mode));
       return { test: { exclude: classExclude(mode) } };
     },

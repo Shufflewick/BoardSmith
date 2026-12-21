@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
 import { BROWSER_FLOOR_NAMES } from '../lib/browser-floor.js';
 import { realtimeProject } from './realtime-project.test-helper.js';
-import guide from '../../../docs/ui.md';
+import guide from '../../../docs/ui.md?raw';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');

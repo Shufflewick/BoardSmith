@@ -27,11 +27,12 @@
   },
   // So editors flag an undeclared component prop too; boardsmith typecheck forces it either way (#1862, #1863).
   "vueCompilerOptions": {
-    "checkUnknownProps": true
+    "checkUnknownProps": true,
+    "dataAttributes": ["data-*"]
   },
   // The whole package: every `.ts` and `.vue` under src/ (tests included), the
   // documentation tests, and the vitest config. `vue-tsc` checks `.vue` SFC
   // scripts AND templates; plain `tsc` sees neither.
-  "include": ["src/**/*.ts", "src/**/*.vue", "docs/**/*.ts", "vitest.config.ts", "markdown.d.ts"],
+  "include": ["src/**/*.ts", "src/**/*.vue", "docs/**/*.ts", "vitest.config.ts"],
   "exclude": ["node_modules"]
 }

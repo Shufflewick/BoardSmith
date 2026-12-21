@@ -5,8 +5,6 @@ import { join, matchesGlob, relative, resolve, sep } from 'node:path';
 
 // Reads every tracked file; vite cannot load all kinds as modules, so a glob over them breaks --changed.
 const UNLINKABLE = new Set(['scripts/check-no-control-bytes.test.mjs']);
-// Files vite cannot load as modules, so no glob can link them: tsconfig.json is JSON with comments.
-const UNLINKABLE_FILES = new Set(['tsconfig.json']);
 
 // picomatch's `dir/**` also matches `dir`.
 const rerunsAll = (file, triggers) => triggers.some((glob) => matchesGlob(file, glob) || matchesGlob(file, glob.replace(/\/\*\*$/, '')));
@@ -31,22 +29,26 @@ export function setup(project) {
       execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0'),
     );
     const byTest = Map.groupBy(
-      reads.filter(({ test, file }) => files.has(file) && !UNLINKABLE_FILES.has(file) && !UNLINKABLE.has(rel(test)) && !rerunsAll(`${slashed(root)}/${file}`, project.config.forceRerunTriggers)),
+      reads.filter(({ test, file }) => files.has(file) && !UNLINKABLE.has(rel(test)) && !rerunsAll(`${slashed(root)}/${file}`, project.config.forceRerunTriggers)),
       ({ test }) => test,
     );
     const unlinked = new Map();
-    for (const [test, read] of byTest) {
-      // vitest's own walk for `--changed`: it loads modules no test loaded and drops `?raw` and other query imports.
-      const linked = await project.vitest.specifications.getTestDependencies(project.createSpecification(test)).catch((error) => {
-        throw new Error(
-          `${rel(test)} links a file vite cannot load as a module, so \`vitest run --changed\` fails for every change ` +
-            `(${error.id ? rel(error.id) : 'a linked file'}: ${error.message}). Take it out of the test's glob, and if the test ` +
-            'reads it, add it to UNLINKABLE_FILES in scripts/reads-guard/global-setup.mjs.',
-        );
-      });
-      const deps = new Set([...linked].map((dep) => resolve(dep)));
-      const missing = read.map(({ file }) => file).filter((file) => resolve(root, file) !== resolve(test) && !deps.has(resolve(root, file)));
-      if (missing.length > 0) unlinked.set(test, missing);
+    const { vitest } = project;
+    const related = vitest.config.related;
+    try {
+      for (const [test, read] of byTest) {
+        const missing = [];
+        for (const file of new Set(read.map((entry) => entry.file))) {
+          if (resolve(root, file) === resolve(test)) continue;
+          // vitest's own walk for `--changed`: does a change to this file alone rerun the test?
+          vitest.config.related = [resolve(root, file)];
+          const rerun = await vitest.getRelevantTestSpecifications([test]);
+          if (!rerun.some((spec) => resolve(spec.moduleId) === resolve(test))) missing.push(file);
+        }
+        if (missing.length > 0) unlinked.set(test, missing);
+      }
+    } finally {
+      vitest.config.related = related;
     }
     if (unlinked.size === 0) return;
 
@@ -59,7 +61,7 @@ export function setup(project) {
       'These tests read repository files they do not import, so `vitest run --changed` (agent-policy verify) does ' +
         `not run them when only those files change:\n${lines.join('\n')}\n` +
         "Link what each test reads with `import.meta.glob(['/<folder>/**/*.<ext>'])` over the files it scans, " +
-        "which loads nothing (a glob with `{ query: '?raw' }` does not link), or import the file.",
+        'which loads nothing, or import the file.',
     );
   };
 }

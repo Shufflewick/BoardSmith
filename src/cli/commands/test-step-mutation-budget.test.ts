@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { limitWorkers, runDiffMutationCheck, writeRunConfig } from './test-step-mutation.js';
+import { runDiffMutationCheck, writeRunConfig } from './test-step-mutation.js';
 import { designProjectFixtures } from './design-project.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { fixtureSandbox, stubSandboxEnv, VITEST_PERMISSIONS } from '../../testing/fixture-sandbox.test-helper.js';
@@ -177,34 +177,15 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
       vi.unstubAllEnvs();
     }
   });
-
-  for (const [settings, named] of [
-    [", poolOptions: { forks: { maxForks: 4 } }", 'poolOptions.forks.maxForks'],
-    [", poolMatchGlobs: [['tests/fee.test.ts', 'threads']]", 'poolMatchGlobs'],
-  ] as const) {
-    it(`refuses a Vitest config whose ${named} would run more workers than the budget`, async () => {
-      try {
-        const dir = await project(2, settings);
-        await expect(check(dir, { trials: 2, workers: 2 })).rejects.toThrow(new RegExp(`budget of 2 test workers.*sets ${named.replaceAll('.', '\\.')}`));
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    });
-  }
 });
 
-describe('the budget a Vitest 4 run is held to (#1310)', () => {
-  it('passes Vitest 4 no --minWorkers, which it removed, and Vitest 3 a minimum of one', () => {
-    expect(limitWorkers(2, 4, {})).toEqual(['--maxWorkers=2']);
-    expect(limitWorkers(2, 3, {})).toEqual(['--maxWorkers=2', '--minWorkers=1']);
-  });
-
-  async function refusal(vitestMajor: number, root: object, projects: object[]): Promise<string | undefined> {
+describe('the budget a Vitest run is held to (#1310)', () => {
+  async function refusal(root: object, projects: object[]): Promise<string | undefined> {
     try {
       const dir = await project(2);
       const workDir = join(dir, '.boardsmith', 'run');
       await fs.mkdir(workDir, { recursive: true });
-      const configPath = await writeRunConfig(dir, workDir, vitestMajor);
+      const configPath = await writeRunConfig(dir, workDir);
       vi.stubEnv('BOARDSMITH_WORKERS', '2');
       // Dynamic import: the config this test just generated.
       const { default: config } = await import(configPath);
@@ -222,17 +203,17 @@ describe('the budget a Vitest 4 run is held to (#1310)', () => {
     }
   }
 
-  it("refuses a Vitest 4 project whose own maxWorkers is over the budget, since Vitest 4 runs that project's files with it", async () => {
-    const message = await refusal(4, { maxWorkers: 2 }, [{ pool: 'forks', maxWorkers: 2 }, { pool: 'forks', maxWorkers: 4 }]);
+  it("refuses a project whose own maxWorkers is over the budget, since Vitest runs that project's files with it", async () => {
+    const message = await refusal({ maxWorkers: 2 }, [{ pool: 'forks', maxWorkers: 2 }, { pool: 'forks', maxWorkers: 4 }]);
     expect(message).toMatch(/budget of 2 test workers.*VITEST_MAX_WORKERS\) sets maxWorkers, which Vitest uses/);
   });
 
-  it('runs a Vitest 4 project whose maxWorkers is within the budget', async () => {
-    expect(await refusal(4, { maxWorkers: 2 }, [{ pool: 'forks', maxWorkers: 1 }, { pool: 'forks' }])).toBeUndefined();
+  it('runs a project whose maxWorkers is within the budget', async () => {
+    expect(await refusal({ maxWorkers: 2 }, [{ pool: 'forks', maxWorkers: 1 }, { pool: 'forks' }])).toBeUndefined();
   });
 
   it('names only the custom pool as custom, beside a built-in one', async () => {
-    const message = await refusal(3, { maxWorkers: 2 }, [{ pool: 'forks' }, { pool: './my-pool.ts' }]);
+    const message = await refusal({ maxWorkers: 2 }, [{ pool: 'forks' }, { pool: './my-pool.ts' }]);
     expect(message).toContain('sets a different pool per project (forks, ./my-pool.ts), the custom pool ./my-pool.ts, which');
   });
 });

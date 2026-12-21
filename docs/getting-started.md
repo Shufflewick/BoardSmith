@@ -22,7 +22,7 @@ written.
 
 ## Prerequisites
 
-- Node.js 22.13 or later in the 22 line, or 24 or later. Node 23 is not supported.
+- Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 or later. Nodes 23 and 25 are not supported.
 - npm.
 - git. `boardsmith init` makes each game a git repository, and `boardsmith verify`
   and `boardsmith publish` work on its commits.

@@ -59,11 +59,10 @@ describe('the reads guard in a real vitest run', () => {
     expect(run.status, run.output).toBe(0);
   }, 120_000);
 
-  it('does not count a glob with a query as a link, since `--changed` drops it', () => {
+  it('counts a glob with a query as a link, as `--changed` follows it', () => {
     const run = runGuardedVitest({ 'walks.test.mjs': ["import.meta.glob('/data/*.txt', { query: '?raw' });", ...WALKS_DATA] });
 
-    expect(run.status, run.output).not.toBe(0);
-    expect(run.output).toContain('walks.test.mjs reads 2 files it does not link');
+    expect(run.status, run.output).toBe(0);
   }, 120_000);
 
   it('follows a link through a module the run never loaded, as `--changed` does', () => {
@@ -89,7 +88,7 @@ describe('the reads guard in a real vitest run', () => {
     expect(run.output).toContain('spied.test.mjs reads 1 file it does not link: data/a.txt');
   }, 120_000);
 
-  it('names a test that links a file vite cannot load, which would break `--changed` for every change', () => {
+  it('counts a link to a file vite cannot parse, as `--changed` follows it', () => {
     const run = runGuardedVitest({
       'data/commented.json': ['{ // vite cannot parse this', '}'],
       'links.test.mjs': [
@@ -100,8 +99,7 @@ describe('the reads guard in a real vitest run', () => {
       ],
     });
 
-    expect(run.status, run.output).not.toBe(0);
-    expect(run.output).toContain('links.test.mjs links a file vite cannot load as a module');
+    expect(run.status, run.output).toBe(0);
   }, 120_000);
 
   it('leaves out reads of ignored and outside files, of its own file and of files whose change reruns every test, and by the code under test', () => {

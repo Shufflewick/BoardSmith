@@ -28,7 +28,7 @@ function packedGame(prefix: string, within = ''): string {
 describe('defineGameViteConfig', () => {
   it('gives a game the Vue plugin and one Vue runtime', () => {
     const config = defineGameViteConfig();
-    expect(config.plugins?.flat().map((p) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes', 'boardsmith:sims-only']);
+    expect(config.plugins?.flat().map((p: unknown) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes', 'boardsmith:sims-only']);
     expect(config.resolve?.dedupe).toEqual(['vue']);
   });
 
@@ -37,12 +37,12 @@ describe('defineGameViteConfig', () => {
   });
 
   it("anchors the rerun triggers at the project root, not a test root inside it (#1307)", () => {
-    const plugin = defineGameViteConfig().plugins?.flat().find((p) => p && typeof p === 'object' && 'name' in p && p.name === 'boardsmith:rerun-triggers') as unknown as { config: (c: object) => { test: { forceRerunTriggers: string[] } } };
+    const plugin = defineGameViteConfig().plugins?.flat().find((p: unknown) => p && typeof p === 'object' && 'name' in p && p.name === 'boardsmith:rerun-triggers') as unknown as { config: (c: object) => { test: { forceRerunTriggers: string[] } } };
     // Resolved, so on Windows the root carries its drive, as a real project root does.
     const root = resolve('/p/game');
     const { test } = plugin.config({ root, test: { root: join(root, 'tests') } });
     const forward = root.split(sep).join('/');
-    expect(test.forceRerunTriggers).toEqual([...configDefaults.forceRerunTriggers, '{vitest,vite}.config.*', 'boardsmith.json'].map((t) => `${forward}/${t}`));
+    expect(test.forceRerunTriggers).toEqual([...configDefaults.forceRerunTriggers, 'boardsmith.json'].map((t) => `${forward}/${t}`));
   });
 
   it("keeps a game's own settings, adding its excludes to the shipped ones", () => {
@@ -141,17 +141,16 @@ describe('defineGameViteConfig', () => {
     expect(listed.status).toBe(0);
   }, 60_000);
 
-  it.each([
-    [{ 'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n" }, "The test project 'tests' is named by a path"],
-    [{ 'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { workspace: [{ extends: true }] } });\n" }, 'A Vitest workspace'],
-    [{ 'vitest.workspace.ts': 'export default [{ extends: true }];\n' }, 'A Vitest workspace'],
-  ])('refuses test projects it cannot hold to the test classes, in a plain run and a sims run: %j (#2003)', (files, refusal) => {
-    const game = packedGameWith('bs-vite-config-classes-project-refused-', { ...files, 'tests/b.sim.test.ts': PASSING });
+  it('refuses a test project named by a path, which it cannot hold to the test classes, in a plain run and a sims run (#2003)', () => {
+    const game = packedGameWith('bs-vite-config-classes-project-refused-', {
+      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n",
+      'tests/b.sim.test.ts': PASSING,
+    });
 
     for (const args of [[], ['--mode', 'sims']]) {
       const listed = spawnSync(process.execPath, [VITEST_SCRIPT, 'list', '--filesOnly', ...args], { cwd: game, encoding: 'utf-8' });
 
-      expect(`${listed.stdout}${listed.stderr}`).toContain(refusal);
+      expect(`${listed.stdout}${listed.stderr}`).toContain("The test project 'tests' is named by a path");
       expect(listed.status).not.toBe(0);
     }
   }, 60_000);

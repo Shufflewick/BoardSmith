@@ -1,29 +1,17 @@
 // Writes synchronously so a killed run keeps every line; vitest loads it by path in a game's install, so it imports only Node.
 import { appendFileSync } from 'node:fs';
+import type { Reporter, TestModule, TestModuleState, TestSpecification } from 'vitest/node';
 
 export const TEST_PROGRESS_FILE_ENV = 'BOARDSMITH_TEST_PROGRESS_FILE';
 
 export type TestProgressEvent =
   | { event: 'paths'; files: string[] }
   | { event: 'started'; file: string }
-  | { event: 'done'; file: string; state: string }
+  | { event: 'done'; file: string; state: TestModuleState }
   | { event: 'finished' };
 
-interface FileTask {
-  id: string;
-  filepath: string;
-  result?: { state?: string };
-}
-
-type TaskResultPack = [id: string, result: { state?: string } | undefined, ...rest: unknown[]];
-
-function isFinal(state: string | undefined): state is string {
-  return state !== undefined && state !== 'run' && state !== 'queued';
-}
-
-export default class TestProgressReporter {
+export default class TestProgressReporter implements Reporter {
   private readonly path: string;
-  private readonly fileById = new Map<string, string>();
   private readonly done = new Set<string>();
 
   constructor() {
@@ -41,36 +29,30 @@ export default class TestProgressReporter {
     appendFileSync(this.path, `${JSON.stringify(event)}\n`);
   }
 
-  private finish(file: string, state: string): void {
+  private finish(file: string, state: TestModuleState): void {
     if (this.done.has(file)) return;
     this.done.add(file);
     this.write({ event: 'done', file, state });
   }
 
-  onPathsCollected(paths: string[] = []): void {
-    this.write({ event: 'paths', files: paths });
+  // One specification per project, so a file two projects run is listed once.
+  onTestRunStart(specifications: ReadonlyArray<TestSpecification>): void {
+    this.write({ event: 'paths', files: [...new Set(specifications.map((spec) => spec.moduleId))] });
   }
 
-  onCollected(files: FileTask[] = []): void {
-    for (const file of files) {
-      if (this.fileById.has(file.id)) continue;
-      this.fileById.set(file.id, file.filepath);
-      this.write({ event: 'started', file: file.filepath });
-    }
+  // Before the file's imports, so a file that hangs while importing shows as still running.
+  onTestModuleQueued(module: TestModule): void {
+    this.write({ event: 'started', file: module.moduleId });
   }
 
-  onTaskUpdate(packs: TaskResultPack[]): void {
-    for (const [id, result] of packs) {
-      const file = this.fileById.get(id);
-      const state = result?.state;
-      if (file !== undefined && isFinal(state)) this.finish(file, state);
-    }
+  onTestModuleEnd(module: TestModule): void {
+    this.finish(module.moduleId, module.state());
   }
 
-  onFinished(files: FileTask[] = []): void {
-    for (const file of files) {
-      const state = file.result?.state;
-      if (isFinal(state)) this.finish(file.filepath, state);
+  onTestRunEnd(modules: ReadonlyArray<TestModule>): void {
+    for (const module of modules) {
+      const state = module.state();
+      if (state !== 'queued' && state !== 'pending') this.finish(module.moduleId, state);
     }
     this.write({ event: 'finished' });
   }

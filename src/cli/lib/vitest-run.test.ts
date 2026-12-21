@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readTestProgress, runVitestRecorded, testRunVerdict, type TestProgress } from './vitest-run.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import type { TestProgressEvent } from './test-progress-reporter.js';
+import type { TestModuleState } from 'vitest/node';
 
 const CWD = '/work/game';
 const LOG = '/tmp/boardsmith-test-x/output.log';
@@ -12,7 +13,7 @@ function progress(...events: TestProgressEvent[]): TestProgress {
 
 const paths = (...files: string[]): TestProgressEvent => ({ event: 'paths', files: files.map((f) => `${CWD}/${f}`) });
 const started = (file: string): TestProgressEvent => ({ event: 'started', file: `${CWD}/${file}` });
-const done = (file: string, state = 'pass'): TestProgressEvent => ({ event: 'done', file: `${CWD}/${file}`, state });
+const done = (file: string, state: TestModuleState = 'passed'): TestProgressEvent => ({ event: 'done', file: `${CWD}/${file}`, state });
 const finished: TestProgressEvent = { event: 'finished' };
 
 function verdict(end: { code: number | null; signal: NodeJS.Signals | null }, record: TestProgress): string | undefined {
@@ -24,7 +25,7 @@ describe('readTestProgress', () => {
     const text = [
       JSON.stringify(paths('a.test.ts', 'b.test.ts')),
       JSON.stringify(started('a.test.ts')),
-      JSON.stringify(done('a.test.ts', 'fail')),
+      JSON.stringify(done('a.test.ts', 'failed')),
       '{"event":"sta',
     ].join('\n');
 
@@ -32,7 +33,7 @@ describe('readTestProgress', () => {
 
     expect(read.files).toEqual([`${CWD}/a.test.ts`, `${CWD}/b.test.ts`]);
     expect([...read.started]).toEqual([`${CWD}/a.test.ts`]);
-    expect([...read.done]).toEqual([[`${CWD}/a.test.ts`, 'fail']]);
+    expect([...read.done]).toEqual([[`${CWD}/a.test.ts`, 'failed']]);
     expect(read.finished).toBe(false);
   });
 
@@ -111,7 +112,7 @@ describe('testRunVerdict', () => {
     const record = progress(
       paths('a.test.ts', 'b.test.ts'),
       started('a.test.ts'),
-      done('a.test.ts', 'fail'),
+      done('a.test.ts', 'failed'),
       started('b.test.ts'),
       done('b.test.ts'),
       finished,

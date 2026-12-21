@@ -77,7 +77,7 @@ const railed = computed({
 });
 // A short landscape phone has no height for the full sidebar, so it always gets the rail; a short desktop window keeps the choice.
 const shortLandscape = ref(false);
-if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+if (typeof window !== 'undefined') {
   const query = window.matchMedia(SHORT_LANDSCAPE_PHONE);
   const read = () => { shortLandscape.value = query.matches; };
   read();

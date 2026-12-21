@@ -20,7 +20,7 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 const FIXTURE_SUPERSEDED_DIR = join(__dirname, '__fixtures__/verify-contradictory-staged/one-two-punch/slices');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { query: '?raw', eager: true });
 
 let dir: string;
 

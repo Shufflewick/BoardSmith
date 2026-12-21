@@ -33,7 +33,7 @@ describe('Markdown and the tests that read it (#1370)', () => {
   it('has every tracked Markdown file imported by a test, or named by "untested"', () => {
     expect(
       markdown.filter((file) => !imported.has(file) && !untestedMarkdown.has(file)),
-      'A test that reads one of these must import it (`import text from "./x.md"`, or `import.meta.glob` ' +
+      'A test that reads one of these must import it (`import text from "./x.md?raw"`, or `import.meta.glob` ' +
         'for a folder) rather than read it from disk, so a change to it runs that test. Markdown no test ' +
         'reads goes in "untested" in .agent-policy.json.',
     ).toEqual([]);

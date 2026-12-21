@@ -1,23 +1,20 @@
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
-import { TEST_POOL_OPTIONS, rerunTriggers } from './src/vite-config/index.js';
+import { TEST_EXEC_ARGV, rerunTriggers } from './src/vite-config/index.js';
 
 export default defineConfig({
   // The checkout, not the working directory, so the rerun triggers stay anchored here when vitest starts elsewhere (#1420).
-  root: __dirname,
+  root: import.meta.dirname,
   plugins: [
     vue(),
     rerunTriggers(),
-    // A test imports the Markdown it reads, so `--changed` runs it when that Markdown changes (#1370).
-    // shortcut: vitest 3 drops `?raw` imports from `--changed`; on vitest 5 use `?raw` and delete this.
-    { name: 'markdown-as-text', transform: (text, id) => (id.endsWith('.md') ? `export default ${JSON.stringify(text)};` : undefined) },
   ],
   // A test links the dev host pages it serves (#1416) and the recorded games it replays (#1616) with `import.meta.glob`, and `--changed` reads each linked file as a module.
-  assetsInclude: ['**/*.html', '**/*.br'],
+  assetsInclude: ['**/*.html', '**/*.br', '**/*.md'],
   test: {
     globals: true,
     environment: 'node',
-    poolOptions: TEST_POOL_OPTIONS,
+    execArgv: TEST_EXEC_ARGV,
     include: [
       'src/**/*.test.ts',
       'docs/**/*.test.ts',

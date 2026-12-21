@@ -3,11 +3,11 @@
  * and keeps the bar getting-started.md puts up front (#1613, #2023).
  */
 import { describe, it, expect } from 'vitest';
-import guide from './ui.md';
-import gettingStarted from './getting-started.md';
+import guide from './ui.md?raw';
+import gettingStarted from './getting-started.md?raw';
 import { themeCSS } from '../src/ui/theme.js';
 
-const docs = import.meta.glob<string>('/docs/*.md', { import: 'default', eager: true });
+const docs = import.meta.glob<string>('/docs/*.md', { query: '?raw', import: 'default', eager: true });
 
 const section = guide.split(/^## /m).find((part) => part.startsWith('Playing on a Phone\n'));
 const subsection = (title: string) =>

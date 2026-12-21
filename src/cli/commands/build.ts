@@ -16,7 +16,7 @@ import { STEPPED_BOARD, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, st
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { GAME_BACKENDS, paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
-import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
+import { browserFloorCheck, floorBuildOptions } from '../lib/browser-floor.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { GameRules, SteppedManifest } from '../../stepped/index.js';
 import type { Seating } from '../../stepped/manifest.js';
@@ -180,9 +180,8 @@ async function buildSteppedRules(
       outDir: join(outDir, 'ui'),
       copyPublicDir: false,
       emptyOutDir: true,
-      rollupOptions: { input: [...steppedPages(cwd, project.game).keys()] },
+      rolldownOptions: { input: [...steppedPages(cwd, project.game).keys()] },
     },
-    esbuild: floorEsbuildOptions,
     plugins: [...page.plugins!, browserFloorCheck()],
     logLevel: 'warn',
   });
@@ -206,7 +205,6 @@ async function buildRealtimeSurfaces(cwd: string, outDir: string, config: Record
       copyPublicDir: false,
       emptyOutDir: true,
     },
-    esbuild: floorEsbuildOptions,
     plugins: [browserFloorCheck()],
     logLevel: 'warn',
   });

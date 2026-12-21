@@ -46,7 +46,6 @@ real.
 | `src/**/*.vue` | SFC scripts and template expressions |
 | `docs/**/*.ts` | The documentation tests |
 | `vitest.config.ts` | |
-| `markdown.d.ts` | Types a test's `.md` import as its text |
 
 `scripts/typecheck-coverage.test.mjs` asks `vue-tsc` which files it compiled
 and fails if any tracked `.ts` or `.vue` file under `src/` or `docs/` is
@@ -64,9 +63,10 @@ in every game.
 `vueCompilerOptions.checkUnknownProps`, which makes a prop a component does not
 declare a type error (#1862). Without it Vue drops the value onto the root
 element as a DOM attribute, which is how ActionPanel carried a stale `:players`
-binding until #1860. An attribute a component means to take, such as a `title`
-or a `data-testid`, is declared as a prop or set inside the component. The
-option is added in `src/cli/lib/vue-tsc.ts`, not read from
+binding until #1860. An attribute a component means to take, such as a `title`,
+is declared as a prop or set inside the component. A `data-*` attribute is HTML's
+own on any element, so it is never reported (`dataAttributes`, #2124). The
+options are added in `src/cli/lib/vue-tsc.ts`, not read from
 `tsconfig.json`, so it applies in a game as much as here (#1863), and a
 `tsconfig.json` that sets it to `false` is refused. This repository's
 `tsconfig.json` also sets it, only so editors flag the error too.

@@ -1,5 +1,5 @@
 import { DESIGN_DIR } from '../lib/project-paths.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { execSync, execFile as execFileImport } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 const execFileMock = vi.mocked(execFileImport);
 
 let dir: string;
-let logSpy: ReturnType<typeof vi.spyOn>;
+let logSpy: MockInstance<typeof console.log>;
 
 beforeEach(async () => {
   dir = tempTree('bs-drift-check-');

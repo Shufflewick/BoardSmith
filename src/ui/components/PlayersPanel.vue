@@ -105,7 +105,7 @@ watch([() => props.playerColorMarks, visiblePlayers, themeTick, panelEl], judgeN
 const themeObserver = typeof MutationObserver === 'function'
   ? new MutationObserver(() => { themeTick.value++; })
   : undefined;
-const schemeQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+const schemeQuery = typeof window !== 'undefined'
   ? window.matchMedia('(prefers-color-scheme: light)')
   : undefined;
 const bumpTheme = () => { themeTick.value++; };
