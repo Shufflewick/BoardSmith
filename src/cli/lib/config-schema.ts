@@ -123,7 +123,7 @@ export function topLevelIdMessage(key: 'gameId' | 'publisherId'): string {
 
 export const GAME_BACKENDS = ['table', 'world', 'realtime'] as const;
 
-const ELEMENT_TREE_KEYS = ['gameOptions', 'playerOptions', 'colorPalette', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'];
+const ELEMENT_TREE_KEYS = ['gameOptions', 'playerOptions', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'];
 
 const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(ELEMENT_TREE_KEYS.map((key) => [
@@ -162,6 +162,12 @@ const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
   gameId: topLevelIdMessage('gameId'),
   publisherId: topLevelIdMessage('publisherId'),
 };
+
+export function paletteBackendProblem(config: Record<string, unknown>): string | undefined {
+  if (config.backend === 'table' || config.colorPalette === undefined) return undefined;
+  return 'boardsmith.json "colorPalette" is for a table game, whose lobby lets each player choose a seat colour; '
+    + `a ${config.backend === 'world' ? 'world' : 'real-time game'} has no such choice. Remove it from boardsmith.json.`;
+}
 
 export function unknownKeyMessages(config: Record<string, unknown>): string[] {
   return findUnknownKeys(config).map(({ key, suggestion }) =>

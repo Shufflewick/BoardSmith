@@ -12,12 +12,16 @@ export type SteppedManifest = {
   readonly rulesWire: number;
 } & Seating;
 
+export type SeatColour = { readonly id: string; readonly label: string; readonly hex: string };
+
 /** How the platform seats a game: a table by its seat range and options, a world up to its seats. */
 export type Seating =
   | {
       readonly backend: 'table';
       readonly playerCount: { readonly min: number; readonly max: number };
       readonly gameOptions?: readonly ({ readonly id: string } & GameOption)[];
+      /** The colours a lobby offers each seat; the host sends each seat's choice to the board as `--bsg-seat-N`. The rules never see it. */
+      readonly colorPalette?: readonly SeatColour[];
     }
   | {
       /** A persistent world, declared with `rulesFor(schema).world`: it seats up to `world.maxPlayers` and has no options. */
@@ -80,12 +84,53 @@ function parsePlayerCount(playerCount: unknown): { min: number; max: number } {
   return { min: playerCount.min, max: playerCount.max };
 }
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const colours = (count: number): string => `${count} colour${count === 1 ? '' : 's'}`;
+
+function parseColour(entry: unknown, index: number, field: string): SeatColour {
+  if (!isObject(entry)) throw new Error(`${field} colour ${index + 1} must be an object { "id", "label", "hex" }, got ${JSON.stringify(entry)}.`);
+  const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+  const label = typeof entry.label === 'string' ? entry.label.trim() : '';
+  const { hex } = entry;
+  if (id === '') throw new Error(`${field} colour ${index + 1} has no "id".`);
+  if (label === '') throw new Error(`${field} colour ${id} has no "label".`);
+  if (typeof hex !== 'string' || !HEX.test(hex)) throw new Error(`${field} colour ${id} has hex ${JSON.stringify(hex)}; a hex is # and six hex digits, such as "#6f9e74".`);
+  return { id, label, hex };
+}
+
+// Throws a message starting with `source`, so boardsmith.json and an uploaded manifest are held to one rule, the platform's own.
+export function parseColorPalette(value: unknown, seats: number, source: string): readonly SeatColour[] {
+  const field = `${source} "colorPalette"`;
+  if (!Array.isArray(value)) throw new Error(`${field} must be a list of colours, each { "id", "label", "hex" }, got ${JSON.stringify(value)}.`);
+  if (value.length < seats) throw new Error(`${field} has ${colours(value.length)}, but the game seats up to ${seats} players: give at least one colour per seat.`);
+  const ids = new Set<string>();
+  const hexes = new Map<string, string>();
+  return value.map((entry: unknown, index) => {
+    const colour = parseColour(entry, index, field);
+    if (ids.has(colour.id)) throw new Error(`${field} names the colour ${colour.id} twice; give each colour its own id.`);
+    const alike = hexes.get(colour.hex.toLowerCase());
+    if (alike !== undefined) throw new Error(`${field} colours ${alike} and ${colour.id} are both ${colour.hex}; give each colour its own hex.`);
+    ids.add(colour.id);
+    hexes.set(colour.hex.toLowerCase(), colour.id);
+    return colour;
+  });
+}
+
+function palette(value: unknown, seats: number): { colorPalette?: readonly SeatColour[] } {
+  if (value === undefined) return {};
+  try {
+    return { colorPalette: parseColorPalette(value, seats, 'The manifest\'s') };
+  } catch (error) {
+    refuse((error as Error).message);
+  }
+}
+
 // What only a table or only a world carries, from the backend the manifest declares.
 function seating(raw: Record<string, unknown>): Seating {
   const { backend, playerCount, gameOptions, world } = raw;
   if (backend === 'world') {
-    for (const key of ['playerCount', 'gameOptions', 'carry'] as const) {
-      if (raw[key] !== undefined) refuse(`A world carries no "${key}": it seats up to world.maxPlayers, has no options, and its state already lasts.`);
+    for (const key of ['playerCount', 'gameOptions', 'colorPalette', 'carry'] as const) {
+      if (raw[key] !== undefined) refuse(`A world carries no "${key}": it seats players as they arrive up to world.maxPlayers, has no options or seat colours, and its state already lasts.`);
     }
     const maxPlayers = isObject(world) ? world.maxPlayers : undefined;
     if (!isWhole(maxPlayers, 1)) refuse(`The manifest's "world.maxPlayers" must be a whole number of at least 1, got ${JSON.stringify(maxPlayers)}.`);
@@ -93,10 +138,12 @@ function seating(raw: Record<string, unknown>): Seating {
   }
   if (backend !== 'table') refuse(`The manifest's "backend" must be "table" or "world", got ${JSON.stringify(backend)}.`);
   if (world !== undefined) refuse('A table carries no "world": only a world declared with rulesFor(schema).world has one.');
+  const seats = parsePlayerCount(playerCount);
   return {
     backend,
-    playerCount: parsePlayerCount(playerCount),
+    playerCount: seats,
     ...(gameOptions === undefined ? {} : { gameOptions: parseGameOptions(gameOptions) }),
+    ...palette(raw.colorPalette, seats.max),
   };
 }
 

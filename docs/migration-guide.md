@@ -2,6 +2,10 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## `boardsmith.json` takes `colorPalette` again, for a table game (#2115)
+
+- A table game that let players choose their colour before #2060 can declare its `colorPalette` again; `boardsmith build` checks it and carries it into the manifest. Each seat's choice reaches the board as `--bsg-seat-N` (see [Seat colours](./ui.md#seat-colours)). A world or a real-time game still refuses it.
+
 ## `boardsmith/next` is renamed `boardsmith/stepped` (#2117)
 
 - Import `boardsmith/stepped`, `boardsmith/stepped/ui` and `boardsmith/stepped/testing` in place of `boardsmith/next`, `boardsmith/next/ui` and `boardsmith/next/testing`. The old paths no longer resolve.

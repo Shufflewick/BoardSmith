@@ -15,12 +15,12 @@ import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requi
 import { STEPPED_BOARD, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, strayPageProblem } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
-import { GAME_BACKENDS, unknownKeyMessages } from '../lib/config-schema.js';
+import { GAME_BACKENDS, paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
 import { browserFloorCheck, floorBuildOptions, floorEsbuildOptions } from '../lib/browser-floor.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { GameRules, SteppedManifest } from '../../stepped/index.js';
 import type { Seating } from '../../stepped/manifest.js';
-import { firstTurnTipProblem } from '../../stepped/manifest.js';
+import { firstTurnTipProblem, parseColorPalette } from '../../stepped/manifest.js';
 import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/protocol.js';
 import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
 
@@ -73,6 +73,8 @@ function checkConfig(config: Record<string, unknown>): void {
   if (unknownKeys.length > 0) throw new Error(unknownKeys.join('\n\n'));
   const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (tipProblem !== undefined) throw new Error(tipProblem);
+  const paletteProblem = paletteBackendProblem(config);
+  if (paletteProblem !== undefined) throw new Error(paletteProblem);
 }
 
 // What a boardsmith/stepped game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
@@ -90,7 +92,13 @@ function steppedSeating(config: Record<string, unknown>, game: GameRules<unknown
     return { backend, world: { maxPlayers: game.players.max } };
   }
   const options = Object.entries(game.options).map(([id, option]) => ({ id, ...option }));
-  return { backend, playerCount: { min: game.players.min, max: game.players.max }, ...(options.length === 0 ? {} : { gameOptions: options }) };
+  const { colorPalette } = config;
+  return {
+    backend,
+    playerCount: { min: game.players.min, max: game.players.max },
+    ...(options.length === 0 ? {} : { gameOptions: options }),
+    ...(colorPalette === undefined ? {} : { colorPalette: parseColorPalette(colorPalette, game.players.max, 'boardsmith.json') }),
+  };
 }
 
 function refuseStatedTwice(config: Record<string, unknown>): void {

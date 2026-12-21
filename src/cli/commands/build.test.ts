@@ -38,6 +38,12 @@ describe('deriveRealtimeManifest - the game version', () => {
     expect(() => deriveRealtimeManifest(config, pkg, game)).toThrow(/package\.json.*"version"/s);
   });
 
+  it('refuses a colorPalette, which no real-time host sends to the page (#2115)', () => {
+    expect(() => deriveRealtimeManifest({ ...config, colorPalette: [] }, { name: 'fixture', version: '1.1.12' }, game)).toThrow(
+      'boardsmith.json "colorPalette" is for a table game',
+    );
+  });
+
   it('refuses a boardsmith.json that declares a version of its own, even a matching one', () => {
     expect(() => deriveRealtimeManifest({ ...config, version: '1.1.12' }, { name: 'fixture', version: '1.1.12' }, game)).toThrow(
       /boardsmith\.json.*"version".*package\.json/s,

@@ -70,7 +70,7 @@ function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) =
 const board = `<script setup lang="ts">\nimport { useSeat } from ${JSON.stringify(join(repo, 'src/stepped/ui/index.ts'))};\nconst seat = useSeat();\n</script>\n<template><p class="tiny-board">{{ seat.moves.length }}</p></template>\n`;
 const checkers = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'src/ui/Board.vue': board });
 const checkersFailure = await built(checkers);
-const cribbage = project(`export { cribbage as game } from ${example('cribbage.ts')};\n`, { firstTurnTip: '  Discard two cards to the crib.  ' });
+const cribbage = project(`export { cribbage as game } from ${example('cribbage.ts')};\n`, { firstTurnTip: '  Discard two cards to the crib.  ', colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }, { id: 'blue', label: 'Blue', hex: '#5a7fa8' }] });
 const cribbageFailure = await built(cribbage);
 const named = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { displayName: 'Checkers' });
 const namedFailure = await built(named);
@@ -112,9 +112,17 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(parseSteppedManifest(manifestOf(cribbage))).toMatchObject({
       gameOptions: [{ id: 'target', type: 'number', label: 'Points to win', default: 121, min: 61, max: 121, step: 60 }],
       firstTurnTip: 'Discard two cards to the crib.',
+      colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }, { id: 'blue', label: 'Blue', hex: '#5a7fa8' }],
     });
     expect(manifestOf(cribbage)).not.toHaveProperty('bot');
     expect(printed.get(cribbage)).toContain('Building Cribbage...');
+  });
+
+  it('refuses a boardsmith.json colorPalette with fewer colours than the game has seats, so every seat a lobby fills can choose one (#2115)', () => {
+    const red = { id: 'red', label: 'Red', hex: '#b5544e' };
+    expect(() => deriveSteppedManifest({ name: 'example', backend: 'table', colorPalette: [red] }, caravan as never)).toThrow(
+      'boardsmith.json "colorPalette" has 1 colour, but the game seats up to 4 players: give at least one colour per seat.',
+    );
   });
 
   it('says a game that declares carry is a campaign, so the host asks what each sitting leaves the next (#2091)', () => {

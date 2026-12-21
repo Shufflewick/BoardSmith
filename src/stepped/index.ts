@@ -22,7 +22,7 @@ export type { Addressed, Effects, EventTypes, Told } from './events.js';
 export type { GameOption, OptionValues } from './options.js';
 export type { RulesWire, Started, WireData } from './wire.js';
 export { parseSteppedManifest } from './manifest.js';
-export type { SteppedManifest } from './manifest.js';
+export type { SeatColour, SteppedManifest } from './manifest.js';
 export { cardFields, standardCard, standardDeck, handOf, movePiece, nextSeat } from './kit.js';
 export type { Suit, StandardCard } from './kit.js';
 export { directions, squareGrid, hexGrid } from './grids.js';
