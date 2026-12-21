@@ -288,9 +288,12 @@ export const overlay = () => ({
     {
       name: 'boardsmith-mutant',
       enforce: 'pre',
-      // Only the bare id: Vue asks for a component's style and template blocks with a query and fills them itself (#2127).
       load(id) {
-        return mutant && !id.includes('?') && normalizePath(id) === mutantFile ? mutant.source : null;
+        const [path, query = ''] = id.split('?');
+        const params = new URLSearchParams(query);
+        // Vue fills a component's own blocks from the mutated source it already parsed; a src block it reads from disk (#2127).
+        const vueBlock = params.has('vue') && !params.has('src');
+        return mutant && !vueBlock && normalizePath(path) === mutantFile ? mutant.source : null;
       },
     },
   ],

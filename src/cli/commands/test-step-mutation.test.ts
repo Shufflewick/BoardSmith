@@ -771,6 +771,45 @@ it('claim 3 — the doubled score is shown', () => {
     expect(await fs.readFile(join(project, 'src/ui/Result.vue'), 'utf-8')).toBe(component);
   }, 120_000);
 
+  it('mutates a script a component loads with <script src>, which Vue requests with a query (#2127)', async () => {
+    const script = `import { defineComponent } from 'vue';
+export default defineComponent({
+  props: { score: { type: Number, required: true } },
+  computed: { verdict(): string { return this.score > 10 ? 'won' : 'lost'; } },
+});
+`;
+    const project = await makeProject({
+      'vitest.config.ts': `import { defineConfig } from 'vitest/config';
+import vue from '@vitejs/plugin-vue';
+export default defineConfig({ plugins: [vue()], test: { environment: 'jsdom', include: ['tests/**/*.test.ts'] } });
+`,
+      'src/ui/Result.vue': '<script lang="ts" src="./result.ts"></script>\n\n<template>\n  <p class="result">{{ verdict }}</p>\n</template>\n',
+      'src/ui/result.ts': script,
+    });
+    const testSource = `import { it, expect } from 'vitest';
+import { mount } from '@vue/test-utils';
+import Result from '../src/ui/Result.vue';
+it('claim 1 — the verdict follows the score', () => {
+  expect(mount(Result, { props: { score: 11 } }).find('.result').text()).toBe('won');
+  expect(mount(Result, { props: { score: 10 } }).find('.result').text()).toBe('lost');
+});
+`;
+    const testPath = join(project, 'tests/result.test.ts');
+    await fs.mkdir(dirname(testPath), { recursive: true });
+    await fs.writeFile(testPath, testSource);
+
+    const result = await runMutationCheck({
+      projectDir: project,
+      testFiles: [{ path: 'tests/result.test.ts', absPath: testPath, source: testSource }],
+      added: new Map([['src/ui/result.ts', lines(4)]]),
+      claims: [1],
+      log: () => {},
+    });
+
+    expect(result.summary.killed).toBeGreaterThan(0);
+    expect(result.findings).toEqual([]);
+  }, 120_000);
+
   describe('a test file that pins earlier behaviour (#485)', () => {
     async function pinCheck(
       testSource: string,
