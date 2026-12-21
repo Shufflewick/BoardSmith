@@ -148,5 +148,6 @@ describe("the host's bar on a table page", () => {
     host.frame.receive({ source: 'shufflewick', type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
     expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
     expect(document.documentElement.style.getPropertyValue('--bsg-safe-bottom')).toBe('34px');
+    for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.removeProperty(`--bsg-safe-${side}`);
   });
 });

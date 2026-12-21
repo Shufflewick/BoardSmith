@@ -40,6 +40,9 @@ export const hostConnectionNote = (chrome: HostChrome | null) => {
   return connection === 'slow' || connection === 'lost' ? HOST_CONNECTION_NOTES[connection] : null;
 };
 
+// Whether HostNotice shows: the host has a notice or an update waiting.
+export const noticeWaiting = (chrome: HostChrome | null) => chrome !== null && (chrome.notice !== undefined || chrome.items.includes('reload_update'));
+
 // The words HostNotice shows for the host's waiting update.
 export const UPDATE_WAITING = 'A new version of the game is ready.';
 

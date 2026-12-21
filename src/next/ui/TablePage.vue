@@ -22,7 +22,7 @@ const ending = computed(() => {
 
 <template>
   <div class="bs-next-page">
-    <HostBar :chrome="frame.hostBar.chrome" @choose="frame.hostBar.choose" />
+    <HostBar class="bs-next-page__host" :chrome="frame.hostBar.chrome" @choose="frame.hostBar.choose" />
     <main class="bs-next-table">
       <component :is="board" v-if="board" />
       <dl v-else class="bs-next-table__fields" aria-label="Game state">
@@ -52,6 +52,14 @@ const ending = computed(() => {
   padding: var(--bsg-safe-top, 0px) var(--bsg-safe-right, 0px) var(--bsg-safe-bottom, 0px) var(--bsg-safe-left, 0px);
   color: var(--bsg-ink);
   background: var(--bsg-bg);
+}
+
+/* The bar's surface runs up under the notch, as the tutorial's bar does. */
+.bs-next-page__host {
+  margin-top: calc(-1 * var(--bsg-safe-top, 0px));
+  padding-top: var(--bsg-safe-top, 0px);
+  background: var(--bsg-surface);
+  border-bottom: 1px solid var(--bsg-line);
 }
 
 .bs-next-table {
