@@ -10,7 +10,7 @@ import { publishCommand } from './commands/publish.js';
 import { lintCommand } from './commands/lint.js';
 import { auditCommand } from './commands/audit.js';
 import { contractCommand } from './commands/contract.js';
-import { installClaudeCommand, uninstallClaudeCommand } from './commands/install-claude-command.js';
+import { installSkillsCommand, uninstallSkillsCommand } from './commands/skills-command.js';
 import { verifyCommand } from './commands/verify.js';
 import { mutateCommand } from './commands/mutate.js';
 import { installBrowserCommand, smokeCommand } from './commands/smoke.js';
@@ -193,20 +193,22 @@ export function createProgram(): Command {
     .option('--prod', 'Publish to the LIVE platform (shufflewick.pub) -- required, there is no default target')
     .action(publishCommand);
 
-  // Positional options here too, or `claude uninstall --local` hands --local to `claude` and uninstalls globally (#348).
-  const claudeCmd = program
-    .command('claude')
-    .description('Install BoardSmith bs- skills for Claude Code')
+  const skillsCmd = program
+    .command('skills')
+    .description('Install or remove the BoardSmith bs- skills and role agents for Claude Code, Codex and Antigravity');
+
+  skillsCmd
+    .command('install')
+    .description('Install the bs- skills and role agents')
     .option('--force', 'Overwrite existing skills')
     .option('--local', 'Install to current project instead of globally')
-    .enablePositionalOptions()
-    .action(installClaudeCommand);
+    .action(installSkillsCommand);
 
-  claudeCmd
+  skillsCmd
     .command('uninstall')
-    .description('Remove BoardSmith bs- skills')
+    .description('Remove the bs- skills and role agents')
     .option('--local', 'Uninstall from current project instead of globally')
-    .action(uninstallClaudeCommand);
+    .action(uninstallSkillsCommand);
 
   return program;
 }

@@ -73,7 +73,7 @@ npx --no-install boardsmith-pipeline agent <role>
 It prints `<role>: <agent type>`. Dispatch with the Agent tool as exactly that agent type, never a
 generic agent and never a model named in the prompt. The type is the one the project's
 `boardsmith.json` maps the role to, for example `"agents": { "judgement": "senior", "review":
-"reviewer" }`, or else BoardSmith's own `bs-<role>` agent, which `boardsmith claude` installs with
+"reviewer" }`, or else BoardSmith's own `bs-<role>` agent, which `boardsmith skills install` installs with
 a sensible default model and effort. Nothing is detected or guessed: the mapping is what the project
 says, or the default. A refusal (a mapping `boardsmith validate` would also refuse, or a `bs-`
 agent that is not installed) says what to fix; fix it before dispatching anything.

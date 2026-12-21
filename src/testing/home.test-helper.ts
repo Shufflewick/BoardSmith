@@ -4,4 +4,6 @@ import { vi } from 'vitest';
 export function stubHome(dir: string): void {
   vi.stubEnv('HOME', dir);
   vi.stubEnv('USERPROFILE', dir);
+  // Codex keeps its home in CODEX_HOME when set; empty means ~/.codex, inside the test's home.
+  vi.stubEnv('CODEX_HOME', '');
 }

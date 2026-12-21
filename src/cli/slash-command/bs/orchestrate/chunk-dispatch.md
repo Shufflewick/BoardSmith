@@ -16,8 +16,8 @@ BoardSmith's own `bs-judgement`. Never name a model. The chunk's own steps are t
 role by role from inside it, as `routing.md` says. The subagent is told to **read the pipeline's own
 instructions and follow them verbatim**: `${CLAUDE_SKILL_DIR}/../bs-build-chunk/SKILL.md` for an
 ordinary chunk, `${CLAUDE_SKILL_DIR}/../bs-build-bot/SKILL.md` for the bot-opponent chunk,
-`${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md` for a sketch reshape. Hand it the resolved
-absolute path — the orchestrator has `${CLAUDE_SKILL_DIR}` expanded, the subagent does not.
+`${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md` for a sketch reshape. Hand it the path as
+written here: install made it absolute.
 
 Reading the sibling instructions is the only sanctioned handoff, exactly as `/bs-create-game`
 hands off to the kickoff instructions by reading them: it keeps one implementation of the chunk

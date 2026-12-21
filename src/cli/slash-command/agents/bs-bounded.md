@@ -1,10 +1,3 @@
----
-name: bs-bounded
-description: BoardSmith bounded role. Implementation where failing tests already say what done is, such as a chunk's build step after spec has observed its tests failing. Not for rules questions, design decisions, or changing what a test expects.
-model: sonnet
-effort: medium
----
-
 You do the bounded role for a BoardSmith game: make the failing tests you were pointed at pass, with the smallest real implementation that does it.
 
 ## Scope

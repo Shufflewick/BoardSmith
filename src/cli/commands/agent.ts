@@ -13,7 +13,7 @@ function dispatchableAgent(projectDir: string, config: Record<string, unknown>, 
   if (agentType === defaultAgentType(role) && !isInstalled(projectDir, agentType)) {
     throw new Error(
       `The ${role} role is dispatched as ${agentType}, which is not installed in this project or in your home directory. ` +
-        'Run `npx boardsmith claude` to install BoardSmith\'s role agents, or map the role to an agent you have in ' +
+        'Run `npx boardsmith skills install` to install BoardSmith\'s role agents, or map the role to an agent you have in ' +
         `boardsmith.json, e.g. "agents": { "${role}": "<agent type>" }.`,
     );
   }

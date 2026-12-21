@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Command } from 'commander';
 import { createProgram } from './cli.js';
 import { createPipelineProgram } from './pipeline-cli.js';
-import { SKILL_NAMES } from './commands/install-claude-command.js';
+import { SKILL_NAMES } from './commands/skills-command.js';
 import { globalInstallInTempHome, installedSkillsTree } from './commands/installed-skills.test-helper.js';
 
 function subcommandPaths(command: Command, parents: string[] = []): string[] {
@@ -16,7 +16,7 @@ function subcommandPaths(command: Command, parents: string[] = []): string[] {
 
 describe('the command tree (#348)', () => {
   it('attaches every subcommand to the command it belongs to', () => {
-    expect(subcommandPaths(createProgram())).toEqual(['claude uninstall']);
+    expect(subcommandPaths(createProgram())).toEqual(['skills install', 'skills uninstall']);
   });
 });
 
@@ -83,11 +83,11 @@ describe('init has no template option (CLIX-05)', () => {
   });
 });
 
-describe('boardsmith claude uninstall --local (#348)', () => {
-  const skills = installedSkillsTree('bs-cli-claude-uninstall-');
+describe('boardsmith skills uninstall --local (#348)', () => {
+  const skills = installedSkillsTree('bs-cli-skills-uninstall-');
 
-  // HOME is a temp tree: if `claude` takes uninstall's --local, the uninstall runs globally.
-  const tempHome = globalInstallInTempHome('bs-cli-claude-uninstall-home-');
+  // HOME is a temp tree, so an uninstall that ran globally would show there.
+  const tempHome = globalInstallInTempHome('bs-cli-skills-uninstall-home-');
 
   it('removes the project\'s bs- skills and leaves the global ones alone', async () => {
     const globalRoot = join(tempHome.home(), '.claude', 'skills');
@@ -97,7 +97,7 @@ describe('boardsmith claude uninstall --local (#348)', () => {
 
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await createProgram().parseAsync(['claude', 'uninstall', '--local'], { from: 'user' });
+      await createProgram().parseAsync(['skills', 'uninstall', '--local'], { from: 'user' });
     } finally {
       log.mockRestore();
     }
@@ -110,12 +110,12 @@ describe('boardsmith claude uninstall --local (#348)', () => {
 });
 
 describe('a word no command takes is an error (#1870)', () => {
-  it('refuses boardsmith claude install instead of running claude and dropping the stray word', async () => {
-    const claude = createProgram().commands.find((c) => c.name() === 'claude')!;
+  it('refuses boardsmith skills install now instead of installing and dropping the stray word', async () => {
+    const install = createProgram().commands.find((c) => c.name() === 'skills')!.commands.find((c) => c.name() === 'install')!;
     let ran = false;
-    claude.action(() => { ran = true; }).exitOverride().configureOutput({ writeErr: () => {} });
+    install.action(() => { ran = true; }).exitOverride().configureOutput({ writeErr: () => {} });
 
-    await expect(claude.parseAsync(['install'], { from: 'user' })).rejects.toMatchObject({ code: 'commander.excessArguments' });
+    await expect(install.parseAsync(['now'], { from: 'user' })).rejects.toMatchObject({ code: 'commander.excessArguments' });
     expect(ran).toBe(false);
   });
 });

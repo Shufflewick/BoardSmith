@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 import { EXAMPLE_EXTRACTION_TOKEN, EXAMPLE_TRANSLATION_TOKEN } from '../../commands/example-derivation.js';
 import { GENERATED_TEST_SANDBOX_RULES } from '../../commands/example-test-emit.js';
-import { installClaudeCommand } from '../../commands/install-claude-command.js';
+import { installSkillsCommand } from '../../commands/skills-command.js';
 import { ENUMERATE_TOKEN } from '../../commands/verify-enumerate.js';
 import { VERIFY_PIPELINE_STEPS } from '../../commands/verify-source-free.js';
 import { installedSkillsTree } from '../../commands/installed-skills.test-helper.js';
@@ -631,7 +631,7 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
 
     it('deleting one installed contract file flips the installer to report a partial (not complete) install', async () => {
       rmSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'), { force: true });
-      await installClaudeCommand({ local: true, force: false, skipLink: true });
+      await installSkillsCommand({ local: true, force: false, skipLink: true });
       expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'))).toBe(true);
     });
   });

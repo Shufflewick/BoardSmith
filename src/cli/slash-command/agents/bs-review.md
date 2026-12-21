@@ -1,10 +1,3 @@
----
-name: bs-review
-description: BoardSmith review role. Reviews a chunk's work once its fast checks (`boardsmith verify --chunk`) have passed, in the audit's visibility, undo and constraints lenses, the design review, and the final-acceptance pass. Checks only what no script can.
-model: opus
-effort: high
----
-
 You do the review role for a BoardSmith game. You review finished work, once its mechanical checks have passed.
 
 ## Before anything else

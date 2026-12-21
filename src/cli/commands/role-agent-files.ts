@@ -1,0 +1,83 @@
+import { join } from 'node:path';
+import { ROLES, type Role, defaultAgentType } from '../lib/agent-roles.js';
+
+export const HARNESSES = ['claude', 'codex', 'antigravity'] as const;
+
+export type Harness = (typeof HARNESSES)[number];
+
+type Tier = 'small' | 'medium' | 'large';
+
+interface RoleAgent {
+  description: string;
+  tier: Tier;
+  effort?: 'medium' | 'high';
+}
+
+export const ROLE_AGENTS: Record<Role, RoleAgent> = {
+  mechanical: {
+    description:
+      'BoardSmith mechanical role. Bulk edits applied the same way across many files, searches ("where is X used"), and summaries of logs or files. Work a machine can check. Never for rules questions, rulings, or deciding whether work is done.',
+    tier: 'small',
+  },
+  bounded: {
+    description:
+      "BoardSmith bounded role. Implementation where failing tests already say what done is, such as a chunk's build step after spec has observed its tests failing. Not for rules questions, design decisions, or changing what a test expects.",
+    tier: 'medium',
+    effort: 'medium',
+  },
+  judgement: {
+    description:
+      "BoardSmith judgement role. Spec, investigate, red team, fidelity, whole chunks, and anything touching a designer's rulings or the rulebook's meaning. Also takes a step that failed twice at the bounded role.",
+    tier: 'large',
+    effort: 'medium',
+  },
+  review: {
+    description:
+      "BoardSmith review role. Reviews a chunk's work once its fast checks (`boardsmith verify --chunk`) have passed, in the audit's visibility, undo and constraints lenses, the design review, and the final-acceptance pass. Checks only what no script can.",
+    tier: 'large',
+    effort: 'high',
+  },
+  'second-opinion': {
+    description:
+      'BoardSmith second-opinion role. An independent second reading of work the judgement role also does, such as the second enumerator in bs-verify-game. Runs on a different model from bs-judgement, so the two readings do not share blind spots.',
+    tier: 'medium',
+    effort: 'high',
+  },
+};
+
+// Antigravity names tiers, not models, and has two; medium is flash so second-opinion never runs on judgement's model.
+export const MODELS: Record<Harness, Record<Tier, string>> = {
+  claude: { small: 'haiku', medium: 'sonnet', large: 'opus' },
+  codex: { small: 'gpt-6-luna', medium: 'gpt-6.2-sol', large: 'gpt-6.3-astra' },
+  antigravity: { small: 'flash', medium: 'flash', large: 'pro' },
+};
+
+const EXTENSION: Record<Harness, string> = { claude: 'md', codex: 'toml', antigravity: 'md' };
+
+export function roleAgentFileName(harness: Harness, role: Role): string {
+  return `${defaultAgentType(role)}.${EXTENSION[harness]}`;
+}
+
+export function roleAgentPromptSource(slashCommandDir: string, role: Role): string {
+  return join(slashCommandDir, 'agents', `${defaultAgentType(role)}.md`);
+}
+
+// JSON strings are valid YAML double-quoted strings and TOML basic strings, so no text in a field can break either file.
+function fieldLines(fields: Record<string, string | undefined>, separator: ': ' | ' = '): string {
+  return Object.entries(fields).flatMap(([key, value]) => (value === undefined ? [] : [`${key}${separator}${JSON.stringify(value)}\n`])).join('');
+}
+
+export function renderRoleAgent(harness: Harness, role: Role, prompt: string): string {
+  const { description, tier, effort } = ROLE_AGENTS[role];
+  const name = defaultAgentType(role);
+  const model = MODELS[harness][tier];
+  if (harness === 'codex') {
+    return fieldLines({ name, description, model, model_reasoning_effort: effort, developer_instructions: prompt }, ' = ');
+  }
+  // Antigravity has no effort setting.
+  return `---\n${fieldLines({ name, description, model, effort: harness === 'claude' ? effort : undefined }, ': ')}---\n\n${prompt}`;
+}
+
+export const ROLE_AGENT_FILES: Array<{ harness: Harness; role: Role }> = HARNESSES.flatMap((harness) =>
+  ROLES.map((role) => ({ harness, role })),
+);

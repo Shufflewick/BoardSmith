@@ -204,7 +204,7 @@ function stage(opts) {
   writeFileSync(stateFilePath(workDir), JSON.stringify({ workDir: realpathSync.native(workDir) }));
 
   console.log(`[stage] installing current working tree's skill text into ${workDir} (--local --force)`);
-  execFileSync('node', [path.join(REPO_ROOT, 'bin', 'boardsmith.js'), 'claude', '--local', '--force'], {
+  execFileSync('node', [path.join(REPO_ROOT, 'bin', 'boardsmith.js'), 'skills', 'install', '--local', '--force'], {
     cwd: workDir,
     stdio: 'inherit',
   });
