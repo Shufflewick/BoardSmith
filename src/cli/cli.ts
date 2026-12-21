@@ -48,7 +48,7 @@ export function createProgram(): Command {
     .option('--lan', 'Shorthand for --host 0.0.0.0 -- serves to your whole network (cannot be combined with --host)')
     .option('--players <count>', 'Initial number of players (default: the fewest the game takes)')
     .option('--lobby', 'A real-time game only: wait for the host to start a match after players check in')
-    .option('--bot <players...>', 'A real-time game only: seats its bots play (e.g., --bot 1 or --bot 2 4)')
+    .option('--bot <players...>', 'Seats the game\'s bot plays (e.g., --bot 1 or --bot 2 4)')
     .option('--tutorial', "Open the game's tutorial page alone, at the fewest seats the game takes")
     .option('--no-open', 'Do not auto-launch a browser tab (use when driving the dev host from a script/CI, so an uncontrolled tab does not claim seat 1)')
     .option('--no-watch', 'Do not watch the project\'s files: an edit reaches neither the page nor the rules until a restart (boardsmith smoke serves its copy this way)')

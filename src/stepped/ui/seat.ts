@@ -4,11 +4,13 @@ import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf, SeatOffers } from '
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
 
-/** What a table shows one seat: its view, the derived values for it, and the moves it may make now. A spectator has no moves. */
+/** What a table shows one seat: its view, the derived values for it, the moves it may make now, and whether it may take its last move back. A spectator has no moves. */
 export interface TableView {
   readonly data: Json;
   readonly derived: Json;
   readonly offers?: SeatOffers;
+  /** True when the engine's canUndo lets the seat take back its last move now; the panel offers Undo only then. */
+  readonly canUndo?: boolean;
 }
 
 /** A table's answer: done, or the reason it was refused. */
@@ -65,6 +67,8 @@ export interface Seat<G> {
   readonly error: string | null;
   /** Whether the seat plays: a spectator, and every seat of a finished game, only watches. */
   readonly playing: boolean;
+  /** Whether the table says the seat may take back its last move now. */
+  readonly canUndo: boolean;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
   /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
@@ -315,6 +319,9 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     },
     get playing() {
       return shown.value?.offers !== undefined;
+    },
+    get canUndo() {
+      return shown.value?.offers !== undefined && shown.value.canUndo === true;
     },
     start,
     pick: (option) => pick(option as Json),

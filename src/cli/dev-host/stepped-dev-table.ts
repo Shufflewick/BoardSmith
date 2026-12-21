@@ -1,4 +1,5 @@
-import { addressedTo, carryOf, due, type Addressed, type Carried, nextPick, offers, start, undo, view, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, canUndo, carryOf, due, type Addressed, type Carried, nextPick, offers, searchMove, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
+import { gameResult } from '../../stepped/platform.js';
 import type { Answer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
@@ -7,6 +8,8 @@ import { nextDue, pendingAfter } from '../../stepped/clock.js';
 export interface SeatFrame {
   readonly view: TableView;
   readonly log: readonly string[];
+  // The events the steps since the last showing emitted to this seat.
+  readonly events: readonly Json[];
   readonly isComplete: boolean;
   readonly winners: readonly number[];
 }
@@ -21,6 +24,8 @@ export interface DevTableShown {
   readonly notice?: string;
   // Whether this is a world, whose seats the page may give up.
   readonly isWorld: boolean;
+  // The time limit the game is under, which the dev bar lets run out by hand.
+  readonly timer: Timer | null;
 }
 
 interface Position {
@@ -30,30 +35,38 @@ interface Position {
   readonly wakes: readonly SetWake[];
 }
 
-// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it.
-export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string; readonly carried: Carried | null }) {
-  // What the last sitting of a campaign left this one; a new sitting replaces it.
-  let { carried } = options;
+// Dev's bots search at the middle level: strong enough to judge, quick enough to wait for.
+const BOT_LEVEL = 'medium';
+
+// A game where a bot always has a move, such as one any seat may make at any time, would otherwise keep the bots moving forever.
+const BOT_RUN = 50;
+
+// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it. The bots play the seats named.
+export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string; readonly carried: Carried | null; readonly bots: readonly number[] }) {
+  // What the last sitting of a campaign left this one, and the seed it started from; a new sitting replaces both.
+  let { carried, seed } = options;
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
   let rows: UndoRow[] = [];
   let positions: Position[] = [];
   let at = 0;
+  // What the steps since the last showing emitted, for the next showing to hand each seat once.
+  let fresh: Addressed<Json>[] = [];
 
   const begin = (): Position => {
-    const started = start(game, { seed: options.seed, seats: options.seats, carried });
+    const started = start(game, { seed, seats: options.seats, carried });
     return { state: started.state, log: started.log, wakes: [] };
   };
 
   // The position after one step, or the reason the rules refused it; a move or a wake that throws is thrown.
-  const after = (before: Position, step: RecordedStep): { readonly ok: true; readonly position: Position; readonly row: UndoRow } | { readonly ok: false; readonly reason: string } => {
+  const after = (before: Position, step: RecordedStep): { readonly ok: true; readonly position: Position; readonly row: UndoRow; readonly events: readonly Addressed<Json>[] } | { readonly ok: false; readonly reason: string } => {
     const played = playStep(game, before.state, step);
     if (!played.ok) return played;
     // A wake is used up when it runs: one its move sets again under the same key is a new wake.
     const standing = 'wake' in step ? before.wakes.filter(({ key }) => key !== step.wake) : before.wakes;
     const wakes = played.wakes === undefined ? standing : pendingAfter(standing, played.wakes);
-    return { ok: true, row: played.undo, position: { state: played.state, log: [...before.log, ...played.log], wakes } };
+    return { ok: true, row: played.undo, events: played.events as readonly Addressed<Json>[], position: { state: played.state, log: [...before.log, ...played.log], wakes } };
   };
 
   // Plays the moves again; the first one the rules refuse or throw at, and every move after it, is dropped.
@@ -81,6 +94,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     moves = kept;
     rows = keptRows;
     at = moves.length;
+    fresh = [];
     return dropped === undefined ? {} : { dropped };
   };
   replay([]);
@@ -88,6 +102,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   const record = (step: RecordedStep): Answer => {
     const played = after(positions[at]!, step);
     if (!played.ok) return played;
+    fresh = [...fresh, ...played.events];
     moves = [...moves.slice(0, at), step];
     rows = [...rows.slice(0, at), played.row];
     positions = [...positions.slice(0, at + 1), played.position];
@@ -119,24 +134,69 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
 
   const ended = (state: State<unknown>, seatOffers = offers(game, state)): boolean => due(game, state).work === null && Object.values(seatOffers).every(({ moves: offered }) => offered.length === 0);
 
-  const frame = (seat: number, { state, log }: Position): SeatFrame => {
+  // A draw has no winners for the page to name.
+  const winners = (state: State<unknown>): readonly number[] => gameResult(game, state).winners ?? [];
+
+  const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => {
     const seatOffers = offers(game, state);
     const isComplete = ended(state, seatOffers);
     return {
-      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers[seat]! },
+      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers[seat]!, canUndo: !clocked && !isComplete && canUndo(game, state, rows.slice(0, at), seat) === true },
       log: addressedTo(log, seat),
+      events: addressedTo(events, seat),
       isComplete,
-      winners: [],
+      winners: isComplete ? winners(state) : [],
     };
+  };
+
+  const latest = (): boolean => at === moves.length;
+
+  const botMade = (step: RecordedStep): boolean => 'picks' in step && options.bots.includes(step.seat);
+
+  // A bot seat's move, searched from what its seat sees, seeded by the move list so a replay finds the same move.
+  const botMove = (state: State<unknown>): Answer | null => {
+    const seatOffers = offers(game, state);
+    const seat = options.bots.find((bot) => seatOffers[bot]!.moves.some((offer) => offer.available));
+    if (seat === undefined) return null;
+    let run = 0;
+    while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
+    if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
+    const answer = searchMove(game, { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL });
+    if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
+    const played = record({ seat, move: answer.move, picks: answer.picks });
+    return played.ok ? played : { ok: false, reason: `The bot for seat ${seat} chose ${answer.move}, which the rules refused: ${played.reason}` };
   };
 
   return {
     shown(): DevTableShown {
       const position = positions[at]!;
-      const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position)]));
+      const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
       const notice = droppedWakes.join(' ');
       droppedWakes = [];
-      return { seats: options.seats, moves, at, frames, isWorld: game.world === true, ...(notice === '' ? {} : { notice }) };
+      fresh = [];
+      return { seats: options.seats, moves, at, frames, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
+    },
+    // Plays one step the host owes the game, the work it waits on or a bot seat's move: null when it owes none, or while the table stands back in time.
+    owed(): Answer | null {
+      if (!latest()) return null;
+      const { state } = positions[at]!;
+      const work = due(game, state).work;
+      return work === null ? botMove(state) : record({ work: work.name });
+    },
+    // Time runs out for every seat the timer's idle move is offered to, as the platform's clock would make it.
+    expire(): Answer {
+      if (!latest()) return { ok: false, reason: 'The table stands back in time. Go to the last move to let time run out.' };
+      const timer = due(game, positions[at]!.state).timer;
+      if (timer === null) return { ok: false, reason: 'No time limit is running now, so there is no time to run out.' };
+      // Each seat's time runs out on the state the ones before it left, while the same time limit runs.
+      for (let seat = 1; seat <= options.seats; seat += 1) {
+        const { state } = positions[at]!;
+        if (due(game, state).timer?.window !== timer.window) break;
+        if (!offers(game, state)[seat]!.moves.some((offer) => offer.move === timer.idle && offer.available)) continue;
+        const ran = record({ expire: seat, window: timer.window });
+        if (!ran.ok) return ran;
+      }
+      return { ok: true };
     },
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
       return nextPick(game, positions[at]!.state, { seat, ...partial });
@@ -192,20 +252,22 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     travel(to: number): void {
       if (!Number.isInteger(to) || to < 0 || to > moves.length) throw new Error(`There is no move ${to} to go back to: the table has ${moves.length} moves.`);
       at = to;
+      fresh = [];
     },
     // What the game the table stands at leaves the next sitting: null for a game that is no campaign or has not ended. Throws what the engine refuses.
     carry(): Carried | null {
       const { state } = positions[at]!;
       return game.carry === undefined || !ended(state) ? null : carryOf(game, state);
     },
-    // A new sitting, from what the last one carried.
-    restart(next: Carried | null): void {
-      const was = carried;
+    // A new sitting, from what the last one carried and a new seed.
+    restart(next: Carried | null, nextSeed: string): void {
+      const was = { carried, seed };
       carried = next;
+      seed = nextSeed;
       try {
         replay([]);
       } catch (error) {
-        carried = was;
+        ({ carried, seed } = was);
         throw error;
       }
     },
@@ -214,7 +276,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
-      return { seats: options.seats, seed: options.seed, options: {}, ...(carried === null ? {} : { carried }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
+      return { seats: options.seats, seed, options: {}, ...(carried === null ? {} : { carried }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
     },
   };
 }

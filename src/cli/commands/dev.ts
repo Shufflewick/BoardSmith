@@ -11,7 +11,7 @@ import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtim
 import { realtimePagePath, requireGameProject, resolveRulesDir, requireProjectUi } from '../lib/game-project.js';
 import { resolveRealtimeMode } from '../lib/realtime-mode.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
-import { steppedDevReset, steppedDevTutorial, startSteppedDevServer } from './dev-stepped.js';
+import { steppedDevBots, steppedDevReset, steppedDevTutorial, startSteppedDevServer } from './dev-stepped.js';
 import { steppedGameIn } from '../lib/stepped-game.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { strayPageProblem } from '../lib/stepped-page.js';
@@ -42,13 +42,9 @@ function refuseRealtimeFlags(options: DevOptions): void {
   throw new Error(`${refused.join(', ')} ${one ? 'does' : 'do'} not apply to a real-time game, which has no tutorial or campaign. Leave ${one ? 'it' : 'them'} out.`);
 }
 
-const STEPPED_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [['bot', '--bot'], ['lobby', '--lobby']];
-
-// --tutorial and --reset are steppedDevTutorial's and steppedDevReset's to check.
+// --bot, --tutorial and --reset are steppedDevBots', steppedDevTutorial's and steppedDevReset's to check.
 function refuseSteppedFlags(options: DevOptions): void {
-  const refused = STEPPED_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
-  if (refused.length === 0) return;
-  throw new Error(`${refused.join(', ')} ${refused.length === 1 ? 'is' : 'are'} for a real-time game; a table or world game has none in dev yet. Leave ${refused.length === 1 ? 'it' : 'them'} out.`);
+  if (options.lobby !== undefined) throw new Error('--lobby is for a real-time game; a table or world game has none in dev yet. Leave it out.');
 }
 
 export function parseBotSeats(raw: string[] | undefined): number[] {
@@ -166,7 +162,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
 
   const serving: Serving = { port, host, holdings, openBrowser, watch: options.watch !== false };
   if (realtimeMode) await startRealtimeDev(options, botPlayers, cwd, config, tempDir, serving);
-  else await startSteppedDev(options, cwd, config, tempDir, serving);
+  else await startSteppedDev(options, botPlayers, cwd, config, tempDir, serving);
 }
 
 interface Serving {
@@ -202,7 +198,7 @@ async function startRealtimeDev(options: DevOptions, botPlayers: number[], cwd: 
   });
 }
 
-async function startSteppedDev(options: DevOptions, cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
+async function startSteppedDev(options: DevOptions, botPlayers: number[], cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
   let game;
   try {
     game = await steppedGameIn(cwd, config, tempDir);
@@ -217,7 +213,9 @@ async function startSteppedDev(options: DevOptions, cwd: string, config: BoardSm
   if (strayPage !== undefined) throw new Error(strayPage);
   const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
   const tutorial = steppedDevTutorial(options, game);
+  validateBotSeats(botPlayers, seats);
+  const bots = steppedDevBots(botPlayers, options, game, seats);
   const reset = steppedDevReset(options, game, cwd);
   if (reset !== undefined) console.log(styleText('dim', `  ${reset}`));
-  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, ...serving, tutorial });
+  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, bots, ...serving, tutorial });
 }

@@ -193,10 +193,18 @@ or when the game has no bot.
 To check that the bot plays well, set up a position with `table(game, { seats, data })` where one
 move is clearly best, and expect the bot to find it at `easy`.
 
+## Playing against the bot
+
+`boardsmith dev --bot 2` seats the bot in seat 2 (`--bot 2,3` seats it in both; leave at least one
+seat for yourself). Whenever a bot
+seat has a move to make, dev asks the bot at `medium` and plays its answer, which shows in the move
+list like any other move. Dev opens no tab for a bot seat. A bot does not move while the table
+stands back in the move list; make a move there, or go back to the last move. After 50 bot moves
+in a row with no other step between, dev stops the bots and says so, until you move. `--bot` is refused
+for a game with no `bot`, for a world and with `--tutorial`.
+
 ## Not supported yet
 
-- `boardsmith dev` cannot seat a bot in a table game: `--bot` is for real-time games only. Test the
-  bot from your tests until then.
 - A persistent world cannot have a bot.
 - The levels are fixed. There is no setting for search time, playout length or a per-game level.
 - There is no tool to measure how strong a bot is or to compare two bots.

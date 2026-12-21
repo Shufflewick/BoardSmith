@@ -3,8 +3,9 @@ import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
 import { hall } from './examples/hall.js';
+import { skirmish } from './examples/skirmish.js';
 import { defineSchema, piece, rulesFor, value, zone } from './index.js';
-import { checkGame, checkHostedWorld, replay, table } from './testing.js';
+import { checkGame, checkHostedWorld, replay, table, type RecordedStep } from './testing.js';
 
 const jumps = {
   pieces: { a: { seat: 1, king: false, square: 'c7' }, b: { seat: 2, king: false, square: 'd6' }, c: { seat: 2, king: false, square: 'd4' }, d: { seat: 2, king: false, square: 'f4' } },
@@ -57,6 +58,20 @@ describe('the boardsmith/stepped test kit', () => {
     expect(() => replay(campfire, { seats: 4, seed: 'old', moves: [kindle, old], data: {} })).toThrow(
       'Move 2 of the recording (the wake burn:1 "settleBurn") was refused: It gives no "at" and "until", the time the wake was due and the time the clock ran to, as a recording made before wakes could repeat does. Record the game again.',
     );
+  });
+
+  it("replays the platform's work run to its result and a seat's time running out, and names a work the game is not waiting on", () => {
+    const moves: RecordedStep[] = [
+      { seat: 1, move: 'deploy', picks: { troops: 3 } },
+      { seat: 1, move: 'ready', picks: {} },
+      { seat: 2, move: 'ready', picks: {} },
+      { work: 'battle' },
+      { expire: 2, window: 2 },
+    ];
+    const played = replay(skirmish, { seats: 2, seed: 'work', moves, data: { round: 2, troops: { 1: 0, 2: 0 }, ready: { 1: false, 2: true }, battle: null, replaySeconds: 0, wins: { 1: 1, 2: 0 } } });
+    expect(played.data.wins).toEqual({ 1: 1, 2: 0 });
+    expect(() => replay(skirmish, { seats: 2, seed: 'work', moves: [{ work: 'battle' }], data: {} })).toThrow('Move 1 of the recording (the work "battle") was refused: The game is not waiting on the battle.');
+    expect(() => replay(skirmish, { seats: 2, seed: 'work', moves: [{ expire: 1, window: 9 }], data: {} })).toThrow("Move 1 of the recording (seat 1's time running out) was refused: This time limit is for a window the game has left.");
   });
 
   it('plays random games at the fewest and the most seats, and fails a game whose state outgrows the host', () => {

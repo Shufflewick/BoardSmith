@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072).
+// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -50,7 +50,10 @@ const refusal = async (page, expected) => {
   const said = await waitUntil(() => panel(page).getByRole('alert').textContent().catch(() => null), (text) => text === expected);
   assert(said === expected, `the panel says "${said}", not "${expected}"`);
 };
-const NOTHING_TO_UNDO = 'You have made no step of the tutorial yet, so there is nothing to undo.';
+const offersNoUndo = async (page) => {
+  const undos = await waitUntil(() => panel(page).getByRole('button', { name: 'Undo', exact: true }).count(), (count) => count === 0);
+  assert(undos === 0, 'the action panel offers Undo with no step to take back');
+};
 
 async function open(browser, hostUrl, name) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -83,8 +86,7 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
     });
     await check('checkers: the learner makes the capture, undoes it, and makes it again', async () => {
       await showsStep(checkers, 'A capture is available, and in checkers you must take it. Move your piece: jump c5 to d4, then c3 to b2. A multi-jump is one move.');
-      await press(checkers, 'Undo');
-      await refusal(checkers, NOTHING_TO_UNDO);
+      await offersNoUndo(checkers);
       await press(checkers, 'Move');
       await press(checkers, 'learner');
       await press(checkers, 'd4 → b2');
@@ -125,8 +127,7 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await press(counting, 'Undo');
       await showsStep(counting, 'Add two.');
       await fieldIs(counting, 'total', '0');
-      await press(counting, 'Undo');
-      await refusal(counting, NOTHING_TO_UNDO);
+      await offersNoUndo(counting);
     });
   } finally {
     await browser.close();

@@ -53,7 +53,7 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
       const { state, log, done } = position;
       return {
         // Once every step is made the learner watches: a move would only be refused.
-        view: { ...(view(game, state, learner) as { data: Json; derived: Json }), ...(over() ? {} : { offers: offers(game, state)[learner]! }) },
+        view: { ...(view(game, state, learner) as { data: Json; derived: Json }), ...(over() ? {} : { offers: offers(game, state)[learner]!, canUndo: before.length > 0 }) },
         log: addressedTo(log, learner),
         text: steps[done]?.text ?? null,
         done,

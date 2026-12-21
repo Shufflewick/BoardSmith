@@ -10,6 +10,7 @@ export interface SteppedTableStart {
   readonly seed: string;
   readonly moves: readonly RecordedStep[];
   readonly carried: Carried | null;
+  readonly bots: readonly number[];
 }
 
 type MoveSoFar = { readonly move: string; readonly picks: Readonly<Record<string, Json>> };
@@ -20,12 +21,14 @@ export interface SteppedTableCalls {
   play: [[seat: number, submission: MoveSoFar & { readonly step: number }, now: number], Answer];
   due: [[], number | null];
   runDue: [[now: number], void];
+  owed: [[], Answer | null];
+  expire: [[], Answer];
   presence: [[seat: number, change: PresenceChange, now: number], Answer];
   present: [[], number[]];
   undo: [[seat: number, request: { readonly step: number }], Answer];
   travel: [[to: number], void];
   carry: [[], Carried | null];
-  restart: [[carried: Carried | null], void];
+  restart: [[carried: Carried | null, seed: string], void];
   recording: [[], Recording];
 }
 
@@ -34,8 +37,8 @@ export interface SteppedTableCalls {
 export function serveSteppedTable(game: GameRules<unknown> | undefined, index: string): void {
   serveRules({ game }, ({ game: loaded }, data) => {
     if (loaded === undefined) throw new Error(`${index} no longer exports a game written with boardsmith/stepped.`);
-    const { seats, seed, moves, carried } = data as SteppedTableStart;
-    const table = createDevTable(loaded, { seats, seed, carried });
+    const { seats, seed, moves, carried, bots } = data as SteppedTableStart;
+    const table = createDevTable(loaded, { seats, seed, carried, bots });
     const dropped = table.resume(moves) ?? null;
     const handlers: { [K in keyof SteppedTableCalls]: (args: SteppedTableCalls[K][0]) => SteppedTableCalls[K][1] } = {
       shown: () => table.shown(),
@@ -43,12 +46,14 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
       play: ([seat, submission, now]) => table.play(seat, submission, now),
       due: () => table.due(),
       runDue: ([now]) => table.runDue(now),
+      owed: () => table.owed(),
+      expire: () => table.expire(),
       presence: ([seat, change, now]) => table.presence(seat, change, now),
       present: () => table.present(),
       undo: ([seat, request]) => table.undo(seat, request),
       travel: ([to]) => table.travel(to),
       carry: () => table.carry(),
-      restart: ([next]) => table.restart(next),
+      restart: ([next, nextSeed]) => table.restart(next, nextSeed),
       recording: () => table.recording(),
     };
     return { ready: { dropped }, handlers };

@@ -1,4 +1,4 @@
-import { createState, defineSchema, nextPick, offers, play, rulesFor, start, undo, value, view, type GameRules, type State, type StateOf, type UndoRow } from '../index.js';
+import { canUndo, createState, defineSchema, nextPick, offers, play, rulesFor, start, undo, value, view, type GameRules, type State, type StateOf, type UndoRow } from '../index.js';
 import { checkers, schema } from '../examples/checkers.js';
 import { createSeat, type Seat, type TableLink, type TableView } from './seat.js';
 
@@ -15,7 +15,7 @@ export function table<G, T>(game: G, first: State<T>) {
   const seats = new Map<number, Seat<G>>();
   let shown: Promise<unknown> = Promise.resolve();
   const showAll = () => {
-    shown = Promise.all([...seats].map(([seat, page]) => page.show(sent({ ...view(rules, state, seat), offers: offers(rules, state)[seat] }) as TableView)));
+    shown = Promise.all([...seats].map(([seat, page]) => page.show(sent({ ...view(rules, state, seat), offers: offers(rules, state)[seat], canUndo: canUndo(rules, state, rows, seat) === true }) as TableView)));
     return shown;
   };
   const link = (seat: number): TableLink => ({

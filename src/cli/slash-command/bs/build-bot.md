@@ -308,18 +308,21 @@ the random player.
 
 ---
 
-## Phase 7: The Designer's Positions
+## Phase 7: The Designer's Playtest and Positions
 
-`boardsmith dev` cannot seat a bot in a game written with `boardsmith/stepped` yet, so neither the
-designer nor you can play a game against it. Do not work around that. The designer judges the bot
-through positions instead:
+The designer judges the bot by playing it:
 
 1. Report how the bot plays, in the designer's terms: what it did in each position test and its
    record against a random player.
-2. Ask the designer for positions where a good player would do something specific, especially the
-   simple, obvious plans a person tries against a computer (straight lines, direct attacks, racing
-   to an early lead). Each answer becomes a Phase 4 position test.
-3. When the bot misses one at `easy`: improve `score` (a closer estimate of who is ahead) or `fill`
+2. Have the designer play the bot. In a two-seat game, give the command
+   `npx boardsmith dev --bot 2`: seat 1's tab is theirs, and the bot plays seat 2 at `medium` as
+   soon as it has a move, which shows in the bar's move list. For more seats, name every seat but
+   theirs (`--bot 2,3`). Ask them to try the simple, obvious plans a person tries against a
+   computer (straight lines, direct attacks, racing to an early lead), and to press **Save as
+   test** at any position where the bot did something a good player would not.
+3. Ask the designer for the moves a good player would make where the bot did not, in those saved
+   positions or any other. Each answer becomes a Phase 4 position test.
+4. When the bot misses one at `easy`: improve `score` (a closer estimate of who is ahead) or `fill`
    (better guesses about what is hidden). Never special-case the position or the move.
 
 ---
@@ -364,5 +367,5 @@ through positions instead:
 5. **Seats are numbered from 1**: in a two-seat game, 1 and 2.
 6. **The search is BoardSmith's**: write no move choice of your own and reshape no move for it.
 7. **`boardsmith typecheck`**, never plain `tsc`.
-8. **No game against the bot**: `boardsmith dev` cannot seat one for this engine yet; positions
-   stand in for playing it.
+8. **The designer plays the bot** with `boardsmith dev --bot <seats>`, and what they find becomes
+   position tests.

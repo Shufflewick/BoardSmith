@@ -3,6 +3,7 @@ import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
 import type { Carried, PresenceChange } from '../../stepped/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
+import type { Answer } from '../../stepped/ui/index.js';
 import type { DevTableShown } from '../dev-host/stepped-dev-table.js';
 import type { SteppedTableCalls, SteppedTableStart } from '../dev-host/stepped-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
@@ -23,6 +24,8 @@ export type FromPage =
   | Asked<'undo'>
   | { readonly type: 'travel'; readonly to: number }
   | { readonly type: 'restart' }
+  // The dev bar's stand-in for the platform's clock: the time limit runs out now.
+  | { readonly type: 'expire' }
   | { readonly type: 'save' }
   // The seat this page shows, sent when it opens and when it changes seat.
   | { readonly type: 'seat'; readonly seat: number }
@@ -66,11 +69,14 @@ async function startSteppedTable(cwd: string, rulesPath: string, start: SteppedT
   return { worker, dropped: (ready as { readonly dropped: string | null }).dropped };
 }
 
-// The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none). Pages, reloads and saves take turns, so each runs on the rules the one before it left.
-export async function startSteppedDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null }): Promise<SteppedDevHost> {
-  const { cwd, rulesPath, seats, seed, carryStore } = args;
+// The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none) and the seats its bots play. Pages, reloads and saves take turns, so each runs on the rules the one before it left.
+export async function startSteppedDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null; readonly bots: readonly number[] }): Promise<SteppedDevHost> {
+  const { cwd, rulesPath, seats, carryStore, bots } = args;
+  // Each new game gets a seed of its own, so it deals differently from the last.
+  let seed = args.seed;
+  let sittings = 0;
   let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, seats);
-  let current = (await startSteppedTable(cwd, rulesPath, { seats, seed, moves: [], carried })).worker;
+  let current = (await startSteppedTable(cwd, rulesPath, { seats, seed, moves: [], carried, bots })).worker;
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
   // Each open page, with the seat it shows once it has said.
@@ -93,7 +99,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         await show();
       } catch (error) {
         await show(`The world's clock stopped: ${messageOf(error)}`);
+        return;
       }
+      await playOwed();
     });
 
   const showing = (seat: number) => [...pages.values()].includes(seat);
@@ -153,6 +161,21 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     for (const page of to) page(message);
   };
 
+  // The work the game waits on and the bots' moves, each shown as it is made, as the platform makes them after the step before.
+  const playOwed = async (): Promise<void> => {
+    for (;;) {
+      let owed: Answer | null;
+      try {
+        owed = await call('owed');
+      } catch (error) {
+        return show(`The rules threw: ${messageOf(error)}`);
+      }
+      if (owed === null) return;
+      await show(owed.ok ? undefined : owed.reason);
+      if (!owed.ok) return;
+    }
+  };
+
   const save = async (): Promise<string> => {
     const recording = await call('recording');
     const path = join(RECORDINGS_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
@@ -161,17 +184,25 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     return path;
   };
 
+  // The seed is kept only once the new game has started from it, so a failed start leaves the host and the table on the same deal.
+  const restartWith = async (next: Carried | null): Promise<void> => {
+    const nextSeed = `${args.seed}-${sittings + 1}`;
+    await call('restart', next, nextSeed);
+    sittings += 1;
+    seed = nextSeed;
+  };
+
   // A game that has ended carries what it leaves into the next sitting, kept in the project folder; one that has not starts its sitting again.
   const newSitting = async (): Promise<string | undefined> => {
     const next = carryStore === null ? null : await call('carry');
     if (carryStore !== null && next !== null) {
       // Kept only once the next sitting has started from it, so a setup that throws on it leaves the store as it was.
-      await call('restart', next);
+      await restartWith(next);
       await writeCarried(carryStore, next);
       carried = next;
       return `Started the next sitting with what the last one carried, kept in ${relative(cwd, carryStore)}.`;
     }
-    await call('restart', carried);
+    await restartWith(carried);
     return carried === null ? undefined : 'The game had not ended, so this sitting starts again from what the last one carried.';
   };
 
@@ -181,7 +212,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const result = op === 'play' ? await call('play', seat, payload, Date.now()) : await call('undo', seat, payload);
     // The table pushes the new views before it answers, as the Pub's does.
     if (result.ok) await show();
-    return page({ type: 'answer', requestId, result });
+    page({ type: 'answer', requestId, result });
+    if (result.ok) await playOwed();
   };
 
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
@@ -197,10 +229,21 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
-    if (message.type === 'travel') await call('travel', message.to);
-    if (message.type === 'restart') return show(await newSitting());
-    await show(message.type === 'save' ? `Saved ${await save()}; \`boardsmith test\` replays it.` : undefined);
+    if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
+    if (message.type === 'travel') {
+      await call('travel', message.to);
+      await show();
+    } else if (message.type === 'restart') {
+      await show(await newSitting());
+    } else {
+      const ran = await call('expire');
+      await show(ran.ok ? undefined : ran.reason);
+    }
+    await playOwed();
   };
+
+  // A bot in the first seat, or work the setup leaves, plays once the host is up; pages that join wait their turn behind it.
+  void inTurn(playOwed);
 
   return {
     async join(page) {
@@ -228,7 +271,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       return inTurn(async () => {
         let next: Awaited<ReturnType<typeof startSteppedTable>>;
         try {
-          next = await startSteppedTable(cwd, rulesPath, { seats, seed, moves: standing, carried });
+          next = await startSteppedTable(cwd, rulesPath, { seats, seed, moves: standing, carried, bots });
         } catch (error) {
           await show(`The rules did not reload: ${messageOf(error)}`);
           return;
@@ -238,6 +281,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         await replaced.close();
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
+        await playOwed();
       });
     },
     close: () => {

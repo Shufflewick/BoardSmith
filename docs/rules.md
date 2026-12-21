@@ -371,7 +371,7 @@ result?: (state: DeepReadonly<T>) => { winners: readonly number[] } | { draw: tr
 
 Card Race returns `{ winners: state.winners }`. The host asks once the game has ended, whatever ended it: a move, the platform's work or a time-out. A game with no `result`, or one that returns no winners, is a loss for every seat. A result that names a seat the table does not have, names a seat twice, or gives both winners and a draw throws, naming the mistake; `boardsmith test`'s random games ask every game they play to an end. In a test, `table(...).result()` gives the result (see [Testing](./testing.md)).
 
-The table page's ending banner reads "The game is over." without naming a winner, in `boardsmith dev` and on the platform.
+The table page's ending banner reads "The game is over." and names the winners `result` gives, in `boardsmith dev` and on the platform.
 
 ## Campaigns: state carried between sittings
 
@@ -517,7 +517,7 @@ Types keep the page from reading what a seat cannot see. They do not check the r
 
 ## Undo
 
-A seat may take back **its own last move**, and then the one before, while nothing since depends on it. Other seats' moves stay in place. The table page shows an Undo button to a seat that is playing; a refusal's reason shows in the Action Panel. Undo works in `boardsmith dev` and on the platform. The game state never holds undo data.
+A seat may take back **its own last move**, and then the one before, while nothing since depends on it. Other seats' moves stay in place. The table page shows an Undo button to a seat while the engine's `canUndo` lets it take its last move back. Undo works in `boardsmith dev` and on the platform. The game state never holds undo data.
 
 The engine fences moves by itself, with no setting: a fenced move, and every earlier move by any seat, cannot be taken back. A move is fenced when it:
 
@@ -635,7 +635,7 @@ interface Timer<Idle extends string = string> {
 - The idle move is made only for seats it is offered and available to. It is fenced: the seat cannot take it, or its earlier moves, back.
 - No clock runs while a reaction or work holds the game.
 
-**Timers run only on the platform.** `boardsmith dev` runs no clock: time never runs out, and the idle move is made only if a player makes it.
+**The platform runs the clock.** `boardsmith dev` runs none: time runs out only when you press **Run out the timer** in the dev bar, which shows while a time limit is running. Then dev makes the idle move for each seat offered it, as the platform does.
 
 ## Platform-run work
 
@@ -720,7 +720,7 @@ export const skirmish = rules.game({
 
 Here both seats deploy at the same time on a 30-second clock; a seat that has not readied when time runs out is readied by the platform. Once both are ready, `after` sets `battle`, the game waits on the work, and the platform fights it and applies the result.
 
-**Work runs only on the platform.** In `boardsmith dev` a game that waits on work stays waiting, with every move greyed out. Test work by doing what the platform does, with three functions from `boardsmith/stepped`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
+**`boardsmith dev` runs work as the platform does**: as soon as the game waits on it, unit by unit to its result, which it applies as a step in the move list. Test work by doing what the platform does, with three functions from `boardsmith/stepped`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
 
 ## Not covered here
 

@@ -490,8 +490,7 @@ The bar above the page:
 
 - **The move list.** Click a move to go back to it. A move made from there
   replaces the moves after it.
-- **New game** starts again from the same deal. Stop and start `boardsmith dev`
-  for a new deal.
+- **New game** starts a new game, with a new deal.
 - **Save as test** writes the moves so far to `tests/recordings/<time>.json`.
   `boardsmith test` replays every recording and fails, naming the file, when a
   rules change makes a recorded move refused or ends it somewhere else. Commit
@@ -501,16 +500,15 @@ Saving a file under `src/rules/` reloads the rules and replays the moves so
 far. The first move that no longer plays, and every move after it, is dropped
 with a notice.
 
-The Action Panel has an **Undo** button. A seat takes back its own last move
-while nothing since depends on it. In Crazy Eights every move hands the turn
-on or shows a card, so the panel shows the reason instead, such as "Your last
-move showed hidden information, so it cannot be taken back." [Rules](./rules.md)
+The Action Panel shows an **Undo** button while the seat may take back its own
+last move, which it may while nothing since depends on it. In Crazy Eights every
+move hands the turn on or shows a card, so Undo does not show. [Rules](./rules.md)
 says when undo is allowed.
 
 ## Add a board
 
-The page uses `src/ui/Board.vue` when it exists. Stop and start `boardsmith dev`
-after adding or deleting the file; dev notices that only when it starts. The board and the Action Panel
+The page uses `src/ui/Board.vue` when it exists. Adding or deleting the file
+while `boardsmith dev` runs reloads the page with or without it. The board and the Action Panel
 share one seat, from `useSeat`, so a pick made on either shows on both:
 
 - `seat.view` is the seat's view, typed from the rules (`null` until the first
