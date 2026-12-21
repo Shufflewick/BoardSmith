@@ -2,6 +2,7 @@ import { createApp, h } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import { readSafeAreaInsets } from '../../ui/safe-area.js';
 import type { GameRules } from '../moves.js';
+import type { Json } from '../state.js';
 import { joinHostBar, type FrameHostMessage, type FramePageMessage, type HostActionMessage, type HostBarState } from './frame.js';
 import HostBar from './HostBar.vue';
 import { createTutorialTable } from './tutorial-table.js';
@@ -67,11 +68,11 @@ export function mountTutorial(game: GameRules<unknown>): void {
   let frameReady = false;
   let toldOver = false;
 
-  const show = (): void => {
+  const show = (events?: readonly Json[]): void => {
     const shown = table.shown();
     progress.textContent = `Step ${Math.min(shown.done + 1, shown.steps)} of ${shown.steps}`;
     text.textContent = shown.text ?? 'Tutorial complete.';
-    if (frameReady) toFrame({ type: 'game_state', view: shown.view, log: shown.log, isComplete: false, winners: [] });
+    if (frameReady) toFrame({ type: 'game_state', view: shown.view, log: shown.log, ...(events && { events }), isComplete: false, winners: [] });
     if (shown.text === null && !toldOver) {
       toldOver = true;
       toHost({ source: PAGE, type: 'game_over_shown' });
@@ -82,10 +83,17 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (op !== 'nextPick' && op !== 'play' && op !== 'undo') {
       return toFrame({ type: 'server_response', requestId, result: { ok: false, reason: `The tutorial answers nextPick, play and undo, not ${String(op)}.` } });
     }
-    const result = op === 'nextPick' ? table.nextPick(payload) : op === 'play' ? table.play(payload) : table.undo(payload);
+    if (op === 'nextPick') return toFrame({ type: 'server_response', requestId, result: table.nextPick(payload) });
     // The new view goes before the answer, as the platform's table sends it.
-    if (op !== 'nextPick' && result.ok) show();
-    toFrame({ type: 'server_response', requestId, result });
+    if (op === 'undo') {
+      const undone = table.undo(payload);
+      if (undone.ok) show();
+      return toFrame({ type: 'server_response', requestId, result: undone });
+    }
+    const played = table.play(payload);
+    if (!played.ok) return toFrame({ type: 'server_response', requestId, result: played });
+    show(played.events as readonly Json[]);
+    toFrame({ type: 'server_response', requestId, result: { ok: true } });
   };
 
   const fromFrame = (message: Partial<FramePageMessage>): void => {

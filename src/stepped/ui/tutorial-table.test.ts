@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, rulesFor, value } from '../index.js';
+import { defineSchema, events, rulesFor, value } from '../index.js';
 import { checkers } from '../examples/checkers.js';
 import { createTutorialTable } from './tutorial-table.js';
 
 const schema = defineSchema({ total: value<number>(), turn: value<number>() });
-const rules = rulesFor(schema);
+const rules = rulesFor(schema, { events: events<{ type: 'added'; amount: number; by: number }>() });
 const add = rules
   .move({ label: 'Add', who: (state) => state.turn })
   .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
-  .apply(({ draft, picks }) => {
+  .apply(({ draft, seat, picks, emit }) => {
     draft.total += picks.amount;
+    emit({ type: 'added', amount: picks.amount, by: seat });
+    emit({ type: 'added', amount: picks.amount, by: seat }, { to: [3 - seat] });
     draft.turn = 3 - draft.turn;
   });
 const counting = rules.game({
@@ -39,7 +41,14 @@ describe('the browser tutorial table of a boardsmith/stepped game', () => {
 
   it('plays the other seat’s scripted reply after the learner’s step, so the learner is to act again', () => {
     const table = createTutorialTable(counting);
-    expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toEqual({ ok: true });
+    expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toEqual({
+      ok: true,
+      events: [
+        { type: 'added', amount: 2, by: 1 },
+        { type: 'added', amount: 1, by: 2 },
+        { type: 'added', amount: 1, by: 2 },
+      ],
+    });
     expect(table.shown()).toMatchObject({ text: 'Add three to reach six.', done: 2 });
     expect(total(table)).toBe(3);
     expect(table.shown().view.offers?.moves.map(({ move }) => move)).toEqual(['add']);
@@ -54,7 +63,7 @@ describe('the browser tutorial table of a boardsmith/stepped game', () => {
     expect(table.undo({ step })).toEqual({ ok: false, reason: 'This undo was asked for against an earlier step of the tutorial. Look at the board again.' });
     expect(table.shown()).toMatchObject({ text: 'Add two.', done: 0 });
     expect(total(table)).toBe(0);
-    expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toEqual({ ok: true });
+    expect(table.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toMatchObject({ ok: true });
     expect(total(table)).toBe(3);
   });
 
@@ -62,7 +71,7 @@ describe('the browser tutorial table of a boardsmith/stepped game', () => {
     const table = createTutorialTable(counting);
     table.play({ move: 'add', picks: { amount: 2 }, step: 0 });
     const { step } = table.shown().view.offers!;
-    expect(table.play({ move: 'add', picks: { amount: 3 }, step })).toEqual({ ok: true });
+    expect(table.play({ move: 'add', picks: { amount: 3 }, step })).toMatchObject({ ok: true });
     expect(table.shown()).toMatchObject({ text: null, done: 3 });
     expect(table.shown().view.offers).toBeUndefined();
     expect(table.undo({ step })).toEqual({ ok: false, reason: 'The tutorial is complete, so its steps can no longer be undone.' });
@@ -71,9 +80,9 @@ describe('the browser tutorial table of a boardsmith/stepped game', () => {
   it('plays the checkers tutorial: the double jump, then the end of the turn', () => {
     const table = createTutorialTable(checkers);
     expect(table.nextPick({ move: 'move', picks: { piece: 'learner' } })).toMatchObject({ ok: true, next: { name: 'path' } });
-    expect(table.play({ move: 'move', picks: { piece: 'learner', path: ['d4', 'b2'] }, step: 0 })).toEqual({ ok: true });
+    expect(table.play({ move: 'move', picks: { piece: 'learner', path: ['d4', 'b2'] }, step: 0 })).toMatchObject({ ok: true });
     expect(table.shown()).toMatchObject({ text: 'The capture chain is complete. End your turn.', done: 1 });
-    expect(table.play({ move: 'endTurn', picks: {}, step: table.shown().view.offers!.step })).toEqual({ ok: true });
+    expect(table.play({ move: 'endTurn', picks: {}, step: table.shown().view.offers!.step })).toMatchObject({ ok: true });
     expect(table.shown()).toMatchObject({ text: null, done: 2 });
   });
 });

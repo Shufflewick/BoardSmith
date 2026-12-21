@@ -4,6 +4,7 @@ import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
 import TablePage from './TablePage.vue';
 import type { GameRules } from '../moves.js';
+import type { Json } from '../state.js';
 import { createSeat, type Answer, type Seat, type TableLink, type TableView } from './seat.js';
 
 const HOST = 'shufflewick';
@@ -32,6 +33,8 @@ export type FrameHostMessage =
       readonly view: TableView;
       /** The whole message log this seat may read. */
       readonly log?: readonly string[];
+      /** The events the move that led to this view emitted to this seat; sent once, never with a view sent again. */
+      readonly events?: readonly Json[];
       readonly isComplete: boolean;
       readonly winners: readonly number[];
     }
@@ -112,7 +115,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     game_state: (state) => {
       log.value = state.log ?? [];
       ending.value = state.isComplete ? { winners: state.winners } : null;
-      void seat.show(viewOf(state));
+      void seat.show(viewOf(state), state.events);
     },
     init: ({ theme, scheme }) => applyTheme(theme, { scheme }),
     host_chrome: (chrome) => hostBar.take(chrome),

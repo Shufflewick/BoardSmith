@@ -93,7 +93,8 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | `canExtend(square)` | Whether `extend(square)` does something now: highlight it. |
 | `isPicked(value)` | Whether this is already part of the move in progress: a pick, a square of the path, or a marked option. Show it as chosen. |
 | `isMarked(option)` | Whether this option is marked, for a pick of several. |
-| `show(view)` | Used by the page, not by a board: it hands the seat each new view from the table. |
+| `onEvent(handler)` | Hear each event the rules `emit` to this seat, typed as the game's event union (`GameEvent<typeof game>`). Call it in the board's `<script setup>` and it stops when the board unmounts; it also returns a function that stops it sooner. See [Animations](#animations). |
+| `show(view, events)` | Used by the page, not by a board: it hands the seat each new view from the table, and its listeners the events of the move that led to it. |
 
 All of these are reactive: read them in a template or a `computed` and the board follows every change.
 
@@ -327,12 +328,23 @@ The game is over when no seat is offered any move and the game waits on no platf
 
 ## Animations
 
-There are none. Events the rules `emit` are not sent to the page, so a board cannot react to them; a board sees only each new view. Use CSS transitions on the board's own elements if a change of view should move smoothly.
+A board animates from the events the rules `emit` (see [Events and the message log](./rules.md#events-and-the-message-log)). `seat.onEvent` hands it each event addressed to its seat, typed from the rules, once, as the view the move led to is shown:
+
+```ts
+const seat = useSeat<typeof game>();
+seat.onEvent((event) => {
+  if (event.type === 'played') flyCard(event.card, event.by);
+});
+```
+
+The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. The tutorial page sends a step's events the same way, with those of the scripted moves after it. `boardsmith dev` does not send events yet (#2096).
+
+For a change of view that no event names, use CSS transitions on the board's own elements.
 
 ## What the page does not do
 
 - No way to word an option other than by its value: the Action Panel shows a piece's id as is. Use readable option values (square names, card names) when the panel would otherwise show ids.
 - No grouping of moves in the panel: `group` on a move is not shown.
 - No more than one board, no other UI entry point, and no other path than `src/ui/Board.vue`.
-- No drag and drop helper, and no animation hook (see above).
+- No drag and drop helper.
 - The Action Panel's own buttons are the browser's default size, under the tap floor on a phone.
