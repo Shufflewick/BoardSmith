@@ -83,7 +83,7 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
       steps.push([git(dir, 'log', '-1', '--format=%s').trim(), check(result, 'test').passed]);
       if (step === 'redteam') {
         expect(check(result, 'test').summary).toBe(
-          'No test ran: chunk "combat" has only reached the steps before spec (investigate, redteam, ask), and spec writes its tests.',
+          'No test ran: chunk "combat" has only reached the steps before spec (investigate, redteam, ask) and records, and spec writes its tests.',
         );
       }
       await write(dir, { 'design/chunks/combat/CHUNK.md': `${chunkMd}\n<!-- ${step} -->\n` });

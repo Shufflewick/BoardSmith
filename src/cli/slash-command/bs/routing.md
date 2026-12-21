@@ -53,7 +53,8 @@ record it before launch), in the log of the work package it writes for (a chunk'
 `ingest-rules` or `verify-game`), commits, and returns the paths and the commit. A record for a
 chunk writes only files under `design/` and commits as `chunk-<slug>/record-<what>` (such as
 `chunk-combat/record-dispatch`), which `boardsmith verify --chunk` counts as neither a step nor a
-reason to ask for tests (`state-machine.md` "Git Protocol"). It commits on the
+reason to ask for tests (`state-machine.md` "Git Protocol"). The theme file is game code, so in a
+chunk the step that changes it (build or repair) commits it, never a record. It commits on the
 checked-out branch, the one for the piece of work it records, and a piece's last record lands that
 branch on `main` (`state-machine.md` "Branches and Landing"). Writes that fall at one
 point go in one record: a return's outcomes, the answers a gate earned and the next dispatch's

@@ -335,7 +335,7 @@ async function signoffProblems(projectDir: string): Promise<string[]> {
 
 const tail = (output: string) => output.trimEnd().split('\n').slice(-25).join('\n');
 
-async function preSpecProblems(ctx: MergeContext): Promise<string[]> {
+async function designOnlyProblems(ctx: MergeContext): Promise<string[]> {
   const early = await designOnlyRefusal(ctx.projectDir, ctx.slug, 'chunk-merge');
   return early ? [`${early.summary} ${early.next}`] : [];
 }
@@ -348,7 +348,7 @@ async function combinedTreeProblems(ctx: MergeContext, alongside: string[], { ru
     ...ledgers.findings.map(describeFinding),
     ...(await checkConstraints(ctx.projectDir, { runTests })).refusals,
     ...(await signoffProblems(ctx.projectDir)),
-    ...(await preSpecProblems(ctx)),
+    ...(await designOnlyProblems(ctx)),
   ];
   if (problems.length > 0) return problems;
   const base = await chunkVerifyBase(ctx.projectDir, ctx.slug);
