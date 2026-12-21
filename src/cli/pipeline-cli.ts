@@ -49,6 +49,7 @@ import { verifySourceFreeCheckCommand } from './commands/verify-source-free.js';
 import { verifyCloseRecordCommand } from './commands/verify-close-record.js';
 import { reviewGateCommand } from './commands/review-gate.js';
 import { agentCommand, agentsCheckCommand } from './commands/agent.js';
+import { secondOpinionCommand } from './commands/second-opinion.js';
 import { verifyExampleEmitCommand } from './commands/example-test-emit.js';
 import { verifyExampleRunCommand } from './commands/example-test-run.js';
 import { doctorCommand } from './commands/doctor.js';
@@ -537,6 +538,19 @@ export function createPipelineProgram(): Command {
     )
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyDeriveRecordCommand));
+
+  program
+    .command('second-opinion')
+    .description(
+      "Enumerator B of verify-game Step 7: send one slice's enumeration to another model family's CLI (claude -p, codex exec read-only, agy -p), " +
+        'skipping any missing or failing, save its facts, and print which family answered, or that no other did and bs-second-opinion is dispatched instead',
+    )
+    .option('--project <dir>', 'Project directory (defaults to cwd)')
+    .requiredOption('--slice-path <path>', 'The rulebook/ slice to enumerate, as verify-derive-check names it')
+    .requiredOption('--out <file>', "Where to save the other family's facts, to pass to verify-derive-record --enumerator-b")
+    .option(HARNESS_OPTION, HARNESS_OPTION_HELP)
+    .option('--json', 'Emit JSON instead of human-readable output')
+    .action(discardResult(secondOpinionCommand));
 
   program
     .command('verify-example-replay')
