@@ -841,8 +841,15 @@ describe('UIQ-05 — final-acceptance', () => {
 
   it('checking off its content step writes Status: built, CHUNK.md first, so chunk-signoff accepts the chunk (#2109)', () => {
     const fa = read('build/final-acceptance.md').replace(/\s+/g, ' ');
-    expect(fa).toMatch(/writes `Status: built` to CHUNK\.md, then SKETCH\.md's derived pointer/);
+    expect(fa).toMatch(/ticks the `final-acceptance` item first, then writes `Status: built` to CHUNK\.md, then SKETCH\.md's derived pointer/);
     expect(fa).toContain('chunk-signoff');
+    const sm = read('state-machine.md').replace(/\s+/g, ' ');
+    expect(sm).toMatch(/final-acceptance chunk moves `proposed → built` directly when its `final-acceptance` item is checked off/);
+  });
+
+  it('Step 2 makes a final-acceptance chunk built when its final-acceptance item is checked but it still reads proposed (#2109)', () => {
+    const buildChunk = read('build-chunk.md').replace(/\s+/g, ' ');
+    expect(buildChunk).toMatch(/`final-acceptance` item is checked but its Status still reads `proposed`.{0,200}`Status: built`/);
   });
 
 });

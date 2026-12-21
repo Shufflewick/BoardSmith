@@ -84,7 +84,9 @@ The chunk status enum, in order, is exactly:
 
 - `proposed` — the chunk exists in SKETCH.md but its CHUNK.md has not been approved yet.
 - `approved` — the chunk's interpretation is settled at the `ask` step: every rules question answered by the designer, every default recorded in `DECISIONS.md` for their review.
-- `built` — the code exists and has passed automated `test`.
+- `built` — the code exists and has passed automated `test`. The final-acceptance chunk has no
+  `ask` or `test` step: the final-acceptance chunk moves `proposed → built` directly when its
+  `final-acceptance` item is checked off (`build/final-acceptance.md`).
 - `verified` — the human playtested the chunk and confirmed every item on the verification checklist.
 - `verified (user-waived)` — the human explicitly chose to skip playtesting this chunk; recorded honestly rather than silently marked `verified`.
 

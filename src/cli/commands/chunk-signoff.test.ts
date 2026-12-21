@@ -117,6 +117,19 @@ describe('recordSignoff — a designer sign-off is the only way a playtested chu
     },
   );
 
+  it('signs off the final-acceptance chunk once its final-acceptance step has made it built (#2109)', async () => {
+    const project = await makeProject([{ slug: 'final-acceptance', ui: 'major', milestone: 'final-acceptance' }]);
+    await signOff('final-acceptance', { project, by: 'Jane Designer', observed: '1,2', now: NOW });
+    expect(await readChunk(project, 'final-acceptance')).toMatch(/^Status: verified$/m);
+  });
+
+  it('refuses a chunk that is not built, naming the steps that make either kind of chunk built (#2109)', async () => {
+    const project = await makeProject([{ slug: 'final-acceptance', status: 'proposed', milestone: 'final-acceptance' }]);
+    await expect(
+      signOff('final-acceptance', { project, by: 'Jane Designer', observed: '1,2', now: NOW }),
+    ).rejects.toThrow(/"proposed", not built.*build and test steps \(for the final-acceptance chunk, its final-acceptance step\)/);
+  });
+
   it('reads an indented sketch Milestone line the way parseSketchChunks reads it (#1696)', async () => {
     const project = await makeProject([{ slug: 'rules', ui: 'none', milestone: 'none' }]);
     const sketch = join(project, DESIGN_DIR, 'SKETCH.md');
