@@ -104,7 +104,7 @@ No review step starts until the chunk's fast checks, `boardsmith verify --chunk 
 passed for the commit under review (`routing.md` "No Review Before Verify"). Before the round's dispatch the orchestrator commits
 the chunk's work (`chunk-<slug>/step-investigate`), runs `npx boardsmith verify --chunk <slug>`,
 then `npx --no-install boardsmith-pipeline review-gate <slug>`. The chunk has no tests yet (`spec` writes them), and
-verify asks for none while its commits are only investigate, redteam and ask steps
+verify asks for none while its commits are only investigate, redteam and ask steps and records
 (`state-machine.md` "Git Protocol"). A refusal means no reviewer is dispatched: fix what
 verify names and run both again. Open, the brief it prints fills `{verifyResult}` in all three
 prompts, and the round is recorded as a `### Review Round N` entry (`Step: redteam`,

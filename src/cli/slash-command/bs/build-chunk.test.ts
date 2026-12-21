@@ -1845,7 +1845,7 @@ describe('#452: the done gate is `boardsmith verify`', () => {
 
   it('says the steps before spec need no test of the chunk\'s own, and redteam\'s gate relies on it', () => {
     const protocol = flatRead('state-machine.md').split('## Git Protocol')[1].split(' ## ')[0];
-    expect(protocol).toMatch(/Before `spec`.{0,120}no test of its own is asked for.{0,80}`step-investigate`, `step-redteam` or `step-ask`.{0,60}typecheck alone/);
+    expect(protocol).toMatch(/Before `spec`.{0,120}no test of its own is asked for.{0,80}`step-investigate`, `step-redteam` or `step-ask`, or a record \(`chunk-<slug>\/record-<what>`.{0,80}typecheck alone/);
     const gate = flatRead('build/redteam.md').split('## Gate Before Dispatch')[1].split(' ## ')[0];
     expect(gate).toMatch(/verify asks for none while its commits are only investigate, redteam and ask steps/);
     expect(flatRead('build/redteam.md')).toMatch(/commit the re-investigation \(`chunk-<slug>\/step-investigate`\)/);
