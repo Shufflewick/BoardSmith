@@ -1,4 +1,4 @@
-import { promises as fs, statSync } from 'node:fs';
+import { existsSync, promises as fs, realpathSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { execSync } from 'node:child_process';
@@ -8,6 +8,7 @@ import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-
 import { filesContentHash, sha256Hex } from '../lib/hash.js';
 import { listFiles } from '../lib/source-files.js';
 import { readIfExists } from '../lib/read-if-exists.js';
+import { toPosix } from '../lib/posix-path.js';
 import { SHARED_ROOT, SOURCE_STAMP, skillRootsUnder } from '../lib/skills-tree-hash.js';
 import { type Harness, ROLE_AGENT_FILES, renderRoleAgent, roleAgentDirs, roleAgentFileName, roleAgentPromptSource } from './role-agent-files.js';
 
@@ -71,9 +72,12 @@ interface InstallLayout {
   agentDirs: Record<Harness, string>;
 }
 
-function installLayout(local: boolean): InstallLayout {
-  const base = local ? process.cwd() : homedir();
+function installLayout(base: string, local: boolean): InstallLayout {
   return { skillRoots: skillRootsUnder(base), agentDirs: roleAgentDirs(base, local) };
+}
+
+function commandLayout(local: boolean | undefined): InstallLayout {
+  return local ? installLayout(process.cwd(), true) : installLayout(homedir(), false);
 }
 
 function agentFiles(layout: InstallLayout): Array<{ path: string; harness: Harness; role: (typeof ROLES)[number] }> {
@@ -256,9 +260,27 @@ function linkGlobally(boardsmithRoot: string): void {
   }
 }
 
+// Every file a local install writes is a bs- entry of one of these folders, and each names this machine's absolute paths.
+export function localInstallIgnores(): string[] {
+  const { skillRoots, agentDirs } = installLayout('', true);
+  return [...skillRoots, ...Object.values(agentDirs)].map((dir) => `${toPosix(dir)}/bs-*`);
+}
+
+// The home folder's install is loaded by every session, so only another folder's own install needs copying.
+export function hasLocalInstall(dir: string): boolean {
+  if (realpathSync(dir) === realpathSync(homedir())) return false;
+  const layout = installLayout(dir, true);
+  return layout.skillRoots.some((root) => existsSync(join(root, SOURCE_STAMP))) || agentFiles(layout).some(({ path }) => existsSync(path));
+}
+
+// A harness loads skills and agents only from the folder a session starts in, so a game made below a local install needs its own.
+export async function installLocalSkills(projectDir: string): Promise<void> {
+  await copySkillTree(boardsmithPackageRoot(), installLayout(projectDir, true), false);
+}
+
 export async function installSkillsCommand(options: InstallOptions = {}): Promise<void> {
   const boardsmithRoot = boardsmithPackageRoot();
-  const layout = installLayout(options.local ?? false);
+  const layout = commandLayout(options.local);
 
   const installed = await copySkillTree(boardsmithRoot, layout, options.force ?? false);
 
@@ -319,7 +341,7 @@ export async function installSkillsCommand(options: InstallOptions = {}): Promis
 export async function uninstallSkillsCommand(options: { local?: boolean } = {}): Promise<void> {
   let removedAny = false;
 
-  for (const itemPath of ownedPaths(installLayout(options.local ?? false))) {
+  for (const itemPath of ownedPaths(commandLayout(options.local))) {
     if ((await readIfExists(itemPath, fs.lstat)) === undefined) continue;
     await fs.rm(itemPath, { recursive: true, force: true });
     console.log(styleText('gray', `  Removed: ${itemPath}`));
