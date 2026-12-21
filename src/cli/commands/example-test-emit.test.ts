@@ -286,6 +286,40 @@ describe('verifyExampleEmitCommand', () => {
     expect(await runVitestIn(project)).toMatch(/2 passed|2 tests/i);
   });
 
+  it('merges overlapping named imports from one module into one statement, so the emitted file runs without a duplicate identifier (#2088)', async () => {
+    const project = await mkProject(dir, {
+      chunkSlug: 'chunk-overlap',
+      slicePath: 'rulebook/02-punch.md',
+      sliceText:
+        'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n' +
+        'p.2, Punch Examples:\nA second example, also about Guards.\n',
+    });
+    await recordExampleReplayVerdicts(project, [
+      translatedRecord(2, {
+        testCode:
+          "it('uses both names', () => {\n  expect(deepStrictEqual([1], [1])).toBeUndefined();\n  expect(strictEqual(1, 1)).toBeUndefined();\n});",
+        imports: ["import { strictEqual, deepStrictEqual } from 'node:assert';"],
+      }),
+      translatedRecord(
+        4,
+        {
+          sourceText: 'A second example, also about Guards.',
+          testCode: "it('uses one name', () => {\n  expect(strictEqual(2, 2)).toBeUndefined();\n});",
+          imports: ["import { strictEqual } from 'node:assert';", "import type { AssertionError } from 'node:assert';"],
+        },
+        { lineText: 'A second example, also about Guards.' },
+      ),
+    ]);
+
+    const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-overlap' });
+    const bytes = await fs.readFile(result.testFilePath, 'utf-8');
+    expect(bytes).toContain("import { deepStrictEqual, strictEqual } from 'node:assert';");
+    expect(bytes).toContain("import type { AssertionError } from 'node:assert';");
+    expect(bytes.match(/strictEqual[,\s}][^\n]*from 'node:assert'/g)?.length).toBe(1);
+
+    expect(await runVitestIn(project)).toMatch(/2 passed|2 tests/i);
+  });
+
   it('rejects a malformed translated import statement, naming the entry; writes nothing', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-bad-import',

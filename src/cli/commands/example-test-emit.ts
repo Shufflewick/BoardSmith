@@ -94,22 +94,55 @@ function isTranslatedRecord(record: ExampleReplayRecord): record is TranslatedRe
   return record.translation !== undefined;
 }
 
+type ParsedImport = {
+  importKind: 'type' | 'value';
+  source: { raw: string };
+  specifiers: Array<{ type: string; range: [number, number] }>;
+};
+
+function parseImport(statement: string): ParsedImport | null {
+  try {
+    const ast = parseTypeScript(statement, { range: true, sourceType: 'module' }) as unknown as {
+      body: Array<{ type: string }>;
+    };
+    const [decl] = ast.body;
+    return ast.body.length === 1 && decl.type === 'ImportDeclaration' ? (decl as unknown as ParsedImport) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Overlapping named imports from one module must become one statement, or TypeScript reports a duplicate identifier (#2088).
 function collectHoistedImports(records: readonly TranslatedRecord[]): string[] {
-  const seen = new Set<string>();
+  const whole = new Set<string>();
+  const named = new Map<string, Set<string>>();
   for (const record of records) {
     for (const imp of record.translation.imports) {
       const trimmed = imp.trim();
-      if (!SINGLE_IMPORT_STATEMENT_RE.test(trimmed)) {
+      const decl = SINGLE_IMPORT_STATEMENT_RE.test(trimmed) ? parseImport(trimmed) : null;
+      if (!decl) {
         throw new Error(
           `Translated import for ${record.slicePath}:${record.lineNumber} is not a single ` +
             `well-formed "import ... ;" statement: ${JSON.stringify(imp)}\n` +
             `Re-dispatch the translator; writing nothing.`,
         );
       }
-      seen.add(trimmed);
+      if (decl.specifiers.length === 0 || decl.specifiers.some((s) => s.type !== 'ImportSpecifier')) {
+        whole.add(trimmed);
+        continue;
+      }
+      const head = `import${decl.importKind === 'type' ? ' type' : ''}`;
+      const key = `${head}\0${decl.source.raw}`;
+      const names = named.get(key) ?? new Set<string>();
+      for (const s of decl.specifiers) names.add(trimmed.slice(s.range[0], s.range[1]));
+      named.set(key, names);
     }
   }
-  return [...seen].sort();
+  for (const [key, names] of named) {
+    const [head, source] = key.split('\0');
+    whole.add(`${head} { ${[...names].sort().join(', ')} } from ${source};`);
+  }
+  return [...whole].sort();
 }
 
 export interface VerifyExampleEmitResult {
