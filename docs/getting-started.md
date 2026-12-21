@@ -87,6 +87,8 @@ crazy-eights/
   vite.config.ts
   .gitignore          includes .boardsmith/, where commands keep their working files
   .agent-policy.json  the checks a coding agent runs before merging
+  AGENTS.md           the game's hard rules, which every coding agent reads
+  CLAUDE.md           @AGENTS.md, so Claude Code reads the same file
   src/rules/index.ts  the whole game: a small take-the-last-stone game to start from
   tests/game.test.ts  two tests of it
   public/             files served with the page, named by a relative path: public/x.png is x.png

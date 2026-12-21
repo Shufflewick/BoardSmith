@@ -18,7 +18,7 @@ The skills name roles, never models. A project decides which agent does each rol
 | `bounded` | Implementation where failing tests already say what done is: a chunk's `build` step, after `spec` observed its tests failing. |
 | `judgement` | `spec`, `investigate`, the red team, the fidelity lens, the cross-chunk lens, whole chunks, and anything touching a ruling or the rulebook's meaning. |
 | `review` | The review of finished work, run once `boardsmith verify --chunk` has passed for it: the audit's visibility, undo and constraints lenses, the design review, and the final-acceptance pass. |
-| `second-opinion` | An independent second reading of work the `judgement` role also does: `/bs-verify-game`'s second enumerator. Its value is that it is not the same agent, so `boardsmith validate` refuses a mapping that sends it and `judgement` to the same agent type. Its reading comes from another model family where one answers: `npx --no-install boardsmith-pipeline second-opinion` asks another harness's command line (Claude Code, Codex or Antigravity). When none answers, `bs-second-opinion` gives it in the skill's own harness, on a different model from `bs-judgement`'s but the same family, and the run log records which family gave it. |
+| `second-opinion` | An independent second reading of work the `judgement` role also does: `bs-verify-game`'s second enumerator. Its value is that it is not the same agent, so `boardsmith validate` refuses a mapping that sends it and `judgement` to the same agent type. Its reading comes from another model family where one answers: `npx --no-install boardsmith-pipeline second-opinion` asks another harness's command line (Claude Code, Codex or Antigravity). When none answers, `bs-second-opinion` gives it in the skill's own harness, on a different model from `bs-judgement`'s but the same family, and the run log records which family gave it. |
 
 The mechanical checks need no agent at all. The session that needs one runs it itself:
 `boardsmith verify`, `test-step-check`, `chunk-check`, `ledger-check`, `claim-quote-check`,
@@ -27,12 +27,12 @@ The mechanical checks need no agent at all. The session that needs one runs it i
 ## The Designer's Session Writes No File
 
 The designer's session is the one the designer typed a `/bs-` command into, together with every
-skill file it reads and follows in that same turn (`/bs-create-game` into `/bs-ingest-rules` into
-`/bs-build-game`). It coordinates: it talks with the designer, runs commands (`boardsmith`, `git`,
+skill file it reads and follows in that same turn (`bs-create-game` into `bs-ingest-rules` into
+`bs-build-game`). It coordinates: it talks with the designer, runs commands (`boardsmith`, `git`,
 `gh`), dispatches agents, relays questions and approvals, and reads returns and the state files its
 skill lets it read. It never writes, creates, copies or edits a file with its own tools, not even
-a ledger line. A subagent works in its own context, so a dispatched skill (`/bs-build-chunk` sent
-by `/bs-build-game`, say) writes as its instructions say.
+a ledger line. A subagent works in its own context, so a dispatched skill (`bs-build-chunk` sent
+by `bs-build-game`, say) writes as its instructions say.
 
 Wherever a step this session follows says to write, fill, seed, append, record or set something in
 a file, the session dispatches a **record** instead, as soon as what it needs is in hand:
@@ -70,7 +70,7 @@ Before every dispatch, ask the project:
 npx --no-install boardsmith-pipeline agent <role>
 ```
 
-It prints `<role>: <agent type>`. Dispatch with the Agent tool as exactly that agent type, never a
+It prints `<role>: <agent type>`. Start a fresh agent of the type the command printed, never a
 generic agent and never a model named in the prompt. The type is the one the project's
 `boardsmith.json` maps the role to, for example `"agents": { "judgement": "senior", "review":
 "reviewer" }`, or else BoardSmith's own `bs-<role>` agent, which `boardsmith skills install` installs with
@@ -90,7 +90,7 @@ npx --no-install boardsmith-pipeline agents-check
 
 It looks, for the harness it runs in, for the agent file of every role the project dispatches as
 its `bs-` default, in the project and then in the home directory. It works before `boardsmith.json`
-exists, as at the start of `/bs-ingest-rules`. A role `boardsmith.json` maps to another agent needs
+exists, as at the start of `bs-ingest-rules`. A role `boardsmith.json` maps to another agent needs
 no file, since that may be one the harness has built in. When it refuses, it names the harness and
 the missing agents: stop, dispatch nothing, and tell the designer, in their terms, that
 BoardSmith's helpers are not installed for the tool they are using and that
@@ -108,7 +108,7 @@ Work package: <id>
 ```
 
 For chunk work the id is the chunk's slug, for every step of it and every reviewer of it. Work
-outside a chunk uses the skill's name: `ingest-rules`, `verify-game`, except a `/bs-verify-game`
+outside a chunk uses the skill's name: `ingest-rules`, `verify-game`, except a `bs-verify-game`
 repair of a stale chunk, which runs through that chunk's own pipeline under the chunk's slug. A dispatch template in these
 files that begins `Work package: {slug}` already carries it; a template that begins otherwise gets
 the line added above its first line, and the rest of the template follows unchanged (a handshake
@@ -118,7 +118,7 @@ token such as `BS-DISPATCH-V3` still comes first after it).
 
 | Work | Role | A review step? |
 |------|------|----------------|
-| A whole chunk dispatched by `/bs-build-game` (`bs-build-chunk`, `bs-build-bot`) and a sketch reshape (`bs-insert-chunk`) | `judgement` | no |
+| A whole chunk dispatched by `bs-build-game` (`bs-build-chunk`, `bs-build-bot`) and a sketch reshape (`bs-insert-chunk`) | `judgement` | no |
 | `investigate`, and `spec` | `judgement` | no |
 | The design session's mocks (`design-session`) and its sign-off checks (`design-check`), before the first chunk | `judgement` | no |
 | `redteam`: both refuters and the coverage adversary | `judgement` | yes |
@@ -133,12 +133,12 @@ token such as `BS-DISPATCH-V3` still comes first after it).
 | A bulk edit, search or summary any step hands off | `mechanical` | no |
 | A record of bookkeeping the designer's session would otherwise write ("The Designer's Session Writes No File") | `mechanical` | no |
 | A record of the rules or the designer's decisions the designer's session would otherwise write | `judgement` | no |
-| Rulebook transcription (`transcribe`, `BS-DISPATCH-V3`): `/bs-ingest-rules`' fan-out and `/bs-verify-game` Step 2's staging | `judgement` | no |
-| `/bs-verify-game` Step 3: classification (`classify`, `BS-CLASSIFY-V1`) | `judgement` | no |
-| `/bs-verify-game` Step 5: the ruling re-check (`ruling-recheck`, `BS-RULING-RECHECK-V1`) | `judgement` | no |
-| `/bs-verify-game` Step 7: enumerator A (`enumerate`, `BS-ENUMERATE-V1`) and the reconciler (`reconcile`, `BS-RECONCILE-V1`) | `judgement` | no |
-| `/bs-verify-game` Step 7: enumerator B (`enumerate`, `BS-ENUMERATE-V1`) | `second-opinion` | no |
-| Worked-example replay, in `/bs-verify-game` Step 8 and the `test` step: extraction (`extract-example`, `BS-EXAMPLE-EXTRACT-V1`) and translation (`translate-example`, `BS-EXAMPLE-TRANSLATE-V1`) | `judgement` | no |
+| Rulebook transcription (`transcribe`, `BS-DISPATCH-V3`): `bs-ingest-rules`' fan-out and `bs-verify-game` Step 2's staging | `judgement` | no |
+| `bs-verify-game` Step 3: classification (`classify`, `BS-CLASSIFY-V1`) | `judgement` | no |
+| `bs-verify-game` Step 5: the ruling re-check (`ruling-recheck`, `BS-RULING-RECHECK-V1`) | `judgement` | no |
+| `bs-verify-game` Step 7: enumerator A (`enumerate`, `BS-ENUMERATE-V1`) and the reconciler (`reconcile`, `BS-RECONCILE-V1`) | `judgement` | no |
+| `bs-verify-game` Step 7: enumerator B (`enumerate`, `BS-ENUMERATE-V1`) | `second-opinion` | no |
+| Worked-example replay, in `bs-verify-game` Step 8 and the `test` step: extraction (`extract-example`, `BS-EXAMPLE-EXTRACT-V1`) and translation (`translate-example`, `BS-EXAMPLE-TRANSLATE-V1`) | `judgement` | no |
 
 The name in backticks in the first column is the dispatch's `Work` in the run log (below). Work
 done once per unit (a page range, a pair, a ruling, a slice, an example) adds the unit after the
@@ -204,7 +204,7 @@ changes. Then:
   beside it, for `second-opinion`), so there the command refuses, and the session **stops and asks
   the designer**: what the step was for, what failed, and what each attempt tried, in the
   designer's terms (`reporting.md`). Nothing more is dispatched for that step until the designer
-  answers. In orchestrated mode that is a gate returned to `/bs-build-game` (`repair-triage` for a
+  answers. In orchestrated mode that is a gate returned to `bs-build-game` (`repair-triage` for a
   build or repair, a `rules-adjudication` gate for a red team finding). A whole chunk that returns
   `closed` but fails its check is handled as `build-game.md` Step 4 says.
 
@@ -246,11 +246,11 @@ failed. What applies in each step:
 - **`redteam`:** the claims were written at `judgement`. A claim refuted once, or a coverage gap,
   gets one `re-investigate` at `judgement`, the claims' one retry, reviewed again by a second
   red-team round; a claim refuted twice goes to the designer (`build/redteam.md`).
-- **`/bs-verify-game` Step 2:** a page range `verify-run-record` refuses is transcribed once more
+- **`bs-verify-game` Step 2:** a page range `verify-run-record` refuses is transcribed once more
   at `judgement`, then goes to the designer (`verify/staging-dispatch.md`).
 
 A gate the designer answered, an answer that reshapes the work, and a dispatch that never
-returned (a crash or a `/clear`) are not failures: the re-dispatch after them
+returned (a crash or a fresh session) are not failures: the re-dispatch after them
 keeps its role, writes `Retry of: none`, and is the attempt it resumes, so a resumed retry is still
 the one retry. Nor is a returned summary that merely looks incomplete or wrong, with no check
 refusing it: its narrower follow-up keeps the role of the work it follows up.
@@ -265,8 +265,8 @@ old file.
 
 Each work package's run log (`design/run-log/<id>.md`, from `templates/RUN-LOG.template.md`)
 records every dispatch made for it, by whoever makes it (in the designer's session, through a
-`record`): `/bs-build-game` for the chunk,
-`/bs-build-chunk` for its steps and reviewers, and `/bs-ingest-rules` and `/bs-verify-game` for
+`record`): `bs-build-game` for the chunk,
+`bs-build-chunk` for its steps and reviewers, and `bs-ingest-rules` and `bs-verify-game` for
 their own dispatches, in `design/run-log/ingest-rules.md` and `design/run-log/verify-game.md`
 (so no chunk may be named `ingest-rules` or `verify-game`; `ledger-check` refuses one).
 

@@ -60,10 +60,10 @@ describe('verify-game.md — entry point shape (VERIFY-01)', () => {
     expect(skill).toContain('Consistency Check');
   });
 
-  it('has an Invocation block naming /bs-verify-game with no required arguments', () => {
+  it('has an Invocation block naming bs-verify-game with no required arguments', () => {
     const skill = read('verify-game.md');
     expect(skill).toContain('## Invocation');
-    expect(skill).toContain('/bs-verify-game');
+    expect(skill).toContain('bs-verify-game');
   });
 
   it('states plainly it never scaffolds a new chunk the BUILD pipeline\'s way, but repair MAY change an existing chunk\'s code (176-04)', () => {

@@ -135,7 +135,7 @@ ui: none | touches | major
 `none` — no UI surface is added or changed. `touches` — the chunk touches existing UI surface
 without introducing a new interaction pattern. `major` — the chunk introduces a new interaction
 pattern or a substantial new UI surface. This tag is what gates the final-acceptance chunk's
-design-QA/a11y audit (per Mandated Chunks above) and downstream `/bs-build-chunk` steps — get it
+design-QA/a11y audit (per Mandated Chunks above) and downstream `bs-build-chunk` steps — get it
 right at sketch time rather than leaving it blank for later
 reinterpretation.
 

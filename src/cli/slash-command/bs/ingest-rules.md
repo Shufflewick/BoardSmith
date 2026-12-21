@@ -3,7 +3,7 @@ name: bs-ingest-rules
 description: Ingest a board game rulebook (or run a structured interview if none exists) and produce the initial sketch/chunk plan for a new BoardSmith game. Use when starting a new game project from a rulebook or from scratch.
 ---
 
-# `/bs-ingest-rules` — Start the Project
+# `bs-ingest-rules` — Start the Project
 
 This file routes each step to the reference file that holds its detail and has the durable
 artifacts written from what subagents return. The status enum, the consistency check, the session
@@ -40,7 +40,7 @@ checks that log exactly as it checks a chunk's.
 ## Invocation
 
 ```
-/bs-ingest-rules [path-to-rulebook]
+bs-ingest-rules [path-to-rulebook]
 ```
 
 The path is optional. When given, treat it as `{rulebookPath}` for the whole session and **skip
@@ -118,7 +118,7 @@ checks in the current directory, never `**/glob` patterns that search subfolders
 3. **Existing bs- project** (`design/SKETCH.md` present) — this is a **re-run guard**:
    re-ingesting is destructive to sketch state (it would overwrite the ordered chunk list and
    rulebook slices). STOP and ask the user to explicitly confirm before proceeding. Do not treat
-   re-run as a resume — resuming mid-sketch is `/bs-build-chunk`'s job, not this skill's.
+   re-run as a resume — resuming mid-sketch is `bs-build-chunk`'s job, not this skill's.
 
 A folder with `PROJECT.md` and no `design/` matches none of these: it holds a project this skill
 did not make. STOP and tell the designer to run the skill from the folder the new game should go
@@ -132,7 +132,7 @@ scaffolded by plain `init` (written with `boardsmith/stepped`); a real-time game
 the `init` line; `init` records it as `boardsmith.json` `backend`, which every
 later step reads.
 
-Delegate the entire scaffold-and-verify sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`: deriving
+Read `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` and follow it in this session (it is not a dispatch) for the whole scaffold-and-verify sequence: deriving
 the display and project names, running `boardsmith init`, verifying the empty skeleton compiles
 (`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
 must start from a known-good, verified-compiling baseline.
@@ -298,8 +298,9 @@ No File"). The agent does the following, commits, and returns the paths and the 
 - Create `chunks/<slug>/CHUNK.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md` for the detailed next 2-3
   chunks only (tail entries get no directory and no stub — see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/sketch-derivation.md`).
 - Seed `CONSTRAINTS.md` from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CONSTRAINTS.template.md`, adding a
-  `### C<n>` entry that quotes each bullet of the project `CLAUDE.md`'s "Hard constraints"
-  section, if it has one. `npx --no-install boardsmith-pipeline constraint-check` refuses a project without this file,
+  `### C<n>` entry that quotes each bullet of the project `AGENTS.md`'s "Hard rules"
+  section, if it has any (`boardsmith init` writes `AGENTS.md`, and a `CLAUDE.md` that only
+  imports it). `npx --no-install boardsmith-pipeline constraint-check` refuses a project without `CONSTRAINTS.md`,
   and `npx --no-install boardsmith-pipeline chunk-signoff` will not sign a chunk off until it holds.
 - Seed `RULINGS.md` and `DECISIONS.md` as empty ledgers from their templates, so the later gates
   that first write them append to an existing ledger.
@@ -325,18 +326,18 @@ Fill each template's placeholders; never restate or reinvent its structure.
 `state-machine.md` gives the chunk→chunk seam ("Cross-chunk continuation") applies here. Once the
 files are written, confirm in a sentence that everything is saved, then **auto-advance straight into
 the build in the same session**, which opens with the design session
-(`/bs-build-game` Step 1b) and stops at its sign-off, the run's first human gate.
-Do not end the turn telling the designer to `/clear` and re-invoke.
+(`bs-build-game` Step 1b) and stops at its sign-off, the run's first human gate.
+Do not end the turn telling the designer to start a fresh session and re-invoke.
 
 Continue by **reading `${CLAUDE_SKILL_DIR}/../bs-build-game/SKILL.md` and following it from its
 Step 0** — the whole-game run, which builds the sketch's chunks in fresh contexts (independent ones side by side), and
-so does not hand the designer a `/clear` every chunk or two (`state-machine.md` "Orchestrated Runs").
-Read the sibling instructions and execute them in this same turn, exactly as `/bs-create-game` hands
+so does not hand the designer a fresh session every chunk or two (`state-machine.md` "Orchestrated Runs").
+Read the sibling instructions and execute them in this same turn, exactly as `bs-create-game` hands
 off to this file — never re-dispatch it as a separate skill invocation. If the designer has said they
-want one chunk only, the run is one chunk (`/bs-build-game` Step 2).
+want one chunk only, the run is one chunk (`bs-build-game` Step 2).
 
 Stop at this seam ONLY if one of the state-machine's stop conditions actually holds: the
 designer said stop, or an automated step is stuck. There is no context stop (`state-machine.md`
 "Session Handoff Seams" → "There is no context stop"). If a stop condition does hold, print the
-exact next command (`/bs-build-game`, or `/bs-build-chunk` for a single chunk) as the cold-resume
+exact next command (`bs-build-game`, or `bs-build-chunk` for a single chunk) as the cold-resume
 path and say what it will pick up.

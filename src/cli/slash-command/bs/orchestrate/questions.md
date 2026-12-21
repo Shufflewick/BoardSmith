@@ -6,7 +6,7 @@ question is never put to them twice.
 
 ## The Ledger
 
-A question asked only in conversation is lost at a `/clear`, a crash, or a new day, and is then
+A question asked only in conversation is lost at a fresh session, a crash, or a new day, and is then
 asked again. `QUESTIONS.md` (`${CLAUDE_SKILL_DIR}/../bs-shared/templates/QUESTIONS.template.md`)
 keeps it: the designer's answers must outlive the subagent that needed them, which is gone the
 moment it returns.
@@ -25,7 +25,7 @@ moment it returns.
 
 ## Check Before Asking
 
-Before any question reaches the designer — under an orchestrated run or a bare `/bs-build-chunk` —
+Before any question reaches the designer — under an orchestrated run or a bare `bs-build-chunk` —
 read `QUESTIONS.md` and `RULINGS.md`. If an answered entry already decides the question, **it is
 answered**: supply the recorded answer and move on. Do not re-present it "for confirmation"; a
 re-asked question tells the designer their earlier answer did not count (`build/ask.md` "Never
@@ -64,7 +64,7 @@ The dispatched subagent has no channel to the designer
 Batching holds unchanged: a question that does not block the chunk it came from is queued and
 surfaced at the next gate rather than interrupting the run
 (`state-machine.md` "Batched-question queue"). Under an orchestrated run the queue **is**
-`QUESTIONS.md`'s set of `pending` entries — durable, so a batch survives the `/clear` or crash that
+`QUESTIONS.md`'s set of `pending` entries — durable, so a batch survives the fresh session or crash that
 ends a session.
 
 ## What Never Changes

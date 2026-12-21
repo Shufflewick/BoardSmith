@@ -20,7 +20,7 @@ audit's design review (`build/design-review.md`) checks every UI chunk against t
 
 ## Who Does What
 
-The designer talks to the main thread, never to a subagent. The main thread (the `/bs-build-game`
+The designer talks to the main thread, never to a subagent. The main thread (the `bs-build-game`
 orchestrator) conducts the session: it shows the designer the gallery, takes their requests, and
 has the sign-off recorded. It never draws a mock itself, and writes no file
 (`routing.md` "The Designer's Session Writes No File"): each question it records below is a

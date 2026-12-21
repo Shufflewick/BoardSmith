@@ -224,4 +224,4 @@ title page, or colophon (`null` if the rulebook states none). Other ranges never
 ## Scope limit
 
 Do not interpret or evaluate the rules — only transcribe, write, and extract the summary fields
-above. Interpretation is the orchestrator's and, later, `/bs-build-chunk`'s job, not yours.
+above. Interpretation is the orchestrator's and, later, `bs-build-chunk`'s job, not yours.

@@ -1,9 +1,9 @@
 ---
 name: bs-build-chunk
-description: Build, test, audit, and playtest the next smallest unit of a BoardSmith game per the approved sketch. Use to start or resume a chunk after /bs-ingest-rules has produced a sketch.
+description: Build, test, audit, and playtest the next smallest unit of a BoardSmith game per the approved sketch. Use to start or resume a chunk after bs-ingest-rules has produced a sketch.
 ---
 
-# `/bs-build-chunk` — Build the Next Smallest Unit
+# `bs-build-chunk` — Build the Next Smallest Unit
 
 This file is a router: it detects state, resolves the session lock, resumes at the first
 incomplete step, routes full vs. light ceremony, and dispatches each step to its reference file.
@@ -25,7 +25,7 @@ the body; never narrate bookkeeping. An ordinary step completion is one to three
 
 Every step in this file writes files, and the designer's session writes none
 (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The Designer's Session Writes No File"). So when
-the designer typed `/bs-build-chunk`, this session builds nothing itself:
+the designer typed `bs-build-chunk`, this session builds nothing itself:
 
 - **"what's left?" or another status question** — read
   `${CLAUDE_SKILL_DIR}/../bs-check-status/SKILL.md` and follow it, which reads state and writes
@@ -36,13 +36,13 @@ the designer typed `/bs-build-chunk`, this session builds nothing itself:
 - **Anything else** — read `${CLAUDE_SKILL_DIR}/../bs-build-game/SKILL.md` and follow it from its
   Step 0 in this same turn. Its loop dispatches this file for each chunk into a fresh subagent of
   the `judgement` role, in orchestrated mode, and conducts the gates here. If the designer asked
-  for one chunk only, that run is one chunk (`/bs-build-game` Step 2).
+  for one chunk only, that run is one chunk (`bs-build-game` Step 2).
 
 Everything below this section is what that subagent follows.
 
-## Orchestrated Mode (dispatched by `/bs-build-game`)
+## Orchestrated Mode (dispatched by `bs-build-game`)
 
-`/bs-build-game` dispatches this file into a fresh subagent for one chunk of a run
+`bs-build-game` dispatches this file into a fresh subagent for one chunk of a run
 (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/chunk-dispatch.md`). **Orchestrated mode is declared
 in the brief, never inferred**: a brief that says "You are running in orchestrated mode" for a named
 chunk puts these four rules in force (`state-machine.md` "Orchestrated Runs"). A session whose brief
@@ -184,10 +184,10 @@ them into one branch:
 **No chunk is built before the design sign-off.** If `DESIGN.md` does not exist (`ls
 DESIGN.md` in `design/`), the design session
 (`${CLAUDE_SKILL_DIR}/../bs-shared/ingest/design-session.md`) has not run, and it runs only in the
-designer's session (`/bs-build-game` Step 1b, before any dispatch). Return `outcome: stuck` with
+designer's session (`bs-build-game` Step 1b, before any dispatch). Return `outcome: stuck` with
 `stuckDetail` saying the design session has not been signed off, so the run skipped it.
 
-The resume target is the chunk the brief names, never another: `/bs-build-game` derived it with
+The resume target is the chunk the brief names, never another: `bs-build-game` derived it with
 `npx --no-install boardsmith-pipeline next-chunk`. A brief naming a `verified` or `verified (user-waived)` chunk returns
 `outcome: stuck` rather than resuming it. Read that chunk's `chunks/<slug>/CHUNK.md` → route to the
 **first incomplete step** on its Step Checklist (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Step Names"). A chunk whose
@@ -369,7 +369,7 @@ on a cold resume — never leave a completed step's write pending.
 own Milestone/UI Gate: only a **milestone chunk with visible UI** (SKETCH.md's `Milestone:` flag is
 not `none` AND `ui:` is `touches`/`major`; `state-machine.md` "Session Handoff Seams" lists the
 checkpoints) gets the human-verification gate — returned as a `playtest` gate carrying the
-numbered click-by-click test script, which `/bs-build-game` puts to the designer, and a later
+numbered click-by-click test script, which `bs-build-game` puts to the designer, and a later
 dispatch records their item-by-item confirmation. Any other chunk skips the human stop entirely:
 `playtest.md` writes
 `Status: verified` off `build/test.md`'s automated test pass and this group flows straight
@@ -398,6 +398,6 @@ not this session, dispatches the next chunk.
 
 This router routes on the exact enum `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Status Enum (exact)" defines:
 `proposed`, `approved`, `built`, `verified`, `verified (user-waived)`. A `CHUNK.md` whose Status
-line reads `stale — re-derive before build` (set by `/bs-insert-chunk`) is never resumed as if it
+line reads `stale — re-derive before build` (set by `bs-insert-chunk`) is never resumed as if it
 were a normal pending chunk — this router stops and hands off to the re-derivation this stale
 marker calls for rather than guessing which step to resume.

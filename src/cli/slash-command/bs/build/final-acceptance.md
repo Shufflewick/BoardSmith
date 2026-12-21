@@ -204,7 +204,7 @@ therefore carries an **extra** handoff seam that ordinary chunks do not, between
 and `playtest`. That seam is a **resume checkpoint, not a mandatory stop**: the same session flows from
 `final-acceptance` straight into the `{playtest, revise, close}` gate and stops at the human
 `playtest` gate that follows, exactly like any other chunk. The seam earns its "extra" status
-because `final-acceptance` is the heaviest step and thus the likeliest place a crash or a `/clear`
+because `final-acceptance` is the heaviest step and thus the likeliest place a crash or a fresh session
 lands; its sub-parts persist individually (below) so that if the session does end here, a
 resume re-enters mid-pass rather than re-dispatching the whole step.
 

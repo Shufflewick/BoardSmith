@@ -138,7 +138,7 @@ below); it does not get silently worked around here.
 
    (g) A `disagrees` result is BUILD-BLOCKING and routes this chunk back to `build`, the same way
        every other step in this ordered sequence does (see "Failures Loop Back to `build`"
-       below) — this is deliberately asymmetric with `/bs-verify-game`'s own worked-example check,
+       below) — this is deliberately asymmetric with `bs-verify-game`'s own worked-example check,
        which is advisory: in build, the chunk was JUST written to satisfy those exact slices, so a
        mismatch here is precisely the drift this step exists to catch, not a staleness question a
        verify pass has to weigh separately. Once `build` has fixed the code, run

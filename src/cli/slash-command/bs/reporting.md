@@ -64,7 +64,7 @@ for. Counts of internal records — units recorded, pairs classified, verdicts p
 nothing for them.
 
 **No ledger tables in ordinary narration.** A grid of internal counts reads as "here is proof I did
-work," which is not information the designer requested. `/bs-check-status` is the one skill whose
+work," which is not information the designer requested. `bs-check-status` is the one skill whose
 job IS the report; structure is welcome there, in plain words.
 
 ## Bookkeeping Is Invisible
@@ -93,7 +93,7 @@ genuinely surprise the designer, one plain sentence on why — not a paragraph.
 
 - Ordinary step completion: **one to three sentences.**
 - A gate that needs an answer: the question and its named options, and nothing else.
-- A report skill (`/bs-check-status`) or a fixed ceremony (`build/ask.md`'s 4 parts,
+- A report skill (`bs-check-status`) or a fixed ceremony (`build/ask.md`'s 4 parts,
   `build/final-acceptance.md`'s banner + card, `build/close.md`'s tail delta): the shape its own
   file defines — written in this voice.
 

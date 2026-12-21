@@ -1,9 +1,9 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { existsSync, rmSync } from 'node:fs';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
-import { generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
+import { generateAgentInstructions, generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
 import { steppedScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
@@ -123,6 +123,21 @@ function assertGitTopFolder(projectPath: string): void {
   );
 }
 
+// Keeps a repository's own AGENTS.md and CLAUDE.md, adding the import Claude Code needs to read a new AGENTS.md.
+function agentInstructions(
+  config: ProjectConfig,
+  projectPath: string,
+  intoExisting: boolean,
+): { files: GeneratedFile[]; addImport: () => Promise<void> } {
+  const files = generateAgentInstructions(config).filter((file) => !intoExisting || !existsSync(join(projectPath, file.path)));
+  const claudeMd = join(projectPath, 'CLAUDE.md');
+  const own = files.some((file) => file.path === 'AGENTS.md') && existsSync(claudeMd) ? readFileSync(claudeMd, 'utf-8') : undefined;
+  const addImport = async (): Promise<void> => {
+    if (own !== undefined && !own.includes('@AGENTS.md')) await appendFile(claudeMd, `${own.endsWith('\n') ? '' : '\n'}\n@AGENTS.md\n`);
+  };
+  return { files, addImport };
+}
+
 function refuseConflicts(projectPath: string, name: string, paths: string[]): void {
   const conflicts = paths.filter((path) => existsSync(path)).map((path) => relative(projectPath, path));
   if (conflicts.length === 0) return;
@@ -190,6 +205,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     ...scaffold.sources(config),
     ...(options.intoExisting ? [] : [{ path: '.agent-policy.json', content: '{ "preset": "boardsmith-game" }\n' }]),
   ];
+  const instructions = agentInstructions(config, projectPath, options.intoExisting === true);
   const archive = options.rulebook
     ? {
         rulebook: options.rulebook,
@@ -218,7 +234,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
       await makeDir(join(projectPath, dir));
     }
 
-    for (const file of files) {
+    for (const file of [...files, ...instructions.files]) {
       const path = join(projectPath, file.path);
       await makeDir(dirname(path));
       created.push(path);
@@ -241,6 +257,8 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     }
 
     if (!options.intoExisting) await initVersionControl(projectPath);
+
+    await instructions.addImport();
 
     // Last, so a failed init never leaves a hook behind in a repository it did not create.
     await installHookAndReport(projectPath);

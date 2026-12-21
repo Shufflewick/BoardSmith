@@ -86,7 +86,7 @@ describe('STAT-01 — check-status.md read-only status reader', () => {
   it('enumerates report item 7: the exact next command', () => {
     const checkStatus = read('check-status.md');
     expect(checkStatus).toMatch(/next command/i);
-    expect(checkStatus).toMatch(/\/bs-build-chunk|\/bs-insert-chunk|\/bs-ingest-rules/);
+    expect(checkStatus).toMatch(/bs-build-chunk|bs-insert-chunk|bs-ingest-rules/);
   });
 
   it('is read-only — never instructs or performs any state mutation', () => {
@@ -390,8 +390,8 @@ describe('STAT-02 — build-chunk.md forward-ref retirement', () => {
 
   it('routes both intents to the now-live skills', () => {
     const buildChunk = read('build-chunk.md');
-    expect(buildChunk).toContain('/bs-check-status');
-    expect(buildChunk).toContain('/bs-insert-chunk');
+    expect(buildChunk).toContain('bs-check-status');
+    expect(buildChunk).toContain('bs-insert-chunk');
   });
 });
 

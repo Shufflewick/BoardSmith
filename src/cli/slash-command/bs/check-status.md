@@ -3,7 +3,7 @@ name: bs-check-status
 description: Report where a BoardSmith game project stands — chunks done/remaining, current chunk/step, outstanding playtest feedback, waived verifications, asset debts, ideas backlog, unanswered questions, BoardSmith bugs filed, and the exact next command. Read-only. Use when the designer wants a status summary.
 ---
 
-# `/bs-check-status` — Where Are We?
+# `bs-check-status` — Where Are We?
 
 This file is a READ-ONLY reader: it reads `SKETCH.md`, the in-progress chunk's `CHUNK.md`,
 `ASSETS.md`, `QUESTIONS.md`, `FILINGS.md`, and `RUN.md` directly, and dispatches **no subagents**.
@@ -14,7 +14,7 @@ Run any time the designer wants to know where the project stands. This is a quer
 mutation — this session performs no writes of any kind, not even a housekeeping refresh of the
 session-lock timestamp. It may REPORT the lock state it finds (cite `## Session Lock`), but it
 never takes, refreshes, or clears the lock. Repair of any inconsistency the check finds below is
-`/bs-build-chunk`'s job, not this skill's — this skill reports problems and confirms with the
+`bs-build-chunk`'s job, not this skill's — this skill reports problems and confirms with the
 user how to proceed; it does not repair them itself.
 
 ## How to Talk to the Designer
@@ -58,7 +58,7 @@ an artifact is still loose in the project root, which is the layout every game b
 **This skill is read-only, so it never passes `--fix`.** On a non-zero exit, read the paths from
 the plain `doctor` report so the rest of this status pass reads the files where they actually are,
 and tell the designer their project predates the current layout and one command
-(`npx --no-install boardsmith-pipeline doctor --fix`) moves it — then let them decide. Repair is `/bs-build-chunk`'s job,
+(`npx --no-install boardsmith-pipeline doctor --fix`) moves it — then let them decide. Repair is `bs-build-chunk`'s job,
 exactly as it is for every other inconsistency this skill finds.
 
 ## Step 0: Consistency Check on Entry
@@ -89,9 +89,9 @@ before build`, and every sketch-level tail entry — is "remaining." Report both
 **2. Current chunk + current step.** The current chunk is the first entry in the
 `## Ordered Chunk List` whose derived status is neither `verified` nor `verified (user-waived)`. If
 that entry is still a sketch-level tail entry (no `chunks/<slug>/` directory yet), report it as "not yet detailed" rather than reading a CHUNK.md that doesn't exist — do not
-create one; detailing a tail entry is `/bs-build-chunk`'s job. If instead that chunk's `Status:`
+create one; detailing a tail entry is `bs-build-chunk`'s job. If instead that chunk's `Status:`
 reads `stale — re-derive before build` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Status Enum (exact)"), report it as
-"stale — needs re-derivation (run `/bs-insert-chunk` or re-derive)" and do NOT report a step off its
+"stale — needs re-derivation (run `bs-insert-chunk` or re-derive)" and do NOT report a step off its
 `## Step Checklist`: a stale chunk's checklist is invalid pending re-derivation, so `build-chunk.md`
 Step 1 stops routing on it (`build-chunk.md` "Status Enum and Stale Marker"). Otherwise, read that
 chunk's `## Step Checklist` and report the current step as the first unchecked `- [ ]` item, the
@@ -129,14 +129,14 @@ from the state just read:
   sketch-level tail entry "not yet detailed" (no `chunks/<slug>/` directory yet, per Item 2) — the
   next command builds it. Which one depends on scope, and `RUN.md` decides it: if `RUN.md` exists
   and its `Run Status:` is `active` or `paused`, an orchestrated run is in play and the next command
-  is `/bs-build-game` (it resumes at the open gate and keeps going through the remaining chunks);
-  otherwise the next command is `/bs-build-chunk` for that one chunk, and mention `/bs-build-game`
+  is `bs-build-game` (it resumes at the open gate and keeps going through the remaining chunks);
+  otherwise the next command is `bs-build-chunk` for that one chunk, and mention `bs-build-game`
   once as the way to build the rest in one run. This one bullet covers every in-progress state so
   none falls through.
 - If a sketch reshape was just discussed with the user in this same conversation (reordering,
-  inserting, splitting, or removing a chunk), the next command is `/bs-insert-chunk` (this
+  inserting, splitting, or removing a chunk), the next command is `bs-insert-chunk` (this
   overrides the build-chunk case above).
-- The no-`SKETCH.md` case stops at Step 0; its next command is `/bs-ingest-rules`.
+- The no-`SKETCH.md` case stops at Step 0; its next command is `bs-ingest-rules`.
 
 **8. Verification provenance and drift.** Run `npx --no-install boardsmith-pipeline chunk-provenance-status --json` and
 FORMAT its output — do not compute any of it here. Report: how many chunks are `full`,
@@ -186,7 +186,7 @@ chunk's code moved), `close-without-replaytest` (the chunk passes unchanged and 
 re-playtesting), `unknown-drift` (code movement could not be determined — reported as undecided,
 never as clean), `not-applicable` (the chunk never had a playtest gate to re-open).
 
-Report `contradictionsPending` under its own heading when non-empty, naming `/bs-verify-game`'s
+Report `contradictionsPending` under its own heading when non-empty, naming `bs-verify-game`'s
 adjudication gate as where they are answered — `check-status.md` reports them, it never answers
 them.
 
@@ -205,11 +205,11 @@ gate, and re-surfacing a settled answer reads as re-asking it
 `Reported:` is `recorded` (found, not yet reported upstream) or `posted`/`posted-by-designer` with
 an open issue, in plain terms: what BoardSmith can't do yet, whether this game worked around it,
 and whether it has been reported. Name the ones still only recorded as things the designer may want
-reported — reporting them is `/bs-build-game`'s job
+reported — reporting them is `bs-build-game`'s job
 (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/filings.md`), never this skill's, which stays
 read-only. A `declined` filing is not reported here; the designer already decided. If `FILINGS.md`
 does not exist, check for a pre-conversion ledger under the older hand-rolled name
-(`BOARDSMITH-BUGS.md`) and report from that instead — its one-time conversion is `/bs-build-game`'s
+(`BOARDSMITH-BUGS.md`) and report from that instead — its one-time conversion is `bs-build-game`'s
 job, not this skill's (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/filings.md` "Adopting a
 Pre-Existing Bug Ledger"). If neither exists, this game has hit no library gaps — say that plainly.
 
@@ -229,6 +229,6 @@ command on its own line.
 
 The three commands items 8, 9 and 12 run only aggregate and report; none writes a file, so running
 them keeps this skill read-only. Answering a pending question and reporting a filing upstream are
-`/bs-build-game`'s jobs. There is no mode, flag, or user request that causes this skill to write a
-state file; if a user asks this skill to fix something it found, direct them to `/bs-build-game`,
-`/bs-build-chunk`, or `/bs-insert-chunk` instead.
+`bs-build-game`'s jobs. There is no mode, flag, or user request that causes this skill to write a
+state file; if a user asks this skill to fix something it found, direct them to `bs-build-game`,
+`bs-build-chunk`, or `bs-insert-chunk` instead.

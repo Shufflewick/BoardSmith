@@ -3,21 +3,21 @@ name: bs-insert-chunk
 description: Add, reorder, split, or remove a chunk in a BoardSmith game's sketch, re-validating dependency order and flagging citation overlaps with closed chunks. Use when the designer wants to reshape the plan.
 ---
 
-# `/bs-insert-chunk` — Reshape the Sketch
+# `bs-insert-chunk` — Reshape the Sketch
 
 This file is an EDITOR of `SKETCH.md`/`CHUNK.md` state: it reads those state files directly and
 performs the citation-overlap diff below INLINE, in the context that edits, never in a further
 subagent. `state-machine.md` and `templates/*.template.md` own the rules it applies; cite them,
 never restate them.
 This skill FLAGS overlaps; it does not trigger revise rounds, re-investigate a chunk, or dispatch
-a redteam round itself — those remain `/bs-build-chunk`'s job.
+a redteam round itself — those remain `bs-build-chunk`'s job.
 
 Run any time the designer wants to add, reorder, split, or remove a chunk from the sketch.
 
 ## Typed by the Designer
 
 The designer's session writes no file (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The
-Designer's Session Writes No File"). So when the designer typed `/bs-insert-chunk`, this session
+Designer's Session Writes No File"). So when the designer typed `bs-insert-chunk`, this session
 runs Steps 0a and 0, works the reshape out with the designer through operations (a) and (b), which
 only read, and once they agree dispatches the `judgement` role's agent, with the reshaped chunk's
 slug as the work package, handed the resolved absolute path of this file and the agreed reshape
@@ -26,7 +26,7 @@ designer agreed the reshape, so the agent skips them, runs operations (a) to (e)
 writes; if it finds anything that needs the designer (a dependency violation, a mandated chunk the
 reshape would break, a live lock that appeared since), it writes nothing and returns that. This
 session relays what it returns and prints the Close step's next command. Dispatched (by
-`/bs-build-game`, or by this hand-off), the agent does everything below itself. A reshape is one
+`bs-build-game`, or by this hand-off), the agent does everything below itself. A reshape is one
 piece of work, on the `insert-chunk-<slug>` branch the dispatching session makes from `main`
 before the dispatch, and the agent lands it at Close (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
 "Branches and Landing").
@@ -49,7 +49,7 @@ In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
-A sketch reshape touches the plan the designer approved, so under `/bs-build-game` it is
+A sketch reshape touches the plan the designer approved, so under `bs-build-game` it is
 dispatched as the `judgement` role's agent, with the work package the reshaped chunk's slug.
 
 ## Step 0a: Layout Check on Entry
@@ -132,7 +132,7 @@ citations with its `## Newly Discovered Citations` citations (both sections of `
 CHUNK.md`, `${CLAUDE_SKILL_DIR}/../bs-shared/templates/CHUNK.template.md`) into one citation set. Intersect that set with the new/edited chunk's citations. Flag
 every overlap by name, in the plan's own example shape: "chunk `movement` implemented
 05-movement.md; your insertion also cites it — that chunk may need a revise round." This
-operation only flags — resolving an overlap (a revise round) is a later `/bs-build-chunk` session's
+operation only flags — resolving an overlap (a revise round) is a later `bs-build-chunk` session's
 job, not this skill's.
 
 **(c) Stale-marking.** For any already-DETAILED PENDING chunk — it has a `chunks/<slug>/`
@@ -152,8 +152,8 @@ without rewriting the list.
 
 **(d) Version-stamp bump.** Increment `SKETCH.md`'s `Sketch Version: N` field to
 `N+1` (see `${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md`'s `Sketch Version:` field and its inline comment: "Bumped
-by `/bs-insert-chunk` on every structural change to the ordered chunk list"). This is what lets a concurrently resumed
-`/bs-build-chunk` session detect that the sketch changed under it. Preserve the adjacent
+by `bs-insert-chunk` on every structural change to the ordered chunk list"). This is what lets a concurrently resumed
+`bs-build-chunk` session detect that the sketch changed under it. Preserve the adjacent
 `Session Lock:` line exactly as found — this operation never touches the lock.
 
 ## Write Order
@@ -166,5 +166,5 @@ Per `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Write Order": `CHUNK.md
 
 After all operations land, commit them and land the `insert-chunk-<slug>` branch on `main`
 (`state-machine.md` "Branches and Landing"). Then print the exact next command: most reshapes end with
-`/bs-build-chunk` (to continue building), but if more reshaping is queued in the same
-conversation, the next command is another `/bs-insert-chunk`.
+`bs-build-chunk` (to continue building), but if more reshaping is queued in the same
+conversation, the next command is another `bs-insert-chunk`.

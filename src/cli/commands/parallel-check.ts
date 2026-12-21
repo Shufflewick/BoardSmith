@@ -221,7 +221,7 @@ function dependencyLineProblems(chunk: SketchChunk, bySlug: Map<string, SketchCh
   if (chunk.dependsOn === undefined) {
     return [
       `${chunk.slug} has no "- Depends on:" line in ${SKETCH_MD}, so nothing shows what it needs. Add ` +
-        `one (the chunks it builds on, or none) with /bs-insert-chunk before building it beside another.`,
+        `one (the chunks it builds on, or none) with bs-insert-chunk before building it beside another.`,
     ];
   }
   return chunk.dependsOn.flatMap((dep) => {

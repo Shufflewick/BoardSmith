@@ -21,7 +21,7 @@ Every design artifact this protocol names lives under the project's **`design/`*
 
 `QUESTIONS.md` (every question put to the designer and the answer they gave) and `FILINGS.md` (every
 BoardSmith bug/library gap found while building) are written by any skill that asks a question or
-hits a library gap; `RUN.md` (the orchestrated run's journal) only by `/bs-build-game`. See `orchestrate/questions.md`,
+hits a library gap; `RUN.md` (the orchestrated run's journal) only by `bs-build-game`. See `orchestrate/questions.md`,
 `orchestrate/filings.md`, and `orchestrate/run-state.md`.
 
 **Every path named in these skills — `SKETCH.md`, `RULINGS.md`, `chunks/<slug>/CHUNK.md`,
@@ -90,7 +90,7 @@ The chunk status enum, in order, is exactly:
 - `verified` — the human playtested the chunk and confirmed every item on the verification checklist.
 - `verified (user-waived)` — the human explicitly chose to skip playtesting this chunk; recorded honestly rather than silently marked `verified`.
 
-CHUNK-level stale marker (set by `/bs-insert-chunk` when an already-detailed pending CHUNK.md is invalidated by a sketch change):
+CHUNK-level stale marker (set by `bs-insert-chunk` when an already-detailed pending CHUNK.md is invalidated by a sketch change):
 
 `stale — re-derive before build`
 
@@ -108,13 +108,13 @@ The marker's two values:
 
 It lives in a machine-owned fenced `## Rules Staleness` section in the chunk's own CHUNK.md (see `templates/CHUNK.template.md`), and is reflected as a DERIVED pointer in SKETCH.md's detailed entry (`- Rules Staleness (derived from chunks/<slug>/CHUNK.md): <value>`) — never an independently-decided value there, following the same Authority rule the Status line uses.
 
-`npx --no-install boardsmith-pipeline verify-impact-apply` is the only command that sets this marker, and `npx --no-install boardsmith-pipeline verify-repair-close` (`/bs-verify-game`'s close of the stale chunk's repair) is the only one that clears it back to `clear`, once the repair gate closes. A verify pass never clears it, and there is no manual clear path.
+`npx --no-install boardsmith-pipeline verify-impact-apply` is the only command that sets this marker, and `npx --no-install boardsmith-pipeline verify-repair-close` (`bs-verify-game`'s close of the stale chunk's repair) is the only one that clears it back to `clear`, once the repair gate closes. A verify pass never clears it, and there is no manual clear path.
 
 Distinct from the CHUNK-level stale marker above: `stale — re-derive before build` means "a PENDING chunk's CHUNK.md was invalidated by a sketch change — never built." The rules-staleness marker means the opposite situation: an already-built, already-playtested chunk whose rulebook basis has since moved. Both remain independently recognizable; neither is ever mistaken for the other.
 
 ## Step Names (exact, full ceremony)
 
-The 11-step `/bs-build-chunk` pipeline, in order, is exactly:
+The 11-step `bs-build-chunk` pipeline, in order, is exactly:
 
 `investigate, redteam, ask, spec, build, test, audit, repair, playtest, revise, close`
 
@@ -487,7 +487,7 @@ never waits for approval (`build/ask.md`). A **rules question** — the rules th
 build approach, genuinely undetermined, or a redteam refuted-twice escalation ("Redteam
 Escalation") — parks only the chunk that needs the answer: it is put to the designer and recorded
 in `RULINGS.md` when they answer, and the work continues on every chunk that does not depend on
-it. The `/bs-build-game` run records the chunk in `RUN.md`'s `Open Gate:` and stops only when
+it. The `bs-build-game` run records the chunk in `RUN.md`'s `Open Gate:` and stops only when
 every remaining chunk waits on the designer (`npx --no-install boardsmith-pipeline next-chunk`, `build-game.md` Step 3).
 
 **The rare stops:**
@@ -511,19 +511,19 @@ question, one this chunk cannot proceed without, parks that chunk at its `ask` (
 
 **Cross-chunk continuation.** The seam between one chunk's `close` and the next chunk's
 `investigate` is not a run terminus. When `close` finishes, the dispatched session returns
-`outcome: closed`, and the `/bs-build-game` run's loop dispatches the next chunk into its own fresh
+`outcome: closed`, and the `bs-build-game` run's loop dispatches the next chunk into its own fresh
 subagent of the `judgement` role (`build-game.md` Step 3). Unless (a) or (b) above applies or the
 designer said stop, the run **auto-advances** (run-while-away):
 it keeps making progress on reasonable defaults, bounded only by the planned checkpoints, a genuine
 rules question that leaves nothing else to build, and the stuck-state condition above, including
-the generate-bot → final-acceptance progression. A `/clear` or a crash is resumed by re-invoking `/bs-build-game`,
+the generate-bot → final-acceptance progression. A fresh session or a crash is resumed by re-invoking `bs-build-game`,
 which picks up at the first incomplete step (`orchestrate/run-state.md`). The ingest→build seam is
-a continuation seam too: `/bs-ingest-rules` continues into the run (`ingest-rules.md` "Step 8: Continue Into
+a continuation seam too: `bs-ingest-rules` continues into the run (`ingest-rules.md` "Step 8: Continue Into
 the Build"), whose first human gate is the design sign-off.
 
-**There is no context stop.** A session never winds down, wraps up, or suggests a `/clear` because
+**There is no context stop.** A session never winds down, wraps up, or suggests starting a fresh session because
 its context "feels" full: a model cannot read its own context usage reliably, the harness compacts
-context on its own, and every chunk of an orchestrated run gets a fresh subagent. What a `/clear`
+context on its own, and every chunk of an orchestrated run gets a fresh subagent. What a fresh session
 or a crash costs is bounded by the per-step saves above, not by a context budget: each step
 persists to `CHUNK.md` and commits before the next starts, so a re-invocation resumes at the first
 incomplete step. What keeps the main thread lean is sub-agent offload of research, audits,
@@ -532,12 +532,12 @@ large reads and repairs (`build-chunk.md` "Context-Economics Hard Rule").
 **Final-acceptance chunk exception.** Its extra resume checkpoint between the `final-acceptance`
 step and `playtest` is `build-chunk.md` Step 1 "Final-acceptance chunk target".
 
-## Orchestrated Runs (`/bs-build-game`)
+## Orchestrated Runs (`bs-build-game`)
 
-Everything above describes one session running the pipeline. `/bs-build-game` adds one level above
+Everything above describes one session running the pipeline. `bs-build-game` adds one level above
 that: a **run** that builds many chunks by dispatching each into its own fresh subagent
 (`orchestrate/chunk-dispatch.md`). Every chunk is built this way: a designer typing
-`/bs-build-chunk` is handed to the run (`build-chunk.md` "Typed by the Designer"). Three rules
+`bs-build-chunk` is handed to the run (`build-chunk.md` "Typed by the Designer"). Three rules
 govern the seam between the run and a dispatched chunk:
 
 1. **Orchestrated mode is declared, never inferred.** A subagent is told, in its brief, that it is

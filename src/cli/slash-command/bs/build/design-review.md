@@ -138,8 +138,8 @@ Panel's own buttons are BoardSmith's: report one under the floor as a BoardSmith
 
 **Screenshot mechanism — mechanism-first, never a hardcoded tool name.** Drive whatever
 browser-automation tooling this session provides: navigate to the dev host URL, resize and set
-the colour scheme as above, and capture. Do not hardcode a single `mcp__`-prefixed tool name in
-this file — the exact Claude-in-Chrome MCP tool names are not stable across sessions. The proven
+the colour scheme as above, and capture. Do not hardcode a browser tool name in this file: the
+tool names differ between agent harnesses and between sessions. The proven
 fallback, if no browser tool is otherwise available: Playwright headless, which BoardSmith depends
 on (load it through `node_modules/boardsmith`, since the game does not list it) — launch Chromium,
 `page.goto()` the `?seat=1` address `boardsmith dev` printed, use `page.frames()` to reach the table

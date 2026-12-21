@@ -59,9 +59,9 @@ describe('WF-01 — the skill and its reference tree exist and are wired', () =>
 });
 
 describe('WF-02 — one fresh subagent per chunk', () => {
-  it('chunk-dispatch.md dispatches with the Agent tool, one subagent per chunk', () => {
+  it('chunk-dispatch.md starts a fresh agent of the printed type, one per chunk', () => {
     const dispatch = flat(read('orchestrate/chunk-dispatch.md'));
-    expect(dispatch).toMatch(/Agent tool/);
+    expect(dispatch).toMatch(/start a fresh agent of the type the command printed/);
     expect(dispatch).toMatch(/one agent per dispatch/i);
   });
 
@@ -115,7 +115,7 @@ describe('WF-02 — one fresh subagent per chunk', () => {
 describe('WF-03 — build-chunk.md honours orchestrated mode', () => {
   it('declares the mode is given in the brief, never inferred', () => {
     const buildChunk = flat(read('build-chunk.md'));
-    expect(buildChunk).toMatch(/Orchestrated Mode \(dispatched by `\/bs-build-game`\)/);
+    expect(buildChunk).toMatch(/Orchestrated Mode \(dispatched by `bs-build-game`\)/);
     expect(buildChunk).toMatch(/declared\s*in the brief, never inferred/i);
   });
 
@@ -193,7 +193,7 @@ describe('WF-04 — questions are catalogued so they are asked exactly once', ()
   it('the pending set is the durable batched-question queue', () => {
     const questions = flat(read('orchestrate/questions.md'));
     expect(questions).toMatch(/batched-question queue/i);
-    expect(questions).toMatch(/survives the\s*`\/clear`/i);
+    expect(questions).toMatch(/survives the\s*fresh session/i);
   });
 });
 
@@ -282,7 +282,7 @@ describe('WF-05 — BoardSmith bugs and gaps are filed and reported upstream', (
   });
 });
 
-describe('WF-06 — a run resumes cleanly after a /clear or a crash', () => {
+describe('WF-06 — a run resumes cleanly in a fresh session or after a crash', () => {
   it('RUN.template.md carries its parse contract and run-level lines, and no shared log (#294)', () => {
     const template = read('templates/RUN.template.md');
     expect(template).toMatch(/^# Run/m);
@@ -351,9 +351,9 @@ describe('WF-06 — a run resumes cleanly after a /clear or a crash', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('build-game.md prints /bs-build-game as the one resume command', () => {
+  it('build-game.md prints bs-build-game as the one resume command', () => {
     const skill = read('build-game.md');
-    expect(skill).toMatch(/resumes it: `\/bs-build-game`/);
+    expect(skill).toMatch(/resumes it: `bs-build-game`/);
   });
 });
 
@@ -401,16 +401,16 @@ describe('WF-08 — check-status reports the two new ledgers, read-only', () => 
     expect(checkStatus).toMatch(/A `declined` filing is not reported here/i);
   });
 
-  it('routes the next command to /bs-build-game when a run is active or paused', () => {
+  it('routes the next command to bs-build-game when a run is active or paused', () => {
     const checkStatus = flat(read('check-status.md'));
-    expect(checkStatus).toMatch(/`Run Status:` is `active` or `paused`.*next command\s*is `\/bs-build-game`/i);
+    expect(checkStatus).toMatch(/`Run Status:` is `active` or `paused`.*next command\s*is `bs-build-game`/i);
   });
 });
 
 describe('WF-09 — state-machine.md owns the orchestrated-run rules once', () => {
   it('names the four orchestrated-run rules and the new design artifacts', () => {
     const stateMachine = read('state-machine.md');
-    expect(stateMachine).toMatch(/## Orchestrated Runs \(`\/bs-build-game`\)/);
+    expect(stateMachine).toMatch(/## Orchestrated Runs \(`bs-build-game`\)/);
     const flatSm = flat(stateMachine);
     expect(flatSm).toMatch(/Orchestrated mode is declared, never inferred/i);
     expect(flatSm).toMatch(/A dispatched subagent has no designer/i);

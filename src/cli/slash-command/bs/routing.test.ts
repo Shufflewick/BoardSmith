@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SKILL_NAMES } from '../../commands/skills-command.js';
-import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { flat, SKILL_FILES, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const BS_DIR = fileURLToPath(new URL('.', import.meta.url));
 
@@ -168,6 +168,30 @@ describe('roles, never models (#454)', () => {
   });
 });
 
+const HARNESS_ONLY = [
+  { pattern: /(^|[^\w.\/}$-])\/bs-[a-z]/m, fix: 'name the skill without a slash, such as `bs-build-chunk`' },
+  { pattern: /\/clear\b/, fix: 'say "start a fresh session"' },
+  { pattern: /\bAgent tool\b/, fix: 'say "start a fresh agent of the type the command printed"' },
+];
+
+const harnessOnlyWording = (text: string): string[] =>
+  HARNESS_ONLY.filter(({ pattern }) => pattern.test(text)).map(({ fix }) => fix);
+
+describe('the skill text works in every harness the skills install into (#2123)', () => {
+  it('no skill or role agent file uses a Claude Code slash command or tool name', () => {
+    const found = SKILL_FILES.flatMap((file) => harnessOnlyWording(skillMarkdown(file)).map((fix) => `${file}: ${fix}`));
+    expect(found, 'Codex and Antigravity have no slash commands or Agent tool').toEqual([]);
+  });
+
+  it('refuses a slash invocation, /clear and the Agent tool, and passes a skill path', () => {
+    expect(harnessOnlyWording('Run `/bs-build-chunk` next.')).toHaveLength(1);
+    expect(harnessOnlyWording('/bs-ingest-rules [path-to-rulebook]')).toHaveLength(1);
+    expect(harnessOnlyWording('after a `/clear`')).toHaveLength(1);
+    expect(harnessOnlyWording('Dispatch with the Agent tool')).toHaveLength(1);
+    expect(harnessOnlyWording('read `${CLAUDE_SKILL_DIR}/../bs-build-chunk/SKILL.md`, then run `bs-build-game`')).toEqual([]);
+  });
+});
+
 describe('no model review before verify (#454)', () => {
   it('build-chunk and build-game refuse a review step without a passing verify, through review-gate, and say to run boardsmith verify', () => {
     for (const file of ['build-chunk.md', 'build-game.md']) {
@@ -267,7 +291,7 @@ describe('a failed step: one retry at the same role, then one role up, then the 
     expect(flat(read('templates/RUN-LOG.template.md'))).toMatch(
       /Retry of: none, also when this dispatch carries on one that stopped at a gate or a crash/,
     );
-    routingSays(/a dispatch that never returned \(a crash or a `\/clear`\) are not failures: the re-dispatch after them keeps its role, writes `Retry of: none`, and is the attempt it resumes, so a resumed retry is still the one retry/);
+    routingSays(/a dispatch that never returned \(a crash or a fresh session\) are not failures: the re-dispatch after them keeps its role, writes `Retry of: none`, and is the attempt it resumes, so a resumed retry is still the one retry/);
   });
 });
 

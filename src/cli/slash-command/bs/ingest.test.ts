@@ -158,7 +158,7 @@ describe('INGEST-06 — checkpoints, no UI strategy (#1660)', () => {
   it('writes the design session as pending, and hands the build to a run that opens with it', () => {
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).toMatch(/the `## Design Session` status `pending`/);
-    expect(ingestRules).toMatch(/opens with the design session \(`\/bs-build-game` Step 1b\)/);
+    expect(ingestRules).toMatch(/opens with the design session \(`bs-build-game` Step 1b\)/);
   });
 
   it('no skill text keeps the AutoUI-then-cutover strategy, beyond converting an old sketch', () => {
@@ -596,7 +596,7 @@ describe('v4.9 INGEST-01 — optional rulebook path + archive scheduled in Step 
   it('the skill documents an optional rulebook-path argument', () => {
     const ingestRules = read('ingest-rules.md');
     expect(ingestRules).toContain('## Invocation');
-    expect(ingestRules).toMatch(/\/bs-ingest-rules \[path-to-rulebook\]/);
+    expect(ingestRules).toMatch(/bs-ingest-rules \[path-to-rulebook\]/);
   });
 
   it('a supplied path resolves to absolute before Step 1 cds into the project', () => {
@@ -849,7 +849,7 @@ describe('the ingest→build seam — ingest-rules.md', () => {
     expect(ingestRules).toMatch(/continuation seam, not a session terminus/i);
     expect(ingestRules).toMatch(/auto-advance straight into the build in the same session/i);
     expect(ingestRules).toMatch(/bs-build-game\/SKILL\.md/);
-    expect(ingestRules).toMatch(/Do not end the turn telling the designer to `\/clear`/i);
+    expect(ingestRules).toMatch(/Do not end the turn telling the designer to start a fresh session/i);
   });
 
   it('state-machine.md names the ingest→build seam, and ingest stops there only for a real stop condition', () => {

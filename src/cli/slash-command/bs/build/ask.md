@@ -82,7 +82,7 @@ not an answer, and an answer given for one chunk does not settle a different que
 chunk: that is a new question, and it is asked.
 
 **Read the answer cache before asking, and write to it as you ask.** A question that lived only in
-a conversation was lost to the next `/clear`, and the designer got asked it again — so `QUESTIONS.md`
+a conversation was lost to the next fresh session, and the designer got asked it again — so `QUESTIONS.md`
 (`templates/QUESTIONS.template.md`, protocol in `orchestrate/questions.md`) is the durable half of
 the rule above, and both directions are mandatory:
 

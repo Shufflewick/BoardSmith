@@ -63,7 +63,7 @@ release) and no tail detailing.
 
 4. **Roll up decisions.** Append this chunk's settled house-rule/adaptation choices and any
    revise-round resolutions into `DECISIONS.md`'s append-only ledger, one entry per decision, so
-   a future session (or `/bs-check-status`) can see what this chunk actually settled without
+   a future session (or `bs-check-status`) can see what this chunk actually settled without
    re-reading its whole CHUNK.md.
 
 5. **Reconcile the paperwork ledgers.** Before the lock is released, audit the

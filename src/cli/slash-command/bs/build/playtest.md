@@ -90,7 +90,7 @@ one at a time as they were made.
 
 For each, record the designer's verdict in its `- Designer review:` line, once:
 `approved at <this chunk> playtest`, or `rejected at <this chunk> playtest — fix chunk <slug>`.
-A rejected decision becomes a fix chunk: insert it with `/bs-insert-chunk` (under `/bs-build-game`,
+A rejected decision becomes a fix chunk: insert it with `bs-insert-chunk` (under `bs-build-game`,
 a dispatch at the `judgement` role, as `build-game.md` Step 6 inserts a bot chunk), placed where its
 dependencies allow, and name it in the verdict. A decision whose rejection breaks what the designer
 is about to play (the chunk under test depends on it) is fixed before this playtest instead:
