@@ -6,9 +6,9 @@ import { createPipelineProgram } from './pipeline-cli.js';
 // Imported so `--changed` links this test to the Markdown (#1370); the migration guide names removed commands on purpose.
 const MARKDOWN = import.meta.glob<string>(
   ['/src/cli/slash-command/**/*.md', '/docs/**/*.md', '!/docs/migration-guide.md', '/README.md'],
-  { eager: true, import: 'default' },
+  { eager: true, query: '?raw', import: 'default' },
 );
-// `--changed` drops `?raw` imports, so it reruns this test only for the CLI sources createProgram imports.
+// Raw, so the CLI sources are read as text rather than run.
 const SOURCES = import.meta.glob<string>(['/src/cli/**/*.ts', '!**/*.test.ts', '!**/*.test-helper.ts'], {
   eager: true,
   query: '?raw',

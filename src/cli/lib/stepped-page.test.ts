@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,8 @@ describe("a boardsmith/stepped game's table page in dev", () => {
     const cwd = steppedProject();
     const board = join(cwd, STEPPED_BOARD);
     if (existsSync(board)) rmSync(board);
+    // Vite 8 names files by their real path, so a file event under a symlinked temp folder must too.
+    const watched = join(realpathSync(cwd), STEPPED_BOARD);
     const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
     const port = await freePort();
     // No file watcher: the test tells Vite of each file itself, so no late event of the watcher's can answer for the next.
@@ -38,12 +40,12 @@ describe("a boardsmith/stepped game's table page in dev", () => {
       mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
       writeFileSync(board, '<template><p>Board</p></template>\n');
       const added = heard('full-reload');
-      server.watcher.emit('add', board);
+      server.watcher.emit('add', watched);
       await added;
       expect(await mounted()).toBe(true);
       rmSync(board);
       const deleted = heard('full-reload');
-      server.watcher.emit('unlink', board);
+      server.watcher.emit('unlink', watched);
       await deleted;
       expect(await mounted()).toBe(false);
     } finally {

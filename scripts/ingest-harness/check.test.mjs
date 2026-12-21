@@ -5,7 +5,7 @@ import path from 'node:path';
 import { checkIngestArtifacts, CHECK_IDS } from './check.mjs';
 import { CONFORMING_DIR, CONFORMING_SOURCE_HASH } from './conforming-fixture.test-helper.mjs';
 import { tempTree } from '../../src/testing/temp-tree.test-helper.ts';
-import README from './README.md';
+import README from './README.md?raw';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob('./run.mjs');
@@ -16,7 +16,7 @@ const __dirname = path.dirname(__filename);
 const FIXTURES_DIR = path.join(__dirname, '__fixtures__');
 const NONCONFORMING_DIR = path.join(FIXTURES_DIR, 'nonconforming');
 // The checker reads the fixture from disk; importing it links this test to it (#1370).
-import.meta.glob('./__fixtures__/nonconforming/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/nonconforming/**/*.md', { query: '?raw', eager: true });
 
 const SEVEN_SOURCE_HASH = '5138858e789452d6d366e3ba3a898b5d5417a3561ee23bd53123fd98fe337880';
 

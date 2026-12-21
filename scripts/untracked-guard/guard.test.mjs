@@ -143,7 +143,7 @@ describe('the guard in a real vitest run', () => {
         "  while (!readFileSync(log, 'utf8').includes('scratch.txt')) await new Promise((r) => setTimeout(r, 10));",
         '}, 60_000);',
       ].join('\n'),
-    }, { minWorkers: 2, maxWorkers: 2 });
+    }, { maxWorkers: 2 });
     const output = run.stdout + run.stderr;
 
     expect(run.status, output).not.toBe(0);

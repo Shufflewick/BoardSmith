@@ -57,18 +57,18 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
     type: 'module',
     dependencies: {
       boardsmith: boardsmithDependencySpec(projectPath),
-      vue: '^3.4.0',
+      vue: '^3.5.48',
     },
     devDependencies: {
-      '@vitejs/plugin-vue': '^5.0.0',
-      vite: '^5.4.0',
-      typescript: '^5.7.0',
-      'vue-tsc': '^2.2.12',
-      vitest: '^3.2.7',
+      '@vitejs/plugin-vue': '^6.1.2',
+      vite: '^8.4.5',
+      typescript: '^6.0.3',
+      'vue-tsc': '^3.4.4',
+      vitest: '^5.1.2',
       // `// @vitest-environment jsdom` and needs the package installed.
-      jsdom: '^29.1.1',
-      'axe-core': '^4.12.1',
-      '@vue/test-utils': '^2.4.11',
+      jsdom: '^31.3.0',
+      'axe-core': '^4.14.1',
+      '@vue/test-utils': '^2.6.0',
       // Tests are type-checked and import node:fs; without this they fail TS2307 under validate while passing under test.
       '@types/node': '^22.0.0',
     },
@@ -84,8 +84,8 @@ export function generateTsConfig(): string {
       module: 'ESNext',
       moduleResolution: 'bundler',
       lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-      // vite/client types import.meta.env; listing types stops auto-including @types/*, so add any new ambient-globals package here.
-      types: ['vite/client'],
+      // vite/client types import.meta.env and node types the tests' node: imports; listing types stops auto-including @types/*.
+      types: ['vite/client', 'node'],
       // Resolve vue from this project, not BoardSmith's symlinked copy, whose Ref and DefineComponent would be nominally different types.
       paths: {
         vue: ['./node_modules/vue'],

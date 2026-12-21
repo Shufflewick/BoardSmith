@@ -15,10 +15,10 @@ const DOC_PATH = /\bdocs\/[\w/.-]+\.md\b/g;
 const INSTALLED = 'node_modules/boardsmith/';
 
 const SKILL_TEXT = Object.entries(
-  import.meta.glob<string>('/src/cli/slash-command/**/*.md', { eager: true, import: 'default' }),
+  import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', eager: true, import: 'default' }),
 ).map(([path, text]) => ({ file: path.slice('/src/cli/slash-command/'.length), text }));
 
-const PACKABLE_MARKDOWN = import.meta.glob<string>(['/README.md', '/docs/*.md', '/docs/api/*.md'], { eager: true, import: 'default' });
+const PACKABLE_MARKDOWN = import.meta.glob<string>(['/README.md', '/docs/*.md', '/docs/api/*.md'], { query: '?raw', eager: true, import: 'default' });
 const NAMED_DOCS = new Set(SKILL_TEXT.flatMap(({ text }) => text.match(DOC_PATH) ?? []));
 
 const DOC_LINKS = [...SHIPPED]

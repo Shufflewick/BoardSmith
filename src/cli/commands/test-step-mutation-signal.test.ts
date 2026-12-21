@@ -94,7 +94,7 @@ async function mutationProject() {
   await fs.writeFile(join(project, 'src/rules.ts'), 'export const enabled = true;\n');
   await fs.writeFile(join(project, 'driver.mjs'), driver.outputFiles[0].text);
   await fs.writeFile(join(project, 'vitest.config.ts'), `export default { test: {
-  include: ['tests/**/*.test.ts'], pool: 'forks', minWorkers: 1, maxWorkers: 1,
+  include: ['tests/**/*.test.ts'], pool: 'forks', maxWorkers: 1,
   testTimeout: 120000, cache: false,
 } };`);
   await fs.writeFile(join(project, 'tests/busy.test.ts'), `import { it, expect } from 'vitest';

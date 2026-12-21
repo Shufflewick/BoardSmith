@@ -242,8 +242,8 @@ describe('lint refuses a Stylelint install whose config search it does not copy 
 
   it.each([
     ['a folder', undefined, /Could not read .*EISDIR/],
-    ['malformed JSON', '{"version": ', /not a JSON object with a "version".*npm install -D stylelint@17/s],
-    ['a manifest with no version', '{"name": "stylelint"}', /not a JSON object with a "version".*npm install -D stylelint@17/s],
+    ['malformed JSON', '{"version": ', /not a JSON object with a "version".*npm install -D stylelint@18/s],
+    ['a manifest with no version', '{"name": "stylelint"}', /not a JSON object with a "version".*npm install -D stylelint@18/s],
   ])('stops with a message naming the Stylelint manifest when it is %s', async (_label, manifest, message) => {
     const path = gameWithStylelintManifest(manifest);
 
@@ -254,17 +254,17 @@ describe('lint refuses a Stylelint install whose config search it does not copy 
     expect(vi.mocked(runTool)).not.toHaveBeenCalled();
   });
 
-  it('stops on Stylelint 16 and says how to install 17', async () => {
-    gameOnStylelint('16.9.0');
+  it('stops on Stylelint 17 and says how to install 18', async () => {
+    gameOnStylelint('17.13.0');
 
     const run = lintCommand({});
-    await expect(run).rejects.toThrow(/Stylelint 16\.9\.0.*written for Stylelint 17/s);
-    await expect(run).rejects.toThrow('npm install -D stylelint@17');
+    await expect(run).rejects.toThrow(/Stylelint 17\.13\.0.*written for Stylelint 18/s);
+    await expect(run).rejects.toThrow('npm install -D stylelint@18');
     expect(vi.mocked(runTool)).not.toHaveBeenCalled();
   });
 
-  it('runs on Stylelint 17', async () => {
-    gameOnStylelint('17.13.0');
+  it('runs on Stylelint 18', async () => {
+    gameOnStylelint('18.2.0');
 
     await lintCommand({});
     expect(vi.mocked(runTool)).toHaveBeenCalledWith('stylelint', ['src/**/*.vue'], { cwd: process.cwd() });

@@ -9,12 +9,8 @@ const named = BROWSER_FLOOR.map((target) => target.replace(/^(\D+)(.*)$/, (_, na
 
 export const BROWSER_FLOOR_NAMES = `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
 
-export const floorBuildOptions = { target: BROWSER_FLOOR, cssTarget: BROWSER_FLOOR };
-
-const REGEXP_FEATURES = ['dot-all-flag', 'lookbehind-assertions', 'match-indices', 'named-capture-groups', 'set-notation', 'sticky-and-unicode-flags', 'unicode-property-escapes'];
-
-// Regexes stay as written so browserFloorCheck sees them; esbuild would rewrite one into a new RegExp that throws on the old browser.
-export const floorEsbuildOptions = { supported: Object.fromEntries(REGEXP_FEATURES.map((feature) => [`regexp-${feature}`, true])) };
+// JavaScript ships as written, for browserFloorCheck to hold to the floor: Oxc would rewrite a regex into a RegExp call that throws on the old browser.
+export const floorBuildOptions = { target: 'esnext', cssTarget: BROWSER_FLOOR };
 
 // Safari 16.4 has no @counter-style.
 const FLOOR_AT_RULES = new Set([

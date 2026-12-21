@@ -8,7 +8,7 @@ import { tempTree } from '../../src/testing/temp-tree.test-helper.ts';
 const PROJECT_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const GUARD_DIR = join(PROJECT_ROOT, 'scripts', 'reads-guard');
 
-function runGuardedVitest(files) {
+function runGuardedVitest(files, runs = [{ args: [], env: {} }]) {
   const root = tempTree('bs-reads-guard-');
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'data'));
@@ -25,11 +25,15 @@ function runGuardedVitest(files) {
   );
   for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body.join('\n'));
   execFileSync('git', ['add', '.'], { cwd: root });
-  const run = spawnSync(process.execPath, [join(PROJECT_ROOT, 'node_modules', 'vitest', 'vitest.mjs'), 'run'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
+  const run = runs
+    .map(({ args, env }) =>
+      spawnSync(process.execPath, [join(PROJECT_ROOT, 'node_modules', 'vitest', 'vitest.mjs'), 'run', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1', ...env },
+      }),
+    )
+    .at(-1);
   return { status: run.status, output: run.stdout + run.stderr };
 }
 
@@ -59,11 +63,20 @@ describe('the reads guard in a real vitest run', () => {
     expect(run.status, run.output).toBe(0);
   }, 120_000);
 
-  it('does not count a glob with a query as a link, since `--changed` drops it', () => {
+  it('judges the links the same under --lastFailed, which narrows the run (#2124)', () => {
+    const failsOnce = "it('fails when told to', () => expect(process.env.READS_GUARD_FAIL).toBeUndefined());";
+    const run = runGuardedVitest({ 'walks.test.mjs': ["import.meta.glob('/data/*.txt');", ...WALKS_DATA, failsOnce] }, [
+      { args: [], env: { READS_GUARD_FAIL: '1' } },
+      { args: ['--lastFailed'], env: {} },
+    ]);
+
+    expect(run.status, run.output).toBe(0);
+  }, 120_000);
+
+  it('counts a glob with a query as a link, as `--changed` follows it', () => {
     const run = runGuardedVitest({ 'walks.test.mjs': ["import.meta.glob('/data/*.txt', { query: '?raw' });", ...WALKS_DATA] });
 
-    expect(run.status, run.output).not.toBe(0);
-    expect(run.output).toContain('walks.test.mjs reads 2 files it does not link');
+    expect(run.status, run.output).toBe(0);
   }, 120_000);
 
   it('follows a link through a module the run never loaded, as `--changed` does', () => {
@@ -89,7 +102,7 @@ describe('the reads guard in a real vitest run', () => {
     expect(run.output).toContain('spied.test.mjs reads 1 file it does not link: data/a.txt');
   }, 120_000);
 
-  it('names a test that links a file vite cannot load, which would break `--changed` for every change', () => {
+  it('names a test that links a file vite cannot parse, which `--changed` reruns for every change (#2124)', () => {
     const run = runGuardedVitest({
       'data/commented.json': ['{ // vite cannot parse this', '}'],
       'links.test.mjs': [
@@ -101,7 +114,22 @@ describe('the reads guard in a real vitest run', () => {
     });
 
     expect(run.status, run.output).not.toBe(0);
-    expect(run.output).toContain('links.test.mjs links a file vite cannot load as a module');
+    expect(run.output).toContain('links.test.mjs links a file vite cannot load');
+    expect(run.output).toContain("query: '?raw'");
+  }, 120_000);
+
+  it('passes the same test once its glob reads the file as text', () => {
+    const run = runGuardedVitest({
+      'data/commented.json': ['{ // vite cannot parse this', '}'],
+      'links.test.mjs': [
+        "import { it, expect } from 'vitest';",
+        "import { readFileSync } from 'node:fs';",
+        "import.meta.glob('/data/commented.json', { query: '?raw' });",
+        "it('reads', () => expect(readFileSync('data/commented.json', 'utf8')).toContain('vite'));",
+      ],
+    });
+
+    expect(run.status, run.output).toBe(0);
   }, 120_000);
 
   it('leaves out reads of ignored and outside files, of its own file and of files whose change reruns every test, and by the code under test', () => {

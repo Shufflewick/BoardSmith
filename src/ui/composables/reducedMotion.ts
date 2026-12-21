@@ -1,7 +1,7 @@
 import { customRef, effectScope, watchEffect, type Ref } from 'vue';
 import { definePlayerPreferences } from '../player-preferences.js';
 
-// Read lazily: jsdom has window but no matchMedia, so a read at import made boardsmith/ui unimportable in tests.
+// Read lazily, so importing boardsmith/ui reads nothing of the browser.
 let reducedMotionInitialized = false;
 let reducedMotionExplicitlySet = false;
 let reducedMotionValue = false;
@@ -9,7 +9,7 @@ let reducedMotionValue = false;
 function ensureReducedMotionInitialized(trigger: () => void): void {
   if (reducedMotionInitialized) return;
   reducedMotionInitialized = true;
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+  if (typeof window === 'undefined') return;
   const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (!reducedMotionExplicitlySet) {
     reducedMotionValue = mql.matches;

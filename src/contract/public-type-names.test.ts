@@ -127,6 +127,9 @@ const PROGRAM = ts.createProgram(Object.values(ENTRIES), parsed.options);
 const COLLISIONS = typeNameCollisions(PROGRAM, ENTRIES, ROOT);
 const SURFACE = surfaceProblems(PROGRAM, ENTRIES, ROOT);
 
+// The tsconfig it compiles with, as text: vite cannot parse JSON with comments, and a module it cannot load reruns this file for every change.
+import.meta.glob('/tsconfig.json', { query: '?raw' });
+
 const SHARED_ACCEPTED: readonly string[] = [];
 
 function describeCollision(name: string, declarations: Map<string, string[]>): string {

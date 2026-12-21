@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import { expect } from 'vitest';
 import { escapeRegExp } from '../../utils/regexp.js';
 
-const SKILLS = import.meta.glob<string>('/src/cli/slash-command/**/*.md', { eager: true, import: 'default' });
+const SKILLS = import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', eager: true, import: 'default' });
 const PREFIX = '/src/cli/slash-command/';
 
 export const SKILL_FILES = Object.keys(SKILLS).map((key) => key.slice(PREFIX.length));

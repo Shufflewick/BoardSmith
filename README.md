@@ -26,7 +26,7 @@ written.
 
 ## Install and run
 
-Requires Node.js 22.13 or newer on 22, or 24 or newer.
+Requires Node.js 22.22.2 or newer on 22, 24.15 or newer on 24, or 26 or newer.
 
 BoardSmith is not published on npm. Clone it, run `npm install` and then
 `npm run setup` in the clone, which links the `boardsmith` command. A new game

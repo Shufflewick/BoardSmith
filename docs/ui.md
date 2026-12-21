@@ -349,7 +349,7 @@ While you build, run `boardsmith dev` and look at each seat's tab in the browser
 
 ### Check it on a real phone
 
-The oldest browsers a game supports are Safari 16.4, iOS 16.4, Chrome 111, Edge 111 and Firefox 128. `boardsmith build` targets them, and fails, naming the file and the code, when the page holds JavaScript or CSS they cannot parse. It checks syntax, not every newer built-in function or CSS feature, so test on the oldest phone you can find, not only on a new one.
+The oldest browsers a game supports are Safari 16.4, iOS 16.4, Chrome 111, Edge 111 and Firefox 128. `boardsmith build` rewrites CSS for them where it can, ships JavaScript as written, and fails, naming the file and the code, when the page holds JavaScript or CSS they cannot parse. It checks syntax, not every newer built-in function or CSS feature, so test on the oldest phone you can find, not only on a new one.
 
 `boardsmith dev --lan` serves the dev host to your network and prints its address; open it on a phone on the same network (add `?seat=2` to play another seat). Emulation proves layout, not the device. Before you publish a game with a board, play a whole game on a real iPhone and a real Android phone, held both ways, and check what no emulator shows:
 

@@ -30,6 +30,7 @@ import { describe, it, expect } from 'vitest';
 
 /** The landing pages below, keyed by path from the repo root with a leading `/`. */
 const PAGES = import.meta.glob<string>(['/README.md', '/docs/README.md', '/docs/getting-started.md'], {
+  query: '?raw',
   eager: true,
   import: 'default',
 });

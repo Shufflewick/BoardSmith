@@ -6,6 +6,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { typeCheckProject } from './validate.js';
 import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
+import { generateTsConfig } from '../lib/project-scaffold.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -88,6 +89,52 @@ describe('boardsmith typecheck in a game', () => {
     expect(run.stdout + run.stderr).toMatch(/src\/ui\/Board\.vue.*error TS2353.*'role'/);
     expect(run.code).not.toBe(0);
     expect(commandBuildDirs(dir, 'typecheck')).toEqual([]);
+  });
+
+  it("passes a game whose tsconfig emits to an outDir and sets no rootDir, as the scaffold's does", async () => {
+    const dir = await game({
+      compilerOptions: { ...TSCONFIG.compilerOptions, noEmit: undefined, declaration: true, outDir: './dist' },
+      include: ['src/**/*.ts'],
+    });
+    await fs.writeFile(join(dir, 'src', 'answer.ts'), CLEAN_TS);
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
+  it('passes a data attribute on a native element, which HTML allows on any element', async () => {
+    const dir = await game({ include: ['src/ui/Tile.vue'] });
+    await fs.writeFile(join(dir, 'src', 'ui', 'Tile.vue'), '<template><button data-square="a1">a1</button></template>\n');
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
+  it("keeps the game's own data attributes beside data-*", async () => {
+    const dir = await game({ vueCompilerOptions: { dataAttributes: ['role'] } });
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
+  it("keeps data attributes the game's tsconfig inherits through extends", async () => {
+    const dir = await game();
+    await fs.writeFile(join(dir, 'tsconfig.base.json'), JSON.stringify({ ...TSCONFIG, vueCompilerOptions: { dataAttributes: ['role'] } }));
+    await fs.writeFile(join(dir, 'tsconfig.json'), JSON.stringify({ extends: './tsconfig.base.json' }));
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
+  });
+
+  it("passes a test that imports node:fs under the scaffold's tsconfig (#2124)", async () => {
+    const dir = await writeTree(join(tempTree('bs-typecheck-scaffold-'), 'game'), {
+      'boardsmith.json': JSON.stringify({ name: 'game' }),
+      'tsconfig.json': generateTsConfig(),
+      'tests/reads.test.ts': "import { readFileSync } from 'node:fs';\nexport const text: string = readFileSync('x', 'utf8');\n",
+    });
+    const run = await spawnCli(['typecheck'], dir);
+    expect(run.stdout + run.stderr).not.toMatch(/error TS/);
+    expect(run.code).toBe(0);
   });
 
   it('names tsconfig.json, not the file it generates, in what the compiler says about the config', async () => {

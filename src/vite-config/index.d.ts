@@ -8,4 +8,4 @@ export declare function defineGameViteConfig(overrides?: UserConfig): UserConfig
 export declare function rerunTriggers(): Plugin;
 
 /** The test workers' Node flags, shared by BoardSmith's own vitest config and every game's. See `index.js`. */
-export declare const TEST_POOL_OPTIONS: NonNullable<NonNullable<UserConfig['test']>['poolOptions']>;
+export declare const TEST_EXEC_ARGV: string[];

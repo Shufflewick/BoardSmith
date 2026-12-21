@@ -68,7 +68,7 @@ async function hasEslintConfig(cwd: string): Promise<boolean> {
   return false;
 }
 
-// Stylelint 17's cosmiconfig search names; its resolveConfig() throws when there is no config and lives in the game's install.
+// Stylelint 18's cosmiconfig search names; its resolveConfig() throws when there is no config and lives in the game's install.
 const RC_EXTENSIONS = ['', '.json', '.yaml', '.yml', '.js', '.ts', '.cjs', '.mjs'];
 const STYLELINT_CONFIGS = [
   ...RC_EXTENSIONS.flatMap((ext) => [`.stylelintrc${ext}`, `.config/stylelintrc${ext}`]),
@@ -112,7 +112,7 @@ function hasStylelintKey(pkgPath: string): boolean {
   return (pkg as Record<string, unknown>).stylelint != null;
 }
 
-async function requireStylelint17(cwd: string): Promise<void> {
+async function requireStylelint18(cwd: string): Promise<void> {
   const manifest = join(cwd, 'node_modules', 'stylelint', 'package.json');
   const text = await readIfExists(manifest, (path) => fs.readFile(path, 'utf-8'));
   if (text === undefined) return;
@@ -126,19 +126,19 @@ async function requireStylelint17(cwd: string): Promise<void> {
   if (typeof version !== 'string') {
     throw new Error(
       `${manifest} is not a JSON object with a "version", so boardsmith lint cannot tell which Stylelint is installed. ` +
-        'Reinstall Stylelint 17 with: npm install -D stylelint@17',
+        'Reinstall Stylelint 18 with: npm install -D stylelint@18',
     );
   }
-  if (version.split('.')[0] === '17') return;
+  if (version.split('.')[0] === '18') return;
   throw new Error(
     `This project has Stylelint ${version} installed. boardsmith lint's Stylelint config detection is written ` +
-      `for Stylelint 17, so it cannot tell whether Stylelint ${version} would find a config. ` +
-      'Install Stylelint 17 with: npm install -D stylelint@17',
+      `for Stylelint 18, so it cannot tell whether Stylelint ${version} would find a config. ` +
+      'Install Stylelint 18 with: npm install -D stylelint@18',
   );
 }
 
 async function hasStylelintConfig(cwd: string): Promise<boolean> {
-  await requireStylelint17(cwd);
+  await requireStylelint18(cwd);
   const configIn = (dir: string): boolean =>
     hasStylelintKey(join(dir, 'package.json')) || STYLELINT_CONFIGS.some((name) => isNonEmptyFile(join(dir, name)));
   if (stylelintSearchDirs(cwd).some(configIn)) return true;

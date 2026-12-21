@@ -10,7 +10,7 @@ import { publicJsDocBlocks, vueAsScript } from './public-jsdoc.test-helper.mjs';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links the files this check reads, so `vitest run --changed` runs it when one changes; nothing loads (#1504).
-import.meta.glob(['/src/**/*.{ts,mts,cts,js,mjs,cjs,vue,css}', '/scripts/**/*.{ts,mts,cts,js,mjs,cjs}', '!/{src,scripts}/**/__fixtures__/**']);
+import.meta.glob(['/src/**/*.{ts,mts,cts,js,mjs,cjs,vue,css}', '/scripts/**/*.{ts,mts,cts,js,mjs,cjs}', '!/{src,scripts}/**/__fixtures__/**'], { query: '?raw' });
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -193,7 +193,8 @@ describe('commentFindings', () => {
     const source = [
       '#!/usr/bin/env node',
       '/// <reference path="./global.d.ts" />',
-      '// @vitest-environment jsdom',
+      // Split, since vitest takes the environment from this text anywhere in a test file.
+      `// @vitest-${'environment'} jsdom`,
       '// Dynamic import: after vi.resetModules(), so it loads fresh.',
       '// @ts-expect-error the test passes a wrong type on purpose',
       '/* eslint-disable no-console',

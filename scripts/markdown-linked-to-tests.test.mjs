@@ -16,16 +16,17 @@ const untestedPathspecs = untested.map((pattern) => `:(glob)${pattern.includes('
 const markdown = trackedFiles(['*.md']);
 const untestedMarkdown = new Set(untestedPathspecs.length ? trackedFiles(untestedPathspecs).filter((file) => file.endsWith('.md')) : []);
 
+// Vite and vitest key paths written with /, on Windows too.
+const viteKey = (path) => path.split(sep).join('/');
 // Walks every test's imports the way `--changed` does, here where no test timeout applies (#354).
-const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => join(ROOT, file)) }, { root: ROOT });
+const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => viteKey(join(ROOT, file))) }, { root: ROOT });
 await vitest.getRelevantTestSpecifications();
 const { moduleGraph } = vitest.projects[0].vite;
-// Vite keys its module graph by paths written with /, on Windows too.
-const viteKey = (path) => path.split(sep).join('/');
 // Guards that link every file they scan without reading it as a test would.
 const SCANNERS = new Set([viteKey(fileURLToPath(import.meta.url)), viteKey(join(ROOT, 'scripts/no-planning-folder.test.mjs'))]);
+// A raw import's module lists itself among its importers, so it is left out.
 const importedByATest = (file) =>
-  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => !SCANNERS.has(importer.file)));
+  [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== mod.file && !SCANNERS.has(importer.file)));
 const imported = new Set(markdown.filter(importedByATest));
 await vitest.close();
 
@@ -33,7 +34,7 @@ describe('Markdown and the tests that read it (#1370)', () => {
   it('has every tracked Markdown file imported by a test, or named by "untested"', () => {
     expect(
       markdown.filter((file) => !imported.has(file) && !untestedMarkdown.has(file)),
-      'A test that reads one of these must import it (`import text from "./x.md"`, or `import.meta.glob` ' +
+      'A test that reads one of these must import it (`import text from "./x.md?raw"`, or `import.meta.glob` ' +
         'for a folder) rather than read it from disk, so a change to it runs that test. Markdown no test ' +
         'reads goes in "untested" in .agent-policy.json.',
     ).toEqual([]);

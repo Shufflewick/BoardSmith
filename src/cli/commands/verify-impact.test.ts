@@ -1,5 +1,5 @@
 import { DESIGN_DIR } from '../lib/project-paths.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -62,7 +62,7 @@ import { shellArg } from '../lib/shell-arg.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CONTRADICTORY_FIXTURE_ROOT = join(__dirname, '__fixtures__/verify-contradictory-staged');
 // These tests read the fixture from disk; importing it links them to it (#1370).
-import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { eager: true });
+import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { query: '?raw', eager: true });
 
 function baseRecord(overrides: Partial<RulesStalenessRecord> = {}): RulesStalenessRecord {
   return {
@@ -1461,7 +1461,7 @@ describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a 
 
 describe('verify-repair-round, keyed to its verify run (#1302)', () => {
   let root: string;
-  let logSpy: ReturnType<typeof vi.spyOn>;
+  let logSpy: MockInstance<typeof console.log>;
 
   beforeEach(() => {
     root = tempTree('bs-verify-repair-run-');
@@ -1539,7 +1539,7 @@ describe('verify-repair-round, keyed to its verify run (#1302)', () => {
 // Each test builds and commits a real project, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
 describe('verify-repair-close applies the post-repair gate (#2099)', { timeout: 30_000 }, () => {
   let root: string;
-  let logSpy: ReturnType<typeof vi.spyOn>;
+  let logSpy: MockInstance<typeof console.log>;
 
   beforeEach(() => {
     root = tempTree('bs-verify-repair-close-');

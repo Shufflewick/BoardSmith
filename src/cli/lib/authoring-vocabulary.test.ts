@@ -80,7 +80,7 @@ function commandSurfaces(): Surface[] {
 }
 
 function docSurfaces(): Surface[] {
-  const docs = import.meta.glob<string>('/docs/*.md', { eager: true, import: 'default' });
+  const docs = import.meta.glob<string>('/docs/*.md', { query: '?raw', eager: true, import: 'default' });
   return Object.entries(docs).map(([path, text]) => ({ where: path.slice(1), text }));
 }
 

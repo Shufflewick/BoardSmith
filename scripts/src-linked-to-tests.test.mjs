@@ -1,41 +1,34 @@
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
 import { execFileSync } from 'node:child_process';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Links this guard to the code and tests it checks, so `--changed` runs it when one changes; nothing loads.
 import.meta.glob(['/src/**', '!/src/**/*.md', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-// Vite keys its module graph by paths written with /, on Windows too.
-const viteKey = (path) => path.split(sep).join('/');
-const GUARD = viteKey(fileURLToPath(import.meta.url));
+const GUARD = fileURLToPath(import.meta.url);
 
 // Untracked files too, so a new file is checked before its first commit.
 const source = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', ':!*.md', ':!*.test.ts', ':!*.d.ts'], { cwd: ROOT, encoding: 'utf-8' })
   .split('\0')
   .filter(Boolean);
 
-// Walks every test's imports the way `--changed` does, here where no test timeout applies (#354).
-const vitest = await createVitest('test', { watch: false, related: source.map((file) => join(ROOT, file)) }, { root: ROOT });
-const tests = new Set((await vitest.getRelevantTestSpecifications()).map((spec) => spec.moduleId));
-const { moduleGraph } = vitest.projects[0].vite;
-const linkedToATest = (file) => {
-  const queue = [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])];
-  const seen = new Set(queue);
-  for (const mod of queue) {
-    if (tests.has(mod.file)) return true;
-    for (const importer of mod.importers) {
-      if (importer.file !== GUARD && !seen.has(importer)) {
-        seen.add(importer);
-        queue.push(importer);
-      }
-    }
-  }
-  return false;
+// Asks the walk `--changed` does which tests a change to each file alone reruns, here where no test timeout applies (#354).
+const vitest = await createVitest('test', { watch: false }, { root: ROOT });
+// vitest compares forward-slash paths, Windows ones included.
+const rerunFor = async (file) => {
+  vitest.config.related = [file.split(sep).join('/')];
+  return new Set((await vitest.getRelevantTestSpecifications()).map((spec) => resolve(spec.moduleId)));
 };
-const unlinked = source.filter((file) => !linkedToATest(file));
+// Tests that check no file in particular: one linking a module vite cannot load reruns for every change, and one linking this guard reaches all of src/ through its glob.
+const unspecific = new Set([...(await rerunFor(join(ROOT, 'src', '.no-such-file'))), ...(await rerunFor(GUARD))]);
+const unlinked = [];
+for (const file of source) {
+  const reruns = await rerunFor(join(ROOT, file));
+  if (![...reruns].some((test) => !unspecific.has(test))) unlinked.push(file);
+}
 await vitest.close();
 
 describe('src/ files and the tests that check them (#1414, #1415, #1416)', () => {

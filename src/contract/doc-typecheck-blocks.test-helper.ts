@@ -55,6 +55,7 @@ const FILE_START: Record<string, RegExp> = { ts: IMPORT_LINE, typescript: IMPORT
 const COMPILED_MARKER = /^<!-- typecheck:/;
 
 const MARKED_DOCS = import.meta.glob<string>(['/docs/*.md', '/docs/api/*.md', '/src/cli/slash-command/aspects/*.md'], {
+  query: '?raw',
   eager: true,
   import: 'default',
 });

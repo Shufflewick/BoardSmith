@@ -221,7 +221,7 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     expect(run.stdout).toContain('RUN  v');
   });
 
-  it('names a file whose worker died, which ends vitest 3 before it finishes', async () => {
+  it('names a file whose worker died, which vitest finishes the run without', async () => {
     const project = await gameProject({
       'tests/worker-dies.test.ts':
         "import { it } from 'vitest';\nit('ends its own worker', () => { process.kill(process.pid, 'SIGKILL'); });\n",
@@ -230,11 +230,8 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     const run = await spawnCli(['test'], project);
 
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain('vitest exited with code 1 before it finished, so this run has no result.');
-    expect(run.stderr).toMatch(/Still running when it stopped \(\d\):/);
-    expect(run.stderr).toContain('  tests/worker-dies.test.ts');
-    // vitest 3's worker pool rejects its next message to the dead worker, and that ends the run.
-    expect(await logNamedIn(run.stderr)).toContain('Error: Channel closed');
+    expect(run.stderr).toContain('vitest finished, but 1 test file never reported a result:\n  tests/worker-dies.test.ts');
+    expect(await logNamedIn(run.stderr)).toContain('Worker exited unexpectedly with signal SIGKILL');
   });
 
   it("names the failing file of an ordinary failure, keeping only the last failed run's record, in the project (#2095)", async () => {
@@ -251,6 +248,23 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     expect(run.stderr).toContain(`Full output: ${join(records, 'last-test-run', 'output.log')}`);
     expect((await fs.readdir(records)).filter((name) => name.includes('test-run'))).toEqual(['last-test-run']);
     expect(await logNamedIn(run.stderr)).toContain('fails.test.ts');
+  });
+
+  it('fails a file that passes in one test project and fails in another, whichever finishes first (#2124)', async () => {
+    const project = await gameProject({
+      'vite.config.ts':
+        "import { defineGameViteConfig } from 'boardsmith/vite-config';\n" +
+        "export default defineGameViteConfig({ test: { projects: [\n" +
+        "  { extends: true, test: { name: 'passes', sequence: { groupOrder: 0 } } },\n" +
+        "  { extends: true, test: { name: 'fails', env: { FAIL: '1' }, sequence: { groupOrder: 1 } } },\n" +
+        "] } });\n",
+      'tests/ok.test.ts': "import { it, expect } from 'vitest';\nit('holds unless told', () => { expect(process.env.FAIL).toBeUndefined(); });\n",
+    });
+
+    const run = await spawnCli(['test'], project);
+
+    expect(run.stderr).toContain('Tests failed in 1 file:\n  tests/ok.test.ts');
+    expect(run.code).toBe(1);
   });
 
   it('leaves no record behind when the run is interrupted (#2095)', async () => {

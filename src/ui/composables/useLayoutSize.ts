@@ -19,8 +19,7 @@ export function useLayoutSize(): LayoutSize {
     orientation: readonly(orientation),
     isCompact: computed(() => formFactor.value === 'compact'),
   };
-  // jsdom ships no matchMedia; every browser does.
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return layout;
+  if (typeof window === 'undefined') return layout;
 
   const compact = window.matchMedia(`(width < ${BREAKPOINTS.compact}px)`);
   const medium = window.matchMedia(`(width < ${BREAKPOINTS.medium}px)`);
