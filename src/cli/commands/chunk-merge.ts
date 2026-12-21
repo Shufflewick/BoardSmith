@@ -25,7 +25,7 @@ import {
 import { describeFinding, ledgerCheck, verifyResultsOnFile } from './ledger-check.js';
 import { reviewRoundVerifies } from '../lib/run-log-roles.js';
 import { type TestRunner, checkConstraints, runVitest, unranTestsProblem } from './constraint-check.js';
-import { chunkTests, preSpecRefusal } from './verify.js';
+import { chunkTests, designOnlyRefusal } from './verify.js';
 import { type TypeCheckRun, typeCheckProject } from './validate.js';
 import { chunkVerifyBase } from '../lib/chunk-commits.js';
 import { VERIFIED, assessSignoffs, checkSignoff, chunkCodeFiles, readStatus, unaccountedEdits } from './chunk-signoff.js';
@@ -336,7 +336,7 @@ async function signoffProblems(projectDir: string): Promise<string[]> {
 const tail = (output: string) => output.trimEnd().split('\n').slice(-25).join('\n');
 
 async function preSpecProblems(ctx: MergeContext): Promise<string[]> {
-  const early = await preSpecRefusal(ctx.projectDir, ctx.slug, 'chunk-merge');
+  const early = await designOnlyRefusal(ctx.projectDir, ctx.slug, 'chunk-merge');
   return early ? [`${early.summary} ${early.next}`] : [];
 }
 

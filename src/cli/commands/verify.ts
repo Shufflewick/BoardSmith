@@ -5,7 +5,7 @@ import { join, resolve as pathResolve } from 'node:path';
 import { posixRelative } from '../lib/posix-path.js';
 import { promisify, styleText } from 'node:util';
 import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
-import { chunkBeforeSpec, chunkVerifyBase, commitName, preSpecCodeChanges } from '../lib/chunk-commits.js';
+import { chunkBeforeSpec, chunkVerifyBase, commitName, designOnlyCodeChanges } from '../lib/chunk-commits.js';
 import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { captureExecutionContext, executionContextChange } from '../lib/execution-context.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
@@ -224,13 +224,13 @@ async function unpassedSuite(
   };
 }
 
-export async function preSpecRefusal(projectDir: string, chunk: string, rerun: string): Promise<VerifyCheckOutcome | undefined> {
-  const early = await preSpecCodeChanges(projectDir, chunk);
+export async function designOnlyRefusal(projectDir: string, chunk: string, rerun: string): Promise<VerifyCheckOutcome | undefined> {
+  const early = await designOnlyCodeChanges(projectDir, chunk);
   if (early.length === 0) return undefined;
   return {
     passed: false,
     summary:
-      `Chunk "${chunk}" changed files outside design/ in a step before spec, which writes no game code: ` +
+      `Chunk "${chunk}" changed files outside design/ in a step before spec or a record, which write no game code: ` +
       `${early.map((e) => `${commitName(e.commit)} changed ${e.files.join(', ')}`).join('; ')}.`,
     next:
       'Game code belongs to the step that writes it (spec or build): rewrite those commits, which are not pushed yet, ' +
@@ -273,7 +273,7 @@ async function noChunkTests(projectDir: string, chunk: string, base: string, sim
 }
 
 async function testsCannotRun(ctx: VerifyContext): Promise<VerifyCheckOutcome | undefined> {
-  const early = ctx.chunk === undefined ? undefined : await preSpecRefusal(ctx.projectDir, ctx.chunk, `\`boardsmith verify --chunk ${ctx.chunk}\``);
+  const early = ctx.chunk === undefined ? undefined : await designOnlyRefusal(ctx.projectDir, ctx.chunk, `\`boardsmith verify --chunk ${ctx.chunk}\``);
   return early ?? suiteCannotRun(ctx.projectDir);
 }
 

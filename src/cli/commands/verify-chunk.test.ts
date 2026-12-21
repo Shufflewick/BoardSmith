@@ -103,6 +103,32 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     expect(check(result, 'test').next).toMatch(/Write the chunk's tests \(its spec step\).*boardsmith verify --chunk combat/);
   });
 
+  it('passes a chunk before spec whose record commits sit among its steps, since a record writes only design/ (#2073)', async () => {
+    const dir = await gameOnBranch(false);
+    await write(dir, { 'design/run-log/combat.md': '### Dispatch 1\n' });
+    commitAll(dir, 'chunk-combat/record-dispatch: lock chunk and log dispatch');
+    await write(dir, { 'design/chunks/combat/CHUNK.md': '# combat\n' });
+    commitAll(dir, 'chunk-combat/step-investigate');
+
+    const { result } = await runVerify({ projectDir: dir, chunk: 'combat', log: () => {} });
+
+    expect(check(result, 'test').summary).toMatch(/^No test ran: chunk "combat" has only reached the steps before spec/);
+  });
+
+  it('fails a chunk whose record commit changed a file outside design/, even after spec (#2073)', async () => {
+    const dir = await gameOnBranch(false);
+    await write(dir, { 'tests/fee.test.ts': FEE_TEST });
+    commitAll(dir, 'chunk-combat/step-spec');
+    await write(dir, { 'src/extra.ts': 'export const extra = 2;\n' });
+    const record = commitAll(dir, 'chunk-combat/record-gate');
+
+    const { result } = await runVerify({ projectDir: dir, chunk: 'combat', log: () => {} });
+
+    expect(check(result, 'test').summary).toBe(
+      `Chunk "combat" changed files outside design/ in a step before spec or a record, which write no game code: ${record.slice(0, 10)} (chunk-combat/record-gate) changed src/extra.ts.`,
+    );
+  });
+
   it('fails a chunk whose step before spec changed a file outside design/, naming the commit and file', async () => {
     const dir = await gameOnBranch(false);
     await write(dir, {
@@ -116,7 +142,7 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
 
     expect(result.passed).toBe(false);
     expect(check(result, 'test').summary).toBe(
-      `Chunk "combat" changed files outside design/ in a step before spec, which writes no game code: ` +
+      `Chunk "combat" changed files outside design/ in a step before spec or a record, which write no game code: ` +
         `${investigate.slice(0, 10)} (chunk-combat/step-investigate) changed src/rules.ts.`,
     );
     expect(check(result, 'test').next).toMatch(/rewrite those commits, which are not pushed yet,.*a new commit on top, a revert included, does not clear this/);
@@ -137,7 +163,7 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
 
     expect(result.passed).toBe(false);
     expect(check(result, 'test').summary).toBe(
-      `Chunk "combat" changed files outside design/ in a step before spec, which writes no game code: ` +
+      `Chunk "combat" changed files outside design/ in a step before spec or a record, which write no game code: ` +
         `${investigate.slice(0, 10)} (chunk-combat/step-investigate) changed src/rules.ts; ${ask.slice(0, 10)} (chunk-combat/step-ask) changed src/extra.ts.`,
     );
   });
@@ -160,7 +186,7 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     const ask = commitAll(dir, 'chunk-combat/step-ask');
     const unpushed = await runVerify({ projectDir: dir, chunk: 'combat', log: () => {} });
     expect(check(unpushed.result, 'test').summary).toBe(
-      `Chunk "combat" changed files outside design/ in a step before spec, which writes no game code: ${ask.slice(0, 10)} (chunk-combat/step-ask) changed src/extra.ts.`,
+      `Chunk "combat" changed files outside design/ in a step before spec or a record, which write no game code: ${ask.slice(0, 10)} (chunk-combat/step-ask) changed src/extra.ts.`,
     );
   });
 
@@ -177,7 +203,7 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     const { result } = await runVerify({ projectDir: dir, chunk: 'combat', log: () => {} });
 
     expect(check(result, 'test').summary).toBe(
-      `Chunk "combat" changed files outside design/ in a step before spec, which writes no game code: ${merge.slice(0, 10)} (chunk-combat/step-investigate) changed src/extra.ts.`,
+      `Chunk "combat" changed files outside design/ in a step before spec or a record, which write no game code: ${merge.slice(0, 10)} (chunk-combat/step-investigate) changed src/extra.ts.`,
     );
   });
 
@@ -202,7 +228,7 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     const { result } = await runVerify({ projectDir: dir, chunk: 'combat', log: () => {} });
 
     expect(check(result, 'test').summary).toBe(
-      `Chunk "combat" changed files outside design/ in a step before spec, which writes no game code: ${investigate.slice(0, 10)} (chunk-combat/step-investigate) changed src/extra.ts.`,
+      `Chunk "combat" changed files outside design/ in a step before spec or a record, which write no game code: ${investigate.slice(0, 10)} (chunk-combat/step-investigate) changed src/extra.ts.`,
     );
   });
 

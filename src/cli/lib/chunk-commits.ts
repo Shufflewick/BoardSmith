@@ -52,15 +52,18 @@ export async function findChunkCommits(projectDir: string, slug: string): Promis
 const BEFORE_SPEC = new Set(['step-investigate', 'step-redteam', 'step-ask']);
 
 export async function chunkBeforeSpec(projectDir: string, slug: string): Promise<boolean> {
-  return (await chunkLog(projectDir, slug)).every((c) => isBeforeSpec(slug, c.subject));
+  return (await chunkLog(projectDir, slug)).every((c) => writesOnlyDesign(slug, c.subject));
 }
 
-const isBeforeSpec = (slug: string, subject: string) => BEFORE_SPEC.has(subject.slice(`chunk-${slug}/`.length).split(/[\s:]/)[0]);
+function writesOnlyDesign(slug: string, subject: string): boolean {
+  const name = subject.slice(`chunk-${slug}/`.length).split(/[\s:]/)[0];
+  return BEFORE_SPEC.has(name) || name.startsWith('record-');
+}
 
-export async function preSpecCodeChanges(projectDir: string, slug: string): Promise<{ commit: ChunkCommit; files: string[] }[]> {
+export async function designOnlyCodeChanges(projectDir: string, slug: string): Promise<{ commit: ChunkCommit; files: string[] }[]> {
   const found: { commit: ChunkCommit; files: string[] }[] = [];
   for (const c of (await readChunkLog(projectDir, slug, true)).reverse()) {
-    if (!isBeforeSpec(slug, c.subject)) continue;
+    if (!writesOnlyDesign(slug, c.subject)) continue;
     // --cc lists a merge commit's own changes: the files it left unlike every parent.
     const changed = await gitNames(projectDir, ['diff-tree', '--root', '--cc', '--no-commit-id', '--name-only', '-r', '--relative', c.hash]);
     const files = changed.filter((f) => !f.startsWith(`${DESIGN_DIR}/`));

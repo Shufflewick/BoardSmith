@@ -346,8 +346,10 @@ Write every citation so `chunk-merge` can map it, since it stops on one it canno
   added or changed since its verify base, and typecheck. A chunk that added or changed no test
   file fails it, unless its Spec Manifest marks it exempt (`build/spec.md` "Exemptions"): an exempt
   chunk passes on typecheck alone. Before `spec`, no test of its own is asked for: while every
-  `chunk-<slug>/` commit is `step-investigate`, `step-redteam` or `step-ask`, the chunk passes on
-  typecheck alone too. Those steps write only files under `design/`. The
+  `chunk-<slug>/` commit is `step-investigate`, `step-redteam` or `step-ask`, or a record
+  (`chunk-<slug>/record-<what>`, `routing.md` "The Designer's Session Writes No File"), the chunk passes on typecheck alone
+  too. Those steps and every record write only files under `design/`, and verify refuses one not
+  yet pushed that changed anything else. The
   full checks (the whole suite, build, validate and the verbs check) run once, before the game is
   published, not per chunk.
 
