@@ -44,34 +44,53 @@ export interface RulesWire {
   bot(request: BotRequest): BotAnswer;
   /** Who won, for the host to call once the game has ended, whatever ended it: a move, the platform's work or a time-out. */
   result(state: State<WireData>): GameResult;
-  /** A seat's moves in a world, worked out from the partitions the seat sees. */
-  worldOffers(resident: Resident, seat: number): SeatOffers;
+  /** A seat's moves in a world, worked out from the partitions the seat sees: none once the world has ended. */
+  worldOffers(resident: Resident<Before10>, seat: number): SeatOffers;
   /** The next pick of a move in a world, or the partitions to load before asking again. */
-  worldNextPick(resident: Resident, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } | Missing;
-  /** Make a move in a world, or name the partitions to load before running it again. */
-  worldPlay(resident: Resident, submission: Submission): WorldPlayed;
-  /** Make a move in a world at the time the host stamped on it: worldPlay, plus the wakes it set and took back for the host to store. Refused when it sets a repeating wake. */
-  worldMove(resident: Resident, move: Submission & { readonly now: number }): WorldMovedOnce;
-  /** Run a wake the host stored once it falls due, with its due time as now, or name the partitions to load before running it again. Refused when it sets a repeating wake. */
-  worldWake(resident: Resident, run: { readonly key: string; readonly move: string; readonly args: Json; readonly now: number }): WorldMovedOnce;
-  /** Run the world's handler for a seat that arrives, departs or leaves, at the time the host stamped on it, or name the partitions to load before running it again. Refused when it sets a repeating wake. */
-  worldPresence(resident: Resident, run: PresenceRun): WorldMovedOnce;
-  /** worldMove, whose wakes may repeat: the host stores each one's `every`. */
-  worldMoveRepeating(resident: Resident, move: Submission & { readonly now: number }): WorldMoved;
-  /** Run a wake the host stored once it is due by `until`, the time the host runs the clock to: at its due time, or a repeating wake woken late once, at the last time it fell due, set again for its next. */
-  worldWakeRepeating(resident: Resident, run: WakeRun): WorldMoved;
-  /** worldPresence, whose wakes may repeat: the host stores each one's `every`. */
-  worldPresenceRepeating(resident: Resident, run: PresenceRun): WorldMoved;
+  worldNextPick(resident: Resident<Before10>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } | Missing;
+  /** Make a move in a world, or name the partitions to load before running it again. Refused when it ends the world. */
+  worldPlay(resident: Resident<Before10>, submission: Submission): WorldPlayed<Json, Before10>;
+  /** Make a move in a world at the time the host stamped on it: worldPlay, plus the wakes it set and took back for the host to store. Refused when it sets a repeating wake or ends the world. */
+  worldMove(resident: Resident<Before10>, move: Submission & { readonly now: number }): WorldMovedOnce;
+  /** Run a wake the host stored once it falls due, with its due time as now, or name the partitions to load before running it again. Refused when it sets a repeating wake or ends the world. */
+  worldWake(resident: Resident<Before10>, run: { readonly key: string; readonly move: string; readonly args: Json; readonly now: number }): WorldMovedOnce;
+  /** Run the world's handler for a seat that arrives, departs or leaves, at the time the host stamped on it, or name the partitions to load before running it again. Refused when it sets a repeating wake or ends the world. */
+  worldPresence(resident: Resident<Before10>, run: PresenceRun): WorldMovedOnce;
+  /** worldMove, whose wakes may repeat: the host stores each one's `every`. Refused when it ends the world. */
+  worldMoveRepeating(resident: Resident<Before10>, move: Submission & { readonly now: number }): WorldMoved<Json, Before10>;
+  /** Run a wake the host stored once it is due by `until`, the time the host runs the clock to: at its due time, or a repeating wake woken late once, at the last time it fell due, set again for its next. Refused when it ends the world. */
+  worldWakeRepeating(resident: Resident<Before10>, run: WakeRun): WorldMoved<Json, Before10>;
+  /** worldPresence, whose wakes may repeat: the host stores each one's `every`. Refused when it ends the world. */
+  worldPresenceRepeating(resident: Resident<Before10>, run: PresenceRun): WorldMoved<Json, Before10>;
   /** setup, for a sitting of a campaign: from what the last sitting carried, or null on its first. Throws the game's reason when a stored value does not fit. */
   setupCarried(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>>; readonly carried: Carried | null }): Started;
   /** What a game that has ended leaves the next sitting, for the host to call once: each part JSON its parsers read back, within the cap, null where nothing is carried. Throws when a part does not fit. */
   carry(state: State<WireData>): Carried;
+  /**
+   * worldMoveRepeating, which may end the world: its state then has `ended`, and it sets no wake. The host stores `ended` with the engine's
+   * other fields and hands it back on every world call, where no move, wake or presence handler runs and no seat is offered a move, and
+   * drops every wake it holds.
+   */
+  worldMoveEnding(resident: Resident, move: Submission & { readonly now: number }): WorldMoved;
+  /** worldWakeRepeating, which may end the world as worldMoveEnding does. */
+  worldWakeEnding(resident: Resident, run: WakeRun): WorldMoved;
+  /** worldPresenceRepeating, which may end the world as worldMoveEnding does. */
+  worldPresenceEnding(resident: Resident, run: PresenceRun): WorldMoved;
 }
 
-// What rules wire 6 to 8 return: a host built for one stores no repeat, so a repeating wake is refused rather than run once.
-type WorldMovedOnce = Exclude<WorldMoved, { readonly ok: true }> | (Omit<Extract<WorldMoved, { readonly ok: true }>, 'wakes'> & { readonly wakes: { readonly set: readonly Omit<SetWake, 'every'>[]; readonly unset: readonly string[] } });
+// What rules wire 4 to 9 carry: a world's state from before a world could end, as their hosts store no `ended`.
+type Before10 = State<WireData>;
 
-function once(moved: WorldMoved): WorldMovedOnce {
+// What rules wire 6 to 8 return: a host built for one stores no repeat, so a repeating wake is refused rather than run once.
+type WorldMovedOnce = Exclude<WorldMoved<Json, Before10>, { readonly ok: true }> | (Omit<Extract<WorldMoved<Json, Before10>, { readonly ok: true }>, 'wakes'> & { readonly wakes: { readonly set: readonly Omit<SetWake, 'every'>[]; readonly unset: readonly string[] } });
+
+// A host built for rules wire 9 or earlier would never learn the world ended, and would run it on.
+function unended<R extends WorldPlayed>(played: R): R | { readonly ok: false; readonly reason: string } {
+  if (!played.ok || played.state.ended !== true) return played;
+  return { ok: false, reason: 'This ends the world, which this host cannot record: it was built for rules wire 9 or earlier. A host built for rules wire 10 calls worldMoveEnding, worldWakeEnding and worldPresenceEnding.' };
+}
+
+function once(moved: WorldMoved<Json, Before10>): WorldMovedOnce {
   const repeating = moved.ok ? moved.wakes.set.find((wake) => wake.every !== undefined) : undefined;
   if (repeating === undefined) return moved;
   return { ok: false, reason: `This sets the wake ${repeating.key} to repeat, which this host cannot run: it was built for rules wire 8 or earlier. A host built for rules wire 9 calls worldMoveRepeating, worldWakeRepeating and worldPresenceRepeating.` };
@@ -101,13 +120,16 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     result: (state) => gameResult(game, state),
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),
     worldNextPick: (resident, partial) => worldNextPick(game, resident, partial),
-    worldPlay: (resident, submission) => worldPlay(game, resident, submission),
-    worldMove: (resident, move) => once(worldMove(game, resident, move)),
-    worldWake: (resident, { now, ...row }) => once(worldWake(game, resident, { ...row, at: now, until: now })),
-    worldPresence: (resident, run) => once(worldPresence(game, resident, run)),
-    worldMoveRepeating: (resident, move) => worldMove(game, resident, move),
-    worldWakeRepeating: (resident, run) => worldWake(game, resident, run),
-    worldPresenceRepeating: (resident, run) => worldPresence(game, resident, run),
+    worldPlay: (resident, submission) => unended(worldPlay(game, resident, submission)),
+    worldMove: (resident, move) => once(unended(worldMove(game, resident, move))),
+    worldWake: (resident, { now, ...row }) => once(unended(worldWake(game, resident, { ...row, at: now, until: now }))),
+    worldPresence: (resident, run) => once(unended(worldPresence(game, resident, run))),
+    worldMoveRepeating: (resident, move) => unended(worldMove(game, resident, move)),
+    worldWakeRepeating: (resident, run) => unended(worldWake(game, resident, run)),
+    worldPresenceRepeating: (resident, run) => unended(worldPresence(game, resident, run)),
     carry: (state) => carryOf(game, state),
+    worldMoveEnding: (resident, move) => worldMove(game, resident, move),
+    worldWakeEnding: (resident, run) => worldWake(game, resident, run),
+    worldPresenceEnding: (resident, run) => worldPresence(game, resident, run),
   };
 }

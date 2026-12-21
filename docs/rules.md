@@ -329,6 +329,7 @@ interface ApplyContext<T, P, E> {
   newId(): string;
   emit(event: E, options?: { to: readonly number[] }): void;
   log(text: string, options?: { to: readonly number[] }): void;
+  end(): void;                // a world's only: see Persistent worlds
 }
 ```
 
@@ -359,7 +360,7 @@ after?: (draft: Draft<T>, tools: { random; newId; emit; log }) => void;
 
 ## How a game ends
 
-**The game is over when no seat is offered any move and no work is waiting.** There is no call to end it. Make every move's `who` return `[]`, or move to a phase with no moves: Card Race sets `phase` to `'over'`, and no move belongs to `'over'`.
+**The game is over when no seat is offered any move and no work is waiting.** There is no call to end it: `end()` ends a persistent world ([Persistent worlds](./persistent-worlds.md#ending-a-world)), and in a game it throws. Make every move's `who` return `[]`, or move to a phase with no moves: Card Race sets `phase` to `'over'`, and no move belongs to `'over'`.
 
 A move that is offered but greyed out by `when` still counts as offered. A game where every seat has only greyed-out moves is stuck, not over.
 

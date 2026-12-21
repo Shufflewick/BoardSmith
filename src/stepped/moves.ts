@@ -1,7 +1,7 @@
 import type { Schema, StateOf, Views, ViewsOf, WorldViewsOf } from './schema.js';
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
-import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools } from './state.js';
+import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type WorldEnd, type Json, type SetupTools, type State, type Tools, isEnded, type WorldState } from './state.js';
 import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
@@ -23,7 +23,7 @@ export interface PickContext<T, P> extends MoveContext<T> {
   readonly picks: P;
 }
 
-export interface ApplyContext<T, P, E = never> extends Tools, Effects<E> {
+export interface ApplyContext<T, P, E = never> extends Tools, Effects<E>, WorldEnd {
   readonly draft: Draft<T>;
   readonly seat: number;
   readonly picks: P;
@@ -292,7 +292,7 @@ type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, 
   readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
 };
 
-/** What an author writes for a persistent world: a game whose seats are its wanderers, played with no end. */
+/** What an author writes for a persistent world: a game whose seats are its wanderers, played until its rules end it. */
 type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'moves' | 'derived'> & {
   /** How many seats the world holds, numbered from 1. */
   readonly seats: number;
@@ -428,6 +428,24 @@ export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft
   if (game.after && waitingOn(game, draft as DeepReadonly<T>, tools.seats) === null) game.after(draft, tools);
 }
 
+export const ENDED = 'This world has ended, so nothing more can happen in it.';
+
+const END: Change = { op: 'set', path: ['ended'], value: true };
+
+// The end a run asks for is set once the run is done, so `after` still runs on the draft.
+export function ending(game: Pick<GameRules<unknown>, 'name' | 'world'>): { readonly tools: WorldEnd; settled<S extends object>(state: S, changes: readonly Change[]): { readonly state: S; readonly changes: readonly Change[] } } {
+  let ends = false;
+  return {
+    tools: {
+      end: () => {
+        if (game.world !== true) throw new Error(`${game.name} called end(), which ends a persistent world. A game ends by itself once no seat has a move: leave every move unavailable instead.`);
+        ends = true;
+      },
+    },
+    settled: (state, changes) => (ends ? { state: applyChanges(state, [END]), changes: [...changes, END] } : { state, changes }),
+  };
+}
+
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
 
 export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readonly<Record<number, SeatOffers>> = offers(game, state)): boolean {
@@ -536,8 +554,9 @@ function allowedNow<T>(definition: MoveDefinition, state: State<T>, seat: number
   return definition.options.when?.({ state: state.data, seat, seats: seatsOf(state as State<unknown>).length }) ?? true;
 }
 
-export function seatMoves<T>(game: GameRules<T>, state: State<T>, seat: number, waiting: Waiting | null): Offer[] {
+export function seatMoves<T>(game: GameRules<T>, state: WorldState<T>, seat: number, waiting: Waiting | null): Offer[] {
   const listed: Offer[] = [];
+  if (isEnded(state)) return listed;
   for (const [name, move] of Object.entries(game.moves)) {
     const definition = definitionOf(move as Move<unknown>);
     if (!inPhase(game, definition, state) || !whoOf(name, definition, state as State<unknown>).includes(seat)) continue;
@@ -628,7 +647,11 @@ type Walked =
   | { readonly ok: true; readonly picks: Record<string, unknown>; readonly next: PickOffer | null; readonly definition: MoveDefinition }
   | Refusal;
 
-export function allowedMove<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
+export function allowedMove<T>(game: GameRules<T>, state: WorldState<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
+  return isEnded(state) ? refuse(ENDED) : allowedWhilePlaying(game, state, seat, name);
+}
+
+function allowedWhilePlaying<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
   if (!Object.hasOwn(game.moves, name)) return refuse(`This game has no move named "${name}".`);
   const definition = definitionOf(game.moves[name] as Move<unknown>);
   const { label, when } = definition.options;
@@ -733,7 +756,7 @@ const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };
 export function playInPlace<T>(game: GameRules<T>, state: State<T>, choice: Omit<Submission, 'step'>, tools: Tools): void {
   const draft = state.data as Draft<T>;
   // A pick may be an object in the state, which play's draft copies before the move changes it; here a copy of the picks does that.
-  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: structuredClone(choice.picks) as Record<string, unknown>, ...tools, ...SILENT });
+  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: structuredClone(choice.picks) as Record<string, unknown>, ...tools, ...SILENT, ...ending(game as GameRules<unknown>).tools });
   goOn(game, draft, { ...tools, ...SILENT });
 }
 
@@ -742,16 +765,18 @@ export function made<T, E>(
   game: GameRules<T, Views, unknown, unknown, E>,
   state: State<T>,
   row: Pick<UndoRow, 'seat' | 'move' | 'picks' | 'irreversible'>,
-  effect: (draft: Draft<T>, tools: Tools & Effects<E>) => void,
+  effect: (draft: Draft<T>, tools: Tools & Effects<E> & WorldEnd) => void,
   clock?: AnyClock,
 ): Extract<Played<T, E>, { ok: true }> {
   const { effects, told } = telling<E>(state as State<unknown>);
+  const close = ending(game as GameRules<unknown>);
   const moved = edit(state, (draft, tools) => {
-    const lent = joined({ ...tools, ...effects }, clock ?? {});
+    const lent = joined({ ...tools, ...effects, ...close.tools }, clock ?? {});
     effect(draft, lent);
     goOn(game, draft, lent);
   });
-  const { raised, ...settled } = settle(game, state, moved.state, moved.changes, row.seat);
+  const done = close.settled(moved.state, moved.changes);
+  const { raised, ...settled } = settle(game, state, done.state, done.changes, row.seat);
   if (game.carry !== undefined && ended(game, settled.state, settled.offers)) carriedNow(game, settled.state);
   return { ok: true, ...settled, ...told, undo: { ...row, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...fenceOf(game, state, settled, raised, row.seat) } };
 }

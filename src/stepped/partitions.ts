@@ -1,5 +1,5 @@
 import { declarationOf, type Schema } from './schema.js';
-import type { Change, Json, State } from './state.js';
+import type { Change, Json, State, WorldState } from './state.js';
 
 export type Part =
   | { readonly kind: 'single'; readonly seen: boolean }
@@ -70,7 +70,7 @@ export function audienceOf(schema: Schema<unknown>, name: string, value: Json): 
 }
 
 /** The state rules run on in a world: the engine's own fields, and the partitions loaded. */
-export function residentState(schema: Schema<unknown>, engine: Omit<State<unknown>, 'data'>, partitions: Readonly<Record<string, Json>>): State<Readonly<Record<string, unknown>>> {
+export function residentState(schema: Schema<unknown>, engine: Omit<WorldState<unknown>, 'data'>, partitions: Readonly<Record<string, Json>>): WorldState<Readonly<Record<string, unknown>>> {
   const layout = layoutOf(schema);
   const data: Record<string, unknown> = {};
   for (const [field, part] of Object.entries(layout)) if (part.kind !== 'single') data[field] = {};
@@ -79,7 +79,7 @@ export function residentState(schema: Schema<unknown>, engine: Omit<State<unknow
     if (key === undefined) data[field] = value;
     else (data[field] as Record<string, Json>)[key] = value;
   }
-  return { ...engine, data } as State<Readonly<Record<string, unknown>>>;
+  return { ...engine, data } as WorldState<Readonly<Record<string, unknown>>>;
 }
 
 /** The partitions a move's changes wrote, with their values now, and those it deleted: what a host stores after the move. */

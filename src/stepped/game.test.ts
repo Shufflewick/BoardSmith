@@ -127,3 +127,17 @@ describe('dev and test refuse rules that are not pure', () => {
     expect(() => start(shuffled, { seed: 's', seats: 1 })).toThrow('The setup called Math.random.');
   });
 });
+
+describe('a game ends by itself', () => {
+  it("throws when a game's move calls end, which only a world has", () => {
+    const resigning = rules.game({
+      name: 'Resigning',
+      players: { min: 2, max: 2 },
+      setup: () => ({ target: 0, mode: '', tally: 0, turn: 1 }),
+      moves: { resign: rules.move({ label: 'Resign', who: () => [1, 2] }).apply(({ end }) => end()) },
+    });
+    expect(() => play(resigning, start(resigning, { seed: 's', seats: 2 }).state, { seat: 1, move: 'resign', picks: {}, step: 0 })).toThrow(
+      'Resigning called end(), which ends a persistent world. A game ends by itself once no seat has a move: leave every move unavailable instead.',
+    );
+  });
+});

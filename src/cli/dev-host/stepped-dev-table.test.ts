@@ -4,6 +4,7 @@ import { replay } from '../../stepped/testing.js';
 import { createDevTable } from './stepped-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../stepped/examples/campfire.js';
 import { notes, REMIND_MS, WANDERERS } from '../../stepped/examples/notes.js';
+import { season, SEASON_MS, SEASON_SEATS, STEWARD } from '../../stepped/examples/season.js';
 import { caravan, FIRST_SUPPLIES, RESUPPLY } from '../../stepped/examples/caravan.js';
 import { DEPLOY_SECONDS, skirmish } from '../../stepped/examples/skirmish.js';
 
@@ -415,5 +416,27 @@ describe("the dev host's table for a world with presence handlers", () => {
     expect(table.present()).toEqual([1]);
     table.travel(2);
     expect(table.present()).toEqual([1, 2]);
+  });
+});
+
+describe("the dev host's table for a world its rules end", () => {
+  const ending = season as unknown as GameRules<unknown>;
+
+  it('shows the world complete with no winners, runs no wake after the end, and records no presence change', () => {
+    const table = createDevTable(ending, { seats: SEASON_SEATS, seed: 'dev', carried: null, bots: [] });
+    expect(table.play(STEWARD, { move: 'open', picks: {}, step: 0 }, 0)).toEqual({ ok: true });
+    expect(table.play(STEWARD, { move: 'call', picks: {}, step: 1 }, 10)).toEqual({ ok: true });
+    expect(table.shown().frames[2]).toMatchObject({ isComplete: true, winners: [], view: { offers: { moves: [] } } });
+    expect(table.due()).toBeNull();
+    expect(table.presence(2, 'arrive', 20)).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ moves: [{ move: 'open' }, { move: 'call' }] });
+    expect(table.shown().notice).toBeUndefined();
+  });
+
+  it('records no presence change that arrives after a wake due before it has ended the world', () => {
+    const table = createDevTable(ending, { seats: SEASON_SEATS, seed: 'dev', carried: null, bots: [] });
+    table.play(STEWARD, { move: 'open', picks: {}, step: 0 }, 0);
+    expect(table.presence(2, 'arrive', SEASON_MS + 1)).toEqual({ ok: true });
+    expect(table.shown().moves).toMatchObject([{ move: 'open' }, { wake: 'noon' }, { wake: 'close' }]);
   });
 });
