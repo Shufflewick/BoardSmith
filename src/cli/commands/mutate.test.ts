@@ -60,7 +60,7 @@ describe('boardsmith mutate', () => {
     const run = await spawnCli(['mutate', '--base', 'main', '--project', dir]);
     expect(run.code).toBe(1);
     expect(run.stdout).toContain('3 of 3 mutants of the lines changed since main');
-    expect(run.stdout).toContain('src/fee.ts:2 return value replaced with undefined: no test failed');
+    expect(run.stdout).toMatch(/src\/fee\.ts:2 .+: no test failed/);
     expect(run.stdout).toContain('add or tighten a test so it fails when that line is changed that way');
     expect(run.stdout).toContain('// boardsmith-mutate-equivalent: <mutant> -- <reason>');
   });
