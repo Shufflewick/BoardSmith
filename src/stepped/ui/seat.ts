@@ -118,6 +118,12 @@ export interface Seat<G> {
   isMarked(option: PickOption<G>): boolean;
   /** Hear each event the rules emit to this seat, as the view it led to is shown. Called in a board's setup, it stops when the board unmounts; the function it returns stops it sooner. */
   onEvent(handler: (event: SeatEvent<G>) => void): () => void;
+  /** Whether a board hears the panel hand it a pick, so the panel offers "Choose on the board". */
+  readonly boardListens: boolean;
+  /** Hear the Action Panel hand the pick being made to the board, to bring it into view and take focus. Called in a board's setup, it stops when the board unmounts; the function it returns stops it sooner. */
+  onHanded(handler: (making: Making) => void): () => void;
+  /** Hand the pick being made to the board, as the panel's "Choose on the board" does. */
+  handToBoard(): void;
   /** Show the table's latest view of this seat, and hand its listeners the events of the move that led to it; settles once the seat has asked the table what each move may pick now. */
   show(view: TableView, events?: readonly Json[]): Promise<void>;
 }
@@ -176,6 +182,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
   const listeners = new Set<(event: Json) => void>();
+  const boards = shallowRef<ReadonlySet<(making: Making) => void>>(new Set());
   const holds = shallowRef<readonly Hold[]>([]);
   const holding = computed(() => holds.value[0]?.reason ?? null);
   // Bumped whenever an answer on its way could no longer apply: a later pick, a new view, or the move being dropped.
@@ -424,6 +431,23 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       const stop = () => void listeners.delete(listener);
       if (getCurrentScope() !== undefined) onScopeDispose(stop);
       return stop;
+    },
+    get boardListens() {
+      return boards.value.size > 0;
+    },
+    onHanded: (handler) => {
+      // Each call its own listener, so stopping one leaves another that handed the same function.
+      const listener = (current: Making) => handler(current);
+      boards.value = new Set([...boards.value, listener]);
+      const stop = () => {
+        boards.value = new Set([...boards.value].filter((one) => one !== listener));
+      };
+      if (getCurrentScope() !== undefined) onScopeDispose(stop);
+      return stop;
+    },
+    handToBoard: () => {
+      const current = making.value;
+      if (current !== null) for (const handler of boards.value) handler(current);
     },
     show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
