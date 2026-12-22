@@ -6,6 +6,7 @@ import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.
 import { applySafeAreaInsets } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
+import { hostConnectionNote } from '../components/shellBar.js';
 import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
 import ControlsMenu from '../components/ControlsMenu.vue';
 import Toast from '../components/Toast.vue';
@@ -160,6 +161,8 @@ function gameOver(end: RealtimeOutcome): string {
 
 const notice = computed(() => {
   if (stopped.value !== null) return '';
+  const hostNote = hostConnectionNote(hostChrome.value);
+  if (hostNote !== null) return hostNote.title;
   if (status.value === 'reconnecting') return 'Lost the game. Reconnecting...';
   if (outcome.value !== null) return gameOver(outcome.value);
   if (status.value === 'paused') return 'The game is paused.';

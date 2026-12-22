@@ -674,6 +674,19 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
   });
 
+  it('says the slow or lost connection the host reports, ahead of its own reconnecting note (#2146)', async () => {
+    const shell = await hosted(['Ada', 'Grace']);
+    const status = () => shell.get('[data-testid="bs-realtime-status"]').text();
+    const fromHost = (data: Record<string, unknown>) => window.dispatchEvent(Object.assign(new Event('message'), { data: { source: REALTIME_BRIDGE_SOURCE, ...data }, source: host }));
+    fromHost({ type: 'host_chrome', items: [], connection: 'slow' });
+    await nextTick();
+    expect(status()).toBe('Your connection is slow.');
+    fromHost({ type: 'host_chrome', items: [], connection: 'lost' });
+    socket().close();
+    await frame();
+    expect(status()).toBe('Your connection was lost. Reconnecting...');
+  });
+
   it('draws the host\'s bar, sends the item picked back, and keeps the top strip clear of the host\'s notch (#2085)', async () => {
     const shell = await hosted(['Ada', 'Grace']);
     expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true });

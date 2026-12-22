@@ -62,7 +62,12 @@ function initial(): string {
   return (trimmed[0] ?? '?').toUpperCase();
 }
 
-const ink = computed(() => seatInk(props.color, 'PlayerToken'));
+const ink = computed<{ ink: string; textShadow?: string; halo: string }>(() => {
+  // With no colour the fill is the theme accent, so the glyph takes the accent's own ink.
+  if (!props.color) return { ink: 'var(--bsg-accent-ink)', halo: 'var(--bsg-accent)' };
+  const seat = seatInk(props.color, 'PlayerToken');
+  return { ...seat, halo: seat.ink === '#ffffff' ? '#000000' : '#ffffff' };
+});
 const CROSS = 'M20 20 80 80M80 20 20 80';
 </script>
 
@@ -75,7 +80,7 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
       height: `${size}px`,
       fontSize: `var(--tok-glyph-size, ${Math.round(size * 0.42)}px)`,
       '--tok-edge': ink.ink,
-      '--tok-halo': ink.ink === '#ffffff' ? '#000000' : '#ffffff',
+      '--tok-halo': ink.halo,
       ...(color ? { '--tc': color } : {}),
     }"
     aria-hidden="true"

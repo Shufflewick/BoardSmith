@@ -62,10 +62,8 @@ const visiblePlayers = computed<Player[]>(() => {
 
 const stripes = computed(() => props.playerColorMarks.includes('stripe'));
 const hasStripe = (player: Player) => stripes.value && !!player.color;
-const stripeStyle = (player: Player) =>
-  hasStripe(player)
-    ? { '--bs-seat-color': player.color, '--bs-seat-edge': seatInk(player.color, 'PlayersPanel').ink }
-    : undefined;
+const stripeStyle = ({ color }: Player) =>
+  stripes.value && color ? { '--bs-seat-color': color, '--bs-seat-edge': seatInk(color, 'PlayersPanel').ink } : undefined;
 
 const panelEl = ref<HTMLElement>();
 const colorNames = ref<ReadonlySet<number>>(new Set());

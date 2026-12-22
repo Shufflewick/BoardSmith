@@ -81,6 +81,11 @@ describe('a table page in the host frame', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('Move a piece first');
   });
 
+  it('ignores a host message whose type names no message, even a key every object has (#2146)', () => {
+    const host = hostPage(jumpPosition());
+    for (const type of ['__proto__', 'constructor', 'toString', 'teleport']) expect(() => host.frame.receive({ source: 'shufflewick', type })).not.toThrow();
+  });
+
   it("words a pick's options in the Action Panel as the game's labels say, from the seat's view", async () => {
     const host = hostPage(jumpPosition());
     const labels: Labels<typeof checkers> = { option: ({ pick, option, view }) => (pick === 'piece' ? `The man on ${view.data.pieces[option]!.square}` : undefined) };

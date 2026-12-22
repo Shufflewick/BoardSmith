@@ -361,8 +361,7 @@ export function readsOn(color: string, background: Rgb): boolean {
 
 const DEFAULT_SEAT_INK: ContrastInk = { ink: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,.5)' };
 
-export function seatInk(color: string | undefined, renderer: string): ContrastInk {
-  if (!color) return DEFAULT_SEAT_INK;
+export function seatInk(color: string, renderer: string): ContrastInk {
   try {
     return contrastInk(color);
   } catch (err) {

@@ -189,7 +189,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const receive = (message: unknown): void => {
     if (!isRecord(message) || message.source !== HOST) return;
     const data = message as FrameHostMessage;
-    (handlers[data.type] as ((message: FrameHostMessage) => void) | undefined)?.(data);
+    if (Object.hasOwn(handlers, data.type)) (handlers[data.type] as (message: FrameHostMessage) => void)(data);
   };
 
   return {
