@@ -390,6 +390,20 @@ const reporter = {
     writeReport({ refused });
     throw new Error(refused);
   },
+  onTestRunStart(specifications) {
+    const projectsOf = new Map();
+    for (const { moduleId, project } of specifications) projectsOf.set(moduleId, new Set([...(projectsOf.get(moduleId) ?? []), project.name]));
+    const refused = [...projectsOf].filter(([, names]) => names.size > 1).map(([moduleId, names]) => {
+      const quoted = [...names].map((name) => \`"\${name}"\`);
+      return \`Vitest projects \${quoted.slice(0, -1).join(', ')} and \${quoted.at(-1)} both run \${relative(projectDir, moduleId).split('\\\\').join('/')}, \` +
+        'and the mutation check tells tests apart by file and name only, so it would mix up their results. ' +
+        "Run each test file in one project only (by the projects' include and exclude, or one entry in browser.instances), and run the check again.";
+    }).join('\\n');
+    if (!refused) return;
+    this.refused = true;
+    writeReport({ refused });
+    throw new Error(refused);
+  },
   onTestModuleQueued(module) {
     this.keep(module);
   },

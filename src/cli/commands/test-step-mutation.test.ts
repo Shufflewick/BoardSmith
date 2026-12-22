@@ -1454,6 +1454,14 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       );
     }, 120_000);
 
+    it('refuses a test file two projects both run, naming the file and both projects (#2128)', async () => {
+      const both = "{ extends: './vitest.project.config.mts', test: { name: 'one' } }, { extends: './vitest.project.config.mts', test: { name: 'two' } }";
+      await expect(diffCheck({ 'vitest.config.mts': projects(both) })).rejects.toThrow(
+        'Vitest projects "one" and "two" both run tests/bid.test.ts, and the mutation check tells tests apart by file and name only, ' +
+          "so it would mix up their results. Run each test file in one project only (by the projects' include and exclude, or one entry in browser.instances), and run the check again.",
+      );
+    }, 120_000);
+
     it('runs each mutant in a project the config defines by a function', async () => {
       const result = await diffCheck({
         'vitest.config.mts': projects("async () => ({ extends: './vitest.project.config.mts', test: { name: 'from-a-function' } })"),
