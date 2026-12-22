@@ -84,7 +84,7 @@ const layout = (page) => shell(page).evaluate((root) => {
 const look = (control) => control.evaluate((button) => {
   const drawn = (element) => {
     const style = getComputedStyle(element);
-    return { font: style.fontFamily, ink: style.color, surface: style.backgroundColor, line: style.borderTopColor, radius: style.borderTopLeftRadius };
+    return { font: style.fontFamily, ink: style.color, surface: style.backgroundColor, line: style.borderTopColor, lineStyle: style.borderTopStyle, radius: style.borderTopLeftRadius };
   };
   const probe = (css) => {
     const element = button.ownerDocument.createElement('span');
@@ -174,7 +174,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await waitUntil(() => move.getAttribute('aria-disabled'), (disabled) => disabled === 'true');
       const { drawn, enabled, disabled } = await look(move);
       assert(drawn.ink === disabled.ink && drawn.surface === disabled.surface, `the unavailable move draws as ${JSON.stringify(drawn)}, not the theme's disabled ${JSON.stringify(disabled)}`);
-      assert(drawn.surface !== enabled.surface, `the unavailable move has the enabled surface ${enabled.surface}`);
+      assert(drawn.surface !== enabled.surface && drawn.lineStyle !== enabled.lineStyle, `the unavailable move has the enabled surface ${enabled.surface} or border ${enabled.lineStyle}`);
       await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
     });
     await check('phone: the open panel sits at the bottom of the screen with its move', async () => {
