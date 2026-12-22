@@ -91,7 +91,7 @@ The parts of a lesson:
 - `goal` (optional): what the learner does once the steps are made, playing any move the rules
   allow. Its `text` tells them what to do, and its `outcome` reads the state and returns
   `{ passed: text }`, `{ failed: text }`, or `null` while the lesson goes on.
-- `bot` (optional): once the steps are made, the game's bot plays every other seat, searching at
+- `bot` (optional): once the steps are made, the game's bot plays every other seat with a move that is not `optional` open (see [Move options](./rules.md#move-options)), searching at
   this level (`'easy'`, `'medium'` or `'hard'`; see [Bots](./bots.md)). The game must have a bot.
 
 A lesson has steps, a goal, or both. One with steps and no goal is passed once its last step is
@@ -125,7 +125,7 @@ steps nor a goal. Renaming a move cannot leave a tutorial behind.
   Their moves' log lines and events reach the board as usual.
 - Once the steps are made, a lesson with a goal reads its `outcome` after every move and work.
   When the game ends while `outcome` is still `null`, the lesson is failed.
-- A lesson whose goal leaves another seat a move with no `bot` to make it stops with an error
+- A lesson whose goal leaves another seat a move that is not `optional` with no `bot` to make it stops with an error
   naming the seat: give the lesson a bot, or script the move as a step.
 - The learner sees the normal table page, with the board and the Action Panel offering every move
   the rules offer. During the steps, any move or pick other than the one the step names is

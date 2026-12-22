@@ -209,15 +209,15 @@ host calls from `boardsmith/stepped`, so any seat order, including seats moving 
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { nextPick, offers, play, searchMove, start, viewOf, type BotLevel, type Json, type State } from 'boardsmith/stepped';
+import { awaited, nextPick, offers, play, searchMove, start, viewOf, type BotLevel, type Json, type State } from 'boardsmith/stepped';
 import { table } from 'boardsmith/stepped/testing';
 import { game, type GameData } from '../src/rules/index.js';
 
 const SEATS = 2;
 
-// The first seat with a move to make, or null once the game is over.
+// The first seat the table waits on, as the platform asks its bot (a seat with only optional moves open is not), or null when there is none.
 function due(state: State<GameData>): number | null {
-  const open = Object.entries(offers(game, state)).find(([, offer]) => offer.moves.some((move) => move.available));
+  const open = Object.entries(offers(game, state)).find(([, offer]) => awaited(game, offer));
   return open ? Number(open[0]) : null;
 }
 

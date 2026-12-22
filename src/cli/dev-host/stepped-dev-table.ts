@@ -1,6 +1,5 @@
-import { addressedTo, canUndo, carryOf, due, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, awaited, canUndo, carryOf, due, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
 import { gameResult } from '../../stepped/platform.js';
-import { awaited } from '../../stepped/moves.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';

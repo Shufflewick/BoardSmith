@@ -413,6 +413,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     reaction: (reaction) => ({
       move: (move) => {
         const asks = reaction as ReactionOptions<unknown>;
+        if (Object.hasOwn(move, 'optional')) throw new Error(`${move.label} answers ${asks.label}, which the table waits on, so it cannot be optional. Leave optional out.`);
         return builder({ options: { ...move, who: (state, seats) => asks.asks(state, seats) ?? [] } as MoveDefinition['options'], stages: [], checks: [], hints: [], reaction: asks }) as never;
       },
     }),

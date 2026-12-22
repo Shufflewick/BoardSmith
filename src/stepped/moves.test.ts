@@ -144,7 +144,9 @@ describe('moves', () => {
   it("refuses an optional answer to a reaction, which the table always waits on", () => {
     const asked = rulesFor(schema).reaction({ label: 'A challenge', asks: () => null });
     // @ts-expect-error a reaction's answer is waited on, so it cannot be optional
-    asked.move({ label: 'Answer', optional: true });
+    expect(() => asked.move({ label: 'Answer', optional: true })).toThrow('Answer answers A challenge, which the table waits on, so it cannot be optional. Leave optional out.');
+    const shared = { label: 'Answer', optional: true as const };
+    expect(() => asked.move(shared)).toThrow('Answer answers A challenge, which the table waits on, so it cannot be optional. Leave optional out.');
   });
 
   it('says plainly when a pick stage can never offer an option', () => {
