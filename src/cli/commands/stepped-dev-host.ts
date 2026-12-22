@@ -37,8 +37,7 @@ export type FromPage =
 
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: SteppedTableCalls['play' | 'nextPick' | 'undo'][1] }
-  // `deadlineAt` is when the time limit runs out on the host's clock, and `serverNow` that clock as the table was sent, as the Pub's game_state carries them.
-  // `eventsId` names the table, so a page's playback message can say which events it answers.
+  // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, and `eventsId` for a page's playback message to name the table it answers.
   | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
