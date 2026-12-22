@@ -186,7 +186,7 @@ const fidgeting = (listed: boolean, stuck = false) =>
     bot: {
       fill: (view) => view,
       score: (state) => (state.fidgets > 0 ? 1 : 0),
-      ...(listed ? { candidates: (_state: unknown, seat: number) => (seat === 1 ? [{ move: 'fidget' as const, picks: {} }, { move: 'end' as const, picks: { now: true } }] : []) } : {}),
+      ...(listed ? { candidates: (_state: unknown, seat: number) => (seat === 1 ? [{ move: 'fidget' as const, picks: {} }, { move: 'end' as const, picks: { now: true as const } }] : []) } : {}),
     },
   });
 
