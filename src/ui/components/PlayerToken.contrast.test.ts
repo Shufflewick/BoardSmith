@@ -33,8 +33,12 @@ describe('PlayerToken contrast ink', () => {
     expect(dark.find('.tok').attributes('style')).toContain('--tok-edge: #ffffff');
   });
 
-  it('renders without throwing when color is absent', () => {
-    expect(() => mount(PlayerToken, { props: { name: 'Carol', seat: 2 } })).not.toThrow();
+  it('draws a token given no colour in the theme accent with its own ink, which the theme holds to contrast (#2146)', () => {
+    const wrapper = mount(PlayerToken, { props: { name: 'Carol', seat: 2 } });
+    const style = wrapper.find('.ini').attributes('style') ?? '';
+    expect(style).toContain('color: var(--bsg-accent-ink)');
+    expect(style).not.toContain('text-shadow');
+    expect(wrapper.find('.tok').attributes('style')).toContain('--tok-halo: var(--bsg-accent)');
   });
 
   it('renders without throwing for a CSS named color (colorPalette allows any CSS color, 164-CR-02)', () => {

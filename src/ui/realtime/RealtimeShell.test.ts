@@ -17,6 +17,7 @@ import { definePlayerPreferences } from '../player-preferences.js';
 import { turnActionPanelOn } from '../composables/actionPanel.test-helper.js';
 import { createTouchDpad, type DpadDirections } from '../../client/touch-dpad.js';
 import { handedness } from '../../client/handedness.js';
+import { fakeViewport } from '../composables/fake-viewport.test-helper.js';
 
 const CONTROLS: readonly RealtimeControl[] = [
   { name: 'up', label: 'Up', keys: ['ArrowUp'] },
@@ -672,6 +673,24 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
   ])('names the winners %j once the game ends', async (winners, said) => {
     const shell = await hosted(['Ada', 'Grace'], { game: { ...shove, outcome: () => ({ winners }) } });
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
+  });
+
+  it('says the connection the host reports beside the game\'s own status, where a screen reader hears it with the phone menu open (#2146)', async () => {
+    const viewport = fakeViewport({ width: 390, height: 844 });
+    try {
+      const shell = await hosted(['Ada', 'Grace']);
+      const fromHost = (data: Record<string, unknown>) => window.dispatchEvent(Object.assign(new Event('message'), { data: { source: REALTIME_BRIDGE_SOURCE, ...data }, source: host }));
+      await shell.get('[data-testid="bs-menu-toggle"]').trigger('click');
+      fromHost({ type: 'host_chrome', items: [], connection: 'slow' });
+      socket().close();
+      await frame();
+      const connection = shell.get('[data-testid="bs-realtime-connection"]');
+      expect(connection.text()).toBe('Your connection is slow.');
+      expect(connection.element.closest('[inert]')).toBeNull();
+      expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe('Lost the game. Reconnecting...');
+    } finally {
+      viewport.restore();
+    }
   });
 
   it('draws the host\'s bar, sends the item picked back, and keeps the top strip clear of the host\'s notch (#2085)', async () => {
