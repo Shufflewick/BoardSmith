@@ -368,7 +368,7 @@ describe('the action panel', () => {
           }),
       },
     });
-    type Found = Awaited<ReturnType<typeof panel>>;
+    type Found = { game: { settled(): Promise<unknown> }; wrapper: VueWrapper };
     const buttonOf = (found: Found, text: string) => found.wrapper.findAll('button').find((one) => one.text() === text)!.element as HTMLButtonElement;
     const settle = async (found: Found) => {
       await found.game.settled();
