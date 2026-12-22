@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildRuntimeBundle, cliSourceFile, loadSteppedGame } from './game-runtime.js';
+import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
 import { toPosix } from '../lib/posix-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
@@ -87,18 +88,29 @@ const crashingGame = tempTree('boardsmith-crash-');
 mkdirSync(join(crashingGame, 'src', 'rules'), { recursive: true });
 writeFileSync(join(crashingGame, 'src', 'rules', 'index.ts'), `// A game that crashes as it sets up.\n${CRASH_LINE}\n`);
 const crashingTempDir = tempTree('boardsmith-crash-build-');
-const crashing = await loadSteppedGame(join(crashingGame, 'src', 'rules'), crashingTempDir, 'monorepo');
+// In plain node, as designers run it: vitest formats stacks itself, with its own source maps and / on Windows (#2130).
+const PRINT_CRASH = `
+  import { loadSteppedGame } from ${JSON.stringify(pathToFileURL(cliSourceFile('commands/game-runtime.ts')).href)};
+  // tsx turns source maps on, which an installed boardsmith runs without.
+  process.setSourceMapsEnabled(false);
+  const [rulesPath, tempDir] = process.argv.slice(1);
+  const game = await loadSteppedGame(rulesPath, tempDir, 'monorepo');
+  try {
+    game.setup();
+  } catch (error) {
+    process.stdout.write(error.stack);
+  }
+`;
+const crashStack = execFileSync(
+  process.execPath,
+  ['--import', 'tsx', '--input-type=module', '-e', PRINT_CRASH, join(crashingGame, 'src', 'rules'), crashingTempDir],
+  { cwd: REPO, encoding: 'utf8' },
+);
 
 describe('loadSteppedGame: a crash names the line in the game it came from (#1103)', () => {
   it("throws with a stack at the game's own source line and column, not the bundle's", () => {
-    let crash: unknown;
-    try {
-      (crashing.setup as unknown as () => unknown)();
-    } catch (error) {
-      crash = error;
-    }
     const column = CRASH_LINE.indexOf('deck.cards') + 'deck.'.length + 1;
-    expect((crash as Error).stack).toContain(`${join(realpathSync(crashingGame), 'src', 'rules', 'index.ts')}:2:${column})`);
+    expect(crashStack).toContain(`${join(realpathSync(crashingGame), 'src', 'rules', 'index.ts')}:2:${column})`);
   });
 
   it("keeps the map to its line mappings, without a copy of every source file's text", () => {

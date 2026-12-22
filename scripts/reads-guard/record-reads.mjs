@@ -1,7 +1,7 @@
 import { expect, inject } from 'vitest';
 import fs, { appendFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { relative, resolve, sep } from 'node:path';
+import { normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const guard = inject('readsGuard');
@@ -32,8 +32,9 @@ function checkoutFile(path, root) {
 
 function readByTestCode(root) {
   const reader = new Error().stack.split('\n').slice(4)
-    .map((frame) => FRAME_FILE.exec(frame)?.[1])
-    .find((frameFile) => frameFile?.startsWith(root) && !frameFile.includes('node_modules'));
+    // vitest's frames name files with / on Windows too.
+    .map((frame) => normalize(FRAME_FILE.exec(frame)?.[1] ?? ''))
+    .find((frameFile) => frameFile.startsWith(root) && !frameFile.includes('node_modules'));
   return reader !== undefined && TEST_CODE.test(reader);
 }
 
