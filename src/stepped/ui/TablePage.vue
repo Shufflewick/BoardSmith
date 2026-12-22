@@ -54,16 +54,16 @@ const viewerSeat = computed(() => {
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === viewerSeat.value) ?? null);
 // Only from a view sent for this viewer with this seat at the table: never the last viewer's, nor one from before the seat joined.
-function statsShown(player: Player): boolean {
+function statsShown(shown: number): boolean {
   const sentUnder = props.frame.viewRoster;
   if (seat.view === null || sentUnder === null || sentUnder.viewer !== props.frame.roster?.viewer) return false;
-  return sentUnder.players.some((listed) => listed.seat === player.seat);
+  return sentUnder.players.some((listed) => listed.seat === shown);
 }
 
-// A seat's stats that threw while drawing say so in their place and draw again with the next view; the rest of the page stays.
-const StatsBoundary = defineComponent({
-  props: { compact: { type: Boolean, required: true } },
-  setup(boundary, { slots }) {
+// The game's stats for one seat. Stats that threw while drawing say so in their place and draw again with the next view; the rest of the page stays.
+const SeatStats = defineComponent({
+  props: { seat: { type: Number, required: true }, compact: { type: Boolean, required: true } },
+  setup(stats) {
     const broke = shallowRef<string | null>(null);
     watch(() => seat.view, () => {
       broke.value = null;
@@ -75,11 +75,12 @@ const StatsBoundary = defineComponent({
       return false;
     });
     return () => {
-      if (broke.value === null) return slots.default?.();
+      if (!statsShown(stats.seat)) return null;
+      if (broke.value === null) return h(props.playerStats!, { seat: stats.seat, compact: stats.compact });
       const said = 'The stats could not be drawn.';
       // Styled inline: a component defined here gets none of this file's scoped styles.
       const style = { color: 'var(--bsg-danger)' };
-      return boundary.compact ? h('span', { style, role: 'img', 'aria-label': said, title: said }, '!') : h('span', { style }, said);
+      return stats.compact ? h('span', { style, role: 'img', 'aria-label': said, title: said }, '!') : h('span', { style }, said);
     };
   },
 });
@@ -151,10 +152,10 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
       <template v-if="playerStats" #player-strip-extra="{ player }">
-        <StatsBoundary v-if="statsShown(player)" :compact="true"><component :is="playerStats" :seat="player.seat" :compact="true" /></StatsBoundary>
+        <SeatStats :seat="player.seat" :compact="true" />
       </template>
       <template v-if="playerStats" #player-stats="{ player }">
-        <StatsBoundary v-if="statsShown(player)" :compact="false"><component :is="playerStats" :seat="player.seat" :compact="false" /></StatsBoundary>
+        <SeatStats :seat="player.seat" :compact="false" />
       </template>
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :label="label" /></template>
