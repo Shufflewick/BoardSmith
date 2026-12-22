@@ -23,9 +23,12 @@ const props = defineProps<{
 const seat = props.frame.seat;
 provideSeat(seat);
 
+// Where Vue says an error came from: by name in development, by its error-reference code in production. Only these mean the board could not be drawn; an event handler's error leaves a board that drew.
+const DRAWING = new Set(['setup function', 'render function', 'https://vuejs.org/error-reference/#runtime-0', 'https://vuejs.org/error-reference/#runtime-1']);
 const failed = shallowRef<string | null>(null);
 const BoardBoundary = defineComponent((_, { slots }) => {
-  onErrorCaptured((error) => {
+  onErrorCaptured((error, _instance, info) => {
+    if (!DRAWING.has(info)) return;
     failed.value = error instanceof Error ? error.message : String(error);
     return false;
   });

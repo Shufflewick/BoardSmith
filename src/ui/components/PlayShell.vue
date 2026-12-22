@@ -262,8 +262,13 @@ function chooseHostItem(item: HostBarItem): void {
   if (expanded.value) closeDrawer();
 }
 
+// Held open, Actions says so and changes nothing.
+function toggleActions(): void {
+  if (!props.actionPanelForced) actionPanel.toggle();
+}
+
 function toggleActionsFromMenu(): void {
-  actionPanel.toggle();
+  toggleActions();
   if (expanded.value) closeDrawer();
 }
 
@@ -278,7 +283,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 <template>
   <div
     class="game-shell__game"
-    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'drawer-leaves-controls': drawerLeavesControls }"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
   >
@@ -353,7 +358,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           :rail="railDrawn"
           :actions="actionsState"
           @choose="chooseHostItem"
-          @toggle-actions="actionPanel.toggle"
+          @toggle-actions="toggleActions"
         >
           <template #controls><slot name="controls"></slot></template>
         </SidebarFooter>
@@ -454,8 +459,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   }
 }
 
-/* The close tab rises above the bar, so what the bar covers of the board includes it. */
-.game-shell__game:not(.action-panel-off) {
+/* The close tab rises above the bar, so what the bar covers of the board includes it; a panel held open has no tab. */
+.game-shell__game:not(.action-panel-off, .action-panel-forced) {
   --bsg-close-rise: var(--bsg-close-tab);
 }
 

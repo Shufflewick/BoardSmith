@@ -159,7 +159,7 @@ describe('the Action Panel on a table page', () => {
     await flushPromises();
     expect(button(wrapper, 'Move')).toBeDefined();
     expect(closeActions(wrapper).exists()).toBe(false);
-    expect(actions(wrapper).attributes('disabled')).toBeDefined();
+    expect(actions(wrapper).attributes('aria-disabled')).toBe('true');
   });
 
   it('is held open while a move the board does not declare is offered, and closes again when none is', async () => {
@@ -188,9 +188,24 @@ describe('the Action Panel on a table page', () => {
     const wrapper = table(host, { board: broken, coverage: ['move', 'endTurn'] });
     host.showState();
     await flushPromises();
-    expect(wrapper.get('[data-testid="bs-board"]').text()).toContain('The board could not be drawn: no squares');
+    expect(wrapper.get('[data-testid="bs-board"] [role="alert"]').text()).toBe('The board could not be drawn, so every move is in the Action Panel. no squares');
     expect(button(wrapper, 'Move')).toBeDefined();
     expect(closeActions(wrapper).exists()).toBe(false);
+  });
+
+  it('keeps a board whose click handler throws, since it drew', async () => {
+    const host = hostPage();
+    const clumsy = defineComponent(() => () => h('button', { class: 'clumsy', onClick: () => Promise.reject(new Error('missed')) }, 'Press'));
+    const app = { errorHandler: vi.fn() };
+    const wrapper = mount(TablePage, { props: { frame: host.frame, board: clumsy, coverage: ['move', 'endTurn'] }, attachTo: document.body, global: { config: app } });
+    mounted.push(wrapper);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('.clumsy').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.clumsy').exists()).toBe(true);
+    expect(panel(wrapper).exists()).toBe(false);
+    expect(app.errorHandler).toHaveBeenCalledWith(expect.objectContaining({ message: 'missed' }), expect.anything(), expect.anything());
   });
 
   it("opens for a player who has never chosen when the host's init says so", async () => {

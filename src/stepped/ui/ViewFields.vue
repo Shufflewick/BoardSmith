@@ -9,7 +9,7 @@ const fields = computed(() => Object.entries((props.data ?? {}) as Record<string
 
 <template>
   <div class="bs-stepped-fields">
-    <p v-if="failed !== null" role="alert">The board could not be drawn: {{ failed }}. Every move is in the Action Panel.</p>
+    <p v-if="failed !== null" role="alert">The board could not be drawn, so every move is in the Action Panel. {{ failed }}</p>
     <dl aria-label="Game state">
       <template v-for="[name, value] in fields" :key="name">
         <dt>{{ name }}</dt>

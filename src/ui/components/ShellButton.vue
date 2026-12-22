@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
 
 const element = computed(() => (props.href
   ? { tag: 'a', attrs: { href: props.href, target: '_blank', rel: 'noopener noreferrer' } }
-  : { tag: 'button', attrs: { type: 'button', disabled: props.disabled } }));
+  : { tag: 'button', attrs: { type: 'button' } }));
 const labelled = computed(() => props.row || props.showLabel);
 const accessibleName = computed(() => props.name ?? (props.unread > 0 ? `${props.label}, ${props.unread} unread` : props.label));
 // A row has room to count; a bare icon only marks that something waits.
@@ -36,6 +36,7 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
     :aria-label="accessibleName"
     :aria-expanded="expanded"
     :aria-controls="controls"
+    :aria-disabled="disabled || undefined"
     :title="labelled ? undefined : label"
   >
     <ShellIcon :name="icon" />
@@ -67,7 +68,8 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
   text-decoration: none;
   cursor: pointer;
 }
-.shell-btn:disabled {
+/* Not the disabled attribute, which would drop a focused control's focus to the page. */
+.shell-btn[aria-disabled='true'] {
   cursor: default;
 }
 .shell-btn:not(.shell-btn--labeled, .shell-btn--row) {
@@ -75,7 +77,7 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
   padding: 0;
 }
 @media (hover: hover) {
-  .shell-btn:hover:not(:disabled) {
+  .shell-btn:hover:not([aria-disabled='true']) {
     background: var(--bsg-surface-2);
     border-color: var(--bsg-line);
   }

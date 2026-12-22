@@ -103,9 +103,10 @@ describe('the shell holds the Action Panel open while the board cannot offer eve
     await wrapper.setProps({ actionPanelForced: true });
     expect(shown(wrapper)).toBe(true);
     expect(closeButton(wrapper).exists()).toBe(false);
-    expect(actionsControl(wrapper).attributes('disabled')).toBeDefined();
+    expect(actionsControl(wrapper).attributes('aria-disabled')).toBe('true');
     expect(actionsControl(wrapper).attributes('aria-expanded')).toBe('true');
     await actionsControl(wrapper).trigger('click');
+    expect(shown(wrapper)).toBe(true);
     expect(saved()).toBeNull();
   });
 
