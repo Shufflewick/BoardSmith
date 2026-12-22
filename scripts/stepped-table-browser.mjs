@@ -214,6 +214,20 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const box = await log.boundingBox();
       assert(box.width >= 200, `the opened log is ${box.width}px wide, too narrow to read`);
     });
+    await check('short landscape phone: Escape closes the log opened from the rail and puts focus back on its Log button', async () => {
+      await landscape.keyboard.press('Escape');
+      const log = tableOf(landscape).locator('#bs-stepped-log');
+      await log.waitFor({ state: 'detached' });
+      const opener = tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]');
+      assert(await opener.evaluate((button) => button === document.activeElement), 'focus did not return to the Log button');
+    });
+    await check('short landscape phone: Escape still closes the log after a click on its text', async () => {
+      await tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]').click();
+      const log = tableOf(landscape).locator('#bs-stepped-log');
+      await log.getByText('Seat 1 took 3.').click();
+      await landscape.keyboard.press('Escape');
+      await log.waitFor({ state: 'detached' });
+    });
   } finally {
     await browser.close();
   }
