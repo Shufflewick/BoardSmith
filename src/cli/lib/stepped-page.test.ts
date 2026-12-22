@@ -59,7 +59,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
   it("hands the Action Panel the game's labels file when it has one", async () => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
-    writeFileSync(join(cwd, STEPPED_LABELS), 'export default () => undefined;\n');
+    writeFileSync(join(cwd, STEPPED_LABELS), 'export default { option: () => undefined };\n');
     const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {

@@ -21,16 +21,17 @@ watch(() => seat.error, (error) => {
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
+// The move being made is worded from the view its picks were made against, which the seat keeps until the table has checked them against a newer one.
 const described = (option: Json): string => {
-  const { move, next } = seat.making!;
-  return props.labels?.option?.({ move, pick: next.name, option, view: seat.view } as never) ?? plainly(option);
+  const { move, next, view } = seat.making!;
+  return props.labels?.option?.({ move, pick: next.name, option, view } as never) ?? plainly(option);
 };
 
-const named = (move: string, label: string): string => props.labels?.move?.({ move, view: seat.view } as never) ?? label;
+const named = (move: string, label: string, view: unknown = seat.view): string => props.labels?.move?.({ move, view } as never) ?? label;
 
 const prompted = (): string => {
-  const { move, picks, next } = seat.making!;
-  return props.labels?.prompt?.({ move, pick: next.name, picks, view: seat.view } as never) ?? next.prompt ?? next.name;
+  const { move, picks, next, view } = seat.making!;
+  return props.labels?.prompt?.({ move, pick: next.name, picks, view } as never) ?? next.prompt ?? next.name;
 };
 </script>
 
@@ -39,12 +40,12 @@ const prompted = (): string => {
     <p v-if="seat.error" ref="errorEl" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
       <p class="bs-stepped-panel__prompt">
-        <strong>{{ named(seat.making.move, seat.making.label) }}</strong>: {{ prompted() }}
+        <strong>{{ named(seat.making.move, seat.making.label, seat.making.view) }}</strong>: {{ prompted() }}
       </p>
       <p v-if="seat.making.path.length > 0" class="bs-stepped-panel__path">
         So far: {{ described(seat.making.path) }}
       </p>
-      <PickControls :next="seat.making.next" :described="described" />
+      <PickControls :next="seat.making.next" :prompt="prompted()" :described="described" />
       <div class="bs-stepped-panel__steps">
         <button type="button" @click="seat.back()">Back</button>
         <button type="button" @click="seat.cancel()">Cancel</button>

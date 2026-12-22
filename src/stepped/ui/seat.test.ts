@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { nextPick, offers, view, type State } from '../index.js';
+import { defineSchema, nextPick, offers, rulesFor, start, value, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
 import { createSeat, type TableLink, type TableView } from './seat.js';
 import { jumpPosition, opening, pieceOn, sent, shapes, shapesOpening, table } from './table.test-helper.js';
@@ -84,6 +84,18 @@ describe('a seat shared by a board and an action panel', () => {
     expect(seat.making).toMatchObject({ next: { name: 'path' } });
     expect(seat.choices).toEqual([['c5']]);
     expect(seat.canExtend('a5')).toBe(false);
+  });
+
+  it('asks for a move to be chosen in the panel, naming none, when a board pick could start two', async () => {
+    const rules = rulesFor(defineSchema({ last: value<string>() }));
+    const on = (label: string) => rules.move({ label, who: () => 1 }).choose('cell', () => ['a1']).apply(({ draft, picks }) => {
+      draft.last = picks.cell;
+    });
+    const builder = rules.game({ name: 'Builder', players: { min: 1, max: 1 }, setup: () => ({ last: '' }), moves: { wall: on('Wall'), gate: on('Gate') } });
+    const game = table(builder, start(builder, { seed: 'builder', seats: 1 }).state);
+    await game.open();
+    await game.seat(1).pick('a1');
+    expect(game.seat(1).error).toBe('More than one move can start with this. Choose which in the action panel.');
   });
 
   it('picks an option that is a list whole, and builds a path only square by square', async () => {

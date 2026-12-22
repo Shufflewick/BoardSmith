@@ -6,6 +6,8 @@ import { useSeat } from './seat.js';
 
 const props = defineProps<{
   next: PickOffer;
+  /** The pick's prompt as the panel words it, naming a field for a screen reader as the line above it reads. */
+  prompt: string;
   described: (value: Json) => string;
 }>();
 
@@ -88,7 +90,7 @@ async function enter(): Promise<void> {
     <button type="button" :disabled="!enough" @click="seat.confirm()">Done</button>
   </fieldset>
   <form v-else class="bs-stepped-panel__options" @submit.prevent="enter()">
-    <input v-model="entered" v-bind="limits" :aria-label="next.name" />
+    <input v-model="entered" v-bind="limits" :aria-label="prompt" />
     <button type="submit">OK</button>
   </form>
 </template>

@@ -117,6 +117,12 @@ describe('a table page in the host frame', () => {
     }
   });
 
+  it('takes a labels file that leaves one of its words out as undefined', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    expect(() => mountTable('#app', { labels: { default: { move: undefined, option: () => 'x' } } })).not.toThrow();
+  });
+
   it('refuses a labels file that words something the Action Panel does not, naming it', () => {
     document.body.innerHTML = '<div id="app"></div>';
     for (const words of [{ options: () => 'x' }, { option: 'x' }]) {

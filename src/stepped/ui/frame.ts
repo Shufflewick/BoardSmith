@@ -223,7 +223,7 @@ function labelsOf(labels: Module | undefined): PanelLabels | undefined {
     throw new Error('src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.');
   }
   for (const [name, word] of Object.entries(words)) {
-    if (!WORDED.includes(name) || typeof word !== 'function') {
+    if (!WORDED.includes(name) || (word !== undefined && typeof word !== 'function')) {
       throw new Error(`src/ui/labels.ts has ${name} as a ${typeof word}, but the Action Panel words only move, prompt and option, each with a function.`);
     }
   }

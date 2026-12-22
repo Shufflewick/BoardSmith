@@ -151,6 +151,26 @@ describe('the action panel', () => {
     expect(prompt()).toBe('Keep, 0 kept so far: What goes with y');
   });
 
+  it("words the pick being made from the view its picks were made against, until the table has checked them against the new one", async () => {
+    const labels: Labels<typeof shapes> = { prompt: ({ pick, picks, view }) => (pick === 'more' ? `With ${picks.first}, after ${view.data.done.length} moves` : undefined) };
+    const { game, wrapper, press } = await panelOn(table(shapes, shapesOpening()), labels);
+    const prompt = () => wrapper.get('.bs-stepped-panel__prompt').text();
+    await press('Keep');
+    await press('x');
+    const checked = game.set({ ...game.state, data: { done: ['elsewhere'] } });
+    await nextTick();
+    expect(prompt()).toBe('Keep: With x, after 0 moves');
+    await checked;
+    await nextTick();
+    expect(prompt()).toBe('Keep: With x, after 1 moves');
+  });
+
+  it('names a number or text field by the prompt the game words, as the line above it reads', async () => {
+    const { wrapper, press } = await panelOn(table(shapes, shapesOpening()), { prompt: ({ pick }) => (pick === 'amount' ? 'How much do you bid?' : undefined) });
+    await press('Bid');
+    expect(wrapper.get('input[type="number"]').attributes('aria-label')).toBe('How much do you bid?');
+  });
+
   it('shows every option, even two that read the same, as the options move about', async () => {
     const { game, wrapper, press } = await panelOn(table(sorting, start(sorting, { seed: 'sorting', seats: 1 }).state), { option: ({ option }) => (option === 'a' || option === 'b' ? 'Letter' : undefined) });
     await press('Keep');

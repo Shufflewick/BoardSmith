@@ -136,7 +136,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 |---|---|
 | `view` | What this seat sees now: `{ data, derived }`, typed from the rules. `null` until the table first shows the seat. Read it with `seat.view?.data`. |
 | `moves` | The seat's moves now, as the panel lists them: `move`, `label`, `prompt`, `group`, `order`, `available`, and `reason` when not available. |
-| `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
+| `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `view` (the view the table last checked the picks against, to word them from until it checks them against a newer one), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
 | `choices` | The options of the next pick still open. While a path is built, only the options that continue it. |
 | `error` | Why the last thing this seat tried was refused or could not be sent, or `null`. |
 | `playing` | Whether the seat plays. `false` for a spectator and for every seat once the game is over. |
@@ -165,7 +165,7 @@ All of these are reactive: read them in a template or a `computed` and the board
 
 `pick`, `extend`, `isTarget`, `canExtend` and `isPicked` take only values some move of the game can pick: `seat.pick('z9')` on a game whose cells are `a1` to `c3` is a type error, as is `seat.start('jump')` on a game with no `jump` move.
 
-Two moves whose first picks offer the same option cannot be started from the board by that option: `pick` sets the error "A and B can each start with this. Choose which move in the action panel." Start one in the panel (or with `start`) and the board's clicks then go to it.
+Two moves whose first picks offer the same option cannot be started from the board by that option: `pick` sets the error "More than one move can start with this. Choose which in the action panel." Start one in the panel (or with `start`) and the board's clicks then go to it.
 
 When this seat's step changes (it made a move, or another seat's move changed what it is offered), a move in progress is dropped and the error cleared. Any other new view keeps the move in progress and asks the table for its options again, since another seat's move may have changed them.
 

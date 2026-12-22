@@ -85,6 +85,8 @@ export interface Making {
   readonly label: string;
   readonly picks: Picks;
   readonly next: PickOffer;
+  /** The view the table last checked the picks against: until it checks them against a newer one, word them from this. */
+  readonly view: Pick<TableView, 'data' | 'derived'>;
   /** The squares of a path built so far on the board, when the next pick's options are paths. */
   readonly path: readonly Json[];
   /** The options marked so far, when the next pick takes several. */
@@ -250,7 +252,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return;
     }
     if (answer.next === null) return play(begun, picks);
-    making.value = { move: begun.move, label: begun.label, picks, next: answer.next, path: [], marked: [] };
+    making.value = { move: begun.move, label: begun.label, picks, next: answer.next, view: shown.value!, path: [], marked: [] };
   };
 
   const start = async (move: string): Promise<void> => {
@@ -264,7 +266,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     const first = firsts.value.get(move);
     if (first === undefined) return advance({ move, label: offer.label }, {});
     turn += 1;
-    making.value = { move, label: offer.label, picks: {}, next: first, path: [], marked: [] };
+    making.value = { move, label: offer.label, picks: {}, next: first, view: shown.value!, path: [], marked: [] };
   };
 
   const choose = (value: Json): Promise<void> => {
@@ -275,7 +277,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // The one move whose first pick this would start, or null after saying why there is not one.
   const startedBy = (fits: (first: PickOffer) => boolean): string | null => {
     const starting = [...firsts.value].filter(([, first]) => fits(first)).map(([move]) => move);
-    if (starting.length > 1) error.value = `${starting.map((move) => offered(move)!.label).join(' and ')} can each start with this. Choose which move in the action panel.`;
+    if (starting.length > 1) error.value = 'More than one move can start with this. Choose which in the action panel.';
     return starting.length === 1 ? starting[0]! : null;
   };
 
@@ -343,7 +345,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
     for (const [, answer] of answers) if (!answer.ok) error.value = answer.reason;
     if (current === null || making.value !== current) return;
-    const now = refreshed(current, again!);
+    const now = refreshed({ ...current, view: shown.value! }, again!);
     making.value = now.making;
     if (now.reason !== undefined) error.value = now.reason;
   };
