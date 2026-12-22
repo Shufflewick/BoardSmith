@@ -514,7 +514,7 @@ const schema = defineSchema({ row: zone(card, { see: 'each' }) });
 
 To show something, move it: a card moved from a hand into a `zone` everyone sees is shown to everyone. Showing a card to one seat means adding that seat to its `seenBy`.
 
-Types keep the page from reading what a seat cannot see. They do not check the rules: `who`, `when`, pick options and log lines can still depend on hidden data. **`boardsmith test` checks this by itself.** It plays random games at the fewest and most seats, and at each position changes what each seat cannot see (re-deals hidden pieces, swaps hidden ids, swaps hidden values for others the field has held) while keeping that seat's view the same. If what the seat is offered, or what it is told by a move, changes, that is a leak, and the check fails naming it. It also fails a state larger than the platform's limit. See [Testing](./testing.md).
+Types keep the page from reading what a seat cannot see. They do not check the rules: `who`, `when`, pick options and log lines can still depend on hidden data. **`boardsmith test` checks this by itself.** It plays random games at the fewest and most seats, and at each position changes what each seat cannot see (re-deals hidden pieces, swaps hidden ids, swaps hidden values for others the field has held) while keeping that seat's view the same. If what the seat is offered, what it is told by a move, or whether its own move may be taken back (`irreversible`), changes, that is a leak, and the check fails naming it. It also fails a state larger than the platform's limit. See [Testing](./testing.md).
 
 ## Undo
 

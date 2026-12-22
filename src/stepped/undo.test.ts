@@ -32,6 +32,9 @@ const cheer = move({ label: 'Cheer', phase: 'choose', who: () => SEATS }).apply(
 const promise = move({ label: 'Promise', phase: 'choose', who: () => SEATS, irreversible: 'A promise stands.' }).apply(({ draft, seat }) => {
   draft.marks[seat]! += 1;
 });
+const pledge = move({ label: 'Pledge', phase: 'choose', who: () => SEATS, irreversible: ({ state }) => (state.tally > 0 ? undefined : 'The first pledge after no cheer stands.') }).apply(({ draft, seat }) => {
+  draft.marks[seat]! += 1;
+});
 const copyTally = move({ label: 'Copy the tally', phase: 'choose', who: () => SEATS }).apply(({ draft, seat }) => {
   draft.marks[seat] = draft.tally;
 });
@@ -90,7 +93,7 @@ const game = rules.game({
       draft.phase = 'turns';
     }
   },
-  moves: { choose, cheer, copyTally, promise, drawWhole, mark, pass, roll, draw, flip, vow },
+  moves: { choose, cheer, copyTally, pledge, promise, drawWhole, mark, pass, roll, draw, flip, vow },
 });
 
 interface Table {
@@ -167,6 +170,12 @@ describe('undo', () => {
   it('asks a move whose irreversible is a function, in the position before the move, whether it may be taken back', () => {
     expect(undone(played(inTurns(), 1, 'vow'), 1).state.data.marks[1]).toBe(0);
     expect(undoable(played(played(inTurns(), 1, 'mark'), 1, 'vow'), 1)).toBe('A vow on a marked seat cannot be taken back.');
+  });
+
+  it("refuses to take back a move when that would change whether another seat's later move may be taken back", () => {
+    const pledged = played(played(begun(), 1, 'cheer'), 2, 'pledge');
+    expect(undoable(pledged, 2)).toBe(true);
+    expect(undoable(pledged, 1)).toBe("Another player's move since then depends on your last move, so it cannot be taken back.");
   });
 
   it('never lowers a step, so a submission made before an undo cannot match a later position', () => {

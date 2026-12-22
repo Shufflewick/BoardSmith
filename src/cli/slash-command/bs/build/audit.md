@@ -222,14 +222,17 @@ Read the built code at: {codeFilePaths}. Do NOT read CHUNK.md "## Interpretation
 
 The engine already refuses to take back a move that drew randomness, showed hidden information
 to any seat, changed what another seat is offered, or ended the game, and every move before it; a
-move with `irreversible: '<reason>'` cannot be taken back either, with that reason shown. Undo is
-per seat: a seat takes back its own last move.
+move with `irreversible: '<reason>'` cannot be taken back either, with that reason shown. A move
+whose `irreversible` is a function is asked in the position before the move, and stands only where
+it returns a reason. Undo is per seat: a seat takes back its own last move.
 
 Judgement checks (the only ones you make):
   - Does every move this chunk adds that the raw slice(s) + RULINGS.md treat as final (a
     commitment the rules say stands once made) or as revealing information carry `irreversible`
     or one of the fences above? A final move none of them covers is a finding. A move marked
-    `irreversible` that the sources let a player take back is a finding too.
+    `irreversible` that the sources let a player take back is a finding too. Judge an
+    `irreversible` function in each position the sources name: it must return a reason exactly
+    where the move is final.
   - Does Undo do the right thing with this chunk's moves? Check it with the calls a host makes,
     `play`, `undo` and `canUndo` from `boardsmith/stepped`
     (node_modules/boardsmith/docs/testing.md "Testing undo"), the same undo the Undo button in
