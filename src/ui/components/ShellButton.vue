@@ -68,8 +68,7 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
   text-decoration: none;
   cursor: pointer;
 }
-/* Not the disabled attribute, which would drop a focused control's focus to the page. */
-/* The disabled look in primitives: --bsg-disabled-* resolve on :root, so they would miss a host theme set on the bar. */
+/* aria-disabled keeps focus where the disabled attribute would drop it; --bsg-disabled-* resolve on :root and would miss a host theme. */
 .shell-btn[aria-disabled='true'] {
   background: var(--bsg-surface-2);
   color: var(--bsg-ink-2);
