@@ -238,6 +238,21 @@ describe('the bot', () => {
     expect(botMove(laying, state, 1, 'lay').move).toBe('lay');
   });
 
+  it('searches each pass on its own fill, leaving the view it was handed as it was', () => {
+    let fills = 0;
+    const fill = (view: Parameters<NonNullable<typeof nim.bot>['fill']>[0]) => {
+      fills += 1;
+      return view;
+    };
+    const counted = nimRules.game({ ...nim, bot: { ...nim.bot!, fill, levels: { easy: { iterations: 4, depth: 2 } } } });
+    const { state } = start(counted, { seed: 'nim', seats: 2 });
+    // A host hands the bot a view it parsed off the wire, which nothing has frozen.
+    const view = structuredClone(viewOf(counted.schema, state as State<unknown>, 1));
+    const before = structuredClone(view);
+    searchMove(counted, { view, seats: 2, seat: 1, seed: 'own', level: 'easy' });
+    expect({ fills, view }).toEqual({ fills: 4, view: before });
+  });
+
   it('finds the best 7 of 10 cards, a hand past the first 30 combinations, when the game lists its candidates', () => {
     const { state } = start(scoring, { seed: 'scoring', seats: 1 });
     expect(botMove(scoring, state, 1, 'keep').picks).toEqual({ cards: [3, 4, 5, 6, 7, 8, 9] });

@@ -122,7 +122,7 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const steps = Object.fromEntries(everyone.map((one) => [one, 0]));
   const noSeat = seatRefusal({ steps }, seat, 'game');
   if (noSeat !== undefined) return { ok: false, reason: noSeat };
-  const guess = (): State<T> => ({ data: JSON.parse(JSON.stringify(bot.fill(request.view as W['seat'], { ...tools, seat }))) as unknown, random: '', nextId: 0, steps }) as unknown as State<T>;
+  const guess = (): State<T> => ({ data: copied(bot.fill(request.view as W['seat'], { ...tools, seat }) as Json), random: '', nextId: 0, steps }) as unknown as State<T>;
 
   const first = guess();
   if (key(viewOf(game.schema, first as State<unknown>, seat)) !== key(request.view)) {
@@ -137,6 +137,15 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const search = { seat, everyone, tools, random, depth };
   for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, search);
   return { ok: true, ...pickOf(mostTried(root).choice!) };
+}
+
+// The search changes its state in place, and a fill may hand back the view itself. This copy takes under half a JSON round trip's time (#2164).
+function copied(value: Json): Json {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map(copied);
+  const copy: Record<string, Json> = {};
+  for (const name of Object.keys(value)) copy[name] = copied((value as Readonly<Record<string, Json>>)[name]!);
+  return copy;
 }
 
 const searchAt = <T, W extends Views>(bot: Bot<T, W>, level: BotLevel) => bot.levels?.[level] ?? BOT_LEVELS[level];
