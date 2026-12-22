@@ -1,4 +1,4 @@
-import { addressedTo, canUndo, carryOf, due, type Addressed, type Carried, nextPick, offers, searchMove, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, canUndo, carryOf, due, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
 import { gameResult } from '../../stepped/platform.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
@@ -39,6 +39,15 @@ interface Position {
   // A world's wakes pending here, in due order.
   readonly wakes: readonly SetWake[];
 }
+
+// A bot's search the host runs away from the table, with the id the table checks its answer by.
+export interface BotSearch {
+  readonly id: number;
+  readonly request: BotRequest;
+}
+
+// What a bot's search came back with: its answer, or what it threw.
+export type BotSearched = BotAnswer | { readonly threw: string };
 
 // Dev's bots search at the middle level: strong enough to judge, quick enough to wait for.
 const BOT_LEVEL = 'medium';
@@ -172,18 +181,24 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
 
   const botMade = (step: RecordedStep): boolean => 'picks' in step && options.bots.includes(step.seat);
 
-  // A bot seat's move, searched from what its seat sees, seeded by the move list so a replay finds the same move.
-  const botMove = (state: State<unknown>): Answer | null => {
+  // The last search handed out and the position it is for, as each change makes a new position.
+  let asked: { readonly id: number; readonly seat: number; readonly position: Position } | null = null;
+
+  // The search already handed out for this position is still the one to answer, so asking again does not drop it.
+  const askFor = (seat: number): number => {
+    if (asked?.position !== positions[at] || asked.seat !== seat) asked = { id: (asked?.id ?? 0) + 1, seat, position: positions[at]! };
+    return asked.id;
+  };
+
+  // A bot seat's search, from what its seat sees, seeded by the move list so a replay finds the same move.
+  const botSearch = (state: State<unknown>): Answer | { readonly search: BotSearch } | null => {
     const seatOffers = offers(game, state);
     const seat = options.bots.find((bot) => seatOffers[bot]!.moves.some((offer) => offer.available));
     if (seat === undefined) return null;
     let run = 0;
     while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
     if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
-    const answer = searchMove(game, { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL });
-    if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
-    const played = record({ seat, move: answer.move, picks: answer.picks });
-    return played.ok ? played : { ok: false, reason: `The bot for seat ${seat} chose ${answer.move}, which the rules refused: ${played.reason}` };
+    return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
   return {
@@ -198,12 +213,21 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
       return { seats: options.seats, moves, at, frames, watcher: watching, players, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
     },
-    // Plays one step the host owes the game, the work it waits on or a bot seat's move: null when it owes none, or while the table stands back in time.
-    owed(): Answer | null {
+    // Plays the work the game waits on, or hands out a bot seat's search: null when it owes neither, or while the table stands back in time.
+    owed(): Answer | { readonly search: BotSearch } | null {
       if (!latest()) return null;
       const { state } = positions[at]!;
       const work = due(game, state).work;
-      return work === null ? botMove(state) : record({ work: work.name });
+      return work === null ? botSearch(state) : record({ work: work.name });
+    },
+    // Plays the bot's answer to the last search handed out: null, playing nothing, once the table has moved on from the position searched.
+    playBot(id: number, answer: BotSearched): Answer | null {
+      if (asked?.id !== id || asked.position !== positions[at]) return null;
+      const { seat } = asked;
+      if ('threw' in answer) return { ok: false, reason: `The bot for seat ${seat}'s search threw: ${answer.threw}` };
+      if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
+      const played = record({ seat, move: answer.move, picks: answer.picks });
+      return played.ok ? played : { ok: false, reason: `The bot for seat ${seat} chose ${answer.move}, which the rules refused: ${played.reason}` };
     },
     // Time runs out for every seat the timer's idle move is offered to, as the platform's clock would make it.
     expire(): Answer {

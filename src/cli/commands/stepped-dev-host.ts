@@ -2,10 +2,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
 import type { Carried, PresenceChange, Timer } from '../../stepped/index.js';
-import type { RecordedStep } from '../../stepped/testing.js';
 import type { Answer } from '../../stepped/ui/index.js';
-import type { DevTableShown } from '../dev-host/stepped-dev-table.js';
-import type { SteppedTableCalls, SteppedTableStart } from '../dev-host/stepped-table-worker.js';
+import type { RecordedStep } from '../../stepped/testing.js';
+import type { BotSearch, BotSearched, DevTableShown } from '../dev-host/stepped-dev-table.js';
+import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
 import { readCarried, writeCarried } from '../dev-host/stepped-carry-store.js';
@@ -72,23 +72,32 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// Each save's rules run in a worker the host terminates on the next save, as Node never unloads a module (#885).
-async function startSteppedTable(cwd: string, rulesPath: string, start: SteppedTableStart): Promise<{ readonly worker: RulesWorker; readonly dropped: string | null }> {
+// Each save's rules run in workers the host terminates on the next save, as Node never unloads a module (#885): the table, and the bots' search beside it.
+interface SteppedWorkers {
+  readonly table: RulesWorker;
+  readonly search: RulesWorker;
+}
+
+async function startSteppedWorkers(cwd: string, rulesPath: string, start: SteppedTableStart): Promise<SteppedWorkers & { readonly dropped: string | null }> {
   const workerSource = JSON.stringify(toPosix(cliSourceFile('dev-host/stepped-table-worker.ts')));
   const index = JSON.stringify(join(relative(cwd, rulesPath), 'index.ts'));
-  const { worker, ready } = await withCommandBuildDir(cwd, 'dev', async (tempDir) =>
-    startRulesWorker(
-      await buildRuntimeBundle({
-        rulesPath,
-        tempDir,
-        name: 'stepped-table',
-        context: getProjectContext(cwd),
-        exports: [`import { serveSteppedTable } from ${workerSource};`, `serveSteppedTable(rules.game, ${index});`],
-      }),
-      start,
-    ),
-  );
-  return { worker, dropped: (ready as { readonly dropped: string | null }).dropped };
+  return withCommandBuildDir(cwd, 'dev', async (tempDir) => {
+    const bundle = await buildRuntimeBundle({
+      rulesPath,
+      tempDir,
+      name: 'stepped-table',
+      context: getProjectContext(cwd),
+      exports: [`import { serveSteppedTable } from ${workerSource};`, `serveSteppedTable(rules.game, ${index});`],
+    });
+    const table = await startRulesWorker(bundle, { role: 'table', start } satisfies SteppedWorkerStart);
+    try {
+      const search = await startRulesWorker(bundle, { role: 'search' } satisfies SteppedWorkerStart);
+      return { table: table.worker, search: search.worker, dropped: (table.ready as { readonly dropped: string | null }).dropped };
+    } catch (error) {
+      await table.worker.close();
+      throw error;
+    }
+  });
 }
 
 // The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none) and the seats its bots play. Pages, reloads and saves take turns, so each runs on the rules the one before it left.
@@ -98,7 +107,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let seed = args.seed;
   let sittings = 0;
   let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, seats);
-  let current = (await startSteppedTable(cwd, rulesPath, { seats, seed, moves: [], carried, bots })).worker;
+  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { seats, seed, moves: [], carried, bots });
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
   // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
@@ -140,7 +149,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       }, PLAYBACK_WAIT_MS),
     );
   };
-  const call = <K extends keyof SteppedTableCalls>(type: K, ...callArgs: SteppedTableCalls[K][0]) => current.call<SteppedTableCalls[K][1]>(type, callArgs);
+  const call = <K extends keyof SteppedTableCalls>(type: K, ...callArgs: SteppedTableCalls[K][0]) => current.table.call<SteppedTableCalls[K][1]>(type, callArgs);
 
   let turn: Promise<void> = Promise.resolve();
   const inTurn = (work: () => Promise<void>): Promise<void> => {
@@ -225,17 +234,44 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     }
   };
 
+  let searching = false;
+  let closed = false;
+  // A bot searches outside the turn, so the table answers the seats meanwhile; the table plays the answer only if no step came first, and the search running looks again when it ends.
+  const search = (asked: BotSearch): void => {
+    if (searching) return;
+    searching = true;
+    const workers = current;
+    void workers.search
+      .call<SteppedSearchCalls['search'][1]>('search', [asked.request] satisfies SteppedSearchCalls['search'][0])
+      .catch((error: unknown): BotSearched => ({ threw: messageOf(error) }))
+      .then((answer) =>
+        inTurn(async () => {
+          searching = false;
+          if (closed) return;
+          let played: Answer | null = null;
+          try {
+            if (workers === current) played = await call('playBot', asked.id, answer);
+          } catch (error) {
+            return show(`The rules threw: ${messageOf(error)}`);
+          }
+          if (played !== null) await show(played.ok ? undefined : played.reason);
+          if (played?.ok !== false) await playOwed();
+        }),
+      );
+  };
+
   // The work the game waits on and the bots' moves, each shown as it is made, as the platform makes them after the step before.
   const playOwed = async (): Promise<void> => {
     for (;;) {
       if (held.size > 0) return;
-      let owed: Answer | null;
+      let owed: SteppedTableCalls['owed'][1];
       try {
         owed = await call('owed');
       } catch (error) {
         return show(`The rules threw: ${messageOf(error)}`);
       }
       if (owed === null) return;
+      if ('search' in owed) return search(owed.search);
       await show(owed.ok ? undefined : owed.reason);
       if (!owed.ok) return;
     }
@@ -348,26 +384,27 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     },
     reload(file) {
       return inTurn(async () => {
-        let next: Awaited<ReturnType<typeof startSteppedTable>>;
+        let next: Awaited<ReturnType<typeof startSteppedWorkers>>;
         try {
-          next = await startSteppedTable(cwd, rulesPath, { seats, seed, moves: standing, carried, bots });
+          next = await startSteppedWorkers(cwd, rulesPath, { seats, seed, moves: standing, carried, bots });
         } catch (error) {
           await show(`The rules did not reload: ${messageOf(error)}`);
           return;
         }
         const replaced = current;
-        current = next.worker;
+        current = next;
         timeLimit = null;
-        await replaced.close();
+        await Promise.all([replaced.table.close(), replaced.search.terminate()]);
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
         await playOwed();
       });
     },
-    close: () => {
+    close: async () => {
+      closed = true;
       clock.arm(null, () => {});
       for (const timer of [...departing.values(), ...held.values()]) clearTimeout(timer);
-      return current.close();
+      await Promise.all([current.table.close(), current.search.terminate()]);
     },
   };
 }
