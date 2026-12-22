@@ -18,7 +18,9 @@ The game is written with `boardsmith/stepped` only (`node_modules/boardsmith/doc
   view, so it cannot show what the seat may not see. Beside it, `src/ui/coverage.ts` names the moves
   the board makes whole, start to last pick (`node_modules/boardsmith/docs/ui.md` "Declaring what the board makes"). With no
   board the page is BoardSmith's shell with the Action Panel held open and a listing of the seat's
-  view, so a chunk with no UI of its own is still playable.
+  view, so a chunk with no UI of its own is still playable. Each player's score, health or gear goes
+  in `src/ui/PlayerStats.vue`, which the shell draws in the player strip and cards, never in a stats
+  bar on the board (`node_modules/boardsmith/docs/ui.md` "Player stats").
 - **Art and fonts** go in `public/` and are named by a relative path (`cards/ace.png`, never
   `/cards/ace.png`): the page is served from a folder on the platform, and `boardsmith validate`
   fails a build that names a `public/` folder by an absolute path. A remote image must be declared

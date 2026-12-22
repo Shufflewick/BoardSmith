@@ -4,9 +4,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
-import { nextPick, offers, play, view, type State } from '../index.js';
+import { createState, defineSchema, nextPick, offers, perSeat, play, rulesFor, value, view, type State } from '../index.js';
 import { connectFrame, type FrameHostMessage, type FramePageMessage } from './frame.js';
-import type { BoardCoverage } from './seat.js';
+import { useSeat, type BoardCoverage } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
 import { fakeViewport } from '../../ui/composables/fake-viewport.test-helper.js';
@@ -358,6 +358,112 @@ describe('the Action Panel on a table page', () => {
     expect(actions(wrapper).attributes('aria-label')).toBe('Actions');
     await actions(wrapper).trigger('click');
     expect(button(wrapper, 'Undo')).toBeDefined();
+  });
+});
+
+// Each seat's public score, and a word only its owner sees.
+const tallySchema = defineSchema({ score: perSeat(value<number>()), secret: perSeat(value<string>(), { see: 'owner' }) });
+const tallyRules = rulesFor(tallySchema);
+const tally = tallyRules.game({
+  name: 'Tally',
+  players: { min: 2, max: 2 },
+  setup: () => ({ score: { 1: 0, 2: 0 }, secret: { 1: 'ivy-secret', 2: 'rook-secret' } }),
+  moves: { pass: tallyRules.move({ label: 'Pass', who: () => 1 }).apply(() => {}) },
+});
+const tallyAt = (scores: Record<number, number>) => createState({ schema: tallySchema, seed: 'tally', seats: 2, setup: () => ({ score: scores, secret: { 1: 'ivy-secret', 2: 'rook-secret' } }) });
+const showTally = (host: ReturnType<typeof hostPage>, viewer: number | 'spectator', scores: Record<number, number>) =>
+  host.receive({ type: 'game_state', view: view(tally as never, tallyAt(scores) as never, viewer as never), isComplete: false, winners: [] });
+
+// A game's player stats: the seat's score in the strip, and in a card everything the viewer's view holds, so a leak would show.
+const PlayerStats = defineComponent({
+  props: { seat: { type: Number, required: true }, compact: { type: Boolean, required: true } },
+  setup(props) {
+    const seat = useSeat<typeof tally>();
+    return () => {
+      const data = seat.view?.data;
+      if (data === undefined) return null;
+      return props.compact ? h('span', { class: 'stat' }, `${data.score[props.seat]}`) : h('span', { class: 'stat' }, `score ${data.score[props.seat]} ${JSON.stringify(data)}`);
+    };
+  },
+});
+
+const stripStats = (wrapper: VueWrapper) => wrapper.findAll('.seat-strip .pt').map((token) => token.find('.stat').exists() ? token.get('.stat').text() : '');
+const cardStats = (wrapper: VueWrapper) => wrapper.findAll('.side-scroll [role="listitem"]').map((card) => card.find('.stat').exists() ? card.get('.stat').text() : '');
+
+describe("a game's player stats on the table page", () => {
+  it('fills the phone strip with compact stats and the drawer cards with full ones, following the view', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: PlayerStats });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(stripStats(wrapper)).toEqual(['3', '5']);
+    expect(cardStats(wrapper).map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['score 3', 'score 5']);
+    showTally(host, 1, { 1: 4, 2: 5 });
+    await flushPromises();
+    expect(stripStats(wrapper)).toEqual(['4', '5']);
+  });
+
+  it('fills the desktop cards with full stats', async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: PlayerStats });
+    host.roster(2);
+    showTally(host, 2, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardStats(wrapper).map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['score 3', 'score 5']);
+  });
+
+  it("keeps another seat's private data out of its card, and every seat's out of a spectator's", async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: PlayerStats });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardStats(wrapper).join(' ')).toContain('ivy-secret');
+    expect(cardStats(wrapper).join(' ')).not.toContain('rook-secret');
+    host.roster('spectator');
+    showTally(host, 'spectator', { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardStats(wrapper)[0]).toMatch(/^score 3 /);
+    expect(cardStats(wrapper).join(' ')).not.toMatch(/ivy-secret|rook-secret/);
+  });
+
+  it("shows no stats from the last viewer's view once the host names another, until that viewer's view comes", async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: PlayerStats });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    host.roster(2);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Ivy', 'Rook(You)']);
+    expect(cardStats(wrapper)).toEqual(['', '']);
+    showTally(host, 2, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardStats(wrapper).join(' ')).toContain('rook-secret');
+    expect(cardStats(wrapper).join(' ')).not.toContain('ivy-secret');
+  });
+
+  it('keeps its stats when a world sends a new roster for the same viewer, as seats join and leave', async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: PlayerStats });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    host.roster(1, [{ seat: 1, name: 'Ivy' }]);
+    await flushPromises();
+    expect(cardStats(wrapper).map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['score 3']);
+  });
+
+  it('leaves the strip and the cards as names and seats when the game has no stats', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(wrapper.findAll('.seat-strip .pt').map((token) => token.attributes('style') ?? '')).toEqual(['', '']);
+    expect(wrapper.findAll('.seat-strip .pt').map((token) => token.element.childElementCount), 'each token holds only its token and its name').toEqual([2, 2]);
   });
 });
 

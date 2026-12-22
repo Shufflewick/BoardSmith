@@ -19,6 +19,8 @@ const props = defineProps<{
   label?: (option: never) => string | undefined;
   // From src/ui/coverage.ts; a game that declares none has a board that makes no move.
   coverage?: readonly string[];
+  // From src/ui/PlayerStats.vue: drawn for each seat with { seat, compact } in the strip and the cards.
+  playerStats?: Component;
 }>();
 
 const seat = props.frame.seat;
@@ -51,6 +53,8 @@ const viewerSeat = computed(() => {
   return typeof viewer === 'number' ? viewer : -1;
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === viewerSeat.value) ?? null);
+// Never a view the host has since replaced with another viewer's.
+const statsShown = computed(() => seat.view !== null && props.frame.viewFor !== null);
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const covered = computed(() => new Set(props.coverage ?? []));
@@ -117,6 +121,12 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       <template #board>
         <BoardBoundary v-if="board && failed === null" :key="tries"><component :is="board" /></BoardBoundary>
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
+      </template>
+      <template v-if="playerStats" #player-strip-extra="{ player }">
+        <component :is="playerStats" v-if="statsShown" :seat="player.seat" compact />
+      </template>
+      <template v-if="playerStats" #player-stats="{ player }">
+        <component :is="playerStats" v-if="statsShown" :seat="player.seat" :compact="false" />
       </template>
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :label="label" /></template>
