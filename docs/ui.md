@@ -57,7 +57,7 @@ A game may add `src/ui/labels.ts`, exactly that path, whose default export says 
 
 - `move` words a move's name, in the list of moves and while it is being made, handed the move. Use it when what a move does changes with the state, as when an upgrade replaces it.
 - `prompt` words the prompt of the pick a move needs next, handed the move, the pick and the picks made so far. Without it the panel shows the rules' prompt, or the pick's name.
-- `option` words an option of a pick, handed the move, the pick and the option. Without it the panel shows the option's value.
+- `option` words an option of a pick, handed the move, the pick, the option and the picks made so far, as when an option's price depends on an earlier pick. Without it the panel shows the option's value.
 
 <!-- typecheck: game src/ui/labels.ts -->
 ```ts

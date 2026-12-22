@@ -106,10 +106,11 @@ async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labe
 const warned: string[] = [];
 
 describe('the action panel', () => {
-  it("words each option, and the path so far, as the game's labels say, and shows the value when they say nothing", async () => {
+  it("words each option, and the path so far, as the game's labels say from the view and the picks so far, and shows the value when they say nothing", async () => {
     const labels: Labels<typeof shapes> = {
-      option: ({ move, pick, option, view }) => {
+      option: ({ move, pick, option, picks, view }) => {
         if (move === 'keep' && pick === 'first' && option === 'x') return `Ex, after ${view.data.done.length} moves`;
+        if (move === 'keep' && pick === 'more' && option === 'y') return `Y, with ${picks.first}`;
         if (move === 'walk' && Array.isArray(option)) return `Route ${option.join('')}`;
         return undefined;
       },
@@ -119,7 +120,7 @@ describe('the action panel', () => {
     await press('Keep');
     expect(options()).toEqual(['Ex, after 0 moves', 'y']);
     await press('Ex, after 0 moves');
-    expect(options()).toEqual(['Choose 1 to 2', 'x', 'y', 'z', 'Done']);
+    expect(options()).toEqual(['Choose 1 to 2', 'x', 'Y, with x', 'z', 'Done']);
     await press('Cancel');
     await press('Walk');
     expect(options()).toEqual(['Route n', 'Route ne']);
