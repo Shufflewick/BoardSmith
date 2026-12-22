@@ -118,6 +118,12 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     expect(await take(1, 1)).toEqual({ type: 'unreachable', requestId: 'r2' });
   });
 
+  it('answers a move the rules worker stops running at while the table is shown as unreachable, not taken (#2167)', async () => {
+    const { take, edit } = await hosted();
+    await edit(rulesSource().replace("  bot: {", "  derived: { shared: (seen) => (seen.stones < 15 ? process.exit(1) : {}) },\n  bot: {"));
+    expect(await take(1, 2)).toEqual({ type: 'unreachable', requestId: 'r1' });
+  });
+
   it('replays the moves into saved rules, and keeps showing the table when the rules throw or do not load', async () => {
     const { take, edit } = await hosted();
     await take(1, 1);

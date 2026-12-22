@@ -6,7 +6,7 @@ import type { Answer } from '../../stepped/ui/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
 import type { BotSearch, BotSearched, DevTableShown } from '../dev-host/stepped-dev-table.js';
 import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
-import { startRulesWorker, WorkerStoppedError, type RulesWorker } from '../dev-host/rules-worker.js';
+import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
 import { readCarried, writeCarried } from '../dev-host/stepped-carry-store.js';
 import { seatPage } from '../dev-host/seat-page.js';
@@ -315,6 +315,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const result = op === 'play' ? await call('play', seat, payload, Date.now()) : await call('undo', seat, payload);
     // The table pushes the new views before it answers, as the Pub's does.
     if (result.ok) await show();
+    // Rules that stopped while the table was shown may have lost the move with them.
+    if (current.table.stopped) return page({ type: 'unreachable', requestId });
     page({ type: 'answer', requestId, result });
     if (result.ok) await playOwed();
   };
@@ -371,7 +373,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
             } catch (error) {
               if (message.type === 'request') {
                 const { requestId } = message;
-                page(error instanceof WorkerStoppedError ? { type: 'unreachable', requestId } : { type: 'answer', requestId, result: { ok: false, reason: messageOf(error) } });
+                page(current.table.stopped ? { type: 'unreachable', requestId } : { type: 'answer', requestId, result: { ok: false, reason: messageOf(error) } });
               }
               await show(messageOf(error));
             }
