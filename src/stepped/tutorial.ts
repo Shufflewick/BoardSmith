@@ -48,14 +48,12 @@ function follow<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: Sta
   return play(game, state, submission);
 }
 
-/** What the learner's page shows of a lesson now. */
-export interface LessonShown {
+interface LessonShown {
   readonly title: string;
   readonly view: { readonly data: Json; readonly derived: Json; readonly offers?: SeatOffers; readonly canUndo?: boolean };
   readonly log: readonly string[];
-  /** The step to make, the goal to reach, or once the lesson is over how it went. */
   readonly text: string;
-  /** How far through the lesson's steps the learner is; null once they are made, or for a lesson with none. */
+  // Null once the steps are made, or for a lesson with none.
   readonly progress: { readonly done: number; readonly steps: number } | null;
   readonly outcome: LessonOutcome | null;
 }
@@ -72,12 +70,7 @@ interface Position<T, E> {
 type Picks = Submission['picks'];
 type Answer<X = {}> = ({ readonly ok: true } & X) | { readonly ok: false; readonly reason: string };
 
-/**
- * One run of a lesson, from its start: the learner's moves, each followed by what the host owes the
- * lesson (the work the game waits on, the other seats' steps, the bot's moves) until the learner is to
- * act again or the lesson is over. The board and the steps made are kept together, so a learner can
- * never skip or repeat a step. Retrying a lesson is a new run.
- */
+// The board and the steps made are kept together, so a learner can never skip or repeat a step; retrying a lesson is a new run.
 export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E>, id: string) {
   const rules = game as GameRules<T>;
   const { learner } = tutorialOf(rules);
