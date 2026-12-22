@@ -74,17 +74,23 @@ export const game = rules.game({
   moves: { commit },
   tutorial: {
     learner: 1,
-    setup: () => ({
-      deck: {},
-      hands: { 1: { a: { rank: 5 }, b: { rank: 9 }, c: { rank: 2 } }, 2: { d: { rank: 7 }, e: { rank: 3 }, f: { rank: 8 } } },
-      committed: { 1: {}, 2: {} },
-      shown: {},
-      scores: { 1: 0, 2: 0 },
-      roundsLeft: 1,
-    }),
-    steps: [
-      { move: 'commit', picks: { card: 'b' }, text: 'Commit your 9: the higher card wins the round.' },
-      { move: 'commit', seat: 2, picks: { card: 'd' }, text: 'Seat 2 commits a card, and both are shown.' },
+    lessons: [
+      {
+        id: 'rounds',
+        title: 'Winning a round',
+        setup: () => ({
+          deck: {},
+          hands: { 1: { a: { rank: 5 }, b: { rank: 9 }, c: { rank: 2 } }, 2: { d: { rank: 7 }, e: { rank: 3 }, f: { rank: 8 } } },
+          committed: { 1: {}, 2: {} },
+          shown: {},
+          scores: { 1: 0, 2: 0 },
+          roundsLeft: 1,
+        }),
+        steps: [
+          { move: 'commit', picks: { card: 'b' }, text: 'Commit your 9: the higher card wins the round.' },
+          { move: 'commit', seat: 2, picks: { card: 'd' }, text: 'Seat 2 commits a card, and both are shown.' },
+        ],
+      },
     ],
   },
 });
@@ -292,12 +298,12 @@ Every full `boardsmith test` replays every `tests/recordings/*.json`, in file-na
 
 ### Recordings in your own tests
 
-`table.recording()` gives the recording of a test table, and `replay` plays one in a test. `playTutorial(game)` plays the game's tutorial through, every seat's steps, filling each pick a learner step leaves open with its first option, and returns the state it reached; it throws naming the first step that cannot be made. `boardsmith test` runs it already; call it yourself to check where the tutorial ends:
+`table.recording()` gives the recording of a test table, and `replay` plays one in a test. `playLesson(game, id)` plays one lesson of the game's tutorial through its steps, every seat's, filling each pick a learner step leaves open with its first option; it throws naming the first step that cannot be made. `boardsmith test` runs it for every lesson already; call it yourself to check where a lesson ends, or to play a lesson's goal on (see [Tutorials](./tutorials.md#test-it)):
 
 <!-- typecheck: game tests/recording.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { playTutorial, replay, table } from 'boardsmith/stepped/testing';
+import { playLesson, replay, table } from 'boardsmith/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('recordings and the tutorial', () => {
@@ -310,8 +316,8 @@ describe('recordings and the tutorial', () => {
     expect(replay(game, recording).data).toEqual(played.data);
   });
 
-  it('plays the tutorial to a win for the learner', () => {
-    expect(playTutorial(game).data.scores).toEqual({ 1: 1, 2: 0 });
+  it('plays the lesson to a win for the learner', () => {
+    expect(playLesson(game, 'rounds').data.scores).toEqual({ 1: 1, 2: 0 });
   });
 });
 ```
@@ -443,7 +449,7 @@ This checks markup and behaviour, not looks: whether the board fits a phone, or 
 1. **The manifest derives from the rules**: `boardsmith.json` and the rules agree (the `backend` matches, nothing is stated twice).
 2. **Random games**: `checkGame` plays 5 random games, of up to 100 moves each, at the fewest and at the most seats the game takes. It fails on a hidden-information leak (as `checkHiddenInformation` above), on a `result` the engine refuses at a game's end, or on a state larger than a host keeps (8,323,072 bytes of JSON). A world is checked instead with `checkHostedWorld` (see [Persistent worlds](./persistent-worlds.md)).
 3. **Recordings**: every `tests/recordings/*.json` is replayed. With none it says so.
-4. **The tutorial**, when the game has one: `playTutorial`.
+4. **The tutorial**, when the game has one: `playLesson` for each of its lessons.
 
 For Showdown it prints:
 
@@ -451,7 +457,7 @@ For Showdown it prints:
   The manifest derives from the rules.
   Random games reached 35 positions with no hidden information leaked; the largest state was 405 of 8323072 bytes.
   Replayed tests/recordings/2026-12-19T19-44-28-458Z.json.
-  The tutorial plays through its 2 steps.
+  The tutorial’s lesson starts and plays through its steps.
 ```
 
 A failure prints "The engine's checks of this game failed:" and the reason, and exits with code 1.

@@ -73,12 +73,13 @@ async function withFixtureProject<T>(
   }
 }
 
-// The platform's tutorial page in miniature: it frames tutorial.html, sends the safe area once the page is ready, and keeps what the page tells it in `told`.
+// The platform's tutorial page in miniature: it frames tutorial.html with its own query (a lesson to start), sends the safe area once the page is ready, and keeps what the page tells it in `told`.
 const TUTORIAL_HOST_PAGE = `<!doctype html><html><body style="margin:0">
-<iframe id="tutorial" src="tutorial.html" style="width:100vw;height:100vh;border:0"></iframe>
+<iframe id="tutorial" style="width:100vw;height:100vh;border:0"></iframe>
 <script>
 window.told = [];
 const frame = document.getElementById('tutorial');
+frame.src = 'tutorial.html' + location.search;
 addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow || event.data?.source !== 'shufflewick-game') return;
   told.push(event.data.type);

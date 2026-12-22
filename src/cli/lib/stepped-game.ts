@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkGame, checkHostedWorld, playTutorial, replay, type Recording } from '../../stepped/testing.js';
+import { checkGame, checkHostedWorld, playLesson, replay, type Recording } from '../../stepped/testing.js';
 import type { GameRules } from '../../stepped/index.js';
 import { deriveSteppedManifest } from '../commands/build.js';
 import { loadSteppedGame } from '../commands/game-runtime.js';
@@ -54,7 +54,7 @@ export function steppedGameChecks(cwd: string, game: GameRules<unknown>): string
     'The manifest derives from the rules.',
     played,
     replayed.length === 0 ? `No recorded games in ${RECORDINGS_DIR}/.` : `Replayed ${replayed.join(', ')}.`,
-    ...(game.tutorial === undefined ? [] : [tutorialPlayed(game, game.tutorial.steps.length)]),
+    ...(game.tutorial === undefined ? [] : [lessonsPlayed(game, game.tutorial.lessons.map(({ id }) => id))]),
   ];
 }
 
@@ -68,9 +68,9 @@ function worldPlayed(game: GameRules<unknown>): string {
   return `Random moves in a hosted world reached ${positions} positions, each loading only what it reached, with no hidden information leaked.`;
 }
 
-function tutorialPlayed(game: GameRules<unknown>, steps: number): string {
-  playTutorial(game);
-  return `The tutorial plays through its ${steps} step${steps === 1 ? '' : 's'}.`;
+function lessonsPlayed(game: GameRules<unknown>, lessons: readonly string[]): string {
+  for (const id of lessons) playLesson(game, id);
+  return lessons.length === 1 ? 'The tutorial’s lesson starts and plays through its steps.' : `The tutorial’s ${lessons.length} lessons start and play through their steps.`;
 }
 
 export async function projectEngineChecks(cwd: string, command: BuildingCommand): Promise<string[] | undefined> {

@@ -7,6 +7,7 @@ import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
 import { carriedIn, carriedOut, checkCarry, CarryRefused, type Carried, type CarriedTools, type Carry } from './carry.js';
 import { checkReferral, type Referral, type Referring } from './referral.js';
+import type { BotLevel } from './bot.js';
 import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Presence, type PresenceChange, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
@@ -261,12 +262,38 @@ type StepOf<M, K extends keyof M & string> = {
 /** The move the learner, or another seat, makes next, typed from the game's moves, so renaming a move cannot leave a step behind. */
 export type TutorialStep<M> = { [K in keyof M & string]: StepOf<M, K> }[keyof M & string];
 
-export interface Tutorial<T, M> {
-  /** The seat the learner plays. The tutorial starts with the fewest seats the game takes. */
-  readonly learner: number;
-  /** The position the tutorial starts from, in place of the game's own setup. */
+/** How a lesson went: passed or failed, with what the learner is told. */
+export type LessonOutcome = { readonly passed: string; readonly failed?: undefined } | { readonly failed: string; readonly passed?: undefined };
+
+/** What a lesson asks of the learner once its steps are made, playing any move the rules allow. */
+export interface LessonGoal<T> {
+  /** What the learner is told to do. */
+  readonly text: string;
+  /** How the lesson went, read after the steps and after every move and work that follows them: null while it goes on. */
+  readonly outcome: (state: DeepReadonly<T>) => LessonOutcome | null;
+}
+
+type LessonBody<T, M> =
+  | { readonly steps: readonly [TutorialStep<M>, ...TutorialStep<M>[]]; readonly goal?: LessonGoal<T> }
+  | { readonly steps?: undefined; readonly goal: LessonGoal<T> };
+
+/** One lesson of a tutorial: its own start, the steps it walks the learner through, and the goal it ends on. */
+export type Lesson<T, M> = {
+  /** Names the lesson in a link to it (`tutorial.html?lesson=<id>`), so keep it once published. */
+  readonly id: string;
+  /** The lesson's name, as the learner chooses it. */
+  readonly title: string;
+  /** The position the lesson starts from, in place of the game's own setup. */
   readonly setup?: GameRules<T>['setup'];
-  readonly steps: readonly [TutorialStep<M>, ...TutorialStep<M>[]];
+  /** Once the steps are made, the game's bot plays every other seat, searching at this level. */
+  readonly bot?: BotLevel;
+} & LessonBody<T, M>;
+
+export interface Tutorial<T, M> {
+  /** The seat the learner plays. Each lesson starts with the fewest seats the game takes. */
+  readonly learner: number;
+  /** The lessons, in the order they are offered. A learner may start any of them. */
+  readonly lessons: readonly [Lesson<T, M>, ...Lesson<T, M>[]];
 }
 
 /** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
@@ -377,21 +404,27 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
   };
 }
 
-type TutorialSeats = { readonly learner: number; readonly steps: readonly { readonly seat?: number }[] };
+type TutorialShape = { readonly learner: number; readonly lessons: readonly { readonly id: string; readonly bot?: string; readonly steps?: readonly { readonly seat?: number }[] }[] };
 
-function checkTutorialSeats(name: string, seats: number, tutorial: TutorialSeats): void {
-  const stray = [tutorial.learner, ...tutorial.steps.flatMap(({ seat }) => seat ?? [])].find((seat) => !(Number.isInteger(seat) && seat >= 1 && seat <= seats));
+function checkTutorial(name: string, seats: number, hasBot: boolean, tutorial: TutorialShape): void {
+  const named = [tutorial.learner, ...tutorial.lessons.flatMap(({ steps = [] }) => steps.flatMap(({ seat }) => seat ?? []))];
+  const stray = named.find((seat) => !(Number.isInteger(seat) && seat >= 1 && seat <= seats));
   if (stray !== undefined) {
     throw new Error(`${name}’s tutorial names seat ${stray}, but it starts with ${seats} seat${seats === 1 ? '' : 's'} (the fewest the game takes). Name seats from 1 to ${seats}.`);
   }
+  const ids = tutorial.lessons.map(({ id }) => id);
+  const twice = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (twice !== undefined) throw new Error(`${name}’s tutorial has two lessons with the id "${twice}". Give each lesson its own id.`);
+  const botless = hasBot ? undefined : tutorial.lessons.find((lesson) => lesson.bot !== undefined);
+  if (botless !== undefined) throw new Error(`${name}’s lesson "${botless.id}" has the bot play, but ${name} has no bot. Give its rules.game a bot, or leave the lesson’s bot out.`);
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly tutorial?: TutorialSeats }): void {
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: object; readonly tutorial?: TutorialShape }): void {
   const { name, players } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
   }
-  if (definition.tutorial) checkTutorialSeats(name, players.min, definition.tutorial);
+  if (definition.tutorial) checkTutorial(name, players.min, definition.bot !== undefined, definition.tutorial);
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});

@@ -26,7 +26,7 @@ written.
 | [The game page](./ui.md) | The page BoardSmith builds, the Action Panel, `src/ui/Board.vue` and `useSeat`, playing on a phone. |
 | [Testing](./testing.md) | The test kit, what `boardsmith test` checks by itself, recordings from `boardsmith dev`, `boardsmith verify` and `boardsmith validate`. |
 | [Bots](./bots.md) | An opponent that searches for its move from what its seat can see. |
-| [Tutorials](./tutorials.md) | A scripted first game that teaches the rules, played in the browser. |
+| [Tutorials](./tutorials.md) | Lessons that teach the rules, scripted or played against the bot, in the browser. |
 | [Persistent worlds](./persistent-worlds.md) | One long-running world with many seats, stored in parts so each move loads only what it needs. |
 | [Real-time games](./realtime-games.md) | Games that run on a clock instead of turns, a separate model. |
 | [Type checking](./typecheck.md) | How BoardSmith type-checks its own repository with `boardsmith typecheck`, for contributors to BoardSmith. |

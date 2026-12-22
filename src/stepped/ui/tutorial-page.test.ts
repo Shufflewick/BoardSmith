@@ -33,7 +33,13 @@ const counting = adding.game({
         emit({ type: 'added', amount: picks.amount });
       }),
   },
-  tutorial: { learner: 1, steps: [{ move: 'add', picks: { amount: 2 }, text: 'Add two.' }] },
+  tutorial: {
+    learner: 1,
+    lessons: [
+      { id: 'two', title: 'Adding two', steps: [{ move: 'add', picks: { amount: 2 }, text: 'Add two.' }] },
+      { id: 'ten', title: 'Reaching ten', setup: () => ({ total: 9 }), goal: { text: 'Reach ten.', outcome: (state) => (state.total === 10 ? { passed: 'Ten.' } : state.total > 10 ? { failed: 'Past ten. Retry and add one.' } : null) } },
+    ],
+  },
 });
 
 describe("the rules' events on a tutorial page", () => {
@@ -51,6 +57,7 @@ describe("the rules' events on a tutorial page", () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  history.replaceState(null, '', location.pathname);
   document.head.replaceChildren();
   document.body.replaceChildren();
 });
@@ -128,5 +135,67 @@ describe("the host's bar on a tutorial page", () => {
     await nextTick();
     expect([...document.querySelectorAll('nav button')].map((button) => button.getAttribute('aria-label'))).toEqual(['Back to Shufflewick']);
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
+  });
+});
+
+const lessonPicker = () => document.querySelector<HTMLSelectElement>('select[aria-label="Lesson"]')!;
+const barText = () => document.querySelector('.bs-tutorial-bar__text')!.textContent;
+const lastTotal = (page: ReturnType<typeof framedTutorial>) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
+const play = (page: ReturnType<typeof framedTutorial>, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
+
+describe("a tutorial's lessons", () => {
+  it('offers every lesson by title and starts the one the learner chooses, putting its id in the address to link to', () => {
+    const page = framedTutorial(counting as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect([...lessonPicker().options].map(({ value, textContent }) => [value, textContent])).toEqual([['two', 'Adding two'], ['ten', 'Reaching ten']]);
+    expect(barText()).toBe('Add two.');
+    lessonPicker().value = 'ten';
+    lessonPicker().dispatchEvent(new Event('change'));
+    expect(barText()).toBe('Reach ten.');
+    expect(lastTotal(page)).toBe(9);
+    expect(new URLSearchParams(location.search).get('lesson')).toBe('ten');
+  });
+
+  it('starts the lesson a link names', () => {
+    history.replaceState(null, '', '?lesson=ten');
+    framedTutorial(counting as never);
+    expect(lessonPicker().value).toBe('ten');
+    expect(barText()).toBe('Reach ten.');
+  });
+
+  it('says so when a link names a lesson the tutorial lacks, and starts the first', () => {
+    history.replaceState(null, '', '?lesson=chess');
+    framedTutorial(counting as never);
+    expect(lessonPicker().value).toBe('two');
+    expect(barText()).toBe('There is no lesson "chess" in this tutorial, so it starts with the first. Add two.');
+  });
+
+  it('retries a failed lesson from its start', () => {
+    history.replaceState(null, '', '?lesson=ten');
+    const page = framedTutorial(counting as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    play(page, 2, 0);
+    expect(barText()).toBe('Past ten. Retry and add one.');
+    document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+    expect(barText()).toBe('Reach ten.');
+    expect(lastTotal(page)).toBe(9);
+  });
+
+  it('tells the host game_over_shown once every lesson is passed, in any order, and only then', () => {
+    history.replaceState(null, '', '?lesson=ten');
+    const page = framedTutorial(counting as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
+    play(page, 1, 0);
+    expect(barText()).toBe('Ten.');
+    expect(over()).toBe(0);
+    lessonPicker().value = 'two';
+    lessonPicker().dispatchEvent(new Event('change'));
+    play(page, 2, 0);
+    expect(barText()).toBe('Lesson complete.');
+    expect(over()).toBe(1);
+    document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+    play(page, 2, 0);
+    expect(over()).toBe(1);
   });
 });

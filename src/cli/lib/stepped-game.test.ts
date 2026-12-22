@@ -42,7 +42,7 @@ describe("the engine's checks of a boardsmith/stepped game", () => {
       'The manifest derives from the rules.',
       expect.stringMatching(/^Random games reached \d+ positions with no hidden information leaked; the largest state was \d+ of 8323072 bytes\.$/),
       `Replayed ${join(RECORDINGS_DIR, 'opening.json')}.`,
-      'The tutorial plays through its 2 steps.',
+      'The tutorial’s lesson starts and plays through its steps.',
     ]);
   });
 
