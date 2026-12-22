@@ -70,6 +70,8 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
 }
 /* Not the disabled attribute, which would drop a focused control's focus to the page. */
 .shell-btn[aria-disabled='true'] {
+  background: var(--bsg-disabled-surface);
+  color: var(--bsg-disabled-ink);
   cursor: default;
 }
 .shell-btn:not(.shell-btn--labeled, .shell-btn--row) {
@@ -82,9 +84,9 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
     border-color: var(--bsg-line);
   }
 }
+/* An inset ring, so no hover or parent border rule can hide the open state. */
 .shell-btn[aria-expanded='true'] {
-  background: var(--bsg-surface-2);
-  border-color: var(--bsg-line-2);
+  box-shadow: inset 0 0 0 2px var(--bsg-accent);
 }
 .shell-btn--row {
   width: 100%;
