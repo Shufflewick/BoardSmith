@@ -192,7 +192,7 @@ html[data-theme="dark"] {
 `.trim();
 
 // Only --bsg-* keys are written, so a malicious host's postMessage theme cannot inject arbitrary CSS.
-const BSG_KEY_RE = /^--bsg-[a-z0-9-]+$/;
+export const BSG_KEY_RE = /^--bsg-[a-z0-9-]+$/;
 
 export function applyTheme(
   overrides?: Record<string, string>,

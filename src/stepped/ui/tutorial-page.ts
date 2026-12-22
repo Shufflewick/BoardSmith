@@ -4,6 +4,7 @@ import { readSafeAreaInsets } from '../../ui/safe-area.js';
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
 import { joinHostBar, type FrameHostMessage, type FramePageMessage, type HostActionMessage, type HostBarState } from './frame.js';
+import { readInit, type HostSettings } from './host-init.js';
 import HostBar from './HostBar.vue';
 import { createTutorialTable } from './tutorial-table.js';
 
@@ -67,6 +68,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
   const toFrame = (message: Unsourced<FrameHostMessage>) => frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
   let frameReady = false;
   let toldOver = false;
+  let settings: HostSettings = {};
 
   const show = (events?: readonly Json[]): void => {
     const shown = table.shown();
@@ -100,12 +102,23 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (message.type === 'server_request') return answer(message as Request);
     if (message.type !== 'game_ready') return;
     frameReady = true;
-    toFrame({ type: 'init', seat: table.learner });
+    toFrame({ type: 'init', ...settings });
+    // This page draws the host's bar, so the learner's table gets none and keeps no corner for one.
+    toFrame({ type: 'host_chrome', items: [] });
+    // A tutorial's seats are its script's, with no player's name to show.
+    toFrame({ type: 'roster', viewer: table.learner, players: table.seats.map((seat) => ({ seat, name: `Seat ${seat}` })) });
     show();
   };
 
   const fromHost = (message: Record<string, unknown>): void => {
-    if (message.type === 'safe_area') takeSafeArea(message);
+    if (message.type === 'init') {
+      // The learner's table takes the host's settings, now or once it is ready; one left out keeps what was sent before.
+      const read = readInit(message);
+      if (typeof read === 'string') return console.error(read);
+      settings = { ...settings, ...read };
+      applyTheme(read.theme, { scheme: read.scheme });
+      if (frameReady) toFrame({ type: 'init', ...settings });
+    } else if (message.type === 'safe_area') takeSafeArea(message);
     else if (message.type === 'host_chrome') hostBar.take(message);
   };
 

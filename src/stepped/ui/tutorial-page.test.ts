@@ -41,7 +41,7 @@ describe("the rules' events on a tutorial page", () => {
     const page = framedTutorial(counting as never);
     page.fromTable({ type: 'game_ready', hostBar: true });
     page.fromTable({ type: 'server_request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
-    expect(page.toldTable().filter(({ type }) => type !== 'init')).toEqual([
+    expect(page.toldTable().filter(({ type }) => type !== 'init' && type !== 'roster' && type !== 'host_chrome')).toEqual([
       expect.not.objectContaining({ events: expect.anything() }),
       expect.objectContaining({ type: 'game_state', events: [{ type: 'added', amount: 2 }] }),
       { source: 'shufflewick', type: 'server_response', requestId: 'r1', result: { ok: true } },
@@ -53,6 +53,49 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.head.replaceChildren();
   document.body.replaceChildren();
+});
+
+describe("the tutorial's players", () => {
+  it('tells the table page each seat of the tutorial and that it shows the learner', () => {
+    const page = framedTutorial();
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable()).toContainEqual({ source: 'shufflewick', type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2' }] });
+  });
+});
+
+describe("the host's theme on a tutorial page", () => {
+  it('passes the theme and scheme the host sends on to the table page, before or after it is ready', () => {
+    const page = framedTutorial();
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' });
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' },
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' },
+    ]);
+  });
+});
+
+describe("the host's settings on a tutorial page", () => {
+  it('keeps each setting the host sent when a later init leaves it out, and passes the Action Panel setting on', () => {
+    const page = framedTutorial();
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', actionPanel: 'open' });
+    page.fromHost({ type: 'init', scheme: 'light' });
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open' },
+    ]);
+  });
+
+  it('ignores a malformed init and says why, keeping the settings it had', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const page = framedTutorial();
+    page.fromHost({ type: 'init', scheme: 'dark' });
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'sepia' });
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', scheme: 'dark' }]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('scheme must be'));
+  });
 });
 
 describe("the host's bar on a tutorial page", () => {
@@ -69,11 +112,12 @@ describe("the host's bar on a tutorial page", () => {
     expect(page.told().at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'leave' });
   });
 
-  it("does not pass the host's bar to the table page it frames, so the learner sees one bar", async () => {
+  it("gives the table page it frames an empty bar, so the learner sees the host's items once and the table keeps no corner for them", async () => {
     const page = framedTutorial();
+    page.fromTable({ type: 'game_ready', hostBar: true });
     page.fromHost({ type: 'host_chrome', items: ['home'] });
     await nextTick();
-    expect(page.toTable.mock.calls.map(([message]) => (message as { type: string }).type)).not.toContain('host_chrome');
+    expect(page.toldTable().filter(({ type }) => type === 'host_chrome')).toEqual([{ source: 'shufflewick', type: 'host_chrome', items: [] }]);
   });
 
   it('keeps the bar it had and says why when a host_chrome message is malformed', async () => {

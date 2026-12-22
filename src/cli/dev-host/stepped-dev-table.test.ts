@@ -373,6 +373,24 @@ describe("the dev host's table for a world with a clock", () => {
   });
 });
 
+describe("the players the dev host's table names", () => {
+  it('names every seat of a table game by its number, and marks the seats its bots play', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null, bots: [2] });
+    expect(table.shown().players).toEqual([{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2 (bot)' }]);
+  });
+
+  it("names a world's seats from when they arrive until they leave, as the world holds them", () => {
+    const table = createDevTable(notes as unknown as GameRules<unknown>, { seats: WANDERERS, seed: 'dev', carried: null, bots: [] });
+    expect(table.shown().players).toEqual([]);
+    table.presence(3, 'arrive', 0);
+    table.presence(1, 'arrive', 0);
+    table.presence(1, 'depart', 1);
+    expect(table.shown().players).toEqual([{ seat: 1, name: 'Seat 1' }, { seat: 3, name: 'Seat 3' }]);
+    table.presence(3, 'leave', 2);
+    expect(table.shown().players).toEqual([{ seat: 1, name: 'Seat 1' }]);
+  });
+});
+
 describe("the dev host's table for a world with presence handlers", () => {
   const hall = notes as unknown as GameRules<unknown>;
   const log = (table: ReturnType<typeof createDevTable>, seat: number) => table.shown().frames[seat]!.log;

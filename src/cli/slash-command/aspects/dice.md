@@ -189,6 +189,20 @@ const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0,
 </style>
 ```
 
+## Coverage (src/ui/coverage.ts)
+
+The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+
+<!-- typecheck: game src/ui/coverage.ts -->
+```ts
+import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const coverage: BoardCoverage<typeof game> = ['roll', 'hold'];
+
+export default coverage;
+```
+
 ## Key Rules
 
 1. **Roll with `random` only.** `random.nextInt(SIDES) + 1` in `apply` (or `after`). `Math.random` and the clock throw in tests and `boardsmith dev`.

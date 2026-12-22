@@ -6,7 +6,7 @@
      until it does.
 
      The game starts as the Action Panel alone, the page BoardSmith builds when a game has no
-     board. A later chunk adds the board as `src/ui/Board.vue`, beside the Action Panel, and that
+     board. A later chunk adds the board as `src/ui/Board.vue`, in BoardSmith's shell, and that
      board is what this file designs (node_modules/boardsmith/docs/ui.md).
 
      CHANGING THIS FILE IS ITSELF A CHUNK: any edit here, or to the theme file it names, that
@@ -101,9 +101,9 @@
   every component.
 - Don't: hardcode a literal color (hex/rgb/hsl) anywhere outside the theme file —
   color literals live only in the theme file, everything else references tokens.
-- Do: keep the Action Panel visible on every screen (beside the board on a wide window, and below
-  it within one-thumb reach at 390×844 portrait, with the board sized so both fit); every move is
-  in it. Never hide or cover it.
+- Do: leave the Action Panel to BoardSmith's shell, which opens it under the board from Actions and
+  holds it open while the board cannot make a move; size the board so it fits above the open panel
+  at 390×844 portrait. Every move is in it. Never hide or cover it.
 - Do: design portrait one-thumb first (390×844), size interactive targets to `--bsg-tap-min`,
   keep zero horizontal overflow, and give cards/components tap-to-zoom inspection so text reads
   without pinching or sideways scrolling.

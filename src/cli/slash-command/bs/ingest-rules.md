@@ -267,7 +267,7 @@ settles the game's look comes before all of them: the proposed sketch's `## Desi
 section reads `pending`.
 
 There is no UI strategy to choose. Every game builds its custom board from the first chunk, from
-the design the designer signed off, with the Action Panel always beside it. A real-time game's
+the design the designer signed off, with every move still in the Action Panel. A real-time game's
 Action Panel holds its controls, through `RealtimeShell`, as
 `${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "The Page and Its Controls" says.
 

@@ -38,6 +38,11 @@ function writeFixture(parent: string, name: string, flags: readonly string[], fi
   return dir;
 }
 
+// A boardsmith/stepped table game as `boardsmith init` scaffolds it, with the files given, served by `boardsmith dev`.
+export function withFixtureStepped<T>(body: (served: ServedTable) => Promise<T>, devFlags: readonly string[] = [], files: TableFiles = {}): Promise<T> {
+  return withFixtureProject('stepped-fixture', [], files, body, devFlags);
+}
+
 export function withFixtureRealtime<T>(body: (served: ServedTable) => Promise<T>, devFlags: readonly string[] = [], files: TableFiles = {}): Promise<T> {
   return withFixtureProject('realtime-fixture', ['--realtime'], files, body, devFlags);
 }

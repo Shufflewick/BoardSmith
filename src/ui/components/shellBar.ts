@@ -67,12 +67,14 @@ export interface ActionsState {
   readonly name: string;
   readonly attention: boolean;
   readonly expanded: boolean;
+  // Held open because the board cannot offer every move now, so the control cannot close it.
+  readonly forced: boolean;
 }
 
 // The props of the button an item draws as, for ShellButton. Game controls are the game's own menu button, so its entry only sizes the measuring row.
 export function barButton(item: BarItem, chrome: HostChrome | null, actions: ActionsState) {
   if (item === 'actions') {
-    return { icon: item, label: 'Actions', showLabel: true, name: actions.name, attention: actions.attention, expanded: actions.expanded, controls: 'bs-actionbar' };
+    return { icon: item, label: 'Actions', showLabel: true, name: actions.name, attention: actions.attention, expanded: actions.expanded, disabled: actions.forced, controls: 'bs-actionbar' };
   }
   if (item === 'controls') return { icon: item, label: 'Game controls' };
   return hostButton(item, chrome);

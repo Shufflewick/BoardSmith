@@ -2,6 +2,7 @@
 import { themeCSS } from '../../ui/theme.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { DevTableShown } from './stepped-dev-table.js';
+import { seatPage } from './seat-page.js';
 
 const SOCKET = '/__boardsmith-stepped';
 const TABLE_PAGE = '/index.html';
@@ -46,10 +47,16 @@ const toFrame = (message: object) => frame.contentWindow?.postMessage({ source: 
 // A table's events go to the frame with the showing they came in, never again with a view sent once more.
 function showFrame(fresh: boolean): void {
   if (!frameReady || shown === null) return;
-  const seatFrame = shown.frames[seat];
+  const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
   toFrame({ type: 'game_state', ...rest, ...(fresh && events.length > 0 ? { events } : {}) });
+}
+
+// The seats the table holds, and this page's seat among them or watching, as its frame shows it.
+function showRoster(): void {
+  if (!frameReady || shown === null) return;
+  toFrame({ type: 'roster', viewer: seatPage(shown, seat).viewer, players: shown.players });
 }
 
 function moveButton(label: string, to: number, current: boolean): HTMLLIElement {
@@ -116,6 +123,7 @@ socket.addEventListener('message', (event) => {
   notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
   if (first) send({ type: 'seat', seat });
   showBar(message);
+  showRoster();
   showFrame(true);
 });
 socket.addEventListener('close', () => {
@@ -128,7 +136,10 @@ window.addEventListener('message', (event) => {
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') {
     frameReady = true;
-    toFrame({ type: 'init', seat });
+    toFrame({ type: 'init' });
+    // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
+    toFrame({ type: 'host_chrome', items: [] });
+    showRoster();
     showFrame(false);
   } else if (data.type === 'server_request') {
     send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });

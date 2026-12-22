@@ -381,7 +381,7 @@ import { game, type Showdown } from '../src/rules/index.js';
 // What the table sends the page is plain JSON.
 const sent = (value: unknown): TableView => JSON.parse(JSON.stringify(value)) as TableView;
 
-// Seat 1's page, the board beside the Action Panel, sharing one seat with a table that answers from the rules.
+// Seat 1's page, the board and the Action Panel sharing one seat with a table that answers from the rules.
 async function page(start: State<Showdown>) {
   let state = start;
   const shown = (): TableView => sent({ ...view(game, state, 1), offers: offers(game, state)[1] });

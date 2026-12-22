@@ -84,6 +84,12 @@ export async function setPhoneMenu(frame, open) {
   if ((await toggle.getAttribute('aria-expanded') === 'true') !== open) await toggle.click();
 }
 
+// A phone strip whose host draws no control over the frame keeps no corner for one, so its menu button sits at the right edge.
+export async function assertMenuAtEdge(frame) {
+  const gap = await frame.locator('[data-testid="bs-menu-toggle"]').evaluate((toggle) => toggle.ownerDocument.documentElement.clientWidth - toggle.getBoundingClientRect().right);
+  assert(gap <= 7, `the menu button stops ${gap}px short of the screen's right edge`);
+}
+
 const results = [];
 
 let engineName = 'chromium';
@@ -156,8 +162,8 @@ export function summarise(what) {
 async function loadFixtures(script) {
   try {
     await import('tsx');
-    const { withBuiltSteppedTutorials, withFixtureRealtime } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureRealtime, withBuiltSteppedTutorials };
+    const { withBuiltSteppedTutorials, withFixtureRealtime, withFixtureStepped } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureRealtime, withFixtureStepped, withBuiltSteppedTutorials };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture game cannot be served.\n' +
@@ -170,15 +176,21 @@ async function loadFixtures(script) {
   }
 }
 
-// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/stepped tutorials, or the real-time scaffold.
+// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/stepped tutorials, a stepped table under `boardsmith dev`, or the real-time scaffold.
 function fixtureServer(run) {
   if (run.steppedTutorials !== undefined) return (fixtures, drive) => fixtures.withBuiltSteppedTutorials(run.steppedTutorials, drive);
+  if (run.stepped !== undefined) return (fixtures, drive) => fixtures.withFixtureStepped(drive, [], run.stepped.files);
+  const { devFlags, files } = realtimeOptions(run);
+  return (fixtures, drive) => fixtures.withFixtureRealtime(drive, devFlags, files);
+}
+
+function realtimeOptions(run) {
   const options = run.realtime === true ? {} : run.realtime;
   const { devFlags = [], files = {} } = options ?? {};
   if (options === null || typeof options !== 'object' || files === null || typeof files !== 'object' || !Array.isArray(devFlags)) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`steppedTutorials\`.`);
+    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`stepped\` or \`steppedTutorials\`.`);
   }
-  return (fixtures, drive) => fixtures.withFixtureRealtime(drive, devFlags, files);
+  return { devFlags, files };
 }
 
 // Most scripts read the Action Panel, so their player has it ON; Playwright's newPage goes through newContext (#2086).

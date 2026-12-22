@@ -27,13 +27,13 @@ const { game } = (await import(join(root, 'docs/getting-started/src/rules/index.
 const pathsOf = (doc: string) => blocks.filter((block) => block.doc === doc).map((block) => block.path);
 
 describe('the game code the docs teach (#511)', () => {
-  it('marks the whole getting-started game for compiling: its rules, its tests and its board', () => {
-    expect(pathsOf('docs/getting-started')).toEqual(['src/rules/index.ts', 'tests/game.test.ts', 'src/ui/Board.vue']);
+  it('marks the whole getting-started game for compiling: its rules, its tests, its board and its coverage', () => {
+    expect(pathsOf('docs/getting-started')).toEqual(['src/rules/index.ts', 'tests/game.test.ts', 'src/ui/Board.vue', 'src/ui/coverage.ts']);
   });
 
-  it('marks the rules and board of every aspect template for compiling (#645)', () => {
+  it('marks the rules, board and coverage of every aspect template for compiling (#645)', () => {
     for (const aspect of ['dice', 'hex-grid', 'playing-cards', 'square-grid']) {
-      expect(pathsOf(`src/cli/slash-command/aspects/${aspect}`), aspect).toEqual(['src/rules/index.ts', 'src/ui/Board.vue']);
+      expect(pathsOf(`src/cli/slash-command/aspects/${aspect}`), aspect).toEqual(['src/rules/index.ts', 'src/ui/Board.vue', 'src/ui/coverage.ts']);
     }
   });
 

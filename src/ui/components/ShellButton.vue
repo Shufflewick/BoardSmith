@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   name?: string;
   expanded?: boolean;
   controls?: string;
+  disabled?: boolean;
 }>(), { expanded: undefined, unread: 0 });
 
 const element = computed(() => (props.href
@@ -35,6 +36,7 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
     :aria-label="accessibleName"
     :aria-expanded="expanded"
     :aria-controls="controls"
+    :aria-disabled="disabled || undefined"
     :title="labelled ? undefined : label"
   >
     <ShellIcon :name="icon" />
@@ -66,12 +68,16 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
   text-decoration: none;
   cursor: pointer;
 }
+/* Not the disabled attribute, which would drop a focused control's focus to the page. */
+.shell-btn[aria-disabled='true'] {
+  cursor: default;
+}
 .shell-btn:not(.shell-btn--labeled, .shell-btn--row) {
   width: 44px;
   padding: 0;
 }
 @media (hover: hover) {
-  .shell-btn:hover {
+  .shell-btn:hover:not([aria-disabled='true']) {
     background: var(--bsg-surface-2);
     border-color: var(--bsg-line);
   }

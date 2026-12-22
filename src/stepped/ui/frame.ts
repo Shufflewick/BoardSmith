@@ -2,7 +2,10 @@ import { createApp, shallowRef, type Component } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
+import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
 import TablePage from './TablePage.vue';
+import { readInit, type HostSettings } from './host-init.js';
+import { readRoster, type Roster } from './roster.js';
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
 import { createSeat, type Answer, type Seat, type TableLink, type TableView } from './seat.js';
@@ -25,7 +28,9 @@ export type HostActionMessage = { readonly source: typeof PAGE; readonly type: '
 
 /** What the host page sends the table page it frames. The page checks each one, since any frame can post. */
 export type FrameHostMessage =
-  | { readonly source: typeof HOST; readonly type: 'init'; readonly seat: number; readonly theme?: Record<string, string>; readonly scheme?: 'light' | 'dark' | 'auto' }
+  | ({ readonly source: typeof HOST; readonly type: 'init' } & HostSettings)
+  // Sent after init and again whenever the seats or the viewer change.
+  | ({ readonly source: typeof HOST; readonly type: 'roster' } & Roster)
   | {
       readonly source: typeof HOST;
       readonly type: 'game_state';
@@ -53,6 +58,10 @@ export interface Frame {
   readonly log: readonly string[];
   readonly ending: Ending | null;
   readonly hostBar: HostBarState;
+  /** The host's last valid roster; null until it sends one. */
+  readonly roster: Roster | null;
+  /** The host's setting for whether the Action Panel starts open; null when it sends none. */
+  readonly actionPanelSeed: ActionPanelSeed | null;
   /** Take a message the host page posted; anything else is ignored. */
   receive(message: unknown): void;
 }
@@ -105,6 +114,8 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const log = shallowRef<readonly string[]>([]);
   const ending = shallowRef<Ending | null>(null);
   const hostBar = joinHostBar(post);
+  const roster = shallowRef<Roster | null>(null);
+  const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
 
   const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
     server_response: ({ requestId, result }) => {
@@ -117,7 +128,17 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       ending.value = state.isComplete ? { winners: state.winners } : null;
       void seat.show(viewOf(state), state.events);
     },
-    init: ({ theme, scheme }) => applyTheme(theme, { scheme }),
+    init: (message) => {
+      const read = readInit(message);
+      if (typeof read === 'string') return console.error(read);
+      applyTheme(read.theme, { scheme: read.scheme });
+      if (read.actionPanel !== undefined) actionPanelSeed.value = read.actionPanel;
+    },
+    roster: (message) => {
+      const read = readRoster(message);
+      if (typeof read === 'string') console.error(read);
+      else roster.value = read;
+    },
     host_chrome: (chrome) => hostBar.take(chrome),
     safe_area: (insets) => applySafeAreaInsets(insets),
   };
@@ -137,22 +158,50 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       return ending.value;
     },
     hostBar,
+    get roster() {
+      return roster.value;
+    },
+    get actionPanelSeed() {
+      return actionPanelSeed.value;
+    },
     receive,
   };
 }
 
-/** Mount a table page in the frame a host page holds: the game's board, if it has one, with the action panel and the message log, wording options as the game's labels module says. */
-export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: { readonly default?: unknown } } = {}): void {
-  const label = options.labels?.default;
-  if (options.labels !== undefined && typeof label !== 'function') {
+type Module = { readonly default?: unknown };
+
+// The labels module's OptionLabel, checked, since the page cannot word options without one.
+function labelOf(labels: Module | undefined): ((option: never) => string | undefined) | undefined {
+  if (labels === undefined) return undefined;
+  if (typeof labels.default !== 'function') {
     throw new Error('src/ui/labels.ts has no default export, so the Action Panel cannot word options with it. Export its OptionLabel as the default: `export default label;`.');
   }
+  return labels.default as (option: never) => string | undefined;
+}
+
+// The coverage module's move names, checked, since a board it misdescribes would strand a player with the panel closed.
+function coverageOf(coverage: Module | undefined, board: Component | undefined): readonly string[] | undefined {
+  if (coverage === undefined) return undefined;
+  const moves = coverage.default;
+  if (!(Array.isArray(moves) && moves.every((move) => typeof move === 'string'))) {
+    throw new Error(
+      "src/ui/coverage.ts must default-export the names of the moves the board makes from start to finish, such as `const coverage: BoardCoverage<typeof game> = ['play']; export default coverage;`.",
+    );
+  }
+  if (board === undefined) throw new Error('src/ui/coverage.ts names the moves src/ui/Board.vue makes, but the game has no src/ui/Board.vue. Add the board, or delete src/ui/coverage.ts.');
+  return moves;
+}
+
+/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
+export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module } = {}): void {
+  const label = labelOf(options.labels);
+  const coverage = coverageOf(options.coverage, options.board);
   applyTheme();
   const host = window.parent;
   const frame = connectFrame((message) => host.postMessage(message, '*'));
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, label }).mount(target);
+  createApp(TablePage, { frame, board: options.board, label, coverage }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true } satisfies FramePageMessage, '*');
 }

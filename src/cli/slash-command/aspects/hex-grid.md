@@ -144,6 +144,20 @@ const viewBox = `0 0 ${WIDTH * (SIZE + (SIZE - 1) / 2)} ${1.5 * SIZE + 0.5}`;
 </style>
 ```
 
+## Coverage (src/ui/coverage.ts)
+
+The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+
+<!-- typecheck: game src/ui/coverage.ts -->
+```ts
+import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const coverage: BoardCoverage<typeof game> = ['place'];
+
+export default coverage;
+```
+
 ## Key Rules
 
 1. **The grid is a fixed shape, not state.** `hexGrid(cols, rows)` once at the top of the rules; keep positions in the schema as cell names (`a1` is the bottom-left).
