@@ -117,14 +117,17 @@ function seatProblem(table: DevTableShown): string | undefined {
   return `There is no seat ${asked} at this table of ${table.seats}, so this tab plays seat 1.`;
 }
 
+// An answer owed to a frame since reloaded goes nowhere.
+function answerFrame(message: Extract<ToPage, { type: 'answer' | 'unreachable' }>): void {
+  if (!unanswered.delete(message.requestId)) return;
+  if (message.type === 'answer') toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
+  else unreachable(message.requestId);
+}
+
 socket.addEventListener('message', (event) => {
   const arrived = Date.now();
   const message = JSON.parse(String(event.data)) as ToPage;
-  if (message.type === 'answer') {
-    unanswered.delete(message.requestId);
-    toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
-    return;
-  }
+  if (message.type === 'answer' || message.type === 'unreachable') return answerFrame(message);
   if (message.type === 'notice') {
     notice.textContent = message.notice;
     return;
@@ -150,24 +153,34 @@ socket.addEventListener('close', () => {
   notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
 });
 
+function askTable(requestId: string, op: unknown, payload: unknown): void {
+  if (socket.readyState !== WebSocket.OPEN) return unreachable(requestId);
+  unanswered.add(requestId);
+  send({ type: 'request', requestId, seat, op, payload });
+}
+
+function frameLoaded(): void {
+  frameReady = true;
+  unanswered.clear();
+  toFrame({ type: 'init' });
+  // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
+  toFrame({ type: 'host_chrome', items: [] });
+  showRoster();
+  showFrame(false);
+  // A fresh frame holds nothing, whatever the one before it held.
+  send({ type: 'playback', holding: false, eventsId: lastEventsId });
+}
+
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
   const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; eventsId?: number };
   if (data?.source !== 'shufflewick-game') return;
-  if (data.type === 'game_ready') {
-    frameReady = true;
-    toFrame({ type: 'init' });
-    // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
-    toFrame({ type: 'host_chrome', items: [] });
-    showRoster();
-    showFrame(false);
-    // A fresh frame holds nothing, whatever the one before it held.
-    send({ type: 'playback', holding: false, eventsId: lastEventsId });
-  } else if (data.type === 'playback') {
+  if (data.type === 'game_ready') return frameLoaded();
+  // Until the frame loaded for this seat says it is ready, what comes is from the one it replaced, for the seat before.
+  if (!frameReady) return;
+  if (data.type === 'playback') {
     send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
   } else if (data.type === 'server_request' && typeof data.requestId === 'string') {
-    if (socket.readyState !== WebSocket.OPEN) return unreachable(data.requestId);
-    unanswered.add(data.requestId);
-    send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });
+    askTable(data.requestId, data.op, data.payload);
   }
 });

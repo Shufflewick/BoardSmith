@@ -277,6 +277,49 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(said === lost, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
       await page.close();
     });
+    await check("desktop: across a seat change, neither an answer owed to the old table page nor a request it sends reaches the other seat (#2167)", async () => {
+      const page = await browser.newPage({ viewport: DESKTOP });
+      const asked = new Set();
+      const plays = new Set();
+      const held = [];
+      let toPage;
+      await page.routeWebSocket(/__boardsmith-stepped/, (socket) => {
+        const server = socket.connectToServer();
+        toPage = (message) => socket.send(message);
+        socket.onMessage((message) => {
+          const request = JSON.parse(message);
+          if (request.type === 'request') asked.add(request.requestId);
+          if (request.type === 'request' && request.op === 'play') plays.add(request.requestId);
+          server.send(message);
+        });
+        // Each move's answer is held, and told apart from the other by a refusal of its own.
+        server.onMessage((message) => {
+          const told = JSON.parse(message);
+          if (told.type !== 'answer' || !plays.has(told.requestId)) return socket.send(message);
+          held.push(JSON.stringify({ ...told, result: { ok: false, reason: held.length === 0 ? 'The answer for seat 2.' : 'The answer for seat 1.' } }));
+        });
+      });
+      await page.goto(new URL('?seat=2', hostUrl).href);
+      await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
+      assert((await waitUntil(() => held.length, (count) => count === 1)) === 1, "seat 2's move was never answered");
+      // The old page asks as the seat changes, before its frame reloads.
+      const old = await (await page.locator('iframe').elementHandle()).contentFrame();
+      await old.evaluate(() => {
+        const picker = parent.document.querySelector('select[aria-label="Seat"]');
+        picker.value = '1';
+        picker.dispatchEvent(new parent.Event('change'));
+        parent.postMessage({ source: 'shufflewick-game', type: 'server_request', requestId: 'old-page-r1', op: 'nextPick', payload: { move: 'take', picks: {} } }, '*');
+      });
+      const take = tableOf(page).getByRole('button', { name: 'Take 1' });
+      await waitUntil(() => take.isEnabled({ timeout: 1000 }).catch(() => false), (enabled) => enabled);
+      await take.click();
+      assert((await waitUntil(() => held.length, (count) => count === 2)) === 2, "seat 1's move was never answered");
+      held.forEach(toPage);
+      const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === 'The answer for seat 1.');
+      assert(said === 'The answer for seat 1.', `seat 1's page says ${JSON.stringify(said)}, not its own answer`);
+      assert(!asked.has('old-page-r1'), "the old page's request reached the table as seat 1's");
+      await page.close();
+    });
   } finally {
     await browser.close();
   }

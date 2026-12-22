@@ -94,7 +94,7 @@ async function hosted(throwsAt?: number, bots: readonly number[] = []) {
     const step = shown.frames[seat]!.view.offers!.step;
     const requestId = `r${++requests}`;
     await page.receive({ type: 'request', requestId, seat, op: 'play', payload: { move: 'take', picks: { count }, step } } satisfies FromPage);
-    return told.find((message) => message.type === 'answer' && message.requestId === requestId);
+    return told.find((message) => (message.type === 'answer' || message.type === 'unreachable') && message.requestId === requestId);
   };
   const edit = async (source: string) => {
     writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), source);
@@ -109,6 +109,19 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     const { take, told } = await hosted(3);
     expect(await take(1, 3)).toEqual({ type: 'answer', requestId: 'r1', result: { ok: false, reason: 'the take is broken' } });
     expect(told.at(-1)).toMatchObject({ type: 'table', notice: 'the take is broken', moves: [] });
+  });
+
+  it('answers a move the rules worker stops running at as unreachable, not refused, so the page keeps the move (#2167)', async () => {
+    const { take, edit } = await hosted();
+    await edit(rulesSource(3).replace("throw new Error('the take is broken')", 'process.exit(1)'));
+    expect(await take(1, 3)).toEqual({ type: 'unreachable', requestId: 'r1' });
+    expect(await take(1, 1)).toEqual({ type: 'unreachable', requestId: 'r2' });
+  });
+
+  it('answers a move the rules worker stops running at while the table is shown as unreachable, not taken (#2167)', async () => {
+    const { take, edit } = await hosted();
+    await edit(rulesSource().replace("  bot: {", "  derived: { shared: (seen) => (seen.stones < 15 ? process.exit(1) : {}) },\n  bot: {"));
+    expect(await take(1, 2)).toEqual({ type: 'unreachable', requestId: 'r1' });
   });
 
   it('replays the moves into saved rules, and keeps showing the table when the rules throw or do not load', async () => {

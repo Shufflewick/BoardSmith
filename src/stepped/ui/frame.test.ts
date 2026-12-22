@@ -5,7 +5,7 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
-import { connectFrame, mountTable, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import { connectFrame, mountTable, type Frame, type FrameHostMessage, type FramePageMessage } from './frame.js';
 import { useSeat, type Labels } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
@@ -198,6 +198,22 @@ describe('a table page in the host frame', () => {
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'Undo')!.trigger('click');
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toBe('The table could not be reached, so it may not have taken this. Try again.');
+  });
+
+  it("ignores an answer to a request the page loaded before it sent, so a host that reloads its frame cannot settle this page's request with it (#2167)", async () => {
+    const state = jumpPosition();
+    const pages: FramePageMessage[][] = [[], []];
+    const [before, after] = pages.map((posted) => connectFrame((message) => posted.push(message))) as [Frame, Frame];
+    for (const frame of [before, after]) {
+      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1], canUndo: true }, isComplete: false, winners: [] }));
+    }
+    void before.seat.undo();
+    const undoing = after.seat.undo();
+    const [stale, asked] = pages.map((posted) => posted.find((message) => message.type === 'server_request' && message.op === 'undo')) as Extract<FramePageMessage, { type: 'server_request' }>[];
+    after.receive(sent({ source: 'shufflewick', type: 'server_response', requestId: stale!.requestId, result: { ok: false, reason: 'The old seat has no move to take back.' } }));
+    after.receive(sent({ source: 'shufflewick', type: 'server_response', requestId: asked!.requestId, result: { ok: true } }));
+    await undoing;
+    expect(after.seat.error).toBeNull();
   });
 
   it('offers no Undo when the host says the seat has no move to take back', async () => {

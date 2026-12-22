@@ -70,6 +70,8 @@ export function liveRulesWorkers(): number {
 export interface RulesWorker {
   call<T>(type: string, payload?: unknown): Promise<T>;
   listen(listener: (event: unknown) => void): void;
+  // True once the worker has died, so a call that failed was never the rules refusing it.
+  readonly stopped: boolean;
   // Ends the worker once its pending calls are answered.
   close(): Promise<void>;
   // Ends the worker now, refusing its pending calls, for work whose answer no one needs any more.
@@ -154,6 +156,9 @@ export async function startRulesWorker(bundlePath: string, data: unknown): Promi
         },
         listen(next) {
           listener = next;
+        },
+        get stopped() {
+          return stopped !== null;
         },
         close() {
           closing ??= (async () => {

@@ -37,6 +37,8 @@ export type FromPage =
 
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: SteppedTableCalls['play' | 'nextPick' | 'undo'][1] }
+  // The rules stopped running before they answered, so the page cannot know whether its request was taken.
+  | { readonly type: 'unreachable'; readonly requestId: string }
   // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, and `eventsId` for a page's playback message to name the table it answers.
   | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
@@ -313,6 +315,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const result = op === 'play' ? await call('play', seat, payload, Date.now()) : await call('undo', seat, payload);
     // The table pushes the new views before it answers, as the Pub's does.
     if (result.ok) await show();
+    // Rules that stopped while the table was shown may have lost the move with them.
+    if (current.table.stopped) return page({ type: 'unreachable', requestId });
     page({ type: 'answer', requestId, result });
     if (result.ok) await playOwed();
   };
@@ -367,7 +371,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
             try {
               await handle(message, page);
             } catch (error) {
-              if (message.type === 'request') page({ type: 'answer', requestId: message.requestId, result: { ok: false, reason: messageOf(error) } });
+              if (message.type === 'request') {
+                const { requestId } = message;
+                page(current.table.stopped ? { type: 'unreachable', requestId } : { type: 'answer', requestId, result: { ok: false, reason: messageOf(error) } });
+              }
               await show(messageOf(error));
             }
           }),
