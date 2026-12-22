@@ -184,6 +184,12 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   // The last search handed out and the position it is for, as each change makes a new position.
   let asked: { readonly id: number; readonly seat: number; readonly position: Position } | null = null;
 
+  // The search already handed out for this position is still the one to answer, so asking again does not drop it.
+  const askFor = (seat: number): number => {
+    if (asked?.position !== positions[at] || asked.seat !== seat) asked = { id: (asked?.id ?? 0) + 1, seat, position: positions[at]! };
+    return asked.id;
+  };
+
   // A bot seat's search, from what its seat sees, seeded by the move list so a replay finds the same move.
   const botSearch = (state: State<unknown>): Answer | { readonly search: BotSearch } | null => {
     const seatOffers = offers(game, state);
@@ -192,9 +198,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     let run = 0;
     while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
     if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
-    // The search already handed out for this position is still the one to answer, so asking again does not drop it.
-    if (asked?.position !== positions[at] || asked.seat !== seat) asked = { id: (asked?.id ?? 0) + 1, seat, position: positions[at]! };
-    return { search: { id: asked.id, request: { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL } } };
+    return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
   return {
