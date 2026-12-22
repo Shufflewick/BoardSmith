@@ -101,17 +101,24 @@ const expanded = computed({
   get: () => props.mobileExpanded,
   set: (value: boolean) => emit('update:mobileExpanded', value),
 });
-// The phone layout hides the sidebar behind its menu and unmounts the rail's controls, so focus there or on the rail's open log would drop to body.
-watch(() => props.isCompact, async (compact) => {
-  if (!compact) {
-    if (expanded.value) expanded.value = false;
-    return;
-  }
-  const focused = document.activeElement;
-  const inSidebar = sidebarEl.value?.contains(focused) === true;
-  if (!inSidebar && modalHostEl.value?.contains(focused) !== true) return;
+// A change of layout unmounts the controls drawn for the old one, and the phone layout hides the sidebar behind its menu while wider ones hide the menu.
+const layout = computed(() => (props.isCompact ? 'phone' : railDrawn.value ? 'rail' : 'full'));
+// Chromium drops focus from a control the new layout's CSS hides before the media query reports the change.
+let droppedFocus: EventTarget | null = null;
+function onShellFocusout(event: FocusEvent): void {
+  droppedFocus = event.relatedTarget === null ? event.target : null;
+}
+watch(layout, async (now) => {
+  if (now !== 'phone' && expanded.value) expanded.value = false;
+  const current = document.activeElement;
+  const focused = current === null || current === document.body ? droppedFocus : current;
+  if (focused === null) return;
   await nextTick();
-  if (!expanded.value && (inSidebar || !focused?.isConnected)) phoneStrip.value?.focusToggle();
+  const active = document.activeElement;
+  const lost = active === null || active === document.body;
+  if (now === 'phone') {
+    if (!expanded.value && (lost || sidebarEl.value?.contains(active))) phoneStrip.value?.focusToggle();
+  } else if (lost || phoneStrip.value?.$el.contains(active)) focusActionsControl();
 });
 
 const actionPanel = useActionPanel();
@@ -304,6 +311,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
     :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
+    @focusin="droppedFocus = null"
+    @focusout="onShellFocusout"
   >
     <div class="stage">
       <aside

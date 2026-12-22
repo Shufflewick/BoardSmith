@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mount } from '@vue/test-utils';
-import { defineComponent, h, nextTick, Teleport } from 'vue';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { defineComponent, h, nextTick, onMounted, Teleport } from 'vue';
 import PlayShell from './PlayShell.vue';
 import ControlsMenu from './ControlsMenu.vue';
 import MessageLog from '../../stepped/ui/MessageLog.vue';
@@ -160,29 +160,44 @@ describe('seat identity and presence', () => {
     expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
   });
 
-  describe('turning into the phone layout (#2160)', () => {
+  describe('a change of layout keeps focus on a control the player can see (#2160)', () => {
+    enableAutoUnmount(afterEach);
     const railLog = {
       'sidebar-extra': ({ rail }: { rail: boolean }) => (rail ? h(MessageLog, { lines: ['Ivy moved'], rail, unread: 0 }) : null),
     };
-
-    it('moves focus from the collapsed rail\'s open log to the menu toggle, so it is not dropped to the page', async () => {
-      const wrapper = mountShell({ sidebarRail: true }, railLog, { attachTo: document.body });
+    const focused = () => document.activeElement;
+    const toggle = (wrapper: ReturnType<typeof mountShell>) => wrapper.get('[data-testid="bs-menu-toggle"]').element;
+    const actionsControl = (wrapper: ReturnType<typeof mountShell>) => wrapper.get('.side-footer [aria-controls="bs-actionbar"]').element;
+    async function openRailLog(wrapper: ReturnType<typeof mountShell>) {
       await wrapper.get('.bs-stepped-log__opener').trigger('click');
       await nextTick();
-      expect(document.activeElement).toBe(document.querySelector('.bs-stepped-log__close'));
-      await wrapper.setProps({ isCompact: true });
+      expect(focused()).toBe(document.querySelector('.bs-stepped-log__close'));
+    }
+    async function relayout(wrapper: ReturnType<typeof mountShell>, props: Record<string, unknown>) {
+      await wrapper.setProps(props);
       await nextTick();
-      expect(document.activeElement).toBe(wrapper.get('[data-testid="bs-menu-toggle"]').element);
-      wrapper.unmount();
+    }
+
+    it('moves focus from the collapsed rail\'s open log to the menu toggle as the phone layout comes', async () => {
+      const wrapper = mountShell({ sidebarRail: true }, railLog, { attachTo: document.body });
+      await openRailLog(wrapper);
+      await relayout(wrapper, { isCompact: true });
+      expect(focused()).toBe(toggle(wrapper));
     });
 
-    it('moves focus from a rail control to the menu toggle', async () => {
-      const wrapper = mountShell({ sidebarRail: true }, railLog, { attachTo: document.body });
-      (wrapper.get('.bs-stepped-log__opener').element as HTMLElement).focus();
-      await wrapper.setProps({ isCompact: true });
-      await nextTick();
-      expect(document.activeElement).toBe(wrapper.get('[data-testid="bs-menu-toggle"]').element);
-      wrapper.unmount();
+    it('moves focus from a sidebar control the phone layout hides behind its menu to the menu toggle', async () => {
+      const wrapper = mountShell({}, { 'sidebar-extra': () => h('button', { class: 'seat-note' }, 'Note') }, { attachTo: document.body });
+      (wrapper.get('.seat-note').element as HTMLElement).focus();
+      await relayout(wrapper, { isCompact: true });
+      expect(focused()).toBe(toggle(wrapper));
+    });
+
+    it('moves focus from a game controls menu opened from the sidebar footer to the menu toggle', async () => {
+      const Menu = defineComponent({ setup: () => () => h(Teleport, { to: 'body' }, [h('button', { class: 'menu-item' }, 'Sound')]) });
+      const wrapper = mountShell({}, { controls: () => h(Menu) }, { attachTo: document.body });
+      document.querySelector<HTMLElement>('.menu-item')!.focus();
+      await relayout(wrapper, { isCompact: true });
+      expect(focused()).toBe(toggle(wrapper));
     });
 
     it('leaves focus on a game pop-up that stays', async () => {
@@ -191,10 +206,50 @@ describe('seat identity and presence', () => {
       await nextTick();
       const popup = document.querySelector<HTMLElement>('.popup')!;
       popup.focus();
-      await wrapper.setProps({ isCompact: true });
+      await relayout(wrapper, { isCompact: true });
+      expect(focused()).toBe(popup);
+    });
+
+    it('leaves focus where a game pop-up that redraws for the phone puts it', async () => {
+      const phone = ref(false);
+      const PhoneButton = defineComponent({
+        setup() {
+          const el = ref<HTMLElement | null>(null);
+          onMounted(() => el.value?.focus());
+          return () => h('button', { ref: el, class: 'popup-phone' }, 'Discard');
+        },
+      });
+      const Popup = defineComponent({
+        setup: () => () => h(Teleport, { to: '#bs-game-modal', defer: true }, [phone.value ? h(PhoneButton) : h('button', { class: 'popup-wide' }, 'Discard')]),
+      });
+      const wrapper = mountShell({}, { 'touch-controls': () => h(Popup) }, { attachTo: document.body });
       await nextTick();
-      expect(document.activeElement).toBe(popup);
-      wrapper.unmount();
+      document.querySelector<HTMLElement>('.popup-wide')!.focus();
+      phone.value = true;
+      await relayout(wrapper, { isCompact: true });
+      expect(focused()).toBe(document.querySelector('.popup-phone'));
+    });
+
+    it('moves focus from the menu toggle, which the wider layout hides, to the Actions control', async () => {
+      const wrapper = mountShell({ isCompact: true }, {}, { attachTo: document.body });
+      (toggle(wrapper) as HTMLElement).focus();
+      await relayout(wrapper, { isCompact: false });
+      expect(focused()).toBe(actionsControl(wrapper));
+    });
+
+    it('moves focus to the Actions control when the browser has already dropped it from the hidden menu toggle', async () => {
+      const wrapper = mountShell({ isCompact: true }, {}, { attachTo: document.body });
+      (toggle(wrapper) as HTMLElement).focus();
+      (toggle(wrapper) as HTMLElement).blur();
+      await relayout(wrapper, { isCompact: false });
+      expect(focused()).toBe(actionsControl(wrapper));
+    });
+
+    it('moves focus from the rail\'s open log to the Actions control when the full sidebar replaces the rail', async () => {
+      const wrapper = mountShell({ sidebarRail: true }, railLog, { attachTo: document.body });
+      await openRailLog(wrapper);
+      await relayout(wrapper, { sidebarRail: false });
+      expect(focused()).toBe(actionsControl(wrapper));
     });
   });
 
