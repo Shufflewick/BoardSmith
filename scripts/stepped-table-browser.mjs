@@ -40,8 +40,8 @@ export default coverage;
 const tableOf = (page) => page.frameLocator('iframe');
 const shell = (page) => tableOf(page).locator('.game-shell__game');
 
-async function open(browser, hostUrl, seat, viewport) {
-  const page = await browser.newPage({ viewport });
+async function open(browser, hostUrl, seat, viewport, touch = false) {
+  const page = await browser.newPage({ viewport, hasTouch: touch });
   await page.goto(new URL(`?seat=${seat}`, hostUrl).href);
   await tableOf(page).getByText('stones left').waitFor({ timeout: 60_000 });
   return page;
@@ -119,6 +119,16 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const seen = await waitUntil(() => layout(phone), (now) => now.panel !== null);
       assert(Math.abs(seen.panel.bottom - seen.viewport.bottom) < 1, `the panel ends at ${seen.panel.bottom}px, not the board area's bottom, ${seen.viewport.bottom}px`);
       assert(await tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }).isVisible(), 'the open panel does not offer Take stones');
+    });
+
+    const landscape = await open(browser, hostUrl, 1, { width: 844, height: 390 }, true);
+    await check('short landscape phone: the sidebar is its rail, and its Log button opens the log over the board', async () => {
+      const opener = tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]');
+      await opener.click();
+      const log = tableOf(landscape).locator('#bs-stepped-log');
+      assert(await log.getByText('Seat 1 took 3.').isVisible(), 'the opened log does not show the move made');
+      const box = await log.boundingBox();
+      assert(box.width >= 200, `the opened log is ${box.width}px wide, too narrow to read`);
     });
   } finally {
     await browser.close();

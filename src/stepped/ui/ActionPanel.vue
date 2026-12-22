@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue';
 import type { Json } from '../state.js';
 import MoveList from './MoveList.vue';
 import PickControls from './PickControls.vue';
@@ -11,6 +12,12 @@ const props = defineProps<{
 
 const seat = useSeat();
 
+// The panel scrolls, so a refusal at its top is brought into view; jsdom, where game tests run, has no scrollIntoView.
+const errorEl = ref<HTMLElement | null>(null);
+watch(() => seat.error, (error) => {
+  if (error !== null) void nextTick(() => errorEl.value?.scrollIntoView?.({ block: 'nearest' }));
+});
+
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
@@ -22,7 +29,7 @@ const described = (option: Json): string => {
 
 <template>
   <div class="bs-stepped-panel" role="group" aria-label="Actions">
-    <p v-if="seat.error" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
+    <p v-if="seat.error" ref="errorEl" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
       <p class="bs-stepped-panel__prompt">
         <strong>{{ seat.making.label }}</strong>: {{ seat.making.next.prompt ?? seat.making.next.name }}

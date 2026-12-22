@@ -278,10 +278,7 @@ function toggleActionsFromMenu(): void {
 // The X goes when the panel is held open, so focus on it moves to the Actions control rather than the page.
 watch(() => props.actionPanelForced, (forced) => {
   if (!forced || !closeEl.value?.contains(document.activeElement)) return;
-  nextTick(() => {
-    if (props.isCompact) phoneStrip.value?.focusToggle();
-    else sidebarEl.value?.querySelector<HTMLElement>('[aria-controls="bs-actionbar"]')?.focus();
-  });
+  nextTick(focusActionsControl);
 });
 
 // The theme reads this to give the host no corner while the shell draws the host's bar.
@@ -721,6 +718,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 }
 
 .turn-token {
+  /* At the top of a panel taller than it, beside the panel's first line. */
+  align-self: flex-start;
   margin-right: 4px;
 }
 

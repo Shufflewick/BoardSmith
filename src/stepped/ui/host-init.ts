@@ -11,8 +11,9 @@ export interface HostSettings {
 
 type Fields = { readonly [field: string]: unknown };
 
+// A plain object only: a posted Map or Date has no entries, so it would pass as an empty theme.
 const isTheme = (theme: unknown): theme is Record<string, string> =>
-  typeof theme === 'object' && theme !== null && !Array.isArray(theme) && Object.entries(theme).every(([key, value]) => BSG_KEY_RE.test(key) && typeof value === 'string');
+  typeof theme === 'object' && theme !== null && Object.getPrototypeOf(theme) === Object.prototype && Object.entries(theme).every(([key, value]) => BSG_KEY_RE.test(key) && typeof value === 'string');
 
 const CHECKS: readonly { readonly valid: (fields: Fields) => boolean; readonly problem: string }[] = [
   { valid: ({ theme }) => theme === undefined || isTheme(theme), problem: "theme must map --bsg- custom properties to text, such as { '--bsg-accent': '#00d9ff' }." },

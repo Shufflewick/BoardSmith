@@ -8,6 +8,7 @@ import { hostConnectionNote } from '../../ui/components/shellBar.js';
 import { useLayoutSize } from '../../ui/composables/useLayoutSize.js';
 import { useSeatColors } from '../../ui/composables/seatColors.js';
 import ActionPanel from './ActionPanel.vue';
+import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
 import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
@@ -63,7 +64,7 @@ watch([() => seat.view, () => props.board], () => {
   tries.value += 1;
 });
 
-// Always there, so a screen reader hears its first message.
+// Always in the page, so a screen reader hears its first message.
 const connection = computed(() => hostConnectionNote(props.frame.hostBar.chrome)?.title ?? '');
 
 // Over the board: a refusal only while the panel, which shows it too, is closed.
@@ -77,13 +78,15 @@ function notices(panelShown: boolean): { readonly text: string; readonly role: '
 const layout = useLayoutSize();
 const sidebarRail = ref(false);
 const mobileExpanded = ref(false);
-// The log the page first shows is not news; lines after it are, until the player opens the phone menu to the drawer that holds the log.
+// The log the page first shows is not news; lines after it are, until the log is in front of the player: the phone menu opened to it, or the sidebar showing it.
+const sidebarShowsLog = ref(true);
+const logShown = computed(() => (layout.isCompact.value ? mobileExpanded.value : sidebarShowsLog.value));
 const seenLog = ref<number | null>(null);
 watch(
-  [() => props.frame.log.length, () => seat.view !== null, mobileExpanded, layout.isCompact],
-  ([lines, shown, open, compact]) => {
-    if (seenLog.value === null) seenLog.value = shown ? lines : null;
-    else seenLog.value = open || !compact ? lines : Math.min(seenLog.value, lines);
+  [() => props.frame.log.length, () => seat.view !== null, logShown],
+  ([lines, viewed, shown]) => {
+    if (seenLog.value === null) seenLog.value = viewed ? lines : null;
+    else seenLog.value = shown ? lines : Math.min(seenLog.value, lines);
   },
   { immediate: true },
 );
@@ -108,7 +111,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       @host-action="frame.hostBar.choose"
     >
       <template #board-notice="{ panelShown }">
-        <p class="bs-stepped-page__notice bs-stepped-page__notice--connection" role="status" data-testid="bs-stepped-connection">{{ connection }}</p>
+        <p class="bs-stepped-page__notice bs-stepped-page__notice--connection" aria-hidden="true">{{ connection }}</p>
         <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
       </template>
       <template #board>
@@ -118,13 +121,11 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :label="label" /></template>
       <template #sidebar-extra="{ rail }">
-        <section v-if="frame.log.length > 0 && !rail" class="bs-stepped-page__log" aria-label="Message log">
-          <ol>
-            <li v-for="(line, index) in frame.log" :key="index">{{ line }}</li>
-          </ol>
-        </section>
+        <MessageLog v-if="frame.log.length > 0" :lines="frame.log" :rail="rail" :unread="logUnread" @shown="sidebarShowsLog = $event" />
       </template>
     </PlayShell>
+    <!-- Outside the shell, which the phone menu makes inert, so a screen reader hears the connection change whatever is open. -->
+    <p class="sr-only" role="status" data-testid="bs-stepped-connection">{{ connection }}</p>
   </div>
 </template>
 
@@ -153,13 +154,6 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
   color: var(--bsg-danger);
 }
 
-.bs-stepped-page__log {
-  margin-top: var(--bsg-s3);
-  font-size: var(--bsg-text-sm);
-}
-
-.bs-stepped-page__log ol {
-  margin: 0;
-  padding-left: 1.25rem;
-}
 </style>
+
+<style scoped src="../../ui/components/sr-only.css"></style>

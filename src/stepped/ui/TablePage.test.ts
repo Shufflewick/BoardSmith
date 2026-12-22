@@ -171,6 +171,19 @@ describe("the table page's players, as the host names them", () => {
     expect(errors.mock.calls[0]![0]).toContain("The host's init was ignored, so the page keeps the theme and settings it had");
   });
 
+  it('ignores the whole init when its theme is not a plain list of values, such as a posted Map', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.receive({ type: 'init', scheme: 'dark' });
+    host.frame.receive({ source: 'shufflewick', type: 'init', theme: new Map([['--bsg-seat-2', '#abcdef']]), scheme: 'light', actionPanel: 'open' });
+    host.showState();
+    await flushPromises();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(panel(wrapper).exists()).toBe(false);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('theme must map'));
+  });
+
   it("colours a seat the theme leaves uncoloured with the theme's accent, so its letter is inked against that", async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -298,6 +311,21 @@ describe('the Action Panel on a table page', () => {
     expect(button(wrapper, 'Move')).toBeDefined();
   });
 
+  it('brings a refusal into view in a panel scrolled past it', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await button(wrapper, 'Undo')!.trigger('click');
+    await flushPromises();
+    const alert = wrapper.get('#bs-actionbar [role="alert"]');
+    expect(alert.text()).toBe('You have no moves to take back.');
+    expect(scrolled.mock.contexts).toContain(alert.element);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
   it('is one Actions landmark while open', async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -349,6 +377,22 @@ describe("the table page's connection", () => {
   });
 });
 
+describe("the table page's connection while the phone menu is open", () => {
+  it('keeps the connection status where a screen reader still hears it', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('[data-testid="bs-menu-toggle"]').trigger('click');
+    host.receive({ type: 'host_chrome', items: [], connection: 'lost' });
+    await flushPromises();
+    const status = wrapper.get('[data-testid="bs-stepped-connection"]');
+    expect(status.text()).toBe('Your connection was lost. Reconnecting...');
+    expect(status.element.closest('[inert]')).toBeNull();
+  });
+});
+
 describe("the table page's log", () => {
   it('keeps the log in the sidebar', async () => {
     const host = hostPage();
@@ -358,15 +402,33 @@ describe("the table page's log", () => {
     expect(wrapper.get('.sidebar [aria-label="Message log"]').text()).toBe('Seat 1 moved.');
   });
 
-  it('keeps the log out of the collapsed sidebar, which opens to show it', async () => {
+  it('puts the log behind a button on the collapsed sidebar, counting new lines until it is opened', async () => {
     const host = hostPage();
     const wrapper = table(host);
     host.showState();
     await flushPromises();
     await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
-    expect(wrapper.find('[aria-label="Message log"]').exists()).toBe(false);
-    await wrapper.get('[aria-label="Expand panel"]').trigger('click');
-    expect(wrapper.find('[aria-label="Message log"]').exists()).toBe(true);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.', 'Seat 1 moved.'], isComplete: false, winners: [] });
+    await flushPromises();
+    const opener = () => wrapper.get('.sidebar [aria-controls="bs-stepped-log"]');
+    expect(opener().attributes('aria-label')).toBe('Message log, 2 new');
+    expect(wrapper.find('section[aria-label="Message log"]').exists()).toBe(false);
+    await opener().trigger('click');
+    expect(wrapper.get('section[aria-label="Message log"]').text()).toContain('Seat 2 moved.');
+    expect(opener().attributes('aria-label')).toBe('Message log');
+  });
+
+  it('still counts lines the collapsed sidebar never showed once the screen turns to a phone', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.'], isComplete: false, winners: [] });
+    await flushPromises();
+    viewport.resize({ width: 390, height: 844 });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="bs-menu-toggle"] [data-bs-unread]').text()).toBe('1');
   });
 
   it('names the drawer for the players and the log it holds', async () => {
