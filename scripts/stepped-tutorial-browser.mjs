@@ -51,8 +51,9 @@ const showsStep = async (page, text) => {
   const seen = await waitUntil(() => barText(page), (shown) => shown === text);
   assert(seen === text, `the tutorial bar says "${seen}", not "${text}"`);
 };
+// A lesson started or retried reloads the table page, and a read caught in that reload reads nothing and is tried again.
 const field = async (page, name) => {
-  const values = await tableOf(page).locator('dt', { hasText: name }).locator('xpath=following-sibling::dd[1]').allTextContents();
+  const values = await tableOf(page).locator('dt', { hasText: name }).locator('xpath=following-sibling::dd[1]').allTextContents().catch(() => []);
   return values[0];
 };
 const fieldIs = async (page, name, expected) => {
