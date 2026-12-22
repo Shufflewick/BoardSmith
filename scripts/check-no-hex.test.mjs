@@ -11,6 +11,8 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 const PROBE_FILE = path.join(PROJECT_ROOT, 'src', 'ui', '__hexprobe__', 'probe.vue');
 const CONFIG_FILE = path.join(PROJECT_ROOT, '.stylelintrc.cjs');
+// stylelint loads the config itself, so this links it for `vitest run --changed`.
+import.meta.glob('/.stylelintrc.cjs');
 
 async function hexWarningsFor(cssDeclaration) {
   const result = await stylelint.lint({
