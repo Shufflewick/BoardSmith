@@ -228,6 +228,15 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
   };
 
+  // What the table says the move may pick next, or null when it cannot be reached.
+  const reached = async (current: Making): Promise<Next | null> => {
+    try {
+      return await link.nextPick({ move: current.move, picks: current.picks });
+    } catch {
+      return null;
+    }
+  };
+
   // The move goes back to how it was when the table cannot be reached, so the player can send it again.
   const play = async (begun: Begun, picks: Picks): Promise<void> => {
     const was = making.value;
@@ -337,23 +346,13 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit, and the whole move when the table cannot be reached.
   const recheck = async (asked: number): Promise<void> => {
     for (let current = making.value; current !== null; current = making.value) {
-      let again: Next | null;
-      try {
-        again = await link.nextPick({ move: current.move, picks: current.picks });
-      } catch {
-        again = null;
-      }
+      const again = await reached(current);
       if (asked !== shows) return;
       const latest = making.value;
       if (latest?.move === current.move && latest.picks === current.picks) {
-        if (again === null) {
-          error.value = LOST;
-          return;
-        }
-        if (error.value === LOST) error.value = null;
-        const now = refreshed({ ...latest, view: shown.value! }, again);
+        const now = again === null ? { making: latest, reason: LOST } : refreshed({ ...latest, view: shown.value! }, again);
         making.value = now.making;
-        if (now.reason !== undefined) error.value = now.reason;
+        error.value = now.reason ?? (error.value === LOST ? null : error.value);
         return;
       }
     }
