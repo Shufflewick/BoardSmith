@@ -18,18 +18,18 @@ export interface SpawnResult {
   stderr: string;
 }
 
-export async function spawnCli(args: string[], cwd: string = REPO_ROOT): Promise<SpawnResult> {
-  return spawnBin(CLI_BIN, args, cwd);
+export async function spawnCli(args: string[], cwd: string = REPO_ROOT, env: NodeJS.ProcessEnv = process.env): Promise<SpawnResult> {
+  return spawnBin(CLI_BIN, args, cwd, env);
 }
 
 export async function spawnPipelineCli(args: string[], cwd: string = REPO_ROOT): Promise<SpawnResult> {
   return spawnBin(PIPELINE_BIN, args, cwd);
 }
 
-async function spawnBin(bin: string, args: string[], cwd: string): Promise<SpawnResult> {
+async function spawnBin(bin: string, args: string[], cwd: string, baseEnv: NodeJS.ProcessEnv = process.env): Promise<SpawnResult> {
   try {
     // vitest sets FORCE_TTY="" in its workers, and the vitest a CLI starts reads any FORCE_TTY as a terminal and prints colours.
-    const { FORCE_TTY: _workerTty, ...env } = process.env;
+    const { FORCE_TTY: _workerTty, ...env } = baseEnv;
     // vitest colours its output on Windows even off a terminal, so the run is told plainly to print none.
     const { stdout, stderr } = await execFileAsync(process.execPath, [bin, ...args], { cwd, env: { ...env, NO_COLOR: '1' } });
     return { code: 0, stdout, stderr };

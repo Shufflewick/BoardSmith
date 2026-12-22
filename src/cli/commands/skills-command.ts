@@ -10,11 +10,10 @@ import { listFiles } from '../lib/source-files.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { toPosix } from '../lib/posix-path.js';
 import { SHARED_ROOT, SOURCE_STAMP, skillRootsUnder } from '../lib/skills-tree-hash.js';
-import { type Harness, ROLE_AGENT_FILES, renderRoleAgent, roleAgentDirs, roleAgentFileName, roleAgentPromptSource } from './role-agent-files.js';
+import { type Harness, type SkillsTarget, ROLE_AGENT_FILES, renderRoleAgent, roleAgentDirs, roleAgentFileName, roleAgentPromptSource } from './role-agent-files.js';
 
 interface InstallOptions {
   force?: boolean;
-  local?: boolean;
   skipLink?: boolean;
 }
 
@@ -72,12 +71,8 @@ interface InstallLayout {
   agentDirs: Record<Harness, string>;
 }
 
-function installLayout(base: string, local: boolean): InstallLayout {
-  return { skillRoots: skillRootsUnder(base), agentDirs: roleAgentDirs(base, local) };
-}
-
-function commandLayout(local: boolean | undefined): InstallLayout {
-  return local ? installLayout(process.cwd(), true) : installLayout(homedir(), false);
+function installLayout(target: SkillsTarget): InstallLayout {
+  return { skillRoots: skillRootsUnder(target.dir), agentDirs: roleAgentDirs(target) };
 }
 
 function agentFiles(layout: InstallLayout): Array<{ path: string; harness: Harness; role: (typeof ROLES)[number] }> {
@@ -262,25 +257,25 @@ function linkGlobally(boardsmithRoot: string): void {
 
 // Exact names, not bs-*, so an author's own bs- skill or agent stays in git; every installed file names this machine's absolute paths.
 export function localInstallIgnores(): string[] {
-  return ownedPaths(installLayout('', true)).map((path) => `/${toPosix(path)}`);
+  return ownedPaths(installLayout({ kind: 'project', dir: '' })).map((path) => `/${toPosix(path)}`);
 }
 
 // The home folder's install is loaded by every session, so only another folder's own install needs copying.
 export function hasLocalInstall(dir: string): boolean {
   const home = homedir();
   if (existsSync(home) && realpathSync(dir) === realpathSync(home)) return false;
-  const layout = installLayout(dir, true);
+  const layout = installLayout({ kind: 'project', dir });
   return layout.skillRoots.some((root) => existsSync(join(root, SOURCE_STAMP))) || agentFiles(layout).some(({ path }) => existsSync(path));
 }
 
 // A harness loads skills and agents only from the folder a session starts in, so a game made below a local install needs its own.
 export async function installLocalSkills(projectDir: string): Promise<void> {
-  await copySkillTree(boardsmithPackageRoot(), installLayout(projectDir, true), false);
+  await copySkillTree(boardsmithPackageRoot(), installLayout({ kind: 'project', dir: projectDir }), false);
 }
 
-export async function installSkillsCommand(options: InstallOptions = {}): Promise<void> {
+export async function installSkillsCommand(target: SkillsTarget, options: InstallOptions = {}): Promise<void> {
   const boardsmithRoot = boardsmithPackageRoot();
-  const layout = commandLayout(options.local);
+  const layout = installLayout(target);
 
   const installed = await copySkillTree(boardsmithRoot, layout, options.force ?? false);
 
@@ -332,16 +327,16 @@ export async function installSkillsCommand(options: InstallOptions = {}): Promis
   console.log(styleText('gray', 'to start designing your first game. A session that was already open does not see the newly installed skills.'));
   console.log('');
 
-  if (options.local) {
+  if (target.kind === 'project') {
     console.log(styleText('yellow', 'Note: Installed locally to this project.'));
     console.log('Run without --local to install globally.');
   }
 }
 
-export async function uninstallSkillsCommand(options: { local?: boolean } = {}): Promise<void> {
+export async function uninstallSkillsCommand(target: SkillsTarget): Promise<void> {
   let removedAny = false;
 
-  for (const itemPath of ownedPaths(commandLayout(options.local))) {
+  for (const itemPath of ownedPaths(installLayout(target))) {
     if ((await readIfExists(itemPath, fs.lstat)) === undefined) continue;
     await fs.rm(itemPath, { recursive: true, force: true });
     console.log(styleText('gray', `  Removed: ${itemPath}`));
