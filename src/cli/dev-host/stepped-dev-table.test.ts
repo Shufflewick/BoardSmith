@@ -127,6 +127,26 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(table.shown().moves).toEqual([{ expire: 1, window: 0 }]);
   });
 
+  it("asks a bot to move only for a seat with an open move that is not optional", () => {
+    const squads = rulesFor(defineSchema({ turn: value<number>() }));
+    const game = squads.game({
+      name: 'Squads',
+      players: { min: 2, max: 2 },
+      setup: () => ({ turn: 1 }),
+      moves: {
+        rearrange: squads.move({ label: 'Rearrange squads', who: () => 2, optional: true }).apply(() => {}),
+        end: squads.move({ label: 'End turn', who: (state) => state.turn }).apply(({ draft }) => {
+          draft.turn = 3 - draft.turn;
+        }),
+      },
+      bot: { fill: (view) => view, score: () => 0.5 },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [2] });
+    expect(table.owed()).toBeNull();
+    table.play(1, { move: 'end', picks: {}, step: table.shown().frames[1]!.view.offers!.step }, 0);
+    expect(table.owed()).toMatchObject({ search: { request: { seat: 2 } } });
+  });
+
   it('stops the bots after a long run of their moves with no other step between, and says so', () => {
     const chat = rulesFor(defineSchema({ said: value<number>() }));
     const game = chat.game({

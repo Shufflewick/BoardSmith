@@ -1,4 +1,4 @@
-import { addressedTo, canUndo, carryOf, due, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, awaited, canUndo, carryOf, due, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
 import { gameResult } from '../../stepped/platform.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
@@ -193,7 +193,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   // A bot seat's search, from what its seat sees, seeded by the move list so a replay finds the same move.
   const botSearch = (state: State<unknown>): Answer | { readonly search: BotSearch } | null => {
     const seatOffers = offers(game, state);
-    const seat = options.bots.find((bot) => seatOffers[bot]!.moves.some((offer) => offer.available));
+    const seat = options.bots.find((bot) => awaited(game, seatOffers[bot]!));
     if (seat === undefined) return null;
     let run = 0;
     while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;

@@ -207,7 +207,8 @@ bot: {
 Each request is the bot seat's view, the number of seats, the seat, a seed and a level. The bot
 answers with a move and its picks, which the platform submits for that seat like any other move.
 The same view, seed and level always give the same move. The bot runs in the browser from the same
-`rules.js` a build ships, so it costs no server time.
+`rules.js` a build ships, so it costs no server time. The platform asks the bot only for a seat with an open
+move that is not `optional`.
 
 ## Testing a bot
 
@@ -247,7 +248,7 @@ move is clearly best, and expect the bot to find it at `easy`.
 
 `boardsmith dev --bot 2` seats the bot in seat 2 (`--bot 2,3` seats it in both; leave at least one
 seat for yourself). Whenever a bot
-seat has a move to make, dev asks the bot at `medium` and plays its answer, which shows in the move
+seat has a move to make that is not `optional` (see [Move options](./rules.md#move-options)), dev asks the bot at `medium` and plays its answer, which shows in the move
 list like any other move. Dev opens no tab for a bot seat. A bot does not move while the table
 stands back in the move list; make a move there, or go back to the last move. After 50 bot moves
 in a row with no other step between, dev stops the bots and says so, until you move. `--bot` is refused

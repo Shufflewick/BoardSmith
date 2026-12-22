@@ -350,3 +350,22 @@ describe('referrals on the wire', () => {
     expect(sent(wire.worldJoin(ended, { seat: 2, inviterSeat: 1, now: 5 }))).toEqual({ ok: false, reason: 'This world has ended, so nothing more can happen in it.' });
   });
 });
+
+describe('optional moves on the wire', () => {
+  it('names the moves no seat is waited on for, so a host asks a bot to move only for a seat with another open move', () => {
+    const squads = rulesFor(defineSchema({ turn: value<number>() }));
+    const game = squads.game({
+      name: 'Squads',
+      players: { min: 2, max: 2 },
+      setup: () => ({ turn: 1 }),
+      moves: {
+        rearrange: squads.move({ label: 'Rearrange squads', who: () => 2, optional: true }).apply(() => {}),
+        end: squads.move({ label: 'End turn', who: (state) => state.turn }).apply(({ draft }) => {
+          draft.turn = 3 - draft.turn;
+        }),
+      },
+    });
+    expect(sent(rulesWire(game).optional)).toEqual(['rearrange']);
+    expect(sent(rulesWire(checkers).optional)).toEqual([]);
+  });
+});

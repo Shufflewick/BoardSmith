@@ -1,4 +1,4 @@
-import { begin, definitionOf, ended, key, nextPick, offers, play, setUp, type GameRules, type Lesson, type LessonOutcome, type Move, type PickOffer, type Played, type SeatOffers, type Submission, type Tutorial, type TutorialStep } from './moves.js';
+import { awaited, begin, definitionOf, ended, key, nextPick, offers, play, setUp, type GameRules, type Lesson, type LessonOutcome, type Move, type PickOffer, type Played, type SeatOffers, type Submission, type Tutorial, type TutorialStep } from './moves.js';
 import { searchMove } from './bot.js';
 import { addressedTo, type Addressed } from './events.js';
 import { due, runWork } from './platform.js';
@@ -94,7 +94,7 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
   // The move of the first seat the bot finds one for; null when no other seat can move, or the bot finds none, so the learner is to act.
   const botMove = (at: Position<T, E>): Position<T, E> | null => {
     const seatOffers = offers(game, at.state);
-    const seats = Object.keys(seatOffers).map(Number).filter((one) => one !== learner && seatOffers[one]!.moves.some((offer) => offer.available));
+    const seats = Object.keys(seatOffers).map(Number).filter((one) => one !== learner && awaited(game, seatOffers[one]!));
     if (seats.length === 0) return null;
     if (lesson.bot === undefined) throw new Error(`${game.name}’s lesson "${id}" leaves seat ${seats[0]} a move to make, but no bot plays it. Give the lesson a bot, or script the move as a step.`);
     for (const seat of seats) {

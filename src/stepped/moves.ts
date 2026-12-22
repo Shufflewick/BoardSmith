@@ -55,6 +55,8 @@ export interface MoveOptions<T, Phase> {
   readonly when?: (context: MoveContext<T>) => true | string;
   /** Why the rules forbid taking this move back, when they do: told to a seat that tries. A function is asked in the position before the move, and returns undefined when the move may be taken back. */
   readonly irreversible?: string | ((context: MoveContext<T>) => string | undefined);
+  /** No seat is waited on for it: a host asks a bot to move only for a seat with an open move that is not optional. */
+  readonly optional?: true;
 }
 
 type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key extends K ? V : P[Key & keyof P] };
@@ -150,7 +152,7 @@ export interface ReactionOptions<T> {
 /** A reaction being declared: its moves, made only by the seats it asks. */
 export interface Reaction<T, E> {
   /** Declare one of the answers to this reaction. The seats it asks make it, in any phase. */
-  move(options: Omit<MoveOptions<T, never>, 'who' | 'phase'>): MoveBuilder<T, {}, E>;
+  move(options: Omit<MoveOptions<T, never>, 'who' | 'phase' | 'optional'>): MoveBuilder<T, {}, E>;
 }
 
 /** What a work's apply is handed: the draft, the result the platform worked out, and the engine's tools. */
@@ -411,6 +413,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     reaction: (reaction) => ({
       move: (move) => {
         const asks = reaction as ReactionOptions<unknown>;
+        if (Object.hasOwn(move, 'optional')) throw new Error(`${move.label} answers ${asks.label}, which the table waits on, so it cannot be optional. Leave optional out.`);
         return builder({ options: { ...move, who: (state, seats) => asks.asks(state, seats) ?? [] } as MoveDefinition['options'], stages: [], checks: [], hints: [], reaction: asks }) as never;
       },
     }),
@@ -523,6 +526,16 @@ export type Waiting = { readonly label: string; readonly reaction: ReactionOptio
 
 export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readonly<Record<number, SeatOffers>> = offers(game, state)): boolean {
   return waitingOn(game, state.data, seatsOf(state as State<unknown>).length) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
+}
+
+export function optionalMoves<T>(game: GameRules<T>): readonly string[] {
+  return Object.entries(game.moves).flatMap(([name, move]) => (definitionOf(move as Move<unknown>).options.optional === true ? [name] : []));
+}
+
+/** Whether the table waits on a seat, so a host asks its bot to move: it has an open move that is not optional. */
+export function awaited<T>(game: GameRules<T>, seatOffers: SeatOffers): boolean {
+  const optional = optionalMoves(game);
+  return seatOffers.moves.some((offer) => offer.available && !optional.includes(offer.move));
 }
 
 export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>, seats: number): Waiting | null {
