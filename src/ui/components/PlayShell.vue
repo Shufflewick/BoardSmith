@@ -104,7 +104,10 @@ const expanded = computed({
 // A change of layout unmounts the controls drawn for the old one, and the phone layout hides the sidebar behind its menu while wider ones hide the menu.
 const layout = computed(() => (props.isCompact ? 'phone' : railDrawn.value ? 'rail' : 'full'));
 // Chromium drops focus from a control the new layout's CSS hides before the media query reports the change.
-let focusDropped: boolean = false;
+let focusDropped = false;
+function noteFocusout(event: FocusEvent): void {
+  focusDropped = event.relatedTarget === null;
+}
 const hasNoFocus = (el: Element | null) => el === null || el === document.body;
 watch(layout, async (now) => {
   if (now !== 'phone' && expanded.value) expanded.value = false;
@@ -313,7 +316,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
     @focusin="focusDropped = false"
-    @focusout="focusDropped = $event.relatedTarget === null"
+    @focusout="noteFocusout"
   >
     <div class="stage">
       <aside
