@@ -592,6 +592,38 @@ describe("the table page's log", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('closes the open log on Escape from its Log button too', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
+    const opener = wrapper.get<HTMLButtonElement>('.sidebar [aria-controls="bs-stepped-log"]').element;
+    opener.click();
+    await flushPromises();
+    opener.focus();
+    opener.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(wrapper.find('section[aria-label="Message log"]').exists()).toBe(false);
+  });
+
+  it('takes no repeat of a held Enter on the Log button or the log, which would flick the log open and shut', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
+    const held = () => new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    const onOpener = held();
+    wrapper.get('.sidebar [aria-controls="bs-stepped-log"]').element.dispatchEvent(onOpener);
+    await wrapper.get('.sidebar [aria-controls="bs-stepped-log"]').trigger('click');
+    await flushPromises();
+    const onClose = held();
+    document.activeElement!.dispatchEvent(onClose);
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Close message log');
+    expect([onOpener.defaultPrevented, onClose.defaultPrevented]).toEqual([true, true]);
+  });
+
   it('still counts lines the collapsed sidebar never showed once the screen turns to a phone', async () => {
     const host = hostPage();
     const wrapper = table(host);

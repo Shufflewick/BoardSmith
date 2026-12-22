@@ -17,6 +17,11 @@ watch(() => props.rail, (rail) => {
 });
 watch([() => props.rail, open], ([rail, isOpen]) => emit('shown', !rail || isOpen), { immediate: true });
 
+// A held Enter repeats a click, and each click moves focus to the other button, so the log would flick open and shut.
+const once = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault();
+};
+
 function close(): void {
   open.value = false;
   void nextTick(() => opener.value?.focus());
@@ -38,11 +43,13 @@ function close(): void {
       :aria-expanded="open"
       :aria-label="unread > 0 ? `Message log, ${unread} new` : 'Message log'"
       @click="open = !open"
+      @keydown.enter="once"
+      @keydown="open && handleEscape($event, close)"
     >
       Log<span v-if="unread > 0" class="bs-stepped-log__unread" aria-hidden="true">{{ unread }}</span>
     </button>
     <Teleport v-if="open" to="#bs-game-modal">
-      <section id="bs-stepped-log" class="bs-stepped-log bs-stepped-log--over" aria-label="Message log" @keydown="handleEscape($event, close)">
+      <section id="bs-stepped-log" class="bs-stepped-log bs-stepped-log--over" aria-label="Message log" tabindex="-1" @keydown.enter="once" @keydown="handleEscape($event, close)">
         <button ref="closer" class="bs-stepped-log__close" type="button" aria-label="Close message log" @click="close">×</button>
         <ol>
           <li v-for="(line, index) in lines" :key="index">{{ line }}</li>
