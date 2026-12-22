@@ -528,7 +528,6 @@ export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readon
   return waitingOn(game, state.data, seatsOf(state as State<unknown>).length) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
 }
 
-/** The moves no seat is waited on for, by name. */
 export function optionalMoves<T>(game: GameRules<T>): readonly string[] {
   return Object.entries(game.moves).flatMap(([name, move]) => (definitionOf(move as Move<unknown>).options.optional === true ? [name] : []));
 }
