@@ -147,6 +147,9 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | `isPicked(value)` | Whether this is already part of the move in progress: a pick, a square of the path, or a marked option. Show it as chosen. |
 | `isMarked(option)` | Whether this option is marked, for a pick of several. |
 | `onEvent(handler)` | Hear each event the rules `emit` to this seat, typed as the game's event union (`GameEvent<typeof game>`). Call it in the board's `<script setup>` and it stops when the board unmounts; it also returns a function that stops it sooner. See [Animations](#animations). |
+| `onHanded(handler)` | Hear the Action Panel hand the pick being made to the board, with the move being made (`making`), to bring the board's options into view and focus the first. Call it in the board's `<script setup>` and it stops when the board unmounts; it also returns a function that stops it sooner. See [Large picks](#large-picks). |
+| `boardListens` | Whether a board hears `onHanded`, so the panel offers **Choose on the board**. |
+| `handToBoard()` | Hand the pick being made to the board, as the panel's **Choose on the board** does. |
 | `hold(reason, playback)` | Hold the seat's moves, the game's result and the host's bots until the `playback` promise settles. See [Playing a move back](#playing-a-move-back). |
 | `release()` | End every hold at once. The page calls it when the board cannot be drawn. |
 | `show(view, events)` | Used by the page, not by a board: it hands the seat each new view from the table, and its listeners the events of the move that led to it. |
@@ -291,6 +294,17 @@ function pressed(square: string): void {
 ```
 
 For a `chooseMany` pick, `seat.pick(option)` marks and unmarks, `seat.isMarked(option)` shows the marks, and `seat.confirm()` sends them. The panel's checkboxes and **Done** follow the same marks.
+
+### Large picks
+
+A pick of more than 24 options (a strike on any of a large board's spaces) draws only the first 24 in the panel, with a field that narrows the list by the options' labels as the player types, so every option can still be chosen from the panel. When the board listens with `seat.onHanded`, the panel also offers **Choose on the board**, which hands the pick to it:
+
+```ts
+const first = ref<HTMLElement | null>(null);
+seat.onHanded(() => first.value?.focus());
+```
+
+The board then takes focus on its first target, and the player picks there as on any pick.
 
 ## Styling and layout
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { key, type PickOffer } from '../moves.js';
 import type { Json } from '../state.js';
 import { useSeat } from './seat.js';
@@ -11,6 +11,22 @@ const props = defineProps<{
 
 const seat = useSeat();
 const entered = ref<string | number>('');
+
+// More buttons than this would bury the panel under a large board, so the rest are found by typing.
+const SHOWN = 24;
+const sought = ref('');
+watch(() => key([seat.making?.move, seat.making?.picks, props.next.name]), () => {
+  sought.value = '';
+});
+const many = computed(() => seat.choices.length > SHOWN);
+const found = computed(() => {
+  const words = sought.value.trim().toLowerCase();
+  return words === '' ? seat.choices : seat.choices.filter((option) => props.described(option).toLowerCase().includes(words));
+});
+const listed = computed(() => found.value.slice(0, SHOWN));
+const count = computed(() =>
+  found.value.length === 0 ? `No option matches "${sought.value.trim()}".` : found.value.length > SHOWN ? `Showing ${SHOWN} of ${found.value.length}. Type to narrow the list.` : '',
+);
 
 const enough = computed(() => {
   const { next } = props;
@@ -35,14 +51,19 @@ async function enter(): Promise<void> {
 </script>
 
 <template>
+  <div v-if="many && next.kind !== 'number' && next.kind !== 'text'" class="bs-stepped-panel__options">
+    <input v-model="sought" type="search" aria-label="Find an option" placeholder="Find an option" />
+    <button v-if="seat.boardListens" type="button" @click="seat.handToBoard()">Choose on the board</button>
+    <p class="bs-stepped-panel__count" role="status">{{ count }}</p>
+  </div>
   <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options">
-    <button v-for="option in seat.choices" :key="key(option)" type="button" @click="seat.pick(option)">
+    <button v-for="option in listed" :key="key(option)" type="button" @click="seat.pick(option)">
       {{ described(option) }}
     </button>
   </div>
   <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options">
     <legend>Choose {{ next.min }} to {{ next.max }}</legend>
-    <label v-for="option in seat.choices" :key="key(option)">
+    <label v-for="option in listed" :key="key(option)">
       <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
       {{ described(option) }}
     </label>
@@ -57,8 +78,13 @@ async function enter(): Promise<void> {
 <style scoped>
 .bs-stepped-panel__options {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.25rem;
+}
+
+.bs-stepped-panel__count {
+  margin: 0;
 }
 
 label {

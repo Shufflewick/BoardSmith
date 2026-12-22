@@ -60,12 +60,36 @@ const hiking = trail.game({
   },
 });
 
-async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, label?: OptionLabel<G>) {
+// A strike on any of a large board's spaces, as Windup Warfare's may land on thousands.
+const SPACES = Array.from({ length: 100 }, (_, i) => `s${i}`);
+const battle = rulesFor(defineSchema({ struck: value<string>(), marked: value<string[]>() }));
+const war = battle.game({
+  name: 'War',
+  players: { min: 1, max: 1 },
+  setup: () => ({ struck: '', marked: [] }),
+  moves: {
+    strike: battle
+      .move({ label: 'Strike', who: () => 1 })
+      .choose('space', () => SPACES)
+      .apply(({ draft, picks }) => {
+        draft.struck = picks.space;
+      }),
+    mark: battle
+      .move({ label: 'Mark', who: () => 1 })
+      .chooseMany('spaces', () => ({ from: SPACES, min: 1, max: 2 }))
+      .apply(({ draft, picks }) => {
+        draft.marked = picks.spaces;
+      }),
+  },
+});
+
+async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, label?: OptionLabel<G>, board?: () => void) {
   await game.open();
   const wrapper = mount(
     defineComponent({
       setup() {
         provideSeat(game.seat(1));
+        board?.();
         return () => h(ActionPanel, { label });
       },
     }),
@@ -177,5 +201,52 @@ describe('the action panel', () => {
     await game.seat(1).show({ data: {}, derived: {} });
     await nextTick();
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([]);
+  });
+
+  describe('on a pick with very many options', () => {
+    const warTable = () => table(war, start(war, { seed: 'war', seats: 1 }).state);
+    const buttons = (wrapper: Awaited<ReturnType<typeof panelOn>>['wrapper']) => wrapper.findAll('.bs-stepped-panel__options button').map((button) => button.text());
+
+    it('draws only the first of them, and finds any other by what is typed', async () => {
+      const { game, wrapper, press } = await panelOn(warTable(), ({ option }) => (option === 's57' ? 'The Ford' : undefined));
+      await press('Strike');
+      expect(buttons(wrapper)).toEqual(SPACES.slice(0, 24));
+      expect(wrapper.get('.bs-stepped-panel__count').text()).toBe('Showing 24 of 100. Type to narrow the list.');
+      await wrapper.get('input[type="search"]').setValue('FORD');
+      expect(buttons(wrapper)).toEqual(['The Ford']);
+      await wrapper.get('input[type="search"]').setValue('s9');
+      expect(buttons(wrapper)).toEqual(['s9', 's90', 's91', 's92', 's93', 's94', 's95', 's96', 's97', 's98', 's99']);
+      await press('s97');
+      expect(game.state.data.struck).toBe('s97');
+    });
+
+    it('says when nothing matches, and narrows a pick of several the same way', async () => {
+      const { game, wrapper, press } = await panelOn(warTable());
+      await press('Mark');
+      await wrapper.get('input[type="search"]').setValue('nowhere');
+      expect(wrapper.findAll('input[type="checkbox"]')).toEqual([]);
+      expect(wrapper.get('.bs-stepped-panel__count').text()).toBe('No option matches "nowhere".');
+      await wrapper.get('input[type="search"]').setValue('s42');
+      await wrapper.get('input[type="checkbox"]').trigger('change');
+      await press('Done');
+      expect(game.state.data.marked).toEqual(['s42']);
+    });
+
+    it('hands the pick to a board that listens, which hears the move being made', async () => {
+      const heard: string[] = [];
+      const tabled = warTable();
+      const { press } = await panelOn(tabled, undefined, () => {
+        tabled.seat(1).onHanded((making) => heard.push(`${making.move} ${making.next.name}`));
+      });
+      await press('Strike');
+      await press('Choose on the board');
+      expect(heard).toEqual(['strike space']);
+    });
+
+    it('offers no hand-off when no board listens', async () => {
+      const { wrapper, press } = await panelOn(warTable());
+      await press('Strike');
+      expect(wrapper.findAll('button').map((button) => button.text())).not.toContain('Choose on the board');
+    });
   });
 });
