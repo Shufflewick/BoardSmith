@@ -55,8 +55,8 @@ const offersNoUndo = async (page) => {
   assert(undos === 0, 'the action panel offers Undo with no step to take back');
 };
 
-async function open(browser, hostUrl, name) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+async function open(browser, hostUrl, name, viewport = { width: 1440, height: 900 }) {
+  const page = await browser.newPage({ viewport });
   await page.goto(new URL(`${name}/host.html`, hostUrl).href);
   await panel(page).getByRole('button').first().waitFor({ timeout: 30_000 });
   return page;
@@ -65,7 +65,7 @@ async function open(browser, hostUrl, name) {
 const GAMES = { checkers: `export { checkers as game } from ${JSON.stringify(join(STEPPED, 'examples', 'checkers.ts'))};\n`, counting: COUNTING };
 
 // Each game's host.html frames its built tutorial.html as the platform does.
-await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTutorials: GAMES }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTutorials: GAMES, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const checkers = await open(browser, hostUrl, 'checkers');
@@ -106,6 +106,13 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
       assert(moves === 0, `the action panel still offers ${moves} buttons, moves or Undo, once the tutorial is complete`);
     });
+
+    const phone = await open(browser, hostUrl, 'checkers', { width: 375, height: 812 });
+    await check("checkers on a phone: the game's state wraps inside the board area rather than running off it", async () => {
+      const fit = await tableOf(phone).locator('[data-testid="bs-board"]').evaluate((region) => ({ state: region.querySelector('dl[aria-label="Game state"]').getBoundingClientRect().right, area: region.getBoundingClientRect().right, wide: region.scrollWidth, room: region.clientWidth }));
+      assert(fit.state <= fit.area + 0.5 && fit.wide <= fit.room, `the state runs to ${fit.state}px in a board area ending at ${fit.area}px, ${fit.wide}px of content in ${fit.room}px`);
+    });
+    await phone.close();
 
     const counting = await open(browser, hostUrl, 'counting');
     await check('counting: a move the step does not ask for is refused with the step’s text, and nothing changes', async () => {

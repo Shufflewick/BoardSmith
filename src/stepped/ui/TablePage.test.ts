@@ -30,6 +30,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('style');
+  document.documentElement.removeAttribute('data-theme');
 });
 
 // A host page as the Pub's play page is: it answers each request from the rules and posts the whole view after a move.
@@ -116,6 +117,18 @@ describe("the table page's players, as the host names them", () => {
     expect(errors.mock.calls[0]![0]).toContain("The host's roster message was ignored, so the page keeps the players it had");
   });
 
+  it('keeps the players it had when the roster has a gap, as a posted sparse list arrives', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    host.roster(2);
+    // eslint-disable-next-line no-sparse-arrays
+    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Ivy' }, , { seat: 2, name: 'Ash' }] });
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Ivy', 'Rook(You)']);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('players must list { seat, name } for each seat'));
+  });
+
   it('takes a new roster in place of the last, as a world sends when seats come and go', async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -137,6 +150,27 @@ describe("the table page's players, as the host names them", () => {
     await flushPromises();
     expect(tokenColour()).toBe('#abcdef');
   });
+  it.each([
+    ['a scheme it does not know', { theme: { '--bsg-seat-2': '#abcdef' }, scheme: 'sepia' }, 'scheme must be'],
+    ['a theme that is not a list of --bsg- values', { theme: 123 }, 'theme must map'],
+    ['a theme value that is not text', { theme: { '--bsg-seat-2': 5 } }, 'theme must map'],
+    ['an Action Panel setting it does not know', { theme: { '--bsg-seat-2': '#abcdef' }, actionPanel: 'wide' }, 'actionPanel must be'],
+  ])("keeps the theme it had and says why when the host's init has %s", async (_case, init, problem) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.receive({ type: 'init', theme: { '--bsg-seat-2': '#123456' }, scheme: 'dark' });
+    host.roster(1);
+    host.receive({ type: 'init', ...init });
+    host.showState();
+    await flushPromises();
+    expect((wrapper.findAll('.side-scroll [role="listitem"] .tok')[1]!.element as HTMLElement).style.getPropertyValue('--tc')).toBe('#123456');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(panel(wrapper).exists()).toBe(false);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining(problem));
+    expect(errors.mock.calls[0]![0]).toContain("The host's init was ignored, so the page keeps the theme and settings it had");
+  });
+
   it("colours a seat the theme leaves uncoloured with the theme's accent, so its letter is inked against that", async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -186,6 +220,10 @@ describe('the Action Panel on a table page', () => {
     expect(button(wrapper, 'End Turn'), 'End Turn is available, which the board cannot make').toBeDefined();
     expect(closeActions(wrapper).exists()).toBe(false);
     expect(localStorage.getItem('boardsmith-preference:boardsmith:actionPanel')).toBeNull();
+
+    await button(wrapper, 'End Turn')!.trigger('click');
+    await flushPromises();
+    expect(panel(wrapper).exists(), 'with End Turn played, the panel goes back to the player\'s choice').toBe(false);
   });
 
   it('is held open when the board fails to draw, and says so over the board', async () => {
@@ -200,6 +238,40 @@ describe('the Action Panel on a table page', () => {
     expect(wrapper.get('[data-testid="bs-board"] [role="alert"]').text()).toBe('The board could not be drawn, so every move is in the Action Panel. no squares');
     expect(button(wrapper, 'Move')).toBeDefined();
     expect(closeActions(wrapper).exists()).toBe(false);
+  });
+
+  it('draws the board again on the next view after it failed, back to the panel the player chose', async () => {
+    const host = hostPage();
+    let broken = true;
+    const flaky = defineComponent(() => () => {
+      if (broken) throw new Error('no squares');
+      return h('p', { class: 'drawn' }, 'Board');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrapper = table(host, { board: flaky, coverage: ['move', 'endTurn'] });
+    host.showState();
+    await flushPromises();
+    expect(panel(wrapper).exists()).toBe(true);
+    broken = false;
+    host.showState();
+    await flushPromises();
+    expect(wrapper.find('.drawn').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="bs-board"] [role="alert"]').exists()).toBe(false);
+    expect(panel(wrapper).exists()).toBe(false);
+  });
+
+  it('draws a new board in place of one that failed', async () => {
+    const host = hostPage();
+    const broken = defineComponent(() => () => {
+      throw new Error('no squares');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrapper = table(host, { board: broken, coverage: ['move', 'endTurn'] });
+    host.showState();
+    await flushPromises();
+    await wrapper.setProps({ board: defineComponent(() => () => h('p', { class: 'drawn' }, 'Board')) });
+    await flushPromises();
+    expect(wrapper.find('.drawn').exists()).toBe(true);
   });
 
   it('keeps a board whose click handler throws, since it drew', async () => {
@@ -224,17 +296,6 @@ describe('the Action Panel on a table page', () => {
     host.showState();
     await flushPromises();
     expect(button(wrapper, 'Move')).toBeDefined();
-  });
-
-  it("ignores an init seed it does not know and says so, leaving the player's panel as it was", async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
-    host.receive({ type: 'init', actionPanel: 'wide' });
-    host.showState();
-    await flushPromises();
-    expect(panel(wrapper).exists()).toBe(false);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('"wide"'));
   });
 
   it('is one Actions landmark while open', async () => {
@@ -272,6 +333,22 @@ describe('the Action Panel on a table page', () => {
   });
 });
 
+describe("the table page's connection", () => {
+  it('says a lost connection in a status that was there before, so a screen reader announces it', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    const status = wrapper.get('[data-testid="bs-stepped-connection"]');
+    expect(status.attributes('role')).toBe('status');
+    expect(status.text()).toBe('');
+    host.receive({ type: 'host_chrome', items: [], connection: 'lost' });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="bs-stepped-connection"]').element).toBe(status.element);
+    expect(status.text()).toBe('Your connection was lost. Reconnecting...');
+  });
+});
+
 describe("the table page's log", () => {
   it('keeps the log in the sidebar', async () => {
     const host = hostPage();
@@ -279,6 +356,17 @@ describe("the table page's log", () => {
     host.showState();
     await flushPromises();
     expect(wrapper.get('.sidebar [aria-label="Message log"]').text()).toBe('Seat 1 moved.');
+  });
+
+  it('keeps the log out of the collapsed sidebar, which opens to show it', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
+    expect(wrapper.find('[aria-label="Message log"]').exists()).toBe(false);
+    await wrapper.get('[aria-label="Expand panel"]').trigger('click');
+    expect(wrapper.find('[aria-label="Message log"]').exists()).toBe(true);
   });
 
   it('names the drawer for the players and the log it holds', async () => {

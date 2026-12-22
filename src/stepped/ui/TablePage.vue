@@ -55,12 +55,20 @@ const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 const covered = computed(() => new Set(props.coverage ?? []));
 const uncovered = computed(() => seat.moves.some((offer) => offer.available && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)));
 const forced = computed(() => props.board === undefined || failed.value !== null || uncovered.value);
+// A failed board gets another try, drawn afresh, with each view or a new board.
+const tries = ref(0);
+watch([() => seat.view, () => props.board], () => {
+  if (failed.value === null) return;
+  failed.value = null;
+  tries.value += 1;
+});
+
+// Always there, so a screen reader hears its first message.
+const connection = computed(() => hostConnectionNote(props.frame.hostBar.chrome)?.title ?? '');
 
 // Over the board: a refusal only while the panel, which shows it too, is closed.
 function notices(panelShown: boolean): { readonly text: string; readonly role: 'status' | 'alert'; readonly tone: string }[] {
-  const connection = hostConnectionNote(props.frame.hostBar.chrome);
   return [
-    ...(connection === null ? [] : [{ text: connection.title, role: 'status' as const, tone: 'connection' }]),
     ...(ending.value === null ? [] : [{ text: ending.value, role: 'status' as const, tone: 'ending' }]),
     ...(seat.error === null || panelShown ? [] : [{ text: seat.error, role: 'alert' as const, tone: 'error' }]),
   ];
@@ -100,16 +108,17 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       @host-action="frame.hostBar.choose"
     >
       <template #board-notice="{ panelShown }">
+        <p class="bs-stepped-page__notice bs-stepped-page__notice--connection" role="status" data-testid="bs-stepped-connection">{{ connection }}</p>
         <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
       </template>
       <template #board>
-        <BoardBoundary v-if="board && failed === null"><component :is="board" /></BoardBoundary>
+        <BoardBoundary v-if="board && failed === null" :key="tries"><component :is="board" /></BoardBoundary>
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :label="label" /></template>
-      <template #sidebar-extra>
-        <section v-if="frame.log.length > 0" class="bs-stepped-page__log" aria-label="Message log">
+      <template #sidebar-extra="{ rail }">
+        <section v-if="frame.log.length > 0 && !rail" class="bs-stepped-page__log" aria-label="Message log">
           <ol>
             <li v-for="(line, index) in frame.log" :key="index">{{ line }}</li>
           </ol>
@@ -130,6 +139,10 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
   margin: 0;
   padding: var(--bsg-s2) var(--bsg-s4);
   background: var(--bsg-surface);
+}
+
+.bs-stepped-page__notice--connection:empty {
+  padding: 0;
 }
 
 .bs-stepped-page__notice--ending {

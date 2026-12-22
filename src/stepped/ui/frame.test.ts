@@ -154,7 +154,7 @@ describe('a table page in the host frame', () => {
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
     host.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 4, moves: [] } }, isComplete: true, winners: [2] });
     await flushPromises();
-    expect(wrapper.get('[role="status"]').text()).toBe('The game is over. Seat 2 won.');
+    expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
     expect(wrapper.findAll('.bs-stepped-panel button')).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@
 import { themeCSS } from '../../ui/theme.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { DevTableShown } from './stepped-dev-table.js';
+import { seatPage } from './seat-page.js';
 
 const SOCKET = '/__boardsmith-stepped';
 const TABLE_PAGE = '/index.html';
@@ -46,17 +47,16 @@ const toFrame = (message: object) => frame.contentWindow?.postMessage({ source: 
 // A table's events go to the frame with the showing they came in, never again with a view sent once more.
 function showFrame(fresh: boolean): void {
   if (!frameReady || shown === null) return;
-  const seatFrame = shown.frames[seat];
+  const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
   toFrame({ type: 'game_state', ...rest, ...(fresh && events.length > 0 ? { events } : {}) });
 }
 
-// The seats the table holds; a page whose seat the table does not hold, such as a world's seat refused its arrival, watches.
+// The seats the table holds, and this page's seat among them or watching, as its frame shows it.
 function showRoster(): void {
   if (!frameReady || shown === null) return;
-  const { players } = shown;
-  toFrame({ type: 'roster', viewer: players.some((player) => player.seat === seat) ? seat : 'spectator', players });
+  toFrame({ type: 'roster', viewer: seatPage(shown, seat).viewer, players: shown.players });
 }
 
 function moveButton(label: string, to: number, current: boolean): HTMLLIElement {

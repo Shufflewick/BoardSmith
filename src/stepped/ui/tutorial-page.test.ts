@@ -76,6 +76,28 @@ describe("the host's theme on a tutorial page", () => {
   });
 });
 
+describe("the host's settings on a tutorial page", () => {
+  it('keeps each setting the host sent when a later init leaves it out, and passes the Action Panel setting on', () => {
+    const page = framedTutorial();
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', actionPanel: 'open' });
+    page.fromHost({ type: 'init', scheme: 'light' });
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open' },
+    ]);
+  });
+
+  it('ignores a malformed init and says why, keeping the settings it had', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const page = framedTutorial();
+    page.fromHost({ type: 'init', scheme: 'dark' });
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'sepia' });
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', scheme: 'dark' }]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('scheme must be'));
+  });
+});
+
 describe("the host's bar on a tutorial page", () => {
   it('tells the host it draws the bar, and draws the items the host offers in its own top bar', async () => {
     const page = framedTutorial();

@@ -45,9 +45,16 @@ const described = (option: Json): string => {
 
 <style scoped>
 .bs-stepped-panel {
+  /* Beside the shell's turn token in the bar, never wrapped under it. */
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.bs-stepped-panel p {
+  margin: 0;
 }
 
 .bs-stepped-panel__steps {

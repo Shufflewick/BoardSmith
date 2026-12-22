@@ -159,4 +159,31 @@ describe('the keyboard keeps its place', () => {
     expect(shown(wrapper)).toBe(false);
     expect(document.activeElement).toBe(actionsControl(wrapper).element);
   });
+
+  it('moves focus from the X to Actions when the panel comes to be held open, so it never falls to the page', async () => {
+    const wrapper = mountDock({ attach: true });
+    await actionsControl(wrapper).trigger('click');
+    (closeButton(wrapper).element as HTMLElement).focus();
+    await wrapper.setProps({ actionPanelForced: true });
+    await nextTick();
+    expect(document.activeElement).toBe(actionsControl(wrapper).element);
+  });
+
+  it("moves focus from the X to the phone's menu button when the panel comes to be held open", async () => {
+    const wrapper = mountDock({ attach: true });
+    await actionsControl(wrapper).trigger('click');
+    await wrapper.setProps({ isCompact: true });
+    (closeButton(wrapper).element as HTMLElement).focus();
+    await wrapper.setProps({ actionPanelForced: true });
+    await nextTick();
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="bs-menu-toggle"]').element);
+  });
+
+  it("leaves the phone's menu open when its Actions is pressed while the panel is held open", async () => {
+    const wrapper = mountDock({ attach: true });
+    await wrapper.setProps({ isCompact: true, actionPanelForced: true, mobileExpanded: true });
+    const actions = wrapper.findAll('.mobile-strip button').find((button) => button.attributes('aria-label')?.startsWith('Actions') && !button.element.closest('[inert]'))!;
+    await actions.trigger('click');
+    expect(wrapper.emitted('update:mobileExpanded')).toBeUndefined();
+  });
 });

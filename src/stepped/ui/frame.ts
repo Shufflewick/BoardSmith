@@ -4,6 +4,7 @@ import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
 import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
 import TablePage from './TablePage.vue';
+import { readInit, type HostSettings } from './host-init.js';
 import { readRoster, type Roster } from './roster.js';
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
@@ -27,14 +28,7 @@ export type HostActionMessage = { readonly source: typeof PAGE; readonly type: '
 
 /** What the host page sends the table page it frames. The page checks each one, since any frame can post. */
 export type FrameHostMessage =
-  | {
-      readonly source: typeof HOST;
-      readonly type: 'init';
-      readonly theme?: Record<string, string>;
-      readonly scheme?: 'light' | 'dark' | 'auto';
-      /** Whether the Action Panel starts open for a player who has never chosen, such as from their account. */
-      readonly actionPanel?: ActionPanelSeed;
-    }
+  | ({ readonly source: typeof HOST; readonly type: 'init' } & HostSettings)
   // Sent after init and again whenever the seats or the viewer change.
   | ({ readonly source: typeof HOST; readonly type: 'roster' } & Roster)
   | {
@@ -134,11 +128,11 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       ending.value = state.isComplete ? { winners: state.winners } : null;
       void seat.show(viewOf(state), state.events);
     },
-    init: ({ theme, scheme, actionPanel }) => {
-      applyTheme(theme, { scheme });
-      if (actionPanel === undefined) return;
-      if (actionPanel === 'open' || actionPanel === 'closed') actionPanelSeed.value = actionPanel;
-      else console.error(`[boardsmith] The host's init set the Action Panel to ${JSON.stringify(actionPanel)}, which is neither "open" nor "closed", so the page ignored it.`);
+    init: (message) => {
+      const read = readInit(message);
+      if (typeof read === 'string') return console.error(read);
+      applyTheme(read.theme, { scheme: read.scheme });
+      if (read.actionPanel !== undefined) actionPanelSeed.value = read.actionPanel;
     },
     roster: (message) => {
       const read = readRoster(message);

@@ -74,7 +74,7 @@ defineSlots<{
   'board-notice'(props: { panelShown: boolean }): unknown;
   // Taps pass through the row except on BoardSmith's touch controls and elements that set `pointer-events: auto`.
   'touch-controls'(): unknown;
-  'sidebar-extra'(): unknown;
+  'sidebar-extra'(props: { rail: boolean }): unknown;
   'player-stats'(props: { player: Player }): unknown;
   'player-token-extra'(props: { player: Player }): unknown;
   // Under each token in the rail, beside it in the phone strip.
@@ -270,9 +270,19 @@ function toggleActions(): void {
 }
 
 function toggleActionsFromMenu(): void {
+  if (props.actionPanelForced) return;
   toggleActions();
   if (expanded.value) closeDrawer();
 }
+
+// The X goes when the panel is held open, so focus on it moves to the Actions control rather than the page.
+watch(() => props.actionPanelForced, (forced) => {
+  if (!forced || !closeEl.value?.contains(document.activeElement)) return;
+  nextTick(() => {
+    if (props.isCompact) phoneStrip.value?.focusToggle();
+    else sidebarEl.value?.querySelector<HTMLElement>('[aria-controls="bs-actionbar"]')?.focus();
+  });
+});
 
 // The theme reads this to give the host no corner while the shell draws the host's bar.
 const hostBarMark = computed(() => (props.hostChrome ? '' : undefined));
@@ -351,7 +361,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
             </template>
           </PlayersPanel>
 
-          <slot name="sidebar-extra"></slot>
+          <slot name="sidebar-extra" :rail="railDrawn"></slot>
         </div>
 
         <SidebarFooter
@@ -802,9 +812,9 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 
 .game-shell__board-content {
   flex: none;
-  /* At least the board area, so a board sized to it fills it, and wider for a board that scrolls. */
+  /* At least the board area, so a board sized to it fills it; wrapping content wraps, and a board too wide to shrink scrolls. */
   min-width: 100%;
-  width: max-content;
+  width: fit-content;
   max-width: none;
   --bsg-rail-toggle-overhang: var(--bsg-rail-toggle-reach);
 }

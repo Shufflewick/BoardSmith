@@ -23,9 +23,9 @@ const isPlayer = (player: unknown): player is RosterPlayer => {
   return isSeat(seat) && typeof name === 'string' && name.trim() !== '';
 };
 
-// In order, so a later check may rely on players being read.
+// In order, so a later check may rely on players being read. Array.from reads a posted list's gaps, which every() would skip.
 const CHECKS: readonly { readonly valid: (fields: Fields) => boolean; readonly problem: string }[] = [
-  { valid: ({ players }) => Array.isArray(players) && players.every(isPlayer), problem: 'players must list { seat, name } for each seat, seat a whole number of 1 or more and name text that is not blank.' },
+  { valid: ({ players }) => Array.isArray(players) && Array.from(players).every(isPlayer), problem: 'players must list { seat, name } for each seat, seat a whole number of 1 or more and name text that is not blank.' },
   { valid: ({ players }) => new Set((players as RosterPlayer[]).map(({ seat }) => seat)).size === (players as RosterPlayer[]).length, problem: 'players must list each seat once.' },
   { valid: ({ viewer }) => viewer === 'spectator' || isSeat(viewer), problem: "viewer must be the seat the page shows, or 'spectator' for a viewer who holds none." },
   {
