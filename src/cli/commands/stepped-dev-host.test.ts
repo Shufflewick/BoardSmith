@@ -55,6 +55,28 @@ export const game = rules.game({
 });
 `;
 
+type Shown = Extract<ToPage, { type: 'table' }>;
+
+// A page that keeps what it is told, and lets a test wait for a table it may not have been sent yet, such as one after a bot's search.
+function listening() {
+  const told: ToPage[] = [];
+  let heard = (): void => {};
+  const page = (message: ToPage): void => {
+    told.push(message);
+    heard();
+  };
+  const tableWhere = (test: (table: Shown) => boolean): Promise<Shown> =>
+    new Promise((resolve) => {
+      const look = (): void => {
+        const found = told.find((message): message is Shown => message.type === 'table' && test(message));
+        if (found === undefined) heard = look;
+        else resolve(found);
+      };
+      look();
+    });
+  return { told, page, tableWhere };
+}
+
 const hosts: SteppedDevHost[] = [];
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.close()));
@@ -64,8 +86,8 @@ async function hosted(throwsAt?: number, bots: readonly number[] = []) {
   const cwd = steppedProject({ 'src/rules/index.ts': rulesSource(throwsAt) });
   const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots });
   hosts.push(host);
-  const told: ToPage[] = [];
-  const page = await host.join((message) => told.push(message));
+  const { told, page: listener, tableWhere } = listening();
+  const page = await host.join(listener);
   let requests = 0;
   const take = async (seat: number, count: number) => {
     const shown = told.filter((message) => message.type === 'table').at(-1)!;
@@ -79,7 +101,7 @@ async function hosted(throwsAt?: number, bots: readonly number[] = []) {
     await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
     return told.at(-1)!;
   };
-  return { cwd, host, told, page, take, edit };
+  return { cwd, host, told, page, take, edit, tableWhere };
 }
 
 describe("boardsmith dev's table for a boardsmith/stepped game", () => {
@@ -114,8 +136,9 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
   });
 
   it("plays the bot's seat after the move that makes it due, showing the seat's move before the bot's", async () => {
-    const { take, told } = await hosted(undefined, [2]);
+    const { take, told, tableWhere } = await hosted(undefined, [2]);
     expect(await take(1, 1)).toMatchObject({ result: { ok: true } });
+    await tableWhere((table) => table.moves.length === 2);
     const tables = told.filter((message) => message.type === 'table');
     expect(tables.at(-2)!.moves).toEqual([{ seat: 1, move: 'take', picks: { count: 1 } }]);
     expect(tables.at(-1)!.moves).toEqual([{ seat: 1, move: 'take', picks: { count: 1 } }, { seat: 2, move: 'take', picks: { count: expect.any(Number) } }]);
@@ -184,12 +207,12 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     expect(last().deadlineAt).toBeGreaterThanOrEqual(saving + 600_000);
   });
 
-  it("runs each save's rules in a worker of its own, and stops the last one's", async () => {
+  it("runs each save's rules in a table worker and a search worker of their own, and stops the last ones", async () => {
     const before = liveRulesWorkers();
     const { edit, host } = await hosted();
     await edit(rulesSource());
     await edit(rulesSource());
-    expect(liveRulesWorkers()).toBe(before + 1);
+    expect(liveRulesWorkers()).toBe(before + 2);
     await host.close();
     expect(liveRulesWorkers()).toBe(before);
   });
@@ -409,23 +432,24 @@ describe("boardsmith dev's bot and a board's playback", () => {
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
-    const watched: ToPage[] = [];
-    const watcher = await host.join((message) => watched.push(message));
+    const { told: watched, page: watching, tableWhere } = listening();
+    await host.join(watching);
     await page.receive({ type: 'seat', seat: 1 });
     const last = () => told.filter((message) => message.type === 'table').at(-1)!;
     const moves = () => watched.filter((message) => message.type === 'table').at(-1)!.moves.length;
     const take = () => page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: last().frames[1]!.view.offers!.step } });
-    return { page, watcher, watched, last, moves, take };
+    const botMoved = () => tableWhere((table) => table.moves.length === 2);
+    return { page, watched, last, moves, take, botMoved };
   }
 
   it("waits for the seat's page to say whether it plays back a move's events, and for the playback to end, before the bot moves", async () => {
-    const { page, last, moves, take } = await battle();
+    const { page, last, moves, take, botMoved } = await battle();
     await take();
     expect(moves()).toBe(1);
     await page.receive({ type: 'playback', holding: true, eventsId: last().eventsId });
     expect(moves()).toBe(1);
     await page.receive({ type: 'playback', holding: false, eventsId: last().eventsId });
-    expect(moves()).toBe(2);
+    await botMoved();
   });
 
   it("keeps waiting when the page's answer is to events older than the last it was sent", async () => {
@@ -436,17 +460,16 @@ describe("boardsmith dev's bot and a board's playback", () => {
   });
 
   it('lets the bot move once the only page holding it closes, even with its playback message still waiting its turn', async () => {
-    const { page, watcher, last, moves, take } = await battle();
+    const { page, last, take, botMoved } = await battle();
     await take();
     const queued = page.receive({ type: 'playback', holding: true, eventsId: last().eventsId });
     page.leave();
     await queued;
-    await watcher.receive({ type: 'save' });
-    expect(moves()).toBe(2);
+    await botMoved();
   });
 
   it('stops waiting for a page that never answers, and says so', async () => {
-    const { watcher, watched, moves, take } = await battle();
+    const { watched, moves, take, botMoved } = await battle();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       await take();
@@ -455,8 +478,56 @@ describe("boardsmith dev's bot and a board's playback", () => {
     } finally {
       vi.useRealTimers();
     }
-    await watcher.receive({ type: 'save' });
-    expect(moves()).toBe(2);
+    await botMoved();
     expect(watched.some((message) => message.type === 'table' && message.notice?.includes("Seat 1's page did not say its playback ended within 190 seconds, so the bots play on."))).toBe(true);
+  });
+});
+
+// Seat 1 takes a stone whenever it likes, and seat 2's bot says how many stones it sees once; its bot's search waits for the gate file to exist.
+const gatedSource = (gate: string) => `import { existsSync } from 'node:fs';
+import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ stones: value<number>(), said: value<number | null>() });
+const rules = rulesFor(schema);
+export const game = rules.game({
+  name: 'Gated',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: 15, said: null }),
+  moves: {
+    take: rules.move({ label: 'Take', who: () => 1 }).apply(({ draft }) => {
+      draft.stones -= 1;
+    }),
+    say: rules
+      .move({ label: 'Say', who: (state) => (state.said === null ? 2 : []) })
+      .number('n', () => ({ min: 0, max: 15 }))
+      .apply(({ draft, picks }) => {
+        draft.said = picks.n;
+      }),
+  },
+  bot: {
+    fill: (view) => {
+      while (!existsSync(${JSON.stringify(gate)}));
+      return view;
+    },
+    candidates: (state) => [{ move: 'say', picks: { n: state.stones } }],
+    score: () => 0.5,
+  },
+});
+`;
+
+describe("boardsmith dev's table while a bot searches", () => {
+  it("answers the seats while the bot searches, and searches again when a seat's move makes the answer stale", async () => {
+    const cwd = steppedProject();
+    const gate = join(cwd, 'gate');
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), gatedSource(gate));
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
+    hosts.push(host);
+    const { told, page: listener, tableWhere } = listening();
+    const page = await host.join(listener);
+    const step = told.filter((message) => message.type === 'table').at(-1)!.frames[1]!.view.offers!.step;
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step } });
+    expect(told.find((message) => message.type === 'answer')).toMatchObject({ result: { ok: true } });
+    writeFileSync(gate, '');
+    const botSaid = await tableWhere((table) => table.moves.some((step) => 'move' in step && step.move === 'say'));
+    expect(botSaid.frames[1]!.view.data).toEqual({ stones: 14, said: 14 });
   });
 });

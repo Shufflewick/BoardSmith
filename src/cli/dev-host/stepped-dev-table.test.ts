@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, events, rulesFor, value, type GameRules } from '../../stepped/index.js';
+import { defineSchema, events, rulesFor, searchMove, value, type GameRules } from '../../stepped/index.js';
 import { replay } from '../../stepped/testing.js';
 import { createDevTable } from './stepped-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../stepped/examples/campfire.js';
@@ -31,6 +31,12 @@ const stones = (most: number): GameRules<unknown> =>
     result: (state) => ({ winners: [3 - state.turn] }),
     bot: { fill: (view) => view, score: (state, seat) => (state.stones === 0 ? (state.turn === seat ? 0 : 1) : 0.5) },
   }) as unknown as GameRules<unknown>;
+
+// What the dev host does with what the table owes: a bot's search runs, then its answer goes back to the table.
+const owe = (game: GameRules<unknown>, table: ReturnType<typeof createDevTable>) => {
+  const owed = table.owed();
+  return owed !== null && 'search' in owed ? table.playBot(owed.search.id, searchMove(game, owed.search.request)) : owed;
+};
 
 const take = (table: ReturnType<typeof createDevTable>, seat: number, count: number) => {
   const answer = table.play(seat, { move: 'take', picks: { count }, step: table.shown().frames[seat]!.view.offers!.step }, 0);
@@ -71,16 +77,17 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
   });
 
   it("plays a bot seat's move when it is due, as its seat's view and a seed from the move list give it, and none while the table stands back in time", () => {
-    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null, bots: [2] });
+    const game = stones(3);
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [2] });
     expect(table.owed()).toBeNull();
     take(table, 1, 1);
-    expect(table.owed()).toEqual({ ok: true });
+    expect(owe(game, table)).toEqual({ ok: true });
     expect(table.shown().moves).toEqual([{ seat: 1, move: 'take', picks: { count: 1 } }, { seat: 2, move: 'take', picks: expect.objectContaining({ count: expect.any(Number) }) }]);
     expect(table.owed()).toBeNull();
     table.travel(1);
     expect(table.owed()).toBeNull();
-    const first = createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null, bots: [1] });
-    expect(first.owed()).toEqual({ ok: true });
+    const first = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [1] });
+    expect(owe(game, first)).toEqual({ ok: true });
     expect(first.shown().moves[0]).toMatchObject({ seat: 1, move: 'take' });
   });
 
@@ -134,12 +141,35 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
       bot: { fill: (view) => view, score: () => 0.5 },
     }) as unknown as GameRules<unknown>;
     const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [2] });
-    let owed = table.owed();
-    for (let made = 0; owed?.ok === true; made += 1) owed = table.owed();
+    let owed = owe(game, table);
+    for (let made = 0; owed?.ok === true; made += 1) owed = owe(game, table);
     expect(owed).toEqual({ ok: false, reason: 'The bots have made 50 moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.' });
     expect(table.shown().moves).toHaveLength(50);
     table.play(1, { move: 'talk', picks: {}, step: table.shown().frames[1]!.view.offers!.step }, 0);
-    expect(table.owed()).toEqual({ ok: true });
+    expect(owe(game, table)).toEqual({ ok: true });
+  });
+
+  it("drops a bot's answer once the table has moved on from the position it searched, and hands out a new search", () => {
+    const counted = rulesFor(defineSchema({ said: value<number>() }));
+    const game = counted.game({
+      name: 'Counting',
+      players: { min: 2, max: 2 },
+      setup: () => ({ said: 0 }),
+      moves: {
+        count: counted.move({ label: 'Count', who: () => [1, 2] }).apply(({ draft }) => {
+          draft.said += 1;
+        }),
+      },
+      bot: { fill: (view) => view, score: () => 0.5 },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [2] });
+    const owed = table.owed();
+    if (owed === null || !('search' in owed)) throw new Error('The bot was not asked to search.');
+    table.play(1, { move: 'count', picks: {}, step: table.shown().frames[1]!.view.offers!.step }, 0);
+    expect(table.playBot(owed.search.id, searchMove(game, owed.search.request))).toBeNull();
+    expect(table.shown().moves).toEqual([{ seat: 1, move: 'count', picks: {} }]);
+    expect(owe(game, table)).toEqual({ ok: true });
+    expect(table.shown().moves).toEqual([{ seat: 1, move: 'count', picks: {} }, { seat: 2, move: 'count', picks: {} }]);
   });
 
   it('refuses to let time run out when no time limit is running', () => {
