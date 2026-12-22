@@ -149,7 +149,12 @@ choosing a lesson puts its id in the page's address. A link naming no lesson of 
 the first and says so.
 
 The tutorial page runs the rules in the browser, and the lessons' work and bot with them. It needs
-no server and no other players, and nothing it does is saved. On the platform, players open the
+no server and no other players, and nothing it does is saved. The page waits while the bot searches
+and the work runs, so give a lesson the lightest bot level that teaches what it should.
+
+When a lesson cannot go on (its setup, a scripted step, its goal, the work or the bot throws, or
+the bot keeps moving: 50 bot moves in a row with no learner move between stop it), the bar says
+why and the learner can retry it or choose another lesson. On the platform, players open the
 same page from the game's page, and the page tells the platform the tutorial is complete once every
 lesson is passed, in any order.
 

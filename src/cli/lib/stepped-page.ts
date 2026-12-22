@@ -57,7 +57,7 @@ const entryModule = (): string =>
     '',
   ].join('\n');
 
-// The rules run in the tutorial page itself: a tutorial has no bot to search, so it needs no worker.
+// The rules run in the tutorial page itself, a lesson's work and bot search with them, so the page waits while they run.
 const tutorialEntryModule = (rulesPath: string): string =>
   [
     `import { game } from ${JSON.stringify(toPosix(join(rulesPath, 'index.ts')))};`,

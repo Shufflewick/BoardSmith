@@ -186,6 +186,40 @@ describe('a lesson played against the bot, to a goal', () => {
     const game = counting({ learner: 1, lessons: [{ id: 'alone', title: 'Alone', goal: { text: 'Reach six.', outcome: () => null } }] });
     const lesson = createLesson(game, 'alone');
     expect(() => lesson.play({ move: 'add', picks: { amount: 1 }, step: 0 })).toThrow('Counting’s lesson "alone" leaves seat 2 a move to make, but no bot plays it. Give the lesson a bot, or script the move as a step.');
+    expect(total(lesson)).toBe(0);
+    expect(lesson.shown().view.canUndo).toBe(false);
+  });
+
+  it('stops a bot that keeps moving with no move of the learner’s between', () => {
+    const tapping = rulesFor(defineSchema({ taps: value<number>() }));
+    const tap = tapping.move({ label: 'Tap', who: () => [1, 2] }).apply(({ draft }) => {
+      draft.taps += 1;
+    });
+    const game = tapping.game({
+      name: 'Tapping',
+      players: { min: 2, max: 2 },
+      setup: () => ({ taps: 0 }),
+      moves: { tap },
+      bot: { fill: (view) => view, score: () => 0.5 },
+      tutorial: { learner: 1, lessons: [{ id: 'tap', title: 'Tapping', bot: 'easy', goal: { text: 'Tap.', outcome: () => null } }] },
+    });
+    expect(() => createLesson(game, 'tap')).toThrow('The bot made 50 moves in a row in Tapping’s lesson "tap" with no move of the learner’s between, so the lesson stopped.');
+  });
+
+  it('hands the learner the move when the bot finds none for a seat it is offered one', () => {
+    const game = rules.game({
+      name: 'Counting',
+      players: { min: 2, max: 2 },
+      setup: () => start,
+      moves: { add: rules.move({ label: 'Add', who: (state) => (state.total < 6 ? [1, 2] : []) }).choose('amount', () => [1, 2]).apply(({ draft, picks }) => {
+        draft.total += picks.amount;
+      }) },
+      bot: { ...bot, candidates: () => [] },
+      tutorial: { learner: 1, lessons: [{ id: 'free', title: 'Free', bot: 'easy', goal: { text: 'Add.', outcome: () => null } }] },
+    });
+    const lesson = createLesson(game, 'free');
+    expect(lesson.play({ move: 'add', picks: { amount: 2 }, step: 0 })).toMatchObject({ ok: true });
+    expect(total(lesson)).toBe(2);
   });
 
   it('is failed when the game ends before its goal decides', () => {

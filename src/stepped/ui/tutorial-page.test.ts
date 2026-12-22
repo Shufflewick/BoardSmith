@@ -5,18 +5,23 @@ import { checkers } from '../examples/checkers.js';
 import { defineSchema, events, rulesFor, value, type GameRules } from '../index.js';
 import { mountTutorial } from './tutorial-page.js';
 
-// The platform page that frames the tutorial.
+// The platform page that frames the tutorial, and the table pages it frames: a new lesson run loads a fresh one.
 function framedTutorial(game: GameRules<unknown> = checkers as never) {
   const host = { postMessage: vi.fn() };
   vi.spyOn(window, 'parent', 'get').mockReturnValue(host as unknown as Window);
   mountTutorial(game);
-  const table = document.querySelector('iframe')!.contentWindow!;
-  const toTable = vi.spyOn(table, 'postMessage');
+  const toTable = vi.fn();
+  const table = () => {
+    const current = document.querySelector('iframe')!.contentWindow!;
+    if (!vi.isMockFunction(current.postMessage)) vi.spyOn(current, 'postMessage').mockImplementation(toTable);
+    return current;
+  };
+  table();
   const fromHost = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick', ...data }, source: host as unknown as Window }));
-  const fromTable = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source: table }));
+  const fromTable = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source: table() }));
   const told = () => host.postMessage.mock.calls.map(([message]) => message as Record<string, unknown>);
   const toldTable = () => toTable.mock.calls.map(([message]) => message as Record<string, unknown>);
-  return { fromHost, fromTable, told, toldTable, toTable };
+  return { fromHost, fromTable, told, toldTable };
 }
 
 const adding = rulesFor(defineSchema({ total: value<number>() }), { events: events<{ type: 'added'; amount: number }>() });
@@ -140,8 +145,20 @@ describe("the host's bar on a tutorial page", () => {
 
 const lessonPicker = () => document.querySelector<HTMLSelectElement>('select[aria-label="Lesson"]')!;
 const barText = () => document.querySelector('.bs-tutorial-bar__text')!.textContent;
+const notice = () => document.querySelector('.bs-tutorial-bar__notice')!.textContent;
 const lastTotal = (page: ReturnType<typeof framedTutorial>) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
 const play = (page: ReturnType<typeof framedTutorial>, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
+const lastAnswer = (page: ReturnType<typeof framedTutorial>) => page.toldTable().filter(({ type }) => type === 'server_response').at(-1)!.result;
+// A new run loads a fresh table page, which says it is ready again.
+const choose = (page: ReturnType<typeof framedTutorial>, id: string) => {
+  lessonPicker().value = id;
+  lessonPicker().dispatchEvent(new Event('change'));
+  page.fromTable({ type: 'game_ready', hostBar: true });
+};
+const retry = (page: ReturnType<typeof framedTutorial>) => {
+  document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+  page.fromTable({ type: 'game_ready', hostBar: true });
+};
 
 describe("a tutorial's lessons", () => {
   it('offers every lesson by title and starts the one the learner chooses, putting its id in the address to link to', () => {
@@ -149,11 +166,24 @@ describe("a tutorial's lessons", () => {
     page.fromTable({ type: 'game_ready', hostBar: true });
     expect([...lessonPicker().options].map(({ value, textContent }) => [value, textContent])).toEqual([['two', 'Adding two'], ['ten', 'Reaching ten']]);
     expect(barText()).toBe('Add two.');
-    lessonPicker().value = 'ten';
-    lessonPicker().dispatchEvent(new Event('change'));
+    choose(page, 'ten');
     expect(barText()).toBe('Reach ten.');
     expect(lastTotal(page)).toBe(9);
     expect(new URLSearchParams(location.search).get('lesson')).toBe('ten');
+  });
+
+  it('starts each run on a fresh table page, so nothing the learner had begun or been told carries into it', () => {
+    const page = framedTutorial(counting as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    const frame = document.querySelector('iframe')!;
+    frame.removeAttribute('src');
+    const sent = page.toldTable().length;
+    lessonPicker().value = 'ten';
+    lessonPicker().dispatchEvent(new Event('change'));
+    expect(frame.getAttribute('src')).toBe('./index.html');
+    expect(page.toldTable()).toHaveLength(sent);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable().slice(sent).map(({ type }) => type)).toEqual(['init', 'host_chrome', 'roster', 'game_state']);
   });
 
   it('starts the lesson a link names', () => {
@@ -163,11 +193,15 @@ describe("a tutorial's lessons", () => {
     expect(barText()).toBe('Reach ten.');
   });
 
-  it('says so when a link names a lesson the tutorial lacks, and starts the first', () => {
+  it('says so apart from the step when a link names a lesson the tutorial lacks, starts the first, and stops saying it once the learner moves', () => {
     history.replaceState(null, '', '?lesson=chess');
-    framedTutorial(counting as never);
+    const page = framedTutorial(counting as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
     expect(lessonPicker().value).toBe('two');
-    expect(barText()).toBe('There is no lesson "chess" in this tutorial, so it starts with the first. Add two.');
+    expect(barText()).toBe('Add two.');
+    expect(notice()).toBe('There is no lesson "chess" in this tutorial, so it starts with the first.');
+    play(page, 2, 0);
+    expect(notice()).toBe('');
   });
 
   it('retries a failed lesson from its start', () => {
@@ -176,7 +210,7 @@ describe("a tutorial's lessons", () => {
     page.fromTable({ type: 'game_ready', hostBar: true });
     play(page, 2, 0);
     expect(barText()).toBe('Past ten. Retry and add one.');
-    document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+    retry(page);
     expect(barText()).toBe('Reach ten.');
     expect(lastTotal(page)).toBe(9);
   });
@@ -189,13 +223,65 @@ describe("a tutorial's lessons", () => {
     play(page, 1, 0);
     expect(barText()).toBe('Ten.');
     expect(over()).toBe(0);
-    lessonPicker().value = 'two';
-    lessonPicker().dispatchEvent(new Event('change'));
+    choose(page, 'two');
     play(page, 2, 0);
     expect(barText()).toBe('Lesson complete.');
     expect(over()).toBe(1);
-    document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+    retry(page);
     play(page, 2, 0);
     expect(over()).toBe(1);
+  });
+});
+
+const breaking = adding.game({
+  name: 'Breaking',
+  players: { min: 1, max: 1 },
+  setup: () => ({ total: 0 }),
+  moves: { add: counting.moves.add },
+  tutorial: {
+    learner: 1,
+    lessons: [
+      { id: 'fine', title: 'Fine', steps: [{ move: 'add', picks: { amount: 1 }, text: 'Add one.' }] },
+      { id: 'goal', title: 'Goal', goal: { text: 'Add.', outcome: (state) => { if (state.total > 0) throw new Error('No goal past nothing.'); return null; } } },
+      { id: 'setup', title: 'Setup', setup: () => { throw new Error('No board.'); }, goal: { text: 'Add.', outcome: () => null } },
+    ],
+  },
+});
+
+describe('a lesson that cannot go on', () => {
+  it('refuses the move that broke it, saying why in the bar, with the board as it was', () => {
+    history.replaceState(null, '', '?lesson=goal');
+    const page = framedTutorial(breaking as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    play(page, 1, 0);
+    expect(lastAnswer(page)).toEqual({ ok: false, reason: expect.stringContaining('This lesson cannot go on: ') });
+    expect(notice()).toContain('No goal past nothing.');
+    expect(lastTotal(page)).toBe(0);
+  });
+
+  it('says why a linked lesson cannot start, and still lets the learner choose another', () => {
+    history.replaceState(null, '', '?lesson=setup');
+    const page = framedTutorial(breaking as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.told()).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
+    expect(notice()).toContain('No board.');
+    play(page, 1, 0);
+    expect(lastAnswer(page)).toEqual({ ok: false, reason: expect.stringContaining('No board.') });
+    choose(page, 'fine');
+    expect(barText()).toBe('Add one.');
+    expect(notice()).toBe('');
+  });
+
+  it('keeps the lesson it was playing when the one chosen cannot start', () => {
+    const page = framedTutorial(breaking as never);
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    lessonPicker().value = 'setup';
+    lessonPicker().dispatchEvent(new Event('change'));
+    expect(lessonPicker().value).toBe('fine');
+    expect(barText()).toBe('Add one.');
+    expect(notice()).toContain('No board.');
+    play(page, 1, 0);
+    expect(page.told().filter(({ type }) => type === 'game_over_shown')).toHaveLength(0);
+    expect(barText()).toBe('Lesson complete.');
   });
 });

@@ -10,6 +10,9 @@ import { view, viewOf } from './views.js';
 // One seed for every lesson, so its draws come out the same each time it is played.
 const TUTORIAL_SEED = 'tutorial';
 
+// Bot moves in a row with no learner move between, after which a lesson stops, as dev stops its bots: a bot seat that always has a move would otherwise play forever.
+const BOT_RUN = 50;
+
 const COMPLETE: LessonOutcome = { passed: 'Lesson complete.' };
 const UNDECIDED: LessonOutcome = { failed: 'The game ended before the lesson’s goal was reached.' };
 
@@ -93,15 +96,23 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
     return { state: played.state, log: [...at.log, ...played.log], done: at.done + (scripted ? 1 : 0), events: [...at.events, ...played.events] };
   };
 
+  let botRun = 0;
+
+  // The move of the first seat the bot finds one for; null when no other seat can move, or the bot finds none, so the learner is to act.
   const botMove = (at: Position<T, E>): Position<T, E> | null => {
     const seatOffers = offers(game, at.state);
-    const seat = Object.keys(seatOffers).map(Number).find((one) => one !== learner && seatOffers[one]!.moves.some((offer) => offer.available));
-    if (seat === undefined) return null;
-    if (lesson.bot === undefined) throw new Error(`${game.name}’s lesson "${id}" leaves seat ${seat} a move to make, but no bot plays it. Give the lesson a bot, or script the move as a step.`);
-    const step = at.state.steps[seat]!;
-    const answer = searchMove(rules, { view: viewOf(game.schema, at.state as State<unknown>, seat), seats: Object.keys(seatOffers).length, seat, seed: `${TUTORIAL_SEED}:${id}:${seat}:${step}`, level: lesson.bot });
-    if (!answer.ok) throw new Error(`The bot for seat ${seat} in the lesson "${id}" has no move: ${answer.reason}`);
-    return made(at, play(game, at.state, { seat, move: answer.move, picks: answer.picks, step }), `The bot’s move ${answer.move} for seat ${seat} in the lesson "${id}"`, false);
+    const seats = Object.keys(seatOffers).map(Number).filter((one) => one !== learner && seatOffers[one]!.moves.some((offer) => offer.available));
+    if (seats.length === 0) return null;
+    if (lesson.bot === undefined) throw new Error(`${game.name}’s lesson "${id}" leaves seat ${seats[0]} a move to make, but no bot plays it. Give the lesson a bot, or script the move as a step.`);
+    for (const seat of seats) {
+      const step = at.state.steps[seat]!;
+      const answer = searchMove(rules, { view: viewOf(game.schema, at.state as State<unknown>, seat), seats: Object.keys(seatOffers).length, seat, seed: `${TUTORIAL_SEED}:${id}:${seat}:${step}`, level: lesson.bot });
+      if (!answer.ok) continue;
+      botRun += 1;
+      if (botRun > BOT_RUN) throw new Error(`The bot made ${BOT_RUN} moves in a row in ${game.name}’s lesson "${id}" with no move of the learner’s between, so the lesson stopped. End the lesson’s goal sooner, or leave the bot seats fewer moves.`);
+      return made(at, play(game, at.state, { seat, move: answer.move, picks: answer.picks, step }), `The bot’s move ${answer.move} for seat ${seat} in the lesson "${id}"`, false);
+    }
+    return null;
   };
 
   // One thing the host owes the lesson, or null when the learner is to act or the lesson is over.
@@ -117,6 +128,7 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
   };
 
   const settled = (from: Position<T, E>): Position<T, E> => {
+    botRun = 0;
     let at = from;
     for (let next = owed(at); next !== null; next = owed(at)) at = next;
     return at;
@@ -129,7 +141,6 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
 
   return {
     learner,
-    seats: Object.keys(started.state.steps).map(Number),
     get state(): State<T> {
       return position.state;
     },
@@ -154,8 +165,8 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
       const step = steps[position.done];
       const played = step === undefined ? play(game, position.state, { seat: learner, ...submission }) : follow(game, position.state, step, { seat: learner, ...submission });
       if (!played.ok) return played;
-      before.push(position);
       const { events, ...reached } = settled({ state: played.state, log: [...position.log, ...played.log], done: position.done + (step === undefined ? 0 : 1), events: played.events });
+      before.push(position);
       position = { ...reached, events: [] };
       return { ok: true, events: addressedTo(events, learner) };
     },
