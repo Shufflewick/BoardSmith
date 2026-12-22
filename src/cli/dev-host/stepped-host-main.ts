@@ -158,6 +158,8 @@ window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
   const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; eventsId?: number };
   if (data?.source !== 'shufflewick-game') return;
+  // Until the frame loaded for this seat says it is ready, what comes is from the one it replaced, for the seat before.
+  if (!frameReady && data.type !== 'game_ready') return;
   if (data.type === 'game_ready') {
     frameReady = true;
     unanswered.clear();
