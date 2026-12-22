@@ -39,8 +39,9 @@ const listed = computed(() => {
   const visible = found.value.slice(0, shown.value);
   return [...seat.choices.filter((option) => seat.isMarked(option) && !visible.includes(option)), ...visible];
 });
+const more = computed(() => found.value.length > shown.value);
 const count = computed(() =>
-  found.value.length === 0 && words.value !== '' ? `No option matches "${sought.value.trim()}".` : found.value.length > shown.value ? `Showing ${shown.value} of ${found.value.length}. Type to narrow the list.` : '',
+  found.value.length === 0 && words.value !== '' ? `No option matches "${sought.value.trim()}".` : more.value ? `Showing ${shown.value} of ${found.value.length}. Type to narrow the list.` : '',
 );
 
 const enough = computed(() => {
@@ -66,7 +67,7 @@ async function enter(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="many && next.kind !== 'number' && next.kind !== 'text'" class="bs-stepped-panel__options">
+  <div v-if="many" class="bs-stepped-panel__options">
     <input v-model="sought" type="search" aria-label="Find an option" placeholder="Find an option" />
     <button v-if="seat.boardListens" type="button" @click="seat.handToBoard()">Choose on the board</button>
     <p class="bs-stepped-panel__count" role="status">{{ count }}</p>
@@ -75,7 +76,7 @@ async function enter(): Promise<void> {
     <button v-for="option in listed" :key="key(option)" type="button" @click="seat.pick(option)">
       {{ described(option) }}
     </button>
-    <button v-if="found.length > shown" type="button" @click="shown += SHOWN">Show more</button>
+    <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
   </div>
   <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options">
     <legend>Choose {{ next.min }} to {{ next.max }}</legend>
@@ -83,7 +84,7 @@ async function enter(): Promise<void> {
       <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
       {{ described(option) }}
     </label>
-    <button v-if="found.length > shown" type="button" @click="shown += SHOWN">Show more</button>
+    <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
     <button type="button" :disabled="!enough" @click="seat.confirm()">Done</button>
   </fieldset>
   <form v-else class="bs-stepped-panel__options" @submit.prevent="enter()">
