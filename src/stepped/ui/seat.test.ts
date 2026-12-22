@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { nextPick, offers, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
 import { createSeat, type TableLink, type TableView } from './seat.js';
@@ -185,5 +185,66 @@ describe("a seat's event listeners", () => {
     const stopSecond = seat.onEvent(() => heard.push('second'));
     await seat.show(shown(game.state, 1), [{ type: 'a' }, { type: 'b' }]);
     expect(heard).toEqual(['first', 'first']);
+  });
+});
+
+describe("a board's playback", () => {
+  const playback = () => {
+    let end!: () => void;
+    let fail!: (error: Error) => void;
+    const done = new Promise<void>((resolve, reject) => {
+      end = resolve;
+      fail = reject;
+    });
+    return { done, end, fail };
+  };
+
+  it('greys every move with its reason, and refuses them from the panel and the board, until it ends', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const piece = pieceOn(game.state, 'b6');
+    await seat.start('move');
+    const battle = playback();
+    seat.hold('The battle is playing.', battle.done);
+    expect(seat.holding).toBe('The battle is playing.');
+    expect(seat.making).toBeNull();
+    expect(seat.moves.map((offer) => [offer.available, !offer.available && offer.reason])).toEqual(seat.moves.map(() => [false, 'The battle is playing.']));
+    expect(seat.isTarget(piece)).toBe(false);
+    expect(seat.canUndo).toBe(false);
+    await seat.pick(piece);
+    expect(seat.making).toBeNull();
+    expect(seat.error).toBe('The battle is playing.');
+    battle.end();
+    await battle.done;
+    expect(seat.holding).toBeNull();
+    expect(seat.moves.find((offer) => offer.move === 'move')).toMatchObject({ available: true });
+    await seat.pick(piece);
+    expect(seat.making).toMatchObject({ move: 'move', picks: { piece } });
+  });
+
+  it('ends a playback that fails, or that runs past three minutes, and says why', async () => {
+    vi.useFakeTimers();
+    try {
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const game = table(checkers, opening());
+      await game.open();
+      const seat = game.seat(1);
+      const broken = playback();
+      seat.hold('The battle is playing.', broken.done);
+      broken.fail(new Error('no sprite'));
+      await vi.waitFor(() => expect(seat.holding).toBeNull());
+      expect(said).toHaveBeenLastCalledWith('[boardsmith] The board\'s playback "The battle is playing." failed, so the player may move again: no sprite');
+      seat.hold('The battle is playing.', playback().done);
+      vi.advanceTimersByTime(3 * 60 * 1000 - 1);
+      expect(seat.holding).toBe('The battle is playing.');
+      vi.advanceTimersByTime(1);
+      expect(seat.holding).toBeNull();
+      expect(said).toHaveBeenLastCalledWith(
+        '[boardsmith] The board\'s playback "The battle is playing." held the page for 3 minutes, the most a playback may, so the player may move again. End the promise handed to seat.hold when the playback ends.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

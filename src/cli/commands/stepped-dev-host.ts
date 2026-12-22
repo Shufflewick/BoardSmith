@@ -9,6 +9,7 @@ import type { SteppedTableCalls, SteppedTableStart } from '../dev-host/stepped-t
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
 import { readCarried, writeCarried } from '../dev-host/stepped-carry-store.js';
+import { seatPage } from '../dev-host/seat-page.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { RECORDINGS_DIR } from '../lib/stepped-game.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -29,6 +30,8 @@ export type FromPage =
   | { readonly type: 'save' }
   // The seat this page shows, sent when it opens and when it changes seat.
   | { readonly type: 'seat'; readonly seat: number }
+  // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes.
+  | { readonly type: 'playback'; readonly holding: boolean }
   | { readonly type: 'leave'; readonly seat: number };
 
 export type ToPage =
@@ -99,6 +102,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
   const departing = new Map<number, ReturnType<typeof setTimeout>>();
+  // The pages the bots wait for: each one holding a playback, or not yet said whether the events it was sent start one.
+  const held = new Set<(message: ToPage) => void>();
   const call = <K extends keyof SteppedTableCalls>(type: K, ...callArgs: SteppedTableCalls[K][0]) => current.call<SteppedTableCalls[K][1]>(type, callArgs);
 
   let turn: Promise<void> = Promise.resolve();
@@ -177,12 +182,17 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     } catch (error) {
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
-    for (const page of to) page(message);
+    for (const page of to) {
+      const seat = pages.get(page);
+      if (message.type === 'table' && typeof seat === 'number' && (seatPage(message, seat).frame?.events.length ?? 0) > 0) held.add(page);
+      page(message);
+    }
   };
 
   // The work the game waits on and the bots' moves, each shown as it is made, as the platform makes them after the step before.
   const playOwed = async (): Promise<void> => {
     for (;;) {
+      if (held.size > 0) return;
       let owed: Answer | null;
       try {
         owed = await call('owed');
@@ -257,7 +267,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
-    if (message.type === 'travel') {
+    if (message.type === 'playback') {
+      if (message.holding) held.add(page);
+      else held.delete(page);
+    } else if (message.type === 'travel') {
       await call('travel', message.to);
       timeLimit = null;
       await show();
@@ -290,8 +303,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
           }),
         leave: () => {
           pages.delete(page);
+          held.delete(page);
           void inTurn(async () => {
             await settle();
+            await playOwed();
           });
         },
       };

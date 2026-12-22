@@ -129,6 +129,8 @@ socket.addEventListener('message', (event) => {
   showBar(message);
   showRoster();
   showFrame(true);
+  // A frame still loading plays nothing back, so the host's bots need not wait for it.
+  if (!frameReady && (seatPage(message, seat).frame?.events.length ?? 0) > 0) send({ type: 'playback', holding: false });
 });
 socket.addEventListener('close', () => {
   notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
@@ -136,7 +138,7 @@ socket.addEventListener('close', () => {
 
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
-  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown };
+  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown };
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') {
     frameReady = true;
@@ -145,6 +147,10 @@ window.addEventListener('message', (event) => {
     toFrame({ type: 'host_chrome', items: [] });
     showRoster();
     showFrame(false);
+    // A fresh frame holds nothing, whatever the one before it held.
+    send({ type: 'playback', holding: false });
+  } else if (data.type === 'playback') {
+    send({ type: 'playback', holding: data.holding === true });
   } else if (data.type === 'server_request') {
     send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });
   }

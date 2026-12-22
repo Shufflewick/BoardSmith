@@ -1,4 +1,4 @@
-import { createApp, shallowRef, type Component } from 'vue';
+import { createApp, shallowRef, watch, type Component } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
@@ -19,6 +19,8 @@ type Picks = Readonly<Record<string, unknown>>;
 export type FramePageMessage =
   | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true }
   | HostActionMessage
+  // Sent after every game_state with events and whenever it changes: a host holds its bots while a seat's page holds.
+  | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
@@ -135,6 +137,8 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const roster = shallowRef<Roster | null>(null);
   const viewRoster = shallowRef<Roster | null>(null);
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
+  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: seat.holding !== null });
+  watch(() => seat.holding !== null, tellPlayback, { flush: 'sync' });
 
   const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
     server_response: ({ requestId, result }) => {
@@ -146,7 +150,13 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       log.value = state.log ?? [];
       ending.value = state.isComplete ? { winners: state.winners } : null;
       viewRoster.value = roster.value;
-      void seat.show(viewOf(state), state.events);
+      const held = seat.holding !== null;
+      try {
+        void seat.show(viewOf(state), state.events);
+      } finally {
+        // The host waits to hear whether a view's events started a playback before its bots move; a playback started here was told as it began.
+        if ((state.events?.length ?? 0) > 0 && (seat.holding !== null) === held) tellPlayback();
+      }
     },
     init: (message) => {
       const read = readInit(message);

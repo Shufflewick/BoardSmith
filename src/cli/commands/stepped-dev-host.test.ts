@@ -282,7 +282,8 @@ describe("boardsmith dev's table for a boardsmith/stepped world with presence ha
 
   it('never seats a page that closed before its seat message ran', async () => {
     const { host, comings } = await porch();
-    const watcher = await host.join(() => {});
+    const watched: ToPage[] = [];
+    const watcher = await host.join((message) => watched.push(message));
     await watcher.receive({ type: 'seat', seat: 1 });
     const closed = await host.join(() => {});
     closed.leave();
@@ -382,3 +383,58 @@ async function porch() {
     moves: () => table().moves.map((step) => ('presence' in step ? `${step.presence} ${step.seat}` : 'move' in step ? step.move : JSON.stringify(step))),
   };
 }
+
+// Stones whose every take emits a battle for the seats to play back, against a bot in seat 2.
+const battleSource = `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema, { events: events<{ type: 'battle' }>() });
+export const game = rules.game({
+  name: 'Battles',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: 15, turn: 1 }),
+  moves: {
+    take: rules.move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, emit }) => {
+      draft.stones -= 1;
+      draft.turn = 3 - seat;
+      emit({ type: 'battle' });
+    }),
+  },
+  bot: { fill: (view) => view, score: () => 0.5 },
+});
+`;
+
+describe("boardsmith dev's bot and a board's playback", () => {
+  it("waits for the seat's page to say whether it plays back a move's events, and for the playback to end, before the bot moves", async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': battleSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    await page.receive({ type: 'seat', seat: 1 });
+    const moves = () => told.filter((message) => message.type === 'table').at(-1)!.moves.map((step) => ('seat' in step ? step.seat : null));
+    const step = told.filter((message) => message.type === 'table').at(-1)!.frames[1]!.view.offers!.step;
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step } });
+    expect(moves()).toEqual([1]);
+    await page.receive({ type: 'playback', holding: true });
+    expect(moves()).toEqual([1]);
+    await page.receive({ type: 'playback', holding: false });
+    expect(moves()).toEqual([1, 2]);
+  });
+
+  it('lets the bot move once the only page holding it closes', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': battleSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const watched: ToPage[] = [];
+    const watcher = await host.join((message) => watched.push(message));
+    await page.receive({ type: 'seat', seat: 1 });
+    const step = told.filter((message) => message.type === 'table').at(-1)!.frames[1]!.view.offers!.step;
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step } });
+    expect(told.filter((message) => message.type === 'table').at(-1)!.moves).toHaveLength(1);
+    page.leave();
+    await watcher.receive({ type: 'save' });
+    expect(watched.filter((message) => message.type === 'table').at(-1)!.moves).toHaveLength(2);
+  });
+});

@@ -88,6 +88,12 @@ export interface Seat<G> {
   readonly canUndo: boolean;
   /** When the game's time limit runs out, in milliseconds on this page's clock: count down to it from `Date.now()`. Null when no time limit runs. */
   readonly deadline: number | null;
+  /** Why the board holds the seat's moves while it plays something back, or null when it holds none. */
+  readonly holding: string | null;
+  /** Hold every move, greyed in the panel with this reason, the result of the game and the host's bots until the playback settles, for three minutes at most. */
+  hold(reason: string, playback: PromiseLike<unknown>): void;
+  /** End every playback's hold, as the page does when the board cannot be drawn. */
+  release(): void;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
   /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
@@ -126,6 +132,13 @@ const startsWith = (option: Json, path: readonly Json[]): option is readonly Jso
 
 const LOST = 'The table could not be reached, so nothing was sent. Try again.';
 
+const HOLD_MINUTES = 3;
+
+interface Hold {
+  readonly reason: string;
+  readonly limit: ReturnType<typeof setTimeout>;
+}
+
 // The options a board may pick whole now.
 function optionsOf(next: PickOffer): readonly Json[] {
   return next.kind === 'choose' ? next.options : next.kind === 'chooseMany' ? next.from : [];
@@ -163,11 +176,17 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
   const listeners = new Set<(event: Json) => void>();
+  const holds = shallowRef<readonly Hold[]>([]);
+  const holding = computed(() => holds.value[0]?.reason ?? null);
   // Bumped whenever an answer on its way could no longer apply: a later pick, a new view, or the move being dropped.
   let turn = 0;
   let shows = 0;
 
-  const moves = computed(() => shown.value?.offers?.moves ?? []);
+  const moves = computed((): readonly Offer[] => {
+    const offered = shown.value?.offers?.moves ?? [];
+    const reason = holding.value;
+    return reason === null ? offered : offered.map((offer) => ({ ...offer, available: false, reason }));
+  });
   const step = () => shown.value?.offers?.step;
   const offered = (move: string): Offer | undefined => moves.value.find((offer) => offer.move === move);
 
@@ -297,13 +316,37 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     if (now.reason !== undefined) error.value = now.reason;
   };
 
+  const ended = (hold: Hold): void => {
+    clearTimeout(hold.limit);
+    holds.value = holds.value.filter((one) => one !== hold);
+  };
+
+  const hold = (reason: string, playback: PromiseLike<unknown>): void => {
+    cancel();
+    const limit = setTimeout(() => {
+      console.error(`[boardsmith] The board's playback "${reason}" held the page for ${HOLD_MINUTES} minutes, the most a playback may, so the player may move again. End the promise handed to seat.hold when the playback ends.`);
+      ended(held);
+    }, HOLD_MINUTES * 60_000);
+    const held: Hold = { reason, limit };
+    holds.value = [...holds.value, held];
+    Promise.resolve(playback).then(
+      () => ended(held),
+      (thrown: unknown) => {
+        console.error(`[boardsmith] The board's playback "${reason}" failed, so the player may move again: ${thrown instanceof Error ? thrown.message : String(thrown)}`);
+        ended(held);
+      },
+    );
+  };
+
   const targets = computed(() => {
     const current = making.value;
+    if (holding.value !== null) return [];
     return current === null ? [...firsts.value.values()].flatMap(optionsOf) : current.path.length === 0 ? optionsOf(current.next) : [];
   });
 
   const squares = computed(() => {
     const current = making.value;
+    if (holding.value !== null) return [];
     return current === null ? [...firsts.value.values()].flatMap((first) => squaresOf(first, [])) : squaresOf(current.next, current.path);
   });
 
@@ -340,10 +383,18 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return shown.value?.offers !== undefined;
     },
     get canUndo() {
-      return shown.value?.offers !== undefined && shown.value.canUndo === true;
+      return shown.value?.offers !== undefined && shown.value.canUndo === true && holding.value === null;
     },
     get deadline() {
       return shown.value?.deadline ?? null;
+    },
+    get holding() {
+      return holding.value;
+    },
+    hold,
+    release: () => {
+      for (const one of holds.value) clearTimeout(one.limit);
+      holds.value = [];
     },
     start,
     pick: (option) => pick(option as Json),

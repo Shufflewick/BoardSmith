@@ -38,9 +38,10 @@ const BoardBoundary = defineComponent((_, { slots }) => {
   return () => slots.default?.();
 });
 
+// The result waits for the board to play back the moves that led to it.
 const ending = computed(() => {
   const ended = props.frame.ending;
-  if (ended === null) return null;
+  if (ended === null || seat.holding !== null) return null;
   if (ended.winners.length === 0) return 'The game is over.';
   return `The game is over. ${ended.winners.length === 1 ? 'Seat' : 'Seats'} ${ended.winners.join(' and ')} won.`;
 });
@@ -87,10 +88,17 @@ const SeatStats = defineComponent({
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const covered = computed(() => new Set(props.coverage ?? []));
-const uncovered = computed(() => seat.moves.some((offer) => offer.available && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)));
+// A playback greys every move, so while it holds, any move the board does not make keeps the panel open on its reason.
+const uncovered = computed(
+  () => seat.moves.some((offer) => (offer.available || seat.holding !== null) && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)),
+);
 const forced = computed(() => props.board === undefined || failed.value !== null || uncovered.value);
 // A failed board gets another try, drawn afresh, with each view or a new board.
 const tries = ref(0);
+// A board that failed or was replaced can no longer end its playback.
+watch([failed, () => props.board], ([broke, board], [, before]) => {
+  if (broke !== null || board !== before) seat.release();
+});
 watch([() => seat.view, () => props.board], () => {
   if (failed.value === null) return;
   failed.value = null;

@@ -134,6 +134,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | `error` | Why the last thing this seat tried was refused or could not be sent, or `null`. |
 | `playing` | Whether the seat plays. `false` for a spectator and for every seat once the game is over. |
 | `deadline` | When the game's time limit runs out, in milliseconds on this page's clock, or `null` while none runs (see "Timers and idle moves" in [Writing rules](./rules.md)). Count down with `seat.deadline - Date.now()`, from a timer the board sets itself. It is the host's deadline, so a page opened or reloaded mid-window shows the time really left. |
+| `holding` | Why the board holds this seat's moves while it plays something back, or `null`. See [Playing a move back](#playing-a-move-back). |
 | `start(move)` | Start a move by name, as pressing it in the panel does. |
 | `pick(option)` | Pick an option for the move in progress. With no move in progress, starts the one available move whose first pick offers this option, then picks it. For a pick of several (`chooseMany`) it marks or unmarks the option instead. When the move needs nothing more, it is sent. |
 | `extend(square)` | Add one square to a path being built (a `choose` whose options are lists). When the path matches exactly one option it is picked; pressing the last square again ends the path there, when that shorter path is an option. With no move in progress, starts the one move whose first pick has a path from this square. |
@@ -146,6 +147,8 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | `isPicked(value)` | Whether this is already part of the move in progress: a pick, a square of the path, or a marked option. Show it as chosen. |
 | `isMarked(option)` | Whether this option is marked, for a pick of several. |
 | `onEvent(handler)` | Hear each event the rules `emit` to this seat, typed as the game's event union (`GameEvent<typeof game>`). Call it in the board's `<script setup>` and it stops when the board unmounts; it also returns a function that stops it sooner. See [Animations](#animations). |
+| `hold(reason, playback)` | Hold the seat's moves, the game's result and the host's bots until the `playback` promise settles. See [Playing a move back](#playing-a-move-back). |
+| `release()` | End every hold at once. The page calls it when the board cannot be drawn. |
 | `show(view, events)` | Used by the page, not by a board: it hands the seat each new view from the table, and its listeners the events of the move that led to it. |
 
 All of these are reactive: read them in a template or a `computed` and the board follows every change.
@@ -429,7 +432,7 @@ The view is the viewer's, never the seat's the component is drawn for: a card fo
 
 ## Game over
 
-The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above).
+The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above). While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
 
 ## Animations
 
@@ -446,6 +449,20 @@ The new view is already in `seat.view` when the handler runs, and Vue has not ye
 
 For a change of view that no event names, use CSS transitions on the board's own elements.
 
+### Playing a move back
+
+A view arrives once its move is made, so a board that plays the move back for a while (a battle fought blow by blow, say) shows the past while the rest of the page is already on the next view. Hand the playback to `seat.hold` from the event handler, with the reason to show:
+
+```ts
+seat.onEvent((event) => {
+  if (event.type === 'battle') seat.hold('The battle is playing.', playBattle(event));
+});
+```
+
+Until the promise settles, every move in the Action Panel is greyed with that reason, the board's `isTarget` and `canExtend` are false, a move in progress is dropped, Undo is not offered, and the page does not announce the game's result. `boardsmith dev` makes no bot move and runs no platform work while any seat's page holds, and after each view with events it waits for the page to say whether those events started a playback. Call `hold` in the handler itself, not later, so the host hears of it before its bots move. The tutorial page plays a lesson's bot moves with the learner's, so its bot never waits.
+
+A hold ends when its promise resolves or rejects (a rejection is logged), after three minutes at most (logged, since the board never ended it), when the board cannot be drawn, and when the board is replaced, as saving `src/ui/Board.vue` in `boardsmith dev` does. Several holds may run at once; the panel shows the first one's reason until they have all ended.
+
 ## What the page does not do
 
 - No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts` and `src/ui/PlayerStats.vue`.
@@ -460,6 +477,7 @@ From the page:
 
 - `game_ready`, `{ hostBar: true }`, once it is mounted: it draws the host's items itself, so the host can drop its own bar.
 - `server_request`, `{ requestId, op, payload }`, where `op` is `nextPick` (`{ move, picks }`), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `server_response`, `{ requestId, result }`, and sends the new views first.
+- `playback`, `{ holding }`, after every `game_state` that carries events, and whenever the page starts or stops holding: `true` while the board plays a move back (see [Playing a move back](#playing-a-move-back)). A host makes no bot move while a seat's page holds, and after sending events waits for this message before its bots move.
 - `host_action`, `{ action }`, when the player picks one of the host's items (see `host_chrome` in [Real-time games](./realtime-games.md)).
 
 From the host:
