@@ -157,6 +157,11 @@ of at least 1, are refused when the game is defined.
 
 ## What the search considers
 
+The bot tries every move the rules offer except `optional` ones (see
+[Move options](./rules.md#move-options)): one a seat can repeat, such as rearranging squads beside
+End turn, could win the search every time and keep the bot moving. List an optional move in
+`candidates` for the bot to make it, and leave out repeats that change nothing.
+
 The bot tries what each pick offers:
 
 - `choose`: every option.

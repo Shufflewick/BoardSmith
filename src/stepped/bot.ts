@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { BOT_LEVELS, definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
+import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
@@ -35,9 +35,10 @@ interface Node {
 
 const node = (choice: Choice | null): Node => ({ choice, visits: 0, reward: 0, children: new Map() });
 
-// Depth first through each available move's picks, working out each stage's options once for the picks before it. `order` sets what is tried first; `found` returning true stops the walk.
+// Depth first through each available move's picks, working out each stage's options once for the picks before it, leaving out optional moves, since a repeatable one can win the search every time while a required move stays open. `order` sets what is tried first; `found` returning true stops the walk.
 function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): void {
-  const moves = availableMoves(listOffers(game, state)).filter(({ seat }) => seats.includes(seat));
+  const optional = optionalMoves(game);
+  const moves = availableMoves(listOffers(game, state)).filter(({ seat, move }) => seats.includes(seat) && !optional.includes(move));
   for (const { seat, move } of order(moves)) {
     const definition = definitionOf(game.moves[move] as Move<unknown>);
     const follow = (index: number, picks: Record<string, unknown>): boolean => {
@@ -51,7 +52,7 @@ function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number
   }
 }
 
-// The moves the search tries for these seats: the ones the game's bot lists, in its order, or else every move the rules offer.
+// The moves the search tries for these seats: the ones the game's bot lists, in its order, or else every move the rules offer that is not optional.
 function choices<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seats: readonly number[]): Choice[] {
   if (bot.candidates === undefined) {
     const found: Choice[] = [];

@@ -164,6 +164,28 @@ const marking = markRules.game({
   },
 });
 
+const fidgetSchema = defineSchema({ fidgets: value<number>(), ended: value<boolean>() });
+const fidgetRules = rulesFor(fidgetSchema);
+const fidgeting = (listed: boolean) =>
+  fidgetRules.game({
+    name: 'Fidgeting',
+    players: { min: 2, max: 2 },
+    setup: () => ({ fidgets: 0, ended: false }),
+    moves: {
+      fidget: fidgetRules.move({ label: 'Fidget', who: (state) => (state.ended ? [] : 1), optional: true }).apply(({ draft }) => {
+        draft.fidgets += 1;
+      }),
+      end: fidgetRules.move({ label: 'End turn', who: (state) => (state.ended ? [] : 1) }).apply(({ draft }) => {
+        draft.ended = true;
+      }),
+    },
+    bot: {
+      fill: (view) => view,
+      score: (state) => (state.fidgets > 0 ? 1 : 0),
+      ...(listed ? { candidates: (_state: unknown, seat: number) => (seat === 1 ? [{ move: 'fidget' as const, picks: {} }, { move: 'end' as const, picks: {} }] : []) } : {}),
+    },
+  });
+
 function botMove<T, W extends Views>(game: GameRules<T, W>, state: State<T>, seat: number, seed: string) {
   const found = searchMove(game, { view: viewOf(game.schema, state as State<unknown>, seat), seats: Object.keys(state.steps).length, seat, seed, level: 'easy' });
   if (!found.ok) throw new Error(found.reason);
@@ -293,6 +315,13 @@ describe('the bot', () => {
 
   it('never picks one option twice when the options repeat', () => {
     expect(candidates({ name: 'goods', kind: 'chooseMany', from: ['gold', 'gold', 'wood'], min: 2, max: 2 })).toEqual([['gold', 'wood']]);
+  });
+
+  it('leaves optional moves out of its search unless the game lists them as candidates', () => {
+    const unlisted = fidgeting(false);
+    expect(botMove(unlisted, start(unlisted, { seed: 'f', seats: 2 }).state, 1, 'f')).toEqual({ ok: true, move: 'end', picks: {} });
+    const listed = fidgeting(true);
+    expect(botMove(listed, start(listed, { seed: 'f', seats: 2 }).state, 1, 'f')).toEqual({ ok: true, move: 'fidget', picks: {} });
   });
 
   it('names the levels when asked for another', () => {
