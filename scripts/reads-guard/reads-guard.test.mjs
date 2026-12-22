@@ -8,8 +8,7 @@ import { tempTree } from '../../src/testing/temp-tree.test-helper.ts';
 const PROJECT_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const GUARD_DIR = join(PROJECT_ROOT, 'scripts', 'reads-guard');
 
-function runGuardedVitest(files, runs = [{ args: [], env: {} }]) {
-  const root = tempTree('bs-reads-guard-');
+function runGuardedVitest(files, runs = [{ args: [], env: {} }], root = tempTree('bs-reads-guard-')) {
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'data'));
   writeFileSync(join(root, '.gitignore'), 'node_modules\nout/\n');
@@ -55,6 +54,24 @@ describe('the reads guard in a real vitest run', () => {
     expect(run.status, run.output).not.toBe(0);
     expect(run.output).toContain('walks.test.mjs reads 2 files it does not link: data/a.txt, data/b.txt');
     expect(run.output).toContain('import.meta.glob');
+  }, 120_000);
+
+  it.each([
+    ['has a space', 'bs reads guard '],
+    ['has parentheses', 'bs-reads-guard-(copy)-'],
+  ])('names each read when the checkout path %s (#2131)', (_, prefix) => {
+    const run = runGuardedVitest({ 'walks.test.mjs': WALKS_DATA }, undefined, tempTree(prefix));
+
+    expect(run.status, run.output).not.toBe(0);
+    expect(run.output).toContain('walks.test.mjs reads 2 files it does not link: data/a.txt, data/b.txt');
+  }, 120_000);
+
+  it.runIf(process.platform === 'win32')('names each read when vitest starts from a lower-case drive letter (#2131)', () => {
+    const lowerDrive = tempTree('bs-reads-guard-').replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+    const run = runGuardedVitest({ 'walks.test.mjs': WALKS_DATA }, undefined, lowerDrive);
+
+    expect(run.status, run.output).not.toBe(0);
+    expect(run.output).toContain('walks.test.mjs reads 2 files it does not link: data/a.txt, data/b.txt');
   }, 120_000);
 
   it('passes the same run once the test links the folder it walks', () => {

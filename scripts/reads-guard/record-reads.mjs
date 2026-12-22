@@ -1,13 +1,12 @@
 import { expect, inject } from 'vitest';
 import fs, { appendFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { normalize, relative, resolve, sep } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const guard = inject('readsGuard');
 const CURRENT = Symbol.for('boardsmith.readsGuard.current');
 const TEST_CODE = /\.test(?:-helper)?\.[cm]?[jt]s$/;
-const FRAME_FILE = /\(?(?:file:\/\/)?([^()\s]+?):\d+:\d+\)?$/;
 
 if (guard !== undefined) {
   // This file runs again for each test file, but node:fs, and so the wrappers, last the worker's life.
@@ -25,16 +24,32 @@ if (guard !== undefined) {
   }
 }
 
+// relative() ignores case on Windows only, where vitest may start from c: with a root on C:.
 function checkoutFile(path, root) {
   const file = typeof path === 'string' ? resolve(path) : path instanceof URL && path.protocol === 'file:' ? fileURLToPath(path) : undefined;
-  return file?.startsWith(root + sep) && !file.includes('node_modules') ? file : undefined;
+  if (file === undefined) return undefined;
+  const below = relative(root, file);
+  const outside = below === '' || below === '..' || below.startsWith(`..${sep}`) || isAbsolute(below);
+  return outside || below.includes('node_modules') ? undefined : below;
+}
+
+// Asks V8 for the names: in a printed stack, spaces and parentheses in a path cannot be told from the frame around it.
+function callerFiles() {
+  const { prepareStackTrace } = Error;
+  Error.prepareStackTrace = (_, sites) => sites.map((site) => site.getFileName());
+  try {
+    return new Error().stack;
+  } finally {
+    Error.prepareStackTrace = prepareStackTrace;
+  }
 }
 
 function readByTestCode(root) {
-  const reader = new Error().stack.split('\n').slice(4)
-    // vitest's frames name files with / on Windows too.
-    .map((frame) => normalize(FRAME_FILE.exec(frame)?.[1] ?? ''))
-    .find((frameFile) => frameFile.startsWith(root) && !frameFile.includes('node_modules'));
+  const reader = callerFiles().slice(4)
+    .map((name) => (name?.startsWith('file:') ? new URL(name) : name))
+    .filter((name) => name instanceof URL || isAbsolute(name ?? ''))
+    .map((name) => checkoutFile(name, root))
+    .find((file) => file !== undefined);
   return reader !== undefined && TEST_CODE.test(reader);
 }
 
@@ -45,5 +60,5 @@ function record(path) {
   if (file === undefined || seen.has(file) || !readByTestCode(root)) return;
   seen.add(file);
   // git lists paths with forward slashes on every platform.
-  appendFileSync(guard.log, `${JSON.stringify({ test, file: relative(root, file).split(sep).join('/') })}\n`);
+  appendFileSync(guard.log, `${JSON.stringify({ test, file: file.split(sep).join('/') })}\n`);
 }
