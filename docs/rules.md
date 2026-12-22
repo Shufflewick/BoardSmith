@@ -229,7 +229,7 @@ interface MoveOptions<T, Phase> {
   readonly phase?: Phase;          // the phase it belongs to
   readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];
   readonly when?: (context: { state: DeepReadonly<T>; seat: number; seats: number }) => true | string;
-  readonly irreversible?: string;  // why this seat may not take it back
+  readonly irreversible?: string | ((context: { state: DeepReadonly<T>; seat: number; seats: number }) => string | undefined);  // why this seat may not take it back
 }
 ```
 
@@ -543,6 +543,20 @@ const commit = rules
 ```
 
 That seat then cannot take back this move or its own earlier ones, and is told the reason.
+
+When whether a move stands depends on the position, give `irreversible` a function instead. It gets the same `{ state, seat, seats }` as `when`, in the position before the move (not the picks, and not what `apply` did), and returns the reason, or `undefined` when the move may be taken back. One move then covers both cases, instead of two moves with opposite `who`:
+
+```ts
+const march = rules
+  .move({
+    label: 'March',
+    who: rebels,
+    irreversible: ({ state, seat }) => (state.turn === seat && state.rebelsInTurn === 1 ? undefined : 'A march on a shared turn stands.'),
+  })
+  .apply(({ draft, seat }) => {
+    draft.marched[seat] = true;
+  });
+```
 
 ## Reactions out of turn
 

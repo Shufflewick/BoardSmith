@@ -60,7 +60,7 @@ const draw = move({ label: 'Draw', phase: 'turns', who: toMove }).apply(({ draft
 const flip = move({ label: 'Flip the table', phase: 'turns', who: toMove }).apply(({ draft }) => {
   for (const id of Object.keys(draft.table)) draft.table[id]!.seenBy = SEATS;
 });
-const vow = move({ label: 'Vow', phase: 'turns', who: toMove, irreversible: 'A vow cannot be taken back.' }).apply(({ draft, seat }) => {
+const vow = move({ label: 'Vow', phase: 'turns', who: toMove, irreversible: ({ state, seat }) => (state.marks[seat]! > 0 ? 'A vow on a marked seat cannot be taken back.' : undefined) }).apply(({ draft, seat }) => {
   draft.marks[seat]! += 10;
 });
 
@@ -159,10 +159,14 @@ describe('undo', () => {
   });
 
   it('stops a seat at its own move the author marks irreversible, with the author\'s reason, and no other seat', () => {
-    expect(undoable(played(inTurns(), 1, 'vow'), 1)).toBe('A vow cannot be taken back.');
     const promised = played(played(begun(), 1, 'choose', { colour: 'red' }), 2, 'promise');
     expect(undoable(promised, 2)).toBe('A promise stands.');
     expect(undone(promised, 1).state.data.choices[1]).toBeNull();
+  });
+
+  it('asks a move whose irreversible is a function, in the position before the move, whether it may be taken back', () => {
+    expect(undone(played(inTurns(), 1, 'vow'), 1).state.data.marks[1]).toBe(0);
+    expect(undoable(played(played(inTurns(), 1, 'mark'), 1, 'vow'), 1)).toBe('A vow on a marked seat cannot be taken back.');
   });
 
   it('never lowers a step, so a submission made before an undo cannot match a later position', () => {

@@ -53,8 +53,8 @@ export interface MoveOptions<T, Phase> {
   readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];
   /** Whether the seat may make it now: true, or the reason it may not, shown on the greyed-out move. */
   readonly when?: (context: MoveContext<T>) => true | string;
-  /** Why the rules forbid taking this move back, when they do: told to a seat that tries. */
-  readonly irreversible?: string;
+  /** Why the rules forbid taking this move back, when they do: told to a seat that tries. A function is asked in the position before the move, and returns undefined when the move may be taken back. */
+  readonly irreversible?: string | ((context: MoveContext<T>) => string | undefined);
 }
 
 type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key extends K ? V : P[Key & keyof P] };
@@ -798,7 +798,7 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
     const moved = made(
       game,
       state,
-      { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition) },
+      { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition, { state: state.data, seat, seats: seatsOf(state as State<unknown>).length }) },
       (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
       clock,
     );
@@ -866,8 +866,9 @@ function carriedNow<T>(game: GameRules<T>, state: State<T>): void {
   }
 }
 
-function irreversibleOf(definition: MoveDefinition): Pick<UndoRow, 'irreversible'> {
-  const { irreversible } = definition.options;
+function irreversibleOf(definition: MoveDefinition, context: MoveContext<unknown>): Pick<UndoRow, 'irreversible'> {
+  const { irreversible: given } = definition.options;
+  const irreversible = typeof given === 'function' ? given(context) : given;
   return irreversible === undefined ? {} : { irreversible };
 }
 
