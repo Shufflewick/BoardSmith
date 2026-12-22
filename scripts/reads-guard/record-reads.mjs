@@ -24,12 +24,15 @@ if (guard !== undefined) {
   }
 }
 
+function readPath(path) {
+  if (typeof path === 'string') return resolve(path);
+  return path instanceof URL && path.protocol === 'file:' ? fileURLToPath(path) : undefined;
+}
+
 // relative() ignores case on Windows only, where vitest may start from c: with a root on C:.
-function checkoutFile(path, root) {
-  const file = typeof path === 'string' ? resolve(path) : path instanceof URL && path.protocol === 'file:' ? fileURLToPath(path) : undefined;
-  if (file === undefined) return undefined;
+function checkoutFile(file, root) {
   const below = relative(root, file);
-  const outside = below === '' || below === '..' || below.startsWith(`..${sep}`) || isAbsolute(below);
+  const outside = isAbsolute(below) || ['', '..'].includes(below.split(sep)[0]);
   return outside || below.includes('node_modules') ? undefined : below;
 }
 
@@ -46,8 +49,8 @@ function callerFiles() {
 
 function readByTestCode(root) {
   const reader = callerFiles().slice(4)
-    .map((name) => (name?.startsWith('file:') ? new URL(name) : name))
-    .filter((name) => name instanceof URL || isAbsolute(name ?? ''))
+    .map((name) => (name?.startsWith('file:') ? fileURLToPath(name) : name ?? ''))
+    .filter(isAbsolute)
     .map((name) => checkoutFile(name, root))
     .find((file) => file !== undefined);
   return reader !== undefined && TEST_CODE.test(reader);
@@ -55,7 +58,8 @@ function readByTestCode(root) {
 
 function record(path) {
   const root = resolve(guard.root);
-  const file = checkoutFile(path, root);
+  const read = readPath(path);
+  const file = read && checkoutFile(read, root);
   const { test, seen } = globalThis[CURRENT];
   if (file === undefined || seen.has(file) || !readByTestCode(root)) return;
   seen.add(file);
