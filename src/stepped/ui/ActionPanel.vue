@@ -23,8 +23,8 @@ const plainly = (value: Json): string =>
 
 // The move being made is worded from the view its picks were made against, which the seat keeps until the table has checked them against a newer one.
 const described = (option: Json): string => {
-  const { move, next, view } = seat.making!;
-  return props.labels?.option?.({ move, pick: next.name, option, view } as never) ?? plainly(option);
+  const { move, picks, next, view } = seat.making!;
+  return props.labels?.option?.({ move, pick: next.name, option, picks, view } as never) ?? plainly(option);
 };
 
 const named = (move: string, label: string, view: unknown = seat.view): string => props.labels?.move?.({ move, view } as never) ?? label;

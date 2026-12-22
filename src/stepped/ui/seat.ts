@@ -48,15 +48,17 @@ type Labelled<V> = V | Element<V> | (V extends readonly unknown[] ? readonly Ele
 
 type LabelledMove<G> = { [K in keyof MovesOf<G> & string]: { readonly move: K; readonly view: SeatView<G> } }[keyof MovesOf<G> & string];
 
+type PicksSoFar<G, K extends keyof MovesOf<G>> = { readonly [Made in keyof PicksOf<G, K>]?: PicksOf<G, K>[Made] };
+
 type LabelledPick<G> = {
   [K in keyof MovesOf<G> & string]: {
-    [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly picks: { readonly [Made in keyof PicksOf<G, K>]?: PicksOf<G, K>[Made] }; readonly view: SeatView<G> };
+    [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly picks: PicksSoFar<G, K>; readonly view: SeatView<G> };
   }[keyof PicksOf<G, K> & string];
 }[keyof MovesOf<G> & string];
 
 type LabelledOption<G> = {
   [K in keyof MovesOf<G> & string]: {
-    [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly option: Labelled<PicksOf<G, K>[N]>; readonly view: SeatView<G> };
+    [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly option: Labelled<PicksOf<G, K>[N]>; readonly picks: PicksSoFar<G, K>; readonly view: SeatView<G> };
   }[keyof PicksOf<G, K> & string];
 }[keyof MovesOf<G> & string];
 
@@ -66,7 +68,7 @@ export interface Labels<G> {
   readonly move?: (move: LabelledMove<G>) => string | undefined;
   /** The prompt of the pick a move needs next, handed the picks made so far; undefined shows the rules' prompt, or the pick's name. */
   readonly prompt?: (pick: LabelledPick<G>) => string | undefined;
-  /** An option of a pick; undefined shows its value. The "So far" line hands it the path built so far, which may be shorter than any option. */
+  /** An option of a pick, handed the picks made so far; undefined shows its value. The "So far" line hands it the path built so far, which may be shorter than any option. */
   readonly option?: (option: LabelledOption<G>) => string | undefined;
 }
 
