@@ -245,6 +245,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show(message.type === 'leave' ? await changePresence(seat, 'leave') : undefined);
   };
 
+  // The window's time ran out once: it gets no second deadline, however long it lasts, as on the platform.
+  const runOut = async (): Promise<void> => {
+    const ran = await call('expire');
+    if (!ran.ok) return show(ran.reason);
+    if (timeLimit !== null) timeLimit = { ...timeLimit, deadline: null };
+    await show();
+  };
+
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
@@ -258,9 +266,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       timeLimit = null;
       await show(told);
     } else {
-      const ran = await call('expire');
-      if (ran.ok && timeLimit !== null) timeLimit = { ...timeLimit, deadline: null };
-      await show(ran.ok ? undefined : ran.reason);
+      await runOut();
     }
     await playOwed();
   };
