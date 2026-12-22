@@ -92,6 +92,66 @@ describe('a seat shared by a board and an action panel', () => {
     expect(seat.error).toBe('You have moved: end your turn');
   });
 
+  it('closes a half-made move with no error when the turn passes to another seat', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const piece = pieceOn(game.state, 'b6');
+    await seat.pick(piece);
+    const moved = play(checkers, game.state, { seat: 1, step: game.state.steps[1]!, move: 'move', picks: { piece, path: ['a5'] } });
+    if (!moved.ok) throw new Error(moved.reason);
+    const ended = play(checkers, moved.state, { seat: 1, step: moved.state.steps[1]!, move: 'endTurn', picks: {} });
+    if (!ended.ok) throw new Error(ended.reason);
+    await game.set(ended.state);
+    expect([seat.making, seat.error]).toEqual([null, null]);
+  });
+
+  it('keeps a mark made while the table rechecks a half-made move, and drops the option the table no longer offers', async () => {
+    const rules = rulesFor(defineSchema({ gone: value<string[]>(), kept: value<string[]>() }));
+    const solo = rules.move({ label: 'Keep', who: () => 1 });
+    const sorter = rules.game({
+      name: 'Sorter',
+      players: { min: 1, max: 1 },
+      setup: () => ({ gone: [], kept: [] }),
+      moves: {
+        keep: solo
+          .choose('first', () => ['x'])
+          .chooseMany('more', ({ state }) => ({ from: ['x', 'y', 'z'].filter((one) => !state.gone.includes(one)), min: 1, max: 3 }))
+          .apply(({ draft, picks }) => {
+            draft.kept = picks.more;
+          }),
+      },
+    });
+    const opened = start(sorter, { seed: 'sorter', seats: 1 }).state;
+    const game = table(sorter, opened);
+    await game.open();
+    const seat = game.seat(1);
+    await seat.start('keep');
+    await seat.pick('x');
+    await seat.pick('z');
+    const showing = game.set({ ...opened, data: { ...opened.data, gone: ['z'] }, steps: { 1: opened.steps[1]! + 1 } });
+    await seat.pick('y');
+    await showing;
+    expect(seat.choices).toEqual(['x', 'y']);
+    expect(seat.making!.marked).toEqual(['y']);
+  });
+
+  it('plays a pick sent just before the same seat played from another tab', async () => {
+    const game = table(shapes, shapesOpening());
+    await game.open();
+    const seat = game.seat(1);
+    await seat.start('keep');
+    await seat.pick('x');
+    await seat.pick('z');
+    const other = play(shapes, game.state, { seat: 1, step: game.state.steps[1]!, move: 'bid', picks: { amount: 3 } });
+    if (!other.ok) throw new Error(other.reason);
+    const confirming = seat.confirm();
+    await game.set(other.state);
+    await confirming;
+    await game.settled();
+    expect(game.state.data.done).toEqual(['bid 3', 'keep x z']);
+  });
+
   it('asks again what a half-made move may pick when the game changes and its moves do not', async () => {
     const game = table(checkers, opening());
     await game.open();

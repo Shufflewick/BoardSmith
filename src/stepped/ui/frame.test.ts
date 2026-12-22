@@ -146,6 +146,18 @@ describe('a table page in the host frame', () => {
     );
   });
 
+  it("closes the move the last viewer was making when the host names another viewer, so the next one never sees their picks", async () => {
+    const host = hostPage(jumpPosition());
+    const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
+    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
+    host.showState();
+    await flushPromises();
+    await host.frame.seat.pick('a');
+    expect(host.frame.seat.making).not.toBeNull();
+    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 2, players });
+    expect(host.frame.seat.making).toBeNull();
+  });
+
   it("shows the game's state as its fields when the game has no board", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });

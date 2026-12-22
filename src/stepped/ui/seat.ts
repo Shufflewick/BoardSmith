@@ -207,7 +207,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const boards = shallowRef<ReadonlySet<(making: Making) => void>>(new Set());
   const holds = shallowRef<readonly Hold[]>([]);
   const holding = computed(() => holds.value[0]?.reason ?? null);
-  // Bumped whenever an answer on its way could no longer apply: a later pick, a new view, or the move being dropped.
+  // Bumped whenever an answer on its way could no longer apply: a later pick, or the move being dropped.
   let turn = 0;
   let shows = 0;
 
@@ -333,23 +333,30 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     making.value = null;
   };
 
-  // What each move may pick first, and what the move being made may pick next, asked again on every view: another seat's move can change them without changing this seat's moves.
+  // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit.
+  const recheck = async (asked: number): Promise<void> => {
+    for (let current = making.value; current !== null; current = making.value) {
+      const again = await ask(current.move, current.picks);
+      if (asked !== shows) return;
+      const latest = making.value;
+      if (latest?.move === current.move && latest.picks === current.picks) {
+        const now = refreshed({ ...latest, view: shown.value! }, again);
+        making.value = now.making;
+        if (now.reason !== undefined) error.value = now.reason;
+        return;
+      }
+    }
+  };
+
+  // What each move may pick first, and what the move being made may pick next, asked again on every view: another seat's move, or this seat's from another page, can change them.
   const reask = async (): Promise<void> => {
     shows += 1;
     const asked = shows;
-    const current = making.value;
     const available = tableMoves.value.filter((offer) => offer.available);
-    const [answers, again] = await Promise.all([
-      Promise.all(available.map(async ({ move }) => [move, await ask(move, {})] as const)),
-      current === null ? null : ask(current.move, current.picks),
-    ]);
+    const [answers] = await Promise.all([Promise.all(available.map(async ({ move }) => [move, await ask(move, {})] as const)), recheck(asked)]);
     if (asked !== shows) return;
     firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
     for (const [, answer] of answers) if (!answer.ok) error.value = answer.reason;
-    if (current === null || making.value !== current) return;
-    const now = refreshed({ ...current, view: shown.value! }, again!);
-    making.value = now.making;
-    if (now.reason !== undefined) error.value = now.reason;
   };
 
   const ended = (hold: Hold): void => {
@@ -474,8 +481,10 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
+      // A move the seat is no longer offered, as when its turn passed or the game ended, closes with no error: the player did nothing wrong.
+      const current = making.value;
+      if (current !== null && !view.offers?.moves.some((offer) => offer.move === current.move)) cancel();
       if (moved) {
-        turn += 1;
         error.value = null;
         firsts.value = new Map();
       }
