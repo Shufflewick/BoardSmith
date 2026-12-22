@@ -51,10 +51,14 @@ const showsStep = async (page, text) => {
   const seen = await waitUntil(() => barText(page), (shown) => shown === text);
   assert(seen === text, `the tutorial bar says "${seen}", not "${text}"`);
 };
-// A lesson started or retried reloads the table page, and a read caught in that reload reads nothing and is tried again.
 const field = async (page, name) => {
-  const values = await tableOf(page).locator('dt', { hasText: name }).locator('xpath=following-sibling::dd[1]').allTextContents().catch(() => []);
+  const values = await tableOf(page).locator('dt', { hasText: name }).locator('xpath=following-sibling::dd[1]').allTextContents();
   return values[0];
+};
+// Choosing a lesson or pressing Retry reloads the table page, so the wait for that reload is armed before the act, and no read lands inside it.
+const reloadingTable = async (page, act) => {
+  const tutorial = await (await page.locator('#tutorial').elementHandle()).contentFrame();
+  await Promise.all([page.waitForEvent('framenavigated', { predicate: (frame) => frame.parentFrame() === tutorial }), act()]);
 };
 const fieldIs = async (page, name, expected) => {
   const seen = await waitUntil(() => field(page, name), (value) => value === expected);
@@ -156,7 +160,7 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await offersNoUndo(counting);
     });
     await check('counting: choosing the other lesson starts it from its own position and names it in the address', async () => {
-      await tutorialOf(counting).getByRole('combobox', { name: 'Lesson' }).selectOption('last');
+      await reloadingTable(counting, () => tutorialOf(counting).getByRole('combobox', { name: 'Lesson' }).selectOption('last'));
       await showsStep(counting, 'Reach six yourself.');
       await fieldIs(counting, 'total', '3');
       const address = await tutorialOf(counting).locator('body').evaluate(() => location.search);
@@ -167,7 +171,7 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await press(counting, '1');
       await showsStep(counting, 'The bot reached six. Add three.');
       await fieldIs(counting, 'total', '6');
-      await tutorialOf(counting).getByRole('button', { name: 'Retry' }).click();
+      await reloadingTable(counting, () => tutorialOf(counting).getByRole('button', { name: 'Retry' }).click());
       await showsStep(counting, 'Reach six yourself.');
       await fieldIs(counting, 'total', '3');
       await press(counting, 'Add');
