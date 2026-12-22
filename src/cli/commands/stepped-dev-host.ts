@@ -94,7 +94,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let current = (await startSteppedTable(cwd, rulesPath, { seats, seed, moves: [], carried, bots })).worker;
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
-  // Dev never runs it out by itself: the dev bar does, and the pages count down to it.
+  // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
   let timeLimit: Clock | null = null;
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
@@ -251,9 +251,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'travel') {
       await call('travel', message.to);
+      timeLimit = null;
       await show();
     } else if (message.type === 'restart') {
-      await show(await newSitting());
+      const told = await newSitting();
+      timeLimit = null;
+      await show(told);
     } else {
       const ran = await call('expire');
       if (ran.ok && timeLimit !== null) timeLimit = { ...timeLimit, deadline: null };
@@ -298,6 +301,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         }
         const replaced = current;
         current = next.worker;
+        timeLimit = null;
         await replaced.close();
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);

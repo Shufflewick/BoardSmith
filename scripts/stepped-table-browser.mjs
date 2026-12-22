@@ -20,6 +20,7 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
   <div class="stones">
     <div class="track" data-testid="track"></div>
     <p>{{ stones }} stones left</p>
+    <p data-testid="deadline">{{ seat.deadline }}</p>
     <button v-for="count in [1, 2, 3]" :key="count" type="button" :disabled="!mine || count > stones" @click="seat.start('take').then(() => seat.pick(count))">Take {{ count }}</button>
   </div>
 </template>
@@ -29,7 +30,7 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
 .track { width: 100%; height: 0.5rem; background: var(--bsg-accent); }
 </style>
 `;
-// The scaffold's game, but the seat whose turn it is not is offered its move as unavailable, so the panel has a disabled move to draw.
+// The scaffold's game, but the seat whose turn it is not is offered its move as unavailable, so the panel has a disabled move to draw. Its time limit's idle move is offered to no seat, so the panel lists only Take stones.
 const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
 
 const schema = defineSchema({ stones: value<number>(), turn: value<number>(), winner: value<number | null>() });
@@ -45,7 +46,9 @@ const take = rules
     else draft.turn = nextSeat(seat, 2);
   });
 
-export const game = rules.game({ name: 'Stones', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1, winner: null }), moves: { take } });
+const pass = rules.move({ label: 'Pass', who: () => [] }).apply(() => {});
+
+export const game = rules.game({ name: 'Stones', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1, winner: null }), timer: () => ({ window: 1, seconds: 600, idle: 'pass' }), moves: { take, pass } });
 `;
 const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
@@ -113,6 +116,17 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     await check('desktop: the sidebar names each seat the dev host holds and marks the one this tab plays', async () => {
       const named = await waitUntil(() => cards(desktop), (seen) => seen.length === 2);
       assert(JSON.stringify(named) === JSON.stringify(['Seat 1 (You)', 'Seat 2']), `the cards read ${JSON.stringify(named)}`);
+    });
+    await check("desktop: a board reads the time limit's deadline on its own clock, and the same one after its page reloads", async () => {
+      const deadline = async (page) => Number(await waitUntil(() => tableOf(page).getByTestId('deadline').textContent(), (text) => text !== ''));
+      const before = await deadline(desktop);
+      assert(before > Date.now() && before <= Date.now() + 600_000, `the board reads the deadline ${before}, not within the 600 seconds from now`);
+      const reloaded = await open(browser, hostUrl, 2, DESKTOP);
+      await reloaded.reload();
+      await tableOf(reloaded).getByText('stones left').waitFor({ timeout: 60_000 });
+      const after = await deadline(reloaded);
+      assert(Math.abs(after - before) < 5_000, `the reloaded page reads the deadline ${after}, not the ${before} the window opened with`);
+      await reloaded.close();
     });
     await check('desktop: a board sized to the board area fills its width', async () => {
       const seen = await layout(desktop);

@@ -158,6 +158,32 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     expect(told.at(-1)).toMatchObject({ type: 'table', moves: [{ move: 'take' }, { expire: 2 }], deadlineAt: null });
   });
 
+  it('starts the time limit again for a new game, a move gone back to, and saved rules', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': timedSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const last = () => told.filter((message) => message.type === 'table').at(-1)!;
+    const runOut = async () => {
+      await page.receive({ type: 'expire' });
+      expect(last().deadlineAt).toBeNull();
+    };
+
+    await runOut();
+    await page.receive({ type: 'restart' });
+    expect(last()).toMatchObject({ moves: [], deadlineAt: expect.any(Number) });
+
+    await runOut();
+    await page.receive({ type: 'travel', to: 0 });
+    expect(last()).toMatchObject({ at: 0, deadlineAt: expect.any(Number) });
+
+    const saving = Date.now();
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), timedSource.replace('seconds: 30', 'seconds: 600'));
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    expect(last().deadlineAt).toBeGreaterThanOrEqual(saving + 600_000);
+  });
+
   it("runs each save's rules in a worker of its own, and stops the last one's", async () => {
     const before = liveRulesWorkers();
     const { edit, host } = await hosted();
