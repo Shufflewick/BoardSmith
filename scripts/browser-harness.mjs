@@ -84,6 +84,12 @@ export async function setPhoneMenu(frame, open) {
   if ((await toggle.getAttribute('aria-expanded') === 'true') !== open) await toggle.click();
 }
 
+// A phone strip whose host draws no control over the frame keeps no corner for one, so its menu button sits at the right edge.
+export async function assertMenuAtEdge(frame) {
+  const gap = await frame.locator('[data-testid="bs-menu-toggle"]').evaluate((toggle) => toggle.ownerDocument.documentElement.clientWidth - toggle.getBoundingClientRect().right);
+  assert(gap <= 7, `the menu button stops ${gap}px short of the screen's right edge`);
+}
+
 const results = [];
 
 let engineName = 'chromium';

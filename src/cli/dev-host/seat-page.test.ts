@@ -16,4 +16,14 @@ describe("a dev page's seat", () => {
     expect(watching.viewer).toBe('spectator');
     expect(Object.keys(watching.frame!.view)).toEqual(['data', 'derived']);
   });
+
+  it("shows a seat the world does not hold only what a watcher sees, never that seat's own fields or lines", () => {
+    const table = createDevTable(notes as unknown as GameRules<unknown>, { seats: WANDERERS, seed: 'dev', carried: null, bots: [] });
+    table.presence(2, 'arrive', 0);
+    const shown = table.shown();
+    const watching = seatPage({ ...shown, players: [] }, 2).frame!;
+    expect(watching.view).toEqual(shown.watcher.view);
+    expect(watching.log).toEqual(shown.watcher.log);
+    expect(watching.view).not.toEqual({ data: shown.frames[2]!.view.data, derived: shown.frames[2]!.view.derived });
+  });
 });

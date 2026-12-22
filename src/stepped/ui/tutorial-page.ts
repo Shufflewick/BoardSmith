@@ -103,6 +103,8 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (message.type !== 'game_ready') return;
     frameReady = true;
     toFrame({ type: 'init', ...settings });
+    // This page draws the host's bar, so the learner's table gets none and keeps no corner for one.
+    toFrame({ type: 'host_chrome', items: [] });
     // A tutorial's seats are its script's, with no player's name to show.
     toFrame({ type: 'roster', viewer: table.learner, players: table.seats.map((seat) => ({ seat, name: `Seat ${seat}` })) });
     show();

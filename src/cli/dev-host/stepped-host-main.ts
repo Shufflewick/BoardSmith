@@ -137,6 +137,8 @@ window.addEventListener('message', (event) => {
   if (data.type === 'game_ready') {
     frameReady = true;
     toFrame({ type: 'init' });
+    // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
+    toFrame({ type: 'host_chrome', items: [] });
     showRoster();
     showFrame(false);
   } else if (data.type === 'server_request') {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A boardsmith/stepped table page under `boardsmith dev` is drawn in BoardSmith's one shell (#2082): the host's players, an Action Panel that takes no room while closed, and new log lines counted on the phone's menu button.
-import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -98,6 +98,9 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(seen.wide <= PHONE.width, `the page is ${seen.wide}px wide on a ${PHONE.width}px screen`);
       assert(Math.abs(seen.track - seen.room) < 1, `the board is ${seen.track}px wide in a ${seen.room}px board area`);
       assert(seen.panel === null && seen.boardPadding === 0, `the closed panel keeps ${seen.boardPadding}px under the board`);
+    });
+    await check("phone: with no host control to make room for, the menu button sits at the strip's right edge", async () => {
+      await assertMenuAtEdge(tableOf(phone));
     });
     await check("phone: another seat's move is counted on the menu button until the menu is opened", async () => {
       await tableOf(desktop).getByRole('button', { name: 'Take 3' }).click();

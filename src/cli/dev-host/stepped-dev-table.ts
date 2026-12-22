@@ -21,6 +21,8 @@ export interface DevTableShown {
   // How many of the moves the table stands after: fewer than all while it has travelled back.
   readonly at: number;
   readonly frames: Readonly<Record<number, SeatFrame>>;
+  // What a watcher is shown, such as a page on a world's seat the world does not hold.
+  readonly watcher: SeatFrame;
   // The seats the table holds, named as dev names them: every seat of a table game, and a world's from arrive until leave.
   readonly players: readonly RosterPlayer[];
   // What went wrong since the table was last shown, such as a wake the rules refused.
@@ -152,6 +154,11 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     };
   };
 
+  const watcher = ({ state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => {
+    const isComplete = ended(state);
+    return { view: view(game, state, 'spectator') as { data: Json; derived: Json }, log: addressedTo(log, 'spectator'), events: addressedTo(events, 'spectator'), isComplete, winners: isComplete ? winners(state) : [] };
+  };
+
   const latest = (): boolean => at === moves.length;
 
   const lastPresence = (): ReadonlyMap<number, PresenceChange> => {
@@ -183,12 +190,13 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     shown(): DevTableShown {
       const position = positions[at]!;
       const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
+      const watching = watcher(position, fresh);
       const notice = droppedWakes.join(' ');
       droppedWakes = [];
       fresh = [];
       const seated = game.world === true ? held() : Array.from({ length: options.seats }, (_, i) => i + 1);
       const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
-      return { seats: options.seats, moves, at, frames, players, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
+      return { seats: options.seats, moves, at, frames, watcher: watching, players, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
     },
     // Plays one step the host owes the game, the work it waits on or a bot seat's move: null when it owes none, or while the table stands back in time.
     owed(): Answer | null {
