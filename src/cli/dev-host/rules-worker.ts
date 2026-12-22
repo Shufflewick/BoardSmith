@@ -30,6 +30,9 @@ export class RulesError extends Error {
   }
 }
 
+/** The rules worker is no longer running, so it could not answer: not the rules refusing what they were asked. */
+export class WorkerStoppedError extends Error {}
+
 export type RulesHandlers = Record<string, (payload: any) => unknown>;
 
 export function serveRules<D>(
@@ -90,8 +93,8 @@ export async function startRulesWorker(bundlePath: string, data: unknown): Promi
   let listener: ((event: unknown) => void) | null = null;
   let closing: Promise<void> | null = null;
   let stopped: string | null = null;
-  const stoppedError = (): Error =>
-    new Error(`Your rules stopped running (${stopped}). Save a rules file, or restart boardsmith dev, to start them again.`);
+  const stoppedError = (): WorkerStoppedError =>
+    new WorkerStoppedError(`Your rules stopped running (${stopped}). Save a rules file, or restart boardsmith dev, to start them again.`);
   let drained: (() => void) | null = null;
 
   const settled = (): void => {

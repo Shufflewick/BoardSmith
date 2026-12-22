@@ -277,6 +277,39 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(said === lost, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
       await page.close();
     });
+    await check("desktop: an answer owed to the table page from before a seat change never settles the next page's move (#2167)", async () => {
+      const page = await browser.newPage({ viewport: DESKTOP });
+      const plays = new Set();
+      const held = [];
+      let toPage;
+      await page.routeWebSocket(/__boardsmith-stepped/, (socket) => {
+        const server = socket.connectToServer();
+        toPage = (message) => socket.send(message);
+        socket.onMessage((message) => {
+          const asked = JSON.parse(message);
+          if (asked.type === 'request' && asked.op === 'play') plays.add(asked.requestId);
+          server.send(message);
+        });
+        // Each move's answer is held, and told apart from the other by a refusal of its own.
+        server.onMessage((message) => {
+          const told = JSON.parse(message);
+          if (told.type !== 'answer' || !plays.has(told.requestId)) return socket.send(message);
+          held.push(JSON.stringify({ ...told, result: { ok: false, reason: held.length === 0 ? 'The answer for seat 2.' : 'The answer for seat 1.' } }));
+        });
+      });
+      await page.goto(new URL('?seat=2', hostUrl).href);
+      await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
+      assert((await waitUntil(() => held.length, (count) => count === 1)) === 1, "seat 2's move was never answered");
+      await page.getByLabel('Seat').selectOption('1');
+      const take = tableOf(page).getByRole('button', { name: 'Take 1' });
+      await waitUntil(() => take.isEnabled({ timeout: 1000 }).catch(() => false), (enabled) => enabled);
+      await take.click();
+      assert((await waitUntil(() => held.length, (count) => count === 2)) === 2, "seat 1's move was never answered");
+      held.forEach(toPage);
+      const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === 'The answer for seat 1.');
+      assert(said === 'The answer for seat 1.', `seat 1's page says ${JSON.stringify(said)}, not its own answer`);
+      await page.close();
+    });
   } finally {
     await browser.close();
   }

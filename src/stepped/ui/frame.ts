@@ -123,11 +123,13 @@ const viewOf = (state: GameState): TableView => (state.isComplete ? { data: stat
 /** A seat whose table is the host page, reached by posting it messages. */
 export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const waiting = new Map<string, { readonly resolve: (answer: Answer<{ readonly next?: unknown }>) => void; readonly reject: (lost: Error) => void }>();
+  // Each page's own, so an answer the host still owes a page loaded before this one settles none of this page's requests; randomUUID is missing over plain HTTP.
+  const pageId = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
   let sent = 0;
   const ask = (request: Omit<Extract<FramePageMessage, { type: 'server_request' }>, 'source' | 'type' | 'requestId'>) =>
     new Promise<Answer<{ readonly next?: unknown }>>((resolve, reject) => {
       sent += 1;
-      const requestId = `r${sent}`;
+      const requestId = `${pageId}-r${sent}`;
       waiting.set(requestId, { resolve, reject });
       post({ source: PAGE, type: 'server_request', requestId, ...request } as FramePageMessage);
     });

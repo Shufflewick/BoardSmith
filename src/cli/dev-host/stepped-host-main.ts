@@ -120,9 +120,13 @@ function seatProblem(table: DevTableShown): string | undefined {
 socket.addEventListener('message', (event) => {
   const arrived = Date.now();
   const message = JSON.parse(String(event.data)) as ToPage;
+  // An answer owed to a frame since reloaded goes nowhere.
   if (message.type === 'answer') {
-    unanswered.delete(message.requestId);
-    toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
+    if (unanswered.delete(message.requestId)) toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
+    return;
+  }
+  if (message.type === 'unreachable') {
+    if (unanswered.delete(message.requestId)) unreachable(message.requestId);
     return;
   }
   if (message.type === 'notice') {
@@ -156,6 +160,7 @@ window.addEventListener('message', (event) => {
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') {
     frameReady = true;
+    unanswered.clear();
     toFrame({ type: 'init' });
     // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
     toFrame({ type: 'host_chrome', items: [] });
