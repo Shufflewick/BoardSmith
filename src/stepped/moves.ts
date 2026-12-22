@@ -299,6 +299,8 @@ export interface Tutorial<T, M> {
 export type BotLevel = 'easy' | 'medium' | 'hard';
 
 /** How much work a level's search does: its passes, and the most moves a playout makes before it is scored. A count, not a clock, so a position gets the same answer on every machine. */
+type BotLevels = { readonly levels?: Readonly<Record<string, BotSearch | undefined>> };
+
 interface BotSearch {
   readonly iterations: number;
   readonly depth: number;
@@ -310,8 +312,8 @@ export const BOT_LEVELS: Readonly<Record<BotLevel, BotSearch>> = {
   hard: { iterations: 1500, depth: 16 },
 };
 
-function checkLevels(name: string, levels: Readonly<Record<string, BotSearch | undefined>>): void {
-  for (const [level, search] of Object.entries(levels)) {
+function checkLevels(name: string, bot: BotLevels | undefined): void {
+  for (const [level, search] of Object.entries(bot?.levels ?? {})) {
     if (!Object.hasOwn(BOT_LEVELS, level)) throw new Error(`${name}'s bot sets a level "${level}". Set easy, medium or hard.`);
     if (search === undefined) continue;
     const { iterations, depth } = search;
@@ -446,13 +448,13 @@ function checkTutorial(name: string, seats: number, hasBot: boolean, tutorial: T
   if (botless !== undefined) throw new Error(`${name}’s lesson "${botless.id}" has the bot play, but ${name} has no bot. Give its rules.game a bot, or leave the lesson’s bot out.`);
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: { readonly levels?: Readonly<Record<string, BotSearch | undefined>> }; readonly tutorial?: TutorialShape }): void {
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: BotLevels; readonly tutorial?: TutorialShape }): void {
   const { name, players } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
   }
   if (definition.tutorial) checkTutorial(name, players.min, definition.bot !== undefined, definition.tutorial);
-  checkLevels(name, definition.bot?.levels ?? {});
+  checkLevels(name, definition.bot);
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});

@@ -126,12 +126,16 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   if (mine.length === 1) return { ok: true, ...pickOf(checked(game, bot, first, mine[0]!)) };
 
   const root = node(null);
-  const { iterations, depth } = bot.levels?.[request.level] ?? BOT_LEVELS[request.level];
+  const { iterations, depth } = searchAt(bot, request.level);
   const search = { seat, everyone, tools, random, depth };
   for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, search);
-  const best = [...root.children.values()].reduce((a, b) => (b.visits > a.visits || (b.visits === a.visits && b.reward / b.visits > a.reward / a.visits) ? b : a));
-  return { ok: true, ...pickOf(best.choice!) };
+  return { ok: true, ...pickOf(mostTried(root).choice!) };
 }
+
+const searchAt = <T, W extends Views>(bot: Bot<T, W>, level: BotLevel) => bot.levels?.[level] ?? BOT_LEVELS[level];
+
+// The move tried most, and of those tried equally often the one that scored best, so a search with a pass per move still reads its scores.
+const mostTried = (root: Node): Node => [...root.children.values()].reduce((a, b) => (b.visits > a.visits || (b.visits === a.visits && b.reward / b.visits > a.reward / a.visits) ? b : a));
 
 const pickOf = ({ move, picks }: Choice): { move: string; picks: Readonly<Record<string, Json>> } => ({ move, picks });
 
