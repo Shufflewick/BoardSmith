@@ -116,6 +116,19 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     clearTimeout(held.get(page));
     held.delete(page);
   };
+  // A page sent events for its seat may play them back, so the bots wait to hear.
+  const awaitPlayback = (page: (message: ToPage) => void, table: Extract<ToPage, { type: 'table' }>): void => {
+    const seat = pages.get(page);
+    if (typeof seat !== 'number' || (seatPage(table, seat).frame?.events.length ?? 0) === 0) return;
+    lastEvents.set(page, table.eventsId);
+    wait(page);
+  };
+  // A page closed while its message waited its turn holds nothing; an answer to older events leaves the wait for the newer.
+  const heard = (message: Extract<FromPage, { type: 'playback' }>, page: (message: ToPage) => void): void => {
+    if (!pages.has(page)) return;
+    if (message.holding) wait(page);
+    else if (message.eventsId === lastEvents.get(page)) unwait(page);
+  };
   const wait = (page: (message: ToPage) => void): void => {
     clearTimeout(held.get(page));
     held.set(
@@ -210,11 +223,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
     for (const page of to) {
-      const seat = pages.get(page);
-      if (message.type === 'table' && typeof seat === 'number' && (seatPage(message, seat).frame?.events.length ?? 0) > 0) {
-        lastEvents.set(page, message.eventsId);
-        wait(page);
-      }
+      if (message.type === 'table') awaitPlayback(page, message);
       page(message);
     }
   };
@@ -293,26 +302,22 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show();
   };
 
+  // A move gone back to, or a new game, starts the time limit again.
+  const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' }>): Promise<void> => {
+    let told: string | undefined;
+    if (message.type === 'travel') await call('travel', message.to);
+    else told = await newSitting();
+    timeLimit = null;
+    await show(told);
+  };
+
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
-    if (message.type === 'playback') {
-      // A page closed while its message waited its turn holds nothing; an answer to older events leaves the wait for the newer.
-      if (!pages.has(page)) return;
-      if (message.holding) wait(page);
-      else if (message.eventsId === lastEvents.get(page)) unwait(page);
-    } else if (message.type === 'travel') {
-      await call('travel', message.to);
-      timeLimit = null;
-      await show();
-    } else if (message.type === 'restart') {
-      const told = await newSitting();
-      timeLimit = null;
-      await show(told);
-    } else {
-      await runOut();
-    }
+    if (message.type === 'playback') heard(message, page);
+    else if (message.type === 'travel' || message.type === 'restart') await startOver(message);
+    else await runOut();
     await playOwed();
   };
 
