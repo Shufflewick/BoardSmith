@@ -636,7 +636,7 @@ interface Timer<Idle extends string = string> {
 - The idle move is made only for seats it is offered and available to. It is fenced: the seat cannot take it, or its earlier moves, back.
 - No clock runs while a reaction or work holds the game.
 
-**The platform runs the clock.** `boardsmith dev` runs none: time runs out only when you press **Run out the timer** in the dev bar, which shows while a time limit is running. Then dev makes the idle move for each seat offered it, as the platform does.
+**The platform runs the clock.** `boardsmith dev` runs none: time runs out only when you press **Run out the timer** in the dev bar, which shows while a time limit is running. Then dev makes the idle move for each seat offered it, as the platform does. A board reads when the time runs out from `seat.deadline` (see [The game page](./ui.md)); dev gives it the deadline the platform would, so its countdown reaches zero and waits for the button.
 
 ## Platform-run work
 

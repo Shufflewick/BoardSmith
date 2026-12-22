@@ -34,6 +34,27 @@ export const game = rules.game({
 });
 `;
 
+// Each seat takes a stone in turn, against one 30-second time limit that passes for it.
+const timedSource = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema);
+export const game = rules.game({
+  name: 'Timed stones',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: 15, turn: 1 }),
+  timer: () => ({ window: 1, seconds: 30, idle: 'pass' }),
+  moves: {
+    take: rules.move({ label: 'Take', who: (state) => state.turn }).apply(({ draft, seat }) => {
+      draft.stones -= 1;
+      draft.turn = 3 - seat;
+    }),
+    pass: rules.move({ label: 'Pass', who: (state) => state.turn }).apply(({ draft, seat }) => {
+      draft.turn = 3 - seat;
+    }),
+  },
+});
+`;
+
 const hosts: SteppedDevHost[] = [];
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.close()));
@@ -109,6 +130,32 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     await page.receive({ type: 'save' });
     const saved = (told.at(-1) as { notice: string }).notice.match(/^Saved (\S+);/)![1]!;
     expect(JSON.parse(readFileSync(join(cwd, saved), 'utf8'))).toMatchObject({ seed: 'test-1', moves: [] });
+  });
+
+  it('sends no deadline for a game with no time limit', async () => {
+    const { told } = await hosted();
+    expect(told.at(-1)).toMatchObject({ type: 'table', deadlineAt: null, serverNow: expect.any(Number) });
+  });
+
+  it("gives every page the time limit's deadline, kept through a reload and a move in the same window, and none once it has run out", async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': timedSource });
+    const opened = Date.now();
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const first = told.at(-1) as Extract<ToPage, { type: 'table' }>;
+    expect(first.deadlineAt).toBeGreaterThanOrEqual(opened + 30_000);
+    expect(first.deadlineAt).toBeLessThanOrEqual(first.serverNow + 30_000);
+
+    const reloaded: ToPage[] = [];
+    await host.join((message) => reloaded.push(message));
+    expect(reloaded.at(-1)).toMatchObject({ type: 'table', deadlineAt: first.deadlineAt });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: first.frames[1]!.view.offers!.step } });
+    expect(told.filter((message) => message.type === 'table').at(-1)).toMatchObject({ moves: [{ seat: 1, move: 'take' }], deadlineAt: first.deadlineAt });
+
+    await page.receive({ type: 'expire' });
+    expect(told.at(-1)).toMatchObject({ type: 'table', moves: [{ move: 'take' }, { expire: 2 }], deadlineAt: null });
   });
 
   it("runs each save's rules in a worker of its own, and stops the last one's", async () => {

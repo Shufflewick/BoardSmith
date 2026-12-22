@@ -11,6 +11,8 @@ export interface TableView {
   readonly offers?: SeatOffers;
   /** True when the engine's canUndo lets the seat take back its last move now; the panel offers Undo only then. */
   readonly canUndo?: boolean;
+  /** When the time limit running now runs out, in milliseconds on this page's clock as `Date.now()` reads it; null or absent when none runs. */
+  readonly deadline?: number | null;
 }
 
 /** A table's answer: done, or the reason it was refused. */
@@ -84,6 +86,8 @@ export interface Seat<G> {
   readonly playing: boolean;
   /** Whether the table says the seat may take back its last move now. */
   readonly canUndo: boolean;
+  /** When the game's time limit runs out, in milliseconds on this page's clock: count down to it from `Date.now()`. Null when no time limit runs. */
+  readonly deadline: number | null;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
   /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
@@ -337,6 +341,9 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     },
     get canUndo() {
       return shown.value?.offers !== undefined && shown.value.canUndo === true;
+    },
+    get deadline() {
+      return shown.value?.deadline ?? null;
     },
     start,
     pick: (option) => pick(option as Json),

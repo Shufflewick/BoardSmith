@@ -159,6 +159,36 @@ describe('a table page in the host frame', () => {
   });
 });
 
+describe("the time limit's deadline on a table page", () => {
+  const gameState = (frame: ReturnType<typeof connectFrame>, clock: object, isComplete = false) =>
+    frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [] } }, isComplete, winners: [], ...clock });
+
+  it("reads the host's deadline on the page's own clock, however far apart the two clocks are", () => {
+    const frame = connectFrame(() => {});
+    gameState(frame, { deadlineAt: 1_000_030_000, serverNow: 1_000_000_000, receivedAt: 5_000 });
+    expect(frame.seat.deadline).toBe(35_000);
+  });
+
+  it('reads none when the host sends no deadline, and none once the game is over', () => {
+    const frame = connectFrame(() => {});
+    gameState(frame, { deadlineAt: null, serverNow: 1_000, receivedAt: 1_000 });
+    expect(frame.seat.deadline).toBeNull();
+    gameState(frame, {});
+    expect(frame.seat.deadline).toBeNull();
+    gameState(frame, { deadlineAt: 31_000, serverNow: 1_000, receivedAt: 1_000 }, true);
+    expect(frame.seat.deadline).toBeNull();
+  });
+
+  it("says why it reads none when the host's deadline comes without its clock", () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const frame = connectFrame(() => {});
+    gameState(frame, { deadlineAt: 31_000 });
+    expect(frame.seat.deadline).toBeNull();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('serverNow and receivedAt'));
+    error.mockRestore();
+  });
+});
+
 type Added = { type: 'added'; amount: number; by: number };
 const adding = rulesFor(defineSchema({ total: value<number>() }), { events: events<Added>() });
 const counting = adding.game({

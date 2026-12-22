@@ -37,7 +37,9 @@ document.body.append(bar, frame);
 
 const asked = new URLSearchParams(location.search).get('seat');
 let seat = Number(asked ?? '1');
-let shown: DevTableShown | null = null;
+let shown: Extract<ToPage, { type: 'table' }> | null = null;
+// This page's clock when the table came, which the frame needs to read the deadline on its own clock; kept when the frame is shown the table again.
+let receivedAt = 0;
 let frameReady = false;
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
@@ -50,7 +52,7 @@ function showFrame(fresh: boolean): void {
   const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
-  toFrame({ type: 'game_state', ...rest, ...(fresh && events.length > 0 ? { events } : {}) });
+  toFrame({ type: 'game_state', ...rest, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events } : {}) });
 }
 
 // The seats the table holds, and this page's seat among them or watching, as its frame shows it.
@@ -108,6 +110,7 @@ function seatProblem(table: DevTableShown): string | undefined {
 }
 
 socket.addEventListener('message', (event) => {
+  const arrived = Date.now();
   const message = JSON.parse(String(event.data)) as ToPage;
   if (message.type === 'answer') {
     toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
@@ -120,6 +123,7 @@ socket.addEventListener('message', (event) => {
   // The seat is told once the first table has checked it against the seats there are.
   const first = shown === null;
   shown = message;
+  receivedAt = arrived;
   notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
   if (first) send({ type: 'seat', seat });
   showBar(message);
