@@ -41,6 +41,8 @@ let shown: Extract<ToPage, { type: 'table' }> | null = null;
 // This page's clock when the table came, which the frame needs to read the deadline on its own clock; kept when the frame is shown the table again.
 let receivedAt = 0;
 let frameReady = false;
+// The last table whose events this page's seat was sent, which the host waits to hear a playback answer for.
+let lastEventsId: number | undefined;
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
@@ -52,7 +54,7 @@ function showFrame(fresh: boolean): void {
   const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
-  toFrame({ type: 'game_state', ...rest, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events } : {}) });
+  toFrame({ type: 'game_state', ...rest, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
 }
 
 // The seats the table holds, and this page's seat among them or watching, as its frame shows it.
@@ -129,8 +131,11 @@ socket.addEventListener('message', (event) => {
   showBar(message);
   showRoster();
   showFrame(true);
-  // A frame still loading plays nothing back, so the host's bots need not wait for it.
-  if (!frameReady && (seatPage(message, seat).frame?.events.length ?? 0) > 0) send({ type: 'playback', holding: false });
+  if ((seatPage(message, seat).frame?.events.length ?? 0) > 0) {
+    lastEventsId = message.eventsId;
+    // A frame still loading plays nothing back, so the host's bots need not wait for it.
+    if (!frameReady) send({ type: 'playback', holding: false, eventsId: lastEventsId });
+  }
 });
 socket.addEventListener('close', () => {
   notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
@@ -138,7 +143,7 @@ socket.addEventListener('close', () => {
 
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
-  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown };
+  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; eventsId?: number };
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') {
     frameReady = true;
@@ -148,9 +153,9 @@ window.addEventListener('message', (event) => {
     showRoster();
     showFrame(false);
     // A fresh frame holds nothing, whatever the one before it held.
-    send({ type: 'playback', holding: false });
+    send({ type: 'playback', holding: false, eventsId: lastEventsId });
   } else if (data.type === 'playback') {
-    send({ type: 'playback', holding: data.holding === true });
+    send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
   } else if (data.type === 'server_request') {
     send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });
   }

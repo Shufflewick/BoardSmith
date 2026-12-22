@@ -3,6 +3,7 @@ import { key } from '../moves.js';
 import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf, SeatOffers } from '../moves.js';
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
+import { PLAYBACK_LIMIT_MS } from './playback.js';
 
 /** What a table shows one seat: its view, the derived values for it, the moves it may make now, and whether it may take its last move back. A spectator has no moves. */
 export interface TableView {
@@ -132,7 +133,6 @@ const startsWith = (option: Json, path: readonly Json[]): option is readonly Jso
 
 const LOST = 'The table could not be reached, so nothing was sent. Try again.';
 
-const HOLD_MINUTES = 3;
 
 interface Hold {
   readonly reason: string;
@@ -182,10 +182,11 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   let turn = 0;
   let shows = 0;
 
+  // What the table offers, which a playback greys in `moves` without changing.
+  const tableMoves = computed(() => shown.value?.offers?.moves ?? []);
   const moves = computed((): readonly Offer[] => {
-    const offered = shown.value?.offers?.moves ?? [];
     const reason = holding.value;
-    return reason === null ? offered : offered.map((offer) => ({ ...offer, available: false, reason }));
+    return reason === null ? tableMoves.value : tableMoves.value.map((offer) => ({ ...offer, available: false, reason }));
   });
   const step = () => shown.value?.offers?.step;
   const offered = (move: string): Offer | undefined => moves.value.find((offer) => offer.move === move);
@@ -260,8 +261,14 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     return making.value !== null;
   };
 
+  // A playback holds the board's clicks with the reason the panel shows.
+  const stopped = (): boolean => {
+    error.value = holding.value;
+    return holding.value !== null;
+  };
+
   const pick = async (option: Json): Promise<void> => {
-    error.value = null;
+    if (stopped()) return;
     if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option))))) return;
     const current = making.value!;
     if (current.next.kind !== 'chooseMany') return choose(option);
@@ -270,7 +277,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   };
 
   const extend = async (square: Json): Promise<void> => {
-    error.value = null;
+    if (stopped()) return;
     if (making.value === null && !(await begin((first) => squaresOf(first, []).some((one) => same(one, square))))) return;
     const current = making.value!;
     const went = current.next.kind === 'choose' ? extended(current.next.options, current.path, square) : null;
@@ -302,7 +309,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     shows += 1;
     const asked = shows;
     const current = making.value;
-    const available = moves.value.filter((offer) => offer.available);
+    const available = tableMoves.value.filter((offer) => offer.available);
     const [answers, again] = await Promise.all([
       Promise.all(available.map(async ({ move }) => [move, await ask(move, {})] as const)),
       current === null ? null : ask(current.move, current.picks),
@@ -324,9 +331,9 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const hold = (reason: string, playback: PromiseLike<unknown>): void => {
     cancel();
     const limit = setTimeout(() => {
-      console.error(`[boardsmith] The board's playback "${reason}" held the page for ${HOLD_MINUTES} minutes, the most a playback may, so the player may move again. End the promise handed to seat.hold when the playback ends.`);
+      console.error(`[boardsmith] The board's playback "${reason}" held the page for ${PLAYBACK_LIMIT_MS / 60_000} minutes, the most a playback may, so the player may move again. End the promise handed to seat.hold when the playback ends.`);
       ended(held);
-    }, HOLD_MINUTES * 60_000);
+    }, PLAYBACK_LIMIT_MS);
     const held: Hold = { reason, limit };
     holds.value = [...holds.value, held];
     Promise.resolve(playback).then(
@@ -403,7 +410,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     back,
     cancel,
     undo: async () => {
-      error.value = null;
+      if (stopped()) return;
       const answer = await link.undo({ step: step()! }).catch((): Answer => ({ ok: false, reason: LOST }));
       if (!answer.ok) error.value = answer.reason;
     },

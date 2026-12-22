@@ -223,6 +223,36 @@ describe("a board's playback", () => {
     expect(seat.making).toMatchObject({ move: 'move', picks: { piece } });
   });
 
+  it('lets the board start moves again after a view that came while it played back', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const battle = playback();
+    seat.hold('The battle is playing.', battle.done);
+    await seat.show(shown(game.state, 1));
+    battle.end();
+    await battle.done;
+    expect(seat.isTarget(pieceOn(game.state, 'b6'))).toBe(true);
+  });
+
+  it("refuses the board's Undo with the playback's reason", async () => {
+    let asked = 0;
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = createSeat<typeof checkers>({
+      nextPick: async (partial) => sent(nextPick(checkers, game.state, { seat: 1, ...partial })),
+      play: async () => ({ ok: true }),
+      undo: async () => {
+        asked += 1;
+        return { ok: true };
+      },
+    });
+    await seat.show({ ...shown(game.state, 1), canUndo: true });
+    seat.hold('The battle is playing.', playback().done);
+    await seat.undo();
+    expect([asked, seat.error]).toEqual([0, 'The battle is playing.']);
+  });
+
   it('ends a playback that fails, or that runs past three minutes, and says why', async () => {
     vi.useFakeTimers();
     try {

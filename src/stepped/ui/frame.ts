@@ -19,8 +19,8 @@ type Picks = Readonly<Record<string, unknown>>;
 export type FramePageMessage =
   | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true }
   | HostActionMessage
-  // Sent after every game_state with events and whenever it changes: a host holds its bots while a seat's page holds.
-  | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean }
+  // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds.
+  | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
@@ -42,6 +42,8 @@ export type FrameHostMessage =
       readonly log?: readonly string[];
       /** The events the move that led to this view emitted to this seat; sent once, never with a view sent again. */
       readonly events?: readonly Json[];
+      /** The host's name for these events, which the page's playback messages give back so the host can tell an answer to them from an older one. */
+      readonly eventsId?: number;
       readonly isComplete: boolean;
       readonly winners: readonly number[];
       /** When the time limit running now runs out, on the host's clock; null or absent when none runs. */
@@ -137,7 +139,8 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const roster = shallowRef<Roster | null>(null);
   const viewRoster = shallowRef<Roster | null>(null);
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
-  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: seat.holding !== null });
+  let eventsId: number | undefined;
+  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: seat.holding !== null, ...(eventsId === undefined ? {} : { eventsId }) });
   watch(() => seat.holding !== null, tellPlayback, { flush: 'sync' });
 
   const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
@@ -151,6 +154,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       ending.value = state.isComplete ? { winners: state.winners } : null;
       viewRoster.value = roster.value;
       const held = seat.holding !== null;
+      if (typeof state.eventsId === 'number') eventsId = state.eventsId;
       try {
         void seat.show(viewOf(state), state.events);
       } finally {

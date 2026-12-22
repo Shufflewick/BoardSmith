@@ -629,7 +629,7 @@ describe('a board playing back the last move', () => {
     return { board, ends, state };
   }
   const finished = (host: ReturnType<typeof hostPage>) =>
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, events: [{ type: 'battle' }], isComplete: true, winners: [2] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, events: [{ type: 'battle' }], eventsId: 7, isComplete: true, winners: [2] });
 
   it('announces the result only once the playback has ended, and tells the host while it plays', async () => {
     const host = hostPage();
@@ -638,11 +638,11 @@ describe('a board playing back the last move', () => {
     finished(host);
     await flushPromises();
     expect(wrapper.find('.bs-stepped-page__notice--ending').exists()).toBe(false);
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: true }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: true, eventsId: 7 }]);
     ends[0]!();
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
-    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false });
+    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 });
   });
 
   it("tells the host a view's events started no playback, so it need not wait", async () => {
@@ -650,7 +650,7 @@ describe('a board playing back the last move', () => {
     table(host, { board: defineComponent(() => () => h('p', 'Board')), coverage: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 }]);
   });
 
   it('keeps the panel open on the moves the board does not make while their reason says the playback holds them', async () => {
@@ -660,6 +660,17 @@ describe('a board playing back the last move', () => {
     host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     expect(panel(wrapper).text()).toContain('The battle is playing.');
+  });
+
+  it('ends the playback when the board is replaced, as saving it in dev does', async () => {
+    const host = hostPage();
+    const { board } = playingBoard();
+    const wrapper = table(host, { board, coverage: ['move'] });
+    finished(host);
+    await flushPromises();
+    await wrapper.setProps({ board: defineComponent(() => () => h('p', 'Board')) });
+    await flushPromises();
+    expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
   });
 
   it('ends the playback when the board fails to draw, offering every move in the panel', async () => {

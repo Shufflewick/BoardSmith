@@ -10,6 +10,7 @@ import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js'
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
 import { readCarried, writeCarried } from '../dev-host/stepped-carry-store.js';
 import { seatPage } from '../dev-host/seat-page.js';
+import { PLAYBACK_LIMIT_MS } from '../../stepped/ui/playback.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { RECORDINGS_DIR } from '../lib/stepped-game.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -30,14 +31,15 @@ export type FromPage =
   | { readonly type: 'save' }
   // The seat this page shows, sent when it opens and when it changes seat.
   | { readonly type: 'seat'; readonly seat: number }
-  // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes.
-  | { readonly type: 'playback'; readonly holding: boolean }
+  // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes, naming the last table's eventsId it was shown.
+  | { readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
   | { readonly type: 'leave'; readonly seat: number };
 
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: SteppedTableCalls['play' | 'nextPick' | 'undo'][1] }
   // `deadlineAt` is when the time limit runs out on the host's clock, and `serverNow` that clock as the table was sent, as the Pub's game_state carries them.
-  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number } & DevTableShown)
+  // `eventsId` names the table, so a page's playback message can say which events it answers.
+  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface SteppedDevHost {
@@ -49,6 +51,9 @@ export interface SteppedDevHost {
 
 // Short, so a page reloaded or switched to another seat in a moment does not depart.
 const DEPART_GRACE_MS = 2000;
+
+// A page ends its own playback at the limit; past it and a little more, the page is asleep or gone, and the bots stop waiting for it.
+const PLAYBACK_WAIT_MS = PLAYBACK_LIMIT_MS + 10_000;
 
 // The time limit a window runs under: it keeps its deadline while the game stays in the window, and its deadline is gone once its time ran out.
 interface Clock {
@@ -102,8 +107,29 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
   const departing = new Map<number, ReturnType<typeof setTimeout>>();
-  // The pages the bots wait for: each one holding a playback, or not yet said whether the events it was sent start one.
-  const held = new Set<(message: ToPage) => void>();
+  // The pages the bots wait for, each holding a playback or not yet having said whether the last events it was sent start one, until the wait runs out.
+  const held = new Map<(message: ToPage) => void, ReturnType<typeof setTimeout>>();
+  // The last table with events each page was sent, which only its answer ends the wait for.
+  const lastEvents = new Map<(message: ToPage) => void, number>();
+  let tables = 0;
+  const unwait = (page: (message: ToPage) => void): void => {
+    clearTimeout(held.get(page));
+    held.delete(page);
+  };
+  const wait = (page: (message: ToPage) => void): void => {
+    clearTimeout(held.get(page));
+    held.set(
+      page,
+      setTimeout(() => {
+        void inTurn(async () => {
+          if (!held.has(page)) return;
+          unwait(page);
+          await show(`Seat ${pages.get(page)}'s page did not say its playback ended within ${PLAYBACK_WAIT_MS / 1000} seconds, so the bots play on.`);
+          await playOwed();
+        });
+      }, PLAYBACK_WAIT_MS),
+    );
+  };
   const call = <K extends keyof SteppedTableCalls>(type: K, ...callArgs: SteppedTableCalls[K][0]) => current.call<SteppedTableCalls[K][1]>(type, callArgs);
 
   let turn: Promise<void> = Promise.resolve();
@@ -176,7 +202,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const told = [shown.notice, notice, ...refused].filter((said) => said !== undefined).join(' ');
       const serverNow = Date.now();
       timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
-      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, ...(told === '' ? {} : { notice: told }) };
+      tables += 1;
+      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, ...(told === '' ? {} : { notice: told }) };
       const due = await call('due');
       clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
     } catch (error) {
@@ -184,7 +211,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     }
     for (const page of to) {
       const seat = pages.get(page);
-      if (message.type === 'table' && typeof seat === 'number' && (seatPage(message, seat).frame?.events.length ?? 0) > 0) held.add(page);
+      if (message.type === 'table' && typeof seat === 'number' && (seatPage(message, seat).frame?.events.length ?? 0) > 0) {
+        lastEvents.set(page, message.eventsId);
+        wait(page);
+      }
       page(message);
     }
   };
@@ -268,8 +298,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') {
-      if (message.holding) held.add(page);
-      else held.delete(page);
+      // A page closed while its message waited its turn holds nothing; an answer to older events leaves the wait for the newer.
+      if (!pages.has(page)) return;
+      if (message.holding) wait(page);
+      else if (message.eventsId === lastEvents.get(page)) unwait(page);
     } else if (message.type === 'travel') {
       await call('travel', message.to);
       timeLimit = null;
@@ -303,7 +335,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
           }),
         leave: () => {
           pages.delete(page);
-          held.delete(page);
+          unwait(page);
+          lastEvents.delete(page);
           void inTurn(async () => {
             await settle();
             await playOwed();
@@ -331,7 +364,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     },
     close: () => {
       clock.arm(null, () => {});
-      for (const timer of departing.values()) clearTimeout(timer);
+      for (const timer of [...departing.values(), ...held.values()]) clearTimeout(timer);
       return current.close();
     },
   };
