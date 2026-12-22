@@ -109,7 +109,7 @@ async function assertThemed(control, name) {
 }
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, engine, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);
@@ -267,8 +267,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(said === unsure, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
       await page.close();
     });
-    // WebKit hands the page this answer as posted by the page itself, not its host, so the page rightly ignores it; see the ticket filed from #2163.
-    if (engine === 'chromium') await check('desktop: a move made after the dev host stops says the table could not be reached (#2163)', async () => {
+    await check('desktop: a move made after the dev host stops says the table could not be reached (#2163)', async () => {
       const { page, cut } = await cutOff(() => false);
       cut.close();
       await page.getByText('The dev host stopped').waitFor();

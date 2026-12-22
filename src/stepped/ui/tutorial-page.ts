@@ -89,10 +89,14 @@ export function mountTutorial(game: GameRules<unknown>): void {
   applyTheme();
   const { learner, lessons } = tutorialOf(game);
   const host = window.parent === window ? null : window.parent;
-  const toHost = (message: TutorialPageMessage) => host?.postMessage(message, '*');
+  const toHost = (message: TutorialPageMessage) => {
+    host?.postMessage(message, '*');
+  };
   const hostBar = joinHostBar(toHost);
   const { progress, text, notice, picker, retry, frame } = mountLayout(game.name, hostBar, lessons);
-  const toFrame = (message: Unsourced<FrameHostMessage>) => frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
+  const toFrame = (message: Unsourced<FrameHostMessage>) => {
+    frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
+  };
   const linked = linkedLesson(lessons);
   let id = linked.id;
   picker.value = id;

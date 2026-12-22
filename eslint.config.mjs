@@ -27,6 +27,12 @@ export default [
     rules: {
       '@typescript-eslint/no-shadow': 'error',
       '@typescript-eslint/return-await': ['error', 'error-handling-correctness-only'],
+      'no-restricted-syntax': ['error',
+        ...['ArrowFunctionExpression', 'ReturnStatement'].flatMap((tail) => [`${tail} > CallExpression`, `${tail} > ChainExpression > CallExpression`]).map((call) => ({
+          selector: `${call}[callee.property.name='postMessage']`,
+          message: "Call postMessage as a statement, not as what a function returns: WebKit's tail calls can drop the caller, and the message then arrives with event.source set to the receiving window, which the page drops as not its host's (#2163).",
+        })),
+      ],
     },
   },
   {

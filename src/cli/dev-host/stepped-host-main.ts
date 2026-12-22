@@ -49,7 +49,9 @@ const send = (message: object) => socket.send(JSON.stringify(message));
 // The frame's requests the host has not answered yet, each answered server_unreachable if the socket closes first.
 const unanswered = new Set<string>();
 const unreachable = (requestId: string) => toFrame({ type: 'server_unreachable', requestId });
-const toFrame = (message: object) => frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
+const toFrame = (message: object) => {
+  frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
+};
 
 // A table's events go to the frame with the showing they came in, never again with a view sent once more.
 function showFrame(fresh: boolean): void {

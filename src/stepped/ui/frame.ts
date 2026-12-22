@@ -257,7 +257,9 @@ export function mountTable(target: string | Element, options: { readonly board?:
   const coverage = coverageOf(options.coverage, options.board);
   applyTheme();
   const host = window.parent;
-  const frame = connectFrame((message) => host.postMessage(message, '*'));
+  const frame = connectFrame((message) => {
+    host.postMessage(message, '*');
+  });
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
