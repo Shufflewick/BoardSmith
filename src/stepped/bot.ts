@@ -1,18 +1,9 @@
 import { SeededRandom } from '../utils/random.js';
-import { definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type GameRules, type Move } from './moves.js';
+import { BOT_LEVELS, definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
 import { viewOf } from './views.js';
-
-/** How hard a bot searches: easy is quick and loose, hard is slow and strong. */
-export type BotLevel = 'easy' | 'medium' | 'hard';
-
-const LEVELS: Readonly<Record<BotLevel, { readonly iterations: number; readonly depth: number }>> = {
-  easy: { iterations: 150, depth: 6 },
-  medium: { iterations: 500, depth: 10 },
-  hard: { iterations: 1500, depth: 16 },
-};
 
 const EXPLORATION = Math.SQRT2;
 
@@ -114,7 +105,7 @@ const ucb = (child: Node, parentVisits: number): number => child.reward / child.
 export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: BotRequest): BotAnswer {
   const { bot } = game;
   if (bot === undefined) return { ok: false, reason: `${game.name} has no bot: give its rules a bot to fill in what a seat cannot see and score a position.` };
-  if (!Object.hasOwn(LEVELS, request.level)) return { ok: false, reason: `There is no bot level "${request.level}". Ask for easy, medium or hard.` };
+  if (!Object.hasOwn(BOT_LEVELS, request.level)) return { ok: false, reason: `There is no bot level "${request.level}". Ask for easy, medium or hard.` };
   const { seat, seats, seed } = request;
   const random = new SeededRandom(seed);
   let ids = 0;
@@ -135,12 +126,16 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   if (mine.length === 1) return { ok: true, ...pickOf(checked(game, bot, first, mine[0]!)) };
 
   const root = node(null);
-  const { iterations, depth } = LEVELS[request.level];
+  const { iterations, depth } = searchAt(bot, request.level);
   const search = { seat, everyone, tools, random, depth };
   for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, search);
-  const best = [...root.children.values()].reduce((a, b) => (b.visits > a.visits ? b : a));
-  return { ok: true, ...pickOf(best.choice!) };
+  return { ok: true, ...pickOf(mostTried(root).choice!) };
 }
+
+const searchAt = <T, W extends Views>(bot: Bot<T, W>, level: BotLevel) => bot.levels?.[level] ?? BOT_LEVELS[level];
+
+// The move tried most, and of those tried equally often the one that scored best, so a search with a pass per move still reads its scores.
+const mostTried = (root: Node): Node => [...root.children.values()].reduce((a, b) => (b.visits > a.visits || (b.visits === a.visits && b.reward / b.visits > a.reward / a.visits) ? b : a));
 
 const pickOf = ({ move, picks }: Choice): { move: string; picks: Readonly<Record<string, Json>> } => ({ move, picks });
 

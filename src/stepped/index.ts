@@ -3,9 +3,9 @@ export type { FaceDown, FaceUp, Field, FieldJson, Hidden, PieceKind, Schema, Sch
 export { createState, edit, applyChanges } from './state.js';
 export type { State, WorldState, Draft, DeepReadonly, Json, Change, Edit, Random, Tools, SetupTools, WorldEnd } from './state.js';
 export { rulesFor, start, offers, nextPick, play } from './moves.js';
-export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Players, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, Loads, UndoRow, Settled, Reaction, ReactionOptions, Work, WorkOptions, WorkContext, Advanced, Timer, IdleMove, Bot, BotMove, Tutorial, Lesson, LessonGoal, LessonOutcome, GameResult } from './moves.js';
+export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Players, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, Loads, UndoRow, Settled, Reaction, ReactionOptions, Work, WorkOptions, WorkContext, Advanced, Timer, IdleMove, Bot, BotLevel, BotMove, Tutorial, Lesson, LessonGoal, LessonOutcome, GameResult } from './moves.js';
 export { searchMove } from './bot.js';
-export type { BotAnswer, BotLevel, BotRequest } from './bot.js';
+export type { BotAnswer, BotRequest } from './bot.js';
 export { due, advance, finish, expire, carryOf } from './platform.js';
 export { CARRY_MAX_PART_BYTES } from './carry.js';
 export type { Carried, Carry, CarryOut } from './carry.js';

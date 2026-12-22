@@ -181,7 +181,7 @@ describe('installSkillsCommand — real install to temp dir (DIST-01, DIST-02)',
       expect(existsSync(join(skills.root, 'bs-generate-bot'))).toBe(false);
       const body = readFileSync(join(skills.root, 'bs-build-bot', 'SKILL.md'), 'utf-8');
       // Typed by Bot's keys, so a new member fails typecheck until listed here and in the skill.
-      const members: Record<keyof Bot<unknown, Views>, true> = { fill: true, score: true, candidates: true };
+      const members: Record<keyof Bot<unknown, Views>, true> = { fill: true, score: true, candidates: true, levels: true };
       for (const member of Object.keys(members)) {
         expect(body).toContain(`\`${member}\``);
       }

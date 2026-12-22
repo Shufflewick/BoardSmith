@@ -253,6 +253,44 @@ describe('the bot', () => {
     expect(searchMove(stuck, { view: viewOf(stuck.schema, state, 1), seats: 2, seat: 1, seed: 's', level: 'easy' })).toEqual({ ok: false, reason: 'Seat 1 has no move to make now.' });
   });
 
+  it('searches as many passes and playout moves as the game sets for the level', () => {
+    scored.length = 0;
+    const bounded = markRules.game({ name: 'Bounded', players: { min: 2, max: 2 }, setup: () => ({ marks: [], turn: 1 }), moves: { mark }, bot: { ...marking.bot!, levels: { easy: { iterations: 4, depth: 2 } } } });
+    const { state } = start(bounded, { seed: 'bounded', seats: 2 });
+    botMove(bounded, state, 1, 'bounded');
+    expect(scored.map((marks) => marks.length)).toEqual([3, 3, 3, 3, 3, 3, 4, 4]);
+  });
+
+  it('keeps the default search for a level the game leaves undefined', () => {
+    scored.length = 0;
+    const bounded = markRules.game({ name: 'Bounded', players: { min: 2, max: 2 }, setup: () => ({ marks: [], turn: 1 }), moves: { mark }, bot: { ...marking.bot!, levels: { easy: undefined } } });
+    const { state } = start(bounded, { seed: 'bounded', seats: 2 });
+    botMove(bounded, state, 1, 'bounded');
+    expect(scored).toHaveLength(300);
+  });
+
+  it('makes the best scored move when it has only passes enough to try each once', () => {
+    const guessRules = rulesFor(defineSchema({ guess: value<number | null>() }));
+    const guessing = guessRules.game({
+      name: 'Guessing',
+      players: { min: 1, max: 1 },
+      setup: () => ({ guess: null }),
+      moves: { guess: guessRules.move({ label: 'Guess', who: (state) => (state.guess === null ? 1 : []) }).choose('number', () => Array.from({ length: 20 }, (_, i) => i + 1)).apply(({ draft, picks }) => { draft.guess = picks.number; }) },
+      bot: { fill: (view) => view, score: (state) => (state.guess === 13 ? 1 : 0), levels: { easy: { iterations: 20, depth: 1 } } },
+    });
+    const { state } = start(guessing, { seed: 'guess', seats: 1 });
+    expect(botMove(guessing, state, 1, 'guess').picks).toEqual({ number: 13 });
+  });
+
+  it('refuses a level it does not know, or whose search is not a whole number of passes and moves above 0', () => {
+    const levels = (easy: { iterations: number; depth: number }) => () =>
+      markRules.game({ name: 'Bounded', players: { min: 2, max: 2 }, setup: () => ({ marks: [], turn: 1 }), moves: { mark }, bot: { ...marking.bot!, levels: { easy } } });
+    expect(levels({ iterations: 0, depth: 2 })).toThrow('Bounded\'s bot searches easy with 0 passes and 2 playout moves. Give each a whole number of at least 1.');
+    expect(levels({ iterations: 10, depth: 1.5 })).toThrow('Bounded\'s bot searches easy with 10 passes and 1.5 playout moves. Give each a whole number of at least 1.');
+    // @ts-expect-error There is no level called Medium.
+    expect(() => markRules.game({ name: 'Bounded', players: { min: 2, max: 2 }, setup: () => ({ marks: [], turn: 1 }), moves: { mark }, bot: { ...marking.bot!, levels: { Medium: { iterations: 1, depth: 1 } } } })).toThrow('Bounded\'s bot sets a level "Medium". Set easy, medium or hard.');
+  });
+
   it('never picks one option twice when the options repeat', () => {
     expect(candidates({ name: 'goods', kind: 'chooseMany', from: ['gold', 'gold', 'wood'], min: 2, max: 2 })).toEqual([['gold', 'wood']]);
   });

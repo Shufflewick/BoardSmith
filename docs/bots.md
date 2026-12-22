@@ -138,7 +138,22 @@ A playout that has not reached the end of the game by its length is scored where
 why `score` must handle positions before the end. When the seat has exactly one move, the bot makes
 it without searching.
 
-You do not choose the levels or their numbers; there is no other setting.
+A game whose search is too slow at a level, a large game with many seats for one, sets that level's
+work in its bot's `levels`: the passes (`iterations`) and the playout length (`depth`), each a whole
+number of at least 1. A level it leaves out keeps the numbers above. Keep the passes several times the moves a
+seat has to choose from, or each is barely tried. Of moves tried equally often, the bot makes the one that scored best.
+
+```ts
+bot: {
+  fill: (view) => view,
+  score: (state, seat) => scoreOf(state, seat),
+  levels: { medium: { iterations: 200, depth: 6 }, hard: { iterations: 600, depth: 10 } },
+},
+```
+
+The limit is a count of work, not a time, so the same view, seed and level give the same move on
+every machine. Rules that set a level BoardSmith does not have, or a count that is not a whole number
+of at least 1, are refused when the game is defined.
 
 ## What the search considers
 
@@ -178,7 +193,7 @@ bot: {
   rules would refuse every pick.
 - The search tries the moves in the order listed, so the first are searched even when there are
   more than it has passes. Each pass tries one move it has not tried yet, so a list longer than the
-  passes (150 at `easy`) is searched only at its head, each move once. Keep it short enough for the
+  passes (150 at `easy`, unless `levels` sets them) is searched only at its head, each move once. Keep it short enough for the
   search to compare the moves, a few dozen at most.
 - A playout draws a seat at random, then one of the moves listed for it.
 - A listed pick is not held to the 30 above. The search checks each move it plays against the
@@ -242,5 +257,5 @@ other seats (see [Tutorials](./tutorials.md)).
 ## Not supported yet
 
 - A persistent world cannot have a bot.
-- The levels are fixed. There is no setting for search time, playout length or a per-game level.
+- There are three levels, and no limit on search time; a game bounds the work at each with `levels`.
 - There is no tool to measure how strong a bot is or to compare two bots.
