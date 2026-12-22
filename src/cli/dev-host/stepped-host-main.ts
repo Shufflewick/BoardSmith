@@ -46,7 +46,12 @@ let lastEventsId: number | undefined;
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
-const toFrame = (message: object) => frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
+// The frame's requests the host has not answered yet, each answered server_unreachable if the socket closes first.
+const unanswered = new Set<string>();
+const unreachable = (requestId: string) => toFrame({ type: 'server_unreachable', requestId });
+const toFrame = (message: object) => {
+  frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
+};
 
 // A table's events go to the frame with the showing they came in, never again with a view sent once more.
 function showFrame(fresh: boolean): void {
@@ -95,6 +100,7 @@ seatPicker.addEventListener('change', () => {
   seat = Number(seatPicker.value);
   history.replaceState(null, '', `?seat=${seat}`);
   send({ type: 'seat', seat });
+  unanswered.clear();
   frameReady = false;
   frame.src = TABLE_PAGE;
 });
@@ -115,6 +121,7 @@ socket.addEventListener('message', (event) => {
   const arrived = Date.now();
   const message = JSON.parse(String(event.data)) as ToPage;
   if (message.type === 'answer') {
+    unanswered.delete(message.requestId);
     toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
     return;
   }
@@ -138,6 +145,8 @@ socket.addEventListener('message', (event) => {
   }
 });
 socket.addEventListener('close', () => {
+  unanswered.forEach(unreachable);
+  unanswered.clear();
   notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
 });
 
@@ -156,7 +165,9 @@ window.addEventListener('message', (event) => {
     send({ type: 'playback', holding: false, eventsId: lastEventsId });
   } else if (data.type === 'playback') {
     send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
-  } else if (data.type === 'server_request') {
+  } else if (data.type === 'server_request' && typeof data.requestId === 'string') {
+    if (socket.readyState !== WebSocket.OPEN) return unreachable(data.requestId);
+    unanswered.add(data.requestId);
     send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });
   }
 });

@@ -38,7 +38,9 @@ export function serveRules<D>(
 ): void {
   const port = parentPort;
   if (port === null) throw new Error('This rules bundle runs only in a boardsmith dev rules worker.');
-  const post = (message: FromWorker): void => port.postMessage(message);
+  const post = (message: FromWorker): void => {
+    port.postMessage(message);
+  };
   let handlers: RulesHandlers;
   try {
     const served = start(rules, workerData, (event) => post({ event }));
