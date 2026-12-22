@@ -476,7 +476,6 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       shown.value = view;
       if (moved) {
         turn += 1;
-        making.value = null;
         error.value = null;
         firsts.value = new Map();
       }

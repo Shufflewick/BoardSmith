@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defineSchema, nextPick, offers, rulesFor, start, value, view, type State } from '../index.js';
+import { defineSchema, nextPick, offers, play, rulesFor, start, value, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
 import { createSeat, type TableLink, type TableView } from './seat.js';
 import { jumpPosition, opening, pieceOn, sent, shapes, shapesOpening, table } from './table.test-helper.js';
@@ -63,14 +63,33 @@ describe('a seat shared by a board and an action panel', () => {
     expect(game.seat(2).making).toBeNull();
   });
 
-  it('drops a half-made move when the table moves on', async () => {
+  it('keeps a half-made move whose picks still stand when the same seat plays from another tab', async () => {
+    const game = table(shapes, shapesOpening());
+    await game.open();
+    const seat = game.seat(1);
+    await seat.start('keep');
+    await seat.pick('x');
+    const other = play(shapes, game.state, { seat: 1, step: game.state.steps[1]!, move: 'bid', picks: { amount: 3 } });
+    if (!other.ok) throw new Error(other.reason);
+    await game.set(other.state);
+    expect(seat.making).toMatchObject({ move: 'keep', picks: { first: 'x' }, next: { name: 'more' } });
+    await seat.pick('z');
+    await seat.confirm();
+    await game.settled();
+    expect(game.state.data.done).toEqual(['bid 3', 'keep x z']);
+  });
+
+  it('drops a half-made move with the reason when the same seat plays from another tab and its picks no longer stand', async () => {
     const game = table(checkers, opening());
     await game.open();
     const seat = game.seat(1);
-    await seat.pick(pieceOn(game.state, 'b6'));
-    expect(seat.making).not.toBeNull();
-    await seat.show({ ...shown(game.state, 1), offers: { ...offers(checkers, game.state)[1]!, step: 5 } });
+    const piece = pieceOn(game.state, 'b6');
+    await seat.pick(piece);
+    const other = play(checkers, game.state, { seat: 1, step: game.state.steps[1]!, move: 'move', picks: { piece, path: ['a5'] } });
+    if (!other.ok) throw new Error(other.reason);
+    await game.set(other.state);
     expect(seat.making).toBeNull();
+    expect(seat.error).toBe('You have moved: end your turn');
   });
 
   it('asks again what a half-made move may pick when the game changes and its moves do not', async () => {
