@@ -42,6 +42,12 @@ export type FrameHostMessage =
       readonly events?: readonly Json[];
       readonly isComplete: boolean;
       readonly winners: readonly number[];
+      /** When the time limit running now runs out, on the host's clock; null or absent when none runs. */
+      readonly deadlineAt?: number | null;
+      /** The host's clock when it sent this state, which a deadline needs. */
+      readonly serverNow?: number;
+      /** The host page's clock when this state reached it, kept when it posts the state again, which a deadline needs. */
+      readonly receivedAt?: number;
     }
   | { readonly source: typeof HOST; readonly type: 'server_response'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> }
   | ({ readonly source: typeof HOST; readonly type: 'host_chrome' } & HostChrome)
@@ -93,8 +99,18 @@ export function joinHostBar(post: (message: HostActionMessage) => void): HostBar
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+type GameState = Extract<FrameHostMessage, { type: 'game_state' }>;
+
+// The host's deadline moved onto this page's clock by how far the host's clock was ahead when the state arrived.
+function deadlineOf({ deadlineAt, serverNow, receivedAt }: GameState): number | null {
+  if (typeof deadlineAt !== 'number') return null;
+  if (typeof serverNow === 'number' && typeof receivedAt === 'number') return deadlineAt - (serverNow - receivedAt);
+  console.error('The host sent a time limit without serverNow and receivedAt, so the page cannot tell when it runs out and shows no deadline. Send both with every game_state that has a deadlineAt.');
+  return null;
+}
+
 // A finished game takes no more moves, so every seat watches it.
-const viewOf = ({ view, isComplete }: Extract<FrameHostMessage, { type: 'game_state' }>): TableView => (isComplete ? { data: view.data, derived: view.derived } : view);
+const viewOf = (state: GameState): TableView => (state.isComplete ? { data: state.view.data, derived: state.view.derived } : { ...state.view, deadline: deadlineOf(state) });
 
 /** A seat whose table is the host page, reached by posting it messages. */
 export function connectFrame(post: (message: FramePageMessage) => void): Frame {

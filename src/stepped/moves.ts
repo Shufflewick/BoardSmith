@@ -183,7 +183,7 @@ export interface Work<T> {
   readonly [WORK]: T;
 }
 
-/** The time limit a game is under now: when `seconds` run out the platform makes `idle` for each seat still holding it. A new `window` starts the clock again. */
+/** The time limit a game is under now: when `seconds` run out the platform makes `idle` for each seat still holding it. A new `window` or `idle` starts the clock again. */
 export interface Timer<Idle extends string = string> {
   readonly window: string | number;
   readonly seconds: number;

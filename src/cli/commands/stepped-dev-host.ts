@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
-import type { Carried, PresenceChange } from '../../stepped/index.js';
+import type { Carried, PresenceChange, Timer } from '../../stepped/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
 import type { Answer } from '../../stepped/ui/index.js';
 import type { DevTableShown } from '../dev-host/stepped-dev-table.js';
@@ -33,7 +33,8 @@ export type FromPage =
 
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: SteppedTableCalls['play' | 'nextPick' | 'undo'][1] }
-  | ({ readonly type: 'table'; readonly notice?: string } & DevTableShown)
+  // `deadlineAt` is when the time limit runs out on the host's clock, and `serverNow` that clock as the table was sent, as the Pub's game_state carries them.
+  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface SteppedDevHost {
@@ -45,6 +46,20 @@ export interface SteppedDevHost {
 
 // Short, so a page reloaded or switched to another seat in a moment does not depart.
 const DEPART_GRACE_MS = 2000;
+
+// The time limit a window runs under: it keeps its deadline while the game stays in the window, and its deadline is gone once its time ran out.
+interface Clock {
+  readonly window: Timer['window'];
+  readonly idle: string;
+  readonly deadline: number | null;
+}
+
+// A new window, or one the game comes back to after a wait, starts a fresh clock, as the platform's does.
+function clockAfter(clock: Clock | null, timer: Timer | null, now: number): Clock | null {
+  if (timer === null) return null;
+  if (clock !== null && clock.window === timer.window && clock.idle === timer.idle) return clock;
+  return { window: timer.window, idle: timer.idle, deadline: now + timer.seconds * 1000 };
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -79,6 +94,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let current = (await startSteppedTable(cwd, rulesPath, { seats, seed, moves: [], carried, bots })).worker;
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
+  // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
+  let timeLimit: Clock | null = null;
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
   const departing = new Map<number, ReturnType<typeof setTimeout>>();
@@ -152,7 +169,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
       const told = [shown.notice, notice, ...refused].filter((said) => said !== undefined).join(' ');
-      message = { type: 'table', ...shown, ...(told === '' ? {} : { notice: told }) };
+      const serverNow = Date.now();
+      timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
+      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, ...(told === '' ? {} : { notice: told }) };
       const due = await call('due');
       clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
     } catch (error) {
@@ -226,18 +245,28 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show(message.type === 'leave' ? await changePresence(seat, 'leave') : undefined);
   };
 
+  // The window's time ran out once: it gets no second deadline, however long it lasts, as on the platform.
+  const runOut = async (): Promise<void> => {
+    const ran = await call('expire');
+    if (!ran.ok) return show(ran.reason);
+    if (timeLimit !== null) timeLimit = { ...timeLimit, deadline: null };
+    await show();
+  };
+
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'travel') {
       await call('travel', message.to);
+      timeLimit = null;
       await show();
     } else if (message.type === 'restart') {
-      await show(await newSitting());
+      const told = await newSitting();
+      timeLimit = null;
+      await show(told);
     } else {
-      const ran = await call('expire');
-      await show(ran.ok ? undefined : ran.reason);
+      await runOut();
     }
     await playOwed();
   };
@@ -278,6 +307,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         }
         const replaced = current;
         current = next.worker;
+        timeLimit = null;
         await replaced.close();
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
