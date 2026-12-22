@@ -233,6 +233,14 @@ describe('the bot', () => {
     expect(() => botMove(game, state, 1, 'fill')).toThrow("Secrets's bot filled in seat 1's view as a state the seat would see differently");
   });
 
+  it('refuses a fill that leaves what its seat cannot see as something other than plain JSON data', () => {
+    for (const [hidden, named] of [[undefined, 'undefined'], [Number.NaN, 'NaN']] as const) {
+      const game = secrets((view, seat) => ({ secrets: { [seat]: view.secrets.mine, [3 - seat]: hidden as unknown as number }, turn: view.turn, passes: view.passes }));
+      const { state } = start(game, { seed: 's', seats: 2 });
+      expect(() => botMove(game, state, 1, 'fill')).toThrow(`Secrets's bot filled in ${named} at secrets.2. Fill in only plain JSON data: strings, finite numbers, booleans, null, arrays and plain objects.`);
+    }
+  });
+
   it('plays its picks on copies, so a move cannot change the piece it picked where it lay', () => {
     const { state } = start(laying, { seed: 'lay', seats: 1 });
     expect(botMove(laying, state, 1, 'lay').move).toBe('lay');
