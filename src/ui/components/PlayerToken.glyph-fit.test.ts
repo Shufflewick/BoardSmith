@@ -45,16 +45,21 @@ describe('PlayerToken glyph fit', () => {
   it.each([28, 38])(
     'keeps a single bold digit (about 0.6em wide, 0.72em tall) inside every polygon shape at %ipx (#2148)',
     (size) => {
+      const curved: string[] = [];
       for (let seat = 1; seat <= 13; seat++) {
         const tok = mount(PlayerToken, { props: { name: `Seat ${seat}`, seat, glyph: '2', size } }).find('.tok');
+        const shape = tok.classes().find(c => c.startsWith('sh-'))!;
         const poly = polygon(tok.find('.shape path').attributes('d')!);
-        if (!poly) continue;
+        if (!poly) {
+          curved.push(shape);
+          continue;
+        }
         const fontPx = Number((tok.element as HTMLElement).style.fontSize.match(/(\d+)px/)![1]);
         const top = parseFloat((tok.find('.ini').element as HTMLElement).style.top);
-        const shape = tok.classes().find(c => c.startsWith('sh-'));
         const outside = digitOutline(size, fontPx, top).filter(p => !inside(p, poly));
         expect(outside, `seat ${seat} (${shape}) digit pokes outside its shape`).toEqual([]);
       }
+      expect(curved, 'only the convex circle and rounded square may go unchecked').toEqual(['sh-circle', 'sh-square']);
     },
   );
 });
