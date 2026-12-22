@@ -141,7 +141,7 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
 
 // The search changes its state in place, and a fill may hand back the view itself. This copy is quicker than a JSON round trip (#2164), and refuses what the rules could not have stored.
 function copied(game: GameRules<unknown>, value: unknown, path: (string | number)[]): Json {
-  if (typeof value === 'string' || typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value))) return value;
+  if (isLeaf(value)) return value;
   if (Array.isArray(value)) {
     path.push(0);
     const copy = value.map((item: unknown, i) => {
@@ -151,6 +151,13 @@ function copied(game: GameRules<unknown>, value: unknown, path: (string | number
     path.pop();
     return copy;
   }
+  return copiedObject(game, value, path);
+}
+
+const isLeaf = (value: unknown): value is string | number | boolean | null =>
+  typeof value === 'string' || typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value));
+
+function copiedObject(game: GameRules<unknown>, value: unknown, path: (string | number)[]): Json {
   const prototype: unknown = typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
   if (prototype !== Object.prototype && prototype !== null) throw notJson(game, described(value), path);
   const copy: Record<string, Json> = {};
