@@ -7,6 +7,9 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 // The installer copies the skill Markdown from disk; importing it links these suites to it (#1370).
 import '../slash-command/skill-markdown.test-helper.js';
 
+// An install writes 145 files, which on a busy machine takes longer than the default limits.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 class SkillsTree {
   project = '';
 

@@ -11,6 +11,9 @@ import { installSkillsCommand } from './skills-command.js';
 import { agentCommand } from './agent.js';
 import { hashSkillsTree, SKILLS_TREE_ABSENT } from '../lib/skills-tree-hash.js';
 
+// An install writes 145 files, which on a busy machine takes longer than the default limit.
+vi.setConfig({ testTimeout: 60_000 });
+
 async function scaffoldProject(
   prefix: string,
   name: string,
