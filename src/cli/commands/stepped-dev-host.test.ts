@@ -382,3 +382,81 @@ async function porch() {
     moves: () => table().moves.map((step) => ('presence' in step ? `${step.presence} ${step.seat}` : 'move' in step ? step.move : JSON.stringify(step))),
   };
 }
+
+// Stones whose every take emits a battle for the seats to play back, against a bot in seat 2.
+const battleSource = `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema, { events: events<{ type: 'battle' }>() });
+export const game = rules.game({
+  name: 'Battles',
+  players: { min: 2, max: 2 },
+  setup: () => ({ stones: 15, turn: 1 }),
+  moves: {
+    take: rules.move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, emit }) => {
+      draft.stones -= 1;
+      draft.turn = 3 - seat;
+      emit({ type: 'battle' });
+    }),
+  },
+  bot: { fill: (view) => view, score: () => 0.5 },
+});
+`;
+
+describe("boardsmith dev's bot and a board's playback", () => {
+  async function battle() {
+    const cwd = steppedProject({ 'src/rules/index.ts': battleSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const watched: ToPage[] = [];
+    const watcher = await host.join((message) => watched.push(message));
+    await page.receive({ type: 'seat', seat: 1 });
+    const last = () => told.filter((message) => message.type === 'table').at(-1)!;
+    const moves = () => watched.filter((message) => message.type === 'table').at(-1)!.moves.length;
+    const take = () => page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: last().frames[1]!.view.offers!.step } });
+    return { page, watcher, watched, last, moves, take };
+  }
+
+  it("waits for the seat's page to say whether it plays back a move's events, and for the playback to end, before the bot moves", async () => {
+    const { page, last, moves, take } = await battle();
+    await take();
+    expect(moves()).toBe(1);
+    await page.receive({ type: 'playback', holding: true, eventsId: last().eventsId });
+    expect(moves()).toBe(1);
+    await page.receive({ type: 'playback', holding: false, eventsId: last().eventsId });
+    expect(moves()).toBe(2);
+  });
+
+  it("keeps waiting when the page's answer is to events older than the last it was sent", async () => {
+    const { page, last, moves, take } = await battle();
+    await take();
+    await page.receive({ type: 'playback', holding: false, eventsId: last().eventsId - 1 });
+    expect(moves()).toBe(1);
+  });
+
+  it('lets the bot move once the only page holding it closes, even with its playback message still waiting its turn', async () => {
+    const { page, watcher, last, moves, take } = await battle();
+    await take();
+    const queued = page.receive({ type: 'playback', holding: true, eventsId: last().eventsId });
+    page.leave();
+    await queued;
+    await watcher.receive({ type: 'save' });
+    expect(moves()).toBe(2);
+  });
+
+  it('stops waiting for a page that never answers, and says so', async () => {
+    const { watcher, watched, moves, take } = await battle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await take();
+      expect(moves()).toBe(1);
+      vi.advanceTimersByTime(3 * 60_000 + 10_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await watcher.receive({ type: 'save' });
+    expect(moves()).toBe(2);
+    expect(watched.some((message) => message.type === 'table' && message.notice?.includes("Seat 1's page did not say its playback ended within 190 seconds, so the bots play on."))).toBe(true);
+  });
+});

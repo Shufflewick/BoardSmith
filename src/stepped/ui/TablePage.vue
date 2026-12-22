@@ -87,7 +87,10 @@ const SeatStats = defineComponent({
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const covered = computed(() => new Set(props.coverage ?? []));
-const uncovered = computed(() => seat.moves.some((offer) => offer.available && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)));
+// A playback greys every move, so while it holds, any move the board does not make keeps the panel open on its reason.
+const uncovered = computed(
+  () => seat.moves.some((offer) => (offer.available || seat.holding !== null) && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)),
+);
 const forced = computed(() => props.board === undefined || failed.value !== null || uncovered.value);
 // A failed board gets another try, drawn afresh, with each view or a new board.
 const tries = ref(0);
@@ -148,7 +151,8 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
       </template>
       <template #board>
-        <BoardBoundary v-if="board && failed === null" :key="tries"><component :is="board" /></BoardBoundary>
+        <!-- A board gone, failed or replaced or reloaded, can no longer end its playback. -->
+        <BoardBoundary v-if="board && failed === null" :key="tries"><component :is="board" @vue:before-unmount="seat.release()" /></BoardBoundary>
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
       <template v-if="playerStats" #player-strip-extra="{ player }">
