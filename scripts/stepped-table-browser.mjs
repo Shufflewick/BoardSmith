@@ -228,6 +228,14 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await landscape.keyboard.press('Escape');
       await log.waitFor({ state: 'detached' });
     });
+    await check('short landscape phone turned to portrait: focus on the open log moves to the menu button, not the page (#2160)', async () => {
+      await tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]').click();
+      await tableOf(landscape).getByRole('button', { name: 'Close message log' }).waitFor();
+      await landscape.setViewportSize({ width: 390, height: 844 });
+      const toggle = tableOf(landscape).locator('[data-testid="bs-menu-toggle"]');
+      const focused = await waitUntil(() => toggle.evaluate((button) => button === document.activeElement), (onToggle) => onToggle);
+      assert(focused, `focus is on ${await tableOf(landscape).locator('body').evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}, not the menu button`);
+    });
   } finally {
     await browser.close();
   }

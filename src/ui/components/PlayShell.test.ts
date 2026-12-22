@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { defineComponent, h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, Teleport } from 'vue';
 import PlayShell from './PlayShell.vue';
 import ControlsMenu from './ControlsMenu.vue';
+import MessageLog from '../../stepped/ui/MessageLog.vue';
 import { useFocusTrap } from '../composables/useFocusTrap.js';
 import { turnActionPanelOn } from '../composables/actionPanel.test-helper.js';
 import { ref } from 'vue';
@@ -157,6 +158,44 @@ describe('seat identity and presence', () => {
     const wrapper = mountShell({ isCompact: true, mobileExpanded: true });
     await wrapper.setProps({ isCompact: false });
     expect(wrapper.emitted('update:mobileExpanded')).toEqual([[false]]);
+  });
+
+  describe('turning into the phone layout (#2160)', () => {
+    const railLog = {
+      'sidebar-extra': ({ rail }: { rail: boolean }) => (rail ? h(MessageLog, { lines: ['Ivy moved'], rail, unread: 0 }) : null),
+    };
+
+    it('moves focus from the collapsed rail\'s open log to the menu toggle, so it is not dropped to the page', async () => {
+      const wrapper = mountShell({ sidebarRail: true }, railLog, { attachTo: document.body });
+      await wrapper.get('.bs-stepped-log__opener').trigger('click');
+      await nextTick();
+      expect(document.activeElement).toBe(document.querySelector('.bs-stepped-log__close'));
+      await wrapper.setProps({ isCompact: true });
+      await nextTick();
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="bs-menu-toggle"]').element);
+      wrapper.unmount();
+    });
+
+    it('moves focus from a rail control to the menu toggle', async () => {
+      const wrapper = mountShell({ sidebarRail: true }, railLog, { attachTo: document.body });
+      (wrapper.get('.bs-stepped-log__opener').element as HTMLElement).focus();
+      await wrapper.setProps({ isCompact: true });
+      await nextTick();
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="bs-menu-toggle"]').element);
+      wrapper.unmount();
+    });
+
+    it('leaves focus on a game pop-up that stays', async () => {
+      const Popup = defineComponent({ setup: () => () => h(Teleport, { to: '#bs-game-modal', defer: true }, [h('button', { class: 'popup' }, 'Discard')]) });
+      const wrapper = mountShell({ sidebarRail: true }, { 'touch-controls': () => h(Popup) }, { attachTo: document.body });
+      await nextTick();
+      const popup = document.querySelector<HTMLElement>('.popup')!;
+      popup.focus();
+      await wrapper.setProps({ isCompact: true });
+      await nextTick();
+      expect(document.activeElement).toBe(popup);
+      wrapper.unmount();
+    });
   });
 
   describe('the open phone overlay takes what its scrim covers out of reach (#2036)', () => {

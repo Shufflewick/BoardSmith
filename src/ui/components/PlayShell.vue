@@ -101,8 +101,17 @@ const expanded = computed({
   get: () => props.mobileExpanded,
   set: (value: boolean) => emit('update:mobileExpanded', value),
 });
-watch(() => props.isCompact, (compact) => {
-  if (!compact && expanded.value) expanded.value = false;
+// The phone layout hides the sidebar behind its menu and unmounts the rail's controls, so focus there or on the rail's open log would drop to body.
+watch(() => props.isCompact, async (compact) => {
+  if (!compact) {
+    if (expanded.value) expanded.value = false;
+    return;
+  }
+  const focused = document.activeElement;
+  const inSidebar = sidebarEl.value?.contains(focused) === true;
+  if (!inSidebar && modalHostEl.value?.contains(focused) !== true) return;
+  await nextTick();
+  if (!expanded.value && (inSidebar || !focused?.isConnected)) phoneStrip.value?.focusToggle();
 });
 
 const actionPanel = useActionPanel();
