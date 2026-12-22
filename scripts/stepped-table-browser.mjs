@@ -228,6 +228,20 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await landscape.keyboard.press('Escape');
       await log.waitFor({ state: 'detached' });
     });
+    await check('short landscape phone turned to portrait: focus on the open log moves to the menu button, not the page (#2160)', async () => {
+      await tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]').click();
+      await tableOf(landscape).getByRole('button', { name: 'Close message log' }).waitFor();
+      await landscape.setViewportSize({ width: 390, height: 844 });
+      const toggle = tableOf(landscape).locator('[data-testid="bs-menu-toggle"]');
+      const focused = await waitUntil(() => toggle.evaluate((button) => button === document.activeElement), (onToggle) => onToggle);
+      assert(focused, `focus is on ${await tableOf(landscape).locator('body').evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}, not the menu button`);
+    });
+    await check('phone turned back to short landscape: focus on the menu button, which the rail hides, moves to the rail\'s Actions button (#2160)', async () => {
+      await landscape.setViewportSize({ width: 844, height: 390 });
+      const actions = tableOf(landscape).locator('.side-footer [aria-controls="bs-actionbar"]');
+      const focused = await waitUntil(() => actions.evaluate((button) => button === document.activeElement), (onActions) => onActions);
+      assert(focused, `focus is on ${await tableOf(landscape).locator('body').evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}, not the Actions button`);
+    });
   } finally {
     await browser.close();
   }

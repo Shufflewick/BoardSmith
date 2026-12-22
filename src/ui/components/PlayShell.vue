@@ -101,9 +101,29 @@ const expanded = computed({
   get: () => props.mobileExpanded,
   set: (value: boolean) => emit('update:mobileExpanded', value),
 });
-watch(() => props.isCompact, (compact) => {
-  if (!compact && expanded.value) expanded.value = false;
+// A change of layout unmounts the controls drawn for the old one, and the phone layout hides the sidebar behind its menu while wider ones hide the menu.
+const layout = computed(() => (props.isCompact ? 'phone' : railDrawn.value ? 'rail' : 'full'));
+// Chromium drops focus from a control the new layout's CSS hides before the media query reports the change.
+let focusDropped = false;
+function noteFocusout(event: FocusEvent): void {
+  focusDropped = event.relatedTarget === null;
+}
+const hasNoFocus = (el: Element | null) => el === null || el === document.body;
+watch(layout, async (now) => {
+  if (now !== 'phone' && expanded.value) expanded.value = false;
+  if (hasNoFocus(document.activeElement) && !focusDropped) return;
+  await nextTick();
+  if (now === 'phone') keepPhoneFocus();
+  else keepSidebarFocus();
 });
+function keepPhoneFocus(): void {
+  const active = document.activeElement;
+  if (!expanded.value && (hasNoFocus(active) || sidebarEl.value?.contains(active))) phoneStrip.value?.focusToggle();
+}
+function keepSidebarFocus(): void {
+  const active = document.activeElement;
+  if (hasNoFocus(active) || phoneStrip.value?.$el.contains(active)) focusActionsControl();
+}
 
 const actionPanel = useActionPanel();
 watch(() => props.actionPanelSeed, (seed) => {
@@ -295,6 +315,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
     :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
     :data-bs-host-bar="hostBarMark"
+    @focusin="focusDropped = false"
+    @focusout="noteFocusout"
   >
     <div class="stage">
       <aside
