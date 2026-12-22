@@ -10,13 +10,14 @@ import { useSeatColors } from '../../ui/composables/seatColors.js';
 import ActionPanel from './ActionPanel.vue';
 import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
-import { provideSeat } from './seat.js';
+import { provideSeat, type PanelLabels } from './seat.js';
 import type { Frame } from './frame.js';
 
 const props = defineProps<{
   frame: Frame;
   board?: Component;
-  label?: (option: never) => string | undefined;
+  // From src/ui/labels.ts.
+  labels?: PanelLabels;
   // From src/ui/coverage.ts; a game that declares none has a board that makes no move.
   coverage?: readonly string[];
   // From src/ui/PlayerStats.vue: drawn for each seat with { seat, compact } in the strip and the cards.
@@ -162,7 +163,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <SeatStats :seat="player.seat" :compact="false" />
       </template>
       <template #controls><ControlsMenu /></template>
-      <template #action-panel><ActionPanel :label="label" /></template>
+      <template #action-panel><ActionPanel :labels="labels" /></template>
       <template #sidebar-extra="{ rail }">
         <MessageLog v-if="frame.log.length > 0" :lines="frame.log" :rail="rail" :unread="logUnread" @shown="sidebarShowsLog = $event" />
       </template>

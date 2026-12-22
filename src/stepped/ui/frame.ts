@@ -8,7 +8,7 @@ import { readInit, type HostSettings } from './host-init.js';
 import { readRoster, type Roster } from './roster.js';
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
-import { createSeat, type Answer, type Seat, type TableLink, type TableView } from './seat.js';
+import { createSeat, type Answer, type PanelLabels, type Seat, type TableLink, type TableView } from './seat.js';
 
 const HOST = 'shufflewick';
 const PAGE = 'shufflewick-game';
@@ -215,14 +215,22 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
 
 type Module = { readonly default?: unknown };
 
-// The labels module's OptionLabel, checked, since the page cannot word options without one.
-function labelOf(labels: Module | undefined): ((option: never) => string | undefined) | undefined {
+// The labels module's Labels, checked, since a word the panel does not know, or one that is not a function, would be silently left out.
+function labelsOf(labels: Module | undefined): PanelLabels | undefined {
   if (labels === undefined) return undefined;
-  if (typeof labels.default !== 'function') {
-    throw new Error('src/ui/labels.ts has no default export, so the Action Panel cannot word options with it. Export its OptionLabel as the default: `export default label;`.');
+  const words = labels.default;
+  if (typeof words !== 'object' || words === null) {
+    throw new Error('src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.');
   }
-  return labels.default as (option: never) => string | undefined;
+  for (const [name, word] of Object.entries(words)) {
+    if (!WORDED.includes(name) || typeof word !== 'function') {
+      throw new Error(`src/ui/labels.ts has ${name} as a ${typeof word}, but the Action Panel words only move, prompt and option, each with a function.`);
+    }
+  }
+  return words as PanelLabels;
 }
+
+const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly (keyof PanelLabels)[];
 
 // The coverage module's move names, checked, since a board it misdescribes would strand a player with the panel closed.
 function coverageOf(coverage: Module | undefined, board: Component | undefined): readonly string[] | undefined {
@@ -237,9 +245,9 @@ function coverageOf(coverage: Module | undefined, board: Component | undefined):
   return moves;
 }
 
-/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
+/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
 export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component } = {}): void {
-  const label = labelOf(options.labels);
+  const labels = labelsOf(options.labels);
   const coverage = coverageOf(options.coverage, options.board);
   applyTheme();
   const host = window.parent;
@@ -247,6 +255,6 @@ export function mountTable(target: string | Element, options: { readonly board?:
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, label, coverage, playerStats: options.playerStats }).mount(target);
+  createApp(TablePage, { frame, board: options.board, labels, coverage, playerStats: options.playerStats }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
 }

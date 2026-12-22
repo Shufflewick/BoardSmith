@@ -46,14 +46,32 @@ export type PathSquare<G> = unknown extends G ? Json : Element<PickValue<G>>;
 // A whole option, one of a pick of several, or for a path the squares built so far.
 type Labelled<V> = V | Element<V> | (V extends readonly unknown[] ? readonly Element<V>[] : never);
 
+type LabelledMove<G> = { [K in keyof MovesOf<G> & string]: { readonly move: K; readonly view: SeatView<G> } }[keyof MovesOf<G> & string];
+
+type LabelledPick<G> = {
+  [K in keyof MovesOf<G> & string]: {
+    [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly picks: { readonly [Made in keyof PicksOf<G, K>]?: PicksOf<G, K>[Made] }; readonly view: SeatView<G> };
+  }[keyof PicksOf<G, K> & string];
+}[keyof MovesOf<G> & string];
+
 type LabelledOption<G> = {
   [K in keyof MovesOf<G> & string]: {
     [N in keyof PicksOf<G, K> & string]: { readonly move: K; readonly pick: N; readonly option: Labelled<PicksOf<G, K>[N]>; readonly view: SeatView<G> };
   }[keyof PicksOf<G, K> & string];
 }[keyof MovesOf<G> & string];
 
-/** How the Action Panel words an option of a pick, as `src/ui/labels.ts` exports it; undefined shows the option's value. The "So far" line hands it the path built so far, which may be shorter than any option. */
-export type OptionLabel<G> = (option: LabelledOption<G>) => string | undefined;
+/** How the Action Panel words a game, as `src/ui/labels.ts` default-exports it. Each is handed this seat's view and returns the words, or undefined to keep what the rules say. */
+export interface Labels<G> {
+  /** A move's name, in the list of moves and while it is being made. */
+  readonly move?: (move: LabelledMove<G>) => string | undefined;
+  /** The prompt of the pick a move needs next, handed the picks made so far; undefined shows the rules' prompt, or the pick's name. */
+  readonly prompt?: (pick: LabelledPick<G>) => string | undefined;
+  /** An option of a pick; undefined shows its value. The "So far" line hands it the path built so far, which may be shorter than any option. */
+  readonly option?: (option: LabelledOption<G>) => string | undefined;
+}
+
+/** A game's Labels, typed for no game: the panel hands them only the moves, picks and options the game offers. */
+export type PanelLabels = { readonly [K in keyof Labels<unknown>]?: (labelled: never) => string | undefined };
 
 /** The moves a board makes whole, from starting the move to its last pick, as `src/ui/coverage.ts` default-exports them. The Action Panel stays open while the seat is offered, or is making, any other. */
 export type BoardCoverage<G> = readonly MoveName<G>[];
