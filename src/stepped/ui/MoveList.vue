@@ -4,7 +4,6 @@ import type { Offer } from '../moves.js';
 import { useSeat } from './seat.js';
 
 defineProps<{
-  /** How the game words a move, or its label. */
   named: (move: string, label: string) => string;
 }>();
 

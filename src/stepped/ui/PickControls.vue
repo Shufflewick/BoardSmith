@@ -6,7 +6,6 @@ import { useSeat } from './seat.js';
 
 const props = defineProps<{
   next: PickOffer;
-  /** The pick's prompt as the panel words it, naming a field for a screen reader as the line above it reads. */
   prompt: string;
   described: (value: Json) => string;
 }>();
