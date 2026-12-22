@@ -639,9 +639,11 @@ describe('a board playing back the last move', () => {
     await flushPromises();
     expect(wrapper.find('.bs-stepped-page__notice--ending').exists()).toBe(false);
     expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: true, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([]);
     ends[0]!();
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
+    expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([{ source: 'shufflewick-game', type: 'game_over_shown' }]);
     expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 });
   });
 

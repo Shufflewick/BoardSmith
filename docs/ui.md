@@ -475,9 +475,10 @@ A host shows the page in a frame and talks to it with `postMessage`. `boardsmith
 
 From the page:
 
-- `game_ready`, `{ hostBar: true }`, once it is mounted: it draws the host's items itself, so the host can drop its own bar.
+- `game_ready`, `{ hostBar: true, playback: true, revealsGameOver: true }`, once it is mounted: it draws the host's items itself, so the host can drop its own bar, and it sends `playback` and `game_over_shown`, so the host may wait for them. A page built before BoardSmith sent them says neither, and a host never waits for it.
+- `game_over_shown`, once the page shows the game's result, after any playback of the moves that led to it: a host shows its own game-over card no sooner.
 - `server_request`, `{ requestId, op, payload }`, where `op` is `nextPick` (`{ move, picks }`), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `server_response`, `{ requestId, result }`, and sends the new views first.
-- `playback`, `{ holding, eventsId }`, after every `game_state` that carries events, and whenever the page starts or stops holding: `holding` is `true` while the board plays a move back (see [Playing a move back](#playing-a-move-back)), and `eventsId` the last one a `game_state` brought. A host makes no bot move while a seat's page holds, and after sending events waits for this message, answering those events by their `eventsId`, before its bots move; an answer naming older events does not end the wait.
+- `playback`, `{ holding, eventsId }`, after every `game_state` that carries events, and whenever the page starts or stops holding: `holding` is `true` while the board plays a move back (see [Playing a move back](#playing-a-move-back)), and `eventsId` the last one a `game_state` brought. After sending a seat's page events, a host makes no bot move until the page answers those events, by their `eventsId`, with `holding: false`; an answer naming older events does not end the wait. The wait runs from when the events were sent, so `holding: true` does not stretch it.
 - `host_action`, `{ action }`, when the player picks one of the host's items (see `host_chrome` in [Real-time games](./realtime-games.md)).
 
 From the host:

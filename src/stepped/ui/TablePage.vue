@@ -38,10 +38,9 @@ const BoardBoundary = defineComponent((_, { slots }) => {
   return () => slots.default?.();
 });
 
-// The result waits for the board to play back the moves that led to it.
 const ending = computed(() => {
   const ended = props.frame.ending;
-  if (ended === null || seat.holding !== null) return null;
+  if (ended === null) return null;
   if (ended.winners.length === 0) return 'The game is over.';
   return `The game is over. ${ended.winners.length === 1 ? 'Seat' : 'Seats'} ${ended.winners.join(' and ')} won.`;
 });

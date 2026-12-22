@@ -1,4 +1,4 @@
-import { createApp, shallowRef, watch, type Component } from 'vue';
+import { computed, createApp, shallowRef, watch, type Component } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
@@ -15,9 +15,11 @@ const PAGE = 'shufflewick-game';
 
 type Picks = Readonly<Record<string, unknown>>;
 
-/** What a table page tells the host page that frames it. Its game_ready says it draws the host's bar, so the host can drop its own. */
+/** What a table page tells the host page that frames it. Its game_ready says it draws the host's bar, so the host can drop its own, and that it sends playback and game_over_shown, so the host may wait for them. */
 export type FramePageMessage =
-  | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true }
+  | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true; readonly playback: true; readonly revealsGameOver: true }
+  // Sent once the page shows the game's result, after any playback of the moves that led to it.
+  | { readonly source: typeof PAGE; readonly type: 'game_over_shown' }
   | HostActionMessage
   // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds.
   | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
@@ -57,7 +59,7 @@ export type FrameHostMessage =
   | ({ readonly source: typeof HOST; readonly type: 'host_chrome' } & HostChrome)
   | { readonly source: typeof HOST; readonly type: 'safe_area'; readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
 
-/** How a game ended, as the page shows it. */
+/** How a game ended, as the page shows it once the board has played back the moves that led to it. */
 export interface Ending {
   readonly winners: readonly number[];
 }
@@ -142,6 +144,10 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   let eventsId: number | undefined;
   const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: seat.holding !== null, ...(eventsId === undefined ? {} : { eventsId }) });
   watch(() => seat.holding !== null, tellPlayback, { flush: 'sync' });
+  const shownEnding = computed(() => (seat.holding === null ? ending.value : null));
+  watch(shownEnding, (shown, before) => {
+    if (shown !== null && before === null) post({ source: PAGE, type: 'game_over_shown' });
+  });
 
   const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
     server_response: ({ requestId, result }) => {
@@ -191,7 +197,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       return log.value;
     },
     get ending() {
-      return ending.value;
+      return shownEnding.value;
     },
     hostBar,
     get roster() {
@@ -242,5 +248,5 @@ export function mountTable(target: string | Element, options: { readonly board?:
     if (event.source === host) frame.receive(event.data);
   });
   createApp(TablePage, { frame, board: options.board, label, coverage, playerStats: options.playerStats }).mount(target);
-  host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true } satisfies FramePageMessage, '*');
+  host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
 }

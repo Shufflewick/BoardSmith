@@ -101,6 +101,13 @@ describe('a table page in the host frame', () => {
     expect(page.querySelectorAll('.game-shell__game')).toHaveLength(1);
   });
 
+  it('tells its host when it is ready that it says when a board plays a move back and when it shows the game over, so the host may wait for both', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const posted = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    mountTable('#app', {});
+    expect(posted).toHaveBeenCalledWith({ source: 'shufflewick-game', type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true }, '*');
+  });
+
   it('refuses a labels file that exports no label, saying what to export', () => {
     document.body.innerHTML = '<div id="app"></div>';
     expect(() => mountTable('#app', { labels: {} })).toThrow(

@@ -122,11 +122,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     lastEvents.set(page, table.eventsId);
     wait(page);
   };
-  // A page closed while its message waited its turn holds nothing; an answer to older events leaves the wait for the newer.
+  // The wait runs from when the events were sent, so a page saying it holds cannot stretch it; an answer to older events leaves the wait for the newer.
   const heard = (message: Extract<FromPage, { type: 'playback' }>, page: (message: ToPage) => void): void => {
-    if (!pages.has(page)) return;
-    if (message.holding) wait(page);
-    else if (message.eventsId === lastEvents.get(page)) unwait(page);
+    if (!message.holding && message.eventsId === lastEvents.get(page)) unwait(page);
   };
   const wait = (page: (message: ToPage) => void): void => {
     clearTimeout(held.get(page));
