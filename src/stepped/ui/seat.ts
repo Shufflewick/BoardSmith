@@ -159,8 +159,9 @@ const same = (a: unknown, b: unknown): boolean => key(a) === key(b);
 const startsWith = (option: Json, path: readonly Json[]): option is readonly Json[] =>
   Array.isArray(option) && option.length > path.length && path.every((square, i) => same(option[i], square));
 
-// A request the table did not answer may still have reached it, so this never says it was not sent.
-const LOST = 'The table could not be reached, so this may not have been sent. Try again.';
+const LOST = 'The table could not be reached. Try again.';
+// A play or undo the table did not answer may still have reached it.
+const UNSURE = 'The table could not be reached, so it may not have taken this. Try again.';
 
 
 interface Hold {
@@ -238,20 +239,20 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
   };
 
-  // The move goes back to how it was when the table cannot be reached, so the player can send it again, unless a newer view or move has taken its place.
+  // The move goes back to how it was when the table cannot be reached, so the player can send it again, unless the game has moved on since or another move has been begun.
   const play = async (begun: Begun, picks: Picks): Promise<void> => {
     const was = making.value;
     making.value = null;
     turn += 1;
-    const [asked, seen] = [turn, shows];
-    let answer: Answer;
+    const [asked, at] = [turn, step()!];
     try {
-      answer = await link.play({ move: begun.move, picks, step: step()! });
+      const answer = await link.play({ move: begun.move, picks, step: at });
+      if (!answer.ok) error.value = answer.reason;
     } catch {
-      if (asked === turn && seen === shows) making.value = was;
-      answer = { ok: false, reason: LOST };
+      if (step() !== at) return;
+      if (asked === turn) making.value = was;
+      error.value = UNSURE;
     }
-    if (!answer.ok) error.value = answer.reason;
   };
 
   // Ask what the move needs after these picks, and play it once it needs nothing more.
@@ -459,8 +460,14 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     cancel,
     undo: async () => {
       if (stopped()) return;
-      const answer = await link.undo({ step: step()! }).catch((): Answer => ({ ok: false, reason: LOST }));
-      if (!answer.ok) error.value = answer.reason;
+      const at = step()!;
+      try {
+        const answer = await link.undo({ step: at });
+        if (!answer.ok) error.value = answer.reason;
+      } catch {
+        // A newer view shows what came of the undo.
+        if (step() === at) error.value = UNSURE;
+      }
     },
     isTarget: (option) => targets.value.some((one) => same(one, option)),
     canExtend: (square) => squares.value.some((one) => same(one, square)),

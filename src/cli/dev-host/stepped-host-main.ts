@@ -98,6 +98,7 @@ seatPicker.addEventListener('change', () => {
   seat = Number(seatPicker.value);
   history.replaceState(null, '', `?seat=${seat}`);
   send({ type: 'seat', seat });
+  unanswered.clear();
   frameReady = false;
   frame.src = TABLE_PAGE;
 });

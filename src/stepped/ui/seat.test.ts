@@ -254,12 +254,38 @@ describe('a seat shared by a board and an action panel', () => {
     await seat.show(shown(game.state, 1));
     await seat.pick(pieceOn(game.state, 'b6'));
     await seat.extend('a5');
-    expect(seat.error).toBe('The table could not be reached, so this may not have been sent. Try again.');
+    expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
     expect(seat.making).toMatchObject({ next: { name: 'path' } });
     expect(real.making).toBeNull();
     seat.cancel();
     await seat.undo();
-    expect(seat.error).toBe('The table could not be reached, so this may not have been sent. Try again.');
+    expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
+  });
+
+  it('says nothing of a lost table when a newer view shows the play or the undo went through (#2163)', async () => {
+    const first = opening();
+    let state: State<unknown> = first;
+    const seat = createSeat<typeof checkers>({
+      nextPick: async (partial) => sent(nextPick(checkers, state as never, { seat: 1, ...partial })),
+      play: async (submission) => {
+        const played = play(checkers, state as never, { seat: 1, ...submission });
+        if (!played.ok) return played;
+        state = played.state;
+        await seat.show(shown(state, 1));
+        throw new Error('socket closed');
+      },
+      undo: async () => {
+        state = first;
+        await seat.show(shown(state, 1));
+        throw new Error('socket closed');
+      },
+    });
+    await seat.show(shown(state, 1));
+    await seat.pick(pieceOn(first, 'b6'));
+    await seat.extend('a5');
+    expect([seat.making, seat.error]).toEqual([null, null]);
+    await seat.undo();
+    expect(seat.error).toBeNull();
   });
 
   const flaky = async () => {
@@ -285,7 +311,7 @@ describe('a seat shared by a board and an action panel', () => {
 
   it('keeps a half-made move and says so when the table cannot be reached to recheck it on a new view', async () => {
     const { seat, first, piece } = await flaky();
-    expect(seat.error).toBe('The table could not be reached, so this may not have been sent. Try again.');
+    expect(seat.error).toBe('The table could not be reached. Try again.');
     expect(seat.making).toMatchObject({ move: 'move', picks: { piece }, next: { name: 'path' } });
     expect(seat.making?.view).toBe(first);
   });

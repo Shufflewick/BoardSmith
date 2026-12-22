@@ -183,8 +183,8 @@ describe('a table page in the host frame', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('You have no moves to take back.');
   });
 
-  it('keeps the move, or the undo, and says the table could not be reached when the host answers server_unreachable (#2163)', async () => {
-    const host = hostPage(jumpPosition(), (message) => message.op !== 'nextPick');
+  it('keeps the move, or the undo, and says the table could not be reached when the host answers server_unreachable, even after the same view again (#2163)', async () => {
+    const host = hostPage(jumpPosition(), (message) => message.op !== 'nextPick' && (host.showState(), true));
     const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard } });
     host.showState();
     await flushPromises();
@@ -192,25 +192,12 @@ describe('a table page in the host frame', () => {
       await wrapper.get(`[data-square="${square}"]`).trigger('click');
       await flushPromises();
     }
-    expect(wrapper.get('[role="alert"]').text()).toBe('The table could not be reached, so this may not have been sent. Try again.');
+    expect(wrapper.get('[role="alert"]').text()).toBe('The table could not be reached, so it may not have taken this. Try again.');
     expect(host.frame.seat.making).toMatchObject({ move: 'move', next: { name: 'path' } });
     host.frame.seat.cancel();
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'Undo')!.trigger('click');
     await flushPromises();
-    expect(wrapper.get('[role="alert"]').text()).toBe('The table could not be reached, so this may not have been sent. Try again.');
-  });
-
-  it('does not bring back a move the host could not send once a newer view has come (#2163)', async () => {
-    const host = hostPage(jumpPosition(), (message) => message.op === 'play' && (host.showState(), true));
-    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard } });
-    host.showState();
-    await flushPromises();
-    for (const square of ['c7', 'e5', 'g3']) {
-      await wrapper.get(`[data-square="${square}"]`).trigger('click');
-      await flushPromises();
-    }
-    expect(host.posted.some((message) => message.type === 'server_request' && message.op === 'play')).toBe(true);
-    expect(host.frame.seat.making).toBeNull();
+    expect(wrapper.get('[role="alert"]').text()).toBe('The table could not be reached, so it may not have taken this. Try again.');
   });
 
   it('offers no Undo when the host says the seat has no move to take back', async () => {

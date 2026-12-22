@@ -257,14 +257,14 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await tableOf(page).getByText('stones left').waitFor({ timeout: 60_000 });
       return { page, cut };
     };
-    const lost = 'The table could not be reached, so this may not have been sent. Try again.';
     await check('desktop: a move on its way when the dev host stops says the table could not be reached (#2163)', async () => {
       const { page, cut } = await cutOff((message) => message.type === 'request' && message.op === 'play');
       await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
       assert((await waitUntil(() => cut.held, (held) => held !== undefined)) !== undefined, 'the page never sent the move');
       cut.close();
-      const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === lost);
-      assert(said === lost, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
+      const unsure = 'The table could not be reached, so it may not have taken this. Try again.';
+      const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === unsure);
+      assert(said === unsure, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
       await page.close();
     });
     // WebKit hands the page this answer as posted by the page itself, not its host, so the page rightly ignores it; see the ticket filed from #2163.
@@ -273,6 +273,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       cut.close();
       await page.getByText('The dev host stopped').waitFor();
       await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
+      const lost = 'The table could not be reached. Try again.';
       const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === lost);
       assert(said === lost, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
       await page.close();
