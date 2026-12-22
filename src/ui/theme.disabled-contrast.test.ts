@@ -12,7 +12,7 @@ import {
 import { composite, contrastRatio } from './utils/color-contrast.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
-import.meta.glob('/src/ui/components/ControlsMenu.vue');
+import.meta.glob(['/src/ui/components/ControlsMenu.vue', '/src/ui/components/ShellButton.vue']);
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
@@ -30,6 +30,13 @@ const CONTROLS: Control[] = [
     file: resolvePath(__dir, 'components/ControlsMenu.vue'),
     base: '.menu :deep(.mi)',
     disabled: ".menu :deep(.mi[aria-disabled='true'])",
+    backdrop: 'var(--bsg-surface)',
+  },
+  {
+    label: 'ShellButton',
+    file: resolvePath(__dir, 'components/ShellButton.vue'),
+    base: '.shell-btn',
+    disabled: ".shell-btn[aria-disabled='true']",
     backdrop: 'var(--bsg-surface)',
   },
 ];

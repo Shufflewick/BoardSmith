@@ -68,8 +68,10 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
   text-decoration: none;
   cursor: pointer;
 }
-/* Not the disabled attribute, which would drop a focused control's focus to the page. */
+/* aria-disabled keeps focus where the disabled attribute would drop it; --bsg-disabled-* resolve on :root and would miss a host theme. */
 .shell-btn[aria-disabled='true'] {
+  background: var(--bsg-surface-2);
+  color: var(--bsg-ink-2);
   cursor: default;
 }
 .shell-btn:not(.shell-btn--labeled, .shell-btn--row) {
@@ -81,10 +83,18 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
     background: var(--bsg-surface-2);
     border-color: var(--bsg-line);
   }
+  .shell-btn[aria-expanded='true']:hover:not([aria-disabled='true']) {
+    background: color-mix(in srgb, var(--bsg-accent) 14%, var(--bsg-surface));
+  }
 }
+/* An inset ring, so no hover or parent border rule can hide the open state. */
 .shell-btn[aria-expanded='true'] {
-  background: var(--bsg-surface-2);
-  border-color: var(--bsg-line-2);
+  box-shadow: inset 0 0 0 2px var(--bsg-accent);
+}
+@media (forced-colors: active) {
+  .shell-btn[aria-expanded='true'] {
+    border: 3px solid Highlight;
+  }
 }
 .shell-btn--row {
   width: 100%;
