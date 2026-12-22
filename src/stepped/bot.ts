@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { BOT_LEVELS, definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
+import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
@@ -37,21 +37,28 @@ const node = (choice: Choice | null): Node => ({ choice, visits: 0, reward: 0, c
 
 // Depth first through each available move's picks, working out each stage's options once for the picks before it. `order` sets what is tried first; `found` returning true stops the walk.
 function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): void {
-  const moves = availableMoves(listOffers(game, state)).filter(({ seat }) => seats.includes(seat));
-  for (const { seat, move } of order(moves)) {
-    const definition = definitionOf(game.moves[move] as Move<unknown>);
-    const follow = (index: number, picks: Record<string, unknown>): boolean => {
-      const context = { state: state.data, seat, seats: Object.keys(state.steps).length, picks };
-      if (index === definition.stages.length) return definition.checks.every((check) => check(context) === true) && found({ seat, move, picks: picks as Record<string, Json> });
-      const stage = definition.stages[index]!;
-      const options = candidates({ name: stage.name, ...specOf(move, seat, stage, context) });
-      return order(options).some((option) => follow(index + 1, { ...picks, [stage.name]: option }));
-    };
-    if (follow(0, {})) return;
-  }
+  // A seat's optional moves are tried only when it can make no other, since a repeatable one can win the search every time while a required move stays open.
+  const optional = optionalMoves(game);
+  const open = availableMoves(listOffers(game, state)).filter(({ seat }) => seats.includes(seat));
+  const moved = new Set<number>();
+  const walkAll = (moves: { readonly seat: number; readonly move: string }[]): boolean => order(moves).some(({ seat, move }) => walkMove(game, state, seat, move, order, (choice) => moved.add(seat) && found(choice)));
+  if (walkAll(open.filter(({ move }) => !optional.includes(move)))) return;
+  walkAll(open.filter(({ seat, move }) => optional.includes(move) && !moved.has(seat)));
 }
 
-// The moves the search tries for these seats: the ones the game's bot lists, in its order, or else every move the rules offer.
+function walkMove<T>(game: GameRules<T>, state: State<T>, seat: number, move: string, order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): boolean {
+  const definition = definitionOf(game.moves[move] as Move<unknown>);
+  const follow = (index: number, picks: Record<string, unknown>): boolean => {
+    const context = { state: state.data, seat, seats: Object.keys(state.steps).length, picks };
+    if (index === definition.stages.length) return definition.checks.every((check) => check(context) === true) && found({ seat, move, picks: picks as Record<string, Json> });
+    const stage = definition.stages[index]!;
+    const options = candidates({ name: stage.name, ...specOf(move, seat, stage, context) });
+    return order(options).some((option) => follow(index + 1, { ...picks, [stage.name]: option }));
+  };
+  return follow(0, {});
+}
+
+// The moves the search tries for these seats: the ones the game's bot lists, in its order, or else every move the rules offer, a seat's optional ones only when it can make no other.
 function choices<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seats: readonly number[]): Choice[] {
   if (bot.candidates === undefined) {
     const found: Choice[] = [];

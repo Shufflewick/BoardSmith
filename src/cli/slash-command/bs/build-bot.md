@@ -115,12 +115,13 @@ field. There is nothing else to register.
 
 **What the search tries**: every option of a `choose`, up to 30 combinations of a `chooseMany`,
 up to 30 values of a `number` counting up from `min`, and one string for a `text`. A `number`
-range wider than 30 is searched only at its low end, and a bot cannot write meaningful text. Never
-reshape the game's moves to suit the bot.
+range wider than 30 is searched only at its low end, and a bot cannot write meaningful text. It
+leaves out `optional` moves, for every seat, unless a seat can make no other move. Never reshape
+the game's moves to suit the bot.
 
 **`candidates(state, seat)`** is for a move the search cannot cover that way: a `chooseMany` or
-`number` past 30, or more options than the level's passes can try several times each (150 at `easy`, unless `levels`
-sets fewer; a wide board). It returns
+`number` past 30, more options than the level's passes can try several times each (150 at `easy`, unless `levels`
+sets fewer; a wide board), or an `optional` move worth making, minus repeats that change nothing. It returns
 the moves worth searching for the seat, pruned and most promising first, each
 `{ move: 'name' as const, picks: { ... } }` with every pick. The search then tries only those, in
 that order, for every seat with a move, in playouts too, and checks each against the move's rules

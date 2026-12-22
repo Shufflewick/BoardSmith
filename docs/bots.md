@@ -157,6 +157,13 @@ of at least 1, are refused when the game is defined.
 
 ## What the search considers
 
+The bot tries every move the rules offer except `optional` ones (see
+[Move options](./rules.md#move-options)), for its own seat and the others alike, unless a seat can
+make no other move: one a seat can repeat, such as rearranging squads beside End turn, could win
+the search every time and keep the bot moving. So the search neither makes an optional move while
+another is open nor foresees an opponent's. List an optional move in `candidates` for the bot to
+make it and foresee it, and leave out repeats that change nothing.
+
 The bot tries what each pick offers:
 
 - `choose`: every option.
@@ -190,7 +197,8 @@ bot: {
 - With `candidates`, the search tries only the moves listed, for every seat: at the bot's turn,
   deeper in the search and in playouts. It is asked for each seat offered a move, so list moves for
   the other seats too. An empty list says the seat has no move to make: return one only when the
-  rules would refuse every pick.
+  rules would refuse every pick, or when the seat has only optional moves open and none is worth
+  making.
 - The search tries the moves in the order listed, so the first are searched even when there are
   more than it has passes. Each pass tries one move it has not tried yet, so a list longer than the
   passes (150 at `easy`, unless `levels` sets them) is searched only at its head, each move once. Keep it short enough for the
