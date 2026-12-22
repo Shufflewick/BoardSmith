@@ -122,7 +122,7 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const steps = Object.fromEntries(everyone.map((one) => [one, 0]));
   const noSeat = seatRefusal({ steps }, seat, 'game');
   if (noSeat !== undefined) return { ok: false, reason: noSeat };
-  const guess = (): State<T> => ({ data: JSON.parse(JSON.stringify(bot.fill(request.view as W['seat'], { ...tools, seat }))) as unknown, random: '', nextId: 0, steps }) as unknown as State<T>;
+  const guess = (): State<T> => ({ data: copied(game as GameRules<unknown>, bot.fill(request.view as W['seat'], { ...tools, seat }), []), random: '', nextId: 0, steps }) as unknown as State<T>;
 
   const first = guess();
   if (key(viewOf(game.schema, first as State<unknown>, seat)) !== key(request.view)) {
@@ -138,6 +138,43 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, search);
   return { ok: true, ...pickOf(mostTried(root).choice!) };
 }
+
+// The search changes its state in place, and a fill may hand back the view itself. This copy is quicker than a JSON round trip (#2164), and refuses what the rules could not have stored.
+function copied(game: GameRules<unknown>, value: unknown, path: (string | number)[]): Json {
+  if (isLeaf(value)) return value;
+  if (Array.isArray(value)) {
+    path.push(0);
+    const copy = value.map((item: unknown, i) => {
+      path[path.length - 1] = i;
+      return copied(game, item, path);
+    });
+    path.pop();
+    return copy;
+  }
+  return copiedObject(game, value, path);
+}
+
+const isLeaf = (value: unknown): value is string | number | boolean | null =>
+  typeof value === 'string' || typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value));
+
+function copiedObject(game: GameRules<unknown>, value: unknown, path: (string | number)[]): Json {
+  const prototype: unknown = typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (prototype !== Object.prototype && prototype !== null) throw notJson(game, described(value), path);
+  const copy: Record<string, Json> = {};
+  for (const name of Object.keys(value as object)) {
+    path.push(name);
+    if (name === '__proto__') throw notJson(game, 'a __proto__ key', path);
+    copy[name] = copied(game, (value as Record<string, unknown>)[name], path);
+    path.pop();
+  }
+  return copy;
+}
+
+const described = (value: unknown): string =>
+  typeof value === 'number' || value === undefined ? String(value) : typeof value === 'object' ? `a ${(value as object).constructor?.name ?? 'non-plain'} object` : `a ${typeof value}`;
+
+const notJson = (game: GameRules<unknown>, what: string, path: readonly (string | number)[]): Error =>
+  new Error(`${game.name}'s bot filled in ${what} at ${path.join('.')}. Fill in only plain JSON data: strings, finite numbers, booleans, null, arrays and plain objects.`);
 
 const searchAt = <T, W extends Views>(bot: Bot<T, W>, level: BotLevel) => bot.levels?.[level] ?? BOT_LEVELS[level];
 

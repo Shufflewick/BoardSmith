@@ -233,9 +233,32 @@ describe('the bot', () => {
     expect(() => botMove(game, state, 1, 'fill')).toThrow("Secrets's bot filled in seat 1's view as a state the seat would see differently");
   });
 
+  it('refuses a fill that leaves what its seat cannot see as something other than plain JSON data', () => {
+    for (const [hidden, named] of [[undefined, 'undefined'], [Number.NaN, 'NaN']] as const) {
+      const game = secrets((view, seat) => ({ secrets: { [seat]: view.secrets.mine, [3 - seat]: hidden as unknown as number }, turn: view.turn, passes: view.passes }));
+      const { state } = start(game, { seed: 's', seats: 2 });
+      expect(() => botMove(game, state, 1, 'fill')).toThrow(`Secrets's bot filled in ${named} at secrets.2. Fill in only plain JSON data: strings, finite numbers, booleans, null, arrays and plain objects.`);
+    }
+  });
+
   it('plays its picks on copies, so a move cannot change the piece it picked where it lay', () => {
     const { state } = start(laying, { seed: 'lay', seats: 1 });
     expect(botMove(laying, state, 1, 'lay').move).toBe('lay');
+  });
+
+  it('searches each pass on its own fill, leaving the view it was handed as it was', () => {
+    let fills = 0;
+    const fill = (view: Parameters<NonNullable<typeof nim.bot>['fill']>[0]) => {
+      fills += 1;
+      return view;
+    };
+    const counted = nimRules.game({ ...nim, bot: { ...nim.bot!, fill, levels: { easy: { iterations: 4, depth: 2 } } } });
+    const { state } = start(counted, { seed: 'nim', seats: 2 });
+    // A host hands the bot a view it parsed off the wire, which nothing has frozen.
+    const view = structuredClone(viewOf(counted.schema, state as State<unknown>, 1));
+    const before = structuredClone(view);
+    searchMove(counted, { view, seats: 2, seat: 1, seed: 'own', level: 'easy' });
+    expect({ fills, view }).toEqual({ fills: 4, view: before });
   });
 
   it('finds the best 7 of 10 cards, a hand past the first 30 combinations, when the game lists its candidates', () => {
