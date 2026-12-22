@@ -261,6 +261,28 @@ describe('a seat shared by a board and an action panel', () => {
     await seat.undo();
     expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
   });
+
+  it('keeps a half-made move and says so when the table cannot be reached to recheck it on a new view', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    let reachable = true;
+    const seat = createSeat<typeof checkers>({
+      nextPick: async (partial) => {
+        if (!reachable) throw new Error('socket closed');
+        return sent(nextPick(checkers, game.state, { seat: 1, ...partial }));
+      },
+      play: async () => ({ ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    const first = shown(game.state, 1);
+    await seat.show(first);
+    const piece = pieceOn(game.state, 'b6');
+    await seat.pick(piece);
+    reachable = false;
+    await seat.show(shown(game.state, 1));
+    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
+    expect(seat.making).toMatchObject({ move: 'move', picks: { piece }, next: { name: 'path' }, view: first });
+  });
 });
 
 describe("a seat's event listeners", () => {
