@@ -182,7 +182,7 @@ describe('#533: every browser regression runs automatically', () => {
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/PlayShell.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));

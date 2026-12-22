@@ -44,7 +44,7 @@ const fieldIs = async (page, name, expected) => {
   const seen = await waitUntil(() => field(page, name), (value) => value === expected);
   assert(seen === expected, `the table shows ${name} as ${seen}, not ${expected}`);
 };
-const panel = (page) => tableOf(page).locator('[aria-label="Actions"]');
+const panel = (page) => tableOf(page).locator('#bs-actionbar');
 const press = (page, label) => panel(page).getByRole('button', { name: label, exact: true }).click();
 const refusal = async (page, expected) => {
   const said = await waitUntil(() => panel(page).getByRole('alert').textContent().catch(() => null), (text) => text === expected);
