@@ -159,7 +159,8 @@ const same = (a: unknown, b: unknown): boolean => key(a) === key(b);
 const startsWith = (option: Json, path: readonly Json[]): option is readonly Json[] =>
   Array.isArray(option) && option.length > path.length && path.every((square, i) => same(option[i], square));
 
-const LOST = 'The table could not be reached, so nothing was sent. Try again.';
+// A request the table did not answer may still have reached it, so this never says it was not sent.
+const LOST = 'The table could not be reached, so this may not have been sent. Try again.';
 
 
 interface Hold {
@@ -237,16 +238,17 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
   };
 
-  // The move goes back to how it was when the table cannot be reached, so the player can send it again.
+  // The move goes back to how it was when the table cannot be reached, so the player can send it again, unless a newer view or move has taken its place.
   const play = async (begun: Begun, picks: Picks): Promise<void> => {
     const was = making.value;
     making.value = null;
     turn += 1;
+    const [asked, seen] = [turn, shows];
     let answer: Answer;
     try {
       answer = await link.play({ move: begun.move, picks, step: step()! });
     } catch {
-      making.value = was;
+      if (asked === turn && seen === shows) making.value = was;
       answer = { ok: false, reason: LOST };
     }
     if (!answer.ok) error.value = answer.reason;

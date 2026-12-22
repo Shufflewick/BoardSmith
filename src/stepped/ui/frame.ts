@@ -56,6 +56,8 @@ export type FrameHostMessage =
       readonly receivedAt?: number;
     }
   | { readonly source: typeof HOST; readonly type: 'server_response'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> }
+  // The host could not reach the table, so it cannot say whether the request got there; never a refusal by the rules.
+  | { readonly source: typeof HOST; readonly type: 'server_unreachable'; readonly requestId: string }
   | ({ readonly source: typeof HOST; readonly type: 'host_chrome' } & HostChrome)
   | { readonly source: typeof HOST; readonly type: 'safe_area'; readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
 
@@ -120,13 +122,13 @@ const viewOf = (state: GameState): TableView => (state.isComplete ? { data: stat
 
 /** A seat whose table is the host page, reached by posting it messages. */
 export function connectFrame(post: (message: FramePageMessage) => void): Frame {
-  const waiting = new Map<string, (answer: Answer<{ readonly next?: unknown }>) => void>();
+  const waiting = new Map<string, { readonly resolve: (answer: Answer<{ readonly next?: unknown }>) => void; readonly reject: (lost: Error) => void }>();
   let sent = 0;
   const ask = (request: Omit<Extract<FramePageMessage, { type: 'server_request' }>, 'source' | 'type' | 'requestId'>) =>
-    new Promise<Answer<{ readonly next?: unknown }>>((resolve) => {
+    new Promise<Answer<{ readonly next?: unknown }>>((resolve, reject) => {
       sent += 1;
       const requestId = `r${sent}`;
-      waiting.set(requestId, resolve);
+      waiting.set(requestId, { resolve, reject });
       post({ source: PAGE, type: 'server_request', requestId, ...request } as FramePageMessage);
     });
   const link: TableLink = {
@@ -149,12 +151,15 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     if (shown !== null && before === null) post({ source: PAGE, type: 'game_over_shown' });
   });
 
+  const settled = (requestId: string) => {
+    const asked = waiting.get(requestId);
+    waiting.delete(requestId);
+    return asked;
+  };
+
   const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
-    server_response: ({ requestId, result }) => {
-      const answered = waiting.get(requestId);
-      waiting.delete(requestId);
-      answered?.(result);
-    },
+    server_response: ({ requestId, result }) => settled(requestId)?.resolve(result),
+    server_unreachable: ({ requestId }) => settled(requestId)?.reject(new Error(`The host could not reach the table for request ${requestId}.`)),
     game_state: (state) => {
       log.value = state.log ?? [];
       ending.value = state.isComplete ? { winners: state.winners } : null;

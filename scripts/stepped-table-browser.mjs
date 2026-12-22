@@ -109,7 +109,7 @@ async function assertThemed(control, name) {
 }
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, engine, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);
@@ -241,6 +241,41 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const actions = tableOf(landscape).locator('.side-footer [aria-controls="bs-actionbar"]');
       const focused = await waitUntil(() => actions.evaluate((button) => button === document.activeElement), (onActions) => onActions);
       assert(focused, `focus is on ${await tableOf(landscape).locator('body').evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}, not the Actions button`);
+    });
+
+    // Seat 2's turn, after seat 1 took 3. Each page reaches the dev host through a socket the check can cut.
+    const cutOff = async (hold) => {
+      const page = await browser.newPage({ viewport: DESKTOP });
+      const cut = {};
+      await page.routeWebSocket(/__boardsmith-stepped/, (socket) => {
+        const server = socket.connectToServer();
+        cut.close = () => socket.close();
+        socket.onMessage((message) => (hold(JSON.parse(message)) ? (cut.held = message) : server.send(message)));
+        server.onMessage((message) => socket.send(message));
+      });
+      await page.goto(new URL('?seat=2', hostUrl).href);
+      await tableOf(page).getByText('stones left').waitFor({ timeout: 60_000 });
+      return { page, cut };
+    };
+    const lost = 'The table could not be reached, so this may not have been sent. Try again.';
+    await check('desktop: a move on its way when the dev host stops says the table could not be reached (#2163)', async () => {
+      const { page, cut } = await cutOff((message) => message.type === 'request' && message.op === 'play');
+      await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
+      assert((await waitUntil(() => cut.held, (held) => held !== undefined)) !== undefined, 'the page never sent the move');
+      cut.close();
+      const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === lost);
+      assert(said === lost, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
+      await page.close();
+    });
+    // WebKit hands the page this answer as posted by the page itself, not its host, so the page rightly ignores it; see the ticket filed from #2163.
+    if (engine === 'chromium') await check('desktop: a move made after the dev host stops says the table could not be reached (#2163)', async () => {
+      const { page, cut } = await cutOff(() => false);
+      cut.close();
+      await page.getByText('The dev host stopped').waitFor();
+      await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
+      const said = await waitUntil(() => tableOf(page).getByRole('alert').first().textContent({ timeout: 1000 }).catch(() => null), (text) => text === lost);
+      assert(said === lost, `the page says ${JSON.stringify(said)}, not that the table could not be reached`);
+      await page.close();
     });
   } finally {
     await browser.close();

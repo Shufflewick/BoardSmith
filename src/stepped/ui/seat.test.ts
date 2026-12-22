@@ -254,12 +254,12 @@ describe('a seat shared by a board and an action panel', () => {
     await seat.show(shown(game.state, 1));
     await seat.pick(pieceOn(game.state, 'b6'));
     await seat.extend('a5');
-    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
+    expect(seat.error).toBe('The table could not be reached, so this may not have been sent. Try again.');
     expect(seat.making).toMatchObject({ next: { name: 'path' } });
     expect(real.making).toBeNull();
     seat.cancel();
     await seat.undo();
-    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
+    expect(seat.error).toBe('The table could not be reached, so this may not have been sent. Try again.');
   });
 
   const flaky = async () => {
@@ -285,7 +285,7 @@ describe('a seat shared by a board and an action panel', () => {
 
   it('keeps a half-made move and says so when the table cannot be reached to recheck it on a new view', async () => {
     const { seat, first, piece } = await flaky();
-    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
+    expect(seat.error).toBe('The table could not be reached, so this may not have been sent. Try again.');
     expect(seat.making).toMatchObject({ move: 'move', picks: { piece }, next: { name: 'path' } });
     expect(seat.making?.view).toBe(first);
   });
