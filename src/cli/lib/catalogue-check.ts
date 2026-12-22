@@ -328,12 +328,8 @@ async function linkInstall(repo: CatalogueRepo, dest: string, tree: string, link
     await fs.symlink(target, join(modules, name));
   }
   const bin = join(shared, '.bin');
-  if (existsSync(bin)) {
-    await fs.mkdir(join(modules, '.bin'));
-    for (const entry of await fs.readdir(bin)) {
-      await fs.symlink(await fs.readlink(join(bin, entry)), join(modules, '.bin', entry));
-    }
-  }
+  // npm writes symlinks here, or plain shim files on Windows; both name their package relative to this folder.
+  if (existsSync(bin)) await fs.cp(bin, join(modules, '.bin'), { recursive: true, verbatimSymlinks: true });
 }
 
 async function pooled<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
