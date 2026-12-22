@@ -152,7 +152,7 @@ describe('a table page in the host frame', () => {
     host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
     host.showState();
     await flushPromises();
-    await host.frame.seat.pick('a');
+    await host.frame.seat.start('move');
     expect(host.frame.seat.making).not.toBeNull();
     host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 2, players });
     expect(host.frame.seat.making).toBeNull();
