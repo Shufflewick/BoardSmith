@@ -95,6 +95,8 @@ const announcing = (irreversible?: string) =>
     draft.announced = draft.colours[3 - seat]!;
   });
 
+const wager = rules.move({ label: 'Wager', who: toMove, irreversible: ({ state }) => (state.secret > 5 ? 'A high wager stands.' : undefined) }).apply(() => {});
+
 const drawing = (tell: (told: { log: (text: string, options?: { to: number[] }) => void; emit: (event: { type: 'drew'; card: StateOf<typeof card> }, options?: { to: number[] }) => void }, seat: number, drawn: StateOf<typeof card>) => void) =>
   rules.move({ label: 'Draw and tell', who: toMove, when: ({ state }) => (Object.keys(state.deck).length > 0 ? true : 'The deck is empty') }).apply(({ draft, seat, log, emit }) => {
     const [top, ...rest] = draft.order;
@@ -130,6 +132,10 @@ describe('the hidden-information check', () => {
   it('catches a move undo could take back that copies a hidden value into view, and passes it once marked irreversible', () => {
     expect(() => checkHiddenInformation(withMoves({ announce: announcing() }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
     expect(checkHiddenInformation(withMoves({ announce: announcing('An announcement stands.') }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
+  });
+
+  it('catches whether a move may be taken back read from a hidden value', () => {
+    expect(() => checkHiddenInformation(withMoves({ wager }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "wager" by seat \d let seat \d take it back or not by what it cannot see/);
   });
 
   it('catches a public log line or event that names a hidden card, and passes one addressed to the seat that drew it', () => {

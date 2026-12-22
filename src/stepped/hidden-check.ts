@@ -1,7 +1,7 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { begin, ended, nextPick, offers, play, playAt, setUp, type GameRules, type Played } from './moves.js';
+import { begin, ended, nextPick, offers, play, playAt, setUp, type GameRules, type Played, type UndoRow } from './moves.js';
 import { carryOf, gameResult } from './platform.js';
 import { nextDue, pendingAfter, runsAt, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { wakeAt } from './world.js';
@@ -392,7 +392,7 @@ function checkSeat<T>(game: GameRules<T>, state: State<T>, seat: number, run: Ru
   return variants;
 }
 
-type Outcome<T> = { readonly state: State<T> } & Told<unknown>;
+type Outcome<T> = { readonly state: State<T>; readonly undo?: UndoRow } & Told<unknown>;
 
 const toldTo = (told: Told<unknown>, seat: number): string[] => [...addressedTo(told.events, seat).map((event) => `event: ${JSON.stringify(event)}`), ...addressedTo(told.log, seat).map((line) => `log: ${line}`)];
 
@@ -421,8 +421,10 @@ function checkReplays<T>(
       const replayed = rerun(() => again(variant.state));
       if (!replayed) continue;
       comparisons += 1;
-      if (JSON.stringify(view(game, replayed.state, seat)) === seen) checkTold(told, toldTo(replayed, seat), seat, options.where);
-      else if (options.undoable) {
+      if (JSON.stringify(view(game, replayed.state, seat)) === seen) {
+        checkTold(told, toldTo(replayed, seat), seat, options.where);
+        checkIrreversible(game, after, replayed, seat, options.where);
+      } else if (options.undoable) {
         throw new Error(
           `${options.where} showed seat ${seat} something hidden from it, and the move could still be taken back. ` +
             'Undo stops on its own only where a move draws at random or brings a hidden piece into view, and this move copied what it showed instead. ' +
@@ -432,6 +434,17 @@ function checkReplays<T>(
     }
   }
   return comparisons;
+}
+
+const stands = (reason: string | undefined): string => (reason === undefined ? 'no reason, so it could be taken back' : `"${reason}"`);
+
+// Only the mover is told whether its move may be taken back, and a world keeps no undo.
+function checkIrreversible<T>(game: GameRules<T>, after: Outcome<T>, replayed: Outcome<T>, seat: number, where: string): void {
+  if (game.world === true || after.undo?.seat !== seat || after.undo.irreversible === replayed.undo?.irreversible) return;
+  throw new Error(
+    `${where} let seat ${seat} take it back or not by what it cannot see: rerun where what seat ${seat} cannot see was different, the move's \`irreversible\` gave ${stands(replayed.undo?.irreversible)} instead of ${stands(after.undo.irreversible)}.\n` +
+      'Make `irreversible` read only what the moving seat can see.',
+  );
 }
 
 function checkTold(told: readonly string[], changed: readonly string[], seat: number, where: string): void {
