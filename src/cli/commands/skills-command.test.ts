@@ -308,7 +308,7 @@ describe('installSkillsCommand: the absolute paths it writes', () => {
       process.chdir(origCwd);
     });
   }
-  const sharedPathIn = (project: string) => `${realpathSync(project)}/.agents/skills/bs-shared/`;
+  const sharedPathIn = (project: string) => `${join(realpathSync(project), '.agents', 'skills')}/bs-shared/`;
   const gameSkill = (project: string) => readFileSync(join(project, '.agents', 'skills', 'bs-build-game', 'SKILL.md'), 'utf-8');
 
   it('a plain reinstall of a project install that moved rewrites its paths to the new place', async () => {
