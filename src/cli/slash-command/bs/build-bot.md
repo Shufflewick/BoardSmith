@@ -111,7 +111,7 @@ field. There is nothing else to register.
 - Rate every seat the same way: the search scores every seat with it and lets each play for
   itself. In a cooperative game (`"cooperative": true`) every seat's score is the party's, the same
   number for each.
-- Keep it cheap: it runs at the end of every playout, up to 1500 times a move at `hard`.
+- Keep it cheap: it runs at the end of every playout, up to 1500 times a move at `hard` (or as many passes as `levels` sets).
 
 **What the search tries**: every option of a `choose`, up to 30 combinations of a `chooseMany`,
 up to 30 values of a `number` counting up from `min`, and one string for a `text`. A `number`
@@ -119,7 +119,8 @@ range wider than 30 is searched only at its low end, and a bot cannot write mean
 reshape the game's moves to suit the bot.
 
 **`candidates(state, seat)`** is for a move the search cannot cover that way: a `chooseMany` or
-`number` past 30, or more options than the 150 passes at `easy` can try (a wide board). It returns
+`number` past 30, or more options than the level's passes can try several times each (150 at `easy`, unless `levels`
+sets fewer; a wide board). It returns
 the moves worth searching for the seat, pruned and most promising first, each
 `{ move: 'name' as const, picks: { ... } }` with every pick. The search then tries only those, in
 that order, for every seat with a move, in playouts too, and checks each against the move's rules
@@ -132,7 +133,7 @@ gap to report.
 `medium` and `hard`, the search's passes and the most moves a playout makes, as whole numbers of at
 least 1: `levels: { medium: { iterations: 200, depth: 6 } }`. A level it leaves out keeps
 BoardSmith's numbers. Leave it out unless the designer finds the bot too slow, and lower it only
-as far as that needs. Read bots.md "Levels".
+as far as that needs: passes well under a few per move leave each move barely tried. Read bots.md "Levels".
 
 ---
 

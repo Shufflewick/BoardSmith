@@ -129,7 +129,7 @@ export function searchMove<T, W extends Views>(game: GameRules<T, W>, request: B
   const { iterations, depth } = bot.levels?.[request.level] ?? BOT_LEVELS[request.level];
   const search = { seat, everyone, tools, random, depth };
   for (let i = 0; i < iterations; i += 1) iterate(game, bot, i === 0 ? first : guess(), root, search);
-  const best = [...root.children.values()].reduce((a, b) => (b.visits > a.visits ? b : a));
+  const best = [...root.children.values()].reduce((a, b) => (b.visits > a.visits || (b.visits === a.visits && b.reward / b.visits > a.reward / a.visits) ? b : a));
   return { ok: true, ...pickOf(best.choice!) };
 }
 

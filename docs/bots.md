@@ -140,7 +140,8 @@ it without searching.
 
 A game whose search is too slow at a level, a large game with many seats for one, sets that level's
 work in its bot's `levels`: the passes (`iterations`) and the playout length (`depth`), each a whole
-number of at least 1. A level it leaves out keeps the numbers above.
+number of at least 1. A level it leaves out keeps the numbers above. Keep the passes several times the moves a
+seat has to choose from, or each is barely tried. Of moves tried equally often, the bot makes the one that scored best.
 
 ```ts
 bot: {
@@ -192,7 +193,7 @@ bot: {
   rules would refuse every pick.
 - The search tries the moves in the order listed, so the first are searched even when there are
   more than it has passes. Each pass tries one move it has not tried yet, so a list longer than the
-  passes (150 at `easy`) is searched only at its head, each move once. Keep it short enough for the
+  passes (150 at `easy`, unless `levels` sets them) is searched only at its head, each move once. Keep it short enough for the
   search to compare the moves, a few dozen at most.
 - A playout draws a seat at random, then one of the moves listed for it.
 - A listed pick is not held to the 30 above. The search checks each move it plays against the
