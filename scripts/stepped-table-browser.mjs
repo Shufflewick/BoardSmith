@@ -5,7 +5,7 @@ import { assert, check, runBrowserRegression, summarise, waitUntil } from './bro
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-// A board that makes the scaffold's one move whole, and says so in its coverage file.
+// A board that makes the scaffold's one move whole, and says so in its coverage file; its track sizes itself to the board area, as a fluid board does.
 const BOARD = `<script setup lang="ts">
 import { computed } from 'vue';
 import { useSeat } from 'boardsmith/stepped/ui';
@@ -18,10 +18,16 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
 
 <template>
   <div class="stones">
+    <div class="track" data-testid="track"></div>
     <p>{{ stones }} stones left</p>
     <button v-for="count in [1, 2, 3]" :key="count" type="button" :disabled="!mine || count > stones" @click="seat.start('take').then(() => seat.pick(count))">Take {{ count }}</button>
   </div>
 </template>
+
+<style scoped>
+.stones { width: 100%; }
+.track { width: 100%; height: 0.5rem; background: var(--bsg-accent); }
+</style>
 `;
 const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
@@ -51,6 +57,8 @@ const layout = (page) => shell(page).evaluate((root) => {
     sidebar: box('.sidebar'),
     boardPadding: parseFloat(getComputedStyle(region).paddingBottom),
     close: root.querySelector('[data-testid="bs-actionbar-close"]') !== null,
+    track: box('[data-testid="track"]').width,
+    room: region.clientWidth - parseFloat(getComputedStyle(region).paddingLeft) - parseFloat(getComputedStyle(region).paddingRight),
     wide: root.ownerDocument.documentElement.scrollWidth,
   };
 });
@@ -63,6 +71,10 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     await check('desktop: the sidebar names each seat the dev host holds and marks the one this tab plays', async () => {
       const named = await waitUntil(() => cards(desktop), (seen) => seen.length === 2);
       assert(JSON.stringify(named) === JSON.stringify(['Seat 1 (You)', 'Seat 2']), `the cards read ${JSON.stringify(named)}`);
+    });
+    await check('desktop: a board sized to the board area fills its width', async () => {
+      const seen = await layout(desktop);
+      assert(Math.abs(seen.track - seen.room) < 1, `the board is ${seen.track}px wide in a ${seen.room}px board area`);
     });
     await check('desktop: a board that makes every move starts with the panel closed, reserving no room under the board', async () => {
       const seen = await layout(desktop);
@@ -84,6 +96,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     await check('phone: the page never scrolls sideways, and the closed panel takes no room', async () => {
       const seen = await layout(phone);
       assert(seen.wide <= PHONE.width, `the page is ${seen.wide}px wide on a ${PHONE.width}px screen`);
+      assert(Math.abs(seen.track - seen.room) < 1, `the board is ${seen.track}px wide in a ${seen.room}px board area`);
       assert(seen.panel === null && seen.boardPadding === 0, `the closed panel keeps ${seen.boardPadding}px under the board`);
     });
     await check("phone: another seat's move is counted on the menu button until the menu is opened", async () => {

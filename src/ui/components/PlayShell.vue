@@ -48,6 +48,8 @@ const props = withDefaults(defineProps<{
   actionPanelSeed?: ActionPanelSeed | null;
   // Log lines the player has not seen, counted on the phone's menu button.
   logUnread?: number;
+  // The drawer's name, such as 'Players and log' when a game puts its log beside the players.
+  drawerName?: string;
 }>(), {
   phoneStripExtra: 'beside',
   connection: null,
@@ -57,6 +59,7 @@ const props = withDefaults(defineProps<{
   actionPanelForced: false,
   actionPanelSeed: null,
   logUnread: 0,
+  drawerName: 'Players',
 });
 
 const emit = defineEmits<{
@@ -247,7 +250,6 @@ watchEffect((onCleanup) => {
 }, { flush: 'post' });
 defineExpose({ boardRegionEl, actionBarEl });
 
-const drawerName = 'Players';
 function closeDrawer(): void {
   expanded.value = false;
   nextTick(() => phoneStrip.value?.focusToggle());
@@ -800,6 +802,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 
 .game-shell__board-content {
   flex: none;
+  /* At least the board area, so a board sized to it fills it, and wider for a board that scrolls. */
+  min-width: 100%;
   width: max-content;
   max-width: none;
   --bsg-rail-toggle-overhang: var(--bsg-rail-toggle-reach);

@@ -137,6 +137,15 @@ describe("the table page's players, as the host names them", () => {
     await flushPromises();
     expect(tokenColour()).toBe('#abcdef');
   });
+  it("colours a seat the theme leaves uncoloured with the theme's accent, so its letter is inked against that", async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.receive({ type: 'init', theme: { '--bsg-accent': '#f4e8c8' } });
+    host.roster(1, [{ seat: 1, name: 'Ivy' }, { seat: 7, name: 'Wren' }]);
+    await flushPromises();
+    const token = wrapper.findAll('.side-scroll [role="listitem"] .tok')[1]!.element as HTMLElement;
+    expect(token.style.getPropertyValue('--tc')).toBe('#f4e8c8');
+  });
 });
 
 describe('the Action Panel on a table page', () => {
@@ -217,6 +226,26 @@ describe('the Action Panel on a table page', () => {
     expect(button(wrapper, 'Move')).toBeDefined();
   });
 
+  it("ignores an init seed it does not know and says so, leaving the player's panel as it was", async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.receive({ type: 'init', actionPanel: 'wide' });
+    host.showState();
+    await flushPromises();
+    expect(panel(wrapper).exists()).toBe(false);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('"wide"'));
+  });
+
+  it('is one Actions landmark while open', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    const landmarks = wrapper.findAll('[aria-label="Actions"]').filter((one) => one.element.tagName === 'SECTION' || one.attributes('role') === 'region');
+    expect(landmarks).toHaveLength(1);
+  });
+
   it('shows a refusal over the board while the panel is closed', async () => {
     const host = hostPage();
     const wrapper = table(host, covering(['move', 'endTurn']));
@@ -250,6 +279,15 @@ describe("the table page's log", () => {
     host.showState();
     await flushPromises();
     expect(wrapper.get('.sidebar [aria-label="Message log"]').text()).toBe('Seat 1 moved.');
+  });
+
+  it('names the drawer for the players and the log it holds', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="bs-menu-toggle"]').attributes('aria-label')).toContain('players and log');
   });
 
   it('counts log lines that came while the phone menu was shut, and clears them once it opens', async () => {

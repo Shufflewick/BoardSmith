@@ -67,6 +67,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
   const toFrame = (message: Unsourced<FrameHostMessage>) => frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
   let frameReady = false;
   let toldOver = false;
+  let theme: Pick<Extract<FrameHostMessage, { type: 'init' }>, 'theme' | 'scheme'> = {};
 
   const show = (events?: readonly Json[]): void => {
     const shown = table.shown();
@@ -100,14 +101,19 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (message.type === 'server_request') return answer(message as Request);
     if (message.type !== 'game_ready') return;
     frameReady = true;
-    toFrame({ type: 'init' });
+    toFrame({ type: 'init', ...theme });
     // A tutorial's seats are its script's, with no player's name to show.
     toFrame({ type: 'roster', viewer: table.learner, players: table.seats.map((seat) => ({ seat, name: `Seat ${seat}` })) });
     show();
   };
 
   const fromHost = (message: Record<string, unknown>): void => {
-    if (message.type === 'safe_area') takeSafeArea(message);
+    if (message.type === 'init') {
+      // The learner's table draws in the host's theme, so the page passes it on, now or once the table is ready.
+      theme = { theme: message.theme as Record<string, string> | undefined, scheme: message.scheme as 'light' | 'dark' | 'auto' | undefined };
+      applyTheme(theme.theme, { scheme: theme.scheme });
+      if (frameReady) toFrame({ type: 'init', ...theme });
+    } else if (message.type === 'safe_area') takeSafeArea(message);
     else if (message.type === 'host_chrome') hostBar.take(message);
   };
 

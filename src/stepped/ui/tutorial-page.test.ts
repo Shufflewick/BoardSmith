@@ -63,6 +63,19 @@ describe("the tutorial's players", () => {
   });
 });
 
+describe("the host's theme on a tutorial page", () => {
+  it('passes the theme and scheme the host sends on to the table page, before or after it is ready', () => {
+    const page = framedTutorial();
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' });
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' },
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' },
+    ]);
+  });
+});
+
 describe("the host's bar on a tutorial page", () => {
   it('tells the host it draws the bar, and draws the items the host offers in its own top bar', async () => {
     const page = framedTutorial();

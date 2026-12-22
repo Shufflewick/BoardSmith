@@ -96,6 +96,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       :action-panel-forced="forced"
       :action-panel-seed="frame.actionPanelSeed"
       :log-unread="logUnread"
+      drawer-name="Players and log"
       @host-action="frame.hostBar.choose"
     >
       <template #board-notice="{ panelShown }">

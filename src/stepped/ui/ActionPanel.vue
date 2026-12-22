@@ -21,7 +21,7 @@ const described = (option: Json): string => {
 </script>
 
 <template>
-  <section class="bs-stepped-panel" aria-label="Actions">
+  <div class="bs-stepped-panel" role="group" aria-label="Actions">
     <p v-if="seat.error" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
       <p class="bs-stepped-panel__prompt">
@@ -40,7 +40,7 @@ const described = (option: Json): string => {
     <div v-if="seat.canUndo" class="bs-stepped-panel__steps">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>
-  </section>
+  </div>
 </template>
 
 <style scoped>

@@ -136,7 +136,9 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     },
     init: ({ theme, scheme, actionPanel }) => {
       applyTheme(theme, { scheme });
-      if (actionPanel !== undefined) actionPanelSeed.value = actionPanel;
+      if (actionPanel === undefined) return;
+      if (actionPanel === 'open' || actionPanel === 'closed') actionPanelSeed.value = actionPanel;
+      else console.error(`[boardsmith] The host's init set the Action Panel to ${JSON.stringify(actionPanel)}, which is neither "open" nor "closed", so the page ignored it.`);
     },
     roster: (message) => {
       const read = readRoster(message);

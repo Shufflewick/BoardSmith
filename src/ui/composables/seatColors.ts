@@ -1,7 +1,7 @@
 import { onScopeDispose, shallowRef } from 'vue';
 
-// Undefined for a seat the theme colours not at all, so the token falls back to the accent.
-export function useSeatColors(): (seat: number) => string | undefined {
+// A seat the theme colours not at all takes the accent's resolved colour, so the token's ink is chosen against what it shows.
+export function useSeatColors(): (seat: number) => string {
   const changes = shallowRef(0);
   const changed = () => {
     changes.value += 1;
@@ -19,7 +19,7 @@ export function useSeatColors(): (seat: number) => string | undefined {
   });
   return (seat) => {
     void changes.value;
-    const colour = getComputedStyle(root).getPropertyValue(`--bsg-seat-${seat}`).trim();
-    return colour === '' ? undefined : colour;
+    const style = getComputedStyle(root);
+    return style.getPropertyValue(`--bsg-seat-${seat}`).trim() || style.getPropertyValue('--bsg-accent').trim();
   };
 }
