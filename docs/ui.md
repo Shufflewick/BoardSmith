@@ -297,7 +297,7 @@ For a `chooseMany` pick, `seat.pick(option)` marks and unmarks, `seat.isMarked(o
 
 ### Large picks
 
-A pick of more than 24 options (a strike on any of a large board's spaces) draws only the first 24 in the panel, with a field that narrows the list by the options' labels as the player types, so every option can still be chosen from the panel. When the board listens with `seat.onHanded`, the panel also offers **Choose on the board**, which hands the pick to it:
+A pick of more than 24 options (a strike on any of a large board's spaces) draws only the first 24 in the panel, with a field that narrows the list by the options' labels as the player types (what reads exactly as typed first) and **Show more** for the rest, so every option can still be chosen from the panel. Options marked for a pick of several always show. When the board listens with `seat.onHanded`, the panel also offers **Choose on the board**, which hands the pick to it:
 
 ```ts
 const first = ref<HTMLElement | null>(null);

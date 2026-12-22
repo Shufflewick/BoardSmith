@@ -62,15 +62,15 @@ const hiking = trail.game({
 
 // A strike on any of a large board's spaces, as Windup Warfare's may land on thousands.
 const SPACES = Array.from({ length: 100 }, (_, i) => `s${i}`);
-const battle = rulesFor(defineSchema({ struck: value<string>(), marked: value<string[]>() }));
+const battle = rulesFor(defineSchema({ open: value<string[]>(), struck: value<string>(), marked: value<string[]>() }));
 const war = battle.game({
   name: 'War',
   players: { min: 1, max: 1 },
-  setup: () => ({ struck: '', marked: [] }),
+  setup: () => ({ open: SPACES, struck: '', marked: [] }),
   moves: {
     strike: battle
       .move({ label: 'Strike', who: () => 1 })
-      .choose('space', () => SPACES)
+      .choose('space', ({ state }) => state.open)
       .apply(({ draft, picks }) => {
         draft.struck = picks.space;
       }),
@@ -210,7 +210,7 @@ describe('the action panel', () => {
     it('draws only the first of them, and finds any other by what is typed', async () => {
       const { game, wrapper, press } = await panelOn(warTable(), ({ option }) => (option === 's57' ? 'The Ford' : undefined));
       await press('Strike');
-      expect(buttons(wrapper)).toEqual(SPACES.slice(0, 24));
+      expect(buttons(wrapper)).toEqual([...SPACES.slice(0, 24), 'Show more']);
       expect(wrapper.get('.bs-stepped-panel__count').text()).toBe('Showing 24 of 100. Type to narrow the list.');
       await wrapper.get('input[type="search"]').setValue('FORD');
       expect(buttons(wrapper)).toEqual(['The Ford']);
@@ -232,6 +232,46 @@ describe('the action panel', () => {
       expect(game.state.data.marked).toEqual(['s42']);
     });
 
+    it('lists every option again once the pick shrinks below the cap, whatever was typed', async () => {
+      const { game, wrapper, press } = await panelOn(warTable());
+      await press('Strike');
+      await wrapper.get('input[type="search"]').setValue('nowhere');
+      await game.set({ ...game.state, data: { ...game.state.data, open: ['s1', 's2'] } });
+      await nextTick();
+      expect(buttons(wrapper)).toEqual(['s1', 's2']);
+    });
+
+    it('lists the marks made on the board, ticked, ahead of the rest', async () => {
+      const { game, wrapper, press } = await panelOn(warTable());
+      await press('Mark');
+      await game.seat(1).pick('s77');
+      await nextTick();
+      const boxes = wrapper.findAll<HTMLInputElement>('label');
+      expect(boxes.slice(0, 2).map((box) => [box.text(), box.get('input').element.checked])).toEqual([['s77', true], ['s0', false]]);
+      await boxes[0]!.get('input').trigger('change');
+      expect(game.seat(1).isMarked('s77')).toBe(false);
+    });
+
+    it('puts what reads exactly as typed first, then what starts with it', async () => {
+      const { game, wrapper, press } = await panelOn(warTable(), ({ option }) => (typeof option === 'string' ? option.slice(1) : undefined));
+      await game.set({ ...game.state, data: { ...game.state.data, open: [...SPACES].reverse() } });
+      await press('Strike');
+      await wrapper.get('input[type="search"]').setValue('1');
+      expect(buttons(wrapper).slice(0, 4)).toEqual(['1', '19', '18', '17']);
+    });
+
+    it('shows more of the options that read alike, until every one has been shown', async () => {
+      const { game, wrapper, press } = await panelOn(warTable(), () => 'Space');
+      await press('Strike');
+      await wrapper.get('input[type="search"]').setValue('space');
+      expect(buttons(wrapper)).toHaveLength(25);
+      for (const _ of [1, 2, 3, 4]) await press('Show more');
+      expect(buttons(wrapper)).toHaveLength(100);
+      await wrapper.findAll('.bs-stepped-panel__options button').at(-1)!.trigger('click');
+      await game.settled();
+      expect(game.state.data.struck).toBe('s99');
+    });
+
     it('hands the pick to a board that listens, which hears the move being made', async () => {
       const heard: string[] = [];
       const tabled = warTable();
@@ -241,6 +281,20 @@ describe('the action panel', () => {
       await press('Strike');
       await press('Choose on the board');
       expect(heard).toEqual(['strike space']);
+    });
+
+    it('keeps the hand-off while another part of the board still listens with the same function', async () => {
+      const tabled = warTable();
+      const heard: string[] = [];
+      const focus = (making: { move: string }) => heard.push(making.move);
+      const { press } = await panelOn(tabled, undefined, () => {
+        tabled.seat(1).onHanded(focus);
+        const stop = tabled.seat(1).onHanded(focus);
+        stop();
+      });
+      await press('Strike');
+      await press('Choose on the board');
+      expect(heard).toEqual(['strike']);
     });
 
     it('offers no hand-off when no board listens', async () => {

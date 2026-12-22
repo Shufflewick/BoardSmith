@@ -436,9 +436,11 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return boards.value.size > 0;
     },
     onHanded: (handler) => {
-      boards.value = new Set([...boards.value, handler]);
+      // Each call its own listener, so stopping one leaves another that handed the same function.
+      const listener = (current: Making) => handler(current);
+      boards.value = new Set([...boards.value, listener]);
       const stop = () => {
-        boards.value = new Set([...boards.value].filter((one) => one !== handler));
+        boards.value = new Set([...boards.value].filter((one) => one !== listener));
       };
       if (getCurrentScope() !== undefined) onScopeDispose(stop);
       return stop;
