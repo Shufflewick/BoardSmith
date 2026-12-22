@@ -574,6 +574,24 @@ describe("the table page's log", () => {
     expect(opener().attributes('aria-label')).toBe('Message log');
   });
 
+  it('closes the log opened from the rail on Escape and gives focus back to its button', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
+    const opener = wrapper.get<HTMLButtonElement>('.sidebar [aria-controls="bs-stepped-log"]').element;
+    opener.focus();
+    opener.click();
+    await flushPromises();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(escape);
+    await flushPromises();
+    expect(wrapper.find('section[aria-label="Message log"]').exists()).toBe(false);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('still counts lines the collapsed sidebar never showed once the screen turns to a phone', async () => {
     const host = hostPage();
     const wrapper = table(host);
