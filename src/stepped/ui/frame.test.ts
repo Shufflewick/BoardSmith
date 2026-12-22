@@ -6,7 +6,7 @@ import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
 import { connectFrame, mountTable, type FrameHostMessage, type FramePageMessage } from './frame.js';
-import { useSeat, type OptionLabel } from './seat.js';
+import { useSeat, type Labels } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
 import { fakeViewport } from '../../ui/composables/fake-viewport.test-helper.js';
@@ -83,8 +83,8 @@ describe('a table page in the host frame', () => {
 
   it("words a pick's options in the Action Panel as the game's labels say, from the seat's view", async () => {
     const host = hostPage(jumpPosition());
-    const label: OptionLabel<typeof checkers> = ({ pick, option, view }) => (pick === 'piece' ? `The man on ${view.data.pieces[option]!.square}` : undefined);
-    const wrapper = mount(TablePage, { props: { frame: host.frame, label } });
+    const labels: Labels<typeof checkers> = { option: ({ pick, option, view }) => (pick === 'piece' ? `The man on ${view.data.pieces[option]!.square}` : undefined) };
+    const wrapper = mount(TablePage, { props: { frame: host.frame, labels } });
     host.showState();
     await flushPromises();
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'Move')!.trigger('click');
@@ -108,11 +108,28 @@ describe('a table page in the host frame', () => {
     expect(posted).toHaveBeenCalledWith({ source: 'shufflewick-game', type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true }, '*');
   });
 
-  it('refuses a labels file that exports no label, saying what to export', () => {
+  it('refuses a labels file that exports no labels, saying what to export', () => {
     document.body.innerHTML = '<div id="app"></div>';
-    expect(() => mountTable('#app', { labels: {} })).toThrow(
-      'src/ui/labels.ts has no default export, so the Action Panel cannot word options with it. Export its OptionLabel as the default: `export default label;`.',
-    );
+    for (const labels of [{}, { default: () => 'x' }]) {
+      expect(() => mountTable('#app', { labels })).toThrow(
+        'src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.',
+      );
+    }
+  });
+
+  it('takes a labels file that leaves one of its words out as undefined', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    expect(() => mountTable('#app', { labels: { default: { move: undefined, option: () => 'x' } } })).not.toThrow();
+  });
+
+  it('refuses a labels file that words something the Action Panel does not, naming it', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    for (const words of [{ options: () => 'x' }, { option: 'x' }]) {
+      expect(() => mountTable('#app', { labels: { default: words } })).toThrow(
+        `src/ui/labels.ts has ${Object.keys(words)[0]} as a ${typeof Object.values(words)[0]}, but the Action Panel words only move, prompt and option, each with a function.`,
+      );
+    }
   });
 
   it('refuses a coverage file that exports no list of move names, saying what to export', () => {

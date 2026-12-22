@@ -3,6 +3,10 @@ import { computed } from 'vue';
 import type { Offer } from '../moves.js';
 import { useSeat } from './seat.js';
 
+defineProps<{
+  named: (move: string, label: string) => string;
+}>();
+
 const seat = useSeat();
 
 // The moves with no group come first; each group sits where its first move sorts.
@@ -19,7 +23,7 @@ const groups = computed(() => {
       <h3 v-if="group.name">{{ group.name }}</h3>
       <ul>
         <li v-for="offer in group.moves" :key="offer.move">
-          <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ offer.label }}</button>
+          <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ named(offer.move, offer.label) }}</button>
           <span v-if="offer.prompt" class="bs-stepped-panel__hint">{{ offer.prompt }}</span>
           <span v-if="!offer.available" class="bs-stepped-panel__reason">{{ offer.reason }}</span>
         </li>

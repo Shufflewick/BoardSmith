@@ -9,7 +9,7 @@ import type { GameRules } from '../../stepped/index.js';
 // Where a boardsmith/stepped game keeps its board, if it has one; the page shows the action panel either way.
 export const STEPPED_BOARD = 'src/ui/Board.vue';
 
-// Where a boardsmith/stepped game words its pick options for the Action Panel, if it does: a default-exported OptionLabel.
+// Where a boardsmith/stepped game words its moves, prompts and options for the Action Panel, if it does: a default-exported Labels.
 export const STEPPED_LABELS = 'src/ui/labels.ts';
 
 // Where a boardsmith/stepped game names the moves its board makes from start to finish, if it does: a default-exported BoardCoverage. The Action Panel stays open for any other.

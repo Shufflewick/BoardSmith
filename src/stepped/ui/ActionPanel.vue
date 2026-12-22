@@ -3,11 +3,11 @@ import { nextTick, ref, watch } from 'vue';
 import type { Json } from '../state.js';
 import MoveList from './MoveList.vue';
 import PickControls from './PickControls.vue';
-import { useSeat } from './seat.js';
+import { useSeat, type PanelLabels } from './seat.js';
 
 const props = defineProps<{
-  /** The game's OptionLabel, from `src/ui/labels.ts`. Typed for no game here: the panel hands it only the options the game offers. */
-  label?: (option: never) => string | undefined;
+  /** The game's Labels, from `src/ui/labels.ts`. */
+  labels?: PanelLabels;
 }>();
 
 const seat = useSeat();
@@ -21,9 +21,17 @@ watch(() => seat.error, (error) => {
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
+// The move being made is worded from the view its picks were made against, which the seat keeps until the table has checked them against a newer one.
 const described = (option: Json): string => {
-  const { move, next } = seat.making!;
-  return props.label?.({ move, pick: next.name, option, view: seat.view } as never) ?? plainly(option);
+  const { move, next, view } = seat.making!;
+  return props.labels?.option?.({ move, pick: next.name, option, view } as never) ?? plainly(option);
+};
+
+const named = (move: string, label: string, view: unknown = seat.view): string => props.labels?.move?.({ move, view } as never) ?? label;
+
+const prompted = (): string => {
+  const { move, picks, next, view } = seat.making!;
+  return props.labels?.prompt?.({ move, pick: next.name, picks, view } as never) ?? next.prompt ?? next.name;
 };
 </script>
 
@@ -32,18 +40,18 @@ const described = (option: Json): string => {
     <p v-if="seat.error" ref="errorEl" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
       <p class="bs-stepped-panel__prompt">
-        <strong>{{ seat.making.label }}</strong>: {{ seat.making.next.prompt ?? seat.making.next.name }}
+        <strong>{{ named(seat.making.move, seat.making.label, seat.making.view) }}</strong>: {{ prompted() }}
       </p>
       <p v-if="seat.making.path.length > 0" class="bs-stepped-panel__path">
         So far: {{ described(seat.making.path) }}
       </p>
-      <PickControls :next="seat.making.next" :described="described" />
+      <PickControls :next="seat.making.next" :prompt="prompted()" :described="described" />
       <div class="bs-stepped-panel__steps">
         <button type="button" @click="seat.back()">Back</button>
         <button type="button" @click="seat.cancel()">Cancel</button>
       </div>
     </template>
-    <MoveList v-else />
+    <MoveList v-else :named="named" />
     <div v-if="seat.canUndo" class="bs-stepped-panel__steps">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue';
 import { mount } from '@vue/test-utils';
 import ActionPanel from './ActionPanel.vue';
-import { provideSeat, type OptionLabel } from './seat.js';
+import { provideSeat, type Labels } from './seat.js';
 import { defineSchema, rulesFor, start, value } from '../index.js';
 import { shapes, shapesOpening, table } from './table.test-helper.js';
 
@@ -83,14 +83,14 @@ const war = battle.game({
   },
 });
 
-async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, label?: OptionLabel<G>, board?: () => void) {
+async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labels<G>, board?: () => void) {
   await game.open();
   const wrapper = mount(
     defineComponent({
       setup() {
         provideSeat(game.seat(1));
         board?.();
-        return () => h(ActionPanel, { label });
+        return () => h(ActionPanel, { labels });
       },
     }),
     { global: { config: { warnHandler: (message: string, _instance: ComponentPublicInstance | null) => warned.push(message) } } },
@@ -107,12 +107,14 @@ const warned: string[] = [];
 
 describe('the action panel', () => {
   it("words each option, and the path so far, as the game's labels say, and shows the value when they say nothing", async () => {
-    const label: OptionLabel<typeof shapes> = ({ move, pick, option, view }) => {
-      if (move === 'keep' && pick === 'first' && option === 'x') return `Ex, after ${view.data.done.length} moves`;
-      if (move === 'walk' && Array.isArray(option)) return `Route ${option.join('')}`;
-      return undefined;
+    const labels: Labels<typeof shapes> = {
+      option: ({ move, pick, option, view }) => {
+        if (move === 'keep' && pick === 'first' && option === 'x') return `Ex, after ${view.data.done.length} moves`;
+        if (move === 'walk' && Array.isArray(option)) return `Route ${option.join('')}`;
+        return undefined;
+      },
     };
-    const { game, wrapper, press } = await panelOn(table(shapes, shapesOpening()), label);
+    const { game, wrapper, press } = await panelOn(table(shapes, shapesOpening()), labels);
     const options = () => wrapper.findAll('.bs-stepped-panel__options > *').map((option) => option.text());
     await press('Keep');
     expect(options()).toEqual(['Ex, after 0 moves', 'y']);
@@ -127,16 +129,50 @@ describe('the action panel', () => {
   });
 
   it('hands the label the path built so far, which is shorter than any option', async () => {
-    const label: OptionLabel<typeof hiking> = ({ option }) => (typeof option === 'string' ? undefined : option.length === 1 ? `Starting ${option[0]}` : `${option[0]} then ${option[1]}`);
-    const { game, wrapper } = await panelOn(table(hiking, start(hiking, { seed: 'hiking', seats: 1 }).state), label);
+    const labels: Labels<typeof hiking> = { option: ({ option }) => (typeof option === 'string' ? undefined : option.length === 1 ? `Starting ${option[0]}` : `${option[0]} then ${option[1]}`) };
+    const { game, wrapper } = await panelOn(table(hiking, start(hiking, { seed: 'hiking', seats: 1 }).state), labels);
     await game.seat(1).extend('n');
     await nextTick();
     expect(wrapper.get('.bs-stepped-panel__path').text()).toBe('So far: Starting n');
     expect(wrapper.findAll('.bs-stepped-panel__options button').map((button) => button.text())).toEqual(['n then e']);
   });
 
+  it("words each move and the prompt of its next pick as the game's labels say, from the seat's view and the picks so far", async () => {
+    const labels: Labels<typeof shapes> = {
+      move: ({ move, view }) => (move === 'keep' ? `Keep, ${view.data.done.length} kept so far` : undefined),
+      prompt: ({ move, pick, picks }) => (move === 'keep' && pick === 'more' ? `What goes with ${picks.first}` : undefined),
+    };
+    const { wrapper, press } = await panelOn(table(shapes, shapesOpening()), labels);
+    const prompt = () => wrapper.get('.bs-stepped-panel__prompt').text();
+    expect(wrapper.findAll('.bs-stepped-panel__moves button').map((button) => button.text())).toEqual(['Place', 'Walk', 'Keep, 0 kept so far', 'Bid']);
+    await press('Keep, 0 kept so far');
+    expect(prompt()).toBe('Keep, 0 kept so far: first');
+    await press('y');
+    expect(prompt()).toBe('Keep, 0 kept so far: What goes with y');
+  });
+
+  it("words the pick being made from the view its picks were made against, until the table has checked them against the new one", async () => {
+    const labels: Labels<typeof shapes> = { prompt: ({ pick, picks, view }) => (pick === 'more' ? `With ${picks.first}, after ${view.data.done.length} moves` : undefined) };
+    const { game, wrapper, press } = await panelOn(table(shapes, shapesOpening()), labels);
+    const prompt = () => wrapper.get('.bs-stepped-panel__prompt').text();
+    await press('Keep');
+    await press('x');
+    const checked = game.set({ ...game.state, data: { done: ['elsewhere'] } });
+    await nextTick();
+    expect(prompt()).toBe('Keep: With x, after 0 moves');
+    await checked;
+    await nextTick();
+    expect(prompt()).toBe('Keep: With x, after 1 moves');
+  });
+
+  it('names a number or text field by the prompt the game words, as the line above it reads', async () => {
+    const { wrapper, press } = await panelOn(table(shapes, shapesOpening()), { prompt: ({ pick }) => (pick === 'amount' ? 'How much do you bid?' : undefined) });
+    await press('Bid');
+    expect(wrapper.get('input[type="number"]').attributes('aria-label')).toBe('How much do you bid?');
+  });
+
   it('shows every option, even two that read the same, as the options move about', async () => {
-    const { game, wrapper, press } = await panelOn(table(sorting, start(sorting, { seed: 'sorting', seats: 1 }).state), ({ option }) => (option === 'a' || option === 'b' ? 'Letter' : undefined));
+    const { game, wrapper, press } = await panelOn(table(sorting, start(sorting, { seed: 'sorting', seats: 1 }).state), { option: ({ option }) => (option === 'a' || option === 'b' ? 'Letter' : undefined) });
     await press('Keep');
     warned.length = 0;
     await game.set({ ...game.state, data: { ...game.state.data, shown: ['y', 'b', 'a', 'x'] } });
@@ -208,7 +244,7 @@ describe('the action panel', () => {
     const buttons = (wrapper: Awaited<ReturnType<typeof panelOn>>['wrapper']) => wrapper.findAll('.bs-stepped-panel__options button').map((button) => button.text());
 
     it('draws only the first of them, and finds any other by what is typed', async () => {
-      const { game, wrapper, press } = await panelOn(warTable(), ({ option }) => (option === 's57' ? 'The Ford' : undefined));
+      const { game, wrapper, press } = await panelOn(warTable(), { option: ({ option }) => (option === 's57' ? 'The Ford' : undefined) });
       await press('Strike');
       expect(buttons(wrapper)).toEqual([...SPACES.slice(0, 24), 'Show more']);
       expect(wrapper.get('.bs-stepped-panel__count').text()).toBe('Showing 24 of 100. Type to narrow the list.');
@@ -253,7 +289,7 @@ describe('the action panel', () => {
     });
 
     it('puts what reads exactly as typed first, then what starts with it', async () => {
-      const { game, wrapper, press } = await panelOn(warTable(), ({ option }) => (typeof option === 'string' ? option.slice(1) : undefined));
+      const { game, wrapper, press } = await panelOn(warTable(), { option: ({ option }) => (typeof option === 'string' ? option.slice(1) : undefined) });
       await game.set({ ...game.state, data: { ...game.state.data, open: [...SPACES].reverse() } });
       await press('Strike');
       await wrapper.get('input[type="search"]').setValue('1');
@@ -261,7 +297,7 @@ describe('the action panel', () => {
     });
 
     it('shows more of the options that read alike, until every one has been shown', async () => {
-      const { game, wrapper, press } = await panelOn(warTable(), () => 'Space');
+      const { game, wrapper, press } = await panelOn(warTable(), { option: () => 'Space' });
       await press('Strike');
       await wrapper.get('input[type="search"]').setValue('space');
       expect(buttons(wrapper)).toHaveLength(25);

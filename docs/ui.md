@@ -51,13 +51,17 @@ While a path is being built (a `choose` whose options are lists, see [Paths](#pa
 
 An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. A square name like `c5` reads well; an id like `17` does not, so word such options in a labels file.
 
-### Wording options: `src/ui/labels.ts`
+### Wording moves, prompts and options: `src/ui/labels.ts`
 
-A game may add `src/ui/labels.ts`, exactly that path, whose default export says how the Action Panel words an option. It is handed the move, the pick, the option and this seat's view, typed from the rules, and returns the words, or `undefined` to show the option's value:
+A game may add `src/ui/labels.ts`, exactly that path, whose default export says how the Action Panel words the game. Each of its three, all optional, is handed this seat's view, typed from the rules, and returns the words, or `undefined` to keep what the rules say:
+
+- `move` words a move's name, in the list of moves and while it is being made, handed the move. Use it when what a move does changes with the state, as when an upgrade replaces it.
+- `prompt` words the prompt of the pick a move needs next, handed the move, the pick and the picks made so far. Without it the panel shows the rules' prompt, or the pick's name.
+- `option` words an option of a pick, handed the move, the pick and the option. Without it the panel shows the option's value.
 
 <!-- typecheck: game src/ui/labels.ts -->
 ```ts
-import type { OptionLabel } from 'boardsmith/stepped/ui';
+import type { Labels } from 'boardsmith/stepped/ui';
 import type { Cell, game } from '../rules/index.js';
 
 const NAMES: Record<Cell, string> = {
@@ -67,12 +71,15 @@ const NAMES: Record<Cell, string> = {
 };
 
 // For the Three in a Row game below. A game of several moves tells them apart by move and pick.
-const label: OptionLabel<typeof game> = ({ option }) => NAMES[option];
+const labels: Labels<typeof game> = {
+  move: ({ view }) => (Object.keys(view.data.marks).length === 8 ? 'Place the last mark' : undefined),
+  option: ({ option }) => NAMES[option],
+};
 
-export default label;
+export default labels;
 ```
 
-Import the game with `type` only, so no rules code is bundled into the page. For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). The page throws if the file has no default export. Like the board, the file is found while `boardsmith dev` runs.
+Import the game with `type` only, so no rules code is bundled into the page. For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). The page throws if the file has no default export, or words anything but `move`, `prompt` and `option`. Like the board, the file is found while `boardsmith dev` runs.
 
 **Undo** shows while the host says the seat may take back its last move (the engine's `canUndo`, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
@@ -129,7 +136,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 |---|---|
 | `view` | What this seat sees now: `{ data, derived }`, typed from the rules. `null` until the table first shows the seat. Read it with `seat.view?.data`. |
 | `moves` | The seat's moves now, as the panel lists them: `move`, `label`, `prompt`, `group`, `order`, `available`, and `reason` when not available. |
-| `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
+| `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `view` (the view the table last checked the picks against, to word them from until it checks them against a newer one), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
 | `choices` | The options of the next pick still open. While a path is built, only the options that continue it. |
 | `error` | Why the last thing this seat tried was refused or could not be sent, or `null`. |
 | `playing` | Whether the seat plays. `false` for a spectator and for every seat once the game is over. |
@@ -158,7 +165,7 @@ All of these are reactive: read them in a template or a `computed` and the board
 
 `pick`, `extend`, `isTarget`, `canExtend` and `isPicked` take only values some move of the game can pick: `seat.pick('z9')` on a game whose cells are `a1` to `c3` is a type error, as is `seat.start('jump')` on a game with no `jump` move.
 
-Two moves whose first picks offer the same option cannot be started from the board by that option: `pick` sets the error "A and B can each start with this. Choose which move in the action panel." Start one in the panel (or with `start`) and the board's clicks then go to it.
+Two moves whose first picks offer the same option cannot be started from the board by that option: `pick` sets the error "More than one move can start with this. Choose which in the action panel." Start one in the panel (or with `start`) and the board's clicks then go to it.
 
 When this seat's step changes (it made a move, or another seat's move changed what it is offered), a move in progress is dropped and the error cleared. Any other new view keeps the move in progress and asks the table for its options again, since another seat's move may have changed them.
 
