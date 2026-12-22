@@ -179,6 +179,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       if (typeof read === 'string') return console.error(read);
       // The page opens for its first viewer, so any view it already has is theirs.
       if (roster.value === null) viewRoster.value = read;
+      else if (read.viewer !== roster.value.viewer) seat.cancel();
       roster.value = read;
     },
     host_chrome: (chrome) => hostBar.take(chrome),
