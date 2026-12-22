@@ -29,6 +29,24 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
 .track { width: 100%; height: 0.5rem; background: var(--bsg-accent); }
 </style>
 `;
+// The scaffold's game, but the seat whose turn it is not is offered its move as unavailable, so the panel has a disabled move to draw.
+const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+
+const schema = defineSchema({ stones: value<number>(), turn: value<number>(), winner: value<number | null>() });
+const rules = rulesFor(schema);
+
+const take = rules
+  .move({ label: 'Take stones', who: (state) => (state.winner === null ? [1, 2] : []), when: ({ state, seat }) => seat === state.turn || 'It is not your turn.' })
+  .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }), 'How many stones to take')
+  .apply(({ draft, picks, seat, log }) => {
+    draft.stones -= picks.count;
+    log(\`Seat \${seat} took \${picks.count}.\`);
+    if (draft.stones === 0) draft.winner = seat;
+    else draft.turn = nextSeat(seat, 2);
+  });
+
+export const game = rules.game({ name: 'Stones', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1, winner: null }), moves: { take } });
+`;
 const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
 
@@ -40,8 +58,8 @@ export default coverage;
 const tableOf = (page) => page.frameLocator('iframe');
 const shell = (page) => tableOf(page).locator('.game-shell__game');
 
-async function open(browser, hostUrl, seat, viewport, touch = false) {
-  const page = await browser.newPage({ viewport, hasTouch: touch });
+async function open(browser, hostUrl, seat, viewport, touch = false, colorScheme = 'light') {
+  const page = await browser.newPage({ viewport, hasTouch: touch, colorScheme });
   await page.goto(new URL(`?seat=${seat}`, hostUrl).href);
   await tableOf(page).getByText('stones left').waitFor({ timeout: 60_000 });
   return page;
@@ -62,9 +80,33 @@ const layout = (page) => shell(page).evaluate((root) => {
     wide: root.ownerDocument.documentElement.scrollWidth,
   };
 });
+// How a control draws next to how the theme says an enabled and a disabled control draw where it sits.
+const look = (control) => control.evaluate((button) => {
+  const drawn = (element) => {
+    const style = getComputedStyle(element);
+    return { font: style.fontFamily, ink: style.color, surface: style.backgroundColor, line: style.borderTopColor, radius: style.borderTopLeftRadius };
+  };
+  const probe = (css) => {
+    const element = button.ownerDocument.createElement('span');
+    element.style.cssText = `border: 1px solid; ${css}`;
+    button.parentElement.append(element);
+    const seen = drawn(element);
+    element.remove();
+    return seen;
+  };
+  return {
+    drawn: drawn(button),
+    enabled: probe('font-family: var(--bsg-font); color: var(--bsg-ink); background: var(--bsg-surface); border-color: var(--bsg-line); border-radius: var(--bsg-r-sm)'),
+    disabled: probe('color: var(--bsg-disabled-ink); background: var(--bsg-disabled-surface)'),
+  };
+});
+async function assertThemed(control, name) {
+  const { drawn, enabled } = await look(control);
+  assert(JSON.stringify(drawn) === JSON.stringify(enabled), `${name} draws as ${JSON.stringify(drawn)}, not the theme's ${JSON.stringify(enabled)}`);
+}
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);
@@ -91,8 +133,22 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const closed = await waitUntil(() => layout(desktop), (now) => now.panel === null);
       assert(closed.boardPadding === 0, `the board keeps ${closed.boardPadding}px under it once the panel closed`);
     });
+    await check("desktop: the panel's move buttons draw in the theme's font and colours, with a visible keyboard focus", async () => {
+      await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
+      const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' });
+      await assertThemed(move, 'Take stones');
+      // WebKit's Tab skips buttons unless Alt is held, as macOS does without full keyboard access.
+      const tab = browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+      await move.focus();
+      await desktop.keyboard.press(`Shift+${tab}`);
+      await desktop.keyboard.press(tab);
+      const ring = await move.evaluate((button) => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle);
+      assert(ring !== false && ring !== 'none', `Take stones shows no outline when reached by keyboard (${ring})`);
+      await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
+      await waitUntil(() => layout(desktop), (now) => now.panel === null);
+    });
 
-    const phone = await open(browser, hostUrl, 2, PHONE);
+    const phone = await open(browser, hostUrl, 2, PHONE, false, 'dark');
     await check('phone: the page never scrolls sideways, and the closed panel takes no room', async () => {
       const seen = await layout(phone);
       assert(seen.wide <= PHONE.width, `the page is ${seen.wide}px wide on a ${PHONE.width}px screen`);
@@ -112,6 +168,15 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await toggle.click();
       assert((await toggle.locator('[data-bs-unread]').count()) === 0, 'the menu button still counts lines the player has seen');
     });
+    await check('desktop: a move this seat cannot make now draws in the theme\'s disabled colours, unlike an enabled one', async () => {
+      await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
+      const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' });
+      await waitUntil(() => move.getAttribute('aria-disabled'), (disabled) => disabled === 'true');
+      const { drawn, enabled, disabled } = await look(move);
+      assert(drawn.ink === disabled.ink && drawn.surface === disabled.surface, `the unavailable move draws as ${JSON.stringify(drawn)}, not the theme's disabled ${JSON.stringify(disabled)}`);
+      assert(drawn.surface !== enabled.surface, `the unavailable move has the enabled surface ${enabled.surface}`);
+      await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
+    });
     await check('phone: the open panel sits at the bottom of the screen with its move', async () => {
       const toggle = tableOf(phone).locator('[data-testid="bs-menu-toggle"]');
       await toggle.click();
@@ -120,12 +185,17 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(Math.abs(seen.panel.bottom - seen.viewport.bottom) < 1, `the panel ends at ${seen.panel.bottom}px, not the board area's bottom, ${seen.viewport.bottom}px`);
       assert(await tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }).isVisible(), 'the open panel does not offer Take stones');
     });
+    await check("phone, dark theme: the panel's move button draws in the dark theme's colours", async () => {
+      await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }), 'Take stones');
+    });
 
     const landscape = await open(browser, hostUrl, 1, { width: 844, height: 390 }, true);
-    await check('short landscape phone: the sidebar is its rail, and its Log button opens the log over the board', async () => {
+    await check('short landscape phone: the sidebar is its rail, and its themed Log button opens the log over the board', async () => {
       const opener = tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]');
+      await assertThemed(opener, 'the Log button');
       await opener.click();
       const log = tableOf(landscape).locator('#bs-stepped-log');
+      await assertThemed(log.getByRole('button', { name: 'Close message log' }), "the log's close button");
       assert(await log.getByText('Seat 1 took 3.').isVisible(), 'the opened log does not show the move made');
       const box = await log.boundingBox();
       assert(box.width >= 200, `the opened log is ${box.width}px wide, too narrow to read`);

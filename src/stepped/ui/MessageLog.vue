@@ -75,15 +75,11 @@ function close(): void {
 
 .bs-stepped-log__close {
   float: right;
-  min-width: var(--bsg-tap-min);
-  min-height: var(--bsg-tap-min);
 }
 
 .bs-stepped-log__opener {
   position: relative;
   margin-top: var(--bsg-s3);
-  min-width: var(--bsg-tap-min);
-  min-height: var(--bsg-tap-min);
 }
 
 .bs-stepped-log__unread {
@@ -99,3 +95,5 @@ function close(): void {
   background: var(--bsg-accent);
 }
 </style>
+
+<style src="./controls.css"></style>

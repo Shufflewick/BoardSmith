@@ -73,9 +73,6 @@ const described = (option: Json): string => {
 .bs-stepped-panel__error {
   color: var(--bsg-danger);
 }
-
-button {
-  min-width: var(--bsg-tap-min);
-  min-height: var(--bsg-tap-min);
-}
 </style>
+
+<style src="./controls.css"></style>

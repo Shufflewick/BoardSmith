@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 
-const sources = import.meta.glob<string>(['/src/ui/**/*.{vue,css}'], { query: '?raw', import: 'default', eager: true });
+const sources = import.meta.glob<string>(['/src/ui/**/*.{vue,css}', '/src/stepped/ui/**/*.{vue,css}'], { query: '?raw', import: 'default', eager: true });
 
 function hoverRules(css: string): { selector: string; within: string[] }[] {
   const found: { selector: string; within: string[] }[] = [];

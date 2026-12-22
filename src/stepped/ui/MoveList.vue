@@ -48,14 +48,4 @@ const groups = computed(() => {
 .bs-stepped-panel__reason {
   margin-left: 0.5rem;
 }
-
-button {
-  min-width: var(--bsg-tap-min);
-  min-height: var(--bsg-tap-min);
-}
-
-button[aria-disabled='true'] {
-  color: var(--bsg-disabled-ink);
-  background: var(--bsg-disabled-surface);
-}
 </style>
