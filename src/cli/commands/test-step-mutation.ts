@@ -397,7 +397,7 @@ const reporter = {
       const quoted = [...names].map((name) => \`"\${name}"\`);
       return \`Vitest projects \${quoted.slice(0, -1).join(', ')} and \${quoted.at(-1)} both run \${relative(projectDir, moduleId).split('\\\\').join('/')}, \` +
         'and the mutation check tells tests apart by file and name only, so it would mix up their results. ' +
-        'Give each test file to one project in test.projects (its include and exclude), and run the check again.';
+        "Run each test file in one project only (by the projects' include and exclude, or one entry in browser.instances), and run the check again.";
     }).join('\\n');
     if (!refused) return;
     this.refused = true;

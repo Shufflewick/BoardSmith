@@ -1458,7 +1458,7 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       const both = "{ extends: './vitest.project.config.mts', test: { name: 'one' } }, { extends: './vitest.project.config.mts', test: { name: 'two' } }";
       await expect(diffCheck({ 'vitest.config.mts': projects(both) })).rejects.toThrow(
         'Vitest projects "one" and "two" both run tests/bid.test.ts, and the mutation check tells tests apart by file and name only, ' +
-          'so it would mix up their results. Give each test file to one project in test.projects (its include and exclude), and run the check again.',
+          "so it would mix up their results. Run each test file in one project only (by the projects' include and exclude, or one entry in browser.instances), and run the check again.",
       );
     }, 120_000);
 
