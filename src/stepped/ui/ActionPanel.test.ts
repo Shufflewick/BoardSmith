@@ -93,7 +93,7 @@ async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labe
         return () => h(ActionPanel, { labels });
       },
     }),
-    { global: { config: { warnHandler: (message: string, _instance: ComponentPublicInstance | null) => warned.push(message) } } },
+    { attachTo: document.body.appendChild(document.createElement('div')), global: { config: { warnHandler: (message: string, _instance: ComponentPublicInstance | null) => warned.push(message) } } },
   );
   const press = async (text: string) => {
     await wrapper.findAll('button').find((found) => found.text() === text)!.trigger('click');
@@ -338,6 +338,43 @@ describe('the action panel', () => {
       const { wrapper, press } = await panelOn(warTable());
       await press('Strike');
       expect(wrapper.findAll('button').map((button) => button.text())).not.toContain('Choose on the board');
+    });
+  });
+
+  describe('keyboard focus', () => {
+    const pressFocused = async (found: { game: { settled(): Promise<void> }; wrapper: { findAll(selector: string): { text(): string; element: Element }[] } }, text: string) => {
+      const button = found.wrapper.findAll('button').find((one) => one.text() === text)!.element as HTMLButtonElement;
+      button.focus();
+      button.click();
+      await found.game.settled();
+      await nextTick();
+    };
+    const focused = () => (document.activeElement as HTMLElement).textContent?.trim();
+
+    it("moves to the next pick's first control, then to the move list once the move is made", async () => {
+      const found = await panel();
+      await pressFocused(found, 'Keep');
+      expect(focused()).toBe('x');
+      await pressFocused(found, 'x');
+      expect(document.activeElement).toBe(found.wrapper.find('input[type="checkbox"]').element);
+      await pressFocused(found, 'Cancel');
+      expect(focused()).toBe('Place');
+      await pressFocused(found, 'Place');
+      await pressFocused(found, '3 → 4');
+      expect(focused()).toBe('Place');
+      expect(found.game.state.data.done).toEqual(['place [3,4]']);
+    });
+
+    it('stays where the board put it', async () => {
+      const found = await panel();
+      const board = document.body.appendChild(document.createElement('button'));
+      await pressFocused(found, 'Keep');
+      board.focus();
+      await found.game.seat(1).pick('x');
+      await found.game.settled();
+      await nextTick();
+      expect(document.activeElement).toBe(board);
+      board.remove();
     });
   });
 });

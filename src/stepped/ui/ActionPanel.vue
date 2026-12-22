@@ -18,6 +18,17 @@ watch(() => seat.error, (error) => {
   if (error !== null) void nextTick(() => errorEl.value?.scrollIntoView?.({ block: 'nearest' }));
 });
 
+// A pick redraws the panel and drops the control that made it, so focus held in the panel goes to its first control instead of the page.
+const panelEl = ref<HTMLElement | null>(null);
+let held = false;
+const drawn = () => [seat.making, seat.moves];
+watch(drawn, () => {
+  held = panelEl.value?.contains(document.activeElement) ?? false;
+}, { flush: 'pre' });
+watch(drawn, () => {
+  if (held && document.activeElement === document.body) panelEl.value?.querySelector<HTMLElement>('button, input')?.focus();
+}, { flush: 'post' });
+
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
@@ -36,7 +47,7 @@ const prompted = (): string => {
 </script>
 
 <template>
-  <div class="bs-stepped-panel" role="group" aria-label="Actions">
+  <div ref="panelEl" class="bs-stepped-panel" role="group" aria-label="Actions">
     <p v-if="seat.error" ref="errorEl" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
       <p class="bs-stepped-panel__prompt">
