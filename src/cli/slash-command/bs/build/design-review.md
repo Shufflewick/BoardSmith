@@ -95,17 +95,18 @@ One sequence, never split across steps, never a footnote:
 
 `boardsmith dev` opens a page per seat at `/?seat=N`: a bar (seat picker, New game, Save as test,
 the move list) above an iframe holding the real table page, `/index.html`, the same page the
-platform shows a player. Screenshot that iframe, never the bar. The table page has no breakpoints
-of its own: the board comes first and the side column (the Action Panel and the log) sits beside
-it when the window is wide enough and wraps below it when it is not
-(`node_modules/boardsmith/docs/ui.md` "Styling and layout"). Capture it at three widths, named by
-the screen they stand for:
+platform shows a player. Screenshot that iframe, never the bar. The table page is BoardSmith's
+shell: from 640px wide the players, the log and the menu sit in a sidebar left of the board; below
+it a strip of seat tokens and one menu button runs across the top. The Action Panel opens under the
+board from Actions, and the shell holds it open while the board cannot make a move the seat has
+(`node_modules/boardsmith/docs/ui.md` "What BoardSmith builds" and "Styling and layout"). Capture it
+at three widths, named by the screen they stand for, with the Action Panel open:
 
 | Tier (name) | Capture size | What it shows |
 | --- | --- | --- |
-| `compact` | **390×844** (portrait) | the phone: the side column below the board, one-thumb reach |
-| `medium`  | **800** wide | a tablet: whether the side column fits beside the board or wraps |
-| `wide`    | **1440** wide | a desktop: the board and the side column side by side |
+| `compact` | **390×844** (portrait) | the phone: the strip, the board, and the open panel within one-thumb reach |
+| `medium`  | **800** wide | a tablet: the sidebar beside a narrower board |
+| `wide`    | **1440** wide | a desktop: the sidebar, the board and the panel under it |
 
 For each of the 3 tiers, capture both themes (light and dark), for 6 screenshots total. Save
 them in a temporary directory outside the project (the session scratchpad, or `$TMPDIR` when
@@ -152,8 +153,8 @@ Two review passes, both performed fresh (never from `## Interpretation`):
 1. **Token/craft and portrait one-thumb review** — read `DESIGN.md`'s `## Chosen Design`, `## Theme File`,
    `## Component Recipes`, and `## Do / Don't` sections and check the 6 screenshots against them
    and against the chosen mocks in `design/gallery/`: no color literal outside the theme file,
-   component recipes followed, the screen matches the signed-off design, the Action Panel stays
-   visible beside the board on `wide` and within one-thumb reach below the board on `compact`, and
+   component recipes followed, the screen matches the signed-off design, the board fits above the
+   open Action Panel on `wide` and within one-thumb reach above it on `compact`, and
    Do/Don't items are honored. During the `compact` 390×844 portrait pass, verify
    the board is designed portrait one-thumb first rather than a shrunken desktop layout: zero
    horizontal overflow (no sideways scroll on the page or board boxes), every interactive control

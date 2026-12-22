@@ -1,27 +1,38 @@
 # The game page
 
-BoardSmith builds every game's page itself. You write no `index.html`, no `main.ts` and no `App.vue`. A game with only rules is playable as soon as it builds; a board is one optional Vue component, `src/ui/Board.vue`, that sits beside the Action Panel.
+BoardSmith builds every game's page itself. You write no `index.html`, no `main.ts` and no `App.vue`. A game with only rules is playable as soon as it builds; a board is one optional Vue component, `src/ui/Board.vue`, that BoardSmith's shell draws with the players, the log and the Action Panel.
 
-This page covers what the page shows, how a board shares a move with the Action Panel, the `useSeat` API, styling, and playing on a phone. Rules are in [Writing rules](./rules.md); testing a board is in [Testing](./testing.md).
+This page covers what the page shows, how a board shares a move with the Action Panel, the `useSeat` API, styling, playing on a phone, and the messages the page and its host send each other. Rules are in [Writing rules](./rules.md); testing a board is in [Testing](./testing.md).
 
 ## What BoardSmith builds
 
 `boardsmith build` writes the page to `dist/ui/index.html` (a world's page is `dist/ui/world.html`; a game with a tutorial also gets `dist/ui/tutorial.html`, see [Tutorials](./tutorials.md)). `boardsmith dev` serves the same page.
 
-With no board, the page shows:
+The page is BoardSmith's game shell, the same one every engine's game is drawn in, a real-time game's included. It shows:
 
-- **The game's state**: every top-level field of the seat's view, as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
-- **The Action Panel**, described below.
+- **The board**: the game's `src/ui/Board.vue`, or with no board the game's state, every top-level field of the seat's view as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
+- **The players**: a card for each seat the host names, with "(You)" on the seat this page shows (see [The players](#the-players)).
 - **The message log**: the lines the rules `log`, only those addressed to this seat, oldest first.
-- **An ending line** once the game is over (see [Game over](#game-over)).
+- **The Action Panel**, described below, under the board while it is open.
+- **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (reduced motion), and the host's items (home, help, chat, leave) when the host offers them.
+- **An ending line** over the board once the game is over (see [Game over](#game-over)).
 
-With a board, the board takes the place of the state list. The Action Panel and the log are always there.
+On a window 640px wide or wider, the players, the log and the menu are in a sidebar on the left, which the player can fold to a rail of tokens. Below 640px, a strip across the top shows each seat's token and one menu button, whose badge counts new log lines and the host's unread chat; the button opens the menu in the strip's place, above a drawer with the players and the log.
 
 Do not put an `index.html` (or `world.html`, or with a tutorial `tutorial.html`) in the project root. `boardsmith dev` and `boardsmith build` refuse one, because BoardSmith's own page would be shown instead.
 
 ## The Action Panel
 
-The Action Panel is the text panel every seat plays from. It lists the seat's moves as buttons, in each move's `order` (lowest first), with each move's `prompt` beside it. Moves with no `group` come first; each `group` follows under its name as a heading, where its first move sorts.
+The Action Panel is the text panel that holds every move a seat has. **Actions** in the menu opens it under the board, and its **X** closes it; while it is closed it takes no room at all. The player's choice is kept for every game they play on BoardSmith, from one turn and one game to the next; the host may say whether it starts open for a player who has never chosen.
+
+The page keeps the panel open, and offers no way to close it, while the board cannot offer every move the seat has now:
+
+- the game has no board, or its board threw while drawing (the page then says so over the game's state);
+- the seat is offered an available move the board does not declare in `src/ui/coverage.ts` (below), or is making one.
+
+Once that passes, the panel goes back to what the player chose. A board that declares every move the seat is offered starts with the panel closed, so the board has the screen.
+
+The panel lists the seat's moves as buttons, in each move's `order` (lowest first), with each move's `prompt` beside it. Moves with no `group` come first; each `group` follows under its name as a heading, where its first move sorts.
 
 - An **available** move is a plain button. Pressing it starts the move.
 - An **unavailable** move (its seat is in `who`, but `when` returned a reason) is listed with `aria-disabled` and its reason beside it. Pressing it shows the reason as the panel's error.
@@ -65,17 +76,34 @@ Import the game with `type` only, so no rules code is bundled into the page. For
 
 **Undo** shows while the host says the seat may take back its last move (the engine's `canUndo`, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
-Errors (a refused move, a refused undo, a table that could not be reached) show at the top of the panel with `role="alert"`.
+Errors (a refused move, a refused undo, a table that could not be reached) show at the top of the panel with `role="alert"`, and over the board while the panel is closed. The panel shows the same way to a seat the game is not waiting on, so it can still undo and read a refusal; only a seat with an available move gets "your move" on **Actions**.
+
+### Declaring what the board makes: `src/ui/coverage.ts`
+
+A game with a board adds `src/ui/coverage.ts`, exactly that path, whose default export names the moves the board makes whole: it can start the move and make every pick it needs, to the last. The names are typed from the rules:
+
+<!-- typecheck: game src/ui/coverage.ts -->
+```ts
+import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+// The Three in a Row board below places a mark with one press.
+const coverage: BoardCoverage<typeof game> = ['place'];
+
+export default coverage;
+```
+
+Name a move only when the board can make all of it. A board that starts a move but leaves a pick to the panel does not make it, and nor does one that shows a move without offering it. Without the file, the page takes it that the board makes no move, so the panel stays open whenever the seat has one. The page never guesses from what the board does. It throws when the default export is not a list of move names, or when the game has no board. Like the board, the file is found while `boardsmith dev` runs.
 
 ## The rule: every move is in the Action Panel
 
-The Action Panel is always on. Every move a player can make is in the Action Panel. The board may show only state, or offer some of those moves, because a game starts on the Action Panel alone and gains its own board in stages. Whatever the board offers must also be in the panel: a board control is in addition to the panel, never instead of it.
+Every move a player can make is in the Action Panel. The board may show only state, or offer some of those moves, because a game starts on the Action Panel alone and gains its own board in stages. Whatever the board offers must also be in the panel: a board control is in addition to the panel, never instead of it.
 
 What a board offers must go through the seat it shares with the panel, never around it. The board and the Action Panel read and write the same `Seat` (from `useSeat()`): the same move in progress, the same picks so far, the same highlighted options, the same submit. Start a move on the board and the panel shows its prompt and the options left; pick in the panel and the board's highlights follow. The board and the panel never show different states, because there is only one.
 
-Keyboard and screen-reader players play from the Action Panel. So:
+Keyboard and screen-reader players play from the Action Panel: **Actions** is a button in the menu, and the panel's moves are buttons and fields. So:
 
-- Never hide the Action Panel, with CSS or anything else, and never cover it. CSS-hiding it still leaves it in the tab order and the accessibility tree, so it is worse than showing it.
+- Never hide the Action Panel, with CSS or anything else, and never cover it. The player opens and closes it with **Actions**, and the page holds it open while the board cannot make a move. CSS-hiding it still leaves it in the tab order and the accessibility tree, so it is worse than showing it.
 - Never offer a move only on the board. If a move cannot be made from the panel, some players cannot make it.
 - Never keep a move in progress in board-only state (a `ref` of your own holding "the selected piece"). Use the seat: `pick`, `extend`, `isPicked`.
 
@@ -264,9 +292,9 @@ For a `chooseMany` pick, `seat.pick(option)` marks and unmarks, `seat.isMarked(o
 
 The page sets these, and a board works inside them:
 
-- **Layout.** The board comes first, then a side column (at least 16rem wide) holding the ending line, the Action Panel and the log. They sit side by side when the window is wide enough for both, and the side column wraps below the board when it is not, which on a phone it is not. The page has 1rem padding and 1rem gaps. The page never scales the board: size it yourself.
+- **Layout.** The board fills the area right of the sidebar (below the strip on a phone), scrolling when it is bigger, and the Action Panel opens across the bottom of that area alone, never over the sidebar. The page keeps the bottom of the board clear of the open panel, and reserves no room for it while it is closed. The page never scales the board: size it yourself.
 - **Theme tokens.** The page loads BoardSmith's theme as CSS custom properties named `--bsg-*` on the root: colours (`--bsg-bg`, `--bsg-surface`, `--bsg-surface-2`, `--bsg-surface-3`, `--bsg-ink`, `--bsg-ink-2`, `--bsg-line`, `--bsg-accent`, `--bsg-danger`, `--bsg-ok`, `--bsg-warn`, `--bsg-seat-1` to `--bsg-seat-6`, see "Seat colours" below), spacing (`--bsg-s1` to `--bsg-s6`), radii (`--bsg-r-sm`, `--bsg-r-md`, `--bsg-r-lg`), type (`--bsg-font`, `--bsg-text-xs` to `--bsg-text-2xl`) and `--bsg-tap-min`. Colour the board with them, not with fixed colours. The page sets no font of its own, so give the board `font-family: var(--bsg-font)` if it shows text. The host may send its own theme and a light or dark scheme; with none, the tokens follow the device's light or dark setting. A board drawn in tokens follows both. To give the game its own colours, set the tokens in a stylesheet the board imports, once per scheme, under the four selectors the page's light and dark follow: `:root` (dark, the default); `:root:not([data-theme])` inside `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`.
-- **Scoped styles.** Put the board's CSS in `<style scoped>` in `Board.vue`. The Action Panel's classes (`bs-stepped-panel*`) and the page's (`bs-stepped-table*`) are not an API: do not style or hide them.
+- **Scoped styles.** Put the board's CSS in `<style scoped>` in `Board.vue`. The Action Panel's classes (`bs-stepped-panel*`), the page's (`bs-stepped-page*`) and the shell's are not an API: do not style or hide them.
 - **Assets.** Put images and fonts in `public/` and name them by a path relative to the page: `public/cards/ace.png` is `cards/ace.png`, never `/cards/ace.png`. The platform serves a game from a folder of its own, so a path from the site root breaks once published, and `boardsmith validate` refuses one.
 
 ### Seat colours
@@ -288,9 +316,9 @@ Give at least one colour per seat the game can have, each with its own id and it
 
 Most players will hold a phone **upright in one hand** and play with one thumb, on a screen about 390 by 844 CSS pixels. Design the board for that first, then let it grow on a wider screen, rather than shrinking a desktop layout.
 
-### Keep the board and the panel on one screen
+### Keep the board on one screen
 
-On a phone the side column wraps below the board, so a tall board pushes the Action Panel, and the moves in it, off the bottom of the screen. Size the board from the screen's height as well as its width, so the board and the first moves of the panel fit together without scrolling:
+On a phone the strip takes the top of the screen, and the open Action Panel covers up to two rows at the bottom of the board area, scrolling when its moves need more. Size the board from the screen's height as well as its width, so it fits between them without scrolling:
 
 ```css
 .board {
@@ -298,7 +326,7 @@ On a phone the side column wraps below the board, so a tall board pushes the Act
 }
 ```
 
-In a tutorial the step bar above the page takes some of the height too. Keep what a player needs every turn (their hand, whose turn it is, the score) on the board itself, near the panel; put rarely read detail lower down.
+In a tutorial the step bar above the page takes some of the height too. Keep what a player needs every turn (their hand, whose turn it is, the score) on the board itself; put rarely read detail lower down.
 
 Text on the board must be readable at phone width without pinching or scrolling sideways. A card's rules text that does not fit belongs in the view on a press (or in the log), not in a smaller font.
 
@@ -335,14 +363,14 @@ Never show information only on hover. A coordinate, a card's text or why somethi
 
 ### Edges, notches and safe areas
 
-The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's bar (home, help, chat, leave) at its top when the host offers one. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the page's normal flow, inside its 1rem padding, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator or Shufflewick's bar could cover it.
+The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's items in its own menu when the host offers them. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the board area's normal flow, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator, the strip or the Action Panel could cover it.
 
 ### Test it in a narrow window
 
 While you build, run `boardsmith dev` and look at each seat's tab in the browser's device mode at 390 by 844, upright, and also turned (844 by 390). Check that:
 
 - the page does not scroll sideways,
-- the board and the panel's moves show together without scrolling,
+- the board fits between the strip and the open Action Panel without scrolling,
 - every board target is easy to hit, and highlighted when `seat.isTarget` says so,
 - a whole game can be played from the Action Panel alone with the keyboard (Tab and Enter), and
 - the board looks right in both light and dark (set the browser's colour scheme).
@@ -360,9 +388,15 @@ The oldest browsers a game supports are Safari 16.4, iOS 16.4, Chrome 111, Edge 
 
 Before you launch, hand a real phone running the game to five players who do not know it, one at a time, and say nothing. Do not explain the rules, point at a button, or rescue a missed tap. Watch where they hesitate, mis-tap or give up. Fix every spot where two or more of them do, then try those spots again.
 
+## The players
+
+The host names the players. On Shufflewick a seat shows its player's name; `boardsmith dev` names each seat by its number ("Seat 2", "Seat 2 (bot)" for a seat its bots play), and a tutorial names its seats the same way. A seat's token is drawn in its colour, `--bsg-seat-N`, read again when the theme or the light and dark scheme changes; a seat past those the theme colours gets the accent colour, and its token's shape and initial still tell it apart. A spectator's page marks no seat as theirs. In a world the cards list the seats the world holds now, and change as players join and leave.
+
+The names are for display only. They give no seat any view or move: what a seat sees and may do comes from the table, as ever.
+
 ## Game over
 
-The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above).
+The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above).
 
 ## Animations
 
@@ -381,5 +415,23 @@ For a change of view that no event names, use CSS transitions on the board's own
 
 ## What the page does not do
 
-- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue` and `src/ui/labels.ts`.
+- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts` and `src/ui/coverage.ts`.
+- No layout of its own beside the shell: the board cannot move the players, the log, the menu or the Action Panel.
 - No drag and drop helper.
+
+## The host frame
+
+A host shows the page in a frame and talks to it with `postMessage`. `boardsmith dev`, the tutorial page and Shufflewick each do the host's side; a host of your own does the same. The host's messages carry `source: 'shufflewick'`, the page's `source: 'shufflewick-game'`. The page checks every message it hears, since any frame can post, ignores one from elsewhere, and keeps what it had, logging why, when one is malformed.
+
+From the page:
+
+- `game_ready`, `{ hostBar: true }`, once it is mounted: it draws the host's items itself, so the host can drop its own bar.
+- `server_request`, `{ requestId, op, payload }`, where `op` is `nextPick` (`{ move, picks }`), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `server_response`, `{ requestId, result }`, and sends the new views first.
+- `host_action`, `{ action }`, when the player picks one of the host's items (see `host_chrome` in [Real-time games](./realtime-games.md)).
+
+From the host:
+
+- `init`, `{ theme, scheme, actionPanel }`, each left out to keep what the page has: `--bsg-*` token overrides (seat colours among them), a pinned scheme (`light`, `dark` or `auto`), and `'open'` or `'closed'` for the Action Panel of a player who has never chosen.
+- `roster`, `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name.
+- `game_state`, `{ view, log, events, isComplete, winners }`: the seat's whole view (its `offers` and `canUndo` too), the log it may read, and the events of the move that led to it, sent once.
+- `host_chrome` and `safe_area`, as a real-time page takes them (see [Real-time games](./realtime-games.md)).

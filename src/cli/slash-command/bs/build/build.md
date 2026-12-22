@@ -15,8 +15,10 @@ The game is written with `boardsmith/stepped` only (`node_modules/boardsmith/doc
   a field of the schema, with who may see it; rules keep no state anywhere else.
 - **The board**, when the chunk has one, is `src/ui/Board.vue`, the one board component BoardSmith
   mounts, reading the seat through `useSeat` from `boardsmith/stepped/ui`. It gets only the seat's
-  view, so it cannot show what the seat may not see. With no board the page is the Action Panel and
-  a listing of the seat's view, so a chunk with no UI of its own is still playable.
+  view, so it cannot show what the seat may not see. Beside it, `src/ui/coverage.ts` names the moves
+  the board makes whole, start to last pick (`node_modules/boardsmith/docs/ui.md` "Declaring what the board makes"). With no
+  board the page is BoardSmith's shell with the Action Panel held open and a listing of the seat's
+  view, so a chunk with no UI of its own is still playable.
 - **Art and fonts** go in `public/` and are named by a relative path (`cards/ace.png`, never
   `/cards/ace.png`): the page is served from a folder on the platform, and `boardsmith validate`
   fails a build that names a `public/` folder by an absolute path. A remote image must be declared
@@ -203,9 +205,12 @@ Real-time game (`boardsmith.json` `backend` is `"realtime"`): the rule holds thr
 and its one input state, as `realtime.md` "The Page and Its Controls" says; the rest of this
 section is about moves and picks, which a real-time game has none of.
 
-The Action Panel is on at all times, and every move a player can make is in the Action Panel:
-BoardSmith lists every move the rules offer the seat there, with its picks, so the rules alone make
-a playable game. A custom board control is IN ADDITION to the panel, never instead of it. The rule
+Every move a player can make is in the Action Panel: BoardSmith lists every move the rules offer the
+seat there, with its picks, so the rules alone make a playable game. **Actions** opens it under the
+board, and BoardSmith holds it open while the board cannot make a move the seat has: with no board,
+a board that threw, or an available move `src/ui/coverage.ts` does not name. Name a move there only
+when the board makes all of it, from starting it to its last pick; a board that leaves a pick to the
+panel does not make that move, and naming it would strand a player with the panel closed. A custom board control is IN ADDITION to the panel, never instead of it. The rule
 runs one way: the board may show only state, or offer some of those moves, because a game starts
 with the panel alone and gains its own board in stages. Whatever the board offers must also be in
 the panel: it is a pick of a move the rules define, made through the seat (`seat.pick`, `seat.extend`, `seat.confirm`), never a
@@ -216,12 +221,13 @@ different states. The panel is the keyboard and screen-reader path and the path 
 control is off-screen or not built yet — which, in a chunked build, is most controls most of the
 time.
 
-Expect the arrangement this produces: the custom board control AND the panel offering the same
-choices beside it. That is the floor, not a duplicate to clean up. A chunk that reports the panel's
+Expect the arrangement this produces: the custom board control AND the open panel offering the same
+choices under it. That is the floor, not a duplicate to clean up. A chunk that reports the panel's
 copy of a board control as a defect has misread this rule; the finding to raise instead is the two
 surfaces DISAGREEING, which is a wiring bug in the board (state of its own instead of the seat's).
 
-Never hide the panel: no move can be dropped from it, and there is no setting that turns it off.
+Never hide the panel: no move can be dropped from it, and only the player closes it, with
+**Actions** or its X.
 Never CSS-hide the panel either, or cover it with the board: that leaves operable controls in
 the tab order with nothing visible, which is strictly worse.
 

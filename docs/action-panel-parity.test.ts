@@ -56,12 +56,14 @@ const flowed = (p: string): string =>
 const PARITY_SURFACES = ['docs/ui.md', 'src/cli/slash-command/bs/build/build.md'] as const;
 
 describe('Action Panel parity doctrine', () => {
-  it.each(PARITY_SURFACES)('%s states that the panel is always on', (path) => {
+  it.each(PARITY_SURFACES)('%s states that BoardSmith holds the panel open while the board cannot make a move', (path) => {
+    const text = flowed(path);
     expect(
-      flowed(path),
-      `${path} must state that the Action Panel is on at all times. Without it, a game ` +
-        `with a custom board reads the panel as a duplicate and tries to remove it.`,
-    ).toMatch(/Action Panel is (always )?on at all times|Action Panel is always on/i);
+      text,
+      `${path} must say the panel is held open while the board cannot make a move the seat has. ` +
+        `Without it, a board author takes the closed panel as a licence to leave moves off the board.`,
+    ).toMatch(/holds it open while the board cannot make a move/i);
+    expect(text, `${path} must name src/ui/coverage.ts, where a board declares the moves it makes whole.`).toMatch(/src\/ui\/coverage\.ts/);
   });
 
   it.each(PARITY_SURFACES)('%s states that a board control is IN ADDITION to the panel', (path) => {

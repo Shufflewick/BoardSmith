@@ -210,6 +210,20 @@ const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D'
 </style>
 ```
 
+## Coverage (src/ui/coverage.ts)
+
+The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+
+<!-- typecheck: game src/ui/coverage.ts -->
+```ts
+import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const coverage: BoardCoverage<typeof game> = ['play', 'draw'];
+
+export default coverage;
+```
+
 ## Key Rules
 
 1. **Cards are `standardCard` pieces in zones.** Rank 1 is the ace, 13 the king. A game that needs more fields spreads `cardFields` into its own `piece` kind (`node_modules/boardsmith/docs/kit.md`).

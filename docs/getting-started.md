@@ -626,8 +626,25 @@ const naming = computed(() => SUITS.filter((suit) => seat.making?.next.name === 
 ```
 
 The board only offers what the rules offer: it asks the seat what is a target
-and sends picks through it, and the engine checks every pick again. The Action
-Panel stays beside the board, so every move can still be made from the panel.
+and sends picks through it, and the engine checks every pick again. Every move
+can still be made from the Action Panel, which **Actions** opens under the
+board.
+
+The board makes all three moves from start to finish, so say so in
+`src/ui/coverage.ts`. The page then starts with the Action Panel closed and
+the board on the whole screen; it holds the panel open for any move the file
+leaves out:
+
+<!-- typecheck: game src/ui/coverage.ts -->
+```ts
+import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const coverage: BoardCoverage<typeof game> = ['playCard', 'playEight', 'draw'];
+
+export default coverage;
+```
+
 `boardsmith typecheck` checks the board against the rules' types, so a renamed
 field or move fails the type check (and `boardsmith verify`), not a game in
 progress.

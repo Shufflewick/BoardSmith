@@ -38,8 +38,8 @@ Per-count setup differences: <!-- e.g. "3-player variant removes the yellow deck
 <!-- The game's visual design is settled with the designer right after this sketch is approved and
      before the first chunk is built (ingest/design-session.md): five directions as throwaway
      mocks, the designer mixes and matches, and signs off. No game code is written until then.
-     Every game builds its custom board from the first chunk, with the Action Panel always beside
-     it. The status lives in DESIGN.md; this line is its derived pointer, like a chunk's. Any later
+     Every game builds its custom board from the first chunk, with every move still in the Action
+     Panel. The status lives in DESIGN.md; this line is its derived pointer, like a chunk's. Any later
      change to DESIGN.md flips every chunk whose verified surface it re-styles (state-machine.md
      "Restyle Rule"). There is no silent "we'll re-verify later." -->
 

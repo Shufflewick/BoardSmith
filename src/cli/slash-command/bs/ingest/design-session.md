@@ -6,7 +6,8 @@ the sketch is approved and before the first chunk is built, whenever `DESIGN.md`
 **No game code is written until the designer signs off here.** It replaces any per-chunk design
 choice. A game starts as the Action Panel alone, the page BoardSmith builds when the game has no
 board; the chunk that adds the board (`src/ui/Board.vue`) builds it in the signed-off design,
-beside the Action Panel (`node_modules/boardsmith/docs/ui.md`).
+and BoardSmith's shell draws it with the players, the log and the Action Panel
+(`node_modules/boardsmith/docs/ui.md`).
 
 Real-time game (`boardsmith.json` `backend` is `"realtime"`): its Action Panel lists its controls
 as press-and-hold buttons, so every mock shows the board with those buttons beside it and any touch
@@ -69,8 +70,9 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    for. Picking a component's version re-renders it **inside the whole-screen mock**, so the
    designer can take the board from one direction and the cards from another and see them
    together.
-4. **The Action Panel in every mock**, beside the custom board, listing the real choices the
-   current player has in plain text, since every move a player can make is in the panel
+4. **The shell and the Action Panel in every mock**: the players sidebar (the strip across the top
+   at 390px) beside the custom board, and the Action Panel open under the board, listing the real
+   choices the current player has in plain text, since every move a player can make is in the panel
    (`node_modules/boardsmith/docs/ui.md` "The rule: every move is in the Action Panel").
 5. **Light and dark**, and **1440px and 390px**: a theme toggle and a width toggle that resize the
    mock's frame, so every option can be seen in all four. Treat the 390×844 portrait phone frame
@@ -159,7 +161,7 @@ on `main` (`state-machine.md` "Branches and Landing"), and returns the merge com
 
 The game plays from the Action Panel alone until a chunk adds its board. That chunk writes
 `src/ui/Board.vue` from `DESIGN.md` and the theme file, importing the theme file, and the
-Action Panel stays beside it (`node_modules/boardsmith/docs/ui.md` "Adding a board"). Every later
+Action Panel stays under it in BoardSmith's shell (`node_modules/boardsmith/docs/ui.md` "Adding a board"). Every later
 UI chunk reads the same two files, and the audit's design review checks it against them and the
 gallery. Changing the design after sign-off is
 itself a chunk (`state-machine.md` "Restyle Rule").

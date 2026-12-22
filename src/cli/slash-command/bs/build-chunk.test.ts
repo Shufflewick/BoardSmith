@@ -682,7 +682,7 @@ describe('UIQ-01 — the design session before the first chunk (#1660)', () => {
 
   it('uses real rulebook content, shows the Action Panel, and offers light, dark, 1440px and 390px', () => {
     expect(session()).toMatch(/\*\*real content\*\*: real card names/);
-    expect(session()).toMatch(/\*\*The Action Panel in every mock\*\*/);
+    expect(session()).toMatch(/\*\*The shell and the Action Panel in every mock\*\*/);
     expect(session()).toMatch(/\*\*Light and dark\*\*, and \*\*1440px and 390px\*\*/);
   });
 
@@ -2149,7 +2149,7 @@ describe('the build skills teach boardsmith/stepped (#2059)', () => {
   it('build.md says no move can be dropped from the Action Panel, and never to hide it (#1643)', () => {
     const build = flatRead('build/build.md');
     expect(build).toMatch(/Never hide the panel: no move can be dropped from it/);
-    expect(build).toMatch(/every move a player can make is in the Action Panel/);
+    expect(build).toMatch(/[Ee]very move a player can make is in the Action Panel/);
   });
   it('build.md has the board offer only picks of the rules\' moves, through the seat it shares with the panel', () => {
     const build = flatRead('build/build.md');
