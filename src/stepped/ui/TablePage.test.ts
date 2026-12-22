@@ -455,6 +455,56 @@ describe("a game's player stats on the table page", () => {
     expect(cardStats(wrapper).map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['score 3']);
   });
 
+  it('holds the stats of a seat that joins until a view that holds it comes', async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: PlayerStats });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    host.roster(1, [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }, { seat: 3, name: 'Wren' }]);
+    await flushPromises();
+    expect(cardStats(wrapper).map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['score 3', 'score 5', '']);
+    showTally(host, 1, { 1: 3, 2: 5, 3: 1 });
+    await flushPromises();
+    expect(cardStats(wrapper).map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['score 3', 'score 5', 'score 1']);
+  });
+
+  it("says where a seat's stats could not be drawn, keeps the rest of the page, and draws them again with the next view", async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Fragile = defineComponent({
+      props: { seat: { type: Number, required: true }, compact: { type: Boolean, required: true } },
+      setup(props) {
+        const seat = useSeat<typeof tally>();
+        return () => h('span', { class: 'stat' }, `${seat.view!.data.score[props.seat]!.toFixed(0)}`);
+      },
+    });
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: Fragile });
+    host.roster(1);
+    showTally(host, 1, { 1: 3 });
+    await flushPromises();
+    expect(cardStats(wrapper)[0]).toBe('3');
+    expect(wrapper.findAll('.side-scroll [role="listitem"]')[1]!.text()).toContain('could not be drawn');
+    expect(wrapper.find('[aria-controls="bs-actionbar"]').exists()).toBe(true);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('src/ui/PlayerStats.vue'));
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardStats(wrapper)).toEqual(['3', '5']);
+  });
+
+  it('tells a component that declares its props by name that the strip is compact', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const Untyped = defineComponent({
+      props: ['seat', 'compact'],
+      setup: (props) => () => h('span', { class: 'stat' }, props.compact === true ? 'compact' : 'full'),
+    });
+    const host = hostPage();
+    const wrapper = table(host, { playerStats: Untyped });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(stripStats(wrapper)).toEqual(['compact', 'compact']);
+  });
+
   it('leaves the strip and the cards as names and seats when the game has no stats', async () => {
     viewport.resize({ width: 390, height: 844 });
     const host = hostPage();

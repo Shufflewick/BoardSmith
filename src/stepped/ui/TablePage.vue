@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The stepped engine's adapter onto BoardSmith's one game shell: the board, the moves, the players and the log go where every engine's do.
-import { computed, defineComponent, onErrorCaptured, ref, shallowRef, watch, type Component } from 'vue';
+import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, watch, type Component } from 'vue';
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
 import type { Player } from '../../ui/components/PlayersPanel.vue';
@@ -53,8 +53,36 @@ const viewerSeat = computed(() => {
   return typeof viewer === 'number' ? viewer : -1;
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === viewerSeat.value) ?? null);
-// Never a view the host has since replaced with another viewer's.
-const statsShown = computed(() => seat.view !== null && props.frame.viewFor !== null);
+// Only from a view sent for this viewer with this seat at the table: never the last viewer's, nor one from before the seat joined.
+function statsShown(player: Player): boolean {
+  const sentUnder = props.frame.viewRoster;
+  if (seat.view === null || sentUnder === null || sentUnder.viewer !== props.frame.roster?.viewer) return false;
+  return sentUnder.players.some((listed) => listed.seat === player.seat);
+}
+
+// A seat's stats that threw while drawing say so in their place and draw again with the next view; the rest of the page stays.
+const StatsBoundary = defineComponent({
+  props: { compact: { type: Boolean, required: true } },
+  setup(boundary, { slots }) {
+    const broke = shallowRef<string | null>(null);
+    watch(() => seat.view, () => {
+      broke.value = null;
+    });
+    onErrorCaptured((error, _instance, info) => {
+      if (!DRAWING.has(info)) return;
+      broke.value = error instanceof Error ? error.message : String(error);
+      console.error(`[boardsmith] src/ui/PlayerStats.vue threw while drawing a seat's stats: ${broke.value}`);
+      return false;
+    });
+    return () => {
+      if (broke.value === null) return slots.default?.();
+      const said = 'The stats could not be drawn.';
+      // Styled inline: a component defined here gets none of this file's scoped styles.
+      const style = { color: 'var(--bsg-danger)' };
+      return boundary.compact ? h('span', { style, role: 'img', 'aria-label': said, title: said }, '!') : h('span', { style }, said);
+    };
+  },
+});
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const covered = computed(() => new Set(props.coverage ?? []));
@@ -123,10 +151,10 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
       <template v-if="playerStats" #player-strip-extra="{ player }">
-        <component :is="playerStats" v-if="statsShown" :seat="player.seat" compact />
+        <StatsBoundary v-if="statsShown(player)" :compact="true"><component :is="playerStats" :seat="player.seat" :compact="true" /></StatsBoundary>
       </template>
       <template v-if="playerStats" #player-stats="{ player }">
-        <component :is="playerStats" v-if="statsShown" :seat="player.seat" :compact="false" />
+        <StatsBoundary v-if="statsShown(player)" :compact="false"><component :is="playerStats" :seat="player.seat" :compact="false" /></StatsBoundary>
       </template>
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :label="label" /></template>

@@ -412,7 +412,7 @@ const marked = computed(() => Object.values(seat.view?.data.marks ?? {}).filter(
 </script>
 
 <template>
-  <span v-if="compact" class="stats" :aria-label="`${marked} marked`">{{ marked }}</span>
+  <span v-if="compact" class="stats" role="img" :aria-label="`${marked} marked`">{{ marked }}</span>
   <span v-else class="stats">{{ marked }} {{ marked === 1 ? 'square' : 'squares' }} marked</span>
 </template>
 
@@ -424,7 +424,7 @@ const marked = computed(() => Object.values(seat.view?.data.marks ?? {}).filter(
 </style>
 ```
 
-The view is the viewer's, never the seat's the component is drawn for: a card for another seat can show only what the viewer may see of it (its hidden fields are `{ hidden: true, count }`, see [A seat sees only its view](#a-seat-sees-only-its-view)), and a spectator's page shows what a spectator sees. The shell draws nothing in place of the stats until the viewer's first view comes, and again when the host names another viewer, until that viewer's view comes, so a card never shows the last viewer's data. Keep the compact form short: it sits beside a 28px token in the phone strip. Without the file, the strip and the cards show only each seat's token and name, at their usual size. Like the board, the file is found while `boardsmith dev` runs.
+The view is the viewer's, never the seat's the component is drawn for: a card for another seat can show only what the viewer may see of it (its hidden fields are `{ hidden: true, count }`, see [A seat sees only its view](#a-seat-sees-only-its-view)), and a spectator's page shows what a spectator sees. The shell draws nothing in place of the stats until the viewer's first view comes, again when the host names another viewer, until that viewer's view comes, so a card never shows the last viewer's data, and for a seat that joins a world until a view sent with it at the table comes. A component that throws while drawing shows "The stats could not be drawn." in that seat's place (a red "!" in the strip), logs why, and is drawn again with the next view; the board and the Action Panel carry on. Keep the compact form short: it sits beside a 28px token in the phone strip. Without the file, the strip and the cards show only each seat's token and name, at their usual size. Like the board, the file is found while `boardsmith dev` runs.
 
 ## Game over
 
@@ -464,6 +464,6 @@ From the page:
 From the host:
 
 - `init`, `{ theme, scheme, actionPanel }`, each left out to keep what the page has: `--bsg-*` token overrides (seat colours among them), a pinned scheme (`light`, `dark` or `auto`), and `'open'` or `'closed'` for the Action Panel of a player who has never chosen.
-- `roster`, `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name.
+- `roster`, `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name. When the viewer changes or a seat joins, send the roster first and the view for it after: the page draws a seat's player stats only from a view that came after the roster that named its viewer and listed the seat.
 - `game_state`, `{ view, log, events, isComplete, winners }`: the seat's whole view (its `offers` and `canUndo` too), the log it may read, and the events of the move that led to it, sent once.
 - `host_chrome` and `safe_area`, as a real-time page takes them (see [Real-time games](./realtime-games.md)).
