@@ -261,6 +261,45 @@ describe('a seat shared by a board and an action panel', () => {
     await seat.undo();
     expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
   });
+
+  const flaky = async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const link = { reachable: true };
+    const seat = createSeat<typeof checkers>({
+      nextPick: (partial) => {
+        if (!link.reachable && 'piece' in partial.picks) throw new Error('socket closed');
+        return Promise.resolve(sent(nextPick(checkers, game.state, { seat: 1, ...partial })));
+      },
+      play: async () => ({ ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    const first = shown(game.state, 1);
+    await seat.show(first);
+    const piece = pieceOn(game.state, 'b6');
+    await seat.pick(piece);
+    link.reachable = false;
+    await seat.show(shown(game.state, 1));
+    return { game, link, seat, first, piece };
+  };
+
+  it('keeps a half-made move and says so when the table cannot be reached to recheck it on a new view', async () => {
+    const { seat, first, piece } = await flaky();
+    expect(seat.error).toBe('The table could not be reached, so nothing was sent. Try again.');
+    expect(seat.making).toMatchObject({ move: 'move', picks: { piece }, next: { name: 'path' } });
+    expect(seat.making?.view).toBe(first);
+  });
+
+  it('stops saying the table could not be reached once it answers for the kept move again', async () => {
+    const rechecked = await flaky();
+    rechecked.link.reachable = true;
+    await rechecked.seat.show(shown(rechecked.game.state, 1));
+    expect([rechecked.seat.error, rechecked.seat.making?.picks]).toEqual([null, { piece: rechecked.piece }]);
+    const backed = await flaky();
+    backed.link.reachable = true;
+    await backed.seat.back();
+    expect([backed.seat.error, backed.seat.making?.next.name]).toEqual([null, 'piece']);
+  });
 });
 
 describe("a seat's event listeners", () => {
