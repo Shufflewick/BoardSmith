@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue';
-import { mount } from '@vue/test-utils';
+import { mount, type VueWrapper } from '@vue/test-utils';
 import ActionPanel from './ActionPanel.vue';
 import { provideSeat, type Labels } from './seat.js';
 import { defineSchema, rulesFor, start, value } from '../index.js';
@@ -83,8 +83,18 @@ const war = battle.game({
   },
 });
 
+// Each panel is drawn in the document, as focus needs, and taken out after its test.
+const mounted: { wrapper: VueWrapper; host: HTMLElement }[] = [];
+afterEach(() => {
+  for (const { wrapper, host } of mounted.splice(0)) {
+    wrapper.unmount();
+    host.remove();
+  }
+});
+
 async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labels<G>, board?: () => void) {
   await game.open();
+  const host = document.body.appendChild(document.createElement('div'));
   const wrapper = mount(
     defineComponent({
       setup() {
@@ -93,8 +103,9 @@ async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labe
         return () => h(ActionPanel, { labels });
       },
     }),
-    { global: { config: { warnHandler: (message: string, _instance: ComponentPublicInstance | null) => warned.push(message) } } },
+    { attachTo: host, global: { config: { warnHandler: (message: string, _instance: ComponentPublicInstance | null) => warned.push(message) } } },
   );
+  mounted.push({ wrapper, host });
   const press = async (text: string) => {
     await wrapper.findAll('button').find((found) => found.text() === text)!.trigger('click');
     await game.settled();
@@ -338,6 +349,108 @@ describe('the action panel', () => {
       const { wrapper, press } = await panelOn(warTable());
       await press('Strike');
       expect(wrapper.findAll('button').map((button) => button.text())).not.toContain('Choose on the board');
+    });
+  });
+
+  describe('keyboard focus', () => {
+    // A move that leaves its seat nothing more to do, and one it may take back.
+    const ending = rulesFor(defineSchema({ over: value<boolean>() }));
+    const finale = ending.game({
+      name: 'Finale',
+      players: { min: 1, max: 1 },
+      setup: () => ({ over: false }),
+      moves: {
+        finish: ending
+          .move({ label: 'Finish', who: ({ over }) => (over ? [] : 1) })
+          .choose('how', () => ['now'])
+          .apply(({ draft }) => {
+            draft.over = true;
+          }),
+      },
+    });
+    type Found = { game: { settled(): Promise<unknown> }; wrapper: VueWrapper };
+    const buttonOf = (found: Found, text: string) => found.wrapper.findAll('button').find((one) => one.text() === text)!.element as HTMLButtonElement;
+    const settle = async (found: Found) => {
+      await found.game.settled();
+      await nextTick();
+    };
+    const pressFocused = async (found: Found, text: string) => {
+      const button = buttonOf(found, text);
+      button.focus();
+      button.click();
+      await settle(found);
+    };
+    const focused = () => (document.activeElement as HTMLElement).textContent?.trim();
+
+    it("moves to the next pick's first control, then to the move list once the move is made", async () => {
+      const found = await panel();
+      await pressFocused(found, 'Keep');
+      expect(focused()).toBe('x');
+      await pressFocused(found, 'x');
+      expect(document.activeElement).toBe(found.wrapper.find('input[type="checkbox"]').element);
+      await pressFocused(found, 'Cancel');
+      expect(focused()).toBe('Place');
+      await pressFocused(found, 'Place');
+      await pressFocused(found, '3 → 4');
+      expect(focused()).toBe('Place');
+      expect(found.game.state.data.done).toEqual(['place [3,4]']);
+    });
+
+    it('rests on the panel, not on Undo, when the move leaves the seat no move, and goes to the move list when one comes back', async () => {
+      const found = await panelOn(table(finale, start(finale, { seed: 'finale', seats: 1 }).state));
+      await pressFocused(found, 'Finish');
+      await pressFocused(found, 'now');
+      expect(document.activeElement).toBe(found.wrapper.get('.bs-stepped-panel').element);
+      await found.game.set(start(finale, { seed: 'finale', seats: 1 }).state);
+      await nextTick();
+      expect(focused()).toBe('Finish');
+    });
+
+    it('stays on the option it was on when the options move about', async () => {
+      const found = await panelOn(table(sorting, start(sorting, { seed: 'sorting', seats: 1 }).state));
+      await pressFocused(found, 'Keep');
+      buttonOf(found, 'b').focus();
+      await found.game.set({ ...found.game.state, data: { ...found.game.state.data, shown: ['y', 'x', 'b', 'a'] } });
+      await nextTick();
+      expect(focused()).toBe('b');
+    });
+
+    it('goes to the first option when the last Show more is pressed', async () => {
+      const found = await panelOn(table(war, start(war, { seed: 'war', seats: 1 }).state));
+      await pressFocused(found, 'Strike');
+      for (const _ of [1, 2, 3]) await pressFocused(found, 'Show more');
+      await pressFocused(found, 'Show more');
+      expect(document.activeElement).toBe(found.wrapper.get('input[type="search"]').element);
+    });
+
+    it('stays where the board put it', async () => {
+      const found = await panel();
+      const board = document.body.appendChild(document.createElement('button'));
+      await pressFocused(found, 'Keep');
+      board.focus();
+      await found.game.seat(1).pick('x');
+      await settle(found);
+      expect(document.activeElement).toBe(board);
+      board.remove();
+    });
+
+    it('is left alone after a tap or a click, which may not want a keyboard on screen', async () => {
+      const found = await panelOn(table(war, start(war, { seed: 'war', seats: 1 }).state));
+      const strike = buttonOf(found, 'Strike');
+      strike.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      strike.focus();
+      strike.click();
+      await settle(found);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('takes no repeat of a held Enter, which would make each next pick in turn', async () => {
+      const { wrapper } = await panel();
+      const first = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+      wrapper.get('button').element.dispatchEvent(first);
+      wrapper.get('button').element.dispatchEvent(held);
+      expect([first.defaultPrevented, held.defaultPrevented]).toEqual([false, true]);
     });
   });
 });

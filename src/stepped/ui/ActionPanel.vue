@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Json } from '../state.js';
 import MoveList from './MoveList.vue';
 import PickControls from './PickControls.vue';
@@ -17,6 +17,40 @@ const errorEl = ref<HTMLElement | null>(null);
 watch(() => seat.error, (error) => {
   if (error !== null) void nextTick(() => errorEl.value?.scrollIntoView?.({ block: 'nearest' }));
 });
+
+// A redraw can drop or move the control the keyboard was on, which leaves focus on the page; it goes back to that control, else to the first pick or move, else to the panel. A pointer, or focus taken elsewhere such as by the board, lets it go.
+const panelEl = ref<HTMLElement | null>(null);
+let pointed = false;
+let held: HTMLElement | null = null;
+const point = () => { pointed = true; };
+const typed = () => { pointed = false; };
+const follow = (event: FocusEvent) => {
+  held = !pointed && panelEl.value?.contains(event.target as Node) ? (event.target as HTMLElement) : null;
+};
+const restore = () => {
+  const root = panelEl.value;
+  const at = document.activeElement;
+  if (root === null || held === null || (at !== document.body && at !== root)) return;
+  const target = held !== root && root.contains(held) ? held : root.querySelector<HTMLElement>('.bs-stepped-panel__options :is(button, input), .bs-stepped-panel__moves button') ?? root;
+  target.focus();
+};
+const redrawn = new MutationObserver(restore);
+onMounted(() => {
+  document.addEventListener('pointerdown', point, true);
+  document.addEventListener('keydown', typed, true);
+  document.addEventListener('focusin', follow, true);
+  redrawn.observe(panelEl.value!, { childList: true, subtree: true });
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', point, true);
+  document.removeEventListener('keydown', typed, true);
+  document.removeEventListener('focusin', follow, true);
+  redrawn.disconnect();
+});
+// A held Enter repeats a button's click, which would now land on each next pick in turn.
+const once = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault();
+};
 
 const plainly = (value: Json): string =>
   Array.isArray(value) ? value.map(plainly).join(' → ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
@@ -36,7 +70,7 @@ const prompted = (): string => {
 </script>
 
 <template>
-  <div class="bs-stepped-panel" role="group" aria-label="Actions">
+  <div ref="panelEl" class="bs-stepped-panel" role="group" tabindex="-1" @keydown.enter="once" aria-label="Actions">
     <p v-if="seat.error" ref="errorEl" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
       <p class="bs-stepped-panel__prompt">
