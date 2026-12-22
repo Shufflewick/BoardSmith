@@ -6,7 +6,7 @@ import { commitAll, git, initRepo, writeFiles } from './verify-result.test-helpe
 import type { CatalogueRun } from './catalogue-check.js';
 
 const STUB_VALIDATE = `
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -17,6 +17,7 @@ const loads = (dir) => realpathSync(join(dir, 'node_modules', 'boardsmith'));
 if (loads('.') !== tree) fail('the game loads boardsmith from ' + loads('.'));
 if (realpathSync('node_modules/.bin/boardsmith') !== join(tree, 'bin', 'boardsmith.js')) fail('.bin/boardsmith is not this tree');
 if (!existsSync('node_modules/.bin/tool')) fail('.bin/tool is missing');
+if (existsSync('SHIM') && !lstatSync('node_modules/.bin/tool.cmd').isFile()) fail('.bin/tool.cmd is not a file of its own');
 const deps = existsSync('deps.txt') ? readFileSync('deps.txt', 'utf-8').split('\\n').filter(Boolean) : [];
 for (const dep of deps) {
   const dir = join('node_modules', dep);
@@ -108,7 +109,7 @@ export async function makeGame(fx: Fixture, slug: string, spec: GameSpec = {}): 
       '.vite/deps/cache.json': '{}',
     });
     symlinkSync(fx.elsewhere, join(modules, 'boardsmith'));
-    mkdirSync(join(modules, '.bin'));
+    mkdirSync(join(modules, '.bin'), { recursive: true });
     symlinkSync('../boardsmith/bin/boardsmith.js', join(modules, '.bin', 'boardsmith'));
     symlinkSync('../tool/run.js', join(modules, '.bin', 'tool'));
     chmodSync(join(modules, 'vitest', 'vitest.mjs'), 0o755);

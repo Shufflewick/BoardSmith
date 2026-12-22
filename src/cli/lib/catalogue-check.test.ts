@@ -147,6 +147,16 @@ describe('what each game is checked against (#591)', () => {
     expect(run.results[0].output).toBe('€'.repeat(200000));
   });
 
+  it("copies the plain files npm writes in a game's .bin on Windows, beside the symlinks it writes elsewhere (#2129)", async () => {
+    const fx = fixture();
+    await makeTree(fx.tree);
+    await makeGame(fx, 'hex', { files: { SHIM: '', 'node_modules/.bin/tool.cmd': '@node "%~dp0\\..\\tool\\run.js" %*\r\n' } });
+
+    const run = await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue });
+
+    expect(run.results).toEqual([expect.objectContaining({ slug: 'hex', status: 'passed' })]);
+  });
+
   it("links a catalogue game the install depends on to that game's committed main, loading the same tree", async () => {
     const fx = fixture();
     await makeTree(fx.tree);
