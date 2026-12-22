@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
@@ -9,6 +9,23 @@ import { connectFrame, mountTable, type FrameHostMessage, type FramePageMessage 
 import { useSeat, type OptionLabel } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
+import { fakeViewport } from '../../ui/composables/fake-viewport.test-helper.js';
+
+class StillResizeObserver {
+  disconnect = vi.fn();
+  observe = vi.fn();
+  unobserve = vi.fn();
+}
+let viewport: ReturnType<typeof fakeViewport>;
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', StillResizeObserver);
+  localStorage.clear();
+  viewport = fakeViewport({ width: 1440, height: 900 });
+});
+afterEach(() => {
+  viewport.restore();
+  vi.unstubAllGlobals();
+});
 
 // A host page as the Pub's play page is: it holds the table, answers each request from the rules, and posts the whole view after a move.
 function hostPage(first: State<unknown>) {
@@ -75,10 +92,33 @@ describe('a table page in the host frame', () => {
     expect(wrapper.findAll('.bs-stepped-panel__options button').map((button) => button.text())).toEqual(['The man on c7']);
   });
 
+  it("draws the game in BoardSmith's one shell, the one every engine's page uses, with no layout of its own", () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    mountTable('#app', {});
+    const page = document.querySelector('#app')!;
+    for (const part of ['bs-seats', 'bs-board', 'bs-actionbar']) expect(page.querySelector(`[data-testid="${part}"]`), `no ${part}`).not.toBeNull();
+    expect(page.querySelectorAll('.game-shell__game')).toHaveLength(1);
+  });
+
   it('refuses a labels file that exports no label, saying what to export', () => {
     document.body.innerHTML = '<div id="app"></div>';
     expect(() => mountTable('#app', { labels: {} })).toThrow(
       'src/ui/labels.ts has no default export, so the Action Panel cannot word options with it. Export its OptionLabel as the default: `export default label;`.',
+    );
+  });
+
+  it('refuses a coverage file that exports no list of move names, saying what to export', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    expect(() => mountTable('#app', { board: CheckersBoard, coverage: { default: 'move' } })).toThrow(
+      "src/ui/coverage.ts must default-export the names of the moves the board makes from start to finish, such as `const coverage: BoardCoverage<typeof game> = ['play']; export default coverage;`.",
+    );
+  });
+
+  it('refuses a coverage file for a game with no board', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    expect(() => mountTable('#app', { coverage: { default: ['move'] } })).toThrow(
+      'src/ui/coverage.ts names the moves src/ui/Board.vue makes, but the game has no src/ui/Board.vue. Add the board, or delete src/ui/coverage.ts.',
     );
   });
 
@@ -189,14 +229,15 @@ describe("the host's bar on a table page", () => {
   it("draws the items the host offers and sends the one picked as host_action", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
-    expect(wrapper.find('nav[aria-label="Shufflewick"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Shufflewick"]').exists()).toBe(false);
     host.frame.receive(offer({ items: ['leave', 'home', 'chat'], unread: { chat: 2 }, theme: { '--bsg-accent': '#00d9ff' } }));
     await flushPromises();
-    const bar = wrapper.get('nav[aria-label="Shufflewick"]');
+    const bar = wrapper.get('[aria-label="Shufflewick"]');
     expect(bar.findAll('button').map((button) => button.attributes('aria-label'))).toEqual(['Back to Shufflewick', 'Table chat, 2 unread', 'Leave table']);
     expect(bar.attributes('style')).toContain('--bsg-accent: #00d9ff');
+    expect(wrapper.findAll('[aria-label="Leave table"]'), 'the page draws each item once').toHaveLength(1);
     await bar.get('button[aria-label="Leave table"]').trigger('click');
-    expect(host.posted.at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'leave' });
+    expect(host.posted.filter((message) => message.type === 'host_action')).toEqual([{ source: 'shufflewick-game', type: 'host_action', action: 'leave' }]);
   });
 
   it("shows the host's notice, its waiting update and a lost connection, and Reload sends reload_update", async () => {
@@ -205,8 +246,8 @@ describe("the host's bar on a table page", () => {
     host.frame.receive(offer({ items: ['reload_update'], notice: 'Bots are taking their turns', connection: 'lost' }));
     await flushPromises();
     expect(wrapper.findAll('[role="status"]').map((status) => status.text())).toEqual([
-      'Your connection was lost. Reconnecting...',
       'Bots are taking their turnsA new version of the game is ready.Reload',
+      'Your connection was lost. Reconnecting...',
     ]);
     await wrapper.findAll('button').find((button) => button.text() === 'Reload')!.trigger('click');
     expect(host.posted.at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'reload_update' });
@@ -217,7 +258,7 @@ describe("the host's bar on a table page", () => {
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
     host.frame.receive(offer({ items: ['help'], helpUrl: 'https://example.com/rules' }));
     await flushPromises();
-    const help = wrapper.get('nav a[aria-label="Rules and tutorials"]');
+    const help = wrapper.get('[aria-label="Shufflewick"] a[aria-label="Rules and tutorials"]');
     expect(help.attributes('href')).toBe('https://example.com/rules');
     await help.trigger('click');
     expect(host.posted.some((message) => message.type === 'host_action')).toBe(false);
@@ -230,14 +271,14 @@ describe("the host's bar on a table page", () => {
     host.frame.receive(offer({ items: ['home'] }));
     host.frame.receive(offer({ items: ['home', 'teleport'] }));
     await flushPromises();
-    expect(wrapper.findAll('nav button').map((button) => button.attributes('aria-label'))).toEqual(['Back to Shufflewick']);
+    expect(wrapper.findAll('[aria-label="Shufflewick"] button').map((button) => button.attributes('aria-label'))).toEqual(['Back to Shufflewick']);
     expect(errors).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
     errors.mockRestore();
   });
 
   it("colours each seat as the host's init theme says, so a board drawn with --bsg-seat-N shows the colours players chose (#2115)", () => {
     const host = hostPage(jumpPosition());
-    host.frame.receive({ source: 'shufflewick', type: 'init', seat: 1, theme: { '--bsg-seat-1': '#123456', '--bsg-seat-7': '#abcdef' } });
+    host.frame.receive({ source: 'shufflewick', type: 'init', theme: { '--bsg-seat-1': '#123456', '--bsg-seat-7': '#abcdef' } });
     expect(document.documentElement.style.getPropertyValue('--bsg-seat-1')).toBe('#123456');
     expect(document.documentElement.style.getPropertyValue('--bsg-seat-7')).toBe('#abcdef');
     for (const seat of [1, 7]) document.documentElement.style.removeProperty(`--bsg-seat-${seat}`);

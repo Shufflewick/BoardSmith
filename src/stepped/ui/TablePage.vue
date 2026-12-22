@@ -1,16 +1,36 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue';
+// The stepped engine's adapter onto BoardSmith's one game shell: the board, the moves, the players and the log go where every engine's do.
+import { computed, defineComponent, onErrorCaptured, ref, shallowRef, watch, type Component } from 'vue';
+import PlayShell from '../../ui/components/PlayShell.vue';
+import ControlsMenu from '../../ui/components/ControlsMenu.vue';
+import type { Player } from '../../ui/components/PlayersPanel.vue';
+import { hostConnectionNote } from '../../ui/components/shellBar.js';
+import { useLayoutSize } from '../../ui/composables/useLayoutSize.js';
+import { useSeatColors } from '../../ui/composables/seatColors.js';
 import ActionPanel from './ActionPanel.vue';
-import HostBar from './HostBar.vue';
+import ViewFields from './ViewFields.vue';
 import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
 
-const props = defineProps<{ frame: Frame; board?: Component; label?: (option: never) => string | undefined }>();
+const props = defineProps<{
+  frame: Frame;
+  board?: Component;
+  label?: (option: never) => string | undefined;
+  // From src/ui/coverage.ts; a game that declares none has a board that makes no move.
+  coverage?: readonly string[];
+}>();
 
-provideSeat(props.frame.seat);
+const seat = props.frame.seat;
+provideSeat(seat);
 
-// With no board of its own, the game's state is shown as its fields, so a game is playable from its rules alone.
-const fields = computed(() => Object.entries((props.frame.seat.view?.data ?? {}) as Record<string, unknown>));
+const failed = shallowRef<string | null>(null);
+const BoardBoundary = defineComponent((_, { slots }) => {
+  onErrorCaptured((error) => {
+    failed.value = error instanceof Error ? error.message : String(error);
+    return false;
+  });
+  return () => slots.default?.();
+});
 
 const ending = computed(() => {
   const ended = props.frame.ending;
@@ -18,85 +38,110 @@ const ending = computed(() => {
   if (ended.winners.length === 0) return 'The game is over.';
   return `The game is over. ${ended.winners.length === 1 ? 'Seat' : 'Seats'} ${ended.winners.join(' and ')} won.`;
 });
+
+const colourOf = useSeatColors();
+const players = computed<Player[]>(() => (props.frame.roster?.players ?? []).map(({ seat: number, name }) => ({ seat: number, name, color: colourOf(number) })));
+// The shell marks a viewer who holds no seat with -1.
+const viewerSeat = computed(() => {
+  const viewer = props.frame.roster?.viewer;
+  return typeof viewer === 'number' ? viewer : -1;
+});
+const panelToken = computed(() => players.value.find((player) => player.seat === viewerSeat.value) ?? null);
+const mayAct = computed(() => seat.moves.some((offer) => offer.available));
+
+const covered = computed(() => new Set(props.coverage ?? []));
+const uncovered = computed(() => seat.moves.some((offer) => offer.available && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)));
+const forced = computed(() => props.board === undefined || failed.value !== null || uncovered.value);
+
+// Over the board: a refusal only while the panel, which shows it too, is closed.
+function notices(panelShown: boolean): { readonly text: string; readonly role: 'status' | 'alert'; readonly tone: string }[] {
+  const connection = hostConnectionNote(props.frame.hostBar.chrome);
+  return [
+    ...(connection === null ? [] : [{ text: connection.title, role: 'status' as const, tone: 'connection' }]),
+    ...(ending.value === null ? [] : [{ text: ending.value, role: 'status' as const, tone: 'ending' }]),
+    ...(seat.error === null || panelShown ? [] : [{ text: seat.error, role: 'alert' as const, tone: 'error' }]),
+  ];
+}
+
+const layout = useLayoutSize();
+const sidebarRail = ref(false);
+const mobileExpanded = ref(false);
+// The log the page first shows is not news; lines after it are, until the player opens the phone menu to the drawer that holds the log.
+const seenLog = ref<number | null>(null);
+watch(
+  [() => props.frame.log.length, () => seat.view !== null, mobileExpanded, layout.isCompact],
+  ([lines, shown, open, compact]) => {
+    if (seenLog.value === null) seenLog.value = shown ? lines : null;
+    else seenLog.value = open || !compact ? lines : Math.min(seenLog.value, lines);
+  },
+  { immediate: true },
+);
+const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.length - seenLog.value));
 </script>
 
 <template>
   <div class="bs-stepped-page">
-    <HostBar class="bs-stepped-page__host" :chrome="frame.hostBar.chrome" @choose="frame.hostBar.choose" />
-    <main class="bs-stepped-table">
-      <component :is="board" v-if="board" />
-      <dl v-else class="bs-stepped-table__fields" aria-label="Game state">
-        <template v-for="[name, value] in fields" :key="name">
-          <dt>{{ name }}</dt>
-          <dd>{{ JSON.stringify(value) }}</dd>
-        </template>
-      </dl>
-      <div class="bs-stepped-table__side">
-        <p v-if="ending" class="bs-stepped-table__ending" role="status">{{ ending }}</p>
-        <ActionPanel :label="label" />
-        <section v-if="frame.log.length > 0" class="bs-stepped-table__log" aria-label="Message log">
+    <PlayShell
+      v-model:sidebar-rail="sidebarRail"
+      v-model:mobile-expanded="mobileExpanded"
+      :players="players"
+      :player-seat="viewerSeat"
+      :may-act="mayAct"
+      :panel-token="panelToken"
+      :is-compact="layout.isCompact.value"
+      :host-chrome="frame.hostBar.chrome"
+      :action-panel-forced="forced"
+      :action-panel-seed="frame.actionPanelSeed"
+      :log-unread="logUnread"
+      @host-action="frame.hostBar.choose"
+    >
+      <template #board-notice="{ panelShown }">
+        <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
+      </template>
+      <template #board>
+        <BoardBoundary v-if="board && failed === null"><component :is="board" /></BoardBoundary>
+        <ViewFields v-else :data="seat.view?.data" :failed="failed" />
+      </template>
+      <template #controls><ControlsMenu /></template>
+      <template #action-panel><ActionPanel :label="label" /></template>
+      <template #sidebar-extra>
+        <section v-if="frame.log.length > 0" class="bs-stepped-page__log" aria-label="Message log">
           <ol>
             <li v-for="(line, index) in frame.log" :key="index">{{ line }}</li>
           </ol>
         </section>
-      </div>
-    </main>
+      </template>
+    </PlayShell>
   </div>
 </template>
 
 <style scoped>
-/* The host's safe area is kept clear around the whole page, its bar included. */
 .bs-stepped-page {
-  min-height: 100vh;
-  box-sizing: border-box;
-  padding: var(--bsg-safe-top, 0px) var(--bsg-safe-right, 0px) var(--bsg-safe-bottom, 0px) var(--bsg-safe-left, 0px);
   font-family: var(--bsg-font);
   color: var(--bsg-ink);
   background: var(--bsg-bg);
 }
 
-/* The bar's surface runs up under the notch, as the tutorial's bar does. */
-.bs-stepped-page__host {
-  margin-top: calc(-1 * var(--bsg-safe-top, 0px));
-  padding-top: var(--bsg-safe-top, 0px);
+.bs-stepped-page__notice {
+  margin: 0;
+  padding: var(--bsg-s2) var(--bsg-s4);
   background: var(--bsg-surface);
-  border-bottom: 1px solid var(--bsg-line);
 }
 
-.bs-stepped-table {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 1rem;
-}
-
-.bs-stepped-table__side {
-  display: flex;
-  flex: 1 1 16rem;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.bs-stepped-table__fields {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.25rem 1rem;
-  align-content: start;
-  margin: 0;
-}
-
-.bs-stepped-table__fields dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.bs-stepped-table__ending {
+.bs-stepped-page__notice--ending {
   font-weight: 600;
 }
 
-.bs-stepped-table__log ol {
+.bs-stepped-page__notice--error {
+  color: var(--bsg-danger);
+}
+
+.bs-stepped-page__log {
+  margin-top: var(--bsg-s3);
+  font-size: var(--bsg-text-sm);
+}
+
+.bs-stepped-page__log ol {
   margin: 0;
   padding-left: 1.25rem;
 }

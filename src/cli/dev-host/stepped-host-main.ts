@@ -52,6 +52,13 @@ function showFrame(fresh: boolean): void {
   toFrame({ type: 'game_state', ...rest, ...(fresh && events.length > 0 ? { events } : {}) });
 }
 
+// The seats the table holds; a page whose seat the table does not hold, such as a world's seat refused its arrival, watches.
+function showRoster(): void {
+  if (!frameReady || shown === null) return;
+  const { players } = shown;
+  toFrame({ type: 'roster', viewer: players.some((player) => player.seat === seat) ? seat : 'spectator', players });
+}
+
 function moveButton(label: string, to: number, current: boolean): HTMLLIElement {
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
   if (current) button.setAttribute('aria-current', 'step');
@@ -116,6 +123,7 @@ socket.addEventListener('message', (event) => {
   notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
   if (first) send({ type: 'seat', seat });
   showBar(message);
+  showRoster();
   showFrame(true);
 });
 socket.addEventListener('close', () => {
@@ -128,7 +136,8 @@ window.addEventListener('message', (event) => {
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') {
     frameReady = true;
-    toFrame({ type: 'init', seat });
+    toFrame({ type: 'init' });
+    showRoster();
     showFrame(false);
   } else if (data.type === 'server_request') {
     send({ type: 'request', requestId: data.requestId, seat, op: data.op, payload: data.payload });

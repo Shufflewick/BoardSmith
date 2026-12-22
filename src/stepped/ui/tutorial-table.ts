@@ -49,6 +49,7 @@ export function createTutorialTable<T, E>(game: GameRules<T, Views, unknown, unk
 
   return {
     learner,
+    seats: Object.keys(started.state.steps).map(Number),
     shown(): TutorialShown {
       const { state, log, done } = position;
       return {

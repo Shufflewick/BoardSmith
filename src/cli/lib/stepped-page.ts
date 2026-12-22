@@ -12,6 +12,9 @@ export const STEPPED_BOARD = 'src/ui/Board.vue';
 // Where a boardsmith/stepped game words its pick options for the Action Panel, if it does: a default-exported OptionLabel.
 export const STEPPED_LABELS = 'src/ui/labels.ts';
 
+// Where a boardsmith/stepped game names the moves its board makes from start to finish, if it does: a default-exported BoardCoverage. The Action Panel stays open for any other.
+export const STEPPED_COVERAGE = 'src/ui/coverage.ts';
+
 const ENTRY = '/@boardsmith/stepped-page.ts';
 const ENTRY_ID = '\0boardsmith-stepped-page';
 const TUTORIAL_ENTRY = '/@boardsmith/stepped-tutorial.ts';
@@ -45,7 +48,8 @@ const entryModule = (): string =>
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
     `const boards = import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
-    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}] });`,
+    `const coverage = import.meta.glob(${JSON.stringify(`/${STEPPED_COVERAGE}`)}, { eager: true });`,
+    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: coverage[${JSON.stringify(`/${STEPPED_COVERAGE}`)}] });`,
     '',
   ].join('\n');
 

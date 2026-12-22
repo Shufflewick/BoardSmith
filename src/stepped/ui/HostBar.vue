@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The host's bar a framed page draws for it once the host offers one (#2116): its items, its notice or waiting update, and a poor connection. The page it sits in gives it its surface.
+// The host's bar the tutorial page draws over its steps once the host offers one (#2116), since its learner frame draws none: its items, its notice or waiting update, and a poor connection. The page it sits in gives it its surface.
 import { computed } from 'vue';
 import HostNotice from '../../ui/components/HostNotice.vue';
 import ShellButton from '../../ui/components/ShellButton.vue';

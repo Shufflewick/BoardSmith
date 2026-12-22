@@ -14,11 +14,12 @@ const props = withDefaults(defineProps<{
   name?: string;
   expanded?: boolean;
   controls?: string;
+  disabled?: boolean;
 }>(), { expanded: undefined, unread: 0 });
 
 const element = computed(() => (props.href
   ? { tag: 'a', attrs: { href: props.href, target: '_blank', rel: 'noopener noreferrer' } }
-  : { tag: 'button', attrs: { type: 'button' } }));
+  : { tag: 'button', attrs: { type: 'button', disabled: props.disabled } }));
 const labelled = computed(() => props.row || props.showLabel);
 const accessibleName = computed(() => props.name ?? (props.unread > 0 ? `${props.label}, ${props.unread} unread` : props.label));
 // A row has room to count; a bare icon only marks that something waits.
@@ -66,12 +67,15 @@ const dot = computed(() => count.value === null && (props.unread > 0 || props.at
   text-decoration: none;
   cursor: pointer;
 }
+.shell-btn:disabled {
+  cursor: default;
+}
 .shell-btn:not(.shell-btn--labeled, .shell-btn--row) {
   width: 44px;
   padding: 0;
 }
 @media (hover: hover) {
-  .shell-btn:hover {
+  .shell-btn:hover:not(:disabled) {
     background: var(--bsg-surface-2);
     border-color: var(--bsg-line);
   }

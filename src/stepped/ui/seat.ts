@@ -52,6 +52,9 @@ type LabelledOption<G> = {
 /** How the Action Panel words an option of a pick, as `src/ui/labels.ts` exports it; undefined shows the option's value. The "So far" line hands it the path built so far, which may be shorter than any option. */
 export type OptionLabel<G> = (option: LabelledOption<G>) => string | undefined;
 
+/** The moves a board makes whole, from starting the move to its last pick, as `src/ui/coverage.ts` default-exports them. The Action Panel stays open while the seat is offered, or is making, any other. */
+export type BoardCoverage<G> = readonly MoveName<G>[];
+
 /** An event the rules emitted to this seat, typed from the game's rules. */
 type SeatEvent<G> = unknown extends G ? Json : GameEvent<G>;
 

@@ -15,6 +15,7 @@ const props = defineProps<{
   hostChrome: HostChrome | null;
   hasControls: boolean;
   actions: ActionsState;
+  logUnread: number;
 }>();
 
 const expanded = defineModel<boolean>('expanded', { required: true });
@@ -30,7 +31,7 @@ defineSlots<{
   controls?(): unknown;
 }>();
 
-const unread = computed(() => unreadFor('chat', props.hostChrome) + unreadFor('messages', props.hostChrome));
+const unread = computed(() => unreadFor('chat', props.hostChrome) + unreadFor('messages', props.hostChrome) + props.logUnread);
 const badge = computed(() => (expanded.value || unread.value === 0 ? null : String(Math.min(unread.value, 99)) + (unread.value > 99 ? '+' : '')));
 const label = computed(() => {
   if (expanded.value) return 'Close menu';

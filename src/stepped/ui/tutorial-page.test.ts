@@ -41,7 +41,7 @@ describe("the rules' events on a tutorial page", () => {
     const page = framedTutorial(counting as never);
     page.fromTable({ type: 'game_ready', hostBar: true });
     page.fromTable({ type: 'server_request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
-    expect(page.toldTable().filter(({ type }) => type !== 'init')).toEqual([
+    expect(page.toldTable().filter(({ type }) => type !== 'init' && type !== 'roster')).toEqual([
       expect.not.objectContaining({ events: expect.anything() }),
       expect.objectContaining({ type: 'game_state', events: [{ type: 'added', amount: 2 }] }),
       { source: 'shufflewick', type: 'server_response', requestId: 'r1', result: { ok: true } },
@@ -53,6 +53,14 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.head.replaceChildren();
   document.body.replaceChildren();
+});
+
+describe("the tutorial's players", () => {
+  it('tells the table page each seat of the tutorial and that it shows the learner', () => {
+    const page = framedTutorial();
+    page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable()).toContainEqual({ source: 'shufflewick', type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2' }] });
+  });
 });
 
 describe("the host's bar on a tutorial page", () => {

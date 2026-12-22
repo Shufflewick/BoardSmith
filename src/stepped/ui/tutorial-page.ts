@@ -100,7 +100,9 @@ export function mountTutorial(game: GameRules<unknown>): void {
     if (message.type === 'server_request') return answer(message as Request);
     if (message.type !== 'game_ready') return;
     frameReady = true;
-    toFrame({ type: 'init', seat: table.learner });
+    toFrame({ type: 'init' });
+    // A tutorial's seats are its script's, with no player's name to show.
+    toFrame({ type: 'roster', viewer: table.learner, players: table.seats.map((seat) => ({ seat, name: `Seat ${seat}` })) });
     show();
   };
 

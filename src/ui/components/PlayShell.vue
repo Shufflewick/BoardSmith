@@ -9,7 +9,7 @@ import HostNotice from './HostNotice.vue';
 import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, noticeWaiting, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
-import { useActionPanel } from '../composables/actionPanel.js';
+import { useActionPanel, type ActionPanelSeed } from '../composables/actionPanel.js';
 import { holdInert } from '../composables/inertHold.js';
 
 export interface PlayConnection {
@@ -42,12 +42,21 @@ const props = withDefaults(defineProps<{
   phoneStripExtra?: PhoneStripExtra;
   // Null outside a host, where the bar holds only Actions and Game controls.
   hostChrome?: HostChrome | null;
+  // While the board cannot offer every move the viewer has, the panel shows whatever the player chose, and no control closes it.
+  actionPanelForced?: boolean;
+  // The host's setting for a player who has never chosen.
+  actionPanelSeed?: ActionPanelSeed | null;
+  // Log lines the player has not seen, counted on the phone's menu button.
+  logUnread?: number;
 }>(), {
   phoneStripExtra: 'beside',
   connection: null,
   hostChrome: null,
   sidebarRail: false,
   mobileExpanded: false,
+  actionPanelForced: false,
+  actionPanelSeed: null,
+  logUnread: 0,
 });
 
 const emit = defineEmits<{
@@ -58,8 +67,8 @@ const emit = defineEmits<{
 
 defineSlots<{
   board(): unknown;
-  // Outside the board's scroll, taking no room while it draws nothing.
-  'board-notice'(): unknown;
+  // Outside the board's scroll, taking no room while it draws nothing; told whether the Action Panel is shown, for what it would otherwise say.
+  'board-notice'(props: { panelShown: boolean }): unknown;
   // Taps pass through the row except on BoardSmith's touch controls and elements that set `pointer-events: auto`.
   'touch-controls'(): unknown;
   'sidebar-extra'(): unknown;
@@ -94,12 +103,16 @@ watch(() => props.isCompact, (compact) => {
 });
 
 const actionPanel = useActionPanel();
-const panelShown = actionPanel.shown;
+watch(() => props.actionPanelSeed, (seed) => {
+  if (seed !== null) actionPanel.seed(seed);
+}, { immediate: true });
+const panelShown = computed(() => actionPanel.shown.value || props.actionPanelForced);
 const actionsAttention = computed(() => !panelShown.value && props.mayAct);
 const actionsState = computed<ActionsState>(() => ({
-  name: actionsAttention.value ? 'Actions, your move' : 'Actions',
+  name: props.actionPanelForced ? 'Actions, kept open' : actionsAttention.value ? 'Actions, your move' : 'Actions',
   attention: actionsAttention.value,
   expanded: panelShown.value,
+  forced: props.actionPanelForced,
 }));
 
 const actionBarEl = ref<HTMLElement | null>(null);
@@ -302,6 +315,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           :host-chrome="hostChrome"
           :has-controls="!!$slots.controls"
           :actions="actionsState"
+          :log-unread="logUnread"
           @choose="chooseHostItem"
           @toggle-actions="toggleActionsFromMenu"
           @controls-closed="closeDrawer"
@@ -355,7 +369,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           aria-hidden="true"
         ></span>
         <HostNotice v-if="hostNoticed" ref="hostNotice" :chrome="hostChrome!" @reload="emit('host-action', 'reload_update')" />
-        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice"></slot></div>
+        <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice" :panel-shown="panelShown"></slot></div>
         <main
           class="boardregion"
           id="main"
@@ -374,18 +388,16 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
         <!-- Out of flow so the bar never reflows the board (#1514), and under the board alone so it never covers the sidebar's footer (#2084). -->
         <div v-if="panelShown" ref="actionBarFrameEl" class="actionbar-frame">
           <div ref="actionBarEl" id="bs-actionbar" class="actionbar" role="region" aria-label="Actions" data-testid="bs-actionbar">
-            <template v-if="mayAct">
-              <PlayerToken
-                v-if="panelToken"
-                class="turn-token"
-                :name="panelToken.name"
-                :seat="panelToken.seat"
-                :color="panelToken.color"
-                :out="panelToken.out !== undefined"
-                :size="30"
-              />
-              <slot name="action-panel"></slot>
-            </template>
+            <PlayerToken
+              v-if="mayAct && panelToken"
+              class="turn-token"
+              :name="panelToken.name"
+              :seat="panelToken.seat"
+              :color="panelToken.color"
+              :out="panelToken.out !== undefined"
+              :size="30"
+            />
+            <slot name="action-panel"></slot>
           </div>
 
           <div v-if="barHasMoreBelow" class="bar-more" data-testid="bs-actionbar-more" aria-hidden="true">
@@ -395,7 +407,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           </div>
 
           <!-- The bar's sibling, because the bar's scroller would clip it; it sits above the bar so it takes none of the bar's width. -->
-          <button v-if="panelShown" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
+          <button v-if="!actionPanelForced" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
           </button>
         </div>

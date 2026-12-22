@@ -97,6 +97,56 @@ describe('the Action Panel is ON or OFF, and OFF to start', () => {
   });
 });
 
+describe('the shell holds the Action Panel open while the board cannot offer every move', () => {
+  it('shows the panel with no way to close it, and leaves the saved choice alone', async () => {
+    const wrapper = mountDock();
+    await wrapper.setProps({ actionPanelForced: true });
+    expect(shown(wrapper)).toBe(true);
+    expect(closeButton(wrapper).exists()).toBe(false);
+    expect(actionsControl(wrapper).attributes('disabled')).toBeDefined();
+    expect(actionsControl(wrapper).attributes('aria-expanded')).toBe('true');
+    await actionsControl(wrapper).trigger('click');
+    expect(saved()).toBeNull();
+  });
+
+  it("goes back to the player's choice once the board can offer every move again", async () => {
+    const wrapper = mountDock();
+    await wrapper.setProps({ actionPanelForced: true });
+    await wrapper.setProps({ actionPanelForced: false });
+    expect(shown(wrapper)).toBe(false);
+    await actionsControl(wrapper).trigger('click');
+    await wrapper.setProps({ actionPanelForced: true });
+    await wrapper.setProps({ actionPanelForced: false });
+    expect(shown(wrapper)).toBe(true);
+  });
+});
+
+describe("the host's seed for the Action Panel", () => {
+  it('opens the panel when the player has never chosen', async () => {
+    const wrapper = mountDock();
+    await wrapper.setProps({ actionPanelSeed: 'open' });
+    expect(shown(wrapper)).toBe(true);
+    expect(saved()).toBeNull();
+  });
+
+  it("gives way to the player's own choice", async () => {
+    localStorage.setItem('boardsmith-preference:boardsmith:actionPanel', JSON.stringify('closed'));
+    const wrapper = mountDock();
+    await wrapper.setProps({ actionPanelSeed: 'open' });
+    expect(shown(wrapper)).toBe(false);
+  });
+});
+
+describe('a seat the game is not waiting on', () => {
+  it("still gets the adapter's panel, with no turn token", async () => {
+    const wrapper = mountDock();
+    await actionsControl(wrapper).trigger('click');
+    await wrapper.setProps({ mayAct: false });
+    expect(wrapper.get('#bs-actionbar').text()).toContain('Jump');
+    expect(wrapper.find('.turn-token').exists()).toBe(false);
+  });
+});
+
 describe('the keyboard keeps its place', () => {
   it('lands focus on Actions when the panel closes under a focused control', async () => {
     const wrapper = mountDock({ attach: true });

@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
+import CheckersBoard from '../examples/CheckersBoard.vue';
+import { checkers } from '../examples/checkers.js';
+import { nextPick, offers, play, view, type State } from '../index.js';
+import { connectFrame, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import type { BoardCoverage } from './seat.js';
+import TablePage from './TablePage.vue';
+import { jumpPosition, sent } from './table.test-helper.js';
+import { fakeViewport } from '../../ui/composables/fake-viewport.test-helper.js';
+
+class StillResizeObserver {
+  disconnect = vi.fn();
+  observe = vi.fn();
+  unobserve = vi.fn();
+}
+
+const mounted: VueWrapper[] = [];
+let viewport: ReturnType<typeof fakeViewport>;
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', StillResizeObserver);
+  localStorage.clear();
+  viewport = fakeViewport({ width: 1440, height: 900 });
+});
+afterEach(() => {
+  while (mounted.length) mounted.pop()!.unmount();
+  viewport.restore();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.documentElement.removeAttribute('style');
+});
+
+// A host page as the Pub's play page is: it answers each request from the rules and posts the whole view after a move.
+function hostPage(first: State<unknown> = jumpPosition()) {
+  let state = first;
+  const posted: FramePageMessage[] = [];
+  const frame = connectFrame((message) => {
+    posted.push(sent(message));
+    if (message.type !== 'server_request') return;
+    const { requestId } = message;
+    const reply = (result: Extract<FrameHostMessage, { type: 'server_response' }>['result']) =>
+      queueMicrotask(() => frame.receive(sent({ source: 'shufflewick', type: 'server_response', requestId, result })));
+    if (message.op === 'nextPick') return reply(nextPick(checkers as never, state, { seat: 1, ...message.payload }));
+    if (message.op === 'undo') return reply({ ok: false, reason: 'You have no moves to take back.' });
+    const played = play(checkers as never, state, { seat: 1, ...message.payload });
+    if (!played.ok) return reply(played);
+    state = played.state;
+    showState();
+    reply({ ok: true });
+  });
+  const receive = (message: object) => frame.receive(sent({ source: 'shufflewick', ...message }));
+  const showState = (seat = 1) =>
+    receive({ type: 'game_state', view: { ...view(checkers as never, state, seat), offers: offers(checkers as never, state)[seat], canUndo: true }, log: ['Seat 1 moved.'], isComplete: false, winners: [] });
+  const roster = (viewer: number | 'spectator' = 1, players: readonly object[] = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }]) => receive({ type: 'roster', viewer, players });
+  return { frame, posted, receive, showState, roster };
+}
+
+function table(host: ReturnType<typeof hostPage>, props: Record<string, unknown> = {}): VueWrapper {
+  const wrapper = mount(TablePage, { props: { frame: host.frame, ...props }, attachTo: document.body });
+  mounted.push(wrapper);
+  return wrapper;
+}
+
+const panel = (wrapper: VueWrapper) => wrapper.find('#bs-actionbar');
+const actions = (wrapper: VueWrapper) => wrapper.get('.sidebar [aria-controls="bs-actionbar"]');
+const closeActions = (wrapper: VueWrapper) => wrapper.find('[data-testid="bs-actionbar-close"]');
+const cards = (wrapper: VueWrapper) =>
+  wrapper.findAll('.side-scroll [role="listitem"]').map((card) => card.get('.player-name').text() + (card.find('.you-badge').exists() ? '(You)' : ''));
+const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('#bs-actionbar button').find((one) => one.text() === text);
+
+const covering = (moves: BoardCoverage<typeof checkers>) => ({ board: CheckersBoard, coverage: moves });
+
+describe("the table page's players, as the host names them", () => {
+  it('lists each seat the roster names and marks the one the page shows', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(2);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Ivy', 'Rook(You)']);
+  });
+
+  it('marks no seat for a spectator', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster('spectator');
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Ivy', 'Rook']);
+  });
+
+  it('shows a name as text, never as markup', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(1, [{ seat: 1, name: '<b>Ivy</b>' }]);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['<b>Ivy</b>(You)']);
+    expect(wrapper.find('.side-scroll b').exists()).toBe(false);
+  });
+
+  it.each([
+    ['a seat listed twice', 1, [{ seat: 1, name: 'Ivy' }, { seat: 1, name: 'Ash' }], 'players must list each seat once.'],
+    ['a blank name', 1, [{ seat: 1, name: '  ' }], 'name text that is not blank'],
+    ['a seat that is not a whole number', 1, [{ seat: 1.5, name: 'Ivy' }], 'a whole number of 1 or more'],
+    ['a viewer no seat is', 3, [{ seat: 1, name: 'Ivy' }], 'viewer must be one of the seats players lists'],
+    ['a spectator given seat 0', 0, [{ seat: 1, name: 'Ivy' }], "or 'spectator' for a viewer who holds none"],
+  ])('keeps the players it had and says why when the roster has %s', async (_case, viewer, players, problem) => {
+    const host = hostPage();
+    const wrapper = table(host);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    host.roster(2);
+    host.roster(viewer as number, players);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Ivy', 'Rook(You)']);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining(problem));
+    expect(errors.mock.calls[0]![0]).toContain("The host's roster message was ignored, so the page keeps the players it had");
+  });
+
+  it('takes a new roster in place of the last, as a world sends when seats come and go', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(1);
+    host.roster(1, [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }, { seat: 5, name: 'Wren' }]);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Ivy(You)', 'Rook', 'Wren']);
+  });
+
+  it("colours each token with its seat's theme colour, and again when the theme changes", async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.receive({ type: 'init', theme: { '--bsg-seat-2': '#123456' } });
+    host.roster(1);
+    await flushPromises();
+    const tokenColour = () => (wrapper.findAll('.side-scroll [role="listitem"]  .tok')[1]!.element as HTMLElement).style.getPropertyValue('--tc');
+    expect(tokenColour()).toBe('#123456');
+    host.receive({ type: 'init', theme: { '--bsg-seat-2': '#abcdef' } });
+    await flushPromises();
+    expect(tokenColour()).toBe('#abcdef');
+  });
+});
+
+describe('the Action Panel on a table page', () => {
+  it('starts OFF on a board that can make every move, opens from Actions and closes with X', async () => {
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.showState();
+    await flushPromises();
+    expect(panel(wrapper).exists()).toBe(false);
+    await actions(wrapper).trigger('click');
+    expect(button(wrapper, 'Move')).toBeDefined();
+    await closeActions(wrapper).trigger('click');
+    expect(panel(wrapper).exists()).toBe(false);
+  });
+
+  it('is held open, with no way to close it, when the game has no board', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    expect(button(wrapper, 'Move')).toBeDefined();
+    expect(closeActions(wrapper).exists()).toBe(false);
+    expect(actions(wrapper).attributes('disabled')).toBeDefined();
+  });
+
+  it('is held open while a move the board does not declare is offered, and closes again when none is', async () => {
+    const host = hostPage();
+    const wrapper = table(host, covering(['move']));
+    host.showState();
+    await flushPromises();
+    expect(panel(wrapper).exists(), 'only Move is available, which the board makes').toBe(false);
+
+    await wrapper.get('[data-square="c7"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-square="e5"]').trigger('click');
+    await wrapper.get('[data-square="g3"]').trigger('click');
+    await flushPromises();
+    expect(button(wrapper, 'End Turn'), 'End Turn is available, which the board cannot make').toBeDefined();
+    expect(closeActions(wrapper).exists()).toBe(false);
+    expect(localStorage.getItem('boardsmith-preference:boardsmith:actionPanel')).toBeNull();
+  });
+
+  it('is held open when the board fails to draw, and says so over the board', async () => {
+    const host = hostPage();
+    const broken = defineComponent(() => () => {
+      throw new Error('no squares');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrapper = table(host, { board: broken, coverage: ['move', 'endTurn'] });
+    host.showState();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="bs-board"]').text()).toContain('The board could not be drawn: no squares');
+    expect(button(wrapper, 'Move')).toBeDefined();
+    expect(closeActions(wrapper).exists()).toBe(false);
+  });
+
+  it("opens for a player who has never chosen when the host's init says so", async () => {
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.receive({ type: 'init', actionPanel: 'open' });
+    host.showState();
+    await flushPromises();
+    expect(button(wrapper, 'Move')).toBeDefined();
+  });
+
+  it('shows a refusal over the board while the panel is closed', async () => {
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.showState();
+    await flushPromises();
+    await actions(wrapper).trigger('click');
+    await button(wrapper, 'End Turn')!.trigger('click');
+    await flushPromises();
+    await closeActions(wrapper).trigger('click');
+    expect(wrapper.get('.board-notice [role="alert"]').text()).toBe('Move a piece first');
+    await actions(wrapper).trigger('click');
+    expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toEqual(['Move a piece first']);
+  });
+
+  it('offers a seat the game is not waiting on its Undo, without marking Actions', async () => {
+    const host = hostPage();
+    const wrapper = table(host, covering(['move', 'endTurn']));
+    host.roster(2);
+    host.showState(2);
+    await flushPromises();
+    expect(actions(wrapper).attributes('aria-label')).toBe('Actions');
+    await actions(wrapper).trigger('click');
+    expect(button(wrapper, 'Undo')).toBeDefined();
+  });
+});
+
+describe("the table page's log", () => {
+  it('keeps the log in the sidebar', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    expect(wrapper.get('.sidebar [aria-label="Message log"]').text()).toBe('Seat 1 moved.');
+  });
+
+  it('counts log lines that came while the phone menu was shut, and clears them once it opens', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const wrapper = table(host);
+    host.showState();
+    await flushPromises();
+    const toggle = () => wrapper.get('[data-testid="bs-menu-toggle"]');
+    expect(toggle().find('[data-bs-unread]').exists(), 'the log the page opened with is not new').toBe(false);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.', 'Seat 1 moved.'], isComplete: false, winners: [] });
+    await flushPromises();
+    expect(toggle().get('[data-bs-unread]').text()).toBe('2');
+    await toggle().trigger('click');
+    await toggle().trigger('click');
+    expect(toggle().find('[data-bs-unread]').exists()).toBe(false);
+  });
+});

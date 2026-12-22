@@ -167,6 +167,9 @@ const notice = computed(() => {
   return seat.value === null ? 'You are watching.' : '';
 });
 
+// What the page says before the first state arrives.
+const waiting = computed(() => (stopped.value === null ? { role: 'status', text: 'Connecting...' } : { role: 'alert', text: `The game stopped: ${stopped.value}` }));
+
 const connection = computed<PlayConnection>(() => {
   if (stopped.value !== null) return { tone: 'stale', title: 'The game stopped.' };
   if (status.value === 'reconnecting') return { tone: 'connecting', title: 'Reconnecting to the game...' };
@@ -280,8 +283,7 @@ onUnmounted(() => {
   <div class="realtime-shell">
     <div v-if="current === null" class="realtime-shell__connecting">
       <h1>{{ displayName }}</h1>
-      <p v-if="stopped !== null" role="alert">The game stopped: {{ stopped }}</p>
-      <p v-else role="status">Connecting...</p>
+      <p :role="waiting.role">{{ waiting.text }}</p>
     </div>
 
     <PlayShell
@@ -314,7 +316,7 @@ onUnmounted(() => {
       <template #controls>
         <ControlsMenu :handedness="handedControls > 0" :preferences="preferences" :commands="menuCommands.commands.value" />
       </template>
-      <template #action-panel>
+      <template v-if="mayAct" #action-panel>
         <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">
           <RealtimeControlPanel :controls="controls" :held="state.held.value" :hold="hold" />
         </slot>

@@ -1,6 +1,6 @@
 import { addressedTo, canUndo, carryOf, due, type Addressed, type Carried, nextPick, offers, searchMove, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
 import { gameResult } from '../../stepped/platform.js';
-import type { Answer, TableView } from '../../stepped/ui/index.js';
+import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { isEnded, seatRefusal } from '../../stepped/state.js';
@@ -21,6 +21,8 @@ export interface DevTableShown {
   // How many of the moves the table stands after: fewer than all while it has travelled back.
   readonly at: number;
   readonly frames: Readonly<Record<number, SeatFrame>>;
+  // The seats the table holds, named as dev names them: every seat of a table game, and a world's from arrive until leave.
+  readonly players: readonly RosterPlayer[];
   // What went wrong since the table was last shown, such as a wake the rules refused.
   readonly notice?: string;
   // Whether this is a world, whose seats the page may give up.
@@ -152,6 +154,15 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
 
   const latest = (): boolean => at === moves.length;
 
+  const lastPresence = (): ReadonlyMap<number, PresenceChange> => {
+    const last = new Map<number, PresenceChange>();
+    for (const step of moves.slice(0, at)) if ('presence' in step) last.set(step.seat, step.presence);
+    return last;
+  };
+
+  // The seats a world holds: arrived and not yet left, whether or not they are here now, in seat order.
+  const held = (): number[] => [...lastPresence()].filter(([, change]) => change !== 'leave').map(([seat]) => seat).sort((a, b) => a - b);
+
   const botMade = (step: RecordedStep): boolean => 'picks' in step && options.bots.includes(step.seat);
 
   // A bot seat's move, searched from what its seat sees, seeded by the move list so a replay finds the same move.
@@ -175,7 +186,9 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const notice = droppedWakes.join(' ');
       droppedWakes = [];
       fresh = [];
-      return { seats: options.seats, moves, at, frames, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
+      const seated = game.world === true ? held() : Array.from({ length: options.seats }, (_, i) => i + 1);
+      const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
+      return { seats: options.seats, moves, at, frames, players, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
     },
     // Plays one step the host owes the game, the work it waits on or a bot seat's move: null when it owes none, or while the table stands back in time.
     owed(): Answer | null {
@@ -221,9 +234,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     },
     // The seats whose last presence step in the moves the table stands after is an arrive.
     present(): number[] {
-      const last = new Map<number, PresenceChange>();
-      for (const step of moves.slice(0, at)) if ('presence' in step) last.set(step.seat, step.presence);
-      return [...last].filter(([, change]) => change === 'arrive').map(([seat]) => seat);
+      return [...lastPresence()].filter(([, change]) => change === 'arrive').map(([seat]) => seat);
     },
     // When the next wake falls due, or null when none is pending or the table stands back in time, where the clock waits.
     due(): number | null {

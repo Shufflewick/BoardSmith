@@ -230,9 +230,7 @@ describe('the action panel', () => {
     expect(mountShell().get('[data-testid="bs-actionbar"]').text()).toContain('look');
   });
 
-  it('holds nothing when they may not', () => {
-    expect(mountShell({ mayAct: false }).find('.own-panel').exists()).toBe(false);
-  });
+
 });
 
 describe('what is the adapter\'s and not the shell\'s', () => {
@@ -299,6 +297,13 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
       const toggle = wrapper.get('.mobile-strip__toggle');
       expect(toggle.attributes('aria-label')).toBe('Open menu, players, 3 new');
       expect(toggle.get('[data-bs-unread]').text()).toBe('3');
+    });
+
+    it('adds new log lines to the unread count on the closed menu button', () => {
+      const wrapper = mountShell({ isCompact: true, logUnread: 2, hostChrome: { items: ['chat'], unread: { chat: 3 } } });
+      const toggle = wrapper.get('.mobile-strip__toggle');
+      expect(toggle.attributes('aria-label')).toBe('Open menu, players, 5 new');
+      expect(toggle.get('[data-bs-unread]').text()).toBe('5');
     });
 
     it('says it is the player\'s move on the menu button and on Actions while the Action Panel is OFF', async () => {
