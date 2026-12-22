@@ -253,6 +253,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       error.value = answer.reason;
       return;
     }
+    error.value = null;
     if (answer.next === null) return play(begun, picks);
     making.value = { move: begun.move, label: begun.label, picks, next: answer.next, view: shown.value!, path: [], marked: [] };
   };
@@ -336,7 +337,12 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit, and the whole move when the table cannot be reached.
   const recheck = async (asked: number): Promise<void> => {
     for (let current = making.value; current !== null; current = making.value) {
-      const again = await link.nextPick({ move: current.move, picks: current.picks }).catch(() => null);
+      let again: Next | null;
+      try {
+        again = await link.nextPick({ move: current.move, picks: current.picks });
+      } catch {
+        again = null;
+      }
       if (asked !== shows) return;
       const latest = making.value;
       if (latest?.move === current.move && latest.picks === current.picks) {
@@ -344,6 +350,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
           error.value = LOST;
           return;
         }
+        if (error.value === LOST) error.value = null;
         const now = refreshed({ ...latest, view: shown.value! }, again);
         making.value = now.making;
         if (now.reason !== undefined) error.value = now.reason;
