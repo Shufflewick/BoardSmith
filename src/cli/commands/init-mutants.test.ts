@@ -18,13 +18,10 @@ async function firstBranchScaffold(name: string, options: Pick<InitOptions, 'rea
   git(dir, 'init', '-q', '-b', 'main');
   commitAll(dir, 'init');
   git(dir, 'switch', '-q', '-c', 'ingest-rules');
-  const cwd = process.cwd();
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-  process.chdir(dir);
   try {
-    await initCommand(name, { withoutRulebook: true, intoExisting: true, ...options });
+    await initCommand(name, dir, { withoutRulebook: true, intoExisting: true, ...options });
   } finally {
-    process.chdir(cwd);
     log.mockRestore();
   }
   linkGameModules(dir);

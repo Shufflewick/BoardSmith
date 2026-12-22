@@ -631,7 +631,7 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
 
     it('deleting one installed contract file flips the installer to report a partial (not complete) install', async () => {
       rmSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'), { force: true });
-      await installSkillsCommand({ local: true, force: false, skipLink: true });
+      await installSkillsCommand(skills.target, { force: false, skipLink: true });
       expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'))).toBe(true);
     });
   });

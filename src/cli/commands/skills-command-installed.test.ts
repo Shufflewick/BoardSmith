@@ -48,9 +48,11 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
       [
         '--input-type=module',
         '-e',
-        'const m = await import(process.argv[1]); await m.installSkillsCommand({ force: true, skipLink: process.argv[2] !== "link" });',
+        'const m = await import(process.argv[1]); await m.installSkillsCommand({ kind: "home", dir: process.argv[3], codexHome: process.argv[4] }, { force: true, skipLink: process.argv[2] !== "link" });',
         pathToFileURL(join(pkg, 'dist', 'cli.js')).href,
         options.link ? 'link' : 'no-link',
+        sandbox.env.HOME!,
+        join(sandbox.env.HOME!, '.codex'),
       ],
       {
         cwd: game,

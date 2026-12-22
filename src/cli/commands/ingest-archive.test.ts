@@ -596,59 +596,41 @@ describe('ingest-archive — INDEX.md contract', () => {
 describe('init --rulebook — the archive rides on a command that is never skipped', () => {
   it('initCommand accepts a rulebook path and archives it', async () => {
     const parent = tempTree('bs-init-rulebook-');
-    const cwd = process.cwd();
-    try {
-      process.chdir(parent);
-      await initCommand('archived-game', { rulebook: sourcePath });
+    await initCommand('archived-game', parent, { rulebook: sourcePath });
 
-      const archived = await fs.readFile(
-        join(parent, 'archived-game', DESIGN_DIR, 'rulebook', 'source', 'src-rules.pdf'),
-      );
-      expect(archived.equals(SOURCE_BYTES)).toBe(true);
+    const archived = await fs.readFile(
+      join(parent, 'archived-game', DESIGN_DIR, 'rulebook', 'source', 'src-rules.pdf'),
+    );
+    expect(archived.equals(SOURCE_BYTES)).toBe(true);
 
-      const index = await fs.readFile(
-        join(parent, 'archived-game', DESIGN_DIR, 'rulebook', 'INDEX.md'),
-        'utf-8',
-      );
-      expect(index).toContain(`Source hash: ${SOURCE_HASH}`);
-      expect(index).toContain('## Open Rules Gaps');
-    } finally {
-      process.chdir(cwd);
-    }
+    const index = await fs.readFile(
+      join(parent, 'archived-game', DESIGN_DIR, 'rulebook', 'INDEX.md'),
+      'utf-8',
+    );
+    expect(index).toContain(`Source hash: ${SOURCE_HASH}`);
+    expect(index).toContain('## Open Rules Gaps');
   }, 120_000);
 
   it('scaffolds normally when no rulebook is passed', async () => {
     const parent = tempTree('bs-init-norulebook-');
-    const cwd = process.cwd();
-    try {
-      process.chdir(parent);
-      await initCommand('plain-game', { withoutRulebook: true });
-      await expect(
-        fs.access(join(parent, 'plain-game', 'rulebook', 'INDEX.md')),
-      ).rejects.toThrow();
-      await expect(fs.access(join(parent, 'plain-game', 'package.json'))).resolves.toBeUndefined();
-    } finally {
-      process.chdir(cwd);
-    }
+    await initCommand('plain-game', parent, { withoutRulebook: true });
+    await expect(
+      fs.access(join(parent, 'plain-game', 'rulebook', 'INDEX.md')),
+    ).rejects.toThrow();
+    await expect(fs.access(join(parent, 'plain-game', 'package.json'))).resolves.toBeUndefined();
   }, 120_000);
 });
 
 describe('init — an explicit rulebook decision is required', () => {
   it('fails with an actionable message when neither flag is given', async () => {
     const parent = tempTree('bs-init-required-');
-    const cwd = process.cwd();
-    try {
-      process.chdir(parent);
-      const message = await rejectionMessage(initCommand('undeclared'));
+    const message = await rejectionMessage(initCommand('undeclared', parent));
 
-      expect(message).toMatch(/--rulebook <path>/);
-      expect(message).toMatch(/--without-rulebook/);
-      expect(message).toMatch(/boardsmith init undeclared --rulebook/);
+    expect(message).toMatch(/--rulebook <path>/);
+    expect(message).toMatch(/--without-rulebook/);
+    expect(message).toMatch(/boardsmith init undeclared --rulebook/);
 
-      await expect(fs.access(join(parent, 'undeclared'))).rejects.toThrow();
-    } finally {
-      process.chdir(cwd);
-    }
+    await expect(fs.access(join(parent, 'undeclared'))).rejects.toThrow();
   }, 60_000);
 });
 

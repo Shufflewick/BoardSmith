@@ -15,15 +15,9 @@ vi.mock('../lib/boardsmith-version.js', async (importOriginal) => ({
 describe('initCommand from the npx cache (#1007)', () => {
   it('refuses, says what to do instead, and creates nothing', async () => {
     const parent = tempTree('bs-1007-npx-');
-    const cwd = process.cwd();
-    process.chdir(parent);
-    try {
-      const message = await rejectionMessage(initCommand('my-game', { withoutRulebook: true }));
-      expect(message).toContain('_npx');
-      expect(message).toMatch(/clone/i);
-      expect(existsSync(join(parent, 'my-game'))).toBe(false);
-    } finally {
-      process.chdir(cwd);
-    }
+    const message = await rejectionMessage(initCommand('my-game', parent, { withoutRulebook: true }));
+    expect(message).toContain('_npx');
+    expect(message).toMatch(/clone/i);
+    expect(existsSync(join(parent, 'my-game'))).toBe(false);
   });
 });

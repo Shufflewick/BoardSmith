@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, cpSync, symlinkSync, lstatSync, realpathSync } from 'node:fs';
+import { rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, cpSync, symlinkSync, lstatSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -104,8 +104,7 @@ describe('installSkillsCommand — real install to temp dir (DIST-01, DIST-02)',
     });
 
     it.each(['Claude Code', 'Codex and Antigravity'])('no dangling references: every %s SKILL.md path resolves inside its own skills root', (harness) => {
-      // Install writes the path the process sees as its working folder, which is the real path.
-      const root = realpathSync(harness === 'Claude Code' ? skills.root : skills.agentsRoot);
+      const root = harness === 'Claude Code' ? skills.root : skills.agentsRoot;
       let checkedAtLeastOne = false;
       for (const name of SKILL_NAMES) {
         const body = readFileSync(join(root, name, 'SKILL.md'), 'utf-8');
@@ -132,8 +131,8 @@ describe('installSkillsCommand — real install to temp dir (DIST-01, DIST-02)',
         }
       }
       const gameSkill = readFileSync(join(skills.agentsRoot, 'bs-build-game', 'SKILL.md'), 'utf-8');
-      expect(gameSkill).toContain(`${realpathSync(skills.agentsRoot)}/bs-shared/`);
-      expect(gameSkill).not.toContain(realpathSync(skills.root));
+      expect(gameSkill).toContain(`${skills.agentsRoot}/bs-shared/`);
+      expect(gameSkill).not.toContain(skills.root);
     });
 
     it('stamps both roots with the same source hash', () => {
@@ -233,7 +232,7 @@ describe('installSkillsCommand — retires bs-generate-bot (issue #16)', () => {
     writeFileSync(join(retired, 'SKILL.md'), '---\nname: bs-generate-bot\n---\nstale copy');
     expect(existsSync(join(retired, 'SKILL.md'))).toBe(true);
 
-    await installSkillsCommand({ local: true, skipLink: true });
+    await installSkillsCommand(skills.target, { skipLink: true });
 
     expect(existsSync(retired)).toBe(false);
     expect(existsSync(join(skills.root, 'bs-build-bot', 'SKILL.md'))).toBe(true);
@@ -244,7 +243,7 @@ describe('installSkillsCommand — retires bs-generate-bot (issue #16)', () => {
     mkdirSync(retired, { recursive: true });
     writeFileSync(join(retired, 'SKILL.md'), 'stale copy');
 
-    await uninstallSkillsCommand({ local: true });
+    await uninstallSkillsCommand(skills.target);
 
     expect(existsSync(retired)).toBe(false);
     for (const name of SKILL_NAMES) {
@@ -260,7 +259,7 @@ describe('installSkillsCommand: a retired skill it cannot look at is still remov
     const retired = join(skills.root, 'bs-generate-bot');
     rmSync(retired, { force: true });
     symlinkSync(retired, retired);
-    await installSkillsCommand({ local: true, skipLink: true });
+    await installSkillsCommand(skills.target, { skipLink: true });
     expect(() => lstatSync(retired)).toThrow(/ENOENT/);
   });
 
@@ -268,7 +267,7 @@ describe('installSkillsCommand: a retired skill it cannot look at is still remov
     const retired = join(skills.root, 'bs-generate-bot');
     rmSync(retired, { force: true });
     symlinkSync(retired, retired);
-    await uninstallSkillsCommand({ local: true });
+    await uninstallSkillsCommand(skills.target);
     expect(() => lstatSync(retired)).toThrow(/ENOENT/);
   });
 });
@@ -282,7 +281,7 @@ describe('installSkillsCommand — refreshes skills when their sources changed (
     writeFileSync(stamp, `${readBoardsmithVersion()}\n`);
     writeFileSync(entry, 'stale copy from earlier sources');
 
-    await installSkillsCommand({ local: true, skipLink: true });
+    await installSkillsCommand(skills.target, { skipLink: true });
 
     expect(readFileSync(entry, 'utf-8')).not.toBe('stale copy from earlier sources');
     expect(readFileSync(stamp, 'utf-8').split('\n')[0]).toMatch(/^[0-9a-f]{64}$/);
@@ -292,7 +291,7 @@ describe('installSkillsCommand — refreshes skills when their sources changed (
     const entry = join(skills.root, 'bs-build-bot', 'SKILL.md');
     writeFileSync(entry, 'edited after install');
 
-    await installSkillsCommand({ local: true, skipLink: true });
+    await installSkillsCommand(skills.target, { skipLink: true });
 
     expect(readFileSync(entry, 'utf-8')).toBe('edited after install');
   });
@@ -300,15 +299,10 @@ describe('installSkillsCommand — refreshes skills when their sources changed (
 
 describe('installSkillsCommand: the absolute paths it writes', () => {
   function installIn(project: string): Promise<void> {
-    const origCwd = process.cwd();
-    process.chdir(project);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    return installSkillsCommand({ local: true, skipLink: true }).finally(() => {
-      log.mockRestore();
-      process.chdir(origCwd);
-    });
+    return installSkillsCommand({ kind: 'project', dir: project }, { skipLink: true }).finally(() => log.mockRestore());
   }
-  const sharedPathIn = (project: string) => `${join(realpathSync(project), '.agents', 'skills')}/bs-shared/`;
+  const sharedPathIn = (project: string) => `${join(project, '.agents', 'skills')}/bs-shared/`;
   const gameSkill = (project: string) => readFileSync(join(project, '.agents', 'skills', 'bs-build-game', 'SKILL.md'), 'utf-8');
 
   it('a plain reinstall of a project install that moved rewrites its paths to the new place', async () => {
@@ -321,7 +315,7 @@ describe('installSkillsCommand: the absolute paths it writes', () => {
     await installIn(moved);
 
     expect(gameSkill(moved)).toContain(sharedPathIn(moved));
-    expect(gameSkill(moved)).not.toContain(realpathSync(first));
+    expect(gameSkill(moved)).not.toContain(first);
   });
 
   it('writes a folder name holding $ characters as it is', async () => {
@@ -343,7 +337,7 @@ describe('installSkillsCommand — clean reinstall removes orphans (WR-01)', () 
     expect(existsSync(orphanShared)).toBe(true);
     expect(existsSync(orphanSkillFile)).toBe(true);
 
-    await installSkillsCommand({ local: true, force: true, skipLink: true });
+    await installSkillsCommand(skills.target, { force: true, skipLink: true });
 
     expect(existsSync(orphanShared)).toBe(false);
     expect(existsSync(orphanSkillFile)).toBe(false);
@@ -375,7 +369,7 @@ describe('installSkillsCommand — reinstall never deletes an unrelated user ski
     const unrelatedRootFile = join(skills.root, 'state-machine.md');
     writeFileSync(unrelatedRootFile, 'an unrelated top-level file');
 
-    await installSkillsCommand({ local: true, force: true, skipLink: true });
+    await installSkillsCommand(skills.target, { force: true, skipLink: true });
 
     expect(existsSync(unrelatedSkillFile)).toBe(true);
     expect(readFileSync(unrelatedSkillFile, 'utf-8')).toContain('nothing to do with BoardSmith');
@@ -410,7 +404,7 @@ describe('installSkillsCommand — partial install is not misreported as complet
   });
 
   it('a non-force install over a partial tree completes it instead of short-circuiting', async () => {
-    await installSkillsCommand({ local: true, force: false, skipLink: true });
+    await installSkillsCommand(skills.target, { force: false, skipLink: true });
 
     for (const name of SKILL_NAMES) {
       expect(existsSync(join(skills.root, name, 'SKILL.md'))).toBe(true);
@@ -436,7 +430,7 @@ describe('installSkillsCommand — empty shared dir is detected as partial, not 
   });
 
   it('a non-force install over empty shared dirs completes them instead of short-circuiting', async () => {
-    await installSkillsCommand({ local: true, force: false, skipLink: true });
+    await installSkillsCommand(skills.target, { force: false, skipLink: true });
 
     expect(existsSync(join(skills.root, 'bs-shared', 'state-machine.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'templates', 'SKETCH.template.md'))).toBe(true);
@@ -460,7 +454,7 @@ describe('installSkillsCommand — partial verify/ shared dir is detected and re
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-resolution.md'))).toBe(false);
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-free-mode.md'))).toBe(false);
 
-    await installSkillsCommand({ local: true, force: false, skipLink: true });
+    await installSkillsCommand(skills.target, { force: false, skipLink: true });
 
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-resolution.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'staging-dispatch.md'))).toBe(true);
@@ -476,7 +470,7 @@ describe('installSkillsCommand — uninstall removes bs-verify-game with no orph
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-resolution.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'source-free-mode.md'))).toBe(true);
 
-    await uninstallSkillsCommand({ local: true });
+    await uninstallSkillsCommand(skills.target);
 
     expect(existsSync(join(skills.root, 'bs-verify-game'))).toBe(false);
     expect(existsSync(join(skills.root, 'bs-shared'))).toBe(false);
