@@ -206,6 +206,26 @@ describe('a lesson played against the bot, to a goal', () => {
     expect(() => createLesson(game, 'tap')).toThrow('The bot made 50 moves in a row in Tapping’s lesson "tap" with no move of the learner’s between, so the lesson stopped.');
   });
 
+  it('leaves the learner to move when the bot seat has only optional moves open, rather than making them forever', () => {
+    const tapping = rulesFor(defineSchema({ taps: value<number>() }));
+    const game = tapping.game({
+      name: 'Tapping',
+      players: { min: 2, max: 2 },
+      setup: () => ({ taps: 0 }),
+      moves: {
+        tap: tapping.move({ label: 'Tap', who: () => 1 }).apply(({ draft }) => {
+          draft.taps += 1;
+        }),
+        fidget: tapping.move({ label: 'Fidget', who: () => 2, optional: true }).apply(() => {}),
+      },
+      bot: { fill: (view) => view, score: () => 0.5 },
+      tutorial: { learner: 1, lessons: [{ id: 'tap', title: 'Tapping', bot: 'easy', goal: { text: 'Tap.', outcome: () => null } }] },
+    });
+    const lesson = createLesson(game, 'tap');
+    expect(lesson.play({ move: 'tap', picks: {}, step: 0 })).toMatchObject({ ok: true });
+    expect(lesson.shown().view.data).toEqual({ taps: 1 });
+  });
+
   it('hands the learner the move when the bot finds none for a seat it is offered one', () => {
     const game = rules.game({
       name: 'Counting',

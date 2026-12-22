@@ -1,4 +1,4 @@
-import { nextPick, offers, play, start, type Advanced, type GameResult, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
+import { nextPick, offers, optionalMoves, play, start, type Advanced, type GameResult, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
 import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
 import { advance, carryOf, due, expire, finish, gameResult, type Due } from './platform.js';
 import type { Carried } from './carry.js';
@@ -83,6 +83,8 @@ export interface RulesWire {
   worldJoin(resident: Resident, run: JoinRun): WorldMoved;
   /** Run the world's onGrant for the inviter's seat with the platform's referral grant, as worldPresenceEnding runs a handler. Only `missing` asks the host to run it again: a refusal, such as in a world that has ended or takes no referrals, is final, so the host stops delivering that grant. */
   worldGrant(resident: Resident, run: GrantRun): WorldMoved;
+  /** The moves no seat is waited on for, by name: a host asks a bot to move only for a seat with an open move not named here. */
+  readonly optional: readonly string[];
 }
 
 // What rules wire 4 to 9 carry: a world's state from before a world could end, as their hosts store no `ended`.
@@ -141,5 +143,6 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     founding: game.referral?.founding ?? null,
     worldJoin: (resident, run) => worldJoin(game, resident, run),
     worldGrant: (resident, run) => worldGrant(game, resident, run),
+    optional: optionalMoves(game),
   };
 }

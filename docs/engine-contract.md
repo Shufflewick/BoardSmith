@@ -57,7 +57,9 @@ and presence change and offer no move, and it drops every wake it holds.
 From version 11 a world takes referrals: `founding` names the move a
 referred seat founds with, `worldJoin` runs the world's handler for a seat
 the host gives a referred player, and `worldGrant` its handler for each
-referral grant. Versions 6 to 8's members refuse a
+referral grant. From version 12 `optional` names the moves no seat is
+waited on for: a host asks a bot to move only for a seat with an open move
+not named there. Versions 6 to 8's members refuse a
 repeating wake, which their hosts would run only once, and versions 4 to 9's
 refuse a run that ends the world, which their hosts would never learn). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the
