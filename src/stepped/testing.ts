@@ -1,8 +1,8 @@
-import { checkSeats, nextPick, offers, play, playAt, start, type GameResult, type Played, type GameRules, type MovesOf, type PicksOf, type SeatOffers, type Submission, type TutorialStep } from './moves.js';
+import { checkSeats, offers, play, playAt, start, type GameResult, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
-import { advance, carryOf, due as platformDue, expire, finish, gameResult } from './platform.js';
+import { carryOf, expire, gameResult, runWork } from './platform.js';
 import type { Carried } from './carry.js';
-import { followTutorial, startTutorial, tutorialOf } from './tutorial.js';
+import { createLesson, lessonOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State, type WorldState } from './state.js';
 import { view, type SeatView } from './views.js';
@@ -52,23 +52,6 @@ export interface RecordedExpiry {
 
 /** A move, the platform's work or a seat's time running out, or in a world a wake its clock ran or a presence handler its host ran. */
 export type RecordedStep = RecordedMove | RecordedWork | RecordedExpiry | RecordedWake | RecordedPresence;
-
-// The platform stops work that has not finished after this many units.
-const WORK_UNITS = 1000;
-
-// Runs the work the game waits on to its result, unit by unit as the platform does, and applies it.
-function runWork(rules: GameRules<unknown>, state: State<unknown>, name: string): Played<unknown> {
-  const waiting = platformDue(rules, state).work;
-  // finish refuses work the game is not waiting on, in its own words.
-  if (waiting?.name !== name) return finish(rules, state, { work: name, input: null, result: null });
-  let progress: Json | undefined;
-  for (let unit = 0; unit < WORK_UNITS; unit += 1) {
-    const advanced = advance(rules, { work: name, input: waiting.input, ...(progress === undefined ? {} : { progress }) });
-    if ('result' in advanced) return finish(rules, state, { work: name, input: waiting.input, result: advanced.result });
-    progress = advanced.progress;
-  }
-  throw new Error(`The work "${name}" had not finished after ${WORK_UNITS} units, where the platform stops it. Do more in each unit, or less work in all.`);
-}
 
 /** Play one recorded step on the whole state: a move, at its time when it has one, a wake or a presence handler. */
 export function playStep(rules: GameRules<unknown>, state: State<unknown>, step: RecordedStep): Played<unknown> & { readonly wakes?: Wakes } {
@@ -210,41 +193,61 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   return state as State<DataOf<G>>;
 }
 
+type LessonRun = ReturnType<typeof createLesson<unknown, unknown>>;
+
 // Each pick a step leaves out gets its first option.
-function stepPicks(rules: GameRules<unknown>, state: State<unknown>, seat: number, step: TutorialStep<Record<string, unknown>>): Record<string, unknown> {
-  const named = (step.picks ?? {}) as Readonly<Record<string, unknown>>;
+function stepPicks(lesson: LessonRun, move: string, named: Readonly<Record<string, unknown>>): Submission['picks'] {
   const picks: Record<string, unknown> = {};
   for (;;) {
-    const found = nextPick(rules, state, { seat, move: step.move, picks });
+    const found = lesson.nextPick({ move, picks: picks as Submission['picks'] });
     if (!found.ok) throw new Error(found.reason);
-    if (found.next === null) return picks;
+    if (found.next === null) return picks as Submission['picks'];
     picks[found.next.name] = Object.hasOwn(named, found.next.name) ? named[found.next.name] : candidates(found.next)[0];
   }
 }
 
 const failed = (prefix: string, error: unknown): Error => new Error(`${prefix}${(error as Error).message}`);
 
-/** Play the game's tutorial through, every seat's steps, filling each pick a step leaves to the learner with its first option; throws naming the first step that cannot be made. */
-export function playTutorial<G>(game: G): State<DataOf<G>> {
+/** A lesson played in a test: where it stands, and the learner's own moves once its steps are made. */
+export interface TestLesson<G> {
+  readonly data: DeepReadonly<DataOf<G>>;
+  /** How the lesson went, or null while it goes on. */
+  readonly outcome: LessonOutcome | null;
+  /** Make the learner's move, then the work and the other seats' moves it leads to, as the tutorial page does; throws the game's reason when it is refused. */
+  play<K extends MoveName<G>>(move: K, ...picks: PicksArg<G, K>): void;
+}
+
+/** Play a lesson's steps through, every seat's, filling each pick a learner step leaves open with its first option; throws naming the first step that cannot be made. */
+export function playLesson<G>(game: G, id: string): TestLesson<G> {
   const rules = game as unknown as GameRules<unknown>;
-  const { learner, steps } = tutorialOf(rules);
-  let state: State<unknown>;
+  let lesson: LessonRun;
   try {
-    state = startTutorial(rules).state;
+    lesson = createLesson(rules, id);
   } catch (error) {
-    throw failed('The tutorial could not start: ', error);
+    throw failed(`The lesson "${id}" could not start: `, error);
   }
-  for (const [index, step] of steps.entries()) {
-    const seat = step.seat ?? learner;
+  const steps = lessonOf(rules, id).steps ?? [];
+  for (let progress = lesson.shown().progress; progress !== null; progress = lesson.shown().progress) {
+    const step = steps[progress.done]!;
     try {
-      const followed = followTutorial(rules, state, index, { seat, move: step.move, picks: stepPicks(rules, state, seat, step), step: state.steps[seat]! });
-      if (!followed.ok) throw new Error(followed.reason);
-      state = followed.state;
+      const played = lesson.play({ move: step.move, picks: stepPicks(lesson, step.move, (step.picks ?? {}) as Readonly<Record<string, unknown>>), step: lesson.state.steps[lesson.learner]! });
+      if (!played.ok) throw new Error(played.reason);
     } catch (error) {
-      throw failed(`Step ${index + 1} of the tutorial ("${step.text}") cannot be made: `, error);
+      throw failed(`Step ${progress.done + 1} of the lesson "${id}" ("${step.text}") cannot be made: `, error);
     }
   }
-  return state as State<DataOf<G>>;
+  return {
+    get data() {
+      return lesson.state.data as DeepReadonly<DataOf<G>>;
+    },
+    get outcome() {
+      return lesson.shown().outcome;
+    },
+    play(move, ...[picks]) {
+      const played = lesson.play({ move, picks: (picks ?? {}) as Submission['picks'], step: lesson.state.steps[lesson.learner]! });
+      if (!played.ok) throw new Error(`The learner could not make "${move}": ${played.reason}`);
+    },
+  };
 }
 
 /**

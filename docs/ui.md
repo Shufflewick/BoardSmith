@@ -442,7 +442,7 @@ seat.onEvent((event) => {
 });
 ```
 
-The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. The tutorial page sends a step's events the same way, with those of the scripted moves after it, and `boardsmith dev` sends each move's events, a bot's and the platform's work included.
+The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. The tutorial page sends a learner's move's events the same way, with those of the work, scripted moves and bot moves after it, and `boardsmith dev` sends each move's events, a bot's and the platform's work included.
 
 For a change of view that no event names, use CSS transitions on the board's own elements.
 

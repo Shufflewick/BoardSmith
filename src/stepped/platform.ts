@@ -108,3 +108,20 @@ function checkWinner(name: string, seat: unknown, repeated: boolean, seats: read
   if (!seats.includes(seat as number)) throw new Error(`${name} names seat ${JSON.stringify(seat)} as a winner, but this game's seats are the numbers ${seats.join(', ')}. Name only seats at the table.`);
   if (repeated) throw new Error(`${name} names seat ${seat as number} as a winner twice. Name each winning seat once.`);
 }
+
+// The platform stops work that has not finished after this many units.
+const WORK_UNITS = 1000;
+
+// Runs the work the game waits on to its result, unit by unit as the platform does, and applies it.
+export function runWork<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: State<T>, name: string): Played<T, E> {
+  const waiting = due(rules as GameRules<T>, state).work;
+  // finish refuses work the game is not waiting on, in its own words.
+  if (waiting?.name !== name) return finish(rules, state, { work: name, input: null, result: null });
+  let progress: Json | undefined;
+  for (let unit = 0; unit < WORK_UNITS; unit += 1) {
+    const advanced = advance(rules as GameRules<T>, { work: name, input: waiting.input, ...(progress === undefined ? {} : { progress }) });
+    if ('result' in advanced) return finish(rules, state, { work: name, input: waiting.input, result: advanced.result });
+    progress = advanced.progress;
+  }
+  throw new Error(`The work "${name}" had not finished after ${WORK_UNITS} units, where the platform stops it. Do more in each unit, or less work in all.`);
+}

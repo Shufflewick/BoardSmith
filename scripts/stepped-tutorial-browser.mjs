@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096).
+// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -18,12 +18,27 @@ export const game = rules.game({
   players: { min: 2, max: 2 },
   setup: () => ({ total: 0, turn: 1 }),
   moves: { add },
+  // The bot takes the most it can, so it reaches six whenever three or fewer are left.
+  bot: { fill: (view) => view, score: (state, seat) => (state.total === 6 ? (state.turn === seat ? 0 : 1) : 0.5), candidates: (state) => [{ move: 'add', picks: { amount: Math.min(3, 6 - state.total) } }] },
   tutorial: {
     learner: 1,
-    steps: [
-      { move: 'add', picks: { amount: 2 }, text: 'Add two.' },
-      { seat: 2, move: 'add', picks: { amount: 1 }, text: 'Your opponent adds one.' },
-      { move: 'add', picks: { amount: 3 }, text: 'Add three to reach six.' },
+    lessons: [
+      {
+        id: 'basics',
+        title: 'Adding',
+        steps: [
+          { move: 'add', picks: { amount: 2 }, text: 'Add two.' },
+          { seat: 2, move: 'add', picks: { amount: 1 }, text: 'Your opponent adds one.' },
+          { move: 'add', picks: { amount: 3 }, text: 'Add three to reach six.' },
+        ],
+      },
+      {
+        id: 'last',
+        title: 'The last one',
+        setup: () => ({ total: 3, turn: 1 }),
+        bot: 'easy',
+        goal: { text: 'Reach six yourself.', outcome: (state) => (state.total < 6 ? null : state.turn === 2 ? { passed: 'You reached six.' } : { failed: 'The bot reached six. Add three.' }) },
+      },
     ],
   },
 });
@@ -55,9 +70,9 @@ const offersNoUndo = async (page) => {
   assert(undos === 0, 'the action panel offers Undo with no step to take back');
 };
 
-async function open(browser, hostUrl, name, viewport = { width: 1440, height: 900 }) {
+async function open(browser, hostUrl, name, viewport = { width: 1440, height: 900 }, search = '') {
   const page = await browser.newPage({ viewport });
-  await page.goto(new URL(`${name}/host.html`, hostUrl).href);
+  await page.goto(new URL(`${name}/host.html${search}`, hostUrl).href);
   await panel(page).getByRole('button').first().waitFor({ timeout: 30_000 });
   return page;
 }
@@ -98,9 +113,9 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await press(checkers, 'd4 → b2');
       await showsStep(checkers, 'The capture chain is complete. End your turn.');
     });
-    await check('checkers: ending the turn completes the tutorial, offers no more moves, and tells the host game_over_shown', async () => {
+    await check('checkers: ending the turn passes its one lesson, offers no more moves, and tells the host game_over_shown', async () => {
       await press(checkers, 'End Turn');
-      await showsStep(checkers, 'Tutorial complete.');
+      await showsStep(checkers, 'Lesson complete.');
       const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('game_over_shown'));
       assert(told.filter((type) => type === 'game_over_shown').length === 1, `the host heard ${JSON.stringify(told)}, not one game_over_shown`);
       const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
@@ -139,6 +154,33 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await fieldIs(counting, 'total', '0');
       await offersNoUndo(counting);
     });
+    await check('counting: choosing the other lesson starts it from its own position and names it in the address', async () => {
+      await tutorialOf(counting).getByRole('combobox', { name: 'Lesson' }).selectOption('last');
+      await showsStep(counting, 'Reach six yourself.');
+      await fieldIs(counting, 'total', '3');
+      const address = await tutorialOf(counting).locator('body').evaluate(() => location.search);
+      assert(address === '?lesson=last', `the tutorial page's address ends ${address}, not ?lesson=last`);
+    });
+    await check('counting: the bot answers a move that misses the goal, and Retry starts the lesson again', async () => {
+      await press(counting, 'Add');
+      await press(counting, '1');
+      await showsStep(counting, 'The bot reached six. Add three.');
+      await fieldIs(counting, 'total', '6');
+      await tutorialOf(counting).getByRole('button', { name: 'Retry' }).click();
+      await showsStep(counting, 'Reach six yourself.');
+      await fieldIs(counting, 'total', '3');
+      await press(counting, 'Add');
+      await press(counting, '3');
+      await showsStep(counting, 'You reached six.');
+    });
+    const linked = await open(browser, hostUrl, 'counting', { width: 390, height: 844 }, '?lesson=last');
+    await check('counting on a phone: a link to a lesson starts it, with the lesson list and Retry in the bar', async () => {
+      await showsStep(linked, 'Reach six yourself.');
+      await fieldIs(linked, 'total', '3');
+      const bar = await tutorialOf(linked).locator('.bs-tutorial-bar').evaluate((element) => ({ right: element.getBoundingClientRect().right, wide: element.scrollWidth, room: element.clientWidth }));
+      assert(bar.wide <= bar.room, `the tutorial bar holds ${bar.wide}px of content in ${bar.room}px`);
+    });
+    await linked.close();
   } finally {
     await browser.close();
   }

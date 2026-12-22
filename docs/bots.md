@@ -236,7 +236,8 @@ seat has a move to make, dev asks the bot at `medium` and plays its answer, whic
 list like any other move. Dev opens no tab for a bot seat. A bot does not move while the table
 stands back in the move list; make a move there, or go back to the last move. After 50 bot moves
 in a row with no other step between, dev stops the bots and says so, until you move. `--bot` is refused
-for a game with no `bot`, for a world and with `--tutorial`.
+for a game with no `bot`, for a world and with `--tutorial`, where a lesson's own `bot` plays the
+other seats (see [Tutorials](./tutorials.md)).
 
 ## Not supported yet
 
