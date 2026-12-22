@@ -37,19 +37,27 @@ export function runningHarness(override: string | undefined): Harness {
   );
 }
 
-export function roleAgentDirs(base: string, local: boolean): Record<Harness, string> {
+// Where skills and role agents are installed: one project's folder, or a home folder and the Codex folder that goes with it.
+export type SkillsTarget = { kind: 'project'; dir: string } | { kind: 'home'; dir: string; codexHome: string };
+
+export function userHomeTarget(): SkillsTarget {
+  const dir = homedir();
   // Codex keeps its config in $CODEX_HOME when that is set.
-  const codexHome = local ? join(base, '.codex') : process.env.CODEX_HOME || join(base, '.codex');
+  return { kind: 'home', dir, codexHome: process.env.CODEX_HOME || join(dir, '.codex') };
+}
+
+export function roleAgentDirs(target: SkillsTarget): Record<Harness, string> {
+  const { kind, dir } = target;
   return {
-    claude: join(base, '.claude', 'agents'),
-    codex: join(codexHome, 'agents'),
-    antigravity: local ? join(base, '.agents', 'agents') : join(base, '.gemini', 'config', 'agents'),
+    claude: join(dir, '.claude', 'agents'),
+    codex: join(kind === 'home' ? target.codexHome : join(dir, '.codex'), 'agents'),
+    antigravity: kind === 'home' ? join(dir, '.gemini', 'config', 'agents') : join(dir, '.agents', 'agents'),
   };
 }
 
 // Where a harness looks for an agent file: the project's own, then the home directory's.
 export function agentSearchDirs(projectDir: string, harness: Harness): string[] {
-  return [roleAgentDirs(projectDir, true)[harness], roleAgentDirs(homedir(), false)[harness]];
+  return [roleAgentDirs({ kind: 'project', dir: projectDir })[harness], roleAgentDirs(userHomeTarget())[harness]];
 }
 
 export function isRoleAgentInstalled(projectDir: string, harness: Harness, role: Role): boolean {

@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import { readBoardsmithVersion } from './lib/boardsmith-version.js';
-import { initCommand } from './commands/init.js';
+import { initCommand, type InitOptions } from './commands/init.js';
 import { devCommand } from './commands/dev.js';
 import { buildCommand } from './commands/build.js';
 import { testCommand } from './commands/test.js';
@@ -10,12 +10,17 @@ import { publishCommand } from './commands/publish.js';
 import { lintCommand } from './commands/lint.js';
 import { auditCommand } from './commands/audit.js';
 import { contractCommand } from './commands/contract.js';
+import { type SkillsTarget, userHomeTarget } from './commands/role-agent-files.js';
 import { installSkillsCommand, uninstallSkillsCommand } from './commands/skills-command.js';
 import { verifyCommand } from './commands/verify.js';
 import { mutateCommand } from './commands/mutate.js';
 import { installBrowserCommand, smokeCommand } from './commands/smoke.js';
 import { packCommand } from './commands/pack.js';
 import { catalogueCommand } from './commands/catalogue.js';
+
+function skillsTarget(options: { local?: boolean }): SkillsTarget {
+  return options.local ? { kind: 'project', dir: process.cwd() } : userHomeTarget();
+}
 
 export function createProgram(): Command {
   const program = new Command();
@@ -38,7 +43,7 @@ export function createProgram(): Command {
     .option('--without-rulebook', 'Explicitly declare no rulebook exists (the interview path supplies rulebook/ content)')
     .option('--into-existing', 'Scaffold into the git repository you run this from instead of creating <name>/ (refuses to overwrite any file)')
     .option('--realtime', 'Scaffold a real-time game (a step function every browser runs, keyboard and touch controls) instead of a table game')
-    .action(initCommand);
+    .action((name: string, options: InitOptions) => initCommand(name, process.cwd(), options));
 
   program
     .command('dev')
@@ -202,13 +207,13 @@ export function createProgram(): Command {
     .description('Install the bs- skills and role agents')
     .option('--force', 'Overwrite existing skills')
     .option('--local', 'Install to current project instead of globally')
-    .action(installSkillsCommand);
+    .action((options: { force?: boolean; local?: boolean }) => installSkillsCommand(skillsTarget(options), { force: options.force }));
 
   skillsCmd
     .command('uninstall')
     .description('Remove the bs- skills and role agents')
     .option('--local', 'Uninstall from current project instead of globally')
-    .action(uninstallSkillsCommand);
+    .action((options: { local?: boolean }) => uninstallSkillsCommand(skillsTarget(options)));
 
   return program;
 }

@@ -13,13 +13,10 @@ import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.j
 
 export async function devProject(init: Pick<InitOptions, 'realtime'> = {}): Promise<string> {
   const parent = tempTree('bs-dev-project-');
-  const cwd = process.cwd();
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-  process.chdir(parent);
   try {
-    await initCommand('dev-game', { withoutRulebook: true, ...init });
+    await initCommand('dev-game', parent, { withoutRulebook: true, ...init });
   } finally {
-    process.chdir(cwd);
     log.mockRestore();
   }
   const dir = join(parent, 'dev-game');

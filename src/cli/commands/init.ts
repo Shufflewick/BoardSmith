@@ -9,6 +9,7 @@ import { steppedScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
 import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 import { assertGameName } from '../lib/user-name.js';
+import { resolveUserPath } from '../lib/user-path.js';
 import { gitOutput } from '../lib/git-output.js';
 import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { hasLocalInstall, installLocalSkills } from './skills-command.js';
@@ -172,7 +173,7 @@ function assertRulebookDecision(name: string, options: InitOptions): void {
   }
 }
 
-export async function initCommand(name: string, options: InitOptions = {}): Promise<void> {
+export async function initCommand(name: string, cwd: string, options: InitOptions = {}): Promise<void> {
   // Before anything is created or interpolated: name is the directory, package, identifier and class prefix at once (#240).
   assertGameName(name);
 
@@ -188,7 +189,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
   assertRulebookDecision(name, options);
 
   const scaffold = options.realtime ? REALTIME_SCAFFOLD : TABLE_SCAFFOLD;
-  const projectPath = options.intoExisting ? process.cwd() : join(process.cwd(), name);
+  const projectPath = options.intoExisting ? cwd : join(cwd, name);
 
   if (options.intoExisting) {
     assertGitTopFolder(projectPath);
@@ -207,12 +208,9 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     ...(options.intoExisting ? [] : [{ path: '.agent-policy.json', content: '{ "preset": "boardsmith-game" }\n' }]),
   ];
   const instructions = agentInstructions(config, projectPath, options.intoExisting === true);
-  const archive = options.rulebook
-    ? {
-        rulebook: options.rulebook,
-        ...rulebookArchivePaths(projectPath, options.rulebook, options.additionalSource),
-      }
-    : undefined;
+  const rulebook = options.rulebook && resolveUserPath(cwd, options.rulebook);
+  const additionalSource = options.additionalSource?.map((path) => resolveUserPath(cwd, path));
+  const archive = rulebook ? { rulebook, ...rulebookArchivePaths(projectPath, rulebook, additionalSource) } : undefined;
   if (options.intoExisting) {
     refuseConflicts(projectPath, name, [
       ...files.map((file) => join(projectPath, file.path)),
@@ -252,12 +250,12 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
       await ingestArchiveCommand(archive.rulebook, {
         project: projectPath,
         edition: options.edition,
-        additionalSource: options.additionalSource,
+        additionalSource,
         gameName: name,
       });
     }
 
-    if (!options.intoExisting && hasLocalInstall(process.cwd())) {
+    if (!options.intoExisting && hasLocalInstall(cwd)) {
       await installLocalSkills(projectPath);
       console.log(styleText('dim', "  (this folder has BoardSmith's skills and role agents, so the game got its own copy, left out of git)"));
     }

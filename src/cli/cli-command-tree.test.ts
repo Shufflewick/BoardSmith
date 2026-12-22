@@ -1,11 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
-import { existsSync } from 'node:fs';
+import { describe, it, expect } from 'vitest';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { createProgram } from './cli.js';
 import { createPipelineProgram } from './pipeline-cli.js';
-import { SKILL_NAMES } from './commands/skills-command.js';
-import { globalInstallInTempHome, installedSkillsTree } from './commands/installed-skills.test-helper.js';
+import { spawnCli } from './spawn-cli.test-helper.js';
+import { fixtureSandbox, VITEST_PERMISSIONS, withEnv } from '../testing/fixture-sandbox.test-helper.js';
+// The installer copies the skill Markdown from disk; importing it links this suite to it (#1370).
+import './slash-command/skill-markdown.test-helper.js';
 
 function subcommandPaths(command: Command, parents: string[] = []): string[] {
   return command.commands.flatMap((sub) => {
@@ -83,30 +85,34 @@ describe('init has no template option (CLIX-05)', () => {
   });
 });
 
-describe('boardsmith skills uninstall --local (#348)', () => {
-  const skills = installedSkillsTree('bs-cli-skills-uninstall-');
+// The command line picks its folders from the process, so it runs as a child with folders of its own; npm is a stub, so install links nothing.
+describe('boardsmith skills install and uninstall, from the command line', () => {
+  const sandbox = fixtureSandbox('bs-cli-skills-');
+  const project = join(sandbox.root, 'project');
+  const codexHome = join(sandbox.root, 'codex');
+  mkdirSync(project);
+  writeFileSync(join(sandbox.root, 'bin', 'npm'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(sandbox.root, 'bin', 'npm.cmd'), '@exit /b 0\r\n');
+  const env = withEnv(sandbox.env, { CODEX_HOME: codexHome, NODE_OPTIONS: sandbox.env.NODE_OPTIONS + VITEST_PERMISSIONS });
 
-  // HOME is a temp tree, so an uninstall that ran globally would show there.
-  const tempHome = globalInstallInTempHome('bs-cli-skills-uninstall-home-');
+  const inProject = [join(project, '.claude', 'skills'), join(project, '.agents', 'skills'), join(project, '.codex', 'agents')];
+  const inHome = [join(sandbox.env.HOME!, '.claude', 'skills'), join(sandbox.env.HOME!, '.agents', 'skills'), join(codexHome, 'agents')];
+  const skills = async (...args: string[]) => {
+    const { code, stderr } = await spawnCli(['skills', ...args], project, env);
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+    const filled = (folders: string[]) => folders.map((folder) => existsSync(folder) && readdirSync(folder).length > 0);
+    return { project: filled(inProject), home: filled(inHome) };
+  };
+  const all = [true, true, true];
+  const none = [false, false, false];
 
-  it('removes the project\'s bs- skills and leaves the global ones alone', async () => {
-    const globalRoot = join(tempHome.home(), '.claude', 'skills');
-    for (const root of [skills.root, globalRoot]) {
-      for (const name of SKILL_NAMES) expect(existsSync(join(root, name))).toBe(true);
-    }
-
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      await createProgram().parseAsync(['skills', 'uninstall', '--local'], { from: 'user' });
-    } finally {
-      log.mockRestore();
-    }
-
-    for (const name of SKILL_NAMES) {
-      expect(existsSync(join(skills.root, name)), `${name} was left in the project`).toBe(false);
-      expect(existsSync(join(globalRoot, name)), `${name} was removed globally`).toBe(true);
-    }
-  });
+  it('--local acts on the project it runs in, and without it on the home folder and $CODEX_HOME (#348, #2132)', async () => {
+    expect(await skills('install', '--local')).toEqual({ project: all, home: none });
+    expect(await skills('install')).toEqual({ project: all, home: all });
+    expect(await skills('uninstall', '--local')).toEqual({ project: none, home: all });
+    expect(await skills('uninstall')).toEqual({ project: none, home: none });
+  }, 120_000);
 });
 
 describe('a word no command takes is an error (#1870)', () => {

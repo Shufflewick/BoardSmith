@@ -6,8 +6,6 @@ import { installSkillsCommand, uninstallSkillsCommand } from './skills-command.j
 import { HARNESSES, type Harness } from './role-agent-files.js';
 import { globalInstallInTempHome, installedSkillsTree } from './installed-skills.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { stubHome } from '../../testing/home.test-helper.js';
 
 const GLOBAL_DIRS: Record<Harness, string[]> = {
   claude: ['.claude', 'agents'],
@@ -121,27 +119,11 @@ describe('the role agents a global install writes into the home directory', () =
     for (const harness of HARNESSES) writeFileSync(join(home(), ...GLOBAL_DIRS[harness], `senior.${harness}`), 'mine\n');
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await uninstallSkillsCommand();
+      await uninstallSkillsCommand({ kind: 'home', dir: home(), codexHome: join(home(), '.codex') });
     } finally {
       log.mockRestore();
     }
     for (const harness of HARNESSES) expect(readdirSync(join(home(), ...GLOBAL_DIRS[harness]))).toEqual([`senior.${harness}`]);
-  });
-});
-
-describe('a global install with CODEX_HOME set', () => {
-  it('writes the Codex agents into $CODEX_HOME/agents, where Codex reads them', async () => {
-    stubHome(tempTree('bs-install-role-agents-codex-home-'));
-    const codexHome = tempTree('bs-install-role-agents-codex-');
-    vi.stubEnv('CODEX_HOME', codexHome);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      await installSkillsCommand({ force: true, skipLink: true });
-    } finally {
-      log.mockRestore();
-      vi.unstubAllEnvs();
-    }
-    expect(readdirSync(join(codexHome, 'agents')).sort()).toEqual(ROLES.map((role) => `bs-${role}.toml`).sort());
   });
 });
 
@@ -158,7 +140,7 @@ describe('the role agents a local install writes into the project', () => {
     mkdirSync(dir, { recursive: true });
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await installSkillsCommand({ local: true, skipLink: true });
+      await installSkillsCommand(skills.target, { skipLink: true });
     } finally {
       log.mockRestore();
     }
