@@ -161,14 +161,14 @@ function gameOver(end: RealtimeOutcome): string {
 
 const notice = computed(() => {
   if (stopped.value !== null) return '';
-  const hostNote = hostConnectionNote(hostChrome.value);
-  if (hostNote !== null) return hostNote.title;
   if (status.value === 'reconnecting') return 'Lost the game. Reconnecting...';
   if (outcome.value !== null) return gameOver(outcome.value);
   if (status.value === 'paused') return 'The game is paused.';
   if (botPlaysMine.value) return 'A bot plays your seat.';
   return seat.value === null ? 'You are watching.' : '';
 });
+
+const hostConnection = computed(() => hostConnectionNote(hostChrome.value)?.title ?? '');
 
 // What the page says before the first state arrives.
 const waiting = computed(() => (stopped.value === null ? { role: 'status', text: 'Connecting...' } : { role: 'alert', text: `The game stopped: ${stopped.value}` }));
@@ -308,6 +308,7 @@ onUnmounted(() => {
     >
       <template #board-notice>
         <p v-if="stopped !== null" class="realtime-shell__notice realtime-shell__notice--stopped" role="alert">The game stopped: {{ stopped }}</p>
+        <p class="realtime-shell__notice" aria-hidden="true">{{ hostConnection }}</p>
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
       <template #board><Surface /></template>
@@ -337,6 +338,8 @@ onUnmounted(() => {
         <slot name="player-strip-extra" :player="player" :player-seat="seat" :current="current"></slot>
       </template>
     </PlayShell>
+    <!-- Outside the shell, which the phone menu makes inert, so a screen reader hears the connection change whatever is open. -->
+    <p class="sr-only" role="status" data-testid="bs-realtime-connection">{{ hostConnection }}</p>
 
     <Toast />
   </div>
@@ -376,3 +379,5 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--bsg-danger) 25%, var(--bsg-surface));
 }
 </style>
+
+<style scoped src="../components/sr-only.css"></style>

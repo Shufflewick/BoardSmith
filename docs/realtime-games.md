@@ -441,7 +441,9 @@ Every bridge message has `source: "boardsmith-realtime"`
 `realtime_ready` with `hostBar: true` once mounted, draws the host's items in
 its phone menu and sidebar footer, posts `host_action` for the one picked,
 applies `safe_area` as the `--bsg-safe-*` insets and `realtime_theme` as the
-page's look, and shows a `slow` or `lost` connection on its connection dot.
+page's look, and shows a `slow` or `lost` connection on its connection dot and
+in a line over the board, beside the status line, that a screen reader also
+hears.
 
 A host answers every request, posting the answer to that frame's window with
 the frame's origin as the target, since the address is a credential. An answer
