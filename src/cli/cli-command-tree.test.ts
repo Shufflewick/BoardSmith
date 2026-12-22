@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { createProgram } from './cli.js';
@@ -112,6 +112,19 @@ describe('boardsmith skills install and uninstall, from the command line', () =>
     expect(await skills('install')).toEqual({ project: all, home: all });
     expect(await skills('uninstall', '--local')).toEqual({ project: none, home: all });
     expect(await skills('uninstall')).toEqual({ project: none, home: none });
+  }, 120_000);
+
+  it('install keeps an installed file edited since, and --force replaces it (#2132)', async () => {
+    const entry = join(project, '.claude', 'skills', 'bs-create-game', 'SKILL.md');
+    await skills('install', '--local');
+    const installed = readFileSync(entry, 'utf-8');
+    writeFileSync(entry, 'edited after install');
+
+    await skills('install', '--local');
+    expect(readFileSync(entry, 'utf-8')).toBe('edited after install');
+
+    await skills('install', '--local', '--force');
+    expect(readFileSync(entry, 'utf-8')).toBe(installed);
   }, 120_000);
 });
 
