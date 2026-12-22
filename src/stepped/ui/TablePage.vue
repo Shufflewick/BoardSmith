@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The stepped engine's adapter onto BoardSmith's one game shell: the board, the moves, the players and the log go where every engine's do.
-import { computed, defineComponent, onErrorCaptured, ref, shallowRef, watch, type Component } from 'vue';
+import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, watch, type Component } from 'vue';
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
 import type { Player } from '../../ui/components/PlayersPanel.vue';
@@ -19,6 +19,8 @@ const props = defineProps<{
   label?: (option: never) => string | undefined;
   // From src/ui/coverage.ts; a game that declares none has a board that makes no move.
   coverage?: readonly string[];
+  // From src/ui/PlayerStats.vue: drawn for each seat with { seat, compact } in the strip and the cards.
+  playerStats?: Component;
 }>();
 
 const seat = props.frame.seat;
@@ -51,6 +53,37 @@ const viewerSeat = computed(() => {
   return typeof viewer === 'number' ? viewer : -1;
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === viewerSeat.value) ?? null);
+// Only from a view sent for this viewer with this seat at the table: never the last viewer's, nor one from before the seat joined.
+function statsShown(shown: number): boolean {
+  const sentUnder = props.frame.viewRoster;
+  if (seat.view === null || sentUnder === null || sentUnder.viewer !== props.frame.roster?.viewer) return false;
+  return sentUnder.players.some((listed) => listed.seat === shown);
+}
+
+// The game's stats for one seat. Stats that threw while drawing say so in their place and draw again with the next view; the rest of the page stays.
+const SeatStats = defineComponent({
+  props: { seat: { type: Number, required: true }, compact: { type: Boolean, required: true } },
+  setup(stats) {
+    const broke = shallowRef<string | null>(null);
+    watch(() => seat.view, () => {
+      broke.value = null;
+    });
+    onErrorCaptured((error, _instance, info) => {
+      if (!DRAWING.has(info)) return;
+      broke.value = error instanceof Error ? error.message : String(error);
+      console.error(`[boardsmith] src/ui/PlayerStats.vue threw while drawing a seat's stats: ${broke.value}`);
+      return false;
+    });
+    return () => {
+      if (!statsShown(stats.seat)) return null;
+      if (broke.value === null) return h(props.playerStats!, { seat: stats.seat, compact: stats.compact });
+      const said = 'The stats could not be drawn.';
+      // Styled inline: a component defined here gets none of this file's scoped styles.
+      const style = { color: 'var(--bsg-danger)' };
+      return stats.compact ? h('span', { style, role: 'img', 'aria-label': said, title: said }, '!') : h('span', { style }, said);
+    };
+  },
+});
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const covered = computed(() => new Set(props.coverage ?? []));
@@ -117,6 +150,12 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       <template #board>
         <BoardBoundary v-if="board && failed === null" :key="tries"><component :is="board" /></BoardBoundary>
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
+      </template>
+      <template v-if="playerStats" #player-strip-extra="{ player }">
+        <SeatStats :seat="player.seat" :compact="true" />
+      </template>
+      <template v-if="playerStats" #player-stats="{ player }">
+        <SeatStats :seat="player.seat" :compact="false" />
       </template>
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :label="label" /></template>

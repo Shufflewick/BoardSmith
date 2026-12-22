@@ -60,6 +60,8 @@ export interface Frame {
   readonly hostBar: HostBarState;
   /** The host's last valid roster; null until it sends one. */
   readonly roster: Roster | null;
+  /** The roster the view the seat shows was sent under: its viewer, and the seats it can hold. Null until the host sends a roster. */
+  readonly viewRoster: Roster | null;
   /** The host's setting for whether the Action Panel starts open; null when it sends none. */
   readonly actionPanelSeed: ActionPanelSeed | null;
   /** Take a message the host page posted; anything else is ignored. */
@@ -115,6 +117,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const ending = shallowRef<Ending | null>(null);
   const hostBar = joinHostBar(post);
   const roster = shallowRef<Roster | null>(null);
+  const viewRoster = shallowRef<Roster | null>(null);
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
 
   const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
@@ -126,6 +129,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     game_state: (state) => {
       log.value = state.log ?? [];
       ending.value = state.isComplete ? { winners: state.winners } : null;
+      viewRoster.value = roster.value;
       void seat.show(viewOf(state), state.events);
     },
     init: (message) => {
@@ -136,8 +140,10 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     },
     roster: (message) => {
       const read = readRoster(message);
-      if (typeof read === 'string') console.error(read);
-      else roster.value = read;
+      if (typeof read === 'string') return console.error(read);
+      // The page opens for its first viewer, so any view it already has is theirs.
+      if (roster.value === null) viewRoster.value = read;
+      roster.value = read;
     },
     host_chrome: (chrome) => hostBar.take(chrome),
     safe_area: (insets) => applySafeAreaInsets(insets),
@@ -160,6 +166,9 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     hostBar,
     get roster() {
       return roster.value;
+    },
+    get viewRoster() {
+      return viewRoster.value;
     },
     get actionPanelSeed() {
       return actionPanelSeed.value;
@@ -193,7 +202,7 @@ function coverageOf(coverage: Module | undefined, board: Component | undefined):
 }
 
 /** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
-export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module } = {}): void {
+export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component } = {}): void {
   const label = labelOf(options.labels);
   const coverage = coverageOf(options.coverage, options.board);
   applyTheme();
@@ -202,6 +211,6 @@ export function mountTable(target: string | Element, options: { readonly board?:
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, label, coverage }).mount(target);
+  createApp(TablePage, { frame, board: options.board, label, coverage, playerStats: options.playerStats }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true } satisfies FramePageMessage, '*');
 }

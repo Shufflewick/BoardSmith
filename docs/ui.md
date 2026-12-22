@@ -11,7 +11,7 @@ This page covers what the page shows, how a board shares a move with the Action 
 The page is BoardSmith's game shell, the same one every engine's game is drawn in, a real-time game's included. It shows:
 
 - **The board**: the game's `src/ui/Board.vue`, or with no board the game's state, every top-level field of the seat's view as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
-- **The players**: a card for each seat the host names, with "(You)" on the seat this page shows (see [The players](#the-players)).
+- **The players**: a card for each seat the host names, with "(You)" on the seat this page shows and the game's player stats when it has them (see [The players](#the-players)).
 - **The message log**: the lines the rules `log`, only those addressed to this seat, oldest first.
 - **The Action Panel**, described below, under the board while it is open.
 - **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (reduced motion), and the host's items (home, help, chat, leave) when the host offers them.
@@ -394,6 +394,38 @@ The host names the players. On Shufflewick a seat shows its player's name; `boar
 
 The names are for display only. They give no seat any view or move: what a seat sees and may do comes from the table, as ever.
 
+### Player stats: `src/ui/PlayerStats.vue`
+
+A game where each player has a score, health or gear can show it beside their name, with no room taken from the board. Add `src/ui/PlayerStats.vue`, exactly that path. The shell draws it once for each seat the host names: in the phone strip and the collapsed rail beside or under each token with `compact` true, and in each player card (the sidebar, and the phone's drawer) with `compact` false. It takes two props, `seat`, the seat it is drawn for, and `compact`, and reads the viewer's view from `useSeat`, as the board does. For the Three in a Row game above, the squares each seat has marked:
+
+<!-- typecheck: game src/ui/PlayerStats.vue -->
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useSeat } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const props = defineProps<{ seat: number; compact: boolean }>();
+const seat = useSeat<typeof game>();
+
+const marked = computed(() => Object.values(seat.view?.data.marks ?? {}).filter((by) => by === props.seat).length);
+</script>
+
+<template>
+  <span v-if="compact" class="stats" role="img" :aria-label="`${marked} marked`">{{ marked }}</span>
+  <span v-else class="stats">{{ marked }} {{ marked === 1 ? 'square' : 'squares' }} marked</span>
+</template>
+
+<style scoped>
+.stats {
+  font-size: 0.8rem;
+  color: var(--bsg-ink-2);
+}
+</style>
+```
+
+The view is the viewer's, never the seat's the component is drawn for: a card for another seat can show only what the viewer may see of it (its hidden fields are `{ hidden: true, count }`, see [A seat sees only its view](#a-seat-sees-only-its-view)), and a spectator's page shows what a spectator sees. The shell draws nothing in place of the stats until the viewer's first view comes, again when the host names another viewer, until that viewer's view comes, so a card never shows the last viewer's data, and for a seat that joins a world until a view sent with it at the table comes. A component that throws while drawing shows "The stats could not be drawn." in that seat's place (a red "!" in the strip), logs why, and is drawn again with the next view; the board and the Action Panel carry on. Keep the compact form short: it sits beside a 28px token in the phone strip. Without the file, the strip and the cards show only each seat's token and name, at their usual size. Like the board, the file is found while `boardsmith dev` runs.
+
 ## Game over
 
 The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above).
@@ -415,7 +447,7 @@ For a change of view that no event names, use CSS transitions on the board's own
 
 ## What the page does not do
 
-- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts` and `src/ui/coverage.ts`.
+- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts` and `src/ui/PlayerStats.vue`.
 - No layout of its own beside the shell: the board cannot move the players, the log, the menu or the Action Panel.
 - No drag and drop helper.
 
@@ -432,6 +464,6 @@ From the page:
 From the host:
 
 - `init`, `{ theme, scheme, actionPanel }`, each left out to keep what the page has: `--bsg-*` token overrides (seat colours among them), a pinned scheme (`light`, `dark` or `auto`), and `'open'` or `'closed'` for the Action Panel of a player who has never chosen.
-- `roster`, `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name.
+- `roster`, `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name. When the viewer changes or a seat joins, send the roster first and the view for it after: the page draws a seat's player stats only from a view that came after the roster that named its viewer and listed the seat.
 - `game_state`, `{ view, log, events, isComplete, winners }`: the seat's whole view (its `offers` and `canUndo` too), the log it may read, and the events of the move that led to it, sent once.
 - `host_chrome` and `safe_area`, as a real-time page takes them (see [Real-time games](./realtime-games.md)).
