@@ -138,7 +138,21 @@ A playout that has not reached the end of the game by its length is scored where
 why `score` must handle positions before the end. When the seat has exactly one move, the bot makes
 it without searching.
 
-You do not choose the levels or their numbers; there is no other setting.
+A game whose search is too slow at a level, a large game with many seats for one, sets that level's
+work in its bot's `levels`: the passes (`iterations`) and the playout length (`depth`), each a whole
+number of at least 1. A level it leaves out keeps the numbers above.
+
+```ts
+bot: {
+  fill: (view) => view,
+  score: (state, seat) => scoreOf(state, seat),
+  levels: { medium: { iterations: 200, depth: 6 }, hard: { iterations: 600, depth: 10 } },
+},
+```
+
+The limit is a count of work, not a time, so the same view, seed and level give the same move on
+every machine. Rules that set a level BoardSmith does not have, or a count that is not a whole number
+of at least 1, are refused when the game is defined.
 
 ## What the search considers
 
@@ -242,5 +256,5 @@ other seats (see [Tutorials](./tutorials.md)).
 ## Not supported yet
 
 - A persistent world cannot have a bot.
-- The levels are fixed. There is no setting for search time, playout length or a per-game level.
+- There are three levels, and no limit on search time; a game bounds the work at each with `levels`.
 - There is no tool to measure how strong a bot is or to compare two bots.

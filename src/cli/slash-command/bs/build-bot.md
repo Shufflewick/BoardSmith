@@ -6,9 +6,9 @@ description: Give a BoardSmith game its bot opponent by writing and testing the 
 # BoardSmith Bot Instructions
 
 A game's bot is the `bot: { fill, score }` field of `rules.game` in `src/rules/index.ts`, with
-an optional `candidates` when the search needs pointing at the moves worth trying. You do not
-write the bot's play. BoardSmith searches the game's own moves (a Monte Carlo tree search at three
-fixed levels, `easy`, `medium` and `hard`), so a bot never makes an illegal move and a rule change
+an optional `candidates` when the search needs pointing at the moves worth trying and an optional
+`levels` when the search is too slow. You do not write the bot's play. BoardSmith searches the
+game's own moves (a Monte Carlo tree search at three levels, `easy`, `medium` and `hard`), so a bot never makes an illegal move and a rule change
 needs no bot change. Your job is two functions and the tests that prove them:
 
 - **`fill(view, tools)`** turns what the bot's seat can see into a whole game state, guessing only
@@ -106,7 +106,7 @@ field. There is nothing else to register.
 - At a finished game, return the result: 1 won, 0 lost, 0.5 a draw. Read it from the field the
   rules record the outcome in.
 - Before the end, return your best estimate of how the seat stands. Playouts stop after a fixed
-  number of moves (6, 10 or 16 by level), so most positions `score` sees are unfinished, and the
+  number of moves (6, 10 or 16 by level, unless `levels` sets them), so most positions `score` sees are unfinished, and the
   closer its estimate, the stronger the bot.
 - Rate every seat the same way: the search scores every seat with it and lets each play for
   itself. In a cooperative game (`"cooperative": true`) every seat's score is the party's, the same
@@ -128,8 +128,11 @@ not by running the search yourself. Read bots.md "Point the search at the moves 
 Leave it out when the search already tries every move; a bot meant to write text is a BoardSmith
 gap to report.
 
-The levels, their numbers and the search are BoardSmith's. There is no setting to tune and no
-per-game level.
+**`levels`** is for a game where a move at a level takes too long. It sets, for any of `easy`,
+`medium` and `hard`, the search's passes and the most moves a playout makes, as whole numbers of at
+least 1: `levels: { medium: { iterations: 200, depth: 6 } }`. A level it leaves out keeps
+BoardSmith's numbers. Leave it out unless the designer finds the bot too slow, and lower it only
+as far as that needs. Read bots.md "Levels".
 
 ---
 

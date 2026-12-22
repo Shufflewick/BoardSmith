@@ -7,7 +7,6 @@ import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
 import { carriedIn, carriedOut, checkCarry, CarryRefused, type Carried, type CarriedTools, type Carry } from './carry.js';
 import { checkReferral, type Referral, type Referring } from './referral.js';
-import type { BotLevel } from './bot.js';
 import { clocked, joined, WakeRefused, type AfterClockOf, type AnyClock, type ClockOf, type Presence, type PresenceChange, type Wakes, type Wake, type WakeOptions, type WakeTypes } from './clock.js';
 
 declare const MOVE: unique symbol;
@@ -296,6 +295,30 @@ export interface Tutorial<T, M> {
   readonly lessons: readonly [Lesson<T, M>, ...Lesson<T, M>[]];
 }
 
+/** How hard a bot searches: easy is quick and loose, hard is slow and strong. */
+export type BotLevel = 'easy' | 'medium' | 'hard';
+
+/** How much work a level's search does: its passes, and the most moves a playout makes before it is scored. A count, not a clock, so a position gets the same answer on every machine. */
+interface BotSearch {
+  readonly iterations: number;
+  readonly depth: number;
+}
+
+export const BOT_LEVELS: Readonly<Record<BotLevel, BotSearch>> = {
+  easy: { iterations: 150, depth: 6 },
+  medium: { iterations: 500, depth: 10 },
+  hard: { iterations: 1500, depth: 16 },
+};
+
+function checkLevels(name: string, levels: Readonly<Record<string, BotSearch>>): void {
+  for (const [level, { iterations, depth }] of Object.entries(levels)) {
+    if (!Object.hasOwn(BOT_LEVELS, level)) throw new Error(`${name}'s bot sets a level "${level}". Set easy, medium or hard.`);
+    if (![iterations, depth].every((count) => Number.isInteger(count) && count >= 1)) {
+      throw new Error(`${name}'s bot searches ${level} with ${iterations} passes and ${depth} playout moves. Give each a whole number of at least 1.`);
+    }
+  }
+}
+
 /** How a bot plays a game: it fills in what its seat cannot see, then searches the moves on plain copies of that guess. */
 export interface Bot<T, W extends Views, M = Moves<T>> {
   /** A whole state that agrees with the seat's view, with what the seat cannot see guessed. Handed the view, never the state, so it cannot read what the seat may not see. */
@@ -304,6 +327,8 @@ export interface Bot<T, W extends Views, M = Moves<T>> {
   score(state: DeepReadonly<T>, seat: number): number;
   /** The only moves the search tries for a seat that has a move to make, most promising first, in place of every move the rules offer. Each is checked as a seat's submission would be. */
   candidates?(state: DeepReadonly<T>, seat: number): readonly BotMove<M>[];
+  /** The search's work at each level this game sets, in place of the default for that level. */
+  readonly levels?: { readonly [L in BotLevel]?: BotSearch };
 }
 
 /** A whole move a bot may make: the move's name and every pick it takes. */
@@ -419,12 +444,13 @@ function checkTutorial(name: string, seats: number, hasBot: boolean, tutorial: T
   if (botless !== undefined) throw new Error(`${name}’s lesson "${botless.id}" has the bot play, but ${name} has no bot. Give its rules.game a bot, or leave the lesson’s bot out.`);
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: object; readonly tutorial?: TutorialShape }): void {
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: { readonly levels?: Readonly<Record<string, BotSearch>> }; readonly tutorial?: TutorialShape }): void {
   const { name, players } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
   }
   if (definition.tutorial) checkTutorial(name, players.min, definition.bot !== undefined, definition.tutorial);
+  checkLevels(name, definition.bot?.levels ?? {});
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});
