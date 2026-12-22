@@ -46,6 +46,9 @@ export interface BotSearch {
   readonly request: BotRequest;
 }
 
+// What a bot's search came back with: its answer, or what it threw.
+export type BotSearched = BotAnswer | { readonly threw: string };
+
 // Dev's bots search at the middle level: strong enough to judge, quick enough to wait for.
 const BOT_LEVEL = 'medium';
 
@@ -189,7 +192,8 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     let run = 0;
     while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
     if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
-    asked = { id: (asked?.id ?? 0) + 1, seat, position: positions[at]! };
+    // The search already handed out for this position is still the one to answer, so asking again does not drop it.
+    if (asked?.position !== positions[at] || asked.seat !== seat) asked = { id: (asked?.id ?? 0) + 1, seat, position: positions[at]! };
     return { search: { id: asked.id, request: { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
@@ -213,9 +217,10 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       return work === null ? botSearch(state) : record({ work: work.name });
     },
     // Plays the bot's answer to the last search handed out: null, playing nothing, once the table has moved on from the position searched.
-    playBot(id: number, answer: BotAnswer): Answer | null {
+    playBot(id: number, answer: BotSearched): Answer | null {
       if (asked?.id !== id || asked.position !== positions[at]) return null;
       const { seat } = asked;
+      if ('threw' in answer) return { ok: false, reason: `The bot for seat ${seat}'s search threw: ${answer.threw}` };
       if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
       const played = record({ seat, move: answer.move, picks: answer.picks });
       return played.ok ? played : { ok: false, reason: `The bot for seat ${seat} chose ${answer.move}, which the rules refused: ${played.reason}` };

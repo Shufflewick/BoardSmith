@@ -1,7 +1,7 @@
 import { searchMove, type BotAnswer, type BotRequest, type Carried, type GameRules, type Json, type PickOffer, type PresenceChange } from '../../stepped/index.js';
 import type { Answer } from '../../stepped/ui/index.js';
 import type { RecordedStep, Recording } from '../../stepped/testing.js';
-import { createDevTable, type BotSearch, type DevTableShown } from './stepped-dev-table.js';
+import { createDevTable, type BotSearch, type BotSearched, type DevTableShown } from './stepped-dev-table.js';
 import { serveRules } from './rules-worker.js';
 
 // What a worker's table starts from: the moves the table it replaces stood after.
@@ -25,7 +25,7 @@ export interface SteppedTableCalls {
   due: [[], number | null];
   runDue: [[now: number], void];
   owed: [[], Answer | { readonly search: BotSearch } | null];
-  playBot: [[id: number, answer: BotAnswer], Answer | null];
+  playBot: [[id: number, answer: BotSearched], Answer | null];
   expire: [[], Answer];
   presence: [[seat: number, change: PresenceChange, now: number], Answer];
   present: [[], number[]];

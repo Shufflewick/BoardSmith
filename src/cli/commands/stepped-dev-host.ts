@@ -1,9 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
-import type { BotAnswer, Carried, PresenceChange, Timer } from '../../stepped/index.js';
+import type { Carried, PresenceChange, Timer } from '../../stepped/index.js';
+import type { Answer } from '../../stepped/ui/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
-import type { BotSearch, DevTableShown } from '../dev-host/stepped-dev-table.js';
+import type { BotSearch, BotSearched, DevTableShown } from '../dev-host/stepped-dev-table.js';
 import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
@@ -242,12 +243,17 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const workers = current;
     void workers.search
       .call<SteppedSearchCalls['search'][1]>('search', [asked.request] satisfies SteppedSearchCalls['search'][0])
-      .catch((error: unknown): BotAnswer => ({ ok: false, reason: `its search threw: ${messageOf(error)}` }))
+      .catch((error: unknown): BotSearched => ({ threw: messageOf(error) }))
       .then((answer) =>
         inTurn(async () => {
           searching = false;
           if (closed) return;
-          const played = workers === current ? await call('playBot', asked.id, answer) : null;
+          let played: Answer | null = null;
+          try {
+            if (workers === current) played = await call('playBot', asked.id, answer);
+          } catch (error) {
+            return show(`The rules threw: ${messageOf(error)}`);
+          }
           if (played !== null) await show(played.ok ? undefined : played.reason);
           if (played?.ok !== false) await playOwed();
         }),
@@ -388,7 +394,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         const replaced = current;
         current = next;
         timeLimit = null;
-        await Promise.all([replaced.table.close(), replaced.search.close()]);
+        await Promise.all([replaced.table.close(), replaced.search.terminate()]);
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
         await playOwed();
@@ -398,7 +404,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       closed = true;
       clock.arm(null, () => {});
       for (const timer of [...departing.values(), ...held.values()]) clearTimeout(timer);
-      await Promise.all([current.table.close(), current.search.close()]);
+      await Promise.all([current.table.close(), current.search.terminate()]);
     },
   };
 }

@@ -172,6 +172,17 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(table.shown().moves).toEqual([{ seat: 1, move: 'count', picks: {} }, { seat: 2, move: 'count', picks: {} }]);
   });
 
+  it("plays a bot's answer when the table was asked again on the same position, and tells a search that threw as thrown", () => {
+    const game = stones(3);
+    const table = createDevTable(game, { seats: 2, seed: 'dev', carried: null, bots: [1] });
+    const first = table.owed();
+    const again = table.owed();
+    if (first === null || !('search' in first)) throw new Error('The bot was not asked to search.');
+    expect(again).toEqual(first);
+    expect(table.playBot(first.search.id, { threw: 'the score was 2' })).toEqual({ ok: false, reason: "The bot for seat 1's search threw: the score was 2" });
+    expect(table.playBot(first.search.id, searchMove(game, first.search.request))).toEqual({ ok: true });
+  });
+
   it('refuses to let time run out when no time limit is running', () => {
     expect(createDevTable(stones(3), { seats: 2, seed: 'dev', carried: null, bots: [] }).expire()).toEqual({ ok: false, reason: 'No time limit is running now, so there is no time to run out.' });
   });

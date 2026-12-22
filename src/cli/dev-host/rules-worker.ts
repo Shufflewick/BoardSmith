@@ -68,7 +68,10 @@ export function liveRulesWorkers(): number {
 export interface RulesWorker {
   call<T>(type: string, payload?: unknown): Promise<T>;
   listen(listener: (event: unknown) => void): void;
+  // Ends the worker once its pending calls are answered.
   close(): Promise<void>;
+  // Ends the worker now, refusing its pending calls, for work whose answer no one needs any more.
+  terminate(): Promise<void>;
 }
 
 export async function startRulesWorker(bundlePath: string, data: unknown): Promise<{ worker: RulesWorker; ready: unknown }> {
@@ -156,6 +159,14 @@ export async function startRulesWorker(bundlePath: string, data: unknown): Promi
             await worker.terminate();
           })();
           return closing;
+        },
+        terminate() {
+          const ended = worker.terminate().then(() => {});
+          closing ??= ended;
+          for (const call of pending.values()) call.reject(new Error('These rules were replaced, so they stopped what they were doing.'));
+          pending.clear();
+          settled();
+          return ended;
         },
       },
     };

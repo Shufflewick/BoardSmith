@@ -515,19 +515,39 @@ export const game = rules.game({
 `;
 
 describe("boardsmith dev's table while a bot searches", () => {
-  it("answers the seats while the bot searches, and searches again when a seat's move makes the answer stale", async () => {
+  async function gated(source = gatedSource) {
     const cwd = steppedProject();
     const gate = join(cwd, 'gate');
-    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), gatedSource(gate));
+    const rules = join(cwd, 'src', 'rules', 'index.ts');
+    writeFileSync(rules, source(gate));
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
     hosts.push(host);
     const { told, page: listener, tableWhere } = listening();
     const page = await host.join(listener);
+    const botSaid = () => tableWhere((table) => table.moves.some((step) => 'move' in step && step.move === 'say'));
+    return { host, told, page, tableWhere, botSaid, rules, open: () => writeFileSync(gate, '') };
+  }
+
+  it("answers the seats while the bot searches, and searches again when a seat's move makes the answer stale", async () => {
+    const { told, page, botSaid, open } = await gated();
     const step = told.filter((message) => message.type === 'table').at(-1)!.frames[1]!.view.offers!.step;
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step } });
     expect(told.find((message) => message.type === 'answer')).toMatchObject({ result: { ok: true } });
-    writeFileSync(gate, '');
-    const botSaid = await tableWhere((table) => table.moves.some((step) => 'move' in step && step.move === 'say'));
-    expect(botSaid.frames[1]!.view.data).toEqual({ stones: 14, said: 14 });
+    open();
+    expect((await botSaid()).frames[1]!.view.data).toEqual({ stones: 14, said: 14 });
+  });
+
+  it('reloads saved rules without waiting for the old rules\' search', async () => {
+    const { host, told, botSaid, rules, open } = await gated();
+    await host.reload(rules);
+    expect(told.at(-1)).toMatchObject({ type: 'table', notice: 'Reloaded the rules after src/rules/index.ts changed, and replayed the moves.' });
+    open();
+    expect((await botSaid()).frames[1]!.view.data).toEqual({ stones: 15, said: 15 });
+  });
+
+  it("tells the pages when the rules throw at the bot's move", async () => {
+    const { tableWhere, open } = await gated((gate) => gatedSource(gate).replace('draft.said = picks.n;', "throw new Error('the say is broken');"));
+    open();
+    await tableWhere((table) => table.notice === 'The rules threw: the say is broken');
   });
 });
