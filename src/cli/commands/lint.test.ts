@@ -294,8 +294,8 @@ describe('the pitfall check reads every game source file (#1005)', () => {
     await lintCommand({});
 
     const text = out.join('\n');
-    expect(text).toContain(join('src', 'rules', 'a.tsx'));
-    expect(text).toContain(join('src', 'rules', 'b.mts'));
+    expect(text).toContain('src/rules/a.tsx');
+    expect(text).toContain('src/rules/b.mts');
     expect(text).not.toContain('c.ts');
     expect(text).not.toContain('d.ts');
   });

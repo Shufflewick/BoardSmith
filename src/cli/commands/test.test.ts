@@ -231,7 +231,7 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
 
     expect(run.code).toBe(1);
     expect(run.stderr).toContain('vitest finished, but 1 test file never reported a result:\n  tests/worker-dies.test.ts');
-    expect(await logNamedIn(run.stderr)).toContain('Worker exited unexpectedly with signal SIGKILL');
+    expect(await logNamedIn(run.stderr)).toContain(`Worker exited unexpectedly with ${process.platform === 'win32' ? 'exit code 1' : 'signal SIGKILL'}`);
   });
 
   it("names the failing file of an ordinary failure, keeping only the last failed run's record, in the project (#2095)", async () => {
