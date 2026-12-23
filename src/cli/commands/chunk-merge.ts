@@ -6,6 +6,7 @@ import {
   CROSS_CHUNK_MD,
   DESIGN_DIR,
   MERGE_SIGNOFFS_MD,
+  QUESTIONS_MD,
   RUN_LOG_DIR,
   RUN_MD,
   SKETCH_MD,
@@ -116,11 +117,42 @@ function sharedRunFiles(ctx: MergeContext): string[] {
 const CONFLICT = /^<<<<<<< [^\n]*\n([\s\S]*?)^\|\|\|\|\|\|\| [^\n]*\n([\s\S]*?)^=======\r?\n([\s\S]*?)^>>>>>>> [^\n]*\n/gm;
 const LOCK_ONLY = (block: string) => block.split(/\r?\n/).every((line) => line === '' || line.startsWith('Session Lock:'));
 
-export function resolveDesignConflicts(text: string): { text: string; unresolved: number } {
+const NEW_QUESTION = /(?<=^|\n)(?:\r?\n)*### Question /;
+const ANSWER_FIELDS = ['- Answer: ', '- Answered at: ', '- Recorded in: '];
+const PENDING_ANSWER = /^- Answer: pending\r?$/;
+
+function splitAtNewQuestion(side: string): [entry: string, added: string] {
+  const at = NEW_QUESTION.exec(side)?.index ?? side.length;
+  return [side.slice(0, at), side.slice(at)];
+}
+
+function fillsInAnswer(answered: string, base: string): boolean {
+  const before = base.split('\n');
+  const after = answered.split('\n');
+  return (
+    before.length === after.length &&
+    before.some((line) => PENDING_ANSWER.test(line)) &&
+    !after.some((line) => PENDING_ANSWER.test(line)) &&
+    before.every((line, i) => line === after[i] || ANSWER_FIELDS.some((field) => line.startsWith(field) && after[i].startsWith(field)))
+  );
+}
+
+// Only in QUESTIONS.md: one side answers the pending last question, the other leaves it as it was and asks a new one after it.
+function answerBesideNewQuestions(ours: string, base: string, theirs: string): string | undefined {
+  const [oursEntry, oursAdded] = splitAtNewQuestion(ours);
+  const [theirsEntry, theirsAdded] = splitAtNewQuestion(theirs);
+  const [answered, untouchedAdded] = oursEntry === base ? [theirsEntry, oursAdded] : theirsEntry === base ? [oursEntry, theirsAdded] : [];
+  if (answered === undefined || untouchedAdded === '' || !fillsInAnswer(answered, base)) return undefined;
+  return answered + oursAdded + theirsAdded;
+}
+
+export function resolveDesignConflicts(text: string, designRel: string): { text: string; unresolved: number } {
   let unresolved = 0;
   const resolved = text.replace(CONFLICT, (whole, ours: string, base: string, theirs: string) => {
     if (LOCK_ONLY(ours) && LOCK_ONLY(base) && LOCK_ONLY(theirs)) return ours;
     if (base === '') return ours + theirs;
+    const kept = designRel === QUESTIONS_MD ? answerBesideNewQuestions(ours, base, theirs) : undefined;
+    if (kept !== undefined) return kept;
     unresolved++;
     return whole;
   });
@@ -136,7 +168,7 @@ async function resolveConflicts(ctx: MergeContext): Promise<string[]> {
     const path = join(top, name);
     // A rename/rename conflict leaves no file at the old path; like any conflict here, a person settles it.
     const text = inDesign ? await readIfExists(path, (file) => fs.readFile(file, 'utf-8')) : undefined;
-    const outcome = text === undefined ? undefined : resolveDesignConflicts(text);
+    const outcome = text === undefined ? undefined : resolveDesignConflicts(text, name.slice(`${ctx.prefix}${DESIGN_DIR}/`.length));
     // Unchanged text had no markers to resolve: a modify/delete conflict, which a person must settle.
     if (!outcome || outcome.unresolved > 0 || outcome.text === text) {
       left.push(name);
