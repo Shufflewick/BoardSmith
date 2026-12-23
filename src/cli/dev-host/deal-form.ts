@@ -7,6 +7,12 @@ type SeatOptions = DevTableShown['seatOptions'];
 
 const exclusive = (option: SeatOptions[number]): boolean => option.type === 'select' && option.exclusive === true;
 
+// A count the game takes that no further digit could extend into another it takes; the field's change event commits any other.
+export function enteredSeats(typed: number, range: { readonly min: number; readonly max: number }, committed = false): number | undefined {
+  const takes = Number.isInteger(typed) && typed >= range.min && typed <= range.max;
+  return takes && (committed || typed * 10 > range.max) ? typed : undefined;
+}
+
 // Dev plays every seat, so picking a value another seat holds hands that seat the picker's old value.
 export function pickForSeat(options: SeatOptions, picks: SeatPicks, seat: number, id: string, value: Json): SeatPicks {
   const option = options.find((one) => one.id === id)!;
@@ -31,7 +37,8 @@ export function reseatPicks(options: SeatOptions, picks: SeatPicks, seats: numbe
   return kept;
 }
 
-// A seat option naming a seat the new count drops goes back to its default.
-export function reseatOptions(options: DevTableShown['options'], values: Readonly<Record<string, Json>>, seats: number): Record<string, Json> {
-  return Object.fromEntries(options.map(({ id, ...option }) => [id, option.type === 'seat' && (values[id] as number) > seats ? seatDefault(option, seats) : values[id]!]));
+// A seat option at its default, or naming a seat the new count drops, takes the new count's default, as a table with nothing chosen does.
+export function reseatOptions(options: DevTableShown['options'], values: Readonly<Record<string, Json>>, from: number, to: number): Record<string, Json> {
+  const moved = (option: Extract<DevTableShown['options'][number], { type: 'seat' }>, value: number): boolean => value === seatDefault(option, from) || value > to;
+  return Object.fromEntries(options.map((option) => [option.id, option.type === 'seat' && moved(option, values[option.id] as number) ? seatDefault(option, to) : values[option.id]!]));
 }

@@ -143,7 +143,7 @@ export function chooseSeatOptions(game: string, options: SeatOptions, chosen: Se
   checkPicks(game, options, chosen, seats);
   const all = Array.from({ length: seats }, (_, i) => i + 1);
   const columns = Object.entries(options).map(([name, option]) => {
-    const picked = all.map((seat) => chosen[seat]?.[name]);
+    const picked = all.map((seat) => (Object.hasOwn(chosen[seat] ?? {}, name) ? chosen[seat]![name] : undefined));
     return [name, option.type === 'select' && option.exclusive === true ? dealExclusive(name, option.choices, picked) : picked.map((value) => value ?? option.default)] as const;
   });
   return Object.fromEntries(all.map((seat, index) => [seat, Object.fromEntries(columns.map(([name, values]) => [name, values[index]!]))]));

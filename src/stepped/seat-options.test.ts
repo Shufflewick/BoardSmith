@@ -96,3 +96,25 @@ describe('the test kit', () => {
     expect(() => replay(game, { ...recording, seatOptions: {} })).toThrow('The recording ended in another position');
   });
 });
+
+describe('a seat option named like a built-in of every object (#2190 review F1)', () => {
+  it('plays at its default for a seat that does not pick it', () => {
+    const named = rules.game({
+      name: 'Named',
+      players: { min: 1, max: 2 },
+      seatOptions: { constructor: { type: 'select', label: 'Car', default: 'ford', choices: [{ value: 'ford', label: 'Ford' }] }, toString: { type: 'number', label: 'Strings', default: 4 } },
+      setup: ({ seatOptions }) => ({ factions: { 1: seatOptions[1]!.constructor }, handicaps: { 1: seatOptions[1]!.toString }, dictator: 1 }),
+      moves: {},
+    });
+    expect(start(named, { seed: 's', seats: 1, seatOptions: { 1: {} } }).state.data).toEqual({ factions: { 1: 'ford' }, handicaps: { 1: 4 }, dictator: 1 });
+  });
+});
+
+describe('a world (#2190 review F6)', () => {
+  it.each(['options', 'seatOptions'])('refuses %s, as no lobby seats it', (key) => {
+    const world = rulesFor(defineSchema({ note: value<string>() }));
+    expect(() => world.world({ name: 'Lasting', seats: 2, [key]: {}, setup: () => ({ note: '' }), moves: {} } as never)).toThrow(
+      `Lasting declares ${key}, but a world cannot: it seats players as they arrive, with no lobby to choose in. Leave ${key} out.`,
+    );
+  });
+});

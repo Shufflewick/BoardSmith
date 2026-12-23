@@ -55,14 +55,20 @@ function parseOption(option: Record<string, unknown>, name: string): GameOption 
   if (type === 'number') return { type, label, default: fallback as number, ...optional(option, name, 'min'), ...optional(option, name, 'max'), ...optional(option, name, 'step') };
   if (type === 'seat') return { type, label, default: fallback as 'first' | 'last' };
   if (type !== 'select') refuse(`The option ${name} has type ${JSON.stringify(type)}; an option is a "number", "boolean", "select" or "seat".`);
+  return parseSelect(option, name, label);
+}
+
+function parseSelect(option: Record<string, unknown>, name: string, label: string): GameOption | SeatOption {
+  const { default: fallback } = option;
   if (!Array.isArray(option.choices)) refuse(`The option ${name} has no list of choices.`);
   const choices = option.choices.map((choice: unknown) => {
     if (!isObject(choice) || typeof choice.value !== 'string' || typeof choice.label !== 'string') refuse(`The option ${name} has a choice with no value and label.`);
     return { value: choice.value, label: choice.label };
   });
+  if (option.exclusive !== undefined && typeof option.exclusive !== 'boolean') refuse(`The option ${name} has exclusive ${JSON.stringify(option.exclusive)}, which is not true or false.`);
   // A default is kept for checkSeatOptions to refuse, as an exclusive option takes none.
-  if (option.exclusive === true) return { type, label, exclusive: true, ...(Object.hasOwn(option, 'default') ? { default: fallback as undefined } : {}), choices };
-  return { type, label, default: fallback as string, choices };
+  if (option.exclusive === true) return { type: 'select', label, exclusive: true, ...(Object.hasOwn(option, 'default') ? { default: fallback as undefined } : {}), choices };
+  return { type: 'select', label, default: fallback as string, choices };
 }
 
 function parseOptionList<O>(list: unknown, key: 'gameOptions' | 'seatOptions', check: (options: Record<string, O>) => void): ({ readonly id: string } & O)[] {

@@ -170,6 +170,10 @@ describe('parseSteppedManifest reads the options each seat chooses and the seat 
     expect(() => parseSteppedManifest({ ...seated, seatOptions: [{ id: 'faction', type: 'select', label: 'Faction', exclusive: true, choices: factions.slice(0, 2) }] })).toThrow('The seat option faction is exclusive, so it needs a choice for each of the 3 seats');
   });
 
+  it('refuses an exclusive that is not true or false, rather than read it as a select seats share (#2190 review F5)', () => {
+    expect(() => parseSteppedManifest({ ...seated, seatOptions: [{ id: 'faction', type: 'select', label: 'Faction', exclusive: 'true', choices: factions }] })).toThrow('The option faction has exclusive "true", which is not true or false.');
+  });
+
   it('refuses either on a world, which has no lobby to choose in', () => {
     expect(() => parseSteppedManifest({ ...world, seatOptions: seated.seatOptions })).toThrow('A world carries no "seatOptions"');
     expect(() => parseSteppedManifest({ ...world, gameOptions: seated.gameOptions })).toThrow('A world carries no "gameOptions"');

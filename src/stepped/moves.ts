@@ -445,6 +445,8 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     world: (definition) => {
       checkWorld(schema as Schema<unknown>);
       if (Object.hasOwn(definition, 'carry')) throw new Error(`${definition.name} declares carry, but a world cannot: its state already lasts. Leave carry out.`);
+      const lobby = ['options', 'seatOptions'].find((key) => Object.hasOwn(definition, key));
+      if (lobby !== undefined) throw new Error(`${definition.name} declares ${lobby}, but a world cannot: it seats players as they arrive, with no lobby to choose in. Leave ${lobby} out.`);
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
       checkReferral(definition.name, definition.moves, definition.referral);
