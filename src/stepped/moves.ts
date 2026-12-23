@@ -508,7 +508,6 @@ export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, opti
   }
 }
 
-/** The first field the schema declares that this data leaves out, or undefined when it has them all. */
 export function undeclared(game: Pick<GameRules<unknown>, 'schema'>, data: unknown): string | undefined {
   return Object.keys(game.schema.fields).find((field) => !Object.hasOwn(Object(data), field));
 }

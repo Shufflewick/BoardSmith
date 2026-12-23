@@ -126,8 +126,7 @@ const BOT_LEVEL = 'medium';
 // A game where a bot always has a move, such as one any seat may make at any time, would otherwise keep the bots moving forever.
 const BOT_RUN = 50;
 
-// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it. The bots play the seats named.
-// An edited start is the state the table starts from in place of the deal's setup.
+// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it; the bots play the seats named, and an edited start replaces the deal's setup.
 export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[]; readonly edited?: RecordedPosition | null }) {
   // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both.
   let { carried } = options;
