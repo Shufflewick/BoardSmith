@@ -24,7 +24,7 @@ function fillDeal(): void {
   dealOptions.value = Object.fromEntries(props.table.options.map(({ id, value }) => [id, value]));
   dealScenario.value = props.table.scenario ?? '';
 }
-watch(() => JSON.stringify([props.table.seed, props.table.seats, props.table.options, props.table.scenario]), fillDeal, { immediate: true });
+watch(() => JSON.stringify([props.table.seed, props.table.seats, props.table.options, props.table.scenarios, props.table.scenario]), fillDeal, { immediate: true });
 const colour = (seat: number, chosen: string) => emit('colour', seat, chosen);
 const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, options: { ...dealOptions.value }, ...(dealScenario.value === '' ? {} : { scenario: dealScenario.value }) });
 </script>

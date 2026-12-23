@@ -469,7 +469,7 @@ function checkTutorial(name: string, seats: number, hasBot: boolean, tutorial: T
   if (botless !== undefined) throw new Error(`${name}’s lesson "${botless.id}" has the bot play, but ${name} has no bot. Give its rules.game a bot, or leave the lesson’s bot out.`);
 }
 
-function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: BotLevels; readonly tutorial?: TutorialShape }): void {
+function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: BotLevels; readonly tutorial?: TutorialShape; readonly scenarios?: object }): void {
   const { name, players } = definition;
   if (![players.min, players.max].every(Number.isInteger) || players.min < 1 || players.min > players.max) {
     throw new Error(`${name} declares players from ${players.min} to ${players.max}: give whole numbers with 1 <= min <= max.`);
@@ -479,6 +479,7 @@ function checkGame(definition: { readonly name: string; readonly players: Player
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});
+  if (Object.keys(definition.scenarios ?? {}).some((scenario) => scenario.trim() === '')) throw new Error(`${name} declares a scenario with no name. Give each scenario the name dev lists it by.`);
 }
 
 /** Start a game with the options its table chose: its setup, then `after`, with the events and log lines `after` wrote. */

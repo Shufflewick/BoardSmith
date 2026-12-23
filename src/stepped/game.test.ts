@@ -64,6 +64,11 @@ describe('a game states its name, its players and its options once', () => {
     expect(() => rules.game({ name: 'Cheering', players, setup: () => ({ target: 0, mode: '', tally: 0, turn: 1 }), moves: {} })).toThrow(reason);
   });
 
+  it('refuses a scenario with no name, which the dev bar could not pick (#2184 review F7)', () => {
+    const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
+    expect(() => rules.game({ name: 'Cheering', players: { min: 1, max: 2 }, setup, scenarios: { ' ': setup }, moves: {} })).toThrow('Cheering declares a scenario with no name. Give each scenario the name dev lists it by.');
+  });
+
   it.each([
     [{ type: 'number', label: 'Target', default: 50, min: 61, max: 121 }, 'The option target has default 50, which it does not take: it takes a number from 61 to 121.'],
     [{ type: 'select', label: 'Mode', default: 'x', choices: [] }, 'The option target has no choices. Give it a list of { value, label }.'],

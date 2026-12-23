@@ -5,7 +5,7 @@ import type { Carried, PresenceChange, SeatColour, Timer } from '../../stepped/i
 import type { Answer } from '../../stepped/ui/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
 import type { BotSearch, BotSearched, Deal, DevTableShown } from '../dev-host/stepped-dev-table.js';
-import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
+import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableReady, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
 import { readCarried, writeCarried } from '../dev-host/stepped-carry-store.js';
@@ -84,7 +84,7 @@ interface SteppedWorkers {
   readonly search: RulesWorker;
 }
 
-async function startSteppedWorkers(cwd: string, rulesPath: string, start: SteppedTableStart): Promise<SteppedWorkers & { readonly dropped: string | null }> {
+async function startSteppedWorkers(cwd: string, rulesPath: string, start: SteppedTableStart): Promise<SteppedWorkers & SteppedTableReady> {
   const workerSource = JSON.stringify(toPosix(cliSourceFile('dev-host/stepped-table-worker.ts')));
   const index = JSON.stringify(join(relative(cwd, rulesPath), 'index.ts'));
   return withCommandBuildDir(cwd, 'dev', async (tempDir) => {
@@ -98,7 +98,7 @@ async function startSteppedWorkers(cwd: string, rulesPath: string, start: Steppe
     const table = await startRulesWorker(bundle, { role: 'table', start } satisfies SteppedWorkerStart);
     try {
       const search = await startRulesWorker(bundle, { role: 'search' } satisfies SteppedWorkerStart);
-      return { table: table.worker, search: search.worker, dropped: (table.ready as { readonly dropped: string | null }).dropped };
+      return { table: table.worker, search: search.worker, ...(table.ready as SteppedTableReady) };
     } catch (error) {
       await table.worker.close();
       throw error;
@@ -335,6 +335,11 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
 
   // A game that has ended carries what it leaves into the next sitting, kept in the project folder; one that has not starts its sitting again.
   const newSitting = async (): Promise<string | undefined> => {
+    // A scenario's position is the author's test, not the campaign's progress.
+    if (carryStore !== null && deal.scenario !== undefined) {
+      await restartWith(carried);
+      return 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.';
+    }
     const next = carryStore === null ? null : await call('carry');
     if (carryStore !== null && next !== null) {
       // Kept only once the next sitting has started from it, so a setup that throws on it leaves the store as it was.
@@ -444,6 +449,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         }
         const replaced = current;
         current = next;
+        deal = next.deal;
         timeLimit = null;
         await Promise.all([replaced.table.close(), replaced.search.terminate()]);
         // Written with /, so the notice reads the same on every platform.

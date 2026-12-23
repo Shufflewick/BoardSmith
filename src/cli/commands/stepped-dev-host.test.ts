@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRulesWorkers } from '../dev-host/rules-worker.js';
@@ -285,6 +285,23 @@ describe("boardsmith dev's deal from the dev bar", () => {
     expect(JSON.parse(readFileSync(join(cwd, saved), 'utf8'))).toMatchObject({ scenario: 'Half the pile', options: { pile: 20 }, data: { stones: 10 } });
   });
 
+  it('deals a new game from what reloaded rules took of the deal, once they drop its scenario or an option (#2184 review F1, F3)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: { pile: 20 }, scenario: 'Two left' });
+    const rules = join(cwd, 'src', 'rules', 'index.ts');
+    writeFileSync(rules, dealtSource.replace("'Two left'", "'Three left'").replace('max: 30', 'max: 18'));
+    await host.reload(rules);
+    expect(table()).toMatchObject({ scenario: null, options: [{ id: 'pile', value: 15 }] });
+    await page.receive({ type: 'restart' });
+    expect(table().notice).toBeUndefined();
+    expect(table()).toMatchObject({ scenario: null, options: [{ id: 'pile', value: 15 }], frames: { 1: { view: { data: { stones: 15 } } } } });
+  });
+
   it("gives each seat its own colour from the game's palette, as the lobby does, kept through a deal (#2174)", async () => {
     const [red, blue, green, gold] = [
       { id: 'red', label: 'Red', hex: '#b5544e' },
@@ -498,6 +515,21 @@ describe("boardsmith dev's campaign", () => {
 
     const again = await open();
     expect(again.sittings()).toBe(2);
+  });
+
+  it('carries nothing from a sitting dealt from a scenario, and deals the scenario again (#2184 review F4)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource.replace('  moves: {', "  scenarios: { 'Tenth sitting': () => ({ sittings: 10, done: false }) },\n  moves: {") });
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'deal', seed: 'test', seats: 1, options: {}, scenario: 'Tenth sitting' });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: table().frames[1]!.view.offers!.step } });
+    await page.receive({ type: 'restart' });
+    expect(table()).toMatchObject({ scenario: 'Tenth sitting', notice: 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.', frames: { 1: { view: { data: { sittings: 10, done: false } } } } });
+    expect(existsSync(store)).toBe(false);
   });
 });
 

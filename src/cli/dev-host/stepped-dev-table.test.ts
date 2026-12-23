@@ -377,6 +377,15 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
       expect(table.shown()).toMatchObject({ seed: 'dev', scenario: null, moves: [{ seat: 1 }], frames: { 1: { view: { data: { stones: 6 } } } } });
     });
 
+    it("refuses a scenario whose result the table cannot show, keeping the table, and refuses to load rules on such a scenario (#2184 review F2)", () => {
+      const game = { ...scenarioGame({ Won: () => ({ stones: 0, turn: 1 }) }), result: () => { throw new Error('no winner yet'); } } as GameRules<unknown>;
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      take(table, 1, 1);
+      expect(() => table.restart(null, { seed: 'dev', seats: 2, options: {}, scenario: 'Won' })).toThrow('The scenario "Won" deals a position dev cannot show: no winner yet');
+      expect(table.shown()).toMatchObject({ scenario: null, moves: [{ seat: 1 }], frames: { 1: { view: { data: { stones: 6 } } } } });
+      expect(() => createDevTable(game, { seats: 2, seed: 'dev', options: {}, scenario: 'Won', carried: null, bots: [] })).toThrow('The scenario "Won" deals a position dev cannot show: no winner yet');
+    });
+
     it('deals from the game\'s own setup, and says so, when reloaded rules no longer declare the scenario', () => {
       const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, scenario: 'Two left', carried: null, bots: [] });
       expect(table.shown()).toMatchObject({ scenario: null, notice: 'Stones has no scenario "Two left" now, so dev dealt from its own setup.', frames: { 1: { view: { data: { stones: 7 } } } } });
