@@ -359,7 +359,7 @@ Text on the board must be readable at phone width without pinching or scrolling 
 
 A board that covers the whole board area, such as a map the player drags, does not size itself from the screen. Give its outer element `position: absolute; inset: 0`: the board area is the box it fills, so the board runs on behind the open Action Panel and the area never scrolls. A board that scrolls stays in the area's normal flow instead.
 
-The page gives the board `--bsg-board-visible-height`, the height from the top of the board area's content to the first thing covering it from below: the open Action Panel and its close tab, or the foot of the area while the panel is closed. Put the board's own controls in a box that tall, so the panel never covers them:
+The page gives the board `--bsg-board-visible-height`, the height from the top of the board area's content to the first thing covering it from below: the open Action Panel and its close tab or, while the panel is closed, the bottom safe area. Put the board's own controls in a box that tall, so neither covers them, and let presses through its empty part to the board:
 
 ```css
 .map {
@@ -375,6 +375,11 @@ The page gives the board `--bsg-board-visible-height`, the height from the top o
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  pointer-events: none;
+}
+
+.map__controls > * {
+  pointer-events: auto;
 }
 ```
 
@@ -418,7 +423,7 @@ The page keeps the host's safe areas clear around itself: on Shufflewick it pads
 While you build, run `boardsmith dev` and look at each seat's tab in the browser's device mode at 390 by 844, upright, and also turned (844 by 390). Check that:
 
 - the page does not scroll sideways,
-- the board fits between the strip and the open Action Panel without scrolling,
+- the board fits between the strip and the open Action Panel without scrolling, or, filling the board area, keeps its controls clear of the panel,
 - every board target is easy to hit, and highlighted when `seat.isTarget` says so,
 - a whole game can be played from the Action Panel alone with the keyboard (Tab and Enter), and
 - the board looks right in both light and dark (set the browser's colour scheme).

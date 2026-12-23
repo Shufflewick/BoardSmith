@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A board positioned over the whole board area runs on behind the open Action Panel with no scroll, and keeps its controls clear of the panel with --bsg-board-visible-height (#2169).
+// A board positioned over the whole board area runs on behind the open Action Panel with no scroll, and keeps its controls clear of the panel and the bottom safe area with --bsg-board-visible-height (#2169).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const PHONE = { width: 390, height: 844 };
@@ -15,6 +15,7 @@ const seat = useSeat<typeof game>();
 
 <template>
   <div class="map" data-testid="map">
+    <button type="button" class="map__spot" data-testid="map-spot">Spot</button>
     <div class="map__controls" data-testid="map-controls">
       <button type="button" @click="seat.start('take').then(() => seat.pick(1))">Take 1</button>
     </div>
@@ -23,7 +24,9 @@ const seat = useSeat<typeof game>();
 
 <style scoped>
 .map { position: absolute; inset: 0; background: var(--bsg-surface-2); }
-.map__controls { position: absolute; top: 0; right: 0; height: var(--bsg-board-visible-height); display: flex; flex-direction: column; justify-content: flex-end; }
+.map__spot { position: absolute; top: 40%; right: 0; }
+.map__controls { position: absolute; top: 0; right: 0; height: var(--bsg-board-visible-height); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.map__controls > * { pointer-events: auto; }
 </style>
 `;
 const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
@@ -41,11 +44,14 @@ const layout = (page) => tableOf(page).locator('.game-shell__game').evaluate((ro
   const region = root.querySelector('[data-testid="bs-board"]');
   const area = region.getBoundingClientRect();
   const covers = [box('[data-testid="bs-actionbar"]'), box('[data-testid="bs-actionbar-close"]')].filter((cover) => cover !== null && cover.height > 0);
+  const safeFoot = innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bsg-safe-bottom'));
+  const spot = box('[data-testid="map-spot"]');
   return {
     area: { top: area.top + region.clientTop, left: area.left + region.clientLeft, width: region.clientWidth, height: region.clientHeight },
     map: box('[data-testid="map"]'),
     controlsBottom: box('[data-testid="map-controls"]').bottom,
-    coverTop: Math.min(area.top + region.clientTop + region.clientHeight, ...covers.map((cover) => cover.top)),
+    coverTop: Math.min(area.top + region.clientTop + region.clientHeight, safeFoot, ...covers.map((cover) => cover.top)),
+    spotPressable: document.elementFromPoint(spot.left + spot.width / 2, spot.top + spot.height / 2)?.closest('[data-testid="map-spot"]') !== null,
     panelTop: box('[data-testid="bs-actionbar"]')?.top ?? null,
     scrolls: region.scrollHeight > region.clientHeight + 0.5,
   };
@@ -62,6 +68,7 @@ async function checkFull(page, label, open) {
     assert(!seen.scrolls, 'the board area scrolls');
     assert(seen.controlsBottom <= seen.coverTop + 0.5, `the board's controls end at ${seen.controlsBottom}px, behind what covers the board from ${seen.coverTop}px`);
     assert(seen.coverTop - seen.controlsBottom < 16, `the board's controls end at ${seen.controlsBottom}px, well short of what covers the board from ${seen.coverTop}px`);
+    assert(seen.spotPressable, 'a press on the map beside its controls lands on the controls, not the map');
     if (open) assert(seen.map.bottom > seen.panelTop, `the board ends at ${seen.map.bottom}px, above the open panel at ${seen.panelTop}px`);
   });
 }
@@ -75,6 +82,12 @@ await runBrowserRegression({ script: 'stepped-full-board-browser.mjs', stepped: 
       await tableOf(page).getByTestId('map').waitFor({ timeout: 60_000 });
       await checkFull(page, `${size}, Action Panel open`, true);
       await tableOf(page).getByTestId('bs-actionbar-close').click();
+      // The home indicator Shufflewick reports on a phone, arriving while the panel is closed.
+      if (touch) {
+        await page.evaluate(() => document.querySelector('iframe').contentWindow.postMessage({ source: 'shufflewick', type: 'safe_area', top: 0, right: 0, bottom: 34, left: 0 }, '*'));
+        const table = await (await page.locator('iframe').elementHandle()).contentFrame();
+        await table.waitForFunction(() => document.documentElement.style.getPropertyValue('--bsg-safe-bottom') === '34px');
+      }
       await checkFull(page, `${size}, Action Panel closed`, false);
       await page.close();
     }

@@ -235,19 +235,23 @@ function measureBoardVisibleHeight(): void {
   const region = boardRegionEl.value;
   if (!region) return;
   const box = region.getBoundingClientRect();
-  const contentTop = box.top + region.clientTop + parseFloat(getComputedStyle(region).paddingTop);
+  const style = getComputedStyle(region);
+  const contentTop = box.top + region.clientTop + parseFloat(style.paddingTop);
+  // The bottom padding is the open panel's room or, while it is closed, the bottom safe area (#2169).
+  const contentBottom = box.top + region.clientTop + region.clientHeight - parseFloat(style.paddingBottom);
   const covers = [touchControlsEl, actionBarEl, closeEl].flatMap((el) => {
     const cover = el.value?.getBoundingClientRect();
     return cover && cover.height > 0 ? [cover.top] : [];
   });
-  boardVisibleHeight.value = Math.max(0, Math.min(box.top + region.clientTop + region.clientHeight, ...covers) - contentTop);
+  boardVisibleHeight.value = Math.max(0, Math.min(contentBottom, ...covers) - contentTop);
 }
 // The notice row can move a board region held at its least height without resizing it.
 const boardNoticeEl = ref<HTMLElement | null>(null);
 const closeEl = ref<HTMLElement | null>(null);
 watch([boardViewportEl, boardRegionEl, boardNoticeEl, touchControlsEl, closeEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
-  for (const el of elements) if (el) observer.observe(el, { box: 'border-box' });
+  // The region's content box, so a new bottom safe area while the panel is closed remeasures it (#2169).
+  for (const el of elements) if (el) observer.observe(el, { box: el === boardRegionEl.value ? 'content-box' : 'border-box' });
   onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 watch(barClearance, measureControls, { flush: 'post' });
