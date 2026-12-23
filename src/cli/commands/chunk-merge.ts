@@ -117,11 +117,33 @@ function sharedRunFiles(ctx: MergeContext): string[] {
 const CONFLICT = /^<<<<<<< [^\n]*\n([\s\S]*?)^\|\|\|\|\|\|\| [^\n]*\n([\s\S]*?)^=======\r?\n([\s\S]*?)^>>>>>>> [^\n]*\n/gm;
 const LOCK_ONLY = (block: string) => block.split(/\r?\n/).every((line) => line === '' || line.startsWith('Session Lock:'));
 
-// Only in QUESTIONS.md: an answer filled in on one side, and a question appended after the untouched entry on the other.
-function answerThenNewQuestion(answered: string, base: string, appended: string): string | undefined {
-  if (!appended.startsWith(base)) return undefined;
-  const added = appended.slice(base.length);
-  return /^(?:\r?\n)*### Question /.test(added) ? answered + added : undefined;
+const NEW_QUESTION = /(?<=^|\n)(?:\r?\n)*### Question /;
+const ANSWER_FIELDS = ['- Answer: ', '- Answered at: ', '- Recorded in: '];
+const PENDING_ANSWER = /^- Answer: pending\r?$/;
+
+function splitAtNewQuestion(side: string): [entry: string, added: string] {
+  const at = NEW_QUESTION.exec(side)?.index ?? side.length;
+  return [side.slice(0, at), side.slice(at)];
+}
+
+function fillsInAnswer(answered: string, base: string): boolean {
+  const before = base.split('\n');
+  const after = answered.split('\n');
+  return (
+    before.length === after.length &&
+    before.some((line) => PENDING_ANSWER.test(line)) &&
+    !after.some((line) => PENDING_ANSWER.test(line)) &&
+    before.every((line, i) => line === after[i] || ANSWER_FIELDS.some((field) => line.startsWith(field) && after[i].startsWith(field)))
+  );
+}
+
+// Only in QUESTIONS.md: one side answers the pending last question, the other leaves it as it was and asks a new one after it.
+function answerBesideNewQuestions(ours: string, base: string, theirs: string): string | undefined {
+  const [oursEntry, oursAdded] = splitAtNewQuestion(ours);
+  const [theirsEntry, theirsAdded] = splitAtNewQuestion(theirs);
+  const [answered, untouchedAdded] = oursEntry === base ? [theirsEntry, oursAdded] : theirsEntry === base ? [oursEntry, theirsAdded] : [];
+  if (answered === undefined || untouchedAdded === '' || !fillsInAnswer(answered, base)) return undefined;
+  return answered + oursAdded + theirsAdded;
 }
 
 export function resolveDesignConflicts(text: string, designRel: string): { text: string; unresolved: number } {
@@ -129,7 +151,7 @@ export function resolveDesignConflicts(text: string, designRel: string): { text:
   const resolved = text.replace(CONFLICT, (whole, ours: string, base: string, theirs: string) => {
     if (LOCK_ONLY(ours) && LOCK_ONLY(base) && LOCK_ONLY(theirs)) return ours;
     if (base === '') return ours + theirs;
-    const kept = designRel === QUESTIONS_MD ? (answerThenNewQuestion(ours, base, theirs) ?? answerThenNewQuestion(theirs, base, ours)) : undefined;
+    const kept = designRel === QUESTIONS_MD ? answerBesideNewQuestions(ours, base, theirs) : undefined;
     if (kept !== undefined) return kept;
     unresolved++;
     return whole;

@@ -598,10 +598,24 @@ describe('resolveDesignConflicts', () => {
     ).toEqual({ text: crlf('before\nSession Lock: "a,b @ run"\nafter\n'), unresolved: 0 });
   });
 
-  it('leaves an answered entry beside a new one appended after it for a person to resolve outside QUESTIONS.md', () => {
-    const appended = conflict('- Status: fixed\n', '- Status: open\n', '- Status: open\n\n### Filing @x.1\n- Status: open\n');
-    expect(resolveDesignConflicts(appended.replace('### Filing', '### Question'), 'QUESTIONS.md').unresolved).toBe(0);
-    expect(resolveDesignConflicts(appended, 'FILINGS.md').unresolved).toBe(1);
+  it('leaves a last question one side removed or rewrote, beside a question the other appended, for a person', () => {
+    const entry = '- Answer: pending\n- Answered at: n/a — pending\n';
+    const appended = `${entry}\n### Question @x.1\n- Answer: pending\n`;
+    expect(resolveDesignConflicts(conflict('', entry, appended), 'QUESTIONS.md').unresolved).toBe(1);
+    expect(resolveDesignConflicts(conflict('- Answer: withdrawn\n', entry, appended), 'QUESTIONS.md').unresolved).toBe(1);
+    expect(resolveDesignConflicts(conflict('- Answer: pending\n- Answered at: soon\n', entry, appended), 'QUESTIONS.md').unresolved).toBe(1);
+  });
+
+  it('puts the main line\'s new question before the branch\'s, whichever side answered, and only in QUESTIONS.md', () => {
+    const entry = '- Answer: pending\n- Answered at: n/a — pending\n';
+    const answered = '- Answer: B\n- Answered at: 2026-09-01T02:00:00Z\n';
+    const main = `${entry}\n### Question 2\n- Answer: pending\n`;
+    const branch = `${answered}\n### Question @x.1\n- Answer: pending\n`;
+    expect(resolveDesignConflicts(conflict(main, entry, branch), 'QUESTIONS.md')).toEqual({
+      text: `before\n${answered}\n### Question 2\n- Answer: pending\n\n### Question @x.1\n- Answer: pending\nafter\n`,
+      unresolved: 0,
+    });
+    expect(resolveDesignConflicts(conflict(main, entry, branch), 'FILINGS.md').unresolved).toBe(1);
   });
 
   it('leaves a real edit conflict for a person to resolve', () => {
