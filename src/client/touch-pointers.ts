@@ -1,9 +1,7 @@
-// iOS Safari can end a touch with no pointerup or pointercancel (#2159), so a control that follows a touch pointer also
-// watches the touch itself. A browser sends a touch's pointerdown just before its touchstart, which pairs the two.
+// Pairs each touch pointer with the touch whose pointerdown came just before its touchstart, since iOS Safari can drop pointerup (#2159).
 export function touchPointers(): {
   pointerDown(event: PointerEvent): void;
   touchStart(event: TouchEvent): void;
-  /** The pointers whose touches this touchend or touchcancel ends. */
   ended(event: TouchEvent): number[];
 } {
   let pending: number | null = null;
