@@ -205,7 +205,7 @@ const focusOut = (event: FocusEvent) => {
 // A key the keyboard-focused control or scrolling area uses itself goes to it only, never to the game's control too.
 function gameControl(event: KeyboardEvent): string | undefined {
   const control = state.value.keyControl(event.code);
-  if (control === undefined || event.defaultPrevented || event.ctrlKey || event.altKey || !mayAct.value) return undefined;
+  if (control === undefined || event.defaultPrevented || !mayAct.value) return undefined;
   const target = event.target instanceof Element ? event.target.closest(FOCUSABLE) : null;
   if (target === null || target === pointerFocused) return control;
   return (target.matches(INTERACTIVE) ? ACTIVATES : SCROLLS).has(event.code) ? undefined : control;
@@ -222,7 +222,8 @@ function keyDown(event: KeyboardEvent): void {
     event.preventDefault();
     return;
   }
-  const control = gameControl(event);
+  // A key pressed with Ctrl or Alt down is the browser's shortcut.
+  const control = event.ctrlKey || event.altKey ? undefined : gameControl(event);
   if (control === undefined) return;
   event.preventDefault();
   taken.add(event.code);
