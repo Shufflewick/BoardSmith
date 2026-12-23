@@ -573,6 +573,11 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   overflow: auto;
   padding: var(--bsg-s3);
 }
+/* Inside the area, since the frame's edges clip a ring drawn outside it. */
+.side-scroll:focus-visible {
+  outline: 2px solid var(--bsg-accent);
+  outline-offset: -2px;
+}
 
 .conn-dot {
   position: absolute;

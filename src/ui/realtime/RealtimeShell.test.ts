@@ -239,6 +239,25 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(tabbed.defaultPrevented).toBe(false);
   });
 
+  it('leaves the arrow keys to the players area the keyboard focused, so they scroll it, and gives them to the game after a click focused it (#2152)', async () => {
+    const shell = await joined(1);
+    const area = shell.get('.side-scroll').element as HTMLElement;
+    area.focus();
+    const tabbed = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowDown' });
+    area.dispatchEvent(tabbed);
+    expect(tabbed.defaultPrevented).toBe(false);
+    expect(await step()).toBeNull();
+    key('keyup', area, 'ArrowDown');
+
+    area.blur();
+    area.querySelector('.player-card')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    area.focus();
+    const clicked = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowDown' });
+    area.dispatchEvent(clicked);
+    expect(clicked.defaultPrevented).toBe(true);
+    expect(await step()).toEqual({ move: 'down' });
+  });
+
   it('leaves a watcher\'s keys to the browser', async () => {
     await joined(null);
     const arrow = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowDown' });

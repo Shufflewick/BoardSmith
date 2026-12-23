@@ -191,21 +191,24 @@ const mobileExpanded = ref(false);
 const toast = useToast();
 
 const INTERACTIVE = 'button, a[href], input, select, textarea, [contenteditable]';
+const FOCUSABLE = `${INTERACTIVE}, .side-scroll`;
 const ACTIVATES = new Set(['Space', 'Enter', 'NumpadEnter']);
-// The control a pointer focused: Chrome's :focus-visible turns true on the very keydown being handled, so cannot tell.
+const SCROLLS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'Home', 'End']);
+// What a pointer focused: Chrome's :focus-visible turns true on the very keydown being handled, so cannot tell.
 let pointerFocused: Element | null = null;
 const pointerDown = (event: PointerEvent) => {
-  pointerFocused = event.target instanceof Element ? event.target.closest(INTERACTIVE) : null;
+  pointerFocused = event.target instanceof Element ? event.target.closest(FOCUSABLE) : null;
 };
 const focusOut = (event: FocusEvent) => {
   if (event.target === pointerFocused) pointerFocused = null;
 };
-// Space or Enter on a control the keyboard focused activates that control only, never the game's control too.
+// A key the keyboard-focused control or scrolling area uses itself goes to it only, never to the game's control too.
 function gameControl(event: KeyboardEvent): string | undefined {
   const control = state.value.keyControl(event.code);
   if (control === undefined || event.defaultPrevented || !mayAct.value) return undefined;
-  const target = event.target instanceof Element ? event.target.closest(INTERACTIVE) : null;
-  return ACTIVATES.has(event.code) && target !== null && target !== pointerFocused ? undefined : control;
+  const target = event.target instanceof Element ? event.target.closest(FOCUSABLE) : null;
+  if (target === null || target === pointerFocused) return control;
+  return (target.matches(INTERACTIVE) ? ACTIVATES : SCROLLS).has(event.code) ? undefined : control;
 }
 // Keys the game took on their way down; their release is prevented too, so the button a click focused stays still.
 const taken = new Set<string>();
