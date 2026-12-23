@@ -121,31 +121,31 @@ function answerFrame(message: Extract<ToPage, { type: 'answer' | 'unreachable' }
   else unreachable(message.requestId);
 }
 
-socket.addEventListener('message', (event) => {
-  const arrived = Date.now();
-  const message = JSON.parse(String(event.data)) as ToPage;
-  if (message.type === 'answer' || message.type === 'unreachable') return answerFrame(message);
-  if (message.type === 'notice') {
-    bar.notice = message.notice;
-    return;
-  }
-  // The seat is told once the first table has checked it against the seats there are, or chosen it from whose turn it is.
-  const first = shown === null;
-  // A world awaits no seat in turn, so its tab stays on the seat in its address, or seat 1.
-  if (first && message.isWorld) following = false;
-  shown = message;
-  receivedAt = arrived;
-  bar.table = message;
+// The bar says what the table said, but keeps its notice through the table shown again for this page's own seat change.
+function tell(message: Extract<ToPage, { type: 'table' }>, first: boolean): void {
   const echo = changingSeat;
   changingSeat = false;
   const said = [seatProblem(message, first), message.notice].filter((told) => told !== undefined).join(' ');
   if (!(echo && said === '')) bar.notice = said;
-  if (first) {
-    if (following) seat = followedSeat(message, null);
-    bar.seat = seat;
-    bar.following = following;
-    send({ type: 'seat', seat });
-  }
+}
+
+// The seat is told once the first table has checked it against the seats there are, or chosen it from whose turn it is.
+function takeSeat(message: Extract<ToPage, { type: 'table' }>): void {
+  // A world awaits no seat in turn, so its tab stays on the seat in its address, or seat 1.
+  if (message.isWorld) following = false;
+  if (following) seat = followedSeat(message, null);
+  bar.seat = seat;
+  bar.following = following;
+  send({ type: 'seat', seat });
+}
+
+function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number): void {
+  const first = shown === null;
+  shown = message;
+  receivedAt = arrived;
+  bar.table = message;
+  tell(message, first);
+  if (first) takeSeat(message);
   showRoster();
   showFrame(true);
   if ((seatPage(message, seat).frame?.events.length ?? 0) > 0) {
@@ -155,6 +155,14 @@ socket.addEventListener('message', (event) => {
     if (!frameReady) send({ type: 'playback', holding: false, eventsId: lastEventsId });
   }
   follow();
+}
+
+socket.addEventListener('message', (event) => {
+  const arrived = Date.now();
+  const message = JSON.parse(String(event.data)) as ToPage;
+  if (message.type === 'answer' || message.type === 'unreachable') answerFrame(message);
+  else if (message.type === 'notice') bar.notice = message.notice;
+  else showTable(message, arrived);
 });
 socket.addEventListener('close', () => {
   unanswered.forEach(unreachable);
@@ -182,6 +190,14 @@ function frameLoaded(): void {
   follow();
 }
 
+// The host's bots wait while the frame holds the page; a following tab waits until the last events have played.
+function playbackChanged(data: { readonly holding?: unknown; readonly playing?: unknown; readonly eventsId?: number }): void {
+  send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
+  if (data.eventsId !== lastEventsId || data.playing !== false) return;
+  playingBack = false;
+  follow();
+}
+
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
   const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; playing?: unknown; eventsId?: number };
@@ -189,13 +205,8 @@ window.addEventListener('message', (event) => {
   if (data.type === 'game_ready') return frameLoaded();
   // Until the frame loaded for this seat says it is ready, what comes is from the one it replaced, for the seat before.
   if (!frameReady) return;
-  if (data.type === 'playback') {
-    send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
-    if (data.eventsId === lastEventsId && data.playing === false) {
-      playingBack = false;
-      follow();
-    }
-  } else if (data.type === 'server_request' && typeof data.requestId === 'string') {
+  if (data.type === 'playback') playbackChanged(data);
+  else if (data.type === 'server_request' && typeof data.requestId === 'string') {
     askTable(data.requestId, data.op, data.payload);
   }
 });

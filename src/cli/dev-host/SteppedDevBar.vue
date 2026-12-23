@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // The dev host's bar over a boardsmith/stepped table: the seat menu, the game's controls and the panels for its moves and its deal.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { Json } from '../../stepped/index.js';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { handleEscape } from '../../ui/utils/escape.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
+import DevSeatMenu from './DevSeatMenu.vue';
+import DevTableSetup from './DevTableSetup.vue';
 
-const props = defineProps<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; notice: string }>();
+defineProps<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; notice: string }>();
 const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal] }>();
 
 const seatMenuOpen = ref(false);
@@ -14,14 +15,6 @@ const moreOpen = ref(false);
 const movesOpen = ref(false);
 const setupOpen = ref(false);
 const root = ref<HTMLElement | null>(null);
-
-const seats = computed(() =>
-  Array.from({ length: props.table?.seats ?? 0 }, (_, i) => {
-    const seat = i + 1;
-    // The table's name for a seat says when a bot plays it.
-    return { seat, name: props.table?.players.find((player) => player.seat === seat)?.name ?? `Seat ${seat}`, open: props.table?.openSeats.includes(seat) === true };
-  }),
-);
 
 function closeMenus(): void {
   seatMenuOpen.value = false;
@@ -73,31 +66,6 @@ function stepLabel(step: DevTableShown['moves'][number]): string {
   if ('presence' in step) return `Seat ${step.seat} ${step.presence === 'arrive' ? 'arrives' : step.presence === 'depart' ? 'departs' : 'leaves'}`;
   return `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`;
 }
-
-type Option = DevTableShown['options'][number];
-const optionLabel = (option: Option): string => (option.type === 'select' ? (option.choices.find(({ value }) => value === option.value)?.label ?? String(option.value)) : String(option.value));
-
-// The deal form starts from the deal the table has, as the panel opens and whenever the table is dealt again.
-const dealSeed = ref('');
-const dealSeats = ref(0);
-const dealOptions = ref<Record<string, Json>>({});
-function fillDeal(): void {
-  if (props.table === null) return;
-  dealSeed.value = props.table.seed;
-  dealSeats.value = props.table.seats;
-  dealOptions.value = Object.fromEntries(props.table.options.map(({ id, value }) => [id, value]));
-}
-watch(() => JSON.stringify([props.table?.seed, props.table?.seats, props.table?.options]), fillDeal);
-function toggleSetup(): void {
-  setupOpen.value = !setupOpen.value;
-  closeMenus();
-  if (setupOpen.value) fillDeal();
-}
-function toggleMoves(): void {
-  movesOpen.value = !movesOpen.value;
-  closeMenus();
-}
-const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, options: { ...dealOptions.value } });
 </script>
 
 <template>
@@ -108,31 +76,15 @@ const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, 
         <button type="button" class="dev-bar__seat-button" aria-haspopup="true" aria-controls="dev-seat-menu" :aria-expanded="seatMenuOpen" :disabled="table === null" @click="moreOpen = false; seatMenuOpen = !seatMenuOpen">
           {{ following ? `Following · Seat ${seat}` : `Seat ${seat}` }} ▾
         </button>
-        <div v-if="seatMenuOpen" id="dev-seat-menu" class="dev-bar__menu dev-bar__menu--seats" role="group" aria-label="Seat">
-          <template v-if="!table?.isWorld">
-            <button type="button" class="dev-bar__item" :aria-pressed="following" @click="chosen(() => emit('follow'))">
-              <span aria-hidden="true">{{ following ? '◉' : '○' }}</span> Follow whose turn it is
-            </button>
-            <div class="dev-bar__sep"></div>
-          </template>
-          <button
-            v-for="each in seats"
-            :key="each.seat"
-            type="button"
-            class="dev-bar__item"
-            :title="each.open ? 'A tab plays this seat' : 'No tab plays this seat'"
-            :aria-pressed="!following && each.seat === seat"
-            @click="chosen(() => emit('seat', each.seat))"
-          >
-            <span class="dev-bar__dot" :class="each.open ? 'is-open' : 'is-closed'" aria-hidden="true"></span>
-            {{ each.name }}
-            <span v-if="each.seat === seat" class="dev-bar__you">(you)</span>
-          </button>
-          <template v-if="table?.isWorld">
-            <div class="dev-bar__sep"></div>
-            <button type="button" class="dev-bar__item" @click="chosen(() => emit('leave'))">Leave seat {{ seat }}</button>
-          </template>
-        </div>
+        <DevSeatMenu
+          v-if="seatMenuOpen && table"
+          :table="table"
+          :seat="seat"
+          :following="following"
+          @seat="(chosenSeat) => chosen(() => emit('seat', chosenSeat))"
+          @follow="chosen(() => emit('follow'))"
+          @leave="chosen(() => emit('leave'))"
+        />
       </div>
       <button type="button" class="dev-bar__more" aria-label="More dev controls" aria-haspopup="true" aria-controls="dev-actions" :aria-expanded="moreOpen" @click="seatMenuOpen = false; moreOpen = !moreOpen">…</button>
       <div id="dev-actions" class="dev-bar__actions" :class="{ 'is-open': moreOpen }">
@@ -144,8 +96,8 @@ const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, 
           :title="`The time limit is ${table.timer.seconds} seconds; when it runs out the platform makes ${table.timer.idle} for each seat it is offered and available to.`"
           @click="chosen(() => emit('expire'))"
         >Run out the timer</button>
-        <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="toggleMoves">Moves ({{ table?.moves.length ?? 0 }})</button>
-        <button type="button" class="dev-bar__button" :class="{ 'is-on': setupOpen }" :aria-expanded="setupOpen" aria-controls="dev-setup" @click="toggleSetup">Table setup</button>
+        <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="closeMenus(); movesOpen = !movesOpen">Moves ({{ table?.moves.length ?? 0 }})</button>
+        <button type="button" class="dev-bar__button" :class="{ 'is-on': setupOpen }" :aria-expanded="setupOpen" aria-controls="dev-setup" @click="closeMenus(); setupOpen = !setupOpen">Table setup</button>
         <button type="button" class="dev-bar__button" @click="chosen(() => emit('save'))">Save as test</button>
       </div>
     </div>
@@ -156,31 +108,12 @@ const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, 
         <button type="button" class="dev-bar__button" :aria-current="table.at === i + 1 ? 'step' : undefined" @click="emit('travel', i + 1)">{{ i + 1 }}. {{ stepLabel(step) }}</button>
       </li>
     </ol>
-    <section v-if="setupOpen && table" id="dev-setup" class="dev-bar__panel dev-bar__setup" aria-label="Table setup">
-      <dl class="dev-bar__facts">
-        <div><dt>Players</dt><dd>{{ table.seats }}</dd></div>
-        <div><dt>Bot seats</dt><dd>{{ table.bots.length === 0 ? 'none' : `${table.bots.join(', ')} (${table.botLevel})` }}</dd></div>
-        <div><dt>Seed</dt><dd data-testid="game-seed">{{ table.seed }}</dd></div>
-        <div v-for="option in table.options" :key="option.id"><dt>{{ option.label }}</dt><dd>{{ optionLabel(option) }}</dd></div>
-      </dl>
-      <form class="dev-bar__deal" @submit.prevent="deal">
-        <label>Seed <input v-model="dealSeed" type="text" required /></label>
-        <label v-if="table.playerRange.min < table.playerRange.max">Players <input v-model.number="dealSeats" type="number" :min="table.playerRange.min" :max="table.playerRange.max" step="1" required /></label>
-        <label v-for="option in table.options" :key="option.id">
-          {{ option.label }}
-          <select v-if="option.type === 'select'" v-model="dealOptions[option.id]">
-            <option v-for="choice in option.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
-          </select>
-          <input v-else-if="option.type === 'boolean'" v-model="dealOptions[option.id]" type="checkbox" />
-          <input v-else v-model.number="dealOptions[option.id]" type="number" :min="option.min" :max="option.max" :step="option.step ?? 'any'" required />
-        </label>
-        <button type="submit" class="dev-bar__button dev-bar__button--primary">Deal</button>
-      </form>
-    </section>
+    <DevTableSetup v-if="setupOpen && table" :table="table" @deal="(dealt) => emit('deal', dealt)" />
   </header>
 </template>
 
-<style scoped>
+<style>
+/* Unscoped, as the seat menu and Table setup draw with these classes too; dev-bar__ keeps them to this bar. */
 .dev-bar {
   position: relative;
   z-index: 30;
