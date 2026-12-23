@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRulesWorkers } from '../dev-host/rules-worker.js';
@@ -245,6 +245,7 @@ export const game = rules.game({
   players: { min: 2, max: 4 },
   options: { pile: { type: 'number', label: 'Stones in the pile', default: 15, min: 5, max: 30 } },
   setup: ({ options }) => ({ stones: options.pile }),
+  scenarios: { 'Two left': () => ({ stones: 2 }), 'Half the pile': ({ options }) => ({ stones: options.pile / 2 }) },
   moves: { take: rules.move({ label: 'Take', who: () => [1] }).apply(({ draft }) => { draft.stones -= 1; }) },
   bot: { fill: (view) => view, score: () => 0.5 },
 });
@@ -262,6 +263,43 @@ describe("boardsmith dev's deal from the dev bar", () => {
     expect(table()).toMatchObject({ seats: 4, seed: 'chosen', options: [{ id: 'pile', value: 9 }], frames: { 1: { view: { data: { stones: 9 } } } } });
     await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: {} });
     expect(table()).toMatchObject({ seats: 4, notice: 'The bot plays seat 3, which a table of 2 does not have. Deal at least 3 seats, or start boardsmith dev with other --bot seats.' });
+  });
+
+  it('deals the scenario the page picks, and keeps it through a reload, a new game and a saved recording (#2184)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    expect(table()).toMatchObject({ scenarios: ['Two left', 'Half the pile'], scenario: null });
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: { pile: 20 }, scenario: 'Half the pile' });
+    expect(table()).toMatchObject({ scenario: 'Half the pile', frames: { 1: { view: { data: { stones: 10 } } } } });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: table().frames[1]!.view.offers!.step } });
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    expect(table()).toMatchObject({ scenario: 'Half the pile', moves: [{ move: 'take' }], frames: { 1: { view: { data: { stones: 9 } } } } });
+    await page.receive({ type: 'restart' });
+    expect(table()).toMatchObject({ scenario: 'Half the pile', moves: [], frames: { 1: { view: { data: { stones: 10 } } } } });
+    await page.receive({ type: 'save' });
+    const saved = (told.at(-1) as { notice: string }).notice.match(/^Saved (\S+);/)![1]!;
+    expect(JSON.parse(readFileSync(join(cwd, saved), 'utf8'))).toMatchObject({ scenario: 'Half the pile', options: { pile: 20 }, data: { stones: 10 } });
+  });
+
+  it('deals a new game from what reloaded rules took of the deal, once they drop its scenario or an option (#2184 review F1, F3)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: { pile: 20 }, scenario: 'Two left' });
+    const rules = join(cwd, 'src', 'rules', 'index.ts');
+    writeFileSync(rules, dealtSource.replace("'Two left'", "'Three left'").replace('max: 30', 'max: 18'));
+    await host.reload(rules);
+    expect(table()).toMatchObject({ scenario: null, options: [{ id: 'pile', value: 15 }] });
+    await page.receive({ type: 'restart' });
+    expect(table().notice).toBeUndefined();
+    expect(table()).toMatchObject({ scenario: null, options: [{ id: 'pile', value: 15 }], frames: { 1: { view: { data: { stones: 15 } } } } });
   });
 
   it("gives each seat its own colour from the game's palette, as the lobby does, kept through a deal (#2174)", async () => {
@@ -477,6 +515,21 @@ describe("boardsmith dev's campaign", () => {
 
     const again = await open();
     expect(again.sittings()).toBe(2);
+  });
+
+  it('carries nothing from a sitting dealt from a scenario, and deals the scenario again (#2184 review F4)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource.replace('  moves: {', "  scenarios: { 'Tenth sitting': () => ({ sittings: 10, done: false }) },\n  moves: {") });
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'deal', seed: 'test', seats: 1, options: {}, scenario: 'Tenth sitting' });
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: table().frames[1]!.view.offers!.step } });
+    await page.receive({ type: 'restart' });
+    expect(table()).toMatchObject({ scenario: 'Tenth sitting', notice: 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.', frames: { 1: { view: { data: { sittings: 10, done: false } } } } });
+    expect(existsSync(store)).toBe(false);
   });
 });
 

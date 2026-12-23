@@ -40,6 +40,9 @@ export interface DevTableShown {
   readonly seed: string;
   readonly playerRange: { readonly min: number; readonly max: number };
   readonly options: readonly ({ readonly id: string; readonly value: Json } & GameOption)[];
+  // The scenarios the game declares, and the one the game was dealt from: null for the game's own setup.
+  readonly scenarios: readonly string[];
+  readonly scenario: string | null;
 }
 
 // What a new game starts from.
@@ -48,6 +51,8 @@ export interface Deal {
   readonly seats: number;
   // The options chosen; each one left out plays at its default.
   readonly options: Readonly<Record<string, Json>>;
+  // The scenario to deal from in place of the game's own setup.
+  readonly scenario?: string;
 }
 
 interface Position {
@@ -87,7 +92,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       return false;
     }
   });
-  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(accepted)) };
+  // Reloaded rules may no longer declare the scenario the last deal chose, which deals from the game's own setup.
+  const declared = options.scenario !== undefined && Object.hasOwn(game.scenarios ?? {}, options.scenario);
+  if (options.scenario !== undefined && !declared) refused.push(`${game.name} has no scenario "${options.scenario}" now, so dev dealt from its own setup.`);
+  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(accepted)), ...(declared ? { scenario: options.scenario } : {}) };
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
@@ -113,8 +121,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   };
 
   // Plays the moves again; the first one the rules refuse or throw at, and every move after it, is dropped.
-  const replay = (list: readonly RecordedStep[]): { readonly dropped?: { readonly index: number; readonly reason: string } } => {
-    const replayed: Position[] = [begin()];
+  const replay = (list: readonly RecordedStep[], first = begin()): { readonly dropped?: { readonly index: number; readonly reason: string } } => {
+    const replayed: Position[] = [first];
     const kept: RecordedStep[] = [];
     const keptRows: UndoRow[] = [];
     let dropped: { readonly index: number; readonly reason: string } | undefined;
@@ -140,7 +148,6 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     fresh = [];
     return dropped === undefined ? {} : { dropped };
   };
-  replay([]);
 
   const record = (step: RecordedStep): Answer => {
     const played = after(positions[at]!, step);
@@ -230,34 +237,54 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: deal.seats, seat, seed: `${deal.seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
+  // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw.
+  const showing = (): DevTableShown => {
+    const position = positions[at]!;
+    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
+    const watching = watcher(position, fresh);
+    const notice = notices.join(' ');
+    const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
+    const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
+    const seatOffers = offers(game, position.state);
+    return {
+      seats: deal.seats,
+      moves,
+      at,
+      frames,
+      watcher: watching,
+      players,
+      isWorld: game.world === true,
+      timer: due(game, position.state).timer,
+      awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(game, seatOffers[seat]!)),
+      bots: options.bots,
+      botLevel: BOT_LEVEL,
+      seed: deal.seed,
+      playerRange: game.players,
+      options: Object.entries(game.options).map(([id, option]) => ({ id, ...option, value: deal.options[id]! })),
+      scenarios: Object.keys(game.scenarios ?? {}),
+      scenario: deal.scenario ?? null,
+      ...(notice === '' ? {} : { notice }),
+    };
+  };
+
+  // A scenario is the author's own position, so one the table cannot show is refused, naming it, before it replaces the table.
+  const dealFresh = (): void => {
+    replay([]);
+    if (deal.scenario === undefined) return;
+    try {
+      showing();
+    } catch (error) {
+      throw new Error(`The scenario "${deal.scenario}" deals a position dev cannot show: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  dealFresh();
+
   return {
     shown(): DevTableShown {
-      const position = positions[at]!;
-      const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
-      const watching = watcher(position, fresh);
-      const notice = notices.join(' ');
+      const shown = showing();
       notices = [];
       fresh = [];
-      const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
-      const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
-      const seatOffers = offers(game, position.state);
-      return {
-        seats: deal.seats,
-        moves,
-        at,
-        frames,
-        watcher: watching,
-        players,
-        isWorld: game.world === true,
-        timer: due(game, position.state).timer,
-        awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(game, seatOffers[seat]!)),
-        bots: options.bots,
-        botLevel: BOT_LEVEL,
-        seed: deal.seed,
-        playerRange: game.players,
-        options: Object.entries(game.options).map(([id, option]) => ({ id, ...option, value: deal.options[id]! })),
-        ...(notice === '' ? {} : { notice }),
-      };
+      return shown;
     },
     // Plays the work the game waits on, or hands out a bot seat's search: null when it owes neither, or while the table stands back in time.
     owed(): Answer | { readonly search: BotSearch } | null {
@@ -354,22 +381,26 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     // A new sitting, from what the last one carried and a new deal.
     restart(next: Carried | null, nextDeal: Deal): void {
       const chosen = chooseOptions(game.name, game.options, nextDeal.options);
-      const was = { carried, deal };
+      const was = { carried, deal, positions, moves, rows, at, fresh };
       carried = next;
       deal = { ...nextDeal, options: chosen };
       try {
-        replay([]);
+        dealFresh();
       } catch (error) {
-        ({ carried, deal } = was);
+        ({ carried, deal, positions, moves, rows, at, fresh } = was);
         throw error;
       }
+    },
+    // The deal the table plays, which leaves out what reloaded rules no longer take.
+    dealt(): Deal {
+      return deal;
     },
     resume(list: readonly RecordedStep[]): string | undefined {
       const { dropped } = replay(list);
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
-      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(carried === null ? {} : { carried }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
+      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(carried === null ? {} : { carried }), ...(deal.scenario === undefined ? {} : { scenario: deal.scenario }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
     },
   };
 }

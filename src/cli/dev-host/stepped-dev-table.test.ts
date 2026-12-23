@@ -347,6 +347,51 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(table.shown().frames[1]!.view.data).toEqual({ tokens: { 2: { seat: 2, spent: false } } });
   });
 
+  describe('scenarios', () => {
+    const scenarioGame = (scenarios: Readonly<Record<string, () => { readonly stones: number; readonly turn: number }>>): GameRules<unknown> =>
+      ({ ...stones(3), scenarios } as unknown as GameRules<unknown>);
+    const declared = scenarioGame({ 'Two left': () => ({ stones: 2, turn: 2 }), 'Last stone': () => ({ stones: 1, turn: 1 }) });
+
+    it('names the scenarios for the table setup, and deals one at any seed, keeping it for a new game, a reload and a recording that replays', () => {
+      const table = createDevTable(declared, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      expect(table.shown()).toMatchObject({ scenarios: ['Two left', 'Last stone'], scenario: null, frames: { 1: { view: { data: { stones: 7 } } } } });
+      table.restart(null, { seed: 'again', seats: 2, options: {}, scenario: 'Two left' });
+      expect(table.shown()).toMatchObject({ scenario: 'Two left', frames: { 1: { view: { data: { stones: 2, turn: 2 } } } } });
+      take(table, 2, 1);
+      const recording = table.recording();
+      expect(recording.scenario).toBe('Two left');
+      expect(replay(declared, recording).data).toEqual({ stones: 1, turn: 1 });
+      const reloaded = createDevTable(declared, { seats: 2, seed: 'again', options: {}, scenario: 'Two left', carried: null, bots: [] });
+      expect(reloaded.resume(recording.moves)).toBeUndefined();
+      expect(reloaded.shown().frames[1]!.view.data).toEqual({ stones: 1, turn: 1 });
+    });
+
+    it('refuses a scenario whose setup throws, leaves out a field the schema declares, or deals a position it cannot show, naming it, and keeps the table as it was', () => {
+      const broken = { ...scenarioGame({ Throws: () => { throw new Error('no such pile'); }, Partial: () => ({ stones: 2 }) as never }), derived: { shared: (shown: { stones: number }) => { if (shown.stones === 0) throw new Error('nothing to count'); return {}; } } } as unknown as GameRules<unknown>;
+      const empty = { ...broken, scenarios: { ...broken.scenarios, Empty: () => ({ stones: 0, turn: 1 }) } } as GameRules<unknown>;
+      const table = createDevTable(empty, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      take(table, 1, 1);
+      expect(() => table.restart(null, { seed: 'again', seats: 2, options: {}, scenario: 'Throws' })).toThrow('The scenario "Throws" did not start: no such pile');
+      expect(() => table.restart(null, { seed: 'again', seats: 2, options: {}, scenario: 'Partial' })).toThrow('The scenario "Partial" did not start: it leaves out turn, which the schema of Stones declares. Give turn a value in the scenario.');
+      expect(() => table.restart(null, { seed: 'again', seats: 2, options: {}, scenario: 'Empty' })).toThrow('The scenario "Empty" deals a position dev cannot show: nothing to count');
+      expect(table.shown()).toMatchObject({ seed: 'dev', scenario: null, moves: [{ seat: 1 }], frames: { 1: { view: { data: { stones: 6 } } } } });
+    });
+
+    it("refuses a scenario whose result the table cannot show, keeping the table, and refuses to load rules on such a scenario (#2184 review F2)", () => {
+      const game = { ...scenarioGame({ Won: () => ({ stones: 0, turn: 1 }) }), result: () => { throw new Error('no winner yet'); } } as GameRules<unknown>;
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      take(table, 1, 1);
+      expect(() => table.restart(null, { seed: 'dev', seats: 2, options: {}, scenario: 'Won' })).toThrow('The scenario "Won" deals a position dev cannot show: no winner yet');
+      expect(table.shown()).toMatchObject({ scenario: null, moves: [{ seat: 1 }], frames: { 1: { view: { data: { stones: 6 } } } } });
+      expect(() => createDevTable(game, { seats: 2, seed: 'dev', options: {}, scenario: 'Won', carried: null, bots: [] })).toThrow('The scenario "Won" deals a position dev cannot show: no winner yet');
+    });
+
+    it('deals from the game\'s own setup, and says so, when reloaded rules no longer declare the scenario', () => {
+      const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, scenario: 'Two left', carried: null, bots: [] });
+      expect(table.shown()).toMatchObject({ scenario: null, notice: 'Stones has no scenario "Two left" now, so dev dealt from its own setup.', frames: { 1: { view: { data: { stones: 7 } } } } });
+    });
+  });
+
   it('saves what it played as a recording the test kit replays', () => {
     const game = stones(3);
     const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });

@@ -12,6 +12,12 @@ export interface SteppedTableStart {
   readonly bots: readonly number[];
 }
 
+// What a worker's table started on: why it stands before the last move, and the deal it took, without what reloaded rules no longer take.
+export interface SteppedTableReady {
+  readonly dropped: string | null;
+  readonly deal: Deal;
+}
+
 // A bundle runs as the table, or as the bots' search beside it, so the table answers the seats while a bot searches.
 export type SteppedWorkerStart = { readonly role: 'table'; readonly start: SteppedTableStart } | { readonly role: 'search' };
 
@@ -69,6 +75,6 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
       restart: ([next, nextDeal]) => table.restart(next, nextDeal),
       recording: () => table.recording(),
     };
-    return { ready: { dropped }, handlers };
+    return { ready: { dropped, deal: table.dealt() } satisfies SteppedTableReady, handlers };
   });
 }

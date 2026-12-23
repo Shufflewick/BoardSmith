@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count and options, and each seat's colour from the palette (#2174).
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count, options and scenario (#2184), and each seat's colour from the palette (#2174).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -21,6 +21,12 @@ export const game = rules.game({
   players: { min: 2, max: 3 },
   options: { pile: { type: 'number', label: 'Stones in the pile', default: 15, min: 5, max: 30 } },
   setup: ({ options }) => ({ stones: options.pile, turn: 1 }),
+  scenarios: {
+    'Last stone': () => ({ stones: 1, turn: 2 }),
+    Broken: () => {
+      throw new Error('no pile');
+    },
+  },
   moves: { take },
 });
 `;
@@ -140,6 +146,24 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       await shows(page, 'Following · Seat 2');
       await page.getByRole('button', { name: 'New game' }).click();
       await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      await shows(page, 'Following · Seat 1');
+    });
+    await check('desktop: Table setup deals a scenario the game declares, and refuses one whose setup throws, naming it, keeping the table', async () => {
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      await setup.getByLabel('Scenario').selectOption('Last stone');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      const dealt = await waitUntil(() => setup.getByTestId('game-scenario').textContent(), (text) => text === 'Last stone');
+      assert(dealt === 'Last stone', `the setup shows the scenario ${dealt}`);
+      await shows(page, 'Following · Seat 2');
+      await setup.getByLabel('Scenario').selectOption('Broken');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      const said = 'The scenario "Broken" did not start: no pile';
+      const notice = await waitUntil(() => page.locator('.dev-bar__notice').textContent(), (text) => text === said);
+      assert(notice === said, `the bar says ${JSON.stringify(notice)}`);
+      assert((await setup.getByTestId('game-scenario').textContent()) === 'Last stone', 'the refused scenario replaced the table');
+      await setup.getByLabel('Scenario').selectOption('');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      await waitUntil(() => setup.getByTestId('game-scenario').textContent(), (text) => text === 'none');
       await shows(page, 'Following · Seat 1');
     });
     await page.close();
