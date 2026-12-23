@@ -213,6 +213,10 @@ function gameControl(event: KeyboardEvent): string | undefined {
 // Keys the game took on their way down; their release is prevented too, so the button a click focused stays still.
 const taken = new Set<string>();
 function keyDown(event: KeyboardEvent): void {
+  if (event.metaKey) {
+    letGoOfKeys();
+    return;
+  }
   const control = gameControl(event);
   if (control === undefined) return;
   event.preventDefault();
@@ -223,7 +227,15 @@ function keyUp(event: KeyboardEvent): void {
   if (taken.delete(event.code)) event.preventDefault();
   hold(`key:${event.code}`, null);
 }
-const blurred = () => state.value.releaseAll();
+// A Mac browser sends no keyup for a key let go while Cmd is down, so with Cmd down the game holds no key.
+function letGoOfKeys(): void {
+  for (const code of taken) hold(`key:${code}`, null);
+  taken.clear();
+}
+function blurred(): void {
+  taken.clear();
+  state.value.releaseAll();
+}
 
 syncReducedMotionClass();
 

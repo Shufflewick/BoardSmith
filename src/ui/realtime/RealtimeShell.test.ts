@@ -214,6 +214,60 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(await step()).toBeNull();
   });
 
+  // A Mac browser sends no keyup for a key let go while Cmd is down, so no key may hold a control past Cmd going down.
+  const cmd = (target: EventTarget) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta', metaKey: true }));
+
+  it('lets go of a key held when Cmd goes down, as its keyup may never come (#2156)', async () => {
+    const shell = await joined(1);
+    key('keydown', document.body, 'ArrowUp');
+    expect(await step()).toEqual({ move: 'up' });
+    cmd(document.body);
+    await nextTick();
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
+    expect(await step()).toBeNull();
+  });
+
+  it('lets go of a panel button held by Space when Cmd goes down (#2156)', async () => {
+    const shell = await joined(1);
+    const up = button(shell, 'up').element as HTMLButtonElement;
+    up.focus();
+    key('keydown', up, 'Space');
+    expect(await step()).toEqual({ move: 'up' });
+    cmd(up);
+    await nextTick();
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
+    expect(await step()).toBeNull();
+  });
+
+  it('leaves a key pressed with Cmd down to the browser as a shortcut, and holds no control with it (#2156)', async () => {
+    const shell = await joined(1);
+    const shortcut = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowUp', metaKey: true });
+    document.body.dispatchEvent(shortcut);
+    expect(shortcut.defaultPrevented).toBe(false);
+    const up = button(shell, 'up').element as HTMLButtonElement;
+    up.focus();
+    up.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Enter', metaKey: true }));
+    expect(await step()).toBeNull();
+  });
+
+  it('leaves the release of a key it took to the browser once the page lost focus and let go of it (#2156)', async () => {
+    await joined(1);
+    key('keydown', document.body, 'Space');
+    window.dispatchEvent(new Event('blur'));
+    const release = new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'Space' });
+    document.body.dispatchEvent(release);
+    expect(release.defaultPrevented).toBe(false);
+  });
+
+  it('keeps a pointer hold on a panel button when Cmd goes down (#2156)', async () => {
+    const shell = await joined(1);
+    pointer('pointerdown', button(shell, 'down').element);
+    expect(await step()).toEqual({ move: 'down' });
+    cmd(document.body);
+    expect(await step()).toEqual({ move: 'down' });
+  });
+
   it('keeps a mouse press on a panel button from taking focus, so Space still reaches the game', async () => {
     const shell = await joined(1);
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
