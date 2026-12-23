@@ -85,8 +85,8 @@ async function framedTutorial(game: GameRules<unknown> = checkers as never) {
   };
   table();
   const fromHost = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick', ...data }, source: host as unknown as Window }));
-  const fromTable = (data: object) => {
-    window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source: table() }));
+  const fromTable = (data: object, source: Window = table()) => {
+    window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source }));
     return workers.idle();
   };
   const told = () => host.postMessage.mock.calls.map(([message]) => message as Record<string, unknown>);
@@ -249,16 +249,28 @@ describe("a tutorial's lessons", () => {
   it('starts each run on a fresh table page, so nothing the learner had begun or been told carries into it', async () => {
     const page = await framedTutorial(counting as never);
     await page.fromTable({ type: 'game_ready', hostBar: true });
-    const frame = document.querySelector('iframe')!;
-    frame.removeAttribute('src');
+    const replaced = document.querySelector('iframe')!;
     const sent = page.toldTable().length;
     lessonPicker().value = 'ten';
     lessonPicker().dispatchEvent(new Event('change'));
     await page.idle();
-    expect(frame.getAttribute('src')).toBe('./index.html');
+    expect([...document.querySelectorAll('iframe')].map((frame) => [frame === replaced, frame.getAttribute('src')])).toEqual([[false, './index.html']]);
     expect(page.toldTable()).toHaveLength(sent);
     await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.toldTable().slice(sent).map(({ type }) => type)).toEqual(['init', 'host_chrome', 'roster', 'game_state']);
+  });
+
+  it('hears nothing more from the table page a Retry replaced, even one still loading, so the fresh table opens with no move made', async () => {
+    const page = await framedTutorial(counting as never);
+    const replaced = document.querySelector('iframe')!.contentWindow!;
+    document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+    await page.idle();
+    await page.fromTable({ type: 'game_ready', hostBar: true }, replaced);
+    await page.fromTable({ type: 'server_request', requestId: 'r2', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } }, replaced);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(answers(page)).toEqual([]);
+    expect(lastTotal(page)).toBe(0);
+    expect(barText()).toBe('Add two.');
   });
 
   it('starts the lesson a link names', async () => {

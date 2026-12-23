@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165).
+// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165), and never plays a move from the table page a new run replaced (#2176).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -181,6 +181,38 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await fieldIs(counting, 'total', '6');
       await reloadingTable(counting, () => tutorialOf(counting).getByRole('button', { name: 'Retry' }).click());
       await showsStep(counting, 'Reach six yourself.');
+      await fieldIs(counting, 'total', '3');
+      await press(counting, 'Add');
+      await press(counting, '3');
+      await showsStep(counting, 'You reached six.');
+    });
+    await check('counting: a move the replaced table page sends while the fresh one loads is never played in the new run (#2176)', async () => {
+      const tutorial = await (await counting.locator('#tutorial').elementHandle()).contentFrame();
+      await tutorial.evaluate(() => {
+        const send = document.querySelector('iframe').contentWindow.Function('data', "parent.postMessage(data, '*')");
+        window.fromReplacedTable = (data) => {
+          try {
+            send(data);
+          } catch {
+            // A table page that has been discarded cannot post at all.
+          }
+        };
+      });
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      await counting.route('**/counting/index.html', async (route) => {
+        await held;
+        await route.continue();
+      }, { times: 1 });
+      await tutorialOf(counting).getByRole('button', { name: 'Retry' }).click();
+      await showsStep(counting, 'Reach six yourself.');
+      await tutorial.evaluate(() => {
+        window.fromReplacedTable({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
+        window.fromReplacedTable({ source: 'shufflewick-game', type: 'server_request', requestId: 'stale', op: 'play', payload: { move: 'add', picks: { amount: 1 }, step: 0 } });
+      });
+      release();
       await fieldIs(counting, 'total', '3');
       await press(counting, 'Add');
       await press(counting, '3');
