@@ -162,6 +162,7 @@ const startsWith = (option: Json, path: readonly Json[]): option is readonly Jso
 const LOST = 'The table could not be reached. Try again.';
 // A play or undo the table did not answer may still have reached it.
 const UNSURE = 'The table could not be reached, so it may not have taken this. Try again.';
+const AMBIGUOUS = 'More than one move can start with this. Choose which in the action panel.';
 
 
 /** A board's playback holding the seat: the reason the panel shows, and the moves it leaves open. */
@@ -308,9 +309,10 @@ export function createSeat<G>(link: TableLink): Seat<G> {
 
   // The one move whose first pick this would start, or null after saying why there is not one.
   const startedBy = (fits: (first: PickOffer) => boolean): string | null => {
+    if (error.value === AMBIGUOUS) error.value = null;
     const starting = [...opening.value].filter(([, first]) => fits(first)).map(([move]) => move);
     if (starting.length === 0 && [...firsts.value].some(([move, first]) => closes(move) && fits(first))) error.value = holding.value!.reason;
-    if (starting.length > 1) error.value = 'More than one move can start with this. Choose which in the action panel.';
+    if (starting.length > 1) error.value = AMBIGUOUS;
     return starting.length === 1 ? starting[0]! : null;
   };
 
@@ -323,8 +325,9 @@ export function createSeat<G>(link: TableLink): Seat<G> {
 
   const pick = async (option: Json): Promise<void> => {
     if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option))))) return;
-    error.value = null;
     const current = making.value!;
+    if (current.next.kind === 'chooseMany' && !current.next.from.some((one) => same(one, option))) return;
+    error.value = null;
     if (current.next.kind !== 'chooseMany') return choose(option);
     const { marked } = current;
     making.value = { ...current, marked: marked.some((one) => same(one, option)) ? marked.filter((one) => !same(one, option)) : [...marked, option] };
@@ -381,27 +384,31 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     const [answers] = await Promise.all([Promise.all(available.map(async ({ move }) => [move, await ask(move, {})] as const)), recheck(asked)]);
     if (asked !== shows) return;
     firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
-    for (const [, answer] of answers) if (!answer.ok) error.value = answer.reason;
+    const refused = answers.flatMap(([, answer]) => (answer.ok ? [] : [answer.reason]));
+    if (refused.length > 0) error.value = refused.at(-1)!;
+    // A move being made says for itself, in recheck, whether the table is still lost.
+    else if (error.value === LOST && making.value === null) error.value = null;
   };
 
-  const ended = (hold: Hold): void => {
-    clearTimeout(hold.limit);
-    holds.value = holds.value.filter((one) => one !== hold);
+  const ended = (ending: readonly Hold[]): void => {
+    for (const one of ending) clearTimeout(one.limit);
+    holds.value = holds.value.filter((one) => !ending.includes(one));
+    if (ending.some((one) => one.reason === error.value) && holding.value?.reason !== error.value) error.value = null;
   };
 
   const hold = (reason: string, playback: PromiseLike<unknown>, { open = [] }: { readonly open?: readonly string[] } = {}): void => {
     if (making.value !== null && !open.includes(making.value.move)) cancel();
     const limit = setTimeout(() => {
       console.error(`[boardsmith] The board's playback "${reason}" held the page for ${PLAYBACK_LIMIT_MS / 60_000} minutes, the most a playback may, so the player may move again. End the promise handed to seat.hold when the playback ends.`);
-      ended(held);
+      ended([held]);
     }, PLAYBACK_LIMIT_MS);
     const held: Hold = { reason, open, limit };
     holds.value = [...holds.value, held];
     Promise.resolve(playback).then(
-      () => ended(held),
+      () => ended([held]),
       (thrown: unknown) => {
         console.error(`[boardsmith] The board's playback "${reason}" failed, so the player may move again: ${thrown instanceof Error ? thrown.message : String(thrown)}`);
-        ended(held);
+        ended([held]);
       },
     );
   };
@@ -458,10 +465,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return holding.value as Holding<G> | null;
     },
     hold,
-    release: () => {
-      for (const one of holds.value) clearTimeout(one.limit);
-      holds.value = [];
-    },
+    release: () => ended(holds.value),
     start,
     pick: (option) => pick(option as Json),
     extend: (square) => extend(square as Json),
