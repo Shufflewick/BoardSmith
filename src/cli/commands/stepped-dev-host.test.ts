@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRulesWorkers } from '../dev-host/rules-worker.js';
-import { answersAtOnce } from '../dev-host/seat-page.js';
+import { pagePlayback } from '../dev-host/page-playback.js';
 import { steppedHostHtml } from './dev-stepped.js';
 import { startSteppedDevHost, type FromPage, type SteppedDevHost, type ToPage } from './stepped-dev-host.js';
 import { steppedProject } from './stepped-project.test-helper.js';
@@ -513,8 +513,8 @@ async function porch() {
   };
 }
 
-// Stones whose every take emits a battle for the seats to play back, or for only the seat that did not take, against a bot in seat 2.
-const battleSource = (to: 'all' | 'other') => `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
+// Stones whose every take emits a battle for the seats to play back, against a bot in seat 2; seat 1 may also shout to one seat at any time.
+const battleSource = `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema, { events: events<{ type: 'battle' }>() });
 export const game = rules.game({
@@ -525,16 +525,22 @@ export const game = rules.game({
     take: rules.move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, emit }) => {
       draft.stones -= 1;
       draft.turn = 3 - seat;
-      emit({ type: 'battle' }${to === 'other' ? ', { to: [3 - seat] }' : ''});
+      emit({ type: 'battle' });
     }),
+    shout: rules
+      .move({ label: 'Shout', who: () => 1 })
+      .number('to', () => ({ min: 1, max: 2 }))
+      .apply(({ emit, picks }) => {
+        emit({ type: 'battle' }, { to: [picks.to] });
+      }),
   },
-  bot: { fill: (view) => view, score: () => 0.5 },
+  bot: { fill: (view) => view, candidates: () => [{ move: 'take', picks: {} }], score: () => 0.5 },
 });
 `;
 
 describe("boardsmith dev's bot and a board's playback", () => {
-  async function battle(to: 'all' | 'other' = 'all') {
-    const cwd = steppedProject({ 'src/rules/index.ts': battleSource(to) });
+  async function battle() {
+    const cwd = steppedProject({ 'src/rules/index.ts': battleSource });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
@@ -544,9 +550,12 @@ describe("boardsmith dev's bot and a board's playback", () => {
     await page.receive({ type: 'seat', seat: 1 });
     const last = () => told.filter((message) => message.type === 'table').at(-1)!;
     const moves = () => watched.filter((message) => message.type === 'table').at(-1)!.moves.length;
-    const take = () => page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: last().frames[1]!.view.offers!.step } });
-    const botMoved = () => tableWhere((table) => table.moves.length === 2);
-    return { page, watched, last, moves, take, botMoved };
+    let requests = 0;
+    const play = (move: string, picks: Readonly<Record<string, number>>) => page.receive({ type: 'request', requestId: `r${++requests}`, seat: 1, op: 'play', payload: { move, picks, step: last().frames[1]!.view.offers!.step } });
+    const take = () => play('take', {});
+    const shout = (to: number) => play('shout', { to });
+    const botMoved = () => tableWhere((table) => table.moves.some((step) => 'seat' in step && 'move' in step && step.seat === 2));
+    return { page, watched, last, moves, take, shout, botMoved };
   }
 
   it("waits for the seat's page to say whether it plays back a move's events, and for the playback to end, before the bot moves", async () => {
@@ -575,26 +584,46 @@ describe("boardsmith dev's bot and a board's playback", () => {
     await botMoved();
   });
 
-  it('plays on once a page that changed seat answers a table with events only for its seat before, sent while its seat message waited its turn (#2183)', async () => {
-    const { page, last, moves, take, botMoved } = await battle('other');
-    await page.receive({ type: 'seat', seat: 2 });
+  it('plays on once a page whose frame reloads for its new seat answers the tables sent for its seat before, as its seat message waited its turn (#2183)', async () => {
+    const { page, last, moves, take, shout, botMoved } = await battle();
+    const frame = pagePlayback();
+    frame.reloaded();
     await take();
-    const sent = last();
-    expect(answersAtOnce(sent, 1, false)).toBe(true);
-    await page.receive({ type: 'seat', seat: 1 });
-    expect(moves()).toBe(1);
-    await page.receive({ type: 'playback', holding: false, eventsId: sent.eventsId });
+    const answers = [frame.shown(last(), 2, false)];
+    await shout(1);
+    answers.push(frame.shown(last(), 2, false));
+    await page.receive({ type: 'seat', seat: 2 });
+    expect(moves()).toBe(2);
+    for (const eventsId of answers) if (eventsId !== undefined) await page.receive({ type: 'playback', holding: false, eventsId });
     await botMoved();
   });
 
-  it("keeps the bots waiting while a page that changed seat plays back the events its new seat had in a table sent for its seat before (#2183)", async () => {
-    const { page, last, moves, take, botMoved } = await battle();
+  it('keeps the bots waiting while a page that changed seat plays back what its new seat was sent, then plays on once it ends (#2183)', async () => {
+    const { page, last, moves, take, shout, botMoved } = await battle();
+    const frame = pagePlayback();
     await take();
-    const sent = last();
-    expect(answersAtOnce(sent, 2, true)).toBe(false);
+    const playing = last().eventsId;
+    expect(frame.shown(last(), 2, true)).toBeUndefined();
+    await shout(1);
+    expect(frame.shown(last(), 2, true)).toBeUndefined();
     await page.receive({ type: 'seat', seat: 2 });
-    expect(moves()).toBe(1);
-    await page.receive({ type: 'playback', holding: false, eventsId: sent.eventsId });
+    expect(moves()).toBe(2);
+    await page.receive({ type: 'playback', holding: false, eventsId: playing });
+    expect(moves()).toBe(2);
+    await page.receive({ type: 'playback', holding: false, eventsId: frame.ended(playing)! });
+    await botMoved();
+  });
+
+  it('plays on once a page that changed seat ends a playback newer than the table the host waits on (#2183)', async () => {
+    const { page, last, take, shout, botMoved } = await battle();
+    const frame = pagePlayback();
+    await take();
+    frame.shown(last(), 2, true);
+    await shout(2);
+    const newer = last().eventsId;
+    expect(frame.shown(last(), 2, true)).toBeUndefined();
+    await page.receive({ type: 'seat', seat: 2 });
+    await page.receive({ type: 'playback', holding: false, eventsId: frame.ended(newer) });
     await botMoved();
   });
 
