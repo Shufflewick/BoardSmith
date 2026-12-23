@@ -51,6 +51,12 @@ const enough = computed(() => {
   return next.kind === 'chooseMany' && count >= next.min && count <= next.max;
 });
 
+const limit = computed(() => {
+  const { next } = props;
+  if (next.kind !== 'chooseMany') return '';
+  return next.min === next.max ? `Choose ${next.min}` : `Choose ${next.min} to ${next.max}`;
+});
+
 const limits = computed(() => {
   const { next } = props;
   if (next.kind === 'number') return { type: 'number', required: true, min: next.min, max: next.max };
@@ -79,15 +85,17 @@ async function enter(): Promise<void> {
     </button>
     <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
   </div>
-  <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options" data-bs-panel-reach>
-    <legend>Choose {{ next.min }} to {{ next.max }}</legend>
-    <label v-for="option in listed" :key="key(option)">
-      <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
-      {{ described(option) }}
-    </label>
-    <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
-    <button type="button" :disabled="!enough" @click="seat.confirm()">Done</button>
-  </fieldset>
+  <template v-else-if="next.kind === 'chooseMany'">
+    <span class="bs-stepped-panel__limit">{{ limit }}</span>
+    <div role="group" :aria-label="limit" class="bs-stepped-panel__options" data-bs-panel-reach>
+      <label v-for="option in listed" :key="key(option)" class="bs-stepped-panel__choice">
+        <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
+        {{ described(option) }}
+      </label>
+      <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
+      <button type="button" :disabled="!enough" @click="seat.confirm()">Done</button>
+    </div>
+  </template>
   <form v-else class="bs-stepped-panel__options" data-bs-panel-reach @submit.prevent="enter()">
     <input v-model="entered" v-bind="limits" :aria-label="prompt" />
     <button type="submit">OK</button>
@@ -95,22 +103,56 @@ async function enter(): Promise<void> {
 </template>
 
 <style scoped>
+/* The options join the panel's own line, so a short pick sits beside its prompt and wraps only as the width runs out. */
 .bs-stepped-panel__options {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  display: contents;
 }
 
 .bs-stepped-panel__count {
   margin: 0;
 }
 
-label {
+.bs-stepped-panel__limit {
+  color: var(--bsg-ink-2);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.bs-stepped-panel__choice {
   min-width: var(--bsg-tap-min);
   min-height: var(--bsg-tap-min);
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--bsg-s2);
+  padding: 0 var(--bsg-s3);
+  color: var(--bsg-ink);
+  background: var(--bsg-surface-2);
+  border: 1px solid var(--bsg-line);
+  border-radius: var(--bsg-r-sm);
+  cursor: pointer;
+}
+
+.bs-stepped-panel__choice:has(:checked) {
+  border-color: var(--bsg-accent);
+  background: var(--bsg-selectable);
+}
+
+.bs-stepped-panel__choice:has(:focus-visible) {
+  /* Inside the control, since the bar clips what overflows it. */
+  outline: 2px solid var(--bsg-accent);
+  outline-offset: -2px;
+}
+
+.bs-stepped-panel__choice input {
+  margin: 0;
+  accent-color: var(--bsg-accent);
+}
+
+@media (hover: hover) {
+  .bs-stepped-panel__choice:hover {
+    border-color: var(--bsg-accent);
+    background: var(--bsg-selectable);
+  }
 }
 </style>

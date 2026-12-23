@@ -141,7 +141,7 @@ const actionsState = computed<ActionsState>(() => ({
 const actionBarEl = ref<HTMLElement | null>(null);
 const barClearance = ref(0);
 const barHasMoreBelow = ref(false);
-// How far down the bar's content the first row of a pick's choices ends: the action panel marks the choices with data-bs-panel-reach, and a legend is not a choice.
+// How far down the bar's content the first row of a pick's choices ends: the action panel marks the choices with data-bs-panel-reach.
 const panelReach = ref(0);
 watch(actionBarEl, (bar, _previous, onCleanup) => {
   if (!bar) {
@@ -155,7 +155,7 @@ watch(actionBarEl, (bar, _previous, onCleanup) => {
     barClearance.value = bar.getBoundingClientRect().height;
     fitBoardRoom();
     barHasMoreBelow.value = bar.scrollHeight - bar.scrollTop - bar.clientHeight > 1;
-    const first = bar.querySelector('[data-bs-panel-reach] > :not(legend)');
+    const first = bar.querySelector('[data-bs-panel-reach] > *');
     panelReach.value = first === null ? 0 : first.getBoundingClientRect().bottom - bar.getBoundingClientRect().top - bar.clientTop + bar.scrollTop;
   };
   const observer = new ResizeObserver(measure);

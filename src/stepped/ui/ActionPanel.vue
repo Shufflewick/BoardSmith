@@ -104,8 +104,9 @@ const prompted = (): string => {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bsg-panel-gap);
 }
 
 .bs-stepped-panel p {
@@ -113,12 +114,11 @@ const prompted = (): string => {
 }
 
 .bs-stepped-panel__steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  display: contents;
 }
 
 .bs-stepped-panel__error {
+  flex-basis: 100%;
   color: var(--bsg-danger);
 }
 </style>

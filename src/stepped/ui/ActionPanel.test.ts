@@ -131,7 +131,8 @@ describe('the action panel', () => {
     await press('Keep');
     expect(options()).toEqual(['Ex, after 0 moves', 'y']);
     await press('Ex, after 0 moves');
-    expect(options()).toEqual(['Choose 1 to 2', 'x', 'Y, with x', 'z', 'Done']);
+    expect(wrapper.get('.bs-stepped-panel__limit').text()).toBe('Choose 1 to 2');
+    expect(options()).toEqual(['x', 'Y, with x', 'z', 'Done']);
     await press('Cancel');
     await press('Walk');
     expect(options()).toEqual(['Route n', 'Route ne']);

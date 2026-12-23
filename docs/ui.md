@@ -43,7 +43,7 @@ Once a move is started, the panel shows its label and the prompt of the pick it 
 | Pick | Controls |
 |---|---|
 | `choose` | One button per option. |
-| `chooseMany` | A checkbox per option, "Choose min to max", and **Done**, enabled when the count is in range. |
+| `chooseMany` | A checkbox per option, "Choose min to max" (or "Choose n" for an exact count), and **Done**, enabled when the count is in range. |
 | `number` | A number field with the pick's min and max, and **OK**. |
 | `text` | A text field with the pick's length limits, and **OK**. |
 
