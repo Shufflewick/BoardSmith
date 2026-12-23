@@ -73,13 +73,13 @@ async function enter(): Promise<void> {
     <button v-if="seat.boardListens" type="button" @click="seat.handToBoard()">Choose on the board</button>
     <p class="bs-stepped-panel__count" role="status">{{ count }}</p>
   </div>
-  <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options">
+  <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options" data-bs-panel-reach>
     <button v-for="option in listed" :key="key(option)" type="button" @click="seat.pick(option)">
       {{ described(option) }}
     </button>
     <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
   </div>
-  <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options">
+  <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options" data-bs-panel-reach>
     <legend>Choose {{ next.min }} to {{ next.max }}</legend>
     <label v-for="option in listed" :key="key(option)">
       <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
@@ -88,7 +88,7 @@ async function enter(): Promise<void> {
     <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
     <button type="button" :disabled="!enough" @click="seat.confirm()">Done</button>
   </fieldset>
-  <form v-else class="bs-stepped-panel__options" @submit.prevent="enter()">
+  <form v-else class="bs-stepped-panel__options" data-bs-panel-reach @submit.prevent="enter()">
     <input v-model="entered" v-bind="limits" :aria-label="prompt" />
     <button type="submit">OK</button>
   </form>

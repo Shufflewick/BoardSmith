@@ -141,10 +141,13 @@ const actionsState = computed<ActionsState>(() => ({
 const actionBarEl = ref<HTMLElement | null>(null);
 const barClearance = ref(0);
 const barHasMoreBelow = ref(false);
+// How far down the bar's content the first row of a pick's choices ends: the action panel marks the choices with data-bs-panel-reach, and a legend is not a choice.
+const panelReach = ref(0);
 watch(actionBarEl, (bar, _previous, onCleanup) => {
   if (!bar) {
     barClearance.value = 0;
     barHasMoreBelow.value = false;
+    panelReach.value = 0;
     fitBoardRoom();
     return;
   }
@@ -152,6 +155,8 @@ watch(actionBarEl, (bar, _previous, onCleanup) => {
     barClearance.value = bar.getBoundingClientRect().height;
     fitBoardRoom();
     barHasMoreBelow.value = bar.scrollHeight - bar.scrollTop - bar.clientHeight > 1;
+    const first = bar.querySelector('[data-bs-panel-reach] > :not(legend)');
+    panelReach.value = first === null ? 0 : first.getBoundingClientRect().bottom - bar.getBoundingClientRect().top - bar.clientTop + bar.scrollTop;
   };
   const observer = new ResizeObserver(measure);
   const observeAll = () => {
@@ -317,7 +322,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   <div
     class="game-shell__game"
     :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
-    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
+    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px`, '--bsg-panel-reach': `${panelReach}px` }"
     :data-bs-host-bar="hostBarMark"
     @focusin="focusDropped = false"
     @focusout="noteFocusout"
@@ -475,6 +480,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   --bsg-panel-row: max(44px, var(--bsg-tap-min, 44px));
   --bsg-panel-gap: 8px;
   --bsg-panel-pad: 9px;
+  --bsg-panel-more: 22px;
 
   --bsg-panel-reserved: calc(var(--bsg-panel-row) + 2 * var(--bsg-panel-pad)
                              + var(--bsg-safe-bottom));
@@ -672,7 +678,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   right: 0;
   bottom: var(--bsg-safe-bottom);
   z-index: 31;
-  height: 22px;
+  height: var(--bsg-panel-more);
   display: flex;
   justify-content: center;
   align-items: flex-end;
@@ -827,9 +833,10 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 @media (orientation: landscape) and (max-height: 600px) {
   .game-shell__game {
     --bsg-panel-pad: 6px;
-    --bsg-panel-max: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
-                          + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
-    --bsg-panel-reserved: var(--bsg-panel-max);
+    --bsg-panel-reserved: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
+                               + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
+    /* Grows over the board rather than reflowing it, so whatever stands above a pick's choices never pushes their first row out of sight or under the More fade (#2170). */
+    --bsg-panel-max: max(var(--bsg-panel-reserved), var(--bsg-panel-reach) + var(--bsg-panel-more) + var(--bsg-safe-bottom));
   }
 
   .actionbar {
