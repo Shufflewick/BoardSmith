@@ -33,23 +33,29 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
+/* Each group, and each move with its prompt or reason, wraps along the panel's line as one piece, so nothing is torn from what it belongs to. */
 .bs-stepped-panel__moves,
 .bs-stepped-panel__group ul {
+  display: contents;
+}
+
+.bs-stepped-panel__group,
+.bs-stepped-panel__group li {
+  min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bsg-s2);
+}
+
+.bs-stepped-panel__group + .bs-stepped-panel__group {
+  padding-inline-start: var(--bsg-s3);
+  border-inline-start: 1px solid var(--bsg-line);
 }
 
 .bs-stepped-panel__group h3 {
-  margin: 0.25rem 0;
+  margin: 0;
   font-size: 1rem;
-}
-
-.bs-stepped-panel__hint,
-.bs-stepped-panel__reason {
-  margin-left: 0.5rem;
+  color: var(--bsg-ink-2);
 }
 </style>

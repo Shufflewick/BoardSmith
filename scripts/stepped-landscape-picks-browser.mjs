@@ -79,7 +79,7 @@ await runBrowserRegression({ script: 'stepped-landscape-picks-browser.mjs', step
         await checkShown(page, `${size}: the second pick's prompt, wrapped over lines, and a whole row of its choices show, though the bar was scrolled`, 'Ace');
         await bar.getByRole('button', { name: 'Cancel' }).click();
         await bar.getByRole('button', { name: 'Discard' }).click();
-        await checkShown(page, `${size}: a pick of several shows its prompt, its legend and a whole row of its choices`, 'Ace');
+        await checkShown(page, `${size}: a pick of several shows its prompt, its count and a whole row of its choices`, 'Ace');
         await bar.getByRole('button', { name: 'Cancel' }).click();
         await bar.getByRole('button', { name: 'Name a card' }).click();
         await checkShown(page, `${size}: a pick of many shows its prompt, its search row and a whole row of its choices`, 'Card 1');

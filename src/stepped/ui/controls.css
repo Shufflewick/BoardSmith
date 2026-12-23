@@ -23,7 +23,7 @@
   cursor: default;
 }
 
-.bs-stepped-panel :is(button, input):focus-visible,
+.bs-stepped-panel :is(button, input:not([type='checkbox'])):focus-visible,
 .bs-stepped-log__opener:focus-visible,
 .bs-stepped-log__close:focus-visible,
 .bs-stepped-tip__dismiss:focus-visible {
