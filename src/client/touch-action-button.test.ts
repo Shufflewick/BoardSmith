@@ -21,6 +21,13 @@ function finger(type: string, target: EventTarget, id: number): PointerEvent {
   return event;
 }
 
+// jsdom has no Touch, so each finger still down is given by the element its touch started on.
+function touchEnds(type: 'touchend' | 'touchcancel', target: EventTarget, stillDown: EventTarget[] = []): void {
+  const event = new TouchEvent(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: stillDown.map((start) => ({ target: start })) });
+  target.dispatchEvent(event);
+}
+
 // jsdom has no pointer capture; a browser's lost capture is dispatched by hand where a test needs it.
 beforeAll(() => {
   HTMLElement.prototype.setPointerCapture = () => {};
@@ -138,6 +145,42 @@ describe('createTouchActionButton (#1902)', () => {
     expect(button.pressed).toBe(false);
     expect(button.read()).toBe(false);
     expect(changes).toEqual([true, false]);
+  });
+
+  it('releases, keeping a quick tap, and takes the next touch, when its touch ends with no pointerup (#2159)', () => {
+    const { button, changes } = mount();
+    finger('pointerdown', button.element, 1);
+    touchEnds('touchend', button.element);
+    expect(button.pressed).toBe(false);
+    expect(button.read()).toBe(true);
+    finger('pointerdown', button.element, 2);
+    expect(button.pressed).toBe(true);
+    expect(changes).toEqual([true, false, true]);
+  });
+
+  it('releases, and forgets a tap, when its touch is cancelled with no pointercancel (#2159)', () => {
+    const { button } = mount();
+    finger('pointerdown', button.element, 1);
+    touchEnds('touchcancel', button.element);
+    expect(button.read()).toBe(false);
+  });
+
+  it('stays pressed when a finger on the D-pad lifts, and the D-pad holds when this one lifts (#2159)', () => {
+    const { button } = mount();
+    const dpad = createTouchDpad();
+    dpad.element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    document.body.append(dpad.element);
+    mounted.push(dpad);
+    dpad.element.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0, clientX: 50, clientY: 10,
+    }));
+    finger('pointerdown', button.element, 2);
+    touchEnds('touchend', button.element, [dpad.element]);
+    expect(dpad.held).toBe('up');
+    finger('pointerdown', button.element, 3);
+    touchEnds('touchend', dpad.element, [button.element]);
+    expect(button.pressed).toBe(true);
+    expect(dpad.held).toBeNull();
   });
 
   it('stays pressed while another finger holds a direction on the D-pad', () => {

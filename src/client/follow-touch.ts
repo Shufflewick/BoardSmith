@@ -57,8 +57,17 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): { on
     document.addEventListener('visibilitychange', hidden);
     follow(event);
   });
-  // Safari can double-tap zoom an overlay even with touch-action: none.
-  element.addEventListener('touchend', (event) => event.preventDefault(), { passive: false });
+  // iOS Safari can end a touch with no pointerup or pointercancel, so the touch's own end lets go too (#2159).
+  function touchEnded(event: TouchEvent): void {
+    if (pointer === null || Array.from(event.touches).some((still) => element.contains(still.target as Node))) return;
+    stop(event.type === 'touchend');
+  }
+  element.addEventListener('touchend', (event) => {
+    // Safari can double-tap zoom an overlay even with touch-action: none.
+    event.preventDefault();
+    touchEnded(event);
+  }, { passive: false });
+  element.addEventListener('touchcancel', touchEnded);
   element.addEventListener('contextmenu', (event) => event.preventDefault());
 
   return {

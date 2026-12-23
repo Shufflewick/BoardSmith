@@ -23,6 +23,8 @@ function mountDiagonal(): { pad: TouchDpad<DpadDirections>; changes: (DpadDirect
   return { pad, changes };
 }
 
+const arm = (pad: TouchDpad, direction: DpadDirection) => pad.element.querySelector<SVGElement>(`[data-direction="${direction}"]`)!;
+
 const litArms = (element: HTMLElement) => [...element.querySelectorAll<SVGElement>('[data-direction]')]
   .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
 
@@ -32,6 +34,13 @@ function finger(type: string, target: EventTarget, id: number, x: number, y: num
   });
   target.dispatchEvent(event);
   return event;
+}
+
+// jsdom has no Touch, so each finger still down is given by the element its touch started on.
+function touchEnds(type: 'touchend' | 'touchcancel', target: EventTarget, stillDown: EventTarget[] = []): void {
+  const event = new TouchEvent(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: stillDown.map((start) => ({ target: start })) });
+  target.dispatchEvent(event);
 }
 
 // jsdom has no pointer capture; a browser's lost capture is dispatched by hand where a test needs it.
@@ -153,6 +162,34 @@ describe('createTouchDpad (#1901)', () => {
     expect(pad.read()).toBeNull();
     finger('pointerdown', pad.element, 2, 90, 50);
     expect(pad.held).toBe('right');
+  });
+
+  it('lets go, keeping a quick tap, and takes the next touch, when its touch ends with no pointerup (#2159)', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 50, 95);
+    touchEnds('touchend', arm(pad, 'down'));
+    expect(pad.held).toBeNull();
+    expect(pad.read()).toBe('down');
+    finger('pointerdown', pad.element, 2, 50, 10);
+    expect(pad.held).toBe('up');
+    expect(changes).toEqual(['down', null, 'up']);
+  });
+
+  it('lets go, and forgets a tap, when its touch is cancelled with no pointercancel (#2159)', () => {
+    const { pad } = mount();
+    finger('pointerdown', pad.element, 1, 50, 95);
+    touchEnds('touchcancel', arm(pad, 'down'));
+    expect(pad.read()).toBeNull();
+  });
+
+  it('keeps holding when a finger lifts while its own touch is still down (#2159)', () => {
+    const { pad } = mount();
+    const button = document.body.appendChild(document.createElement('button'));
+    finger('pointerdown', pad.element, 1, 50, 95);
+    touchEnds('touchend', arm(pad, 'up'), [arm(pad, 'down')]);
+    touchEnds('touchend', button);
+    expect(pad.held).toBe('down');
+    button.remove();
   });
 
   it('keeps its gestures from scrolling, zooming or opening a menu', () => {
