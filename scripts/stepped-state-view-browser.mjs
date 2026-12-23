@@ -75,8 +75,11 @@ await runBrowserRegression(
         await tableOf(page).getByTestId('pile-stones').getByText('14').waitFor({ timeout: 60_000 });
       });
       await check('the toggle shows the state in place of the board, with the Action Panel open, and the panel plays the move', async () => {
+        const back = await page.evaluate(() => history.length);
         await toggle(page).click();
         await showsState(page, 14);
+        const after = await page.evaluate(() => history.length);
+        assert(after === back, `the toggle added ${after - back} entries to the tab's history, so Back would swap the frame under the bar`);
         await panelTake(page).click();
         await onSeat(page, 'Following · Seat 1');
         await showsState(page, 13);

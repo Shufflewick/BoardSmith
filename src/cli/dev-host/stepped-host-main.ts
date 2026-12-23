@@ -84,12 +84,12 @@ function showRoster(): void {
   toFrame({ type: 'roster', viewer: seatPage(shown, seat).viewer, players: shown.players });
 }
 
-// Nothing a reloaded frame sent or was owed reaches the one that replaces it.
+// Nothing a reloaded frame sent or was owed reaches the one that replaces it, and the reload adds no step for Back to undo under the bar.
 function reloadFrame(): void {
   unanswered.clear();
   frameReady = false;
   answerPlayback(playback.reloaded());
-  frame.src = tablePage();
+  frame.contentWindow!.location.replace(tablePage());
 }
 
 function changeSeat(next: number): void {

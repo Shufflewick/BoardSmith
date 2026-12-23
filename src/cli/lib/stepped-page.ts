@@ -50,18 +50,32 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
   ].join('\n');
 }
 
-// Globs, not imports, so dev notices a board or labels file added or deleted while it runs; only dev reads its "Show state, not board", so a build always mounts the board.
-const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string =>
-  [
+// Globs, not imports, so dev notices a board or labels file added or deleted while it runs.
+const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string => {
+  const board = JSON.stringify(`/${STEPPED_BOARD}`);
+  const coverage = JSON.stringify(`/${STEPPED_COVERAGE}`);
+  // Dev loads the board only when it mounts it, so its "Show state, not board" works while the board cannot load; a build always mounts it.
+  const mounted = serving
+    ? [
+        `const stateView = new URLSearchParams(location.search).get(${JSON.stringify(STATE_VIEW_PARAM)}) === ${JSON.stringify(STATE_VIEW)};`,
+        `const boards = import.meta.glob(${board}, { import: 'default' });`,
+        `const coverage = import.meta.glob(${coverage});`,
+        `const board = stateView ? undefined : await boards[${board}]?.();`,
+        `const covered = stateView ? undefined : await coverage[${coverage}]?.();`,
+      ]
+    : [
+        `const board = import.meta.glob(${board}, { eager: true, import: 'default' })[${board}];`,
+        `const covered = import.meta.glob(${coverage}, { eager: true })[${coverage}];`,
+      ];
+  return [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
-    `const stateView = ${serving ? `new URLSearchParams(location.search).get(${JSON.stringify(STATE_VIEW_PARAM)}) === ${JSON.stringify(STATE_VIEW)}` : 'false'};`,
-    `const boards = stateView ? {} : import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
+    ...mounted,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
-    `const coverage = stateView ? {} : import.meta.glob(${JSON.stringify(`/${STEPPED_COVERAGE}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: coverage[${JSON.stringify(`/${STEPPED_COVERAGE}`)}], playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
+};
 
 const rulesImport = (rulesPath: string): string => `import { game } from ${JSON.stringify(toPosix(join(rulesPath, 'index.ts')))};`;
 
