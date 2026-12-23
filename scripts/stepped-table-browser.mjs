@@ -107,6 +107,29 @@ async function assertThemed(control, name) {
   const { drawn, enabled } = await look(control);
   assert(JSON.stringify(drawn) === JSON.stringify(enabled), `${name} draws as ${JSON.stringify(drawn)}, not the theme's ${JSON.stringify(enabled)}`);
 }
+// Makes the players area taller than its space with nothing focusable, Tabs until it has focus, and scrolls it with the keyboard (#2152).
+async function assertSideScrollByKeyboard(page, from) {
+  const area = tableOf(page).locator('.side-scroll');
+  await shell(page).evaluate((root) => {
+    const tall = root.ownerDocument.createElement('p');
+    tall.dataset.tall = '';
+    tall.style.height = '3000px';
+    root.querySelector('.side-scroll').append(tall);
+  });
+  try {
+    await from.focus();
+    const onArea = () => area.evaluate((element) => element === document.activeElement);
+    for (let presses = 0; presses < 20 && !(await onArea()); presses++) await page.keyboard.press('Tab');
+    assert(await onArea(), `Tab never reaches the players area; focus is on ${await tableOf(page).locator('body').evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`);
+    await page.keyboard.press('PageDown');
+    const scrolled = await waitUntil(() => area.evaluate((element) => element.scrollTop), (top) => top > 0);
+    assert(scrolled > 0, 'PageDown on the focused players area does not scroll it');
+    const named = await tableOf(page).getByRole('group', { name: 'Players and log' }).count();
+    assert(named === 1, `the players area is not a group named "Players and log" (${named} found)`);
+  } finally {
+    await shell(page).evaluate((root) => root.querySelector('[data-tall]').remove());
+  }
+}
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
 await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
@@ -161,6 +184,9 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
       await waitUntil(() => layout(desktop), (now) => now.panel === null);
     });
+    await check('desktop: the players column, taller than its space with nothing focusable, is reached by Tab and scrolled by keyboard (#2152)', async () => {
+      await assertSideScrollByKeyboard(desktop, tableOf(desktop).locator('.side-edge'));
+    });
 
     const phone = await open(browser, hostUrl, 2, PHONE, true, 'dark');
     await check('phone: the page never scrolls sideways, and the closed panel takes no room', async () => {
@@ -181,6 +207,15 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(await tableOf(phone).locator('[aria-label="Message log"]').getByText('Seat 1 took 3.').isVisible(), 'the open menu does not show the log');
       await toggle.click();
       assert((await toggle.locator('[data-bs-unread]').count()) === 0, 'the menu button still counts lines the player has seen');
+    });
+    await check('phone: the open menu, taller than its space with nothing focusable, is reached by Tab and scrolled by keyboard (#2152)', async () => {
+      const toggle = tableOf(phone).locator('[data-testid="bs-menu-toggle"]');
+      await toggle.click();
+      try {
+        await assertSideScrollByKeyboard(phone, toggle);
+      } finally {
+        await toggle.click();
+      }
     });
     await check('desktop: a move this seat cannot make now draws in the theme\'s disabled colours, unlike an enabled one', async () => {
       await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();

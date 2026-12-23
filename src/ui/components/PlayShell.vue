@@ -362,7 +362,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           <template #controls><slot name="controls"></slot></template>
         </PhoneStrip>
 
-        <div class="side-scroll">
+        <div class="side-scroll" tabindex="0" role="group" :aria-label="drawerName">
           <PlayersPanel
             :players="players"
             :player-seat="playerSeat"
