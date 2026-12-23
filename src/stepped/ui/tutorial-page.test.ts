@@ -220,7 +220,7 @@ const barText = () => document.querySelector('.bs-tutorial-bar__text')!.textCont
 const notice = () => document.querySelector('.bs-tutorial-bar__notice')!.textContent;
 const lastTotal = (page: Page) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
 const request = (page: Page, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
-const lastEventsId = (page: Page) => page.toldTable().findLast(({ type, eventsId }) => type === 'game_state' && eventsId !== undefined)?.eventsId;
+const lastEventsId = (page: Page) => page.toldTable().filter(({ type, eventsId }) => type === 'game_state' && eventsId !== undefined).at(-1)?.eventsId;
 // The table page tells its playback of the latest events ended, as one whose board plays nothing back does at once.
 const playedBack = (page: Page) => page.fromTable({ type: 'playback', holding: false, eventsId: lastEventsId(page) });
 const play = async (page: Page, amount: number, step: number) => {
