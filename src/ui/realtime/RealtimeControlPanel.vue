@@ -40,7 +40,7 @@ function touchEnd(event: TouchEvent): void {
 function keyDown(event: KeyboardEvent, control: string): void {
   // A Mac browser sends no keyup for a key let go while Cmd is down, so with Cmd down no key holds the button.
   if (event.metaKey) hold('focus', null);
-  if (!ACTIVATES.has(event.code)) return;
+  if (!ACTIVATES.has(event.code) || event.ctrlKey || event.altKey) return;
   event.preventDefault();
   if (!event.metaKey) hold('focus', control);
 }

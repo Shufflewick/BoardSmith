@@ -7,7 +7,7 @@ export interface RealtimeControl {
   readonly name: string;
   /** The words on its Action Panel button. */
   readonly label: string;
-  /** The keys that hold it, as `KeyboardEvent.code` names them (`'ArrowUp'`, `'KeyW'`, `'Space'`). */
+  /** The keys that hold it, as `KeyboardEvent.code` names them (`'ArrowUp'`, `'KeyW'`, `'Space'`); not Ctrl, Alt or Cmd. */
   readonly keys: readonly string[];
 }
 
@@ -35,6 +35,9 @@ export interface RealtimeControls {
   read(): readonly string[];
 }
 
+// A key pressed with Ctrl, Alt or Cmd down is the browser's shortcut, never a control, so one of these could never hold.
+const SHORTCUT_MODIFIERS = new Set(['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);
+
 export function createRealtimeControls(controls: readonly RealtimeControl[]): RealtimeControls {
   const names = new Set<string>();
   const keys = new Map<string, string>();
@@ -42,6 +45,9 @@ export function createRealtimeControls(controls: readonly RealtimeControl[]): Re
     if (names.has(name)) throw new Error(`Two real-time controls are named "${name}". Give each control its own name.`);
     names.add(name);
     for (const code of codes) {
+      if (SHORTCUT_MODIFIERS.has(code)) {
+        throw new Error(`The key ${code} of "${name}" is a Ctrl, Alt or Cmd key, which the page leaves to the browser's shortcuts. Give "${name}" another key.`);
+      }
       const other = keys.get(code);
       if (other !== undefined) throw new Error(`The key ${code} holds both "${other}" and "${name}". Give each key to one control.`);
       keys.set(code, name);
