@@ -81,6 +81,7 @@ export async function startSteppedDevServer(options: {
   readonly openBrowser: boolean;
   readonly watch: boolean;
   readonly tutorial?: boolean;
+  readonly firstTurnTip: string | undefined;
 }): Promise<void> {
   const { cwd, rulesPath } = options;
   const host = await options.holdings.acquire(
@@ -97,7 +98,7 @@ export async function startSteppedDevServer(options: {
   });
 
   const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'stepped-host-main.ts');
-  const page = await steppedPageConfig(cwd, rulesPath, options.game);
+  const page = await steppedPageConfig(cwd, rulesPath, options.game, options.firstTurnTip);
   const served = await options.holdings.acquire(
     () =>
       serveVite({

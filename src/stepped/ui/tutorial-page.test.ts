@@ -146,6 +146,15 @@ describe("the tutorial's players", () => {
   });
 });
 
+describe("the game's first-turn tip on a tutorial page", () => {
+  it('tells the table page to show no first-turn tip, even when the host asks for it', async () => {
+    const page = await framedTutorial();
+    page.fromHost({ type: 'init', firstTurnTip: true });
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', firstTurnTip: false }]);
+  });
+});
+
 describe("the host's theme on a tutorial page", () => {
   it('passes the theme and scheme the host sends on to the table page, before or after it is ready', async () => {
     const page = await framedTutorial();
@@ -153,8 +162,8 @@ describe("the host's theme on a tutorial page", () => {
     await page.fromTable({ type: 'game_ready', hostBar: true });
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
-      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' },
-      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' },
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', firstTurnTip: false },
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light', firstTurnTip: false },
     ]);
   });
 });
@@ -166,7 +175,7 @@ describe("the host's settings on a tutorial page", () => {
     page.fromHost({ type: 'init', scheme: 'light' });
     await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
-      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open' },
+      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open', firstTurnTip: false },
     ]);
   });
 
@@ -176,7 +185,7 @@ describe("the host's settings on a tutorial page", () => {
     page.fromHost({ type: 'init', scheme: 'dark' });
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'sepia' });
     await page.fromTable({ type: 'game_ready', hostBar: true });
-    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', scheme: 'dark' }]);
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', scheme: 'dark', firstTurnTip: false }]);
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('scheme must be'));
   });
 });

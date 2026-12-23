@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { devProject, spawnDev } from './dev-project.test-helper.js';
@@ -34,6 +34,18 @@ describe('boardsmith dev that fails during startup (#543)', () => {
     expect(ended.code, ended.output).toBe(1);
     expect(ended.output).toContain("Failed to load this game's rules: rules exploded while loading");
     expect(ended.output).toMatch(/src[\\/]rules[\\/]index\.ts:1:\d+/);
+  });
+
+  it("refuses a firstTurnTip the table page could not show as one line, as build does (#2168)", async () => {
+    const cwd = await devProject();
+    const config = join(cwd, 'boardsmith.json');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), firstTurnTip: 'Take a stone.\nThen pass.' }));
+
+    const ended = await spawnDev(cwd, await freePort()).ended;
+
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.code, ended.output).toBe(1);
+    expect(ended.output).toContain('boardsmith.json "firstTurnTip" must be a single sentence on one line (no line breaks).');
   });
 
   it('removes its build directory when --players is outside the game’s seat range', async () => {

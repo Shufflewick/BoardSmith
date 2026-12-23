@@ -50,14 +50,14 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
 }
 
 // Globs, not imports, so dev notices a board or labels file added or deleted while it runs.
-const entryModule = (): string =>
+const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined): string =>
   [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
     `const boards = import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
     `const coverage = import.meta.glob(${JSON.stringify(`/${STEPPED_COVERAGE}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: coverage[${JSON.stringify(`/${STEPPED_COVERAGE}`)}], playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}] });`,
+    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: coverage[${JSON.stringify(`/${STEPPED_COVERAGE}`)}], playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
 
@@ -88,7 +88,7 @@ export function steppedPages(cwd: string, game: GameRules<unknown>): ReadonlyMap
 }
 
 // The page entries, generated so every game mounts its board and its tutorial the same way; each page is served as the HTML at its path.
-function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unknown>): Plugin {
+function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unknown>, firstTurnTip: string | undefined): Plugin {
   const pages = steppedPages(cwd, game);
   return {
     name: 'boardsmith:stepped-page',
@@ -96,21 +96,21 @@ function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unkno
     resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) || isLessonWorker(id) ? id : undefined),
     load: (id) => {
       if (isLessonWorker(id)) return WORKER_IMPORT.test(id) ? undefined : lessonWorkerModule(rulesPath);
-      return id === ENTRY_ID ? entryModule() : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
+      return id === ENTRY_ID ? entryModule(game, firstTurnTip) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
     },
   };
 }
 
-// Vite settings for a boardsmith/stepped game's pages, shared by build and dev so dev serves what a build ships.
-export async function steppedPageConfig(cwd: string, rulesPath: string, game: GameRules<unknown>): Promise<InlineConfig & { root: string }> {
+// Vite settings for a boardsmith/stepped game's pages, shared by build and dev so dev serves what a build ships; the tip is boardsmith.json's, checked and trimmed.
+export async function steppedPageConfig(cwd: string, rulesPath: string, game: GameRules<unknown>, firstTurnTip: string | undefined): Promise<InlineConfig & { root: string }> {
   // Loaded only when a page is built: plugin-vue picks Vue's development or production compiler from NODE_ENV as it loads.
   const { default: vue } = await import('@vitejs/plugin-vue');
   return {
     root: cwd,
     configFile: false,
-    plugins: [vue({ template: { compilerOptions: { comments: false } } }), steppedPagePlugin(cwd, rulesPath, game)],
+    plugins: [vue({ template: { compilerOptions: { comments: false } } }), steppedPagePlugin(cwd, rulesPath, game, firstTurnTip)],
     resolve: { dedupe: ['vue'] },
-    worker: { format: 'es', plugins: () => [steppedPagePlugin(cwd, rulesPath, game)] },
+    worker: { format: 'es', plugins: () => [steppedPagePlugin(cwd, rulesPath, game, firstTurnTip)] },
   };
 }
 
