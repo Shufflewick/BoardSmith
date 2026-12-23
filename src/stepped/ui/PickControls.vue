@@ -150,9 +150,9 @@ async function enter(): Promise<void> {
 }
 
 @media (hover: hover) {
-  .bs-stepped-panel__choice:hover {
-    border-color: var(--bsg-accent);
-    background: var(--bsg-selectable);
+  .bs-stepped-panel__choice:not(:has(:checked)):hover {
+    border-color: var(--bsg-line-2);
+    background: var(--bsg-surface-3);
   }
 }
 </style>

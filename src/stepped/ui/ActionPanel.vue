@@ -92,7 +92,7 @@ const prompted = (): string => {
       </div>
     </template>
     <MoveList v-else :named="named" />
-    <div v-if="seat.canUndo" class="bs-stepped-panel__steps">
+    <div v-if="seat.canUndo" class="bs-stepped-panel__undo">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>
   </div>
@@ -115,6 +115,11 @@ const prompted = (): string => {
 
 .bs-stepped-panel__steps {
   display: contents;
+}
+
+/* At the line's end, apart from the moves and the pick. */
+.bs-stepped-panel__undo {
+  margin-inline-start: auto;
 }
 
 .bs-stepped-panel__error {

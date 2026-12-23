@@ -33,18 +33,29 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
-/* The moves join the panel's own line, so a short list sits on one line and wraps only as the width runs out. */
+/* Each group, and each move with its prompt or reason, wraps along the panel's line as one piece, so nothing is torn from what it belongs to. */
 .bs-stepped-panel__moves,
-.bs-stepped-panel__group,
-.bs-stepped-panel__group ul,
-.bs-stepped-panel__group li {
+.bs-stepped-panel__group ul {
   display: contents;
+}
+
+.bs-stepped-panel__group,
+.bs-stepped-panel__group li {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bsg-s2);
+}
+
+.bs-stepped-panel__group + .bs-stepped-panel__group {
+  padding-inline-start: var(--bsg-s3);
+  border-inline-start: 1px solid var(--bsg-line);
 }
 
 .bs-stepped-panel__group h3 {
   margin: 0;
   font-size: 1rem;
   color: var(--bsg-ink-2);
-  white-space: nowrap;
 }
 </style>
