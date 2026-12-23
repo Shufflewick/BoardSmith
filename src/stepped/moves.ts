@@ -444,10 +444,7 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
     wake: (wake) => wake as never,
     world: (definition) => {
       checkWorld(schema as Schema<unknown>);
-      if (Object.hasOwn(definition, 'carry')) throw new Error(`${definition.name} declares carry, but a world cannot: its state already lasts. Leave carry out.`);
-      if (Object.hasOwn(definition, 'scenarios')) throw new Error(`${definition.name} declares scenarios, but a world cannot: it has one lasting state, not tables dealt from a setup. Leave scenarios out.`);
-      const lobby = ['options', 'seatOptions'].find((key) => Object.hasOwn(definition, key));
-      if (lobby !== undefined) throw new Error(`${definition.name} declares ${lobby}, but a world cannot: it seats players as they arrive, with no lobby to choose in. Leave ${lobby} out.`);
+      checkWorldKeys(definition);
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
       checkReferral(definition.name, definition.moves, definition.referral);
@@ -475,6 +472,20 @@ function checkTutorial(name: string, seats: number, hasBot: boolean, tutorial: T
   if (twice !== undefined) throw new Error(`${name}’s tutorial has two lessons with the id "${twice}". Give each lesson its own id.`);
   const botless = hasBot ? undefined : tutorial.lessons.find((lesson) => lesson.bot !== undefined);
   if (botless !== undefined) throw new Error(`${name}’s lesson "${botless.id}" has the bot play, but ${name} has no bot. Give its rules.game a bot, or leave the lesson’s bot out.`);
+}
+
+const worldKeys: Record<keyof WorldDefinition<unknown, Views, unknown, unknown, unknown, Moves<unknown>, never>, true> = { name: true, moves: true, derived: true, seats: true, setup: true, after: true, presence: true, referral: true, wakes: true };
+
+// `boardsmith dev` bundles rules without a type check, so a key the world type refuses must be refused here too.
+function checkWorldKeys(definition: { readonly name: string }): void {
+  const key = Object.keys(definition).find((declared) => !Object.hasOwn(worldKeys, declared));
+  if (key === undefined) return;
+  const { name } = definition;
+  if (key === 'carry') throw new Error(`${name} declares carry, but a world cannot: its state already lasts. Leave carry out.`);
+  if (key === 'scenarios') throw new Error(`${name} declares scenarios, but a world cannot: it has one lasting state, not tables dealt from a setup. Leave scenarios out.`);
+  if (key === 'options' || key === 'seatOptions') throw new Error(`${name} declares ${key}, but a world cannot: it seats players as they arrive, with no lobby to choose in. Leave ${key} out.`);
+  const taken = Object.keys(worldKeys);
+  throw new Error(`${name} declares ${key}, which rules.world does not take. It takes ${taken.slice(0, -1).join(', ')} and ${taken.at(-1)}; leave ${key} out.`);
 }
 
 function checkGame(definition: { readonly name: string; readonly players: Players; readonly moves: object; readonly work?: object; readonly options?: GameOptions; readonly bot?: BotLevels; readonly tutorial?: TutorialShape; readonly scenarios?: object }): void {

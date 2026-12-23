@@ -642,8 +642,9 @@ running. The platform keeps the latest 500 lines of a world's log.
 ## Limits
 
 - There is no `boardsmith init` scaffold for a world; set one up by hand as above.
-- A world has no options, timers, platform-run work, bot or tutorial. `rules.world` does not take
-  them, and `boardsmith dev --tutorial` refuses a world.
+- A world has no options, seat options, scenarios, carry, timers, platform-run work, bot, tutorial
+  or result. `rules.world` refuses them when the rules load, and `boardsmith dev --tutorial` refuses
+  a world.
 - There is no undo in a world on the platform. Dev's Undo works on a world only because dev runs it
   as one state.
 - The number of seats is fixed by `seats`.
