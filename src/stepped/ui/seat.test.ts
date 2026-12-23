@@ -167,7 +167,7 @@ describe('a seat shared by a board and an action panel', () => {
 
   it('asks for a move to be chosen in the panel, naming none, when a board pick could start two, until the next click', async () => {
     const rules = rulesFor(defineSchema({ last: value<string>() }));
-    const on = (label: string) => rules.move({ label, who: () => 1 }).choose('cell', () => ['a1']).apply(({ draft, picks }) => {
+    const on = (label: string) => rules.move({ label, who: () => 1 }).choose('cell', (): string[] => ['a1']).apply(({ draft, picks }) => {
       draft.last = picks.cell;
     });
     const builder = rules.game({ name: 'Builder', players: { min: 1, max: 1 }, setup: () => ({ last: '' }), moves: { wall: on('Wall'), gate: on('Gate') } });
