@@ -3,7 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isFileLoadingAllowed, resolveConfig } from 'vite';
+import { isFileServingAllowed, resolveConfig } from 'vite';
 import { configDefaults } from 'vitest/config';
 import { defineGameViteConfig } from './index.js';
 import { VITEST_EXCLUDES } from './test-files.js';
@@ -71,7 +71,7 @@ describe('defineGameViteConfig', () => {
     const config = await resolveConfig({ ...defineGameViteConfig({ server: { fs: { allow: ['../shared'] } } }), root: game, configFile: false }, 'serve');
 
     const files = [join(game, 'a.vue'), join(tree, 'shared', 'a.vue'), join(CHECKOUT, 'src', 'ui', 'a.vue'), join(tree, 'other', 'a.vue'), join(CHECKOUT, '..', 'other', 'a.vue')];
-    expect(files.map((file) => isFileLoadingAllowed(config, file.split(sep).join('/')))).toEqual([true, true, true, false, false]);
+    expect(files.map((file) => isFileServingAllowed(config, `/@fs/${file.split(sep).join('/').replace(/^\//, '')}`))).toEqual([true, true, true, false, false]);
   });
 
   it('runs a test that reaches a .vue file changed in a linked boardsmith since the last run (#2179)', () => {
