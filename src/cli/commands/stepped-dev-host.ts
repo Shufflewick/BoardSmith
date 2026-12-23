@@ -324,7 +324,6 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
 
   const recolour = ({ seat, colour }: Extract<FromPage, { type: 'colour' }>): Promise<void> => {
-    if (!(Number.isInteger(seat) && seat >= 1 && seat <= deal.seats)) throw new Error(`There is no seat ${seat} at this table of ${deal.seats}.`);
     const chosen = palette.find(({ id }) => id === colour);
     if (chosen === undefined) throw new Error(`boardsmith.json's "colorPalette" has no colour ${colour}. Pick one of ${palette.map(({ id }) => id).join(', ')}.`);
     const holder = seatColours.indexOf(chosen) + 1;
@@ -360,9 +359,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
 
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
-  const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' }>, page: (message: ToPage) => void): Promise<void> => {
+  const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' | 'colour' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
     if (!(Number.isInteger(seat) && seat >= 1 && seat <= deal.seats)) throw new Error(`There is no seat ${seat} at this table of ${deal.seats}.`);
+    if (message.type === 'colour') return recolour(message);
     // A page closed while its message waited its turn shows nothing.
     if (!pages.has(page)) return;
     if (message.type === 'seat') pages.set(page, seat);
@@ -389,8 +389,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
 
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
-    if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
-    if (message.type === 'colour') return recolour(message);
+    if ('seat' in message) return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
     else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal') await startOver(message);

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// The dev bar's Table setup: what the game was dealt, a form that deals it again from a chosen seed, seat count and options, and each seat's colour from the game's palette.
+// The dev bar's Table setup: what the game was dealt, each seat's colour, and a form that deals it again from a chosen seed, seat count and options.
 import { ref, watch } from 'vue';
 import type { Json } from '../../stepped/index.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
+import DevSeatColours from './DevSeatColours.vue';
 
 const props = defineProps<{ table: Extract<ToPage, { type: 'table' }> }>();
 const emit = defineEmits<{ deal: [deal: Deal]; colour: [seat: number, colour: string] }>();
@@ -21,9 +22,7 @@ function fillDeal(): void {
   dealOptions.value = Object.fromEntries(props.table.options.map(({ id, value }) => [id, value]));
 }
 watch(() => JSON.stringify([props.table.seed, props.table.seats, props.table.options]), fillDeal, { immediate: true });
-// A colour another seat has is offered but disabled, as in the lobby.
-const seatName = (seat: number): string => props.table.players.find((player) => player.seat === seat)?.name ?? `Seat ${seat}`;
-const takenByOthers = (seat: number, id: string): boolean => props.table.seatColours.some((colour, index) => colour.id === id && index + 1 !== seat);
+const colour = (seat: number, chosen: string) => emit('colour', seat, chosen);
 const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, options: { ...dealOptions.value } });
 </script>
 
@@ -35,15 +34,7 @@ const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, 
       <div><dt>Seed</dt><dd data-testid="game-seed">{{ table.seed }}</dd></div>
       <div v-for="option in table.options" :key="option.id"><dt>{{ option.label }}</dt><dd>{{ optionLabel(option) }}</dd></div>
     </dl>
-    <div v-if="table.palette.length > 0" class="dev-bar__deal" role="group" aria-label="Seat colours">
-      <label v-for="(colour, index) in table.seatColours" :key="index">
-        <span class="dev-bar__swatch" :style="{ background: colour.hex }" aria-hidden="true"></span>
-        {{ seatName(index + 1) }}
-        <select :value="colour.id" @change="emit('colour', index + 1, ($event.target as HTMLSelectElement).value)">
-          <option v-for="choice in table.palette" :key="choice.id" :value="choice.id" :disabled="takenByOthers(index + 1, choice.id)">{{ choice.label }}</option>
-        </select>
-      </label>
-    </div>
+    <DevSeatColours :table="table" @colour="colour" />
     <form class="dev-bar__deal" @submit.prevent="deal">
       <label>Seed <input v-model="dealSeed" type="text" required /></label>
       <label v-if="table.playerRange.min < table.playerRange.max">Players <input v-model.number="dealSeats" type="number" :min="table.playerRange.min" :max="table.playerRange.max" step="1" required /></label>

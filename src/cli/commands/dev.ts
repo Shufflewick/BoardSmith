@@ -15,7 +15,7 @@ import { steppedDevBots, steppedDevReset, steppedDevTutorial, startSteppedDevSer
 import { steppedGameIn } from '../lib/stepped-game.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { strayPageProblem } from '../lib/stepped-page.js';
-import { firstTurnTipProblem, parseColorPalette } from '../../stepped/manifest.js';
+import { firstTurnTipProblem, parseColorPalette, type SeatColour } from '../../stepped/manifest.js';
 import { startRealtimeDevServer } from './dev-realtime.js';
 
 interface DevOptions {
@@ -176,9 +176,15 @@ interface Serving {
   readonly watch: boolean;
 }
 
+// boardsmith.json's colorPalette, held to build's rules: only a table game takes one, with a colour for every seat it can have.
+function devPalette(colorPalette: unknown, backend: 'table' | 'world' | 'realtime', seats: number): readonly SeatColour[] {
+  const problem = paletteBackendProblem({ backend, colorPalette });
+  if (problem !== undefined) throw new Error(problem);
+  return colorPalette === undefined ? [] : parseColorPalette(colorPalette, seats, 'boardsmith.json');
+}
+
 async function startRealtimeDev(options: DevOptions, botPlayers: number[], cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
-  const paletteProblem = paletteBackendProblem({ backend: 'realtime', colorPalette: config.colorPalette });
-  if (paletteProblem !== undefined) throw new Error(paletteProblem);
+  devPalette(config.colorPalette, 'realtime', 0);
   requireProjectUi(cwd, config);
   const game = await realtimeGameIn(cwd, config, tempDir);
   const problems = realtimeCapabilityProblems(game);
@@ -219,9 +225,7 @@ async function startSteppedDev(options: DevOptions, botPlayers: number[], cwd: s
   const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (tipProblem !== undefined) throw new Error(tipProblem);
   const firstTurnTip = typeof config.firstTurnTip === 'string' ? config.firstTurnTip.trim() : undefined;
-  const paletteProblem = paletteBackendProblem({ backend: game.world === true ? 'world' : 'table', colorPalette: config.colorPalette });
-  if (paletteProblem !== undefined) throw new Error(paletteProblem);
-  const palette = config.colorPalette === undefined ? [] : parseColorPalette(config.colorPalette, game.players.max, 'boardsmith.json');
+  const palette = devPalette(config.colorPalette, game.world === true ? 'world' : 'table', game.players.max);
   const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
   const tutorial = steppedDevTutorial(options, game);
   validateBotSeats(botPlayers, seats);
