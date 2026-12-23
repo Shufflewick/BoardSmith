@@ -217,6 +217,11 @@ function keyDown(event: KeyboardEvent): void {
     letGoOfKeys();
     return;
   }
+  // A held key repeats with Ctrl or Alt down once they are pressed too, and the game still holds it.
+  if (taken.has(event.code)) {
+    event.preventDefault();
+    return;
+  }
   const control = gameControl(event);
   if (control === undefined) return;
   event.preventDefault();

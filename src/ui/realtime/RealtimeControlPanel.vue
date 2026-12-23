@@ -36,13 +36,14 @@ function pointerUp(event: PointerEvent): void {
 function touchEnd(event: TouchEvent): void {
   for (const pointer of touches.ended(event)) hold(`pointer:${pointer}`, null);
 }
+const shortcut = (event: KeyboardEvent | MouseEvent) => event.ctrlKey || event.altKey || event.metaKey;
 // Prevented both ways, so the browser makes no click of it and the shell's key handler leaves it alone.
 function keyDown(event: KeyboardEvent, control: string): void {
   // A Mac browser sends no keyup for a key let go while Cmd is down, so with Cmd down no key holds the button.
   if (event.metaKey) hold('focus', null);
-  if (!ACTIVATES.has(event.code) || event.ctrlKey || event.altKey) return;
+  if (!ACTIVATES.has(event.code) || shortcut(event)) return;
   event.preventDefault();
-  if (!event.metaKey) hold('focus', control);
+  hold('focus', control);
 }
 function keyUp(event: KeyboardEvent): void {
   if (!ACTIVATES.has(event.code)) return;
@@ -51,7 +52,7 @@ function keyUp(event: KeyboardEvent): void {
 }
 // A click with no pointer or key behind it is assistive technology activating the button: a tap.
 function click(event: MouseEvent, control: string): void {
-  if (event.detail !== 0) return;
+  if (event.detail !== 0 || shortcut(event)) return;
   hold('click', control);
   hold('click', null);
 }
