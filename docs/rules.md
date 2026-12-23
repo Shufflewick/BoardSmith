@@ -215,7 +215,7 @@ rules.game({
 });
 ```
 
-`boardsmith dev` lists them in Table setup (see [Getting started](./getting-started.md)), and a recording saved from one replays from it. A world cannot declare `scenarios`.
+`boardsmith dev` lists them in Table setup (see [Getting started](./getting-started.md)), and a recording saved from one replays from it. The test kit's `table` does not start from a scenario: start a test from the position with `data`, or replay a recording saved from it (see [Testing](./testing.md)). `rules.world` does not take `scenarios`; the type check refuses them.
 
 A scenario named blank or only spaces is refused when the rules load. When a table deals from a scenario, a scenario that throws, or returns data that leaves out a field the schema declares, is refused with a sentence naming the scenario (and the missing field), and the table stays as it was.
 
@@ -433,7 +433,7 @@ Write each parser as a named function taking `Json`, as the caravan does, so the
 
 The host asks for `of` once, when the game ends. A seat's value goes to that seat's account and is never sent to anyone else; seat numbers change between sittings, so the host gives each seat the value its account holds. The engine runs the parsers on both sides: a stored value that does not fit refuses the start with the parser's message, and a value `of` returns that does not fit refuses the move that ended the game. Each part, the shared value and each seat's, holds at most 8 KiB as JSON (`CARRY_MAX_PART_BYTES`); over it, the move that ended the game is refused, naming the size. To change what a game carries, read the old shape in the parser and return the new one.
 
-A world cannot declare `carry`: its state already lasts. In a test, `table(...).carry()` gives what a sitting leaves and `table(game, { seats, carried })` starts the next from it (see [Testing](./testing.md)). `boardsmith dev` keeps what a campaign carried in `.boardsmith-dev-store.json` beside `boardsmith.json`: "New game" on an ended game starts the next sitting from it, and `boardsmith dev --reset` forgets it.
+A world cannot declare `carry`: its state already lasts. In a test, `table(...).carry()` gives what a sitting leaves and `table(game, { seats, carried })` starts the next from it (see [Testing](./testing.md)). `boardsmith dev` keeps what a campaign carried in `.boardsmith-dev-store.json` beside `boardsmith.json`: "New game" on an ended game starts the next sitting from it, except after a sitting dealt from a [scenario](#scenarios), which carries nothing and deals the scenario again, and `boardsmith dev --reset` forgets it.
 
 ## Game options
 

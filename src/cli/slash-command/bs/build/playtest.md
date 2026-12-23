@@ -150,7 +150,7 @@ bar's seat menu stops the tab on one seat (as `/?seat=2` does) and starts it fol
 `--bot <seats>` gives seats to the game's bot when its rules declare one. Also teach, once, the
 rest of the bar: **New game** starts a new game with a new deal (click twice), **Moves** goes back
 to any earlier move when one is clicked (a move made from there replaces the later ones),
-**Table setup** shows the seed and deals again from a chosen seed, player count, options and, for a game that declares `scenarios`, a scenario (kept by New game, a rules save and Save as test; reloaded rules that drop it deal from the game's own setup, with a notice; a campaign sitting dealt from one carries nothing forward and leaves the campaign's store as it was), **Undo** in the Action Panel takes back the seat's own
+**Table setup** shows the seed and deals again from a chosen seed, player count, options and, for a game that declares `scenarios`, a scenario (kept by New game, a rules save and Save as test, which saves from an edit instead once Debug edits the state; reloaded rules that drop it deal from the game's own setup, with a notice; a campaign sitting dealt from one carries nothing forward and leaves the campaign's store as it was), **Undo** in the Action Panel takes back the seat's own
 last move, **Run out the timer** (shown while a time limit runs) makes the idle move as the platform's clock would, **Run next wake** (shown in a world while a wake is pending) moves dev's clock to that wake and runs it, and **Save as test** writes the moves so far to `tests/recordings/`, which
 `boardsmith test` replays from then on: a position worth keeping is one click away from being a
 regression test. Saving a rules file replays the moves so far into the new rules.
