@@ -72,13 +72,13 @@ describe('the layout', () => {
   });
 
   it('sizes the board\'s scroll room to what the bar covers, shrinking it only as the player scrolls out of it (#1755)', async () => {
+    const computed = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+      el.matches('[data-testid="bs-board"]') ? ({ paddingBottom: '50px', getPropertyValue: () => '0px' } as unknown as CSSStyleDeclaration) : computed(el, pseudo));
     const wrapper = mountShell();
     await nextTick();
     const viewport = wrapper.get('.board-viewport');
     const region = wrapper.get('[data-testid="bs-board"]').element as HTMLElement;
-    const computed = window.getComputedStyle;
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
-      el === region ? ({ paddingBottom: '50px' } as CSSStyleDeclaration) : computed(el, pseudo));
     let room = () => 0;
     Object.defineProperty(region, 'clientHeight', { configurable: true, get: () => 600 });
     Object.defineProperty(region, 'scrollHeight', { configurable: true, get: () => 740 + room() + 50 });
