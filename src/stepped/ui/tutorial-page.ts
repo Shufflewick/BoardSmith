@@ -49,6 +49,8 @@ function takeSafeArea(message: Record<string, unknown>): void {
   for (const [side, inset] of Object.entries(insets)) document.documentElement.style.setProperty(`--safe-${side}`, `${inset}px`);
 }
 
+const tablePage = (title: string): HTMLIFrameElement => element('iframe', { src: TABLE_PAGE, title });
+
 // The bar with the host's items, the lessons to choose from and retry, the step's progress and its text, above the frame holding the game's table page, which draws no host bar of its own.
 function mountLayout(title: string, hostBar: HostBarState, lessons: readonly { readonly id: string; readonly title: string }[]) {
   document.head.append(element('style', { textContent: STYLE }));
@@ -68,7 +70,7 @@ function mountLayout(title: string, hostBar: HostBarState, lessons: readonly { r
   const items = element('div', { className: 'bs-tutorial-bar__host' });
   createApp({ render: () => h(HostBar, { chrome: hostBar.chrome, onChoose: hostBar.choose }) }).mount(items);
   bar.append(items, controls, progress, text, notice);
-  const frame = element('iframe', { src: TABLE_PAGE, title });
+  const frame = tablePage(title);
   document.body.append(bar, frame);
   return { progress, text, notice, picker, retry, frame };
 }
@@ -104,7 +106,8 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     host?.postMessage(message, '*');
   };
   const hostBar = joinHostBar(toHost);
-  const { progress, text, notice, picker, retry, frame } = mountLayout(game.name, hostBar, lessons);
+  const { progress, text, notice, picker, retry, frame: firstFrame } = mountLayout(game.name, hostBar, lessons);
+  let frame = firstFrame;
   const toFrame = (message: Unsourced<FrameHostMessage>) => {
     frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
   };
@@ -161,7 +164,10 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
       address.searchParams.set('lesson', id);
       history.replaceState(history.state, '', address);
       frameReady = false;
-      frame.src = TABLE_PAGE;
+      // A new frame, not a reload, since a reloaded frame keeps its window and the page it replaces could still be heard through it.
+      const fresh = tablePage(game.name);
+      frame.replaceWith(fresh);
+      frame = fresh;
     }
     show(next);
   };
@@ -228,8 +234,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   };
 
   const fromFrame = (message: Partial<FramePageMessage>): void => {
-    // The table page says it is ready before it asks anything, so a request before then is from the page a new run replaced.
-    if (message.type === 'server_request' && frameReady) return answer(message as Request);
+    if (message.type === 'server_request') return answer(message as Request);
     if (message.type !== 'game_ready') return;
     frameReady = true;
     toFrame({ type: 'init', ...settings });
