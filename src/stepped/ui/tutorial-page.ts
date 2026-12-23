@@ -131,6 +131,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   let frameReady = false;
   let settings: HostSettings = {};
   const passed = new Set<string>();
+  let overTold = false;
 
   // Only a start or a learner's move can set the bot searching.
   const searching = (): boolean => {
@@ -139,7 +140,9 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   };
   const drawBar = (): void => {
     progress.textContent = barred?.progress == null ? '' : `Step ${barred.progress.done + 1} of ${barred.progress.steps}`;
-    text.textContent = searching() ? 'The bot is thinking…' : (barred?.text ?? '');
+    // A step's text stays as it was while its move plays back, so the bar never tells again the instruction just followed.
+    if (searching()) text.textContent = 'The bot is thinking…';
+    else if (playing === null) text.textContent = barred?.text ?? '';
   };
   const sendState = (events?: readonly Json[]): void => {
     if (!frameReady || shown === null) return;
@@ -152,13 +155,14 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     playing = null;
     barred = shown;
     drawBar();
-    if (barred?.outcome?.passed === undefined || passed.has(id)) return;
-    passed.add(id);
-    if (passed.size === lessons.length) toHost({ source: PAGE, type: 'game_over_shown' });
+    if (overTold || passed.size < lessons.length) return;
+    overTold = true;
+    toHost({ source: PAGE, type: 'game_over_shown' });
   };
 
   const show = (next: Shown, events?: readonly Json[]): void => {
     shown = next;
+    if (next.outcome?.passed !== undefined) passed.add(id);
     if (events !== undefined) tell('');
     playing = null;
     sendState(events);
@@ -251,7 +255,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   const fromFrame = (message: Partial<FramePageMessage>): void => {
     if (message.type === 'server_request') return answer(message as Request);
     if (message.type === 'playback') {
-      if (message.holding === false && message.eventsId === playing) reveal();
+      if (message.playing === false && message.eventsId === playing) reveal();
       return;
     }
     if (message.type !== 'game_ready') return;
@@ -262,6 +266,8 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     // A tutorial's seats are its script's, with no player's name to show.
     toFrame({ type: 'roster', viewer: learner, players: Array.from({ length: game.players.min }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}` })) });
     sendState();
+    // A reloaded table page plays back nothing it was sent before.
+    if (playing !== null) reveal();
   };
 
   const fromHost = (message: Record<string, unknown>): void => {

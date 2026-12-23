@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165), whose bar moves on only once the table page has played a move back (#2161), and never plays a move from the table page a new run replaced (#2176).
+// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165), whose moves emit events the bar waits on the table page to say it has played back (#2161), and never plays a move from the table page a new run replaced (#2176).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';

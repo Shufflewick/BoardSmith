@@ -21,8 +21,8 @@ export type FramePageMessage =
   // Sent once the page shows the game's result, after any playback of the moves that led to it.
   | { readonly source: typeof PAGE; readonly type: 'game_over_shown' }
   | HostActionMessage
-  // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds every move.
-  | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
+  // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds every move, and its own result while any playback runs.
+  | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean; readonly playing: boolean; readonly eventsId?: number }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
@@ -147,9 +147,9 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
   let eventsId: number | undefined;
   // A hold that leaves the players moves leaves the bots theirs too.
-  const holdsAll = () => seat.holding !== null && seat.holding.open.length === 0;
-  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: holdsAll(), ...(eventsId === undefined ? {} : { eventsId }) });
-  watch(holdsAll, tellPlayback, { flush: 'sync' });
+  const playback = (): 'none' | 'open' | 'all' => (seat.holding === null ? 'none' : seat.holding.open.length === 0 ? 'all' : 'open');
+  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: playback() === 'all', playing: playback() !== 'none', ...(eventsId === undefined ? {} : { eventsId }) });
+  watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
   watch(() => seat.holding !== null, (held) => (heldLog.value = held ? log.value : null), { flush: 'sync' });
@@ -170,7 +170,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     game_state: (state) => {
       ending.value = state.isComplete ? { winners: state.winners } : null;
       viewRoster.value = roster.value;
-      const held = holdsAll();
+      const held = playback();
       if (typeof state.eventsId === 'number') eventsId = state.eventsId;
       try {
         void seat.show(viewOf(state), state.events);
@@ -178,7 +178,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
         // Set after the events, whose playback keeps the log from before them.
         log.value = state.log ?? [];
         // The host waits to hear whether a view's events started a playback before its bots move; a playback started here was told as it began.
-        if ((state.events?.length ?? 0) > 0 && holdsAll() === held) tellPlayback();
+        if ((state.events?.length ?? 0) > 0 && playback() === held) tellPlayback();
       }
     },
     init: (message) => {

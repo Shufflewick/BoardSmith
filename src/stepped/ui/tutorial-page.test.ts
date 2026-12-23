@@ -222,7 +222,7 @@ const lastTotal = (page: Page) => (page.toldTable().filter(({ type }) => type ==
 const request = (page: Page, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
 const lastEventsId = (page: Page) => page.toldTable().filter(({ type, eventsId }) => type === 'game_state' && eventsId !== undefined).at(-1)?.eventsId;
 // The table page tells its playback of the latest events ended, as one whose board plays nothing back does at once.
-const playedBack = (page: Page) => page.fromTable({ type: 'playback', holding: false, eventsId: lastEventsId(page) });
+const playedBack = (page: Page) => page.fromTable({ type: 'playback', holding: false, playing: false, eventsId: lastEventsId(page) });
 const play = async (page: Page, amount: number, step: number) => {
   await request(page, amount, step);
   return playedBack(page);
@@ -337,14 +337,32 @@ describe("a lesson's result while the table page plays the move back", () => {
     await choose(page, 'two');
     await request(page, 2, 0);
     const eventsId = lastEventsId(page);
-    await page.fromTable({ type: 'playback', holding: true, eventsId });
-    await page.fromTable({ type: 'playback', holding: false, eventsId: -1 });
+    await page.fromTable({ type: 'playback', holding: true, playing: true, eventsId });
+    await page.fromTable({ type: 'playback', holding: false, playing: true, eventsId });
+    await page.fromTable({ type: 'playback', holding: false, playing: false, eventsId: -1 });
     expect([barText(), over()]).toEqual(['Add two.', 0]);
-    await page.fromTable({ type: 'playback', holding: false, eventsId });
+    await page.fromTable({ type: 'playback', holding: false, playing: false, eventsId });
     expect([barText(), over()]).toEqual(['Lesson complete.', 1]);
   });
 
-  it('drops a result still playing back when the learner retries, so the fresh run shows its start and passes nothing', async () => {
+  it('shows the step it holds once a reloaded table page asks again, since that page plays nothing back', async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await request(page, 2, 0);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(barText()).toBe('Lesson complete.');
+  });
+
+  it('keeps showing the bot thinking, never the step already taken, until the playback of its move ends', async () => {
+    const page = await framedTutorial(race as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await request(page, 1, 0);
+    expect([lastAnswer(page), barText()]).toEqual([{ ok: true }, 'The bot is thinking…']);
+    await playedBack(page);
+    expect(barText()).toBe('Reach six.');
+  });
+
+  it('counts a lesson passed while its move still plays back when the learner retries, telling the host once the fresh run shows', async () => {
     const page = await framedTutorial(counting as never);
     await page.fromTable({ type: 'game_ready', hostBar: true });
     const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
@@ -354,8 +372,9 @@ describe("a lesson's result while the table page plays the move back", () => {
     await request(page, 2, 0);
     const eventsId = lastEventsId(page);
     await retry(page);
-    await page.fromTable({ type: 'playback', holding: false, eventsId });
-    expect([barText(), over()]).toEqual(['Add two.', 0]);
+    expect([barText(), over()]).toEqual(['Add two.', 1]);
+    await page.fromTable({ type: 'playback', holding: false, playing: false, eventsId });
+    expect(over()).toBe(1);
   });
 });
 
@@ -413,7 +432,7 @@ describe('a lesson that cannot go on', () => {
   });
 });
 
-const racing = rulesFor(defineSchema({ total: value<number>(), turn: value<number>() }));
+const racing = rulesFor(defineSchema({ total: value<number>(), turn: value<number>() }), { events: events<{ type: 'added'; amount: number }>() });
 // Whoever adds the last of six wins: the bot takes the most it can.
 const race = racing.game({
   name: 'Racing',
@@ -423,9 +442,10 @@ const race = racing.game({
     add: racing
       .move({ label: 'Add', who: (state) => (state.total < 6 ? state.turn : []) })
       .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
-      .apply(({ draft, picks }) => {
+      .apply(({ draft, picks, emit }) => {
         draft.total += picks.amount;
         draft.turn = 3 - draft.turn;
+        emit({ type: 'added', amount: picks.amount });
       }),
   },
   bot: { fill: (view) => view, score: (state, seat) => (state.total === 6 ? (state.turn === seat ? 0 : 1) : 0.5), candidates: (state) => [{ move: 'add', picks: { amount: Math.min(3, 6 - state.total) } }] },
@@ -453,6 +473,7 @@ describe('a lesson whose bot is still searching', () => {
     ]);
     release();
     await page.idle();
+    await playedBack(page);
     expect(answers(page).at(-1)).toEqual({ requestId: 'r1', result: { ok: true } });
     expect(lastTotal(page)).toBe(4);
     expect(barText()).toBe('Reach six.');
