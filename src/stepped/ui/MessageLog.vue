@@ -2,6 +2,7 @@
 // The message log in the sidebar: in full where the sidebar is wide, and behind a button that opens it over the board where the sidebar is only its rail.
 import { nextTick, ref, watch } from 'vue';
 import { handleEscape } from '../../ui/utils/escape.js';
+import './controls.css';
 
 const props = defineProps<{ lines: readonly string[]; rail: boolean; unread: number }>();
 const emit = defineEmits<{ shown: [shown: boolean] }>();
@@ -107,5 +108,3 @@ function close(): void {
   background: var(--bsg-accent);
 }
 </style>
-
-<style src="./controls.css"></style>

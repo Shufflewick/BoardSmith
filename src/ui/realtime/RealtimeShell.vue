@@ -21,6 +21,7 @@ import { DEFAULT_COLOR_PALETTE, orderSeats } from '../seat-defaults.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { HANDED_CONTROLS_KEY } from '../composables/handedness.js';
+import '../components/sr-only.css';
 
 const props = withDefaults(defineProps<{
   /** The game's `realtimeGame`, from its rules entry. */
@@ -360,7 +361,7 @@ onUnmounted(() => {
       </template>
     </PlayShell>
     <!-- Outside the shell, which the phone menu makes inert, so a screen reader hears the connection change whatever is open. -->
-    <p class="sr-only" role="status" data-testid="bs-realtime-connection">{{ hostConnection }}</p>
+    <p class="bs-sr-only" role="status" data-testid="bs-realtime-connection">{{ hostConnection }}</p>
 
     <Toast />
   </div>
@@ -400,5 +401,3 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--bsg-danger) 25%, var(--bsg-surface));
 }
 </style>
-
-<style scoped src="../components/sr-only.css"></style>

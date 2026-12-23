@@ -12,6 +12,7 @@ import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
 import { provideSeat, type PanelLabels } from './seat.js';
 import type { Frame } from './frame.js';
+import '../../ui/components/sr-only.css';
 
 const props = defineProps<{
   frame: Frame;
@@ -181,7 +182,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       </template>
     </PlayShell>
     <!-- Outside the shell, which the phone menu makes inert, so a screen reader hears the connection change whatever is open. -->
-    <p class="sr-only" role="status" data-testid="bs-stepped-connection">{{ connection }}</p>
+    <p class="bs-sr-only" role="status" data-testid="bs-stepped-connection">{{ connection }}</p>
   </div>
 </template>
 
@@ -222,5 +223,3 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
 }
 
 </style>
-
-<style scoped src="../../ui/components/sr-only.css"></style>
