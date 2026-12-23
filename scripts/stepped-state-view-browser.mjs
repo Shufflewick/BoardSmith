@@ -64,8 +64,8 @@ await runBrowserRegression(
     const browser = await launch();
     try {
       const page = await browser.newPage({ viewport: DESKTOP });
-      await page.goto(hostUrl);
       await check('the board shows, with the Action Panel closed on the move it makes, and plays a move', async () => {
+        await page.goto(hostUrl);
         await tableOf(page).getByTestId('pile').waitFor({ timeout: 60_000 });
         assert((await toggle(page).getAttribute('aria-pressed')) === 'false', 'the toggle reads as on before it is pressed');
         assert(!(await panelTake(page).isVisible()), 'the Action Panel shows the move the board makes');
