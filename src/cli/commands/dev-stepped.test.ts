@@ -33,7 +33,7 @@ describe('boardsmith dev on a boardsmith/stepped world', () => {
     const holdings = hostHoldings();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: hall as unknown as GameRules<unknown>, seats: 40, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: undefined });
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: hall as unknown as GameRules<unknown>, seats: 40, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, palette: [], firstTurnTip: undefined });
       expect(vi.mocked(open)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(open).mock.calls[0]![0]).toMatch(/\/$/);
     } finally {
@@ -59,7 +59,7 @@ describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [1], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: 'Jump to capture.' });
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [1], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, palette: [], firstTurnTip: 'Jump to capture.' });
       const [page] = vi.mocked(open).mock.calls.map(([url]) => url);
       expect(page).toMatch(/\/$/);
       expect(vi.mocked(open).mock.calls).toHaveLength(1);
@@ -128,7 +128,7 @@ describe('boardsmith dev --tutorial on a boardsmith/stepped game', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath, game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: undefined, tutorial: true });
+      await startSteppedDevServer({ cwd, rulesPath, game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, palette: [], firstTurnTip: undefined, tutorial: true });
       const url = vi.mocked(open).mock.calls[0]![0];
       // Vite's /@fs/ takes the path with /, a Windows drive included.
       const served = `/@fs/${rulesPath.split(sep).join('/').replace(/^\//, '')}/index.ts`;
@@ -145,7 +145,7 @@ describe('boardsmith dev --tutorial on a boardsmith/stepped game', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: undefined, tutorial: true });
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, palette: [], firstTurnTip: undefined, tutorial: true });
       expect(vi.mocked(open)).toHaveBeenCalledTimes(1);
       const url = vi.mocked(open).mock.calls[0]![0];
       expect(url).toMatch(/\/tutorial\.html$/);

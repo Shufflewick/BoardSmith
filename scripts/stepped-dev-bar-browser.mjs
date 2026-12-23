@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, and a deal from a chosen seed, seat count and options.
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count and options, and each seat's colour from the palette (#2174).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -25,6 +25,21 @@ export const game = rules.game({
 });
 `;
 
+// The palette the lobby would offer, which the bar offers instead.
+const CONFIG = JSON.stringify({
+  name: 'stepped-fixture',
+  backend: 'table',
+  colorPalette: [
+    { id: 'red', label: 'Red', hex: '#b5544e' },
+    { id: 'blue', label: 'Blue', hex: '#5a7fa8' },
+    { id: 'green', label: 'Green', hex: '#6f9e74' },
+    { id: 'gold', label: 'Gold', hex: '#c9a64b' },
+  ],
+});
+
+// Playwright reads no option as disabled, so the option's own property says.
+const offOffer = (colours, seat, colour) => colours.getByLabel(seat).locator(`option[value="${colour}"]`).evaluate((option) => option.disabled);
+
 const tableOf = (page) => page.frameLocator('iframe');
 const seatButton = (page) => page.locator('[aria-controls="dev-seat-menu"]');
 const seatShown = (page) => seatButton(page).textContent().then((text) => text.replace('▾', '').trim());
@@ -42,7 +57,7 @@ async function menuSeat(page, name) {
   await page.locator('#dev-seat-menu').getByRole('button', { name }).click();
 }
 
-await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'boardsmith.json': CONFIG } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: DESKTOP });
@@ -81,6 +96,17 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       await seatButton(page).click();
       assert((await page.locator('#dev-seat-menu').getByRole('button', { name: /^Seat/ }).count()) === 3, 'the seat menu does not list the three seats dealt');
       await page.keyboard.press('Escape');
+    });
+    await check("desktop: Table setup gives each seat its own colour from the palette, and the board draws the seat in it at once", async () => {
+      const colours = page.getByRole('region', { name: 'Table setup' }).getByRole('group', { name: 'Seat colours' });
+      const seat1 = colours.getByLabel('Seat 1');
+      assert((await seat1.inputValue()) === 'red', 'seat 1 does not start on the first colour');
+      assert(await offOffer(colours, 'Seat 2', 'red'), "seat 2 is offered seat 1's colour");
+      await seat1.selectOption('gold');
+      const drawn = await waitUntil(() => tableOf(page).locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--bsg-seat-1').trim()), (hex) => hex === '#c9a64b');
+      assert(drawn === '#c9a64b', `the board draws seat 1 in ${drawn}, not Gold`);
+      assert(await offOffer(colours, 'Seat 2', 'gold'), "seat 2 is offered seat 1's new colour");
+      assert(!(await offOffer(colours, 'Seat 2', 'red')), "seat 2 is not offered the colour seat 1 gave up");
     });
     await check('desktop: a tab on a seat a new deal drops plays seat 1, and the bar keeps saying why', async () => {
       await menuSeat(page, /Seat 3/);

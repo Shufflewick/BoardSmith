@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
-import type { Carried, PresenceChange, Timer } from '../../stepped/index.js';
+import type { Carried, PresenceChange, SeatColour, Timer } from '../../stepped/index.js';
 import type { Answer } from '../../stepped/ui/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
 import type { BotSearch, BotSearched, Deal, DevTableShown } from '../dev-host/stepped-dev-table.js';
@@ -31,6 +31,8 @@ export type FromPage =
   // The dev bar's stand-in for the platform's clock: the time limit runs out now.
   | { readonly type: 'expire' }
   | { readonly type: 'save' }
+  // The dev bar's stand-in for the lobby's colour picker: the seat takes the palette's colour of this id.
+  | { readonly type: 'colour'; readonly seat: number; readonly colour: string }
   // The seat this page shows, sent when it opens and when it changes seat.
   | { readonly type: 'seat'; readonly seat: number }
   // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes, naming the last table's eventsId it was shown.
@@ -42,7 +44,7 @@ export type ToPage =
   // The rules stopped running before they answered, so the page cannot know whether its request was taken.
   | { readonly type: 'unreachable'; readonly requestId: string }
   // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, and `eventsId` for a page's playback message to name the table it answers.
-  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly openSeats: readonly number[] } & DevTableShown)
+  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly openSeats: readonly number[]; readonly palette: readonly SeatColour[]; readonly seatColours: readonly SeatColour[] } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface SteppedDevHost {
@@ -104,15 +106,22 @@ async function startSteppedWorkers(cwd: string, rulesPath: string, start: Steppe
   });
 }
 
-// The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none) and the seats its bots play. Pages, reloads and saves take turns, so each runs on the rules the one before it left.
-export async function startSteppedDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null; readonly bots: readonly number[] }): Promise<SteppedDevHost> {
-  const { cwd, rulesPath, carryStore, bots } = args;
+// The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none), the seats its bots play and boardsmith.json's colorPalette (empty for none). Pages, reloads and saves take turns, so each runs on the rules the one before it left.
+export async function startSteppedDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null; readonly bots: readonly number[]; readonly palette: readonly SeatColour[] }): Promise<SteppedDevHost> {
+  const { cwd, rulesPath, carryStore, bots, palette } = args;
   // Each new game gets a seed of its own, so it deals differently from the last, unless the dev bar deals one.
   let deal: Deal = { seed: args.seed, seats: args.seats, options: {} };
   let sittings = 0;
   let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, args.seats);
   let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, moves: [], carried, bots });
   let standing: readonly RecordedStep[] = [];
+  // Each seat's colour, never two the same: a seat keeps its own through a deal, and a new seat takes the first colour no seat has, as the lobby gives one.
+  const coloured = (kept: readonly SeatColour[], seats: number): SeatColour[] => {
+    const colours = kept.slice(0, seats);
+    for (const colour of palette) if (colours.length < seats && !colours.includes(colour)) colours.push(colour);
+    return colours;
+  };
+  let seatColours = coloured([], args.seats);
   const clock = createNodeWorldClock();
   // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
   let timeLimit: Clock | null = null;
@@ -227,7 +236,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, ...(told === '' ? {} : { notice: told }) };
+      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
       const due = await call('due');
       clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
     } catch (error) {
@@ -306,9 +315,21 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const lost = bots.find((bot) => bot > asked.seats);
       if (lost !== undefined) throw new Error(`The bot plays seat ${lost}, which a table of ${asked.seats} does not have. Deal at least ${Math.max(...bots)} seats, or start boardsmith dev with other --bot seats.`);
       if (bots.length >= asked.seats) throw new Error(`The bot plays ${one(bots.length)}, so a table of ${asked.seats} leaves nobody to play it. Deal more seats.`);
+      // boardsmith.json's palette was checked against the seats the rules took when dev started, which saved rules may raise.
+      if (palette.length > 0 && palette.length < asked.seats) throw new Error(`boardsmith.json "colorPalette" has ${palette.length} colour${palette.length === 1 ? '' : 's'}, but this deal seats ${asked.seats} players: give at least one colour per seat, then restart boardsmith dev.`);
     }
     await call('restart', carried, asked);
     deal = asked;
+    seatColours = coloured(seatColours, deal.seats);
+  };
+
+  const recolour = ({ seat, colour }: Extract<FromPage, { type: 'colour' }>): Promise<void> => {
+    const chosen = palette.find(({ id }) => id === colour);
+    if (chosen === undefined) throw new Error(`boardsmith.json's "colorPalette" has no colour ${colour}. Pick one of ${palette.map(({ id }) => id).join(', ')}.`);
+    const holder = seatColours.indexOf(chosen) + 1;
+    if (holder !== 0 && holder !== seat) throw new Error(`Seat ${holder} has ${chosen.label}, and no two seats share a colour. Give seat ${holder} another colour first.`);
+    seatColours = seatColours.map((had, index) => (index === seat - 1 ? chosen : had));
+    return show();
   };
 
   // A game that has ended carries what it leaves into the next sitting, kept in the project folder; one that has not starts its sitting again.
@@ -338,9 +359,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
 
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
-  const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' }>, page: (message: ToPage) => void): Promise<void> => {
+  const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' | 'colour' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
     if (!(Number.isInteger(seat) && seat >= 1 && seat <= deal.seats)) throw new Error(`There is no seat ${seat} at this table of ${deal.seats}.`);
+    if (message.type === 'colour') return recolour(message);
     // A page closed while its message waited its turn shows nothing.
     if (!pages.has(page)) return;
     if (message.type === 'seat') pages.set(page, seat);
@@ -367,7 +389,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
 
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
-    if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
+    if ('seat' in message) return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
     else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal') await startOver(message);

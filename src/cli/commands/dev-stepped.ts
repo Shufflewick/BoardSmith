@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
-import type { GameRules } from '../../stepped/index.js';
+import type { GameRules, SeatColour } from '../../stepped/index.js';
 import { announceHost, type HostHoldings } from '../dev-host/shutdown.js';
 import { clearCarried, devStorePath } from '../dev-host/stepped-carry-store.js';
 import { RECORDINGS_DIR } from '../lib/stepped-game.js';
@@ -75,6 +75,7 @@ export async function startSteppedDevServer(options: {
   readonly game: GameRules<unknown>;
   readonly seats: number;
   readonly bots: readonly number[];
+  readonly palette: readonly SeatColour[];
   readonly port: number;
   readonly host: string;
   readonly holdings: HostHoldings;
@@ -85,7 +86,7 @@ export async function startSteppedDevServer(options: {
 }): Promise<void> {
   const { cwd, rulesPath } = options;
   const host = await options.holdings.acquire(
-    () => startSteppedDevHost({ cwd, rulesPath, seats: options.seats, seed: `dev-${Date.now()}`, carryStore: options.game.carry === undefined ? null : devStorePath(cwd), bots: options.bots }),
+    () => startSteppedDevHost({ cwd, rulesPath, seats: options.seats, seed: `dev-${Date.now()}`, carryStore: options.game.carry === undefined ? null : devStorePath(cwd), bots: options.bots, palette: options.palette }),
     (started) => [{ name: 'the rules worker', close: () => started.close() }],
   );
 

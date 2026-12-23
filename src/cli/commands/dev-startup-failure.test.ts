@@ -48,6 +48,46 @@ describe('boardsmith dev that fails during startup (#543)', () => {
     expect(ended.output).toContain('boardsmith.json "firstTurnTip" must be a single sentence on one line (no line breaks).');
   });
 
+  it('refuses a colorPalette with too few colours to give each seat its own, as build does (#2174)', async () => {
+    const cwd = await devProject();
+    const config = join(cwd, 'boardsmith.json');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }] }));
+
+    const ended = await spawnDev(cwd, await freePort()).ended;
+
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.code, ended.output).toBe(1);
+    expect(ended.output).toContain('boardsmith.json "colorPalette" has 1 colour, but the game seats up to');
+  });
+
+  it('refuses a colorPalette for a world, which seats players as they arrive, as build does (#2174)', async () => {
+    const cwd = await devProject();
+    const config = join(cwd, 'boardsmith.json');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), backend: 'world', colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }] }));
+    writeFileSync(
+      join(cwd, 'src', 'rules', 'index.ts'),
+      "import { defineSchema, rulesFor, value } from 'boardsmith/stepped';\nconst rules = rulesFor(defineSchema({ waves: value<number>() }));\nexport const game = rules.world({ name: 'Porch', seats: 2, setup: () => ({ waves: 0 }), moves: { wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(({ draft }) => { draft.waves += 1; }) } });\n",
+    );
+
+    const ended = await spawnDev(cwd, await freePort()).ended;
+
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.code, ended.output).toBe(1);
+    expect(ended.output).toContain('boardsmith.json "colorPalette" is for a table game, whose lobby lets each player choose a seat colour; a world has no such choice.');
+  });
+
+  it('refuses a colorPalette for a real-time game, whose page never receives a choice, as build does (#2174)', async () => {
+    const cwd = await devProject({ realtime: true });
+    const config = join(cwd, 'boardsmith.json');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }] }));
+
+    const ended = await spawnDev(cwd, await freePort()).ended;
+
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.code, ended.output).toBe(1);
+    expect(ended.output).toContain('boardsmith.json "colorPalette" is for a table game, whose lobby lets each player choose a seat colour; a real-time game has no such choice.');
+  });
+
   it('removes its build directory when --players is outside the game’s seat range', async () => {
     const cwd = await devProject();
 
