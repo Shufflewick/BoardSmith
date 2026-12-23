@@ -487,6 +487,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 @media (pointer: coarse) {
   .game-shell__game {
     --bsg-side-edge: 44px;
+    --bsg-close-tab: 44px;
   }
 }
 

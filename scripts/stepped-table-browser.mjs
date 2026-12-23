@@ -162,7 +162,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await waitUntil(() => layout(desktop), (now) => now.panel === null);
     });
 
-    const phone = await open(browser, hostUrl, 2, PHONE, false, 'dark');
+    const phone = await open(browser, hostUrl, 2, PHONE, true, 'dark');
     await check('phone: the page never scrolls sideways, and the closed panel takes no room', async () => {
       const seen = await layout(phone);
       assert(seen.wide <= PHONE.width, `the page is ${seen.wide}px wide on a ${PHONE.width}px screen`);
@@ -198,6 +198,10 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const seen = await waitUntil(() => layout(phone), (now) => now.panel !== null);
       assert(Math.abs(seen.panel.bottom - seen.viewport.bottom) < 1, `the panel ends at ${seen.panel.bottom}px, not the board area's bottom, ${seen.viewport.bottom}px`);
       assert(await tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }).isVisible(), 'the open panel does not offer Take stones');
+    });
+    await check('phone, touch: the tab that closes the open panel is at least 44px on each side (#2151)', async () => {
+      const tab = await tableOf(phone).locator('[data-testid="bs-actionbar-close"]').boundingBox();
+      assert(tab.width >= 44 && tab.height >= 44, `the Close actions tab is ${tab.width}x${tab.height}, under the 44x44 a thumb needs`);
     });
     await check("phone, dark theme: the panel's move button draws in the dark theme's colours", async () => {
       await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }), 'Take stones');
