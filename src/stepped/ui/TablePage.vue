@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The stepped engine's adapter onto BoardSmith's one game shell: the board, the moves, the players and the log go where every engine's do.
-import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, watch, type Component } from 'vue';
+import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue';
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
 import type { Player } from '../../ui/components/PlayersPanel.vue';
@@ -102,6 +102,13 @@ watch([() => seat.view, () => props.board], () => {
   tries.value += 1;
 });
 
+// The button goes with the tip, so focus moves to the board rather than dropping to the page.
+const page = useTemplateRef<HTMLElement>('page');
+function dismissTip(): void {
+  props.frame.dismissFirstTurnTip();
+  page.value?.querySelector<HTMLElement>('#main')?.focus();
+}
+
 // Always in the page, so a screen reader hears its first message.
 const connection = computed(() => hostConnectionNote(props.frame.hostBar.chrome)?.title ?? '');
 
@@ -132,7 +139,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
 </script>
 
 <template>
-  <div class="bs-stepped-page">
+  <div ref="page" class="bs-stepped-page">
     <PlayShell
       v-model:sidebar-rail="sidebarRail"
       v-model:mobile-expanded="mobileExpanded"
@@ -152,7 +159,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <p class="bs-stepped-page__notice bs-stepped-page__notice--connection" aria-hidden="true">{{ connection }}</p>
         <div v-if="frame.firstTurnTip !== null" class="bs-stepped-page__notice bs-stepped-tip" data-testid="bs-first-turn-tip">
           <p class="bs-stepped-tip__text">{{ frame.firstTurnTip }}</p>
-          <button type="button" class="bs-stepped-tip__dismiss" @click="frame.dismissFirstTurnTip()">Dismiss</button>
+          <button type="button" class="bs-stepped-tip__dismiss" @click="dismissTip">Dismiss</button>
         </div>
         <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
       </template>

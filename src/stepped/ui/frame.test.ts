@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 // A host page as the Pub's play page is: it holds the table, answers each request from the rules, and posts the whole view after a move.
-function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePageMessage, { type: 'server_request' }>) => boolean = () => false, tip?: FirstTurnTip) {
+function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePageMessage, { type: 'server_request' }>) => boolean = () => false, options: { readonly tip?: FirstTurnTip; readonly movesEnd?: boolean } = {}) {
   let state = first;
   const posted: FramePageMessage[] = [];
   const frame = connectFrame((message) => {
@@ -43,9 +43,10 @@ function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePag
     const played = play(checkers as never, state, { seat: 1, ...message.payload });
     if (!played.ok) return reply(played);
     state = played.state;
-    showState();
+    if (options.movesEnd === true) frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {} }, isComplete: true, winners: [1] });
+    else showState();
     reply({ ok: true });
-  }, tip);
+  }, options.tip);
   const showState = (canUndo = true) =>
     frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1], canUndo }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
   return { frame, posted, showState };
@@ -237,13 +238,14 @@ describe('a table page in the host frame', () => {
 describe("the game's first-turn tip on a table page", () => {
   const tip = { text: 'Jump a piece to take it.', game: 'Checkers' };
   const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
-  const seated = (viewer: 1 | 'spectator' = 1) => {
-    const host = hostPage(jumpPosition(), () => false, tip);
-    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard } });
+  const seated = (viewer: 1 | 'spectator' = 1, table: { readonly lost?: boolean; readonly movesEnd?: boolean } = {}) => {
+    const host = hostPage(jumpPosition(), (request) => table.lost === true && request.op === 'play', { tip, movesEnd: table.movesEnd });
+    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard }, attachTo: document.body });
     host.frame.receive({ source: 'shufflewick', type: 'roster', viewer, players });
     host.showState();
     return { host, wrapper };
   };
+  afterEach(() => document.body.replaceChildren());
   const shownTip = (wrapper: ReturnType<typeof mount>) => wrapper.find('[data-testid="bs-first-turn-tip"]');
 
   it("shows the tip above the board until the player's first move, and not in their later games", async () => {
@@ -264,11 +266,38 @@ describe("the game's first-turn tip on a table page", () => {
     expect(shownTip(later.wrapper).exists()).toBe(false);
   });
 
-  it('goes when the player dismisses it, and does not come back in their later games', async () => {
+  it('counts a first move that ends the game, or whose answer the host lost, as made', async () => {
+    for (const table of [{ movesEnd: true }, { lost: true }]) {
+      localStorage.clear();
+      const { wrapper } = seated(1, table);
+      await flushPromises();
+      await wrapper.get('[data-square="c7"]').trigger('click');
+      await flushPromises();
+      await wrapper.get('[data-square="e5"]').trigger('click');
+      await wrapper.get('[data-square="g3"]').trigger('click');
+      await flushPromises();
+
+      const later = seated();
+      await flushPromises();
+      expect({ table, tip: shownTip(later.wrapper).exists() }).toEqual({ table, tip: false });
+    }
+  });
+
+  it('shows a reworded tip again to a player who dismissed the old one', async () => {
+    const { wrapper } = seated();
+    await flushPromises();
+    await wrapper.get('[data-testid="bs-first-turn-tip"] button').trigger('click');
+    const reworded = connectFrame(() => {}, { ...tip, text: 'Kings move both ways.' });
+    reworded.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
+    expect(reworded.firstTurnTip).toBe('Kings move both ways.');
+  });
+
+  it('goes when the player dismisses it, leaving focus on the board, and does not come back in their later games', async () => {
     const { wrapper } = seated();
     await flushPromises();
     await wrapper.get('[data-testid="bs-first-turn-tip"] button').trigger('click');
     expect(shownTip(wrapper).exists()).toBe(false);
+    expect(document.activeElement?.id).toBe('main');
 
     const later = seated();
     await flushPromises();

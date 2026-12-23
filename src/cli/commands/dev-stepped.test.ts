@@ -53,14 +53,17 @@ describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
     expect(() => steppedDevBots([2], { tutorial: true }, checkers, 2)).toThrow('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
   });
 
-  it("opens a tab for each seat but the bot's, which the bot plays", async () => {
+  it("opens a tab for each seat but the bot's, which the bot plays, on a page that shows boardsmith.json's first-turn tip (#2168)", async () => {
     const cwd = checkersProject();
     const holdings = hostHoldings();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [2], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: undefined });
-      expect(vi.mocked(open).mock.calls.map(([url]) => url)).toEqual([expect.stringMatching(/\/\?seat=1$/)]);
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [2], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: 'Jump to capture.' });
+      const [page] = vi.mocked(open).mock.calls.map(([url]) => url);
+      expect(page).toMatch(/\/\?seat=1$/);
+      expect(vi.mocked(open).mock.calls).toHaveLength(1);
+      expect(await (await fetch(new URL('/@boardsmith/stepped-page.ts', page))).text()).toContain('firstTurnTip: {"text":"Jump to capture.","game":"Checkers"}');
       expect(log.mock.calls.flat().join('\n')).toContain('The bot plays seat 2.');
     } finally {
       log.mockRestore();

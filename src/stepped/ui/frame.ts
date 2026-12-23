@@ -160,9 +160,11 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
     });
   const link: TableLink = {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
-    play: async (submission) => {
-      const answer = await ask({ op: 'play', payload: submission });
-      if (answer.ok && shownTip.value !== null) dismissTip();
+    play: (submission) => {
+      // Read before asking: a host sends the view a move leads to, which may end the game and hide the tip, before its answer; a lost answer may hide a move the table took.
+      const tipShown = shownTip.value !== null;
+      const answer = ask({ op: 'play', payload: submission });
+      if (tipShown) void answer.then((taken) => taken.ok && dismissTip(), dismissTip);
       return answer;
     },
     undo: (request) => ask({ op: 'undo', payload: request }),
@@ -183,7 +185,8 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   const heldLog = shallowRef<readonly string[] | null>(null);
   watch(() => seat.holding !== null, (held) => (heldLog.value = held ? log.value : null), { flush: 'sync' });
   const shownEnding = computed(() => (seat.holding === null ? ending.value : null));
-  const tipKey = `boardsmith-first-turn-tip:${tip?.game}`;
+  // Keyed by the wording too, so a reworded tip is news to every player.
+  const tipKey = `boardsmith-first-turn-tip:${tip?.game}:${tip?.text}`;
   const tipGone = shallowRef(tip === undefined || tipSeen(tipKey));
   const tipOff = shallowRef(false);
   const shownTip = computed(() => {
