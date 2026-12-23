@@ -201,6 +201,24 @@ interface SetupTools {
 
 plus `options`, the values the table chose (see [Game options](#game-options)), and in a campaign `carried`, what the last sitting left (see [Campaigns](#campaigns-state-carried-between-sittings)). `perSeat` builds a record with one entry per seat, from 1. `after` runs once right after `setup`, so setup can leave dealing to it, as Card Race does.
 
+### Scenarios
+
+A table game may declare `scenarios`: named start positions to deal from in place of `setup`, such as a late position you want to test without playing up to it every time. Each is a setup function of its own, with the same tools, `options` and `carried` as `setup`, and `after` runs once after it just as it does after `setup`:
+
+```ts
+rules.game({
+  // ...
+  setup: ({ perSeat }) => ({ scores: perSeat(() => 0), round: 1 }),
+  scenarios: {
+    'Last round': ({ perSeat }) => ({ scores: perSeat((seat) => seat * 10), round: 5 }),
+  },
+});
+```
+
+`boardsmith dev` lists them in Table setup (see [Getting started](./getting-started.md)), and a recording saved from one replays from it. A world cannot declare `scenarios`.
+
+A scenario named blank or only spaces is refused when the rules load. When a table deals from a scenario, a scenario that throws, or returns data that leaves out a field the schema declares, is refused with a sentence naming the scenario (and the missing field), and the table stays as it was.
+
 ## Players and seats
 
 Seats are numbers from 1. `players: { min, max }` says how many seats a table may have; starting with any other number is refused. Setup reads the count as `seats`.
@@ -430,7 +448,7 @@ type GameOption =
 
 `OptionValues<O>` types each value: a number, a boolean, or the union of a select's choice values. Every option needs a label, a valid default, and (for a select) at least one choice; a bad declaration throws when the rules load. A chosen value that is unknown or out of range is refused when the table starts, with a sentence naming what the option takes. An option not chosen plays at its default.
 
-Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` cannot choose options yet: every dev game plays at the defaults. A test can start a table with options (see [Testing](./testing.md)).
+Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` starts at the defaults, and its Table setup deals again with options you choose. A test can start a table with options (see [Testing](./testing.md)).
 
 ## Derived values
 
