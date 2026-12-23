@@ -329,12 +329,24 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     // Seat 2's turn, after seat 1 took 3. Each page reaches the dev host through a socket the check can cut.
     const cutOff = async (hold) => {
       const page = await browser.newPage({ viewport: DESKTOP });
-      const cut = {};
+      // The requests the table has not answered, and how many it answered since it showed this tab's seat, so a check can cut the host off once the page's opening questions are settled.
+      const cut = { asked: new Set(), answered: 0, seated: 'no' };
       await page.routeWebSocket(/__boardsmith-stepped/, (socket) => {
         const server = socket.connectToServer();
         cut.close = () => socket.close();
-        socket.onMessage((message) => (hold(JSON.parse(message)) ? (cut.held = message) : server.send(message)));
-        server.onMessage((message) => socket.send(message));
+        socket.onMessage((message) => {
+          const sent = JSON.parse(message);
+          if (hold(sent)) return (cut.held = message);
+          if (sent.type === 'request') cut.asked.add(sent.requestId);
+          if (sent.type === 'seat') cut.seated = 'asked';
+          server.send(message);
+        });
+        server.onMessage((message) => {
+          const told = JSON.parse(message);
+          if (told.type === 'table' && cut.seated === 'asked') cut.seated = 'shown';
+          if (told.type === 'answer' && cut.asked.delete(told.requestId) && cut.seated === 'shown') cut.answered += 1;
+          socket.send(message);
+        });
       });
       await page.goto(new URL('?seat=2', hostUrl).href);
       await tableOf(page).getByText('stones left').waitFor({ timeout: 60_000 });
@@ -352,6 +364,8 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     });
     await check('desktop: a move made after the dev host stops says the table could not be reached (#2163)', async () => {
       const { page, cut } = await cutOff(() => false);
+      const settled = await waitUntil(() => cut.answered > 0 && cut.asked.size === 0, (done) => done);
+      assert(settled, `the table never answered the page's opening questions (${cut.asked.size} still open)`);
       cut.close();
       await page.getByText('The dev host stopped').waitFor();
       await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
