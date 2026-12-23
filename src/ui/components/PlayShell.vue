@@ -362,7 +362,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           <template #controls><slot name="controls"></slot></template>
         </PhoneStrip>
 
-        <div class="side-scroll">
+        <div class="side-scroll" tabindex="0" role="group" :aria-label="drawerName">
           <PlayersPanel
             :players="players"
             :player-seat="playerSeat"
@@ -572,6 +572,11 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   min-height: 0;
   overflow: auto;
   padding: var(--bsg-s3);
+}
+/* Inside the area, since the frame's edges clip a ring drawn outside it. */
+.side-scroll:focus-visible {
+  outline: 2px solid var(--bsg-accent);
+  outline-offset: -2px;
 }
 
 .conn-dot {
