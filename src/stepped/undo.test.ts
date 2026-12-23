@@ -67,6 +67,18 @@ const vow = move({ label: 'Vow', phase: 'turns', who: toMove, irreversible: ({ s
   draft.marks[seat]! += 10;
 });
 
+const vote = move({ label: 'Vote to hurry', phase: 'turns', who: toMove, skipsUndo: true }).apply(({ draft }) => {
+  draft.tally += 1;
+});
+const voteByMarks = move({ label: 'Vote by marks', phase: 'turns', who: toMove, skipsUndo: true }).apply(({ draft, seat }) => {
+  draft.tally = draft.marks[seat]!;
+});
+const votePass = move({ label: 'Vote and pass', phase: 'turns', who: toMove, skipsUndo: true }).apply(({ draft, seat }) => {
+  draft.turn = (seat % SEATS.length) + 1;
+});
+// @ts-expect-error a move that undo skips is never taken back, so it has no reason not to be
+move({ label: 'Both', who: toMove, skipsUndo: true, irreversible: 'Never.' });
+
 const game = rules.game({
   name: 'Test',
   players: { min: 1, max: 4 },
@@ -93,7 +105,7 @@ const game = rules.game({
       draft.phase = 'turns';
     }
   },
-  moves: { choose, cheer, copyTally, pledge, promise, drawWhole, mark, pass, roll, draw, flip, vow },
+  moves: { choose, cheer, copyTally, pledge, promise, drawWhole, mark, pass, roll, draw, flip, vow, vote, voteByMarks, votePass },
 });
 
 interface Table {
@@ -176,6 +188,23 @@ describe('undo', () => {
     const pledged = played(played(begun(), 1, 'cheer'), 2, 'pledge');
     expect(undoable(pledged, 2)).toBe(true);
     expect(undoable(pledged, 1)).toBe("Another player's move since then depends on your last move, so it cannot be taken back.");
+  });
+
+  it('passes over a move that skips undo: it stays, and the seat can still take back its earlier moves', () => {
+    const voted = played(played(inTurns(), 1, 'mark'), 1, 'vote');
+    const back = undone(voted, 1);
+    expect(back.state.data.marks[1]).toBe(0);
+    expect(back.state.data.tally).toBe(1);
+    expect(back.rows.at(-1)?.move).toBe('vote');
+  });
+
+  it('refuses to take back a move that a later move undo skips depends on', () => {
+    const voted = played(played(inTurns(), 1, 'mark'), 1, 'voteByMarks');
+    expect(undoable(voted, 1)).toBe('A move since then depends on your last move, so it cannot be taken back.');
+  });
+
+  it('refuses to take a seat back past a fenced move that undo skips', () => {
+    expect(undoable(played(played(inTurns(), 1, 'mark'), 1, 'votePass'), 1)).toBe('A move since then cannot be taken back, so neither can your earlier ones.');
   });
 
   it('never lowers a step, so a submission made before an undo cannot match a later position', () => {

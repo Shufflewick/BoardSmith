@@ -39,7 +39,22 @@ export interface Move<T, P = unknown> {
 /** A game's moves by name. */
 export type Moves<T> = Readonly<Record<string, Move<T>>>;
 
-export interface MoveOptions<T, Phase> {
+/** A move either may stop undo with a reason, or is passed over by undo; never both. */
+type UndoOption<T> =
+  | {
+      /** Why the rules forbid taking this move back, when they do: told to a seat that tries. A function is asked in the position before the move, and returns undefined when the move may be taken back. */
+      readonly irreversible?: string | ((context: MoveContext<T>) => string | undefined);
+      readonly skipsUndo?: never;
+    }
+  | {
+      /** Undo passes over it: it is never taken back, and the seat may still take back its earlier moves unless the move depends on them. */
+      readonly skipsUndo: true;
+      readonly irreversible?: never;
+    };
+
+export type MoveOptions<T, Phase> = MoveBase<T, Phase> & UndoOption<T>;
+
+interface MoveBase<T, Phase> {
   /** The move's name in the action panel. */
   readonly label: string;
   readonly prompt?: string;
@@ -53,8 +68,6 @@ export interface MoveOptions<T, Phase> {
   readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];
   /** Whether the seat may make it now: true, or the reason it may not, shown on the greyed-out move. */
   readonly when?: (context: MoveContext<T>) => true | string;
-  /** Why the rules forbid taking this move back, when they do: told to a seat that tries. A function is asked in the position before the move, and returns undefined when the move may be taken back. */
-  readonly irreversible?: string | ((context: MoveContext<T>) => string | undefined);
   /** No seat is waited on for it: a host asks a bot to move only for a seat with an open move that is not optional. */
   readonly optional?: true;
 }
@@ -152,7 +165,7 @@ export interface ReactionOptions<T> {
 /** A reaction being declared: its moves, made only by the seats it asks. */
 export interface Reaction<T, E> {
   /** Declare one of the answers to this reaction. The seats it asks make it, in any phase. */
-  move(options: Omit<MoveOptions<T, never>, 'who' | 'phase' | 'optional'>): MoveBuilder<T, {}, E>;
+  move(options: Omit<MoveBase<T, never>, 'who' | 'phase' | 'optional'> & UndoOption<T>): MoveBuilder<T, {}, E>;
 }
 
 /** What a work's apply is handed: the draft, the result the platform worked out, and the engine's tools. */
@@ -615,6 +628,10 @@ export type Played<T, E = unknown> = ({ readonly ok: true; readonly undo: UndoRo
 
 export function definitionOf(move: Move<unknown>): MoveDefinition {
   return move as unknown as MoveDefinition;
+}
+
+export function skipsUndo(game: Pick<GameRules<unknown>, 'moves'>, move: string): boolean {
+  return definitionOf(game.moves[move] as Move<unknown>).options.skipsUndo === true;
 }
 
 function seatsOf(state: State<unknown>): number[] {

@@ -1,4 +1,4 @@
-import { key, play, settle, type GameRules, type Settled, type UndoRow } from './moves.js';
+import { key, play, settle, skipsUndo, type GameRules, type Settled, type UndoRow } from './moves.js';
 import { applyChanges, seatRefusal, type State } from './state.js';
 
 export type Undone<T> = ({ readonly ok: true; readonly rows: readonly UndoRow[] } & Settled<T>) | { readonly ok: false; readonly reason: string };
@@ -20,18 +20,28 @@ function standsWithout<T>(game: GameRules<T>, state: State<T>, rows: readonly Un
   return key(replayed.data) === key(undone.data);
 }
 
+function lastTakeBack<T>(game: GameRules<T>, rows: readonly UndoRow[], seat: number): number {
+  for (let index = rows.length - 1; index >= 0; index -= 1) if (rows[index]!.seat === seat && !skipsUndo(game, rows[index]!.move)) return index;
+  return -1;
+}
+
+// The seat's own later moves are ones undo skips, which raise its step as every move does.
+function laterStop(later: readonly UndoRow[], seat: number): string | undefined {
+  if (later.some((other) => other.seat !== seat && other.raised.includes(seat))) return "Another player's move since then changed what you may do, so your earlier moves cannot be taken back.";
+  if (later.some((other) => other.fence !== undefined)) return 'A move since then cannot be taken back, so neither can your earlier ones.';
+  return undefined;
+}
+
 // A seat takes back its own last move while nothing since depends on it, so its turn and other seats' choices stay as they are.
 function reach<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[], seat: number): Reach {
-  let index = rows.length - 1;
-  while (index >= 0 && rows[index]!.seat !== seat) index -= 1;
+  const index = lastTakeBack(game, rows, seat);
   if (index === -1) return refuse('You have no moves to take back.');
   const row = rows[index]!;
-  const stop = row.irreversible ?? row.fence;
-  if (stop !== undefined) return refuse(stop);
   const later = rows.slice(index + 1);
-  if (later.some((other) => other.raised.includes(seat))) return refuse("Another player's move since then changed what you may do, so your earlier moves cannot be taken back.");
-  if (later.some((other) => other.fence !== undefined)) return refuse('A move since then cannot be taken back, so neither can your earlier ones.');
-  if (!standsWithout(game, state, rows, index)) return refuse("Another player's move since then depends on your last move, so it cannot be taken back.");
+  const stop = row.irreversible ?? row.fence ?? laterStop(later, seat);
+  if (stop !== undefined) return refuse(stop);
+  const mover = later.some((other) => other.seat === seat) ? 'A move' : "Another player's move";
+  if (!standsWithout(game, state, rows, index)) return refuse(`${mover} since then depends on your last move, so it cannot be taken back.`);
   return { ok: true, index };
 }
 
