@@ -102,6 +102,11 @@ describe('the resolved input state of a real-time page (#1928)', () => {
       .toThrow('Two real-time controls are named "up". Give each control its own name.');
   });
 
+  it('refuses a Ctrl, Alt or Cmd key, which the browser keeps for its shortcuts (#2182)', () => {
+    expect(() => createRealtimeControls([{ name: 'fire', label: 'Fire', keys: ['ControlLeft'] }]))
+      .toThrow('The key ControlLeft of "fire" is a Ctrl, Alt or Cmd key, which the page leaves to the browser\'s shortcuts. Give "fire" another key.');
+  });
+
   it('names the control a key holds, and refuses a key given to two controls', () => {
     expect(controls().keyControl('Space')).toBe('paint');
     expect(controls().keyControl('KeyQ')).toBeUndefined();

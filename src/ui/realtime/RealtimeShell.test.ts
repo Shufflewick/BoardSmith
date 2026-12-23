@@ -253,8 +253,44 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(shortcut.defaultPrevented).toBe(false);
     const up = button(shell, 'up').element as HTMLButtonElement;
     up.focus();
-    up.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Enter', metaKey: true }));
+    const activate = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Enter', metaKey: true });
+    up.dispatchEvent(activate);
+    expect(activate.defaultPrevented).toBe(false);
     expect(await step()).toBeNull();
+  });
+
+  it('leaves a Ctrl or Alt shortcut to the browser even when its key is bound, and holds no control with it (#2182)', async () => {
+    const shell = await joined(1, { props: { controls: [...CONTROLS, { name: 'jump', label: 'Jump', keys: ['KeyR'] }] } });
+    const reload = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyR', ctrlKey: true });
+    document.body.dispatchEvent(reload);
+    const back = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowLeft', altKey: true });
+    document.body.dispatchEvent(back);
+    const up = button(shell, 'up').element as HTMLButtonElement;
+    up.focus();
+    const menu = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Space', altKey: true });
+    up.dispatchEvent(menu);
+    expect([reload, back, menu].map((event) => event.defaultPrevented)).toEqual([false, false, false]);
+    await nextTick();
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
+    expect(await step()).toBeNull();
+  });
+
+  it('makes no tap of the click a browser gives a focused panel button for Ctrl+Enter (#2182 review)', async () => {
+    const shell = await joined(1);
+    const up = button(shell, 'up').element as HTMLButtonElement;
+    up.focus();
+    up.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Enter', ctrlKey: true }));
+    up.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0, ctrlKey: true }));
+    expect(await step()).toBeNull();
+  });
+
+  it('keeps the repeats of a held key from the browser after Alt goes down, as the control is still held (#2182 review)', async () => {
+    await joined(1);
+    key('keydown', document.body, 'ArrowDown');
+    const repeat = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowDown', altKey: true, repeat: true });
+    document.body.dispatchEvent(repeat);
+    expect(repeat.defaultPrevented).toBe(true);
+    expect(await step()).toEqual({ move: 'down' });
   });
 
   it('leaves the release of a key it took to the browser once the page lost focus and let go of it (#2156)', async () => {

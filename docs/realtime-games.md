@@ -92,7 +92,9 @@ props below.
   at desktop width. A button is held while a mouse button, a touch, or Space or
   Enter on the focused button holds it, and a tap shorter than a step still
   counts once. Its keys hold it anywhere on the page, except Space and Enter
-  while a button has focus, which press that button only.
+  while a button has focus, which press that button only. A key pressed with
+  Ctrl, Alt or Cmd down is left to the browser as a shortcut, so `keys` may
+  not name a Ctrl, Alt or Cmd key itself.
 - `input(active)` turns the controls held now, or pressed since the last step,
   the most recently pressed first, into the step's input, or null for none.
 - `board` is the game's component, given `RealtimeBoardProps<State>`: `view`
