@@ -165,9 +165,9 @@ describe('a seat shared by a board and an action panel', () => {
     expect(seat.canExtend('a5')).toBe(false);
   });
 
-  it('asks for a move to be chosen in the panel, naming none, when a board pick could start two', async () => {
+  it('asks for a move to be chosen in the panel, naming none, when a board pick could start two, until the next click', async () => {
     const rules = rulesFor(defineSchema({ last: value<string>() }));
-    const on = (label: string) => rules.move({ label, who: () => 1 }).choose('cell', () => ['a1']).apply(({ draft, picks }) => {
+    const on = (label: string) => rules.move({ label, who: () => 1 }).choose('cell', (): string[] => ['a1']).apply(({ draft, picks }) => {
       draft.last = picks.cell;
     });
     const builder = rules.game({ name: 'Builder', players: { min: 1, max: 1 }, setup: () => ({ last: '' }), moves: { wall: on('Wall'), gate: on('Gate') } });
@@ -175,6 +175,8 @@ describe('a seat shared by a board and an action panel', () => {
     await game.open();
     await game.seat(1).pick('a1');
     expect(game.seat(1).error).toBe('More than one move can start with this. Choose which in the action panel.');
+    await game.seat(1).pick('b2');
+    expect(game.seat(1).error).toBeNull();
   });
 
   it('picks an option that is a list whole, and builds a path only square by square', async () => {
@@ -215,6 +217,16 @@ describe('a seat shared by a board and an action panel', () => {
     await seat.confirm();
     await game.settled();
     expect(game.state.data.done).toEqual(['keep x x']);
+  });
+
+  it('marks nothing for a board pick the pick of several does not offer (#2188)', async () => {
+    const game = table(shapes, shapesOpening());
+    await game.open();
+    const seat = game.seat(1);
+    await seat.start('keep');
+    await seat.pick('x');
+    await seat.pick('q');
+    expect([seat.making!.marked, seat.isMarked('q')]).toEqual([[], false]);
   });
 
   it('plays only the last of two picks made before the table answered the first', async () => {
@@ -326,6 +338,48 @@ describe('a seat shared by a board and an action panel', () => {
     await backed.seat.back();
     expect([backed.seat.error, backed.seat.making?.next.name]).toEqual([null, 'piece']);
   });
+
+  it('keeps saying the table could not be reached when a board click then starts no move (#2188)', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = createSeat<typeof checkers>({
+      nextPick: () => Promise.reject(new Error('socket closed')),
+      play: async () => ({ ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    await seat.show(shown(game.state, 1));
+    const piece = pieceOn(game.state, 'b6');
+    const lost = 'The table could not be reached. Try again.';
+    expect(seat.error).toBe(lost);
+    await seat.start('move').then(() => seat.pick(piece));
+    expect([seat.making, seat.error]).toEqual([null, lost]);
+    await seat.pick(piece);
+    expect(seat.error).toBe(lost);
+    await seat.extend('a5');
+    expect(seat.error).toBe(lost);
+  });
+
+  it('keeps saying the table could not be reached when a square the kept move cannot go to is clicked (#2188)', async () => {
+    const { seat, piece } = await flaky();
+    await seat.extend('d4');
+    expect([seat.error, seat.making?.picks]).toEqual(['The table could not be reached. Try again.', { piece }]);
+  });
+
+  it('stops saying the table could not be reached once a view comes that it answers, with no move being made (#2188)', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const link = { reachable: false };
+    const seat = createSeat<typeof checkers>({
+      nextPick: (partial) => (link.reachable ? Promise.resolve(sent(nextPick(checkers, game.state, { seat: 1, ...partial }))) : Promise.reject(new Error('socket closed'))),
+      play: async () => ({ ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    await seat.show(shown(game.state, 1));
+    expect(seat.error).toBe('The table could not be reached. Try again.');
+    link.reachable = true;
+    await seat.show(shown(game.state, 1));
+    expect(seat.error).toBeNull();
+  });
 });
 
 describe("a seat's event listeners", () => {
@@ -377,6 +431,23 @@ describe("a board's playback", () => {
     expect(seat.moves.find((offer) => offer.move === 'move')).toMatchObject({ available: true });
     await seat.pick(piece);
     expect(seat.making).toMatchObject({ move: 'move', picks: { piece } });
+  });
+
+  it("stops giving a playback's reason once it ends or is released (#2188)", async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const piece = pieceOn(game.state, 'b6');
+    const battle = playback();
+    seat.hold('The battle is playing.', battle.done);
+    await seat.pick(piece);
+    battle.end();
+    await battle.done;
+    expect(seat.error).toBeNull();
+    seat.hold('The battle is playing.', playback().done);
+    await seat.pick(piece);
+    seat.release();
+    expect(seat.error).toBeNull();
   });
 
   it('lets the board start moves again after a view that came while it played back', async () => {
