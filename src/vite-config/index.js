@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
-import { searchForWorkspaceRoot } from 'vite';
+import { normalizePath, searchForWorkspaceRoot } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
 import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
 
@@ -65,17 +65,16 @@ export const TEST_EXEC_ARGV = ['--no-experimental-webstorage'];
 /**
  * Lets a game load files from this package's folder, which a linked checkout keeps outside the game.
  * Without it vitest refuses a changed `.vue` file there with "Denied ID" when the file importing it
- * comes from vitest's cache (#2179, vitest-dev/vitest#12329). Vite drops its default folder once the
- * list is set, so that is named too; vite adds both to any the game lists.
+ * comes from vitest's cache (#2179, vitest-dev/vitest#12329). Vite drops its default folder when a
+ * game lists its own, so that is named too, from the root vite settled on.
  *
  * @returns {import('vite').Plugin}
  */
 function packageAccess() {
   return {
     name: 'boardsmith:package-access',
-    config(config) {
-      const root = resolve(config.root || process.cwd());
-      return { server: { fs: { allow: [searchForWorkspaceRoot(root), resolve(import.meta.dirname, '..', '..')] } } };
+    configResolved(config) {
+      config.server.fs.allow.push(...[searchForWorkspaceRoot(config.root), resolve(import.meta.dirname, '..', '..')].map(normalizePath));
     },
   };
 }

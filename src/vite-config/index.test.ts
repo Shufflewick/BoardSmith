@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,12 +63,20 @@ describe('defineGameViteConfig', () => {
     expect(config.resolve?.dedupe).toEqual(['vue']);
   });
 
-  it("lets a game load its own folder, the folders it adds and boardsmith's, and no other (#2179)", async () => {
-    const tree = tempTree('bs-vite-config-allow-');
+  it.each([
+    ['at its real path', 'game'],
+    ['through a link in another folder', 'elsewhere/link'],
+  ])("lets a game opened %s load its workspace, the folders it adds and boardsmith's, and no other (#2179)", async (_, opened) => {
+    const tree = realpathSync.native(tempTree('bs-vite-config-allow-'));
     const game = join(tree, 'game');
     mkdirSync(game);
+    mkdirSync(join(tree, 'elsewhere'));
+    symlinkSync(game, join(tree, 'elsewhere', 'link'), 'junction');
     writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
-    const config = await resolveConfig({ ...defineGameViteConfig({ server: { fs: { allow: ['../shared'] } } }), root: game, configFile: false }, 'serve');
+    const gameConfig = defineGameViteConfig({ server: { fs: { allow: [join(tree, 'shared')] } } });
+    // vitest sets the root in a plugin of its own, after the game's.
+    const plugins = [...(gameConfig.plugins ?? []), { name: 'late-root', config: () => ({ root: join(tree, opened) }) }];
+    const config = await resolveConfig({ ...gameConfig, plugins, configFile: false }, 'serve');
 
     const files = [join(game, 'a.vue'), join(tree, 'shared', 'a.vue'), join(CHECKOUT, 'src', 'ui', 'a.vue'), join(tree, 'other', 'a.vue'), join(CHECKOUT, '..', 'other', 'a.vue')];
     expect(files.map((file) => isFileServingAllowed(config, `/@fs/${file.split(sep).join('/').replace(/^\//, '')}`))).toEqual([true, true, true, false, false]);
@@ -84,19 +92,19 @@ describe('defineGameViteConfig', () => {
     symlinkSync(linked, join(game, 'node_modules', 'boardsmith'), 'dir');
     mkdirSync(join(linked, 'src', 'ui'));
     writeFileSync(join(linked, 'src', 'ui', 'index.ts'), "export { default as Shell } from './Shell.vue';\n");
-    writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), '<template><p>before</p></template>\n');
+    writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), "<script>export default { says: 'before' };</script>\n");
     writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
     writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig();\n");
-    writeFileSync(join(game, 'a.test.ts'), "import { expect, it } from 'vitest';\nimport { Shell } from 'boardsmith/ui';\nit('loads', () => expect(Shell).toBeDefined());\n");
-    const run = () => {
-      const { stdout, stderr, status } = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: game, encoding: 'utf-8' });
+    writeFileSync(join(game, 'a.test.ts'), "import { expect, it } from 'vitest';\nimport { Shell } from 'boardsmith/ui';\nit('loads', () => expect(Shell.says).toBe(process.env.SHELL_SAYS));\n");
+    const run = (says: string) => {
+      const { stdout, stderr, status } = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: game, encoding: 'utf-8', env: { ...process.env, SHELL_SAYS: says } });
       return { output: `${stdout}${stderr}`, status };
     };
 
-    const first = run();
+    const first = run('before');
     expect(first.status, first.output).toBe(0);
-    writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), '<template><p>after</p></template>\n');
-    const second = run();
+    writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), "<script>export default { says: 'after' };</script>\n");
+    const second = run('after');
 
     expect(second.output).not.toContain('Denied ID');
     expect(second.status, second.output).toBe(0);
