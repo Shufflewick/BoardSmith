@@ -284,7 +284,7 @@ A recording is one played game as plain JSON: how it started, every move, and th
 |---|---|
 | `seats`, `seed` | The table it was played at. |
 | `options` | The game options it started with, when it started from setup. |
-| `position` | The data it started from, when it started from a position instead of setup. |
+| `position` | The whole state it started from, when it started from a position instead of setup: its `data`, and the `nextId`, `random` and `steps` the engine had reached, so its moves issue the same ids and draws. A table started from `data` and a game saved after a dev edit record one. |
 | `moves` | Each move: `seat`, `move` and `picks`. |
 | `data` | The data the moves reached. |
 

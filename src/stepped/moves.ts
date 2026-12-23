@@ -497,7 +497,7 @@ export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, opti
   }
   const setup: GameRules<T>['setup'] = (tools) => {
     const data = scenarios[scenario]!(tools);
-    const missing = Object.keys(game.schema.fields).find((field) => !Object.hasOwn(Object(data), field));
+    const missing = undeclared(game, data);
     if (missing !== undefined) throw new Error(`it leaves out ${missing}, which the schema of ${game.name} declares. Give ${missing} a value in the scenario.`);
     return data;
   };
@@ -506,6 +506,10 @@ export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, opti
   } catch (error) {
     throw new Error(`The scenario "${scenario}" did not start: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+export function undeclared(game: Pick<GameRules<unknown>, 'schema'>, data: unknown): string | undefined {
+  return Object.keys(game.schema.fields).find((field) => !Object.hasOwn(Object(data), field));
 }
 
 interface StartOptions {

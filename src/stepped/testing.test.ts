@@ -59,6 +59,20 @@ describe('the boardsmith/stepped test kit', () => {
     expect(() => replay(checkers, { ...recording, data: { ...(recording.data as object), turn: 1 } })).toThrow('The recording ended in another position');
   });
 
+  it("replays a recording from the whole state it started at, so a move issues the next id that state held, and refuses one that leaves out a declared field", () => {
+    const counted = rulesFor(defineSchema({ marks: value<string[]>() }));
+    const game = counted.game({ name: 'Marks', players: { min: 1, max: 1 }, setup: () => ({ marks: [] }), moves: { mark: counted.move({ label: 'Mark', who: () => 1 }).apply(({ draft, newId }) => void (draft.marks = [...draft.marks, newId()])) } });
+    const started = table(game, { seats: 1, data: { marks: ['1'] } });
+    expect(started.recording().position).toEqual(started.state);
+    const position = { ...started.state, nextId: 9 };
+    expect(replay(game, { seats: 1, seed: 'test', position, moves: [{ seat: 1, move: 'mark', picks: {} }], data: { marks: ['1', '9'] } }).data).toEqual({ marks: ['1', '9'] });
+    expect(() => replay(game, { seats: 1, seed: 'test', position: { ...position, data: {} }, moves: [], data: {} })).toThrow('The recording starts from a position that leaves out marks, which the schema of Marks declares. Give marks a value.');
+  });
+
+  it('refuses a recording whose position is the data alone, as older recordings kept it, saying to record it again (#2185 review F8)', () => {
+    expect(() => replay(checkers, { seats: 2, seed: 'test', position: jumps as never, moves: [], data: jumps })).toThrow("The recording's position holds only the game's data, as recordings made before positions held the whole state did. Record the game again.");
+  });
+
   it('refuses a recorded wake with no due time or clock time, naming it, as a recording made before wakes could repeat has', () => {
     const kindle = { seat: 1, move: 'kindle', picks: { logs: 1 }, now: 0 };
     const old = { wake: 'burn:1', move: 'settleBurn', args: { seat: 1 }, now: MS_PER_LOG } as never;

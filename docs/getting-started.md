@@ -500,6 +500,13 @@ The bar above the page:
   you choose. The same seed deals the same game. A game with a `colorPalette`
   gives each seat a colour from it there, never two the same, as the lobby
   does, and the board shows a change at once.
+- **Debug** shows the whole state, every hidden field included and marked with
+  who sees it, and, for the seats you tick, each seat's view, log and moves
+  (with the reason for each greyed one) side by side. In a table game, "Edit
+  the state" lets you change the state's JSON at the move the table stands at
+  and start the table again from it. The move list starts over from there, the
+  edit is kept when the rules reload, and New game deals from setup again. An
+  edit that leaves out a field the schema declares is refused, naming it.
 - **Save as test** writes the moves so far to `tests/recordings/<time>.json`.
   `boardsmith test` replays every recording and fails, naming the file, when a
   rules change makes a recorded move refused or ends it somewhere else. Commit

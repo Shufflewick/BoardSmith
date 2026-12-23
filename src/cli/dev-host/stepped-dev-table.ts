@@ -1,9 +1,10 @@
-import { addressedTo, awaited, canUndo, carryOf, due, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type GameRules, type Json, type PickOffer, type PresenceChange, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, awaited, canUndo, carryOf, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
 import { gameResult } from '../../stepped/platform.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
-import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
+import { playStep, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
-import { isEnded, seatRefusal } from '../../stepped/state.js';
+import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
+import { undeclared } from '../../stepped/moves.js';
 import { chooseOptions, type GameOption } from '../../stepped/options.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
@@ -43,6 +44,54 @@ export interface DevTableShown {
   // The scenarios the game declares, and the one the game was dealt from: null for the game's own setup.
   readonly scenarios: readonly string[];
   readonly scenario: string | null;
+  // The whole data the table stands at, with the fields no seat's frame shows, for the dev bar's debug panel only.
+  readonly data: Json;
+  readonly hidden: readonly HiddenField[];
+}
+
+// A field some seat is not shown, by its path in the data (* for any piece's id or seat), and who sees it.
+export interface HiddenField {
+  readonly path: string;
+  readonly see: 'nobody' | 'secret' | 'each' | 'owner';
+}
+
+// Where a field holds more fields: a per-seat field's copy, or a piece's fields, under * for a zone's piece ids.
+function inner(field: FieldJson, path: string): { readonly of: FieldJson } | { readonly piece: number; readonly prefix: string } | null {
+  if (field.kind === 'perSeat') return { of: field.of };
+  if (field.kind === 'zone') return { piece: field.of, prefix: `${path}.*` };
+  return field.kind === 'piece' ? { piece: field.piece, prefix: path } : null;
+}
+
+function hiddenFields({ fields, pieces }: SchemaJson): HiddenField[] {
+  const found: HiddenField[] = [];
+  const walk = (field: FieldJson, path: string, within: readonly number[]): void => {
+    if (field.kind !== 'piece' && field.see !== 'everyone') found.push({ path, see: field.see });
+    const held = inner(field, path);
+    if (held === null) return;
+    if ('of' in held) return walk(held.of, `${path}.*`, within);
+    // A piece that holds its own kind repeats the fields already listed.
+    if (within.includes(held.piece)) return;
+    for (const [name, one] of Object.entries(pieces[held.piece]!)) walk(one, `${held.prefix}.${name}`, [...within, held.piece]);
+  };
+  for (const [name, field] of Object.entries(fields)) walk(field, name, []);
+  return found;
+}
+
+// Reloaded rules may declare a field the edited start leaves out, which deals from the deal instead, and says so. Frozen again, as the copy a worker is sent is not.
+function editedStart(game: GameRules<unknown>, edited: RecordedPosition | null, deal: Deal, refused: string[]): RecordedPosition | null {
+  const missing = edited === null ? undefined : undeclared(game, edited.data);
+  if (missing === undefined) return edited === null ? null : (freezeJson(edited, 'the edited start') as unknown as RecordedPosition);
+  const dealt = deal.scenario === undefined ? 'its own setup' : `the scenario "${deal.scenario}"`;
+  refused.push(`The edited start leaves out ${missing}, which the schema of ${game.name} declares now, so dev dealt from ${dealt} and dropped the moves made from the edit.`);
+  return null;
+}
+
+// The highest whole-number id the data holds, as a key or a value, so ids issued after an edit pass every id the author wrote.
+function highestId(data: Json): number {
+  if (typeof data === 'string') return /^\d+$/.test(data) ? Number(data) : 0;
+  if (data === null || typeof data !== 'object') return 0;
+  const entries = Array.isArray(data) ? data.map((value) => ['', value] as const) : Object.entries(data);
+  return Math.max(0, ...entries.map(([key, value]) => Math.max(highestId(key), highestId(value))));
 }
 
 // What a new game starts from.
@@ -77,8 +126,8 @@ const BOT_LEVEL = 'medium';
 // A game where a bot always has a move, such as one any seat may make at any time, would otherwise keep the bots moving forever.
 const BOT_RUN = 50;
 
-// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it. The bots play the seats named.
-export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[] }) {
+// Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it; the bots play the seats named, and an edited start replaces the deal's setup.
+export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[]; readonly edited?: RecordedPosition | null }) {
   // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both.
   let { carried } = options;
   // Reloaded rules may no longer take an option the last deal chose, which is left out, so the rules still load.
@@ -96,6 +145,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   const declared = options.scenario !== undefined && Object.hasOwn(game.scenarios ?? {}, options.scenario);
   if (options.scenario !== undefined && !declared) refused.push(`${game.name} has no scenario "${options.scenario}" now, so dev dealt from its own setup.`);
   let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(accepted)), ...(declared ? { scenario: options.scenario } : {}) };
+  let edited = editedStart(game, options.edited ?? null, deal, refused);
+  // The moves the last table made were made from the edit, so with it dropped none of them are played.
+  const editDropped = options.edited != null && edited === null;
+  const hidden = hiddenFields(schemaJson(game.schema));
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
@@ -106,6 +159,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   let fresh: Addressed<Json>[] = [];
 
   const begin = (): Position => {
+    if (edited !== null) return { state: edited, log: [], wakes: [] };
     const started = start(game, { ...deal, carried });
     return { state: started.state, log: started.log, wakes: [] };
   };
@@ -263,21 +317,36 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       options: Object.entries(game.options).map(([id, option]) => ({ id, ...option, value: deal.options[id]! })),
       scenarios: Object.keys(game.scenarios ?? {}),
       scenario: deal.scenario ?? null,
+      data: position.state.data as Json,
+      hidden,
       ...(notice === '' ? {} : { notice }),
     };
   };
 
-  // A scenario is the author's own position, so one the table cannot show is refused, naming it, before it replaces the table.
+  // A scenario or an edit is the author's own position, so one the table cannot show is refused, naming it, before it replaces the table.
   const dealFresh = (): void => {
     replay([]);
-    if (deal.scenario === undefined) return;
+    const authored = edited !== null ? 'The edit makes' : deal.scenario === undefined ? undefined : `The scenario "${deal.scenario}" deals`;
+    if (authored === undefined) return;
     try {
       showing();
     } catch (error) {
-      throw new Error(`The scenario "${deal.scenario}" deals a position dev cannot show: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`${authored} a position dev cannot show: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
   dealFresh();
+
+  // A new start that cannot be dealt leaves the table as it was.
+  const startAgain = (change: () => void): void => {
+    const was = { carried, deal, edited, positions, moves, rows, at, fresh };
+    change();
+    try {
+      dealFresh();
+    } catch (error) {
+      ({ carried, deal, edited, positions, moves, rows, at, fresh } = was);
+      throw error;
+    }
+  };
 
   return {
     shown(): DevTableShown {
@@ -381,25 +450,39 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     // A new sitting, from what the last one carried and a new deal.
     restart(next: Carried | null, nextDeal: Deal): void {
       const chosen = chooseOptions(game.name, game.options, nextDeal.options);
-      const was = { carried, deal, positions, moves, rows, at, fresh };
-      carried = next;
-      deal = { ...nextDeal, options: chosen };
-      try {
-        dealFresh();
-      } catch (error) {
-        ({ carried, deal, positions, moves, rows, at, fresh } = was);
-        throw error;
-      }
+      startAgain(() => {
+        carried = next;
+        deal = { ...nextDeal, options: chosen };
+        edited = null;
+      });
+    },
+    // The table starts again from the data, with the ids, random draws and steps of the position it stands at, so a new piece's id is not one already used. Returns the state it starts from.
+    edit(data: Json): RecordedPosition {
+      if (game.world === true) throw new Error(`Dev edits a table game's state, not a world's: starting ${game.name} again would clear who is present and the wakes pending.`);
+      const missing = undeclared(game, data);
+      if (missing !== undefined) throw new Error(`The edit leaves out ${missing}, which the schema of ${game.name} declares. Give ${missing} a value.`);
+      const { state } = positions[at]!;
+      // Every seat moves on a step, so a move sent from the board before the edit is refused as stale.
+      const steps = Object.fromEntries(Object.entries(state.steps).map(([seat, step]) => [seat, step + 1]));
+      const from = freezeJson({ ...state, data, steps, nextId: Math.max(state.nextId, highestId(data) + 1) }, 'the edit') as unknown as RecordedPosition;
+      startAgain(() => (edited = from));
+      return from;
+    },
+    // The state the table starts from in place of the deal's setup, or null when it starts from the deal.
+    edited(): RecordedPosition | null {
+      return edited;
     },
     // The deal the table plays, which leaves out what reloaded rules no longer take.
     dealt(): Deal {
       return deal;
     },
     resume(list: readonly RecordedStep[]): string | undefined {
+      if (editDropped) return undefined;
       const { dropped } = replay(list);
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
+      if (edited !== null) return { seats: deal.seats, seed: deal.seed, position: edited, moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
       return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(carried === null ? {} : { carried }), ...(deal.scenario === undefined ? {} : { scenario: deal.scenario }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
     },
   };

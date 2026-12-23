@@ -1,20 +1,23 @@
 <script setup lang="ts">
-// The dev host's bar over a boardsmith/stepped table: the seat menu, the game's controls and the panels for its moves and its deal.
+// The dev host's bar over a boardsmith/stepped table: the seat menu, the game's controls and the panels for its moves, its deal and its debugging.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { handleEscape } from '../../ui/utils/escape.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
+import type { Json } from '../../stepped/index.js';
 import type { Deal } from './stepped-dev-table.js';
+import DevDebugPanel from './DevDebugPanel.vue';
 import DevMoveList from './DevMoveList.vue';
 import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
 const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; notice: string }>();
-const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string] }>();
+const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
 
 const seatMenuOpen = ref(false);
 const moreOpen = ref(false);
 const movesOpen = ref(false);
 const setupOpen = ref(false);
+const debugOpen = ref(false);
 const root = ref<HTMLElement | null>(null);
 const seatLabel = computed(() => (props.following ? `Following · Seat ${props.seat}` : `Seat ${props.seat}`));
 const timerTitle = computed(() => (props.table.timer === null ? '' : `The time limit is ${props.table.timer.seconds} seconds; when it runs out the platform makes ${props.table.timer.idle} for each seat it is offered and available to.`));
@@ -93,11 +96,14 @@ function chosen(act: () => void): void {
         >Run out the timer</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="closeMenus(); movesOpen = !movesOpen">Moves ({{ table.moves.length }})</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': setupOpen }" :aria-expanded="setupOpen" aria-controls="dev-setup" @click="closeMenus(); setupOpen = !setupOpen">Table setup</button>
+        <button type="button" class="dev-bar__button" :class="{ 'is-on': debugOpen }" :aria-expanded="debugOpen" aria-controls="dev-debug" @click="closeMenus(); debugOpen = !debugOpen">Debug</button>
         <button type="button" class="dev-bar__button" @click="chosen(() => emit('save'))">Save as test</button>
       </div>
     </div>
     <p class="dev-bar__notice" role="status">{{ notice }}</p>
     <DevMoveList v-if="movesOpen" :moves="table.moves" :at="table.at" @travel="(to) => emit('travel', to)" />
+    <!-- Kept alive, so closing the panel keeps an edit half written. -->
+    <KeepAlive><DevDebugPanel v-if="debugOpen" :table="table" @edit="(data) => emit('edit', data)" /></KeepAlive>
     <DevTableSetup v-if="setupOpen" :table="table" @deal="(dealt) => emit('deal', dealt)" @colour="(colourSeat, colour) => emit('colour', colourSeat, colour)" />
   </header>
 </template>
@@ -369,6 +375,80 @@ function chosen(act: () => void): void {
 
 .dev-bar__deal input[type='number'] {
   width: 5em;
+}
+
+.dev-bar__debug {
+  max-height: 60vh;
+}
+
+.dev-bar__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.dev-bar__debug h3 {
+  margin: 8px 0 4px;
+  font-size: 0.8rem;
+}
+
+.dev-bar__debug pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dev-bar__debug ol,
+.dev-bar__debug ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.dev-bar__hidden {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bsg-danger) 15%, transparent);
+  color: var(--bsg-danger);
+  font-weight: 400;
+}
+
+.dev-bar__audiences {
+  margin: 0 0 8px;
+  border: none;
+  padding: 0;
+}
+
+.dev-bar__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.dev-bar__column {
+  min-width: 0;
+}
+
+.dev-bar__edit label {
+  display: grid;
+  gap: 4px;
+}
+
+.dev-bar__edit textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid var(--bsg-line);
+  border-radius: 4px;
+  background: var(--bsg-bg);
+  color: var(--bsg-ink);
+  font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dev-bar__edit [role='alert'] {
+  color: var(--bsg-danger);
 }
 
 /* A finger's target, as the shell's controls have; a checkbox keeps its size and its label is the target. */

@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
-import type { Carried, PresenceChange, SeatColour, Timer } from '../../stepped/index.js';
+import type { Carried, Json, PresenceChange, SeatColour, Timer } from '../../stepped/index.js';
 import type { Answer } from '../../stepped/ui/index.js';
-import type { RecordedStep } from '../../stepped/testing.js';
+import type { RecordedPosition, RecordedStep } from '../../stepped/testing.js';
 import type { BotSearch, BotSearched, Deal, DevTableShown } from '../dev-host/stepped-dev-table.js';
 import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableReady, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
@@ -28,6 +28,8 @@ export type FromPage =
   | { readonly type: 'restart' }
   // The dev bar's Deal: a new game from the seed, seat count, options and scenario it names.
   | ({ readonly type: 'deal' } & Deal)
+  // The dev bar's debug panel: the table starts again from this data, at the position it stands at.
+  | { readonly type: 'edit'; readonly data: Json }
   // The dev bar's stand-in for the platform's clock: the time limit runs out now.
   | { readonly type: 'expire' }
   | { readonly type: 'save' }
@@ -113,7 +115,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let deal: Deal = { seed: args.seed, seats: args.seats, options: {} };
   let sittings = 0;
   let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, args.seats);
-  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, moves: [], carried, bots });
+  // The state an edit started the table from, which a reload keeps and a new game drops.
+  let edited: RecordedPosition | null = null;
+  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: [], carried, bots });
   let standing: readonly RecordedStep[] = [];
   // Each seat's colour, never two the same: a seat keeps its own through a deal, and a new seat takes the first colour no seat has, as the lobby gives one.
   const coloured = (kept: readonly SeatColour[], seats: number): SeatColour[] => {
@@ -306,6 +310,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await call('restart', next, nextDeal);
     sittings += 1;
     deal = nextDeal;
+    edited = null;
   };
 
   // A deal the dev bar asks for starts this sitting again, as New game does on a game that has not ended.
@@ -321,6 +326,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     }
     await call('restart', carried, asked);
     deal = asked;
+    edited = null;
     seatColours = coloured(seatColours, deal.seats);
   };
 
@@ -339,6 +345,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (carryStore !== null && deal.scenario !== undefined) {
       await restartWith(carried);
       return 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.';
+    }
+    if (carryStore !== null && edited !== null) {
+      await restartWith(carried);
+      return 'A sitting started from an edit carries nothing into the campaign, so this one is dealt again.';
     }
     const next = carryStore === null ? null : await call('carry');
     if (carryStore !== null && next !== null) {
@@ -383,10 +393,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show();
   };
 
-  // A move gone back to, or a new game, starts the time limit again.
-  const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' | 'deal' }>): Promise<void> => {
+  // A move gone back to, a new game or an edit starts the time limit again.
+  const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' | 'deal' | 'edit' }>): Promise<void> => {
     let told: string | undefined;
     if (message.type === 'travel') await call('travel', message.to);
+    else if (message.type === 'edit') {
+      edited = await call('edit', message.data);
+      told = 'Started the table again from the edited state.';
+    }
     else if (message.type === 'deal') {
       const { type: _, ...asked } = message;
       await dealAgain(asked);
@@ -401,7 +415,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if ('seat' in message) return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
-    else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal') await startOver(message);
+    else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal' || message.type === 'edit') await startOver(message);
     else await runOut();
     await playOwed();
   };
@@ -442,7 +456,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       return inTurn(async () => {
         let next: Awaited<ReturnType<typeof startSteppedWorkers>>;
         try {
-          next = await startSteppedWorkers(cwd, rulesPath, { deal, moves: standing, carried, bots });
+          next = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: standing, carried, bots });
         } catch (error) {
           await show(`The rules did not reload: ${messageOf(error)}`);
           return;
@@ -450,6 +464,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         const replaced = current;
         current = next;
         deal = next.deal;
+        edited = next.edited;
         timeLimit = null;
         await Promise.all([replaced.table.close(), replaced.search.terminate()]);
         // Written with /, so the notice reads the same on every platform.
