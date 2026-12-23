@@ -326,6 +326,32 @@ describe('a seat shared by a board and an action panel', () => {
     await backed.seat.back();
     expect([backed.seat.error, backed.seat.making?.next.name]).toEqual([null, 'piece']);
   });
+
+  it('keeps saying the table could not be reached when a board click then starts no move (#2188)', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = createSeat<typeof checkers>({
+      nextPick: () => Promise.reject(new Error('socket closed')),
+      play: async () => ({ ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    await seat.show(shown(game.state, 1));
+    const piece = pieceOn(game.state, 'b6');
+    const lost = 'The table could not be reached. Try again.';
+    expect(seat.error).toBe(lost);
+    await seat.start('move').then(() => seat.pick(piece));
+    expect([seat.making, seat.error]).toEqual([null, lost]);
+    await seat.pick(piece);
+    expect(seat.error).toBe(lost);
+    await seat.extend('a5');
+    expect(seat.error).toBe(lost);
+  });
+
+  it('keeps saying the table could not be reached when a square the kept move cannot go to is clicked (#2188)', async () => {
+    const { seat, piece } = await flaky();
+    await seat.extend('d4');
+    expect([seat.error, seat.making?.picks]).toEqual(['The table could not be reached. Try again.', { piece }]);
+  });
 });
 
 describe("a seat's event listeners", () => {

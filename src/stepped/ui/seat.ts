@@ -322,8 +322,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   };
 
   const pick = async (option: Json): Promise<void> => {
-    error.value = null;
     if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option))))) return;
+    error.value = null;
     const current = making.value!;
     if (current.next.kind !== 'chooseMany') return choose(option);
     const { marked } = current;
@@ -331,11 +331,11 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   };
 
   const extend = async (square: Json): Promise<void> => {
-    error.value = null;
     if (making.value === null && !(await begin((first) => squaresOf(first, []).some((one) => same(one, square))))) return;
     const current = making.value!;
     const went = current.next.kind === 'choose' ? extended(current.next.options, current.path, square) : null;
     if (went === null) return;
+    error.value = null;
     if ('picked' in went) return choose(went.picked);
     making.value = { ...current, path: went.path };
   };
