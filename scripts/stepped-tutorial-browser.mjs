@@ -247,6 +247,16 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       assert(page.retryRight <= page.screen, `Retry ends at ${page.retryRight}px, past the ${page.screen}px screen`);
     });
     await linked.close();
+    const unknown = 'aLessonIdThatNoLessonInThisTutorialHasAtAll';
+    const misLinked = await open(browser, hostUrl, 'counting', { width: 320, height: 640 }, `?lesson=${unknown}`);
+    await check('counting on a narrow phone: a link to no lesson says so, and its long name wraps on the screen', async () => {
+      await showsStep(misLinked, 'Add two.');
+      const said = await tutorialOf(misLinked).locator('.bs-tutorial-bar__notice').textContent();
+      assert(said.includes(unknown), `the bar says "${said}", not that there is no lesson ${unknown}`);
+      const page = await tutorialOf(misLinked).locator('body').evaluate(() => ({ wide: document.documentElement.scrollWidth, screen: window.innerWidth }));
+      assert(page.wide <= page.screen, `the tutorial page is ${page.wide}px wide on a ${page.screen}px screen`);
+    });
+    await misLinked.close();
   } finally {
     await browser.close();
   }
