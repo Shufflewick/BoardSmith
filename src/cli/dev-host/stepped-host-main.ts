@@ -1,48 +1,41 @@
 // The dev host page for a boardsmith/stepped game: it frames the table page and speaks to it as the Pub's play page does.
+import { createApp, h, shallowReactive } from 'vue';
 import { themeCSS } from '../../ui/theme.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
-import type { DevTableShown } from './stepped-dev-table.js';
+import type { Deal, DevTableShown } from './stepped-dev-table.js';
+import { followedSeat } from './follow-seat.js';
 import { seatPage } from './seat-page.js';
+import SteppedDevBar from './SteppedDevBar.vue';
 
 const SOCKET = '/__boardsmith-stepped';
 const TABLE_PAGE = '/index.html';
 
 const style = document.createElement('style');
 style.textContent = `${themeCSS}
-body { margin: 0; font: 14px system-ui, sans-serif; background: var(--bsg-bg); color: var(--bsg-ink); display: grid; grid-template-rows: auto 1fr; height: 100vh; }
-.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem; background: var(--bsg-surface-2); }
-.notice { flex-basis: 100%; margin: 0; }
-.notice:empty { display: none; }
-.moves { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
-.moves button[aria-current='step'] { outline: 2px solid var(--bsg-accent); }
-iframe { width: 100%; height: 100%; border: 0; }`;
+body { margin: 0; background: var(--bsg-bg); color: var(--bsg-ink); display: grid; grid-template-rows: auto 1fr; height: 100vh; height: 100dvh; }
+iframe { width: 100%; height: 100%; border: 0; display: block; }`;
 document.head.append(style);
 
-const bar = document.createElement('header');
-bar.className = 'bar';
-const seatPicker = document.createElement('select');
-seatPicker.setAttribute('aria-label', 'Seat');
-const restart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'New game' });
-const save = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save as test' });
-const leave = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Leave seat', hidden: true });
-// The platform's clock runs out a time limit; dev's runs out only when this is pressed.
-const expire = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Run out the timer', hidden: true });
-const moves = Object.assign(document.createElement('ol'), { className: 'moves' });
-moves.setAttribute('aria-label', 'Moves');
-const notice = Object.assign(document.createElement('p'), { className: 'notice' });
-notice.setAttribute('role', 'status');
-bar.append(seatPicker, restart, save, leave, expire, moves, notice);
+const barRoot = document.createElement('div');
 const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
-document.body.append(bar, frame);
+document.body.append(barRoot, frame);
 
+// An address with no seat follows whose turn it is.
 const asked = new URLSearchParams(location.search).get('seat');
 let seat = Number(asked ?? '1');
+let following = asked === null;
 let shown: Extract<ToPage, { type: 'table' }> | null = null;
+// Whether the frame is playing back the last events it was sent, which a following tab waits out before it changes seat.
+let playingBack = false;
+// The host shows the table again for this page's own seat change, which says nothing new, so the bar keeps what it said.
+let changingSeat = false;
 // This page's clock when the table came, which the frame needs to read the deadline on its own clock; kept when the frame is shown the table again.
 let receivedAt = 0;
 let frameReady = false;
 // The last table whose events this page's seat was sent, which the host waits to hear a playback answer for.
 let lastEventsId: number | undefined;
+
+const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; notice: string }>({ table: null, seat, following, notice: '' });
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
@@ -68,53 +61,61 @@ function showRoster(): void {
   toFrame({ type: 'roster', viewer: seatPage(shown, seat).viewer, players: shown.players });
 }
 
-function moveButton(label: string, to: number, current: boolean): HTMLLIElement {
-  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
-  if (current) button.setAttribute('aria-current', 'step');
-  button.addEventListener('click', () => send({ type: 'travel', to }));
-  const item = document.createElement('li');
-  item.append(button);
-  return item;
-}
-
-function showBar(table: DevTableShown): void {
-  seatPicker.replaceChildren(...Array.from({ length: table.seats }, (_, i) => new Option(`Seat ${i + 1}`, String(i + 1), false, i + 1 === seat)));
-  moves.replaceChildren(
-    moveButton('Start', 0, table.at === 0),
-    ...table.moves.map((step, i) => moveButton(`${i + 1}. ${stepLabel(step)}`, i + 1, table.at === i + 1)),
-  );
-  leave.hidden = !table.isWorld;
-  expire.hidden = table.timer === null;
-  if (table.timer !== null) expire.title = `The time limit is ${table.timer.seconds} seconds; when it runs out the platform makes ${table.timer.idle} for each seat it is offered and available to.`;
-}
-
-function stepLabel(step: DevTableShown['moves'][number]): string {
-  if ('wake' in step) return `The clock: ${step.move} ${JSON.stringify(step.args)}`;
-  if ('work' in step) return `The platform: ${step.work}`;
-  if ('expire' in step) return `Seat ${step.expire}'s time ran out`;
-  if ('presence' in step) return `Seat ${step.seat} ${step.presence === 'arrive' ? 'arrives' : step.presence === 'depart' ? 'departs' : 'leaves'}`;
-  return `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`;
-}
-
-seatPicker.addEventListener('change', () => {
-  seat = Number(seatPicker.value);
-  history.replaceState(null, '', `?seat=${seat}`);
+// The frame reloads for the new seat, so nothing the old one sent or was owed reaches it.
+function changeSeat(next: number): void {
+  history.replaceState(null, '', following ? location.pathname : `?seat=${next}`);
+  bar.following = following;
+  if (next === seat) return;
+  seat = next;
+  bar.seat = seat;
+  changingSeat = true;
   send({ type: 'seat', seat });
   unanswered.clear();
   frameReady = false;
+  playingBack = false;
   frame.src = TABLE_PAGE;
-});
-leave.addEventListener('click', () => send({ type: 'leave', seat }));
-restart.addEventListener('click', () => send({ type: 'restart' }));
-save.addEventListener('click', () => send({ type: 'save' }));
-expire.addEventListener('click', () => send({ type: 'expire' }));
+}
 
-// An address naming no seat at the table plays seat 1, and says so.
-function seatProblem(table: DevTableShown): string | undefined {
-  if (Number.isInteger(seat) && seat >= 1 && seat <= table.seats) return undefined;
-  seat = 1;
-  history.replaceState(null, '', '?seat=1');
-  return `There is no seat ${asked} at this table of ${table.seats}, so this tab plays seat 1.`;
+function follow(): void {
+  if (following && shown !== null && !playingBack) changeSeat(followedSeat(shown, seat));
+}
+
+// Until the first table comes there is no seat to show, only what the bar may say.
+createApp({
+  render: () =>
+    bar.table === null
+      ? h('p', { role: 'status' }, bar.notice)
+      : h(SteppedDevBar, {
+          ...bar,
+          table: bar.table,
+          onSeat: (chosen: number) => {
+            following = false;
+            changeSeat(chosen);
+          },
+          onFollow: () => {
+            following = !following;
+            changeSeat(seat);
+            follow();
+          },
+          onLeave: () => send({ type: 'leave', seat }),
+          onRestart: () => send({ type: 'restart' }),
+          onSave: () => send({ type: 'save' }),
+          onExpire: () => send({ type: 'expire' }),
+          onTravel: (to: number) => send({ type: 'travel', to }),
+          onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
+        }),
+}).mount(barRoot);
+
+// A tab on a seat the table does not have, from its address or after a deal with fewer seats, plays seat 1, and says so.
+function seatProblem(table: DevTableShown, first: boolean): string | undefined {
+  if (following || (Number.isInteger(seat) && seat >= 1 && seat <= table.seats)) return undefined;
+  const missing = seat;
+  if (first) {
+    seat = 1;
+    bar.seat = seat;
+    history.replaceState(null, '', '?seat=1');
+  } else changeSeat(1);
+  return `There is no seat ${Number.isInteger(missing) ? missing : asked} at this table of ${table.seats}, so this tab plays seat 1.`;
 }
 
 // An answer owed to a frame since reloaded goes nowhere.
@@ -124,33 +125,53 @@ function answerFrame(message: Extract<ToPage, { type: 'answer' | 'unreachable' }
   else unreachable(message.requestId);
 }
 
-socket.addEventListener('message', (event) => {
-  const arrived = Date.now();
-  const message = JSON.parse(String(event.data)) as ToPage;
-  if (message.type === 'answer' || message.type === 'unreachable') return answerFrame(message);
-  if (message.type === 'notice') {
-    notice.textContent = message.notice;
-    return;
-  }
-  // The seat is told once the first table has checked it against the seats there are.
+// The bar says what the table said, but keeps its notice through the table shown again for this page's own seat change.
+function tell(message: Extract<ToPage, { type: 'table' }>, first: boolean): void {
+  const echo = changingSeat;
+  changingSeat = false;
+  const said = [seatProblem(message, first), message.notice].filter((told) => told !== undefined).join(' ');
+  if (!(echo && said === '')) bar.notice = said;
+}
+
+// The seat is told once the first table has checked it against the seats there are, or chosen it from whose turn it is.
+function takeSeat(message: Extract<ToPage, { type: 'table' }>): void {
+  // A world awaits no seat in turn, so its tab stays on the seat in its address, or seat 1.
+  if (message.isWorld) following = false;
+  if (following) seat = followedSeat(message, null);
+  bar.seat = seat;
+  bar.following = following;
+  send({ type: 'seat', seat });
+}
+
+function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number): void {
   const first = shown === null;
   shown = message;
   receivedAt = arrived;
-  notice.textContent = [seatProblem(message), message.notice].filter((said) => said !== undefined).join(' ');
-  if (first) send({ type: 'seat', seat });
-  showBar(message);
+  bar.table = message;
+  tell(message, first);
+  if (first) takeSeat(message);
   showRoster();
   showFrame(true);
   if ((seatPage(message, seat).frame?.events.length ?? 0) > 0) {
     lastEventsId = message.eventsId;
+    playingBack = frameReady;
     // A frame still loading plays nothing back, so the host's bots need not wait for it.
     if (!frameReady) send({ type: 'playback', holding: false, eventsId: lastEventsId });
   }
+  follow();
+}
+
+socket.addEventListener('message', (event) => {
+  const arrived = Date.now();
+  const message = JSON.parse(String(event.data)) as ToPage;
+  if (message.type === 'answer' || message.type === 'unreachable') answerFrame(message);
+  else if (message.type === 'notice') bar.notice = message.notice;
+  else showTable(message, arrived);
 });
 socket.addEventListener('close', () => {
   unanswered.forEach(unreachable);
   unanswered.clear();
-  notice.textContent = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
+  bar.notice = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
 });
 
 function askTable(requestId: string, op: unknown, payload: unknown): void {
@@ -169,18 +190,27 @@ function frameLoaded(): void {
   showFrame(false);
   // A fresh frame holds nothing, whatever the one before it held.
   send({ type: 'playback', holding: false, eventsId: lastEventsId });
+  playingBack = false;
+  follow();
+}
+
+// The host's bots wait while the frame holds the page; a following tab waits until the last events have played.
+function playbackChanged(data: { readonly holding?: unknown; readonly playing?: unknown; readonly eventsId?: number }): void {
+  send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
+  if (data.eventsId !== lastEventsId || data.playing !== false) return;
+  playingBack = false;
+  follow();
 }
 
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
-  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; eventsId?: number };
+  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; playing?: unknown; eventsId?: number };
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') return frameLoaded();
   // Until the frame loaded for this seat says it is ready, what comes is from the one it replaced, for the seat before.
   if (!frameReady) return;
-  if (data.type === 'playback') {
-    send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
-  } else if (data.type === 'server_request' && typeof data.requestId === 'string') {
+  if (data.type === 'playback') playbackChanged(data);
+  else if (data.type === 'server_request' && typeof data.requestId === 'string') {
     askTable(data.requestId, data.op, data.payload);
   }
 });

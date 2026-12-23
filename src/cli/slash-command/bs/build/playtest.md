@@ -141,16 +141,16 @@ teach the one-page-per-seat way `realtime.md` "Running the Game" gives instead o
 The literal commands available:
 
 ```
-npx boardsmith dev                    # opens one browser tab per seat, at the fewest seats
-                                       # the game takes
-npx boardsmith dev --players <count>  # states the seat count for this chunk: one tab per seat
+npx boardsmith dev                    # opens one browser tab, at the fewest seats the game takes
+npx boardsmith dev --players <count>  # states the seat count for this chunk
 ```
 
-The designer plays every seat no bot plays, one tab per seat: the address says the seat
-(`/?seat=2`), and the bar's seat picker switches a tab to another seat. `--bot <seats>` gives seats
-to the game's bot when its rules declare one, and game options always take their defaults there. Also teach, once, the rest of the
-bar: **New game** starts a new game with a new deal, the move list goes back to any earlier move when clicked (a move
-made from there replaces the later ones), **Undo** in the Action Panel takes back the seat's own
+The designer plays every seat no bot plays in the one tab, which follows whose turn it is. The
+bar's seat menu stops the tab on one seat (as `/?seat=2` does) and starts it following again.
+`--bot <seats>` gives seats to the game's bot when its rules declare one. Also teach, once, the
+rest of the bar: **New game** starts a new game with a new deal (click twice), **Moves** goes back
+to any earlier move when one is clicked (a move made from there replaces the later ones),
+**Table setup** shows the seed and deals again from a chosen seed, player count and options, **Undo** in the Action Panel takes back the seat's own
 last move, **Run out the timer** (shown while a time limit runs) makes the idle move as the platform's clock would, and **Save as test** writes the moves so far to `tests/recordings/`, which
 `boardsmith test` replays from then on: a position worth keeping is one click away from being a
 regression test. Saving a rules file replays the moves so far into the new rules.
@@ -197,7 +197,7 @@ Taste check: does anything look off, cramped, or unreadable?
 For chunks whose `## Visibility Declaration` is non-empty (hidden information exists — an
 opponent's hand, a face-down card, a secret role), the script includes a second-seat leak
 check (a real-time game uses `realtime.md` "Visibility" instead): in the other seat's tab (or
-with the bar's seat picker), describe the outcome to look for, not a gesture to perform — "you
+with the bar's seat menu), describe the outcome to look for, not a gesture to perform — "you
 should NOT see the other player's hand — only its back/count." This is a plain visual check;
 there is no dedicated leak-inspector panel in the dev host, only the seat's tab plus looking at
 what renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in

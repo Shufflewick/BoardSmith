@@ -35,7 +35,7 @@ describe('boardsmith dev on a boardsmith/stepped world', () => {
     try {
       await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: hall as unknown as GameRules<unknown>, seats: 40, bots: [], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: undefined });
       expect(vi.mocked(open)).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(open).mock.calls[0]![0]).toMatch(/\/\?seat=1$/);
+      expect(vi.mocked(open).mock.calls[0]![0]).toMatch(/\/$/);
     } finally {
       log.mockRestore();
       await holdings.run();
@@ -53,18 +53,18 @@ describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
     expect(() => steppedDevBots([2], { tutorial: true }, checkers, 2)).toThrow('--tutorial plays the tutorial’s own seats, so it takes no --bot. Leave --bot out.');
   });
 
-  it("opens a tab for each seat but the bot's, which the bot plays, on a page that shows boardsmith.json's first-turn tip (#2168)", async () => {
+  it("opens one tab, which follows whose turn it is among the seats the bot does not play, on a page that shows boardsmith.json's first-turn tip (#2168, #2171)", async () => {
     const cwd = checkersProject();
     const holdings = hostHoldings();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.mocked(open).mockClear();
     try {
-      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [2], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: 'Jump to capture.' });
+      await startSteppedDevServer({ cwd, rulesPath: join(cwd, 'src', 'rules'), game: checkers as unknown as GameRules<unknown>, seats: 2, bots: [1], port: await freePort(), host: '127.0.0.1', holdings, openBrowser: true, watch: false, firstTurnTip: 'Jump to capture.' });
       const [page] = vi.mocked(open).mock.calls.map(([url]) => url);
-      expect(page).toMatch(/\/\?seat=1$/);
+      expect(page).toMatch(/\/$/);
       expect(vi.mocked(open).mock.calls).toHaveLength(1);
       expect(await (await fetch(new URL('/@boardsmith/stepped-page.ts', page))).text()).toContain('firstTurnTip: {"text":"Jump to capture.","game":"Checkers"}');
-      expect(log.mock.calls.flat().join('\n')).toContain('The bot plays seat 2.');
+      expect(log.mock.calls.flat().join('\n')).toContain('The bot plays seat 1.');
     } finally {
       log.mockRestore();
       await holdings.run();

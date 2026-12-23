@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, and a deal from a chosen seed, seat count and options.
+import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+// Each seat takes a stone in turn from a pile whose size is an option, at a table of two or three.
+const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema);
+
+const take = rules.move({ label: 'Take a stone', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, seats }) => {
+  draft.stones -= 1;
+  draft.turn = nextSeat(seat, seats);
+});
+
+export const game = rules.game({
+  name: 'Pile',
+  players: { min: 2, max: 3 },
+  options: { pile: { type: 'number', label: 'Stones in the pile', default: 15, min: 5, max: 30 } },
+  setup: ({ options }) => ({ stones: options.pile, turn: 1 }),
+  moves: { take },
+});
+`;
+
+const tableOf = (page) => page.frameLocator('iframe');
+const seatButton = (page) => page.locator('[aria-controls="dev-seat-menu"]');
+const seatShown = (page) => seatButton(page).textContent().then((text) => text.replace('▾', '').trim());
+const takeStone = (page) => tableOf(page).locator('#bs-actionbar').getByRole('button', { name: 'Take a stone' });
+
+// The tab shows the seat named, and once it is that seat's turn, offers it the move.
+async function shows(page, label, turn = true) {
+  const seen = await waitUntil(() => seatShown(page), (text) => text === label);
+  assert(seen === label, `the seat menu reads ${JSON.stringify(seen)}, not ${JSON.stringify(label)}`);
+  if (turn) await takeStone(page).waitFor({ timeout: 60_000 });
+}
+
+async function menuSeat(page, name) {
+  await seatButton(page).click();
+  await page.locator('#dev-seat-menu').getByRole('button', { name }).click();
+}
+
+await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: DESKTOP });
+    await page.goto(hostUrl);
+    await check('desktop: the bare address follows whose turn it is, so one tab plays both seats without the seat menu', async () => {
+      await shows(page, 'Following · Seat 1');
+      await takeStone(page).click();
+      await shows(page, 'Following · Seat 2');
+      assert(new URL(page.url()).search === '', `following changed the address to ${page.url()}`);
+    });
+    await check('desktop: choosing a seat stops following and keeps the tab there, and following again goes to whose turn it is', async () => {
+      await menuSeat(page, /Seat 1/);
+      await shows(page, 'Seat 1', false);
+      assert(new URL(page.url()).searchParams.get('seat') === '1', `the address is ${page.url()}, not ?seat=1`);
+      await menuSeat(page, /Follow whose turn it is/);
+      await shows(page, 'Following · Seat 2');
+    });
+    await check('desktop: the move list goes back before the first move, where following plays the first seat again', async () => {
+      await page.getByRole('button', { name: /^Moves \(1\)$/ }).click();
+      const moves = page.getByRole('list', { name: 'Moves' });
+      assert((await moves.getByRole('button').allTextContents()).join(' | ') === 'Before the first move | 1. Seat 1: take {}', 'the move list is not the one move made');
+      await moves.getByRole('button', { name: 'Before the first move' }).click();
+      await shows(page, 'Following · Seat 1');
+    });
+    await check('desktop: Table setup shows the seed, and deals again from a chosen seed, seat count and option', async () => {
+      await page.getByRole('button', { name: 'Table setup' }).click();
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      assert((await setup.getByTestId('game-seed').textContent()) !== '', 'the setup shows no seed');
+      await setup.getByLabel('Seed').fill('chosen');
+      await setup.getByLabel('Players').fill('3');
+      await setup.getByLabel('Stones in the pile').fill('9');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      const seed = await waitUntil(() => setup.getByTestId('game-seed').textContent(), (text) => text === 'chosen');
+      assert(seed === 'chosen', `the setup shows the seed ${seed}`);
+      assert((await setup.locator('dd').allTextContents()).includes('9'), 'the setup does not show the pile of 9 it dealt');
+      await seatButton(page).click();
+      assert((await page.locator('#dev-seat-menu').getByRole('button', { name: /^Seat/ }).count()) === 3, 'the seat menu does not list the three seats dealt');
+      await page.keyboard.press('Escape');
+    });
+    await check('desktop: a tab on a seat a new deal drops plays seat 1, and the bar keeps saying why', async () => {
+      await menuSeat(page, /Seat 3/);
+      await shows(page, 'Seat 3', false);
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      await setup.getByLabel('Players').fill('2');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      await shows(page, 'Seat 1');
+      const said = 'There is no seat 3 at this table of 2, so this tab plays seat 1.';
+      const notice = await page.locator('.dev-bar__notice').textContent();
+      assert(notice === said, `the bar says ${JSON.stringify(notice)}`);
+      await menuSeat(page, /Follow whose turn it is/);
+    });
+    await check("desktop: Table setup's form shows a new game's seed while the panel stays open", async () => {
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      const before = await setup.getByTestId('game-seed').textContent();
+      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      const after = await waitUntil(() => setup.getByTestId('game-seed').textContent(), (text) => text !== before);
+      const field = await waitUntil(() => setup.getByLabel('Seed').inputValue(), (value) => value === after);
+      assert(field === after, `the Seed field holds ${field}, not the new game's ${after}`);
+    });
+    await check('desktop: a press on the table closes the seat menu', async () => {
+      await seatButton(page).click();
+      await page.locator('#dev-seat-menu').waitFor();
+      await tableOf(page).locator('body').click({ position: { x: 700, y: 600 } });
+      await page.locator('#dev-seat-menu').waitFor({ state: 'detached', timeout: 5_000 });
+    });
+    await check('desktop: New game asks again before it starts the game over', async () => {
+      await takeStone(page).click();
+      await shows(page, 'Following · Seat 2');
+      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      await shows(page, 'Following · Seat 1');
+    });
+    await page.close();
+
+    const phone = await browser.newPage({ viewport: PHONE, hasTouch: true });
+    await phone.goto(hostUrl);
+    await check('phone: the controls fold into More dev controls, and the bar fits the screen', async () => {
+      await shows(phone, 'Following · Seat 1');
+      assert(!(await phone.getByRole('button', { name: 'Save as test' }).isVisible()), 'Save as test shows in the bar on a phone');
+      await phone.getByRole('button', { name: 'More dev controls' }).click();
+      assert(await phone.getByRole('button', { name: 'Save as test' }).isVisible(), 'More dev controls does not open the controls');
+      const wide = await phone.evaluate(() => document.documentElement.scrollWidth);
+      assert(wide <= PHONE.width, `the page is ${wide}px wide on a ${PHONE.width}px phone`);
+    });
+    await phone.close();
+  } finally {
+    await browser.close();
+  }
+  return summarise("for boardsmith dev's bar over a boardsmith/stepped table");
+});

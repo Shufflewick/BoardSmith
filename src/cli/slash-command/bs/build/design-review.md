@@ -93,8 +93,8 @@ One sequence, never split across steps, never a footnote:
 
 ## Capture Loop: 3 Tiers × 2 Themes = 6 Screenshots
 
-`boardsmith dev` opens a page per seat at `/?seat=N`: a bar (seat picker, New game, Save as test,
-the move list) above an iframe holding the real table page, `/index.html`, the same page the
+`boardsmith dev` opens one page that follows whose turn it is, and `/?seat=N` keeps a page on seat
+N: a bar (seat menu, New game, Moves, Table setup, Save as test) above an iframe holding the real table page, `/index.html`, the same page the
 platform shows a player. Screenshot that iframe, never the bar. The table page is BoardSmith's
 shell: from 640px wide the players, the log and the menu sit in a sidebar left of the board; below
 it a strip of seat tokens and one menu button runs across the top. The Action Panel opens under the
@@ -143,7 +143,7 @@ the colour scheme as above, and capture. Do not hardcode a browser tool name in 
 tool names differ between agent harnesses and between sessions. The proven
 fallback, if no browser tool is otherwise available: Playwright headless, which BoardSmith depends
 on (load it through `node_modules/boardsmith`, since the game does not list it) — launch Chromium,
-`page.goto()` the `?seat=1` address `boardsmith dev` printed, use `page.frames()` to reach the table
+`page.goto()` the address `boardsmith dev` printed, with `?seat=1` added, use `page.frames()` to reach the table
 iframe, then screenshot each of the 6 combinations from there.
 
 ## Review Against DESIGN.md and Cohesion Drift

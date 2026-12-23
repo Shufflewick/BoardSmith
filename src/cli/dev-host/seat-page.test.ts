@@ -6,7 +6,7 @@ import { seatPage } from './seat-page.js';
 
 describe("a dev page's seat", () => {
   it("plays a world's seat while the world holds it, and watches it with no move once the table travels back before it arrived", () => {
-    const table = createDevTable(notes as unknown as GameRules<unknown>, { seats: WANDERERS, seed: 'dev', carried: null, bots: [] });
+    const table = createDevTable(notes as unknown as GameRules<unknown>, { seats: WANDERERS, seed: 'dev', options: {}, carried: null, bots: [] });
     table.presence(1, 'arrive', 0);
     const playing = seatPage(table.shown(), 1);
     expect(playing.viewer).toBe(1);
@@ -18,7 +18,7 @@ describe("a dev page's seat", () => {
   });
 
   it("shows a seat the world does not hold only what a watcher sees, never that seat's own fields or lines", () => {
-    const table = createDevTable(notes as unknown as GameRules<unknown>, { seats: WANDERERS, seed: 'dev', carried: null, bots: [] });
+    const table = createDevTable(notes as unknown as GameRules<unknown>, { seats: WANDERERS, seed: 'dev', options: {}, carried: null, bots: [] });
     table.presence(2, 'arrive', 0);
     const shown = table.shown();
     const watching = seatPage({ ...shown, players: [] }, 2).frame!;
