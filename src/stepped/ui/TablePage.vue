@@ -135,6 +135,8 @@ watch(
   },
   { immediate: true },
 );
+// The lines ActionPanel draws above a pick's controls: the error, the prompt and the picks so far.
+const panelLines = computed(() => (seat.error ? 1 : 0) + (seat.making ? (seat.making.path.length > 0 ? 2 : 1) : 0));
 const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.length - seenLog.value));
 </script>
 
@@ -152,6 +154,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       :action-panel-forced="forced"
       :action-panel-seed="frame.actionPanelSeed"
       :log-unread="logUnread"
+      :panel-lines="panelLines"
       drawer-name="Players and log"
       @host-action="frame.hostBar.choose"
     >

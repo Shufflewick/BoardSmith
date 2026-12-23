@@ -50,6 +50,8 @@ const props = withDefaults(defineProps<{
   logUnread?: number;
   // The drawer's name, such as 'Players and log' when a game puts its log beside the players.
   drawerName?: string;
+  // Lines of text the action panel shows above its controls, such as a pick's prompt, which the one-row bar of a phone held sideways grows to fit.
+  panelLines?: number;
 }>(), {
   phoneStripExtra: 'beside',
   connection: null,
@@ -60,6 +62,7 @@ const props = withDefaults(defineProps<{
   actionPanelSeed: null,
   logUnread: 0,
   drawerName: 'Players',
+  panelLines: 0,
 });
 
 const emit = defineEmits<{
@@ -317,7 +320,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   <div
     class="game-shell__game"
     :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
-    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
+    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px`, '--bsg-panel-lines': panelLines }"
     :data-bs-host-bar="hostBarMark"
     @focusin="focusDropped = false"
     @focusout="noteFocusout"
@@ -475,6 +478,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   --bsg-panel-row: max(44px, var(--bsg-tap-min, 44px));
   --bsg-panel-gap: 8px;
   --bsg-panel-pad: 9px;
+  --bsg-panel-more: 22px;
 
   --bsg-panel-reserved: calc(var(--bsg-panel-row) + 2 * var(--bsg-panel-pad)
                              + var(--bsg-safe-bottom));
@@ -672,7 +676,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   right: 0;
   bottom: var(--bsg-safe-bottom);
   z-index: 31;
-  height: 22px;
+  height: var(--bsg-panel-more);
   display: flex;
   justify-content: center;
   align-items: flex-end;
@@ -827,9 +831,11 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 @media (orientation: landscape) and (max-height: 600px) {
   .game-shell__game {
     --bsg-panel-pad: 6px;
-    --bsg-panel-max: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
-                          + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
-    --bsg-panel-reserved: var(--bsg-panel-max);
+    --bsg-panel-reserved: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
+                               + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
+    /* Grows over the board rather than reflowing it, so a pick's prompt never pushes its first row of controls out of sight or under the More fade (#2170). */
+    --bsg-panel-max: calc(var(--bsg-panel-reserved) + var(--bsg-panel-lines) * (1lh + var(--bsg-panel-gap))
+                          + min(var(--bsg-panel-lines), 1) * var(--bsg-panel-more));
   }
 
   .actionbar {
