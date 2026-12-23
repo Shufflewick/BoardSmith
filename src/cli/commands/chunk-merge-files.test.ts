@@ -191,6 +191,64 @@ describe('chunkMerge: a design file one side deleted and the other edited (#825)
   });
 });
 
+describe('chunkMerge: one chunk answers the last pending question while the other adds a question (#2153)', () => {
+  const question = (heading: string, answer: string, answeredAt: string, recordedIn: string) =>
+    [
+      `### ${heading}`,
+      '- Question: May you trade out of turn?',
+      '- Asked by: core-loop',
+      '- Scope: later-chunk',
+      '- Options: A: yes; B: no',
+      `- Answer: ${answer}`,
+      `- Answered at: ${answeredAt}`,
+      `- Recorded in: ${recordedIn}`,
+      '',
+    ].join('\n');
+  const pending = (heading: string) => question(heading, 'pending', 'n/a — pending', 'n/a — no durable decision followed');
+  const rulings = (entry: string) => `# Rulings\n\n### Ruling 1\n- Decision: the core loop.\n\n${entry}`;
+
+  async function buildBoth(): Promise<void> {
+    await write(main, { 'design/QUESTIONS.md': `# Questions\n\n${pending('Question 1')}` });
+    git(main, 'add', '-A');
+    git(main, 'commit', '-q', '-m', 'queue a question');
+    await buildOnBranch('trading', 100, {
+      'design/QUESTIONS.md': `# Questions\n\n${question('Question 1', 'B: no, only on your turn.', '2026-09-01T02:00:00Z', 'RULINGS.md Ruling @trading.1')}`,
+      'design/RULINGS.md': rulings('### Ruling @trading.1\n- Decision: trade only on your turn.\n'),
+    });
+    await buildOnBranch('quests', 100, {
+      'design/QUESTIONS.md': `# Questions\n\n${pending('Question 1')}\n${pending('Question @quests.1')}`,
+      'design/RULINGS.md': rulings('### Ruling @quests.1\n- Decision: quests expire.\n'),
+    });
+  }
+
+  for (const order of [
+    ['trading', 'quests'],
+    ['quests', 'trading'],
+  ]) {
+    it(`merges both when ${order[0]} merges first, keeping the answer and numbering the new question`, async () => {
+      await buildBoth();
+      for (const slug of order) {
+        expect((await chunkMerge(main, slug, { runTests: budgetRunner, typeCheck })).refusals).toEqual([]);
+      }
+      const questions = await read(main, 'design/QUESTIONS.md');
+      expect(questions.match(/^### Question .*$/gm)).toEqual(['### Question 1', '### Question 2']);
+      expect(questions.match(/^- Answer: .*$/gm)).toEqual(['- Answer: B: no, only on your turn.', '- Answer: pending']);
+    });
+  }
+
+  it('still refuses a rulebook line one chunk changed while the other added a line below it', async () => {
+    await write(main, { 'design/rulebook/05-market.md': '# Market\n\nSell a card.\n' });
+    git(main, 'commit', '-q', '-am', 'market rule');
+    await buildOnBranch('trading', 100, { 'design/rulebook/05-market.md': '# Market\n\nBuy a card.\n' });
+    await buildOnBranch('quests', 100, { 'design/rulebook/05-market.md': '# Market\n\nSell a card.\nTake one coin from the bank.\n' });
+    expect((await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck })).refusals).toEqual([]);
+    const before = head();
+    const result = await chunkMerge(main, 'quests', { runTests: budgetRunner, typeCheck });
+    expect(result.refusals).toEqual([expect.stringMatching(/conflicts in .*design\/rulebook\/05-market\.md/)]);
+    expect([head(), status()]).toEqual([before, '']);
+  });
+});
+
 describe('chunkMerge: a source file two chunks built together both edited (#403)', () => {
   const world = (trading: number, quests: number) =>
     `// world\n// a\n// b\n// c\nexport const TRADING = ${trading};\n// one\n// two\n// three\nexport const QUESTS = ${quests};\n`;
@@ -517,30 +575,37 @@ describe('resolveDesignConflicts', () => {
     `before\n<<<<<<< HEAD\n${ours}||||||| base\n${base}=======\n${theirs}>>>>>>> chunk/x\nafter\n`;
 
   it('keeps both sides of two appends at the same place', () => {
-    const result = resolveDesignConflicts(conflict('- idea a\n', '', '- idea b\n'));
+    const result = resolveDesignConflicts(conflict('- idea a\n', '', '- idea b\n'), 'SKETCH.md');
     expect(result).toEqual({ text: 'before\n- idea a\n- idea b\nafter\n', unresolved: 0 });
   });
 
   it('keeps the main line\'s session lock', () => {
     const result = resolveDesignConflicts(
       conflict('Session Lock: "a,b @ run"\n', 'Session Lock: "a,b @ old"\n', 'Session Lock: none\n'),
+      'SKETCH.md',
     );
     expect(result).toEqual({ text: 'before\nSession Lock: "a,b @ run"\nafter\n', unresolved: 0 });
   });
 
   it('resolves the same conflicts in a file git checked out with CRLF line endings (#2104)', () => {
     const crlf = (text: string) => text.replaceAll('\n', '\r\n');
-    expect(resolveDesignConflicts(crlf(conflict('- idea a\n', '', '- idea b\n')))).toEqual({
+    expect(resolveDesignConflicts(crlf(conflict('- idea a\n', '', '- idea b\n')), 'SKETCH.md')).toEqual({
       text: crlf('before\n- idea a\n- idea b\nafter\n'),
       unresolved: 0,
     });
     expect(
-      resolveDesignConflicts(crlf(conflict('Session Lock: "a,b @ run"\n', 'Session Lock: "a,b @ old"\n', 'Session Lock: none\n'))),
+      resolveDesignConflicts(crlf(conflict('Session Lock: "a,b @ run"\n', 'Session Lock: "a,b @ old"\n', 'Session Lock: none\n')), 'SKETCH.md'),
     ).toEqual({ text: crlf('before\nSession Lock: "a,b @ run"\nafter\n'), unresolved: 0 });
   });
 
+  it('leaves an answered entry beside a new one appended after it for a person to resolve outside QUESTIONS.md', () => {
+    const appended = conflict('- Status: fixed\n', '- Status: open\n', '- Status: open\n\n### Filing @x.1\n- Status: open\n');
+    expect(resolveDesignConflicts(appended.replace('### Filing', '### Question'), 'QUESTIONS.md').unresolved).toBe(0);
+    expect(resolveDesignConflicts(appended, 'FILINGS.md').unresolved).toBe(1);
+  });
+
   it('leaves a real edit conflict for a person to resolve', () => {
-    const result = resolveDesignConflicts(conflict('- Decision: yes\n', '- Decision: maybe\n', '- Decision: no\n'));
+    const result = resolveDesignConflicts(conflict('- Decision: yes\n', '- Decision: maybe\n', '- Decision: no\n'), 'SKETCH.md');
     expect(result.unresolved).toBe(1);
   });
 });

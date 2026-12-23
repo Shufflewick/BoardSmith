@@ -6,6 +6,7 @@ import {
   CROSS_CHUNK_MD,
   DESIGN_DIR,
   MERGE_SIGNOFFS_MD,
+  QUESTIONS_MD,
   RUN_LOG_DIR,
   RUN_MD,
   SKETCH_MD,
@@ -116,11 +117,20 @@ function sharedRunFiles(ctx: MergeContext): string[] {
 const CONFLICT = /^<<<<<<< [^\n]*\n([\s\S]*?)^\|\|\|\|\|\|\| [^\n]*\n([\s\S]*?)^=======\r?\n([\s\S]*?)^>>>>>>> [^\n]*\n/gm;
 const LOCK_ONLY = (block: string) => block.split(/\r?\n/).every((line) => line === '' || line.startsWith('Session Lock:'));
 
-export function resolveDesignConflicts(text: string): { text: string; unresolved: number } {
+// Only in QUESTIONS.md: an answer filled in on one side, and a question appended after the untouched entry on the other.
+function answerThenNewQuestion(answered: string, base: string, appended: string): string | undefined {
+  if (!appended.startsWith(base)) return undefined;
+  const added = appended.slice(base.length);
+  return /^(?:\r?\n)*### Question /.test(added) ? answered + added : undefined;
+}
+
+export function resolveDesignConflicts(text: string, designRel: string): { text: string; unresolved: number } {
   let unresolved = 0;
   const resolved = text.replace(CONFLICT, (whole, ours: string, base: string, theirs: string) => {
     if (LOCK_ONLY(ours) && LOCK_ONLY(base) && LOCK_ONLY(theirs)) return ours;
     if (base === '') return ours + theirs;
+    const kept = designRel === QUESTIONS_MD ? (answerThenNewQuestion(ours, base, theirs) ?? answerThenNewQuestion(theirs, base, ours)) : undefined;
+    if (kept !== undefined) return kept;
     unresolved++;
     return whole;
   });
@@ -136,7 +146,7 @@ async function resolveConflicts(ctx: MergeContext): Promise<string[]> {
     const path = join(top, name);
     // A rename/rename conflict leaves no file at the old path; like any conflict here, a person settles it.
     const text = inDesign ? await readIfExists(path, (file) => fs.readFile(file, 'utf-8')) : undefined;
-    const outcome = text === undefined ? undefined : resolveDesignConflicts(text);
+    const outcome = text === undefined ? undefined : resolveDesignConflicts(text, name.slice(`${ctx.prefix}${DESIGN_DIR}/`.length));
     // Unchanged text had no markers to resolve: a modify/delete conflict, which a person must settle.
     if (!outcome || outcome.unresolved > 0 || outcome.text === text) {
       left.push(name);
