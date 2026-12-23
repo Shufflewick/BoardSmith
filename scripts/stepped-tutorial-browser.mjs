@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134).
+// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -18,8 +18,15 @@ export const game = rules.game({
   players: { min: 2, max: 2 },
   setup: () => ({ total: 0, turn: 1 }),
   moves: { add },
-  // The bot takes the most it can, so it reaches six whenever three or fewer are left.
-  bot: { fill: (view) => view, score: (state, seat) => (state.total === 6 ? (state.turn === seat ? 0 : 1) : 0.5), candidates: (state) => [{ move: 'add', picks: { amount: Math.min(3, 6 - state.total) } }] },
+  // The bot takes the most it can, so it reaches six whenever three or fewer are left; below three it searches forever, as a hard bot in a large game seems to.
+  bot: {
+    fill: (view) => view,
+    score: (state, seat) => (state.total === 6 ? (state.turn === seat ? 0 : 1) : 0.5),
+    candidates: (state) => {
+      while (state.total < 3);
+      return [{ move: 'add', picks: { amount: Math.min(3, 6 - state.total) } }];
+    },
+  },
   tutorial: {
     learner: 1,
     lessons: [
@@ -39,6 +46,7 @@ export const game = rules.game({
         bot: 'easy',
         goal: { text: 'Reach six yourself.', outcome: (state) => (state.total < 6 ? null : state.turn === 2 ? { passed: 'You reached six.' } : { failed: 'The bot reached six. Add three.' }) },
       },
+      { id: 'stuck', title: 'The endless bot', bot: 'easy', goal: { text: 'Add one, and watch the bot think.', outcome: (state) => (state.total < 6 ? null : { passed: 'Six.' }) } },
     ],
   },
 });
@@ -177,6 +185,21 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await press(counting, 'Add');
       await press(counting, '3');
       await showsStep(counting, 'You reached six.');
+    });
+    await check('counting: while the bot searches, the bar says so and still takes Retry and the lesson list', async () => {
+      await reloadingTable(counting, () => tutorialOf(counting).getByRole('combobox', { name: 'Lesson' }).selectOption('stuck'));
+      await showsStep(counting, 'Add one, and watch the bot think.');
+      await press(counting, 'Add');
+      await press(counting, '1');
+      await showsStep(counting, 'The bot is thinking…');
+      await reloadingTable(counting, () => tutorialOf(counting).getByRole('button', { name: 'Retry' }).click());
+      await showsStep(counting, 'Add one, and watch the bot think.');
+      await fieldIs(counting, 'total', '0');
+      await press(counting, 'Add');
+      await press(counting, '1');
+      await showsStep(counting, 'The bot is thinking…');
+      await reloadingTable(counting, () => tutorialOf(counting).getByRole('combobox', { name: 'Lesson' }).selectOption('basics'));
+      await showsStep(counting, 'Add two.');
     });
     const linked = await open(browser, hostUrl, 'counting', { width: 390, height: 844 }, '?lesson=last');
     await check('counting on a phone: a link to a lesson starts it, with the lesson list and Retry in the bar', async () => {
