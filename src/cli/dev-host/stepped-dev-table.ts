@@ -78,7 +78,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   let { carried } = options;
   // Reloaded rules may no longer take an option the last deal chose, which is left out, so the rules still load.
   const refused: string[] = [];
-  const taken = Object.entries(options.options).filter(([name, value]) => {
+  const accepted = Object.entries(options.options).filter(([name, value]) => {
     try {
       chooseOptions(game.name, game.options, { [name]: value });
       return true;
@@ -87,7 +87,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       return false;
     }
   });
-  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(taken)) };
+  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(accepted)) };
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
