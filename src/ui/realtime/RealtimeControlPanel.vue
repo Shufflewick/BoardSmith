@@ -36,6 +36,8 @@ function keyDown(event: KeyboardEvent, control: string): void {
   hold('focus', control);
 }
 function keyUp(event: KeyboardEvent): void {
+  // A Mac browser sends no keyup for a key let go while Cmd was down.
+  if (event.key === 'Meta') hold('focus', null);
   if (!ACTIVATES.has(event.code)) return;
   event.preventDefault();
   hold('focus', null);

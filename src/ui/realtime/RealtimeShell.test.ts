@@ -214,6 +214,47 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(await step()).toBeNull();
   });
 
+  // A Mac browser sends no keyup for a key let go while Cmd is down.
+  it('lets go of a key held when Cmd comes up, though that key sent no keyup of its own (#2156)', async () => {
+    const shell = await joined(1);
+    key('keydown', document.body, 'ArrowUp');
+    expect(await step()).toEqual({ move: 'up' });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta' }));
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta' }));
+    await nextTick();
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
+    expect(await step()).toBeNull();
+  });
+
+  it('lets go of a panel button held by Space when Cmd comes up, though Space sent no keyup (#2156)', async () => {
+    const shell = await joined(1);
+    const up = button(shell, 'up').element as HTMLButtonElement;
+    up.focus();
+    key('keydown', up, 'Space');
+    expect(await step()).toEqual({ move: 'up' });
+    up.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'MetaRight', key: 'Meta' }));
+    up.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'MetaRight', key: 'Meta' }));
+    await nextTick();
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
+    expect(await step()).toBeNull();
+  });
+
+  it('leaves the release of a key it took to the browser once the page lost focus and let go of it (#2156)', async () => {
+    await joined(1);
+    key('keydown', document.body, 'Space');
+    window.dispatchEvent(new Event('blur'));
+    const release = new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'Space' });
+    document.body.dispatchEvent(release);
+    expect(release.defaultPrevented).toBe(false);
+  });
+
+  it('keeps a pointer hold on a panel button when Cmd comes up (#2156)', async () => {
+    const shell = await joined(1);
+    pointer('pointerdown', button(shell, 'down').element);
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta' }));
+    expect(await step()).toEqual({ move: 'down' });
+  });
+
   it('keeps a mouse press on a panel button from taking focus, so Space still reaches the game', async () => {
     const shell = await joined(1);
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });

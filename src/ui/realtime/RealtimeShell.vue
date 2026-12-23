@@ -222,8 +222,16 @@ function keyDown(event: KeyboardEvent): void {
 function keyUp(event: KeyboardEvent): void {
   if (taken.delete(event.code)) event.preventDefault();
   hold(`key:${event.code}`, null);
+  // A Mac browser sends no keyup for a key let go while Cmd was down.
+  if (event.key === 'Meta') {
+    for (const code of taken) hold(`key:${code}`, null);
+    taken.clear();
+  }
 }
-const blurred = () => state.value.releaseAll();
+function blurred(): void {
+  taken.clear();
+  state.value.releaseAll();
+}
 
 syncReducedMotionClass();
 
