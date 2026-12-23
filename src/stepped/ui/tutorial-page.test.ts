@@ -3,13 +3,76 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { checkers } from '../examples/checkers.js';
 import { defineSchema, events, rulesFor, value, type GameRules } from '../index.js';
-import { mountTutorial } from './tutorial-page.js';
+import { mountTutorial, type LessonWorker } from './tutorial-page.js';
+import { serveLesson, type FromLesson, type ToLesson } from './tutorial-worker.js';
+
+type Listener<M> = (event: MessageEvent<M>) => void;
+
+// Each lesson's worker, run beside the page as a browser runs it: what crosses is copied, and arrives only after the call that sent it returns.
+function lessonWorkers(game: GameRules<unknown>) {
+  let queue = Promise.resolve();
+  const later = (deliver: () => void) => {
+    queue = queue.then(deliver);
+  };
+  const cross = <M>(listeners: readonly Listener<M>[], message: M, open: () => boolean) => () => {
+    if (open()) for (const listener of listeners) listener(new MessageEvent('message', { data: structuredClone(message) }));
+  };
+  const holds: ((held: (() => void)[] | null) => (() => void)[]) [] = [];
+  const ended: LessonWorker[] = [];
+  const start = (): LessonWorker => {
+    let running = true;
+    let held: (() => void)[] | null = null;
+    holds.push((next) => {
+      const was = held ?? [];
+      held = next;
+      return was;
+    });
+    const toPage: Listener<FromLesson>[] = [];
+    const toWorker: Listener<ToLesson>[] = [];
+    serveLesson(game, {
+      postMessage: (message) => {
+        const deliver = cross(toPage, message, () => running);
+        if (held === null) later(deliver);
+        else held.push(deliver);
+      },
+      addEventListener: (_type, listener) => void toWorker.push(listener),
+    });
+    const worker: LessonWorker = {
+      postMessage: (message) => later(cross(toWorker, message, () => running)),
+      // Only a load that fails sends an error, and these load at once.
+      addEventListener: ((type: string, listener: Listener<FromLesson>) => void (type === 'message' && toPage.push(listener))) as LessonWorker['addEventListener'],
+      terminate: () => {
+        running = false;
+        ended.push(worker);
+      },
+    };
+    return worker;
+  };
+  return {
+    start,
+    ended,
+    // Settles once nothing sent either way is still to arrive.
+    idle: async () => {
+      for (let at = queue; ; at = queue) {
+        await at;
+        if (at === queue) return;
+      }
+    },
+    // What the workers started so far send waits until the release this returns, as a bot still searching would.
+    hold: () => {
+      const holding = [...holds];
+      for (const hold of holding) hold([]);
+      return () => holding.forEach((hold) => hold(null).forEach(later));
+    },
+  };
+}
 
 // The platform page that frames the tutorial, and the table pages it frames: a new lesson run loads a fresh one.
-function framedTutorial(game: GameRules<unknown> = checkers as never) {
+async function framedTutorial(game: GameRules<unknown> = checkers as never) {
   const host = { postMessage: vi.fn() };
   vi.spyOn(window, 'parent', 'get').mockReturnValue(host as unknown as Window);
-  mountTutorial(game);
+  const workers = lessonWorkers(game);
+  mountTutorial(game, workers.start);
   const toTable = vi.fn();
   const table = () => {
     const current = document.querySelector('iframe')!.contentWindow!;
@@ -18,10 +81,14 @@ function framedTutorial(game: GameRules<unknown> = checkers as never) {
   };
   table();
   const fromHost = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick', ...data }, source: host as unknown as Window }));
-  const fromTable = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source: table() }));
+  const fromTable = (data: object) => {
+    window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source: table() }));
+    return workers.idle();
+  };
   const told = () => host.postMessage.mock.calls.map(([message]) => message as Record<string, unknown>);
   const toldTable = () => toTable.mock.calls.map(([message]) => message as Record<string, unknown>);
-  return { fromHost, fromTable, told, toldTable };
+  await workers.idle();
+  return { fromHost, fromTable, told, toldTable, workers, idle: workers.idle };
 }
 
 const adding = rulesFor(defineSchema({ total: value<number>() }), { events: events<{ type: 'added'; amount: number }>() });
@@ -48,10 +115,10 @@ const counting = adding.game({
 });
 
 describe("the rules' events on a tutorial page", () => {
-  it("sends the table page a played step's events with the view it led to, and only then", () => {
-    const page = framedTutorial(counting as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
-    page.fromTable({ type: 'server_request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
+  it("sends the table page a played step's events with the view it led to, and only then", async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'server_request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
     expect(page.toldTable().filter(({ type }) => type !== 'init' && type !== 'roster' && type !== 'host_chrome')).toEqual([
       expect.not.objectContaining({ events: expect.anything() }),
       expect.objectContaining({ type: 'game_state', events: [{ type: 'added', amount: 2 }] }),
@@ -68,18 +135,18 @@ afterEach(() => {
 });
 
 describe("the tutorial's players", () => {
-  it('tells the table page each seat of the tutorial and that it shows the learner', () => {
-    const page = framedTutorial();
-    page.fromTable({ type: 'game_ready', hostBar: true });
+  it('tells the table page each seat of the tutorial and that it shows the learner', async () => {
+    const page = await framedTutorial();
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.toldTable()).toContainEqual({ source: 'shufflewick', type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2' }] });
   });
 });
 
 describe("the host's theme on a tutorial page", () => {
-  it('passes the theme and scheme the host sends on to the table page, before or after it is ready', () => {
-    const page = framedTutorial();
+  it('passes the theme and scheme the host sends on to the table page, before or after it is ready', async () => {
+    const page = await framedTutorial();
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' });
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
       { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' },
@@ -89,22 +156,22 @@ describe("the host's theme on a tutorial page", () => {
 });
 
 describe("the host's settings on a tutorial page", () => {
-  it('keeps each setting the host sent when a later init leaves it out, and passes the Action Panel setting on', () => {
-    const page = framedTutorial();
+  it('keeps each setting the host sent when a later init leaves it out, and passes the Action Panel setting on', async () => {
+    const page = await framedTutorial();
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', actionPanel: 'open' });
     page.fromHost({ type: 'init', scheme: 'light' });
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
       { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open' },
     ]);
   });
 
-  it('ignores a malformed init and says why, keeping the settings it had', () => {
+  it('ignores a malformed init and says why, keeping the settings it had', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const page = framedTutorial();
+    const page = await framedTutorial();
     page.fromHost({ type: 'init', scheme: 'dark' });
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'sepia' });
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', scheme: 'dark' }]);
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('scheme must be'));
   });
@@ -112,7 +179,7 @@ describe("the host's settings on a tutorial page", () => {
 
 describe("the host's bar on a tutorial page", () => {
   it('tells the host it draws the bar, and draws the items the host offers in its own top bar', async () => {
-    const page = framedTutorial();
+    const page = await framedTutorial();
     expect(page.told()).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
     expect(document.querySelector('nav[aria-label="Shufflewick"]')).toBeNull();
 
@@ -125,8 +192,8 @@ describe("the host's bar on a tutorial page", () => {
   });
 
   it("gives the table page it frames an empty bar, so the learner sees the host's items once and the table keeps no corner for them", async () => {
-    const page = framedTutorial();
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    const page = await framedTutorial();
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     page.fromHost({ type: 'host_chrome', items: ['home'] });
     await nextTick();
     expect(page.toldTable().filter(({ type }) => type === 'host_chrome')).toEqual([{ source: 'shufflewick', type: 'host_chrome', items: [] }]);
@@ -134,7 +201,7 @@ describe("the host's bar on a tutorial page", () => {
 
   it('keeps the bar it had and says why when a host_chrome message is malformed', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const page = framedTutorial();
+    const page = await framedTutorial();
     page.fromHost({ type: 'host_chrome', items: ['home'] });
     page.fromHost({ type: 'host_chrome', items: 'everything' });
     await nextTick();
@@ -143,92 +210,96 @@ describe("the host's bar on a tutorial page", () => {
   });
 });
 
+type Page = Awaited<ReturnType<typeof framedTutorial>>;
 const lessonPicker = () => document.querySelector<HTMLSelectElement>('select[aria-label="Lesson"]')!;
 const barText = () => document.querySelector('.bs-tutorial-bar__text')!.textContent;
 const notice = () => document.querySelector('.bs-tutorial-bar__notice')!.textContent;
-const lastTotal = (page: ReturnType<typeof framedTutorial>) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
-const play = (page: ReturnType<typeof framedTutorial>, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
-const lastAnswer = (page: ReturnType<typeof framedTutorial>) => page.toldTable().filter(({ type }) => type === 'server_response').at(-1)!.result;
+const lastTotal = (page: Page) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
+const play = (page: Page, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
+const lastAnswer = (page: Page) => page.toldTable().filter(({ type }) => type === 'server_response').at(-1)!.result;
 // A new run loads a fresh table page, which says it is ready again.
-const choose = (page: ReturnType<typeof framedTutorial>, id: string) => {
+const choose = async (page: Page, id: string) => {
   lessonPicker().value = id;
   lessonPicker().dispatchEvent(new Event('change'));
-  page.fromTable({ type: 'game_ready', hostBar: true });
+  await page.idle();
+  return page.fromTable({ type: 'game_ready', hostBar: true });
 };
-const retry = (page: ReturnType<typeof framedTutorial>) => {
+const retry = async (page: Page) => {
   document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
-  page.fromTable({ type: 'game_ready', hostBar: true });
+  await page.idle();
+  return page.fromTable({ type: 'game_ready', hostBar: true });
 };
 
 describe("a tutorial's lessons", () => {
-  it('offers every lesson by title and starts the one the learner chooses, putting its id in the address to link to', () => {
-    const page = framedTutorial(counting as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+  it('offers every lesson by title and starts the one the learner chooses, putting its id in the address to link to', async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect([...lessonPicker().options].map(({ value, textContent }) => [value, textContent])).toEqual([['two', 'Adding two'], ['ten', 'Reaching ten']]);
     expect(barText()).toBe('Add two.');
-    choose(page, 'ten');
+    await choose(page, 'ten');
     expect(barText()).toBe('Reach ten.');
     expect(lastTotal(page)).toBe(9);
     expect(new URLSearchParams(location.search).get('lesson')).toBe('ten');
   });
 
-  it('starts each run on a fresh table page, so nothing the learner had begun or been told carries into it', () => {
-    const page = framedTutorial(counting as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+  it('starts each run on a fresh table page, so nothing the learner had begun or been told carries into it', async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     const frame = document.querySelector('iframe')!;
     frame.removeAttribute('src');
     const sent = page.toldTable().length;
     lessonPicker().value = 'ten';
     lessonPicker().dispatchEvent(new Event('change'));
+    await page.idle();
     expect(frame.getAttribute('src')).toBe('./index.html');
     expect(page.toldTable()).toHaveLength(sent);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.toldTable().slice(sent).map(({ type }) => type)).toEqual(['init', 'host_chrome', 'roster', 'game_state']);
   });
 
-  it('starts the lesson a link names', () => {
+  it('starts the lesson a link names', async () => {
     history.replaceState(null, '', '?lesson=ten');
-    framedTutorial(counting as never);
+    await framedTutorial(counting as never);
     expect(lessonPicker().value).toBe('ten');
     expect(barText()).toBe('Reach ten.');
   });
 
-  it('says so apart from the step when a link names a lesson the tutorial lacks, starts the first, and stops saying it once the learner moves', () => {
+  it('says so apart from the step when a link names a lesson the tutorial lacks, starts the first, and stops saying it once the learner moves', async () => {
     history.replaceState(null, '', '?lesson=chess');
-    const page = framedTutorial(counting as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(lessonPicker().value).toBe('two');
     expect(barText()).toBe('Add two.');
     expect(notice()).toBe('There is no lesson "chess" in this tutorial, so it starts with the first.');
-    play(page, 2, 0);
+    await play(page, 2, 0);
     expect(notice()).toBe('');
   });
 
-  it('retries a failed lesson from its start', () => {
+  it('retries a failed lesson from its start', async () => {
     history.replaceState(null, '', '?lesson=ten');
-    const page = framedTutorial(counting as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
-    play(page, 2, 0);
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await play(page, 2, 0);
     expect(barText()).toBe('Past ten. Retry and add one.');
-    retry(page);
+    await retry(page);
     expect(barText()).toBe('Reach ten.');
     expect(lastTotal(page)).toBe(9);
   });
 
-  it('tells the host game_over_shown once every lesson is passed, in any order, and only then', () => {
+  it('tells the host game_over_shown once every lesson is passed, in any order, and only then', async () => {
     history.replaceState(null, '', '?lesson=ten');
-    const page = framedTutorial(counting as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
-    play(page, 1, 0);
+    await play(page, 1, 0);
     expect(barText()).toBe('Ten.');
     expect(over()).toBe(0);
-    choose(page, 'two');
-    play(page, 2, 0);
+    await choose(page, 'two');
+    await play(page, 2, 0);
     expect(barText()).toBe('Lesson complete.');
     expect(over()).toBe(1);
-    retry(page);
-    play(page, 2, 0);
+    await retry(page);
+    await play(page, 2, 0);
     expect(over()).toBe(1);
   });
 });
@@ -249,39 +320,98 @@ const breaking = adding.game({
 });
 
 describe('a lesson that cannot go on', () => {
-  it('refuses the move that broke it, saying why in the bar, with the board as it was', () => {
+  it('refuses the move that broke it, saying why in the bar, with the board as it was', async () => {
     history.replaceState(null, '', '?lesson=goal');
-    const page = framedTutorial(breaking as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
-    play(page, 1, 0);
+    const page = await framedTutorial(breaking as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await play(page, 1, 0);
     expect(lastAnswer(page)).toEqual({ ok: false, reason: expect.stringContaining('This lesson cannot go on: ') });
     expect(notice()).toContain('No goal past nothing.');
     expect(lastTotal(page)).toBe(0);
   });
 
-  it('says why a linked lesson cannot start, and still lets the learner choose another', () => {
+  it('says why a linked lesson cannot start, and still lets the learner choose another', async () => {
     history.replaceState(null, '', '?lesson=setup');
-    const page = framedTutorial(breaking as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+    const page = await framedTutorial(breaking as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     expect(page.told()).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
     expect(notice()).toContain('No board.');
-    play(page, 1, 0);
+    await play(page, 1, 0);
     expect(lastAnswer(page)).toEqual({ ok: false, reason: expect.stringContaining('No board.') });
-    choose(page, 'fine');
+    await choose(page, 'fine');
     expect(barText()).toBe('Add one.');
     expect(notice()).toBe('');
   });
 
-  it('keeps the lesson it was playing when the one chosen cannot start', () => {
-    const page = framedTutorial(breaking as never);
-    page.fromTable({ type: 'game_ready', hostBar: true });
+  it('keeps the lesson it was playing when the one chosen cannot start', async () => {
+    const page = await framedTutorial(breaking as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
     lessonPicker().value = 'setup';
     lessonPicker().dispatchEvent(new Event('change'));
+    await page.idle();
     expect(lessonPicker().value).toBe('fine');
     expect(barText()).toBe('Add one.');
     expect(notice()).toContain('No board.');
-    play(page, 1, 0);
+    await play(page, 1, 0);
     expect(page.told().filter(({ type }) => type === 'game_over_shown')).toHaveLength(0);
     expect(barText()).toBe('Lesson complete.');
+  });
+});
+
+const racing = rulesFor(defineSchema({ total: value<number>(), turn: value<number>() }));
+// Whoever adds the last of six wins: the bot takes the most it can.
+const race = racing.game({
+  name: 'Racing',
+  players: { min: 2, max: 2 },
+  setup: () => ({ total: 0, turn: 1 }),
+  moves: {
+    add: racing
+      .move({ label: 'Add', who: (state) => (state.total < 6 ? state.turn : []) })
+      .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
+      .apply(({ draft, picks }) => {
+        draft.total += picks.amount;
+        draft.turn = 3 - draft.turn;
+      }),
+  },
+  bot: { fill: (view) => view, score: (state, seat) => (state.total === 6 ? (state.turn === seat ? 0 : 1) : 0.5), candidates: (state) => [{ move: 'add', picks: { amount: Math.min(3, 6 - state.total) } }] },
+  tutorial: {
+    learner: 1,
+    lessons: [{ id: 'race', title: 'Race to six', bot: 'easy', goal: { text: 'Reach six.', outcome: (state) => (state.total < 6 ? null : state.turn === 2 ? { passed: 'You reached six.' } : { failed: 'The bot reached six.' }) } }],
+  },
+});
+const answers = (page: Page) => page.toldTable().filter(({ type }) => type === 'server_response').map(({ requestId, result }) => ({ requestId, result }));
+
+describe('a lesson whose bot is still searching', () => {
+  it('says the bot is thinking and takes no move or Undo from the learner until the bot has moved', async () => {
+    const page = await framedTutorial(race as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    const release = page.workers.hold();
+    await play(page, 1, 0);
+    expect(barText()).toBe('The bot is thinking…');
+    await page.fromTable({ type: 'server_request', requestId: 'u1', op: 'undo', payload: { step: 1 } });
+    await play(page, 2, 1);
+    expect(answers(page)).toEqual([
+      { requestId: 'u1', result: { ok: false, reason: 'Wait until the bot has moved.' } },
+      { requestId: 'r2', result: { ok: false, reason: 'Wait until the bot has moved.' } },
+    ]);
+    release();
+    await page.idle();
+    expect(answers(page).at(-1)).toEqual({ requestId: 'r1', result: { ok: true } });
+    expect(lastTotal(page)).toBe(4);
+    expect(barText()).toBe('Reach six.');
+  });
+
+  it('retries while the bot searches, ending the old run so the table never hears its answer', async () => {
+    const page = await framedTutorial(race as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    const release = page.workers.hold();
+    await play(page, 1, 0);
+    await retry(page);
+    release();
+    await page.idle();
+    expect(page.workers.ended).toHaveLength(1);
+    expect(answers(page)).toEqual([]);
+    expect(lastTotal(page)).toBe(0);
+    expect(barText()).toBe('Reach six.');
   });
 });

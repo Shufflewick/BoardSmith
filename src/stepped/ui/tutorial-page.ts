@@ -6,11 +6,8 @@ import type { Json } from '../state.js';
 import { joinHostBar, type FrameHostMessage, type FramePageMessage, type HostActionMessage, type HostBarState } from './frame.js';
 import { readInit, type HostSettings } from './host-init.js';
 import HostBar from './HostBar.vue';
-import { createLesson, tutorialOf } from '../tutorial.js';
-
-type Lesson = ReturnType<typeof createLesson<unknown, unknown>>;
-
-const broke = (error: unknown): string => `This lesson cannot go on: ${(error as Error).message}`;
+import { lessonOf, tutorialOf } from '../tutorial.js';
+import { lessonBroke, type FromLesson, type ToLesson } from './tutorial-worker.js';
 
 const HOST = 'shufflewick';
 // The game's table page, which the tutorial page frames beside itself.
@@ -84,8 +81,22 @@ function linkedLesson(lessons: readonly { readonly id: string }[]): { readonly i
 }
 
 type Request = Extract<FramePageMessage, { type: 'server_request' }>;
+const ANSWERED: ReadonlySet<string> = new Set(['nextPick', 'play', 'undo']);
 
-export function mountTutorial(game: GameRules<unknown>): void {
+/** A lesson's worker as the page sees it; a browser Worker is one. */
+export interface LessonWorker {
+  postMessage(message: ToLesson): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent<FromLesson>) => void): void;
+  addEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
+  terminate(): void;
+}
+
+type Shown = Extract<FromLesson, { type: 'shown' }>['shown'];
+// A lesson run, in its own worker; one started on Retry or a switch is shown only once its start answers.
+type Run = { readonly id: string; readonly worker: LessonWorker; readonly begun: boolean };
+
+// The lesson runs in a worker, so the bar still answers while its bot searches; a run that is ended is never heard from again.
+export function mountTutorial(game: GameRules<unknown>, startWorker: () => LessonWorker): void {
   applyTheme();
   const { learner, lessons } = tutorialOf(game);
   const host = window.parent === window ? null : window.parent;
@@ -97,6 +108,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
   const toFrame = (message: Unsourced<FrameHostMessage>) => {
     frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
   };
+  const respond = (requestId: string, result: Extract<FrameHostMessage, { type: 'server_response' }>['result']) => toFrame({ type: 'server_response', requestId, result });
   const linked = linkedLesson(lessons);
   let id = linked.id;
   picker.value = id;
@@ -104,79 +116,100 @@ export function mountTutorial(game: GameRules<unknown>): void {
     notice.textContent = said;
   };
   tell(linked.notice);
-  // A lesson that cannot go on is the author's to fix: the learner is told why, and may retry it or choose another.
-  const started = (chosen: string): Lesson | string => {
-    try {
-      return createLesson(game, chosen);
-    } catch (error) {
-      return broke(error);
-    }
-  };
-  const first = started(id);
-  let table: Lesson | null = typeof first === 'string' ? null : first;
-  if (typeof first === 'string') tell(first);
+  let current: Run | null = null;
+  let starting: Run | null = null;
+  // The move or undo the current run has yet to answer.
+  let asked: string | null = null;
+  let shown: Shown | null = null;
   let frameReady = false;
   let settings: HostSettings = {};
   const passed = new Set<string>();
 
-  const show = (events?: readonly Json[]): void => {
-    if (table === null) return;
-    const shown = table.shown();
-    progress.textContent = shown.progress === null ? '' : `Step ${shown.progress.done + 1} of ${shown.progress.steps}`;
-    text.textContent = shown.text;
-    if (frameReady) toFrame({ type: 'game_state', view: shown.view, log: shown.log, ...(events && { events }), isComplete: false, winners: [] });
-    if (shown.outcome?.passed === undefined || passed.has(id)) return;
+  const waiting = (): Run | null => (starting ?? (asked === null ? null : current));
+  const hasBot = (run: Run): boolean => lessonOf(game, run.id).bot !== undefined;
+  const drawBar = (): void => {
+    const busy = waiting();
+    progress.textContent = shown?.progress == null ? '' : `Step ${shown.progress.done + 1} of ${shown.progress.steps}`;
+    text.textContent = busy === null ? (shown?.text ?? '') : hasBot(busy) ? 'The bot is thinking…' : 'The lesson is getting ready…';
+  };
+  const sendState = (events?: readonly Json[]): void => {
+    if (frameReady && shown !== null) toFrame({ type: 'game_state', view: shown.view, log: shown.log, ...(events && { events }), isComplete: false, winners: [] });
+  };
+
+  const show = (next: Shown, events?: readonly Json[]): void => {
+    shown = next;
+    if (events !== undefined) tell('');
+    drawBar();
+    sendState(events);
+    if (next.outcome?.passed === undefined || passed.has(id)) return;
     passed.add(id);
     if (passed.size === lessons.length) toHost({ source: PAGE, type: 'game_over_shown' });
   };
 
-  // Each start of a lesson is a fresh run from its own position, on a fresh table page, named in the address so it can be linked to.
-  const begin = (chosen: string): void => {
-    const run = started(chosen);
-    if (typeof run === 'string') {
-      picker.value = id;
-      return tell(run);
+  // Each run begun from the bar is a fresh run from its own position, on a fresh table page, named in the address so it can be linked to.
+  const adopt = (run: Run, next: Shown): void => {
+    current?.worker.terminate();
+    current = run;
+    asked = null;
+    id = run.id;
+    if (run.begun) {
+      tell('');
+      const address = new URL(location.href);
+      address.searchParams.set('lesson', id);
+      history.replaceState(history.state, '', address);
+      frameReady = false;
+      frame.src = TABLE_PAGE;
     }
-    id = chosen;
-    table = run;
-    tell('');
-    const address = new URL(location.href);
-    address.searchParams.set('lesson', id);
-    history.replaceState(history.state, '', address);
-    frameReady = false;
-    frame.src = TABLE_PAGE;
-    show();
+    show(next);
   };
-  picker.addEventListener('change', () => begin(picker.value));
-  retry.addEventListener('click', () => begin(id));
 
-  const play = (lesson: Lesson, payload: Parameters<Lesson['play']>[0]): ReturnType<Lesson['play']> => {
-    try {
-      return lesson.play(payload);
-    } catch (error) {
-      const reason = broke(error);
-      tell(reason);
-      return { ok: false, reason };
-    }
+  // A lesson that cannot start is the author's to fix: the learner is told why, and keeps the lesson they had.
+  const startHeard = (run: Run, message: FromLesson): void => {
+    starting = null;
+    if (message.type === 'shown') return adopt(run, message.shown);
+    run.worker.terminate();
+    picker.value = id;
+    if (message.type === 'broke') tell(message.reason);
+    drawBar();
+  };
+
+  const heard = (run: Run, message: FromLesson): void => {
+    if (run === starting) return startHeard(run, message);
+    if (run !== current) return;
+    if (message.type === 'shown') return show(message.shown, message.events);
+    if (message.type === 'broke') return tell(message.reason);
+    if (message.requestId === asked) asked = null;
+    drawBar();
+    respond(message.requestId, message.result);
+  };
+
+  const begin = (chosen: string, begun: boolean): void => {
+    starting?.worker.terminate();
+    const run: Run = { id: chosen, worker: startWorker(), begun };
+    starting = run;
+    run.worker.addEventListener('message', ({ data }) => heard(run, data));
+    run.worker.addEventListener('error', (event) => heard(run, { type: 'broke', reason: lessonBroke(new Error(event.message || 'its rules could not be loaded.')) }));
+    run.worker.postMessage({ type: 'start', lesson: chosen });
+    drawBar();
+  };
+  picker.addEventListener('change', () => begin(picker.value, true));
+  retry.addEventListener('click', () => begin(id, true));
+
+  // Why the page takes no request now, or null when the lesson shown can answer it.
+  const refusal = (op: Request['op']): string | null => {
+    if (!ANSWERED.has(op)) return `The tutorial answers nextPick, play and undo, not ${String(op)}.`;
+    if (current === null && starting === null) return notice.textContent;
+    const holdsUp = current === null ? starting : op === 'nextPick' ? null : waiting();
+    if (holdsUp === null) return null;
+    return hasBot(holdsUp) ? 'Wait until the bot has moved.' : 'Wait until the lesson is ready.';
   };
 
   const answer = ({ requestId, op, payload }: Request): void => {
-    if (op !== 'nextPick' && op !== 'play' && op !== 'undo') {
-      return toFrame({ type: 'server_response', requestId, result: { ok: false, reason: `The tutorial answers nextPick, play and undo, not ${String(op)}.` } });
-    }
-    if (table === null) return toFrame({ type: 'server_response', requestId, result: { ok: false, reason: notice.textContent } });
-    if (op === 'nextPick') return toFrame({ type: 'server_response', requestId, result: table.nextPick(payload) });
-    // The new view goes before the answer, as the platform's table sends it.
-    if (op === 'undo') {
-      const undone = table.undo(payload);
-      if (undone.ok) show();
-      return toFrame({ type: 'server_response', requestId, result: undone });
-    }
-    const played = play(table, payload);
-    if (!played.ok) return toFrame({ type: 'server_response', requestId, result: played });
-    tell('');
-    show(played.events as readonly Json[]);
-    toFrame({ type: 'server_response', requestId, result: { ok: true } });
+    const refused = refusal(op);
+    if (refused !== null) return respond(requestId, { ok: false, reason: refused });
+    if (op !== 'nextPick') asked = requestId;
+    current!.worker.postMessage({ type: 'request', requestId, op, payload } as ToLesson);
+    drawBar();
   };
 
   const fromFrame = (message: Partial<FramePageMessage>): void => {
@@ -188,7 +221,7 @@ export function mountTutorial(game: GameRules<unknown>): void {
     toFrame({ type: 'host_chrome', items: [] });
     // A tutorial's seats are its script's, with no player's name to show.
     toFrame({ type: 'roster', viewer: learner, players: Array.from({ length: game.players.min }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}` })) });
-    show();
+    sendState();
   };
 
   const fromHost = (message: Record<string, unknown>): void => {
@@ -209,6 +242,6 @@ export function mountTutorial(game: GameRules<unknown>): void {
     else if (host !== null && event.source === host && data?.source === HOST) fromHost(data);
   });
 
-  show();
+  begin(id, false);
   toHost({ source: PAGE, type: 'game_ready', hostBar: true });
 }

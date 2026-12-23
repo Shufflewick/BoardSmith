@@ -22,6 +22,10 @@ const ENTRY = '/@boardsmith/stepped-page.ts';
 const ENTRY_ID = '\0boardsmith-stepped-page';
 const TUTORIAL_ENTRY = '/@boardsmith/stepped-tutorial.ts';
 const TUTORIAL_ENTRY_ID = '\0boardsmith-stepped-tutorial';
+// Not a \0 id: Vite bundles a worker from its id with the query cut off, in a build of its own that resolves it again.
+const LESSON_WORKER = '/@boardsmith/stepped-lesson-worker.ts';
+// Vite's own plugin loads the ?worker import, the wrapper that starts the worker; this plugin loads only the worker's module.
+const WORKER_IMPORT = /[?&](?:worker|sharedworker)(?:&|$)/;
 
 // The page that plays a game's tutorial in the browser, beside the table page it frames; only a game with a tutorial has one.
 export const STEPPED_TUTORIAL = 'tutorial.html';
@@ -57,14 +61,22 @@ const entryModule = (): string =>
     '',
   ].join('\n');
 
-// The rules run in the tutorial page itself, a lesson's work and bot search with them, so the page waits while they run.
+const rulesImport = (rulesPath: string): string => `import { game } from ${JSON.stringify(toPosix(join(rulesPath, 'index.ts')))};`;
+
+// A lesson's rules, work and bot search run in a worker the build ships as a file of its own beside the page, so a host's script policy of 'self' lets it load.
 const tutorialEntryModule = (rulesPath: string): string =>
   [
-    `import { game } from ${JSON.stringify(toPosix(join(rulesPath, 'index.ts')))};`,
+    rulesImport(rulesPath),
     `import { mountTutorial } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/tutorial-page.ts')))};`,
-    'mountTutorial(game);',
+    `import LessonWorker from ${JSON.stringify(`${LESSON_WORKER}?worker`)};`,
+    'mountTutorial(game, () => new LessonWorker());',
     '',
   ].join('\n');
+
+const lessonWorkerModule = (rulesPath: string): string =>
+  [rulesImport(rulesPath), `import { serveLesson } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/tutorial-worker.ts')))};`, 'serveLesson(game, self);', ''].join('\n');
+
+const isLessonWorker = (id: string): boolean => id.split('?')[0] === LESSON_WORKER;
 
 export const steppedTutorialHtml = (title: string): string => steppedPageHtml(`${title}: tutorial`, TUTORIAL_ENTRY);
 
@@ -81,8 +93,11 @@ function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unkno
   return {
     name: 'boardsmith:stepped-page',
     enforce: 'pre',
-    resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) ? id : undefined),
-    load: (id) => (id === ENTRY_ID ? entryModule() : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id)),
+    resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) || isLessonWorker(id) ? id : undefined),
+    load: (id) => {
+      if (isLessonWorker(id)) return WORKER_IMPORT.test(id) ? undefined : lessonWorkerModule(rulesPath);
+      return id === ENTRY_ID ? entryModule() : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
+    },
   };
 }
 
@@ -95,6 +110,7 @@ export async function steppedPageConfig(cwd: string, rulesPath: string, game: Ga
     configFile: false,
     plugins: [vue({ template: { compilerOptions: { comments: false } } }), steppedPagePlugin(cwd, rulesPath, game)],
     resolve: { dedupe: ['vue'] },
+    worker: { format: 'es', plugins: () => [steppedPagePlugin(cwd, rulesPath, game)] },
   };
 }
 

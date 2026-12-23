@@ -163,6 +163,14 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(pagedFailure?.message).toContain('whose table page BoardSmith builds itself');
   });
 
+  it('runs the tutorial’s lessons in a worker the build ships as a file beside the page, which a script policy of self lets load', () => {
+    const assets = join(checkers, 'dist', 'ui', 'assets');
+    const started = [...pageScripts(checkers).matchAll(/new Worker\(new URL\(`([^`]+)`,import\.meta\.url\)/g)].map(([, file]) => file!);
+    expect(started).toHaveLength(1);
+    expect(readFileSync(join(assets, started[0]!), 'utf8')).toContain('This lesson cannot go on');
+    expect(pageScripts(checkers)).not.toMatch(/createObjectURL|data:text\/javascript/);
+  });
+
   it('refuses a tutorial.html of its own beside a tutorial, which the built tutorial page would replace', () => {
     expect(tutorialPagedFailure?.message).toMatch(/whose tutorial page BoardSmith builds itself, so \S*[\\/]tutorial\.html would never be shown\. Delete it\./);
   });

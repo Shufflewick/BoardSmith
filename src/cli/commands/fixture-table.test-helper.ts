@@ -120,7 +120,8 @@ export async function withBuiltSteppedTutorials<T>(games: Readonly<Record<string
       if (folder === undefined || file.startsWith('..')) return void response.writeHead(404).end();
       try {
         const served = file === 'host.html' ? TUTORIAL_HOST_PAGE : readFileSync(join(folder, file));
-        response.writeHead(200, { 'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' }).end(served);
+        // The platform's policy lets a page start only a worker from its own origin, never a blob: or data: one.
+        response.writeHead(200, { 'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': "worker-src 'self'" }).end(served);
       } catch {
         response.writeHead(404).end();
       }
