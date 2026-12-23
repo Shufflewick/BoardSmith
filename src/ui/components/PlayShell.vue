@@ -487,6 +487,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 @media (pointer: coarse) {
   .game-shell__game {
     --bsg-side-edge: 44px;
+    --bsg-close-tab: 44px;
   }
 }
 
@@ -618,13 +619,14 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   overflow-anchor: none;
   padding: var(--bsg-s1);
   padding-bottom: var(--bsg-panel-reserved);
-  scroll-padding-bottom: calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + var(--bsg-touch-clearance));
+  scroll-padding-bottom: calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + max(var(--bsg-close-rise), var(--bsg-touch-clearance)));
 }
 
+/* Touch controls sit above the close tab, so their clearance already holds its rise. */
 .boardregion::after {
   content: '';
   flex: none;
-  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + var(--bsg-touch-clearance));
+  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + max(var(--bsg-close-rise), var(--bsg-touch-clearance)));
 }
 
 /* No z-index here: the bar sits under a game modal and the game-over scrim (z-32) (#1346). */
