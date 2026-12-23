@@ -177,6 +177,8 @@ interface Serving {
 }
 
 async function startRealtimeDev(options: DevOptions, botPlayers: number[], cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
+  const paletteProblem = paletteBackendProblem({ backend: 'realtime', colorPalette: config.colorPalette });
+  if (paletteProblem !== undefined) throw new Error(paletteProblem);
   requireProjectUi(cwd, config);
   const game = await realtimeGameIn(cwd, config, tempDir);
   const problems = realtimeCapabilityProblems(game);

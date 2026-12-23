@@ -315,6 +315,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const lost = bots.find((bot) => bot > asked.seats);
       if (lost !== undefined) throw new Error(`The bot plays seat ${lost}, which a table of ${asked.seats} does not have. Deal at least ${Math.max(...bots)} seats, or start boardsmith dev with other --bot seats.`);
       if (bots.length >= asked.seats) throw new Error(`The bot plays ${one(bots.length)}, so a table of ${asked.seats} leaves nobody to play it. Deal more seats.`);
+      // boardsmith.json's palette was checked against the seats the rules took when dev started, which saved rules may raise.
+      if (palette.length > 0 && palette.length < asked.seats) throw new Error(`boardsmith.json "colorPalette" has ${palette.length} colour${palette.length === 1 ? '' : 's'}, but this deal seats ${asked.seats} players: give at least one colour per seat, then restart boardsmith dev.`);
     }
     await call('restart', carried, asked);
     deal = asked;
@@ -327,7 +329,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (chosen === undefined) throw new Error(`boardsmith.json's "colorPalette" has no colour ${colour}. Pick one of ${palette.map(({ id }) => id).join(', ')}.`);
     const holder = seatColours.indexOf(chosen) + 1;
     if (holder !== 0 && holder !== seat) throw new Error(`Seat ${holder} has ${chosen.label}, and no two seats share a colour. Give seat ${holder} another colour first.`);
-    seatColours = seatColours.map((held, index) => (index === seat - 1 ? chosen : held));
+    seatColours = seatColours.map((had, index) => (index === seat - 1 ? chosen : had));
     return show();
   };
 

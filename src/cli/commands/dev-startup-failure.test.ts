@@ -76,6 +76,18 @@ describe('boardsmith dev that fails during startup (#543)', () => {
     expect(ended.output).toContain('boardsmith.json "colorPalette" is for a table game, whose lobby lets each player choose a seat colour; a world has no such choice.');
   });
 
+  it('refuses a colorPalette for a real-time game, whose page never receives a choice, as build does (#2174)', async () => {
+    const cwd = await devProject({ realtime: true });
+    const config = join(cwd, 'boardsmith.json');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }] }));
+
+    const ended = await spawnDev(cwd, await freePort()).ended;
+
+    expect(ended.stuck, ended.output).toBe(false);
+    expect(ended.code, ended.output).toBe(1);
+    expect(ended.output).toContain('boardsmith.json "colorPalette" is for a table game, whose lobby lets each player choose a seat colour; a real-time game has no such choice.');
+  });
+
   it('removes its build directory when --players is outside the game’s seat range', async () => {
     const cwd = await devProject();
 

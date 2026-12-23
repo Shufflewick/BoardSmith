@@ -289,6 +289,17 @@ describe("boardsmith dev's deal from the dev bar", () => {
     expect(table().seatColours).toEqual([green, blue]);
   });
 
+  it('refuses a deal with more seats than the palette has colours, as saved rules may seat more than dev started with (#2174)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
+    const palette = [{ id: 'red', label: 'Red', hex: '#b5544e' }, { id: 'blue', label: 'Blue', hex: '#5a7fa8' }];
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 3, options: {} });
+    expect(told.at(-1)).toMatchObject({ seats: 2, seatColours: palette, notice: 'boardsmith.json "colorPalette" has 2 colours, but this deal seats 3 players: give at least one colour per seat, then restart boardsmith dev.' });
+  });
+
   it('gives no seat a colour for a game with no palette, so the board keeps the theme\'s', async () => {
     const { told } = await hosted();
     expect(told.at(-1)).toMatchObject({ type: 'table', palette: [], seatColours: [] });
