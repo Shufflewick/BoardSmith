@@ -36,10 +36,10 @@ function finger(type: string, target: EventTarget, id: number, x: number, y: num
   return event;
 }
 
-// jsdom has no Touch, so each finger still down is given by the element its touch started on.
-function touchEnds(type: 'touchend' | 'touchcancel', target: EventTarget, stillDown: EventTarget[] = []): void {
+// A browser sends a touch's own events alongside its pointer events; jsdom has no Touch, so the touch is a plain record.
+function touch(type: 'touchstart' | 'touchend' | 'touchcancel', target: EventTarget, identifier: number): void {
   const event = new TouchEvent(type, { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'touches', { value: stillDown.map((start) => ({ target: start })) });
+  Object.defineProperty(event, 'changedTouches', { value: [{ identifier, target }] });
   target.dispatchEvent(event);
 }
 
@@ -166,30 +166,45 @@ describe('createTouchDpad (#1901)', () => {
 
   it('lets go, keeping a quick tap, and takes the next touch, when its touch ends with no pointerup (#2159)', () => {
     const { pad, changes } = mount();
-    finger('pointerdown', pad.element, 1, 50, 95);
-    touchEnds('touchend', arm(pad, 'down'));
+    finger('pointerdown', arm(pad, 'down'), 1, 50, 95);
+    touch('touchstart', arm(pad, 'down'), 7);
+    touch('touchend', arm(pad, 'down'), 7);
     expect(pad.held).toBeNull();
     expect(pad.read()).toBe('down');
-    finger('pointerdown', pad.element, 2, 50, 10);
+    finger('pointerdown', arm(pad, 'up'), 2, 50, 10);
     expect(pad.held).toBe('up');
     expect(changes).toEqual(['down', null, 'up']);
   });
 
   it('lets go, and forgets a tap, when its touch is cancelled with no pointercancel (#2159)', () => {
     const { pad } = mount();
-    finger('pointerdown', pad.element, 1, 50, 95);
-    touchEnds('touchcancel', arm(pad, 'down'));
+    finger('pointerdown', arm(pad, 'down'), 1, 50, 95);
+    touch('touchstart', arm(pad, 'down'), 7);
+    touch('touchcancel', arm(pad, 'down'), 7);
     expect(pad.read()).toBeNull();
   });
 
-  it('keeps holding when a finger lifts while its own touch is still down (#2159)', () => {
+  it('holds when another finger on it lifts, and lets go when its own touch ends with no pointerup (#2159)', () => {
     const { pad } = mount();
-    const button = document.body.appendChild(document.createElement('button'));
-    finger('pointerdown', pad.element, 1, 50, 95);
-    touchEnds('touchend', arm(pad, 'up'), [arm(pad, 'down')]);
-    touchEnds('touchend', button);
+    finger('pointerdown', arm(pad, 'down'), 1, 50, 95);
+    touch('touchstart', arm(pad, 'down'), 7);
+    finger('pointerdown', arm(pad, 'up'), 2, 50, 10);
+    touch('touchstart', arm(pad, 'up'), 8);
+    touch('touchend', arm(pad, 'up'), 8);
     expect(pad.held).toBe('down');
-    button.remove();
+    touch('touchend', arm(pad, 'down'), 7);
+    expect(pad.held).toBeNull();
+  });
+
+  it('holds what the mouse presses while a finger taps it (#2159)', () => {
+    const { pad } = mount();
+    pad.element.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: 95,
+    }));
+    finger('pointerdown', arm(pad, 'up'), 2, 50, 10);
+    touch('touchstart', arm(pad, 'up'), 7);
+    touch('touchend', arm(pad, 'up'), 7);
+    expect(pad.held).toBe('down');
   });
 
   it('keeps its gestures from scrolling, zooming or opening a menu', () => {
