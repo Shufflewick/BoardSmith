@@ -250,7 +250,7 @@ function playChecked<T>(game: GameRules<T>, state: State<T>, next: RandomMove, n
   const result = made(state);
   if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
   // A world keeps no undo, so a move may show what it reads.
-  const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined && result.undo.skipsUndo === undefined;
+  const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
   const again = (variant: State<T>) => {
     const replayed = made(variant);
     return replayed.ok ? replayed : null;
@@ -426,7 +426,7 @@ function checkReplays<T>(
         checkIrreversible(game, after, replayed, seat, options.where);
       } else if (options.undoable) {
         throw new Error(
-          `${options.where} showed seat ${seat} something hidden from it, and the move could still be taken back. ` +
+          `${options.where} showed seat ${seat} something hidden from it, and undo could still take back the move or the seat's moves before it. ` +
             'Undo stops on its own only where a move draws at random or brings a hidden piece into view, and this move copied what it showed instead. ' +
             'Show hidden information by moving the piece that holds it into view, or give the move `irreversible` with the rules\' reason.',
         );

@@ -561,7 +561,7 @@ const march = rules
   });
 ```
 
-A move that should never be taken back, but should not stop the seat taking back its earlier moves either, such as a vote to speed up playback, takes `skipsUndo: true` instead. Undo passes over it: the seat's Undo takes back its last move before it and leaves this one in place. If this move depends on the earlier one (it would come out differently without it), or is itself fenced, the earlier move cannot be taken back. A move takes `irreversible` or `skipsUndo`, never both.
+A move that should never be taken back, but should not stop the seat taking back its earlier moves either, such as a vote to speed up playback, takes `skipsUndo: true` instead. Undo passes over it: the seat's Undo takes back its last move before it and leaves this one in place. If this move depends on the earlier one (it would come out differently without it), or is itself fenced, the earlier move cannot be taken back. A move takes `irreversible` or `skipsUndo`, never both. Since the seat's earlier moves stay open to undo, `boardsmith test` fails a `skipsUndo` move that copies hidden information into view, as it does an ordinary move.
 
 ## Reactions out of turn
 
