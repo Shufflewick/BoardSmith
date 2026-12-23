@@ -4,17 +4,16 @@ import { assert, check, runBrowserRegression, summarise, waitUntil } from './bro
 
 const DESKTOP = { width: 1440, height: 900 };
 
-const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+// Two seats take stones in turn: seat 1 while an odd number is left.
+const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 
-const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
-const rules = rulesFor(schema);
+const rules = rulesFor(defineSchema({ stones: value<number>() }));
 
-const take = rules.move({ label: 'Take a stone', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, seats }) => {
+const take = rules.move({ label: 'Take a stone', who: ({ stones }) => (stones === 0 ? [] : 2 - (stones % 2)) }).apply(({ draft }) => {
   draft.stones -= 1;
-  draft.turn = nextSeat(seat, seats);
 });
 
-export const game = rules.game({ name: 'Pile', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1 }), moves: { take } });
+export const game = rules.game({ name: 'Pile', players: { min: 2, max: 2 }, setup: () => ({ stones: 15 }), moves: { take } });
 `;
 
 const BOARD = `<script setup lang="ts">
