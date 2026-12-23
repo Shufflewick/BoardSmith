@@ -215,7 +215,7 @@ rules.game({
 });
 ```
 
-`boardsmith dev` lists them in Table setup (see [Getting started](./getting-started.md)), and a recording saved from one replays from it. The test kit's `table` does not start from a scenario: start a test from the position with `data`, or replay a recording saved from it (see [Testing](./testing.md)). `rules.world` does not take `scenarios`; the type check refuses them.
+`boardsmith dev` lists them in Table setup (see [Getting started](./getting-started.md)), and a recording saved from one replays from it. The test kit's `table` does not start from a scenario: start a test from the position with `data`, or replay a recording saved from it (see [Testing](./testing.md)). `rules.world` does not take `scenarios`: the type check refuses them, and so do the rules when they load.
 
 A scenario named blank or only spaces is refused when the rules load. When a table deals from a scenario, a scenario that throws, or returns data that leaves out a field the schema declares, is refused with a sentence naming the scenario (and the missing field), and the table stays as it was.
 

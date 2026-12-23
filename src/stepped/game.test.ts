@@ -69,6 +69,14 @@ describe('a game states its name, its players and its options once', () => {
     expect(() => rules.game({ name: 'Cheering', players: { min: 1, max: 2 }, setup, scenarios: { ' ': setup }, moves: {} })).toThrow('Cheering declares a scenario with no name. Give each scenario the name dev lists it by.');
   });
 
+  it('refuses scenarios in a world when the rules load, since dev bundles them without a type check (#2191)', () => {
+    const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
+    // @ts-expect-error a world cannot declare scenarios: it has one lasting state
+    expect(() => rules.world({ name: 'Lasting', seats: 2, setup, scenarios: { late: setup }, moves: {} })).toThrow(
+      'Lasting declares scenarios, but a world cannot: it has one lasting state, not tables dealt from a setup. Leave scenarios out.',
+    );
+  });
+
   it.each([
     [{ type: 'number', label: 'Target', default: 50, min: 61, max: 121 }, 'The option target has default 50, which it does not take: it takes a number from 61 to 121.'],
     [{ type: 'select', label: 'Mode', default: 'x', choices: [] }, 'The option target has no choices. Give it a list of { value, label }.'],
