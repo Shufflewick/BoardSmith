@@ -1,8 +1,7 @@
 import type { DevTableShown } from './stepped-dev-table.js';
 import { seatPage } from './seat-page.js';
 
-// What a dev page tells the host of its frame's playback. The host may have sent a table for the seat the page had before, so the page answers each table
-// with events once nothing is playing back, naming the newest it was sent, and the host's wait for that table or an older one ends (#2183).
+// The host may have sent a table for the page's seat before, so the page answers each table with events once its frame plays nothing back, naming the newest (#2183).
 export function pagePlayback() {
   let playing: number | undefined;
   let newest: number | undefined;
