@@ -23,6 +23,8 @@ function mountDiagonal(): { pad: TouchDpad<DpadDirections>; changes: (DpadDirect
   return { pad, changes };
 }
 
+const arm = (pad: TouchDpad, direction: DpadDirection) => pad.element.querySelector<SVGElement>(`[data-direction="${direction}"]`)!;
+
 const litArms = (element: HTMLElement) => [...element.querySelectorAll<SVGElement>('[data-direction]')]
   .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
 
@@ -32,6 +34,13 @@ function finger(type: string, target: EventTarget, id: number, x: number, y: num
   });
   target.dispatchEvent(event);
   return event;
+}
+
+// A browser sends a touch's own events alongside its pointer events; jsdom has no Touch, so the touch is a plain record.
+function touch(type: 'touchstart' | 'touchend' | 'touchcancel', target: EventTarget, identifier: number): void {
+  const event = new TouchEvent(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'changedTouches', { value: [{ identifier, target }] });
+  target.dispatchEvent(event);
 }
 
 // jsdom has no pointer capture; a browser's lost capture is dispatched by hand where a test needs it.
@@ -153,6 +162,49 @@ describe('createTouchDpad (#1901)', () => {
     expect(pad.read()).toBeNull();
     finger('pointerdown', pad.element, 2, 90, 50);
     expect(pad.held).toBe('right');
+  });
+
+  it('lets go, keeping a quick tap, and takes the next touch, when its touch ends with no pointerup (#2159)', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', arm(pad, 'down'), 1, 50, 95);
+    touch('touchstart', arm(pad, 'down'), 7);
+    touch('touchend', arm(pad, 'down'), 7);
+    expect(pad.held).toBeNull();
+    expect(pad.read()).toBe('down');
+    finger('pointerdown', arm(pad, 'up'), 2, 50, 10);
+    expect(pad.held).toBe('up');
+    expect(changes).toEqual(['down', null, 'up']);
+  });
+
+  it('lets go, and forgets a tap, when its touch is cancelled with no pointercancel (#2159)', () => {
+    const { pad } = mount();
+    finger('pointerdown', arm(pad, 'down'), 1, 50, 95);
+    touch('touchstart', arm(pad, 'down'), 7);
+    touch('touchcancel', arm(pad, 'down'), 7);
+    expect(pad.read()).toBeNull();
+  });
+
+  it('holds when another finger on it lifts, and lets go when its own touch ends with no pointerup (#2159)', () => {
+    const { pad } = mount();
+    finger('pointerdown', arm(pad, 'down'), 1, 50, 95);
+    touch('touchstart', arm(pad, 'down'), 7);
+    finger('pointerdown', arm(pad, 'up'), 2, 50, 10);
+    touch('touchstart', arm(pad, 'up'), 8);
+    touch('touchend', arm(pad, 'up'), 8);
+    expect(pad.held).toBe('down');
+    touch('touchend', arm(pad, 'down'), 7);
+    expect(pad.held).toBeNull();
+  });
+
+  it('holds what the mouse presses while a finger taps it (#2159)', () => {
+    const { pad } = mount();
+    pad.element.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: 95,
+    }));
+    finger('pointerdown', arm(pad, 'up'), 2, 50, 10);
+    touch('touchstart', arm(pad, 'up'), 7);
+    touch('touchend', arm(pad, 'up'), 7);
+    expect(pad.held).toBe('down');
   });
 
   it('keeps its gestures from scrolling, zooming or opening a menu', () => {

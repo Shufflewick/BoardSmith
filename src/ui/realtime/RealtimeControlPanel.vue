@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from 'vue';
+import { touchPointers } from '../../client/touch-pointers.js';
 import type { RealtimeControl } from './controls.js';
 
 const props = defineProps<{
@@ -18,6 +19,8 @@ onBeforeUnmount(() => {
   for (const holder of holders) props.hold(holder, null);
 });
 
+const touches = touchPointers();
+
 const ACTIVATES = new Set(['Space', 'Enter', 'NumpadEnter']);
 
 function pointerDown(event: PointerEvent, control: string): void {
@@ -25,9 +28,13 @@ function pointerDown(event: PointerEvent, control: string): void {
   event.preventDefault();
   (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   hold(`pointer:${event.pointerId}`, control);
+  touches.pointerDown(event);
 }
 function pointerUp(event: PointerEvent): void {
   hold(`pointer:${event.pointerId}`, null);
+}
+function touchEnd(event: TouchEvent): void {
+  for (const pointer of touches.ended(event)) hold(`pointer:${pointer}`, null);
 }
 // Prevented both ways, so the browser makes no click of it and the shell's key handler leaves it alone.
 function keyDown(event: KeyboardEvent, control: string): void {
@@ -69,6 +76,9 @@ const keyName = (code: string) => code.replace(/^(Key|Digit)/, '');
       @pointerup="pointerUp"
       @pointercancel="pointerUp"
       @lostpointercapture="pointerUp"
+      @touchstart="touches.touchStart"
+      @touchend="touchEnd"
+      @touchcancel="touchEnd"
       @keydown="keyDown($event, control.name)"
       @keyup="keyUp"
       @blur="hold('focus', null)"
