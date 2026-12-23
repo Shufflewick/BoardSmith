@@ -1,6 +1,7 @@
 // The dev host page for a boardsmith/stepped game: it frames the table page and speaks to it as the Pub's play page does.
 import { createApp, h, shallowReactive } from 'vue';
 import { themeCSS } from '../../ui/theme.js';
+import type { Json } from '../../stepped/index.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
 import { followedSeat } from './follow-seat.js';
@@ -119,6 +120,7 @@ createApp({
           onTravel: (to: number) => send({ type: 'travel', to }),
           onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
           onColour: (chosenSeat: number, colour: string) => send({ type: 'colour', seat: chosenSeat, colour }),
+          onEdit: (data: Json) => send({ type: 'edit', data }),
         }),
 }).mount(barRoot);
 

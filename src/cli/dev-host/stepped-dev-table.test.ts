@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, events, rulesFor, searchMove, value, type GameRules } from '../../stepped/index.js';
+import { defineSchema, events, perSeat, piece, rulesFor, searchMove, value, zone, type GameRules } from '../../stepped/index.js';
 import { replay } from '../../stepped/testing.js';
 import { createDevTable } from './stepped-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../stepped/examples/campfire.js';
@@ -499,6 +499,100 @@ describe("the dev host's table for a world with a clock", () => {
     expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({
       ok: false,
       reason: "Campfire's moves ran at the times its clock gave them, which an undo cannot give again, so dev has no undo for a world with wake moves. A world on the platform has no undo.",
+    });
+  });
+});
+
+describe("the dev host's debug panel", () => {
+  const crib = cribbage as unknown as GameRules<unknown>;
+
+  it('shows the whole data with every hand, marks the fields some seat is not shown, and shows each seat its own hand', () => {
+    const shown = createDevTable(crib, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).shown();
+    const { hands } = shown.data as { hands: Record<number, Record<string, unknown>> };
+    expect(Object.keys(hands[1]!)).toHaveLength(6);
+    expect(Object.keys(hands[2]!)).toHaveLength(6);
+    expect(shown.hidden).toEqual([
+      { path: 'deck', see: 'nobody' },
+      { path: 'hands', see: 'owner' },
+      { path: 'crib', see: 'nobody' },
+    ]);
+    const mine = (seat: number) => Object.keys((shown.frames[seat]!.view.data as { hands: { mine: Record<string, unknown> } }).hands.mine);
+    expect(mine(1)).toEqual(Object.keys(hands[1]!));
+    expect(mine(2)).toEqual(Object.keys(hands[2]!));
+  });
+
+  it('marks a hidden field inside the pieces of a zone and the copies of a per-seat field by its path', () => {
+    const secretive = rulesFor(defineSchema({ pieces: zone(piece({ secret: value<number>({ see: 'nobody' }) })), notes: perSeat(value<{ plan: string }>()) }));
+    const game = secretive.game({ name: 'Secretive', players: { min: 1, max: 1 }, setup: () => ({ pieces: {}, notes: { 1: { plan: '' } } }), moves: {} }) as unknown as GameRules<unknown>;
+    expect(createDevTable(game, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [] }).shown().hidden).toEqual([{ path: 'pieces.*.secret', see: 'nobody' }]);
+  });
+
+  describe('an edit', () => {
+    const tokens = rulesFor(defineSchema({ tokens: value<Record<string, number>>(), turn: value<number>() }));
+    const game = tokens.game({
+      name: 'Tokens',
+      players: { min: 2, max: 2 },
+      setup: ({ newId }) => ({ tokens: { [newId()]: 1, [newId()]: 2 }, turn: 1 }),
+      moves: {
+        make: tokens
+          .move({ label: 'Make', who: (state) => state.turn })
+          .apply(({ draft, seat, newId }) => {
+            draft.tokens[newId()] = seat;
+            draft.turn = 3 - seat;
+          }),
+      },
+    }) as unknown as GameRules<unknown>;
+    const make = (table: ReturnType<typeof createDevTable>, seat: number) => {
+      const answer = table.play(seat, { move: 'make', picks: {}, step: table.shown().frames[seat]!.view.offers!.step }, 0);
+      if (!answer.ok) throw new Error(answer.reason);
+    };
+
+    it('starts the table again from the edited data with the ids and steps it had, so a new piece takes a new id, and saves a recording that replays', () => {
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      make(table, 1);
+      const start = table.edit({ tokens: { 1: 2, 3: 2 }, turn: 2 });
+      expect(table.shown()).toMatchObject({ moves: [], at: 0, data: { tokens: { 1: 2, 3: 2 }, turn: 2 } });
+      make(table, 2);
+      expect(table.shown().data).toEqual({ tokens: { 1: 2, 3: 2, 4: 2 }, turn: 1 });
+      const recording = table.recording();
+      expect(recording).toMatchObject({ position: start, moves: [{ seat: 2, move: 'make' }] });
+      expect(replay(game, recording).data).toEqual({ tokens: { 1: 2, 3: 2, 4: 2 }, turn: 1 });
+      const reloaded = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [], edited: start });
+      expect(reloaded.resume(recording.moves)).toBeUndefined();
+      expect(reloaded.shown().data).toEqual({ tokens: { 1: 2, 3: 2, 4: 2 }, turn: 1 });
+    });
+
+    it('edits the position the table stands at when it has gone back in the move list, and a new game deals from setup again', () => {
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      make(table, 1);
+      make(table, 2);
+      table.travel(1);
+      table.edit({ tokens: { 3: 1 }, turn: 2 });
+      make(table, 2);
+      expect(table.shown().data).toEqual({ tokens: { 3: 1, 4: 2 }, turn: 1 });
+      table.restart(null, { seed: 'dev', seats: 2, options: {} });
+      expect(table.shown().data).toEqual({ tokens: { 1: 1, 2: 2 }, turn: 1 });
+      expect(table.recording().position).toBeUndefined();
+    });
+
+    it('refuses an edit that leaves out a field the schema declares, naming it, and keeps the table as it was', () => {
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      make(table, 1);
+      expect(() => table.edit({ tokens: {} })).toThrow('The edit leaves out turn, which the schema of Tokens declares. Give turn a value.');
+      expect(table.shown()).toMatchObject({ moves: [{ seat: 1 }], data: { tokens: { 1: 1, 2: 2, 3: 1 }, turn: 2 } });
+    });
+
+    it('deals from the game\'s own setup, and says so, when reloaded rules declare a field the edited start leaves out', () => {
+      const start = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).edit({ tokens: {}, turn: 1 });
+      const grown = { ...game, schema: defineSchema({ tokens: value<Record<string, number>>(), turn: value<number>(), round: value<number>() }), setup: () => ({ tokens: {}, turn: 1, round: 1 }) } as GameRules<unknown>;
+      const reloaded = createDevTable(grown, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [], edited: start });
+      expect(reloaded.shown()).toMatchObject({ notice: 'The edited start leaves out round, which the schema of Tokens declares now, so dev dealt from its own setup.', data: { round: 1 } });
+      expect(reloaded.edited()).toBeNull();
+    });
+
+    it('is refused for a world, whose presence and pending wakes a new start would clear', () => {
+      const table = createDevTable(camp, { seats: 4, seed: 'dev', options: {}, carried: null, bots: [] });
+      expect(() => table.edit(table.shown().data)).toThrow("Dev edits a table game's state, not a world's: starting Campfire again would clear who is present and the wakes pending.");
     });
   });
 });

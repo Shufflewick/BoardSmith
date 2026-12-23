@@ -1,21 +1,23 @@
 import { searchMove, type BotAnswer, type BotRequest, type Carried, type GameRules, type Json, type PickOffer, type PresenceChange } from '../../stepped/index.js';
 import type { Answer } from '../../stepped/ui/index.js';
-import type { RecordedStep, Recording } from '../../stepped/testing.js';
+import type { RecordedPosition, RecordedStep, Recording } from '../../stepped/testing.js';
 import { createDevTable, type BotSearch, type BotSearched, type Deal, type DevTableShown } from './stepped-dev-table.js';
 import { serveRules } from './rules-worker.js';
 
-// What a worker's table starts from: the moves the table it replaces stood after.
+// What a worker's table starts from: the moves the table it replaces stood after, from its deal or the edited state it started from.
 export interface SteppedTableStart {
   readonly deal: Deal;
+  readonly edited: RecordedPosition | null;
   readonly moves: readonly RecordedStep[];
   readonly carried: Carried | null;
   readonly bots: readonly number[];
 }
 
-// What a worker's table started on: why it stands before the last move, and the deal it took, without what reloaded rules no longer take.
+// What a worker's table started on: why it stands before the last move, and the deal and edited start it took, without what reloaded rules no longer take.
 export interface SteppedTableReady {
   readonly dropped: string | null;
   readonly deal: Deal;
+  readonly edited: RecordedPosition | null;
 }
 
 // A bundle runs as the table, or as the bots' search beside it, so the table answers the seats while a bot searches.
@@ -38,6 +40,7 @@ export interface SteppedTableCalls {
   travel: [[to: number], void];
   carry: [[], Carried | null];
   restart: [[carried: Carried | null, deal: Deal], void];
+  edit: [[data: Json], RecordedPosition];
   recording: [[], Recording];
 }
 
@@ -55,8 +58,8 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
       const searches: { [K in keyof SteppedSearchCalls]: (args: SteppedSearchCalls[K][0]) => SteppedSearchCalls[K][1] } = { search: ([request]) => searchMove(loaded, request) };
       return { ready: { dropped: null }, handlers: searches };
     }
-    const { deal, moves, carried, bots } = started.start;
-    const table = createDevTable(loaded, { ...deal, carried, bots });
+    const { deal, edited, moves, carried, bots } = started.start;
+    const table = createDevTable(loaded, { ...deal, carried, bots, edited });
     const dropped = table.resume(moves) ?? null;
     const handlers: { [K in keyof SteppedTableCalls]: (args: SteppedTableCalls[K][0]) => SteppedTableCalls[K][1] } = {
       shown: () => table.shown(),
@@ -73,8 +76,9 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
       travel: ([to]) => table.travel(to),
       carry: () => table.carry(),
       restart: ([next, nextDeal]) => table.restart(next, nextDeal),
+      edit: ([changed]) => table.edit(changed),
       recording: () => table.recording(),
     };
-    return { ready: { dropped, deal: table.dealt() } satisfies SteppedTableReady, handlers };
+    return { ready: { dropped, deal: table.dealt(), edited: table.edited() } satisfies SteppedTableReady, handlers };
   });
 }

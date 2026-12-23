@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count, options and scenario (#2184), and each seat's colour from the palette (#2174).
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count, options and scenario (#2184), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -165,6 +165,31 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       await setup.getByRole('button', { name: 'Deal' }).click();
       await waitUntil(() => setup.getByTestId('game-scenario').textContent(), (text) => text === 'none');
       await shows(page, 'Following · Seat 1');
+    });
+    await check("desktop: Debug shows the state and the seats' views and moves side by side, and an edit starts the table again from it, refusing one that leaves out a field (#2185)", async () => {
+      await page.getByRole('button', { name: 'Debug' }).click();
+      const debug = page.getByRole('region', { name: 'Debug' });
+      const state = debug.getByRole('tabpanel', { name: 'State' });
+      assert((await state.locator('h3').allTextContents()).map((text) => text.trim()).join(' ') === 'stones turn', 'State does not list the fields stones and turn');
+      await state.getByRole('button', { name: 'Edit the state' }).click();
+      await state.getByLabel(/starts again from/).fill(JSON.stringify({ stones: 4 }));
+      await state.getByRole('button', { name: 'Start from this' }).click();
+      const refused = 'The edit leaves out turn, which the schema of Pile declares. Give turn a value.';
+      const notice = await waitUntil(() => page.locator('.dev-bar__notice').textContent(), (text) => text === refused);
+      assert(notice === refused, `the bar says ${JSON.stringify(notice)}`);
+      await state.getByLabel(/starts again from/).fill(JSON.stringify({ stones: 4, turn: 2 }));
+      await state.getByRole('button', { name: 'Start from this' }).click();
+      await shows(page, 'Following · Seat 2');
+      await state.getByRole('button', { name: 'Close' }).click();
+      assert((await state.locator('pre').first().textContent()) === '4', 'State does not show the 4 stones edited in');
+      await debug.getByRole('tab', { name: 'Moves' }).click();
+      const moves = debug.getByRole('tabpanel', { name: 'Moves' });
+      const seat = (n) => moves.getByRole('region', { name: `Seat ${n}` }).textContent();
+      assert((await seat(2)).includes('Take a stone (take): open'), `seat 2's moves read ${await seat(2)}`);
+      assert(!(await seat(1)).includes('open'), `seat 1's moves read ${await seat(1)}`);
+      await takeStone(page).click();
+      await shows(page, 'Following · Seat 1');
+      await page.getByRole('button', { name: 'Debug' }).click();
     });
     await page.close();
 

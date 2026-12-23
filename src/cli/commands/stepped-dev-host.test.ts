@@ -285,6 +285,30 @@ describe("boardsmith dev's deal from the dev bar", () => {
     expect(JSON.parse(readFileSync(join(cwd, saved), 'utf8'))).toMatchObject({ scenario: 'Half the pile', options: { pile: 20 }, data: { stones: 10 } });
   });
 
+  it('starts the table again from an edit the page sends, kept through a reload and in a saved recording, until a new game deals again (#2185)', async () => {
+    const { cwd, host, told, page, take } = await hosted();
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await take(1, 3);
+    await page.receive({ type: 'edit', data: { stones: 4, turn: 2 } });
+    expect(table()).toMatchObject({ notice: 'Started the table again from the edited state.', moves: [], data: { stones: 4, turn: 2 } });
+    await take(2, 1);
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    expect(table()).toMatchObject({ moves: [{ seat: 2 }], data: { stones: 3, turn: 1 } });
+    await page.receive({ type: 'save' });
+    const saved = (told.at(-1) as { notice: string }).notice.match(/^Saved (\S+);/)![1]!;
+    expect(JSON.parse(readFileSync(join(cwd, saved), 'utf8'))).toMatchObject({ position: { data: { stones: 4, turn: 2 } }, moves: [{ seat: 2 }], data: { stones: 3, turn: 1 } });
+    await page.receive({ type: 'restart' });
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    expect(table()).toMatchObject({ moves: [], data: { stones: 15, turn: 1 } });
+  });
+
+  it('refuses an edit that leaves out a field the schema declares, naming it, and keeps the table (#2185)', async () => {
+    const { told, page, take } = await hosted();
+    await take(1, 3);
+    await page.receive({ type: 'edit', data: { stones: 4 } });
+    expect(told.filter((message) => message.type === 'table').at(-1)).toMatchObject({ notice: 'The edit leaves out turn, which the schema of Stones declares. Give turn a value.', moves: [{ seat: 1 }], data: { stones: 12 } });
+  });
+
   it('deals a new game from what reloaded rules took of the deal, once they drop its scenario or an option (#2184 review F1, F3)', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
@@ -529,6 +553,19 @@ describe("boardsmith dev's campaign", () => {
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: table().frames[1]!.view.offers!.step } });
     await page.receive({ type: 'restart' });
     expect(table()).toMatchObject({ scenario: 'Tenth sitting', notice: 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.', frames: { 1: { view: { data: { sittings: 10, done: false } } } } });
+    expect(existsSync(store)).toBe(false);
+  });
+  it('carries nothing from a sitting started from an edit, and deals it again (#2185)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource });
+    const store = join(cwd, '.boardsmith-dev-store.json');
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'edit', data: { sittings: 10, done: true } });
+    await page.receive({ type: 'restart' });
+    expect(table()).toMatchObject({ notice: 'A sitting started from an edit carries nothing into the campaign, so this one is dealt again.', data: { sittings: 1, done: false } });
     expect(existsSync(store)).toBe(false);
   });
 });

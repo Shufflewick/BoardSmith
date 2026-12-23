@@ -1,4 +1,4 @@
-import { checkSeats, offers, play, playAt, start, type GameResult, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
+import { checkSeats, offers, play, playAt, start, undeclared, type GameResult, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
 import { candidates, pickRandomMove } from './picking.js';
 import { carryOf, expire, gameResult, runWork } from './platform.js';
 import type { Carried } from './carry.js';
@@ -75,6 +75,9 @@ function stepName(step: RecordedStep): string {
   return 'presence' in step ? `seat ${step.seat}'s ${step.presence}` : `seat ${step.seat} "${step.move}"`;
 }
 
+/** A whole state as plain JSON: its data, and the ids, random draws and steps the engine had issued. */
+export type RecordedPosition = Omit<State<unknown>, 'data'> & { readonly data: Json };
+
 /** A game played at a table: how it started, every move in order, and the position it reached. Plain JSON, so a test can keep it in a file. */
 export interface Recording {
   readonly seats: number;
@@ -84,8 +87,8 @@ export interface Recording {
   readonly carried?: Carried;
   /** The scenario it was dealt from, in place of the game's own setup. */
   readonly scenario?: string;
-  /** The position it started from, when it did not start as a table starts. */
-  readonly position?: Json;
+  /** The whole state it started from, when it did not start as a table starts: its data, and the ids, random draws and steps the engine had issued, so moves go on from them. */
+  readonly position?: RecordedPosition;
   readonly moves: readonly RecordedStep[];
   readonly data: Json;
 }
@@ -143,7 +146,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
   const began: Omit<Recording, 'moves' | 'data'> = {
     seats: setup.seats,
     seed: setup.seed ?? DEFAULT_SEED,
-    ...(setup.data === undefined ? { options: optionsOf(setup), ...carriedOf(setup) } : { position: state.data as Json }),
+    ...(setup.data === undefined ? { options: optionsOf(setup), ...carriedOf(setup) } : { position: state as RecordedPosition }),
   };
   return {
     get state() {
@@ -176,14 +179,19 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
   };
 }
 
+function recordedStart(rules: GameRules<unknown>, recording: Recording): State<unknown> {
+  const { seats, seed, position, scenario } = recording;
+  if (position === undefined) return start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null, ...(scenario === undefined ? {} : { scenario }) }).state;
+  const missing = undeclared(rules, position.data);
+  if (missing !== undefined) throw new Error(`The recording starts from a position that leaves out ${missing}, which the schema of ${rules.name} declares. Give ${missing} a value.`);
+  return position;
+}
+
 /** Play a recording again and check it reaches the position it recorded; returns the state it reached. */
 export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   const rules = game as unknown as GameRules<unknown>;
-  const { seats, seed, position } = recording;
-  checkSeats(rules, seats);
-  let state = position === undefined
-    ? start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null, ...(recording.scenario === undefined ? {} : { scenario: recording.scenario }) }).state
-    : createState({ schema: rules.schema, seed, seats, setup: () => position as never });
+  checkSeats(rules, recording.seats);
+  let state = recordedStart(rules, recording);
   for (const [index, step] of recording.moves.entries()) {
     const played = playStep(rules, state, step);
     if (!played.ok) throw new Error(`Move ${index + 1} of the recording (${stepName(step)}) was refused: ${played.reason}`);
