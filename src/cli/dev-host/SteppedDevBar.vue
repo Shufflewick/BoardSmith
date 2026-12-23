@@ -11,7 +11,7 @@ import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
 const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; stateView: boolean; notice: string }>();
-const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
+const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: []; wake: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
 
 const seatMenuOpen = ref(false);
 const moreOpen = ref(false);
@@ -94,6 +94,13 @@ function chosen(act: () => void): void {
           :title="timerTitle"
           @click="chosen(() => emit('expire'))"
         >Run out the timer</button>
+        <button
+          v-if="table.nextWake !== null"
+          type="button"
+          class="dev-bar__button"
+          title="Moves dev's clock forward to when the next wake is due, and runs it now. Moves made after it are stamped from then on."
+          @click="chosen(() => emit('wake'))"
+        >Run next wake</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="closeMenus(); movesOpen = !movesOpen">Moves ({{ table.moves.length }})</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': setupOpen }" :aria-expanded="setupOpen" aria-controls="dev-setup" @click="closeMenus(); setupOpen = !setupOpen">Table setup</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': stateView }" :aria-pressed="stateView" @click="chosen(() => emit('stateView'))">Show state, not board</button>

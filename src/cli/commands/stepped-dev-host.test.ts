@@ -6,6 +6,7 @@ import { pagePlayback } from '../dev-host/page-playback.js';
 import { steppedHostHtml } from './dev-stepped.js';
 import { startSteppedDevHost, type FromPage, type SteppedDevHost, type ToPage } from './stepped-dev-host.js';
 import { steppedProject } from './stepped-project.test-helper.js';
+import { projectSteppedGame, steppedGameChecks } from '../lib/stepped-game.js';
 
 // The worker bundles boardsmith/stepped and the dev host's table by path; this links the tests to them, loading nothing (#1415).
 import.meta.glob(['../../stepped/*.ts', '../dev-host/stepped-*.ts']);
@@ -416,6 +417,45 @@ describe("boardsmith dev's table for a boardsmith/stepped world with a clock", (
     });
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'strike', picks: {}, step: 0 } });
     expect(await rung).toMatchObject({ moves: [{ seat: 1, move: 'strike' }, { wake: 'bell', move: 'ring', args: null }], frames: { 1: { view: { data: { rung: 1 } } } } });
+  });
+
+  it('runs the next wake now when the dev bar asks, moving its clock to the wake, and saves a recording boardsmith test replays (#2187)', async () => {
+    const HOUR = 3_600_000;
+    const cwd = steppedProject({ 'src/rules/index.ts': bellSource.replace("wake('bell', { at: now + 20, move: 'ring', args: null })", `{ wake('first', { at: now + ${HOUR}, move: 'ring', args: null }); wake('second', { at: now + ${2 * HOUR}, move: 'ring', args: null }); }`) });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    const strike = (requestId: string) => page.receive({ type: 'request', requestId, seat: 1, op: 'play', payload: { move: 'strike', picks: {}, step: table().frames[1]!.view.offers!.step } });
+    expect(table().nextWake).toBeNull();
+    await strike('r1');
+    const struck = (table().moves[0] as { now: number }).now;
+    expect(table().nextWake).toBe(struck + HOUR);
+
+    await page.receive({ type: 'wake' });
+    expect(table()).toMatchObject({ moves: [{ move: 'strike' }, { wake: 'first', at: struck + HOUR }], nextWake: struck + 2 * HOUR, frames: { 1: { view: { data: { rung: 1 } } } } });
+    await page.receive({ type: 'wake' });
+    expect(table()).toMatchObject({ moves: [{ move: 'strike' }, { wake: 'first' }, { wake: 'second', at: struck + 2 * HOUR }], frames: { 1: { view: { data: { rung: 2 } } } } });
+    expect(table().nextWake).toBeNull();
+
+    await strike('r2');
+    expect((table().moves[3] as { now: number }).now).toBeGreaterThanOrEqual(struck + 2 * HOUR);
+    await page.receive({ type: 'save' });
+    const config = join(cwd, 'boardsmith.json');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), backend: 'world' }));
+    expect(steppedGameChecks(cwd, (await projectSteppedGame(cwd, 'test'))!)).toContain(`Replayed ${table().notice!.match(/^Saved (\S+);/)![1]!}.`);
+
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    await strike('r3');
+    expect((table().moves[4] as { now: number }).now).toBeGreaterThanOrEqual(struck + 2 * HOUR);
+
+    await page.receive({ type: 'travel', to: 1 });
+    expect(table()).toMatchObject({ at: 1, nextWake: null });
+
+    await page.receive({ type: 'restart' });
+    await strike('r4');
+    expect((table().moves[0] as { now: number }).now).toBeLessThan(struck + HOUR);
   });
 });
 

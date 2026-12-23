@@ -33,6 +33,8 @@ export interface DevTableShown {
   readonly isWorld: boolean;
   // The time limit the game is under, which the dev bar lets run out by hand.
   readonly timer: Timer | null;
+  // When the next wake falls due, which the dev bar lets run now: null when none is pending or the table stands back in time.
+  readonly nextWake: number | null;
   // The seats the game awaits a move from, which a tab following whose turn it is goes to.
   readonly awaiting: readonly number[];
   readonly bots: readonly number[];
@@ -260,6 +262,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
 
   const latest = (): boolean => at === moves.length;
 
+  const nextWake = (): number | null => (latest() ? (positions[at]!.wakes[0]?.at ?? null) : null);
+
   const lastPresence = (): ReadonlyMap<number, PresenceChange> => {
     const last = new Map<number, PresenceChange>();
     for (const step of moves.slice(0, at)) if ('presence' in step) last.set(step.seat, step.presence);
@@ -309,6 +313,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       players,
       isWorld: game.world === true,
       timer: due(game, position.state).timer,
+      nextWake: nextWake(),
       awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(game, seatOffers[seat]!)),
       bots: options.bots,
       botLevel: BOT_LEVEL,
@@ -410,12 +415,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     present(): number[] {
       return [...lastPresence()].filter(([, change]) => change === 'arrive').map(([seat]) => seat);
     },
-    // When the next wake falls due, or null when none is pending or the table stands back in time, where the clock waits.
-    due(): number | null {
-      return at === moves.length ? (positions[at]!.wakes[0]?.at ?? null) : null;
-    },
+    // Where the clock waits.
+    due: nextWake,
     runDue(now: number): void {
-      if (this.due() !== null) wakeUntil(now);
+      if (nextWake() !== null) wakeUntil(now);
     },
     // The moves after the one taken back are played again without it, each with the ids it first had, as the engine's undo checked them.
     undo(seat: number, request: { readonly step: number }): Answer {
