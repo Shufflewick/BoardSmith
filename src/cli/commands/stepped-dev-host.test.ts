@@ -433,9 +433,11 @@ describe("boardsmith dev's table for a boardsmith/stepped world with a clock", (
     const struck = (table().moves[0] as { now: number }).now;
     expect(table().nextWake).toBe(struck + HOUR);
 
-    await page.receive({ type: 'wake' });
+    await page.receive({ type: 'wake', at: struck + HOUR });
     expect(table()).toMatchObject({ moves: [{ move: 'strike' }, { wake: 'first', at: struck + HOUR }], nextWake: struck + 2 * HOUR, frames: { 1: { view: { data: { rung: 1 } } } } });
-    await page.receive({ type: 'wake' });
+    await page.receive({ type: 'wake', at: struck + HOUR });
+    expect(table()).toMatchObject({ moves: { length: 2 }, notice: 'The wake the bar showed is no longer the next one due here, so dev ran none. Press Run next wake again to run the one it shows now.' });
+    await page.receive({ type: 'wake', at: struck + 2 * HOUR });
     expect(table()).toMatchObject({ moves: [{ move: 'strike' }, { wake: 'first' }, { wake: 'second', at: struck + 2 * HOUR }], frames: { 1: { view: { data: { rung: 2 } } } } });
     expect(table().nextWake).toBeNull();
 
@@ -452,9 +454,14 @@ describe("boardsmith dev's table for a boardsmith/stepped world with a clock", (
 
     await page.receive({ type: 'travel', to: 1 });
     expect(table()).toMatchObject({ at: 1, nextWake: null });
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    expect(table()).toMatchObject({ moves: { length: 1 }, nextWake: struck + HOUR });
+    await strike('r4');
+    expect(table().moves).toMatchObject([{ seat: 1, move: 'strike' }, { seat: 1, move: 'strike' }]);
+    expect((table().moves[1] as { now: number }).now).toBeLessThan(struck + HOUR);
 
     await page.receive({ type: 'restart' });
-    await strike('r4');
+    await strike('r5');
     expect((table().moves[0] as { now: number }).now).toBeLessThan(struck + HOUR);
   });
 });

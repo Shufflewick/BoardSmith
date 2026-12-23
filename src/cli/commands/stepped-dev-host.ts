@@ -32,8 +32,8 @@ export type FromPage =
   | { readonly type: 'edit'; readonly data: Json }
   // The dev bar's stand-in for the platform's clock: the time limit runs out now.
   | { readonly type: 'expire' }
-  // The dev bar's stand-in for waiting: dev's world clock moves forward to the next wake, which runs now.
-  | { readonly type: 'wake' }
+  // The dev bar's stand-in for waiting: dev's world clock moves forward to the next wake, which runs now. It names when the wake the bar showed is due, so a late press runs no other.
+  | { readonly type: 'wake'; readonly at: number }
   | { readonly type: 'save' }
   // The dev bar's stand-in for the lobby's colour picker: the seat takes the palette's colour of this id.
   | { readonly type: 'colour'; readonly seat: number; readonly colour: string }
@@ -129,9 +129,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
   let seatColours = coloured([], args.seats);
   const clock = createNodeWorldClock();
-  // How far the dev bar has moved the world's clock past real time, so later moves are stamped after the wakes it ran. A new deal sets it back to 0.
+  // How far the dev bar has moved the world's clock past real time, so later moves are stamped after the wakes it ran.
   let ahead = 0;
   const now = (): number => Date.now() + ahead;
+  // Wherever the table now stands, its clock runs from the last time its steps were stamped with, or from real time once that has passed.
+  const reclock = async (): Promise<void> => {
+    const stamped = (step: RecordedStep): number => ('until' in step ? step.until : 'now' in step ? (step.now ?? 0) : 0);
+    ahead = (await call('recording')).moves.reduce((most, step) => Math.max(most, stamped(step) - Date.now()), 0);
+  };
   // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
   let timeLimit: Clock | null = null;
   // Each open page, with the seat it shows once it has said.
@@ -398,9 +403,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
 
   // The wake runs at its own time, as the engine refuses one run before it is due.
-  const runNextWake = async (): Promise<void> => {
+  const runNextWake = async (at: number): Promise<void> => {
     const due = await call('due');
-    if (due === null) return show('No wake is pending at the move the table stands at, so there is none to run.');
+    if (due !== at) return show('The wake the bar showed is no longer the next one due here, so dev ran none. Press Run next wake again to run the one it shows now.');
     ahead = Math.max(ahead, due - Date.now());
     await call('runDue', now());
     await show();
@@ -420,7 +425,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     }
     else told = await newSitting();
     timeLimit = null;
-    if (message.type !== 'travel') ahead = 0;
+    await reclock();
     await show(told);
   };
 
@@ -430,7 +435,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
     else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal' || message.type === 'edit') await startOver(message);
-    else if (message.type === 'wake') await runNextWake();
+    else if (message.type === 'wake') await runNextWake(message.at);
     else await runOut();
     await playOwed();
   };
@@ -482,6 +487,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         edited = next.edited;
         timeLimit = null;
         await Promise.all([replaced.table.close(), replaced.search.terminate()]);
+        await reclock();
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
         await playOwed();

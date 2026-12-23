@@ -523,8 +523,9 @@ Dev runs a world's wakes on real time: each runs when it falls due, as a step in
 table stands back at an earlier move, no wake runs. Dev has no Undo in a world with wake moves.
 To see a wake an hour or a day out run without waiting, press **Run next wake** in the bar, shown
 while a wake is pending: dev moves its world clock forward to when that wake is due and runs it,
-and moves made after it are stamped from then on. The clock stays ahead through saved rules and
-goes back to real time on a new game.
+and moves made after it are stamped from then on. Going back in the move list, saving the rules
+or a new game sets the clock back to the last time the moves the table stands after were stamped
+with, or to real time once that has passed.
 
 Dev runs a world's presence changes as steps in the move list: `arrive` when the first tab on a
 seat opens, `depart` two seconds after the last tab on it closes or switches seat, and `leave` from
