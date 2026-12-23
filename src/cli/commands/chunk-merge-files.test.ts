@@ -659,6 +659,8 @@ describe('resolveDesignConflicts', () => {
   it('leaves lines for a person in any design file when they would land under a heading the main line added (#2181)', () => {
     expect(resolveDesignConflicts(conflict('\n### quests\n- What it builds: quests\n', '', '- Note: trading\n'), 'SKETCH.md').unresolved).toBe(1);
     expect(resolveDesignConflicts(conflict('\n### quests\n- What it builds: quests\n', '', '\n### auctions\n'), 'SKETCH.md').unresolved).toBe(0);
+    expect(resolveDesignConflicts(conflict('\n## Auctions\n', '', '\n### Selling\n'), 'DESIGN.md').unresolved).toBe(1);
+    expect(resolveDesignConflicts(conflict('- weather\n', '', '  - only at the harbor\n'), 'SKETCH.md').unresolved).toBe(1);
   });
 
   it('leaves a real edit conflict for a person to resolve', () => {

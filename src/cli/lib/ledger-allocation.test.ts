@@ -61,7 +61,7 @@ describe('allocateProvisional', () => {
       {
         path: 'design/QUESTIONS.md',
         ids: [],
-        detail: expect.stringMatching(/^puts Question @trading\.1 before Question 2, .*append/),
+        detail: expect.stringMatching(/^puts Question @trading\.1 before Question 2, .*just after the whole of Question 2/),
       },
     ]);
   });

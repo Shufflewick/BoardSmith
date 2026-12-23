@@ -339,8 +339,8 @@ function provisionalBeforeNumbered(path: string, text: string, spec: NumberedLed
       ids: [],
       detail:
         `puts ${spec.kind}${spec.sep}${m[1]} before ${spec.kind}${spec.sep}${last[1]}, so its new number would not match ` +
-        `its place. Merge the main line into the branch, move the entry to the end of the file so it follows ` +
-        `${spec.kind}${spec.sep}${last[1]} (append it), commit, and merge again.`,
+        `its place. Merge the main line into the branch, move the entry to just after the whole of ` +
+        `${spec.kind}${spec.sep}${last[1]}, the last numbered entry of its kind, commit, and merge again.`,
     }));
 }
 

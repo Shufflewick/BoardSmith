@@ -148,13 +148,16 @@ function answerBesideNewQuestions(ours: string, base: string, theirs: string): s
 
 const NUMBERED_LEDGER_FILES = new Set(NUMBERED_LEDGER_SPECS.map((s) => s.file));
 const STARTS_WITH_ENTRY = /^(?:\r?\n)*### /;
-const STARTS_WITH_HEADING = /^(?:\r?\n)*#{1,6} /;
-const HAS_HEADING = /^#{1,6} /m;
+const FIRST_LINE = /^(?:\r?\n)*(.*)/;
+const HEADING_LEVEL = /^(#{1,6}) /gm;
 
-// Lines theirs adds to the end of an old section would otherwise land under the section ours appended (#2181).
+// Lines theirs adds to the end of an old section or item would otherwise land under the one ours appended (#2181).
 function appendsJoin(ours: string, theirs: string, designRel: string): boolean {
   if (NUMBERED_LEDGER_FILES.has(designRel)) return STARTS_WITH_ENTRY.test(theirs);
-  return STARTS_WITH_HEADING.test(theirs) || !HAS_HEADING.test(ours);
+  const first = FIRST_LINE.exec(theirs)![1];
+  if (/^\s/.test(first)) return false;
+  const level = (line: string) => [...line.matchAll(HEADING_LEVEL)].map((m) => m[1].length);
+  return Math.min(...level(first)) <= Math.min(...level(ours));
 }
 
 export function resolveDesignConflicts(text: string, designRel: string): { text: string; unresolved: number } {
