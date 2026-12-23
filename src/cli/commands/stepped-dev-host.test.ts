@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRulesWorkers } from '../dev-host/rules-worker.js';
+import { answersAtOnce } from '../dev-host/seat-page.js';
 import { steppedHostHtml } from './dev-stepped.js';
 import { startSteppedDevHost, type FromPage, type SteppedDevHost, type ToPage } from './stepped-dev-host.js';
 import { steppedProject } from './stepped-project.test-helper.js';
@@ -512,8 +513,8 @@ async function porch() {
   };
 }
 
-// Stones whose every take emits a battle for the seats to play back, against a bot in seat 2.
-const battleSource = `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
+// Stones whose every take emits a battle for the seats to play back, or for only the seat that did not take, against a bot in seat 2.
+const battleSource = (to: 'all' | 'other') => `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema, { events: events<{ type: 'battle' }>() });
 export const game = rules.game({
@@ -524,7 +525,7 @@ export const game = rules.game({
     take: rules.move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, emit }) => {
       draft.stones -= 1;
       draft.turn = 3 - seat;
-      emit({ type: 'battle' });
+      emit({ type: 'battle' }${to === 'other' ? ', { to: [3 - seat] }' : ''});
     }),
   },
   bot: { fill: (view) => view, score: () => 0.5 },
@@ -532,8 +533,8 @@ export const game = rules.game({
 `;
 
 describe("boardsmith dev's bot and a board's playback", () => {
-  async function battle() {
-    const cwd = steppedProject({ 'src/rules/index.ts': battleSource });
+  async function battle(to: 'all' | 'other' = 'all') {
+    const cwd = steppedProject({ 'src/rules/index.ts': battleSource(to) });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
@@ -571,6 +572,29 @@ describe("boardsmith dev's bot and a board's playback", () => {
     const queued = page.receive({ type: 'playback', holding: true, eventsId: last().eventsId });
     page.leave();
     await queued;
+    await botMoved();
+  });
+
+  it('plays on once a page that changed seat answers a table with events only for its seat before, sent while its seat message waited its turn (#2183)', async () => {
+    const { page, last, moves, take, botMoved } = await battle('other');
+    await page.receive({ type: 'seat', seat: 2 });
+    await take();
+    const sent = last();
+    expect(answersAtOnce(sent, 1, false)).toBe(true);
+    await page.receive({ type: 'seat', seat: 1 });
+    expect(moves()).toBe(1);
+    await page.receive({ type: 'playback', holding: false, eventsId: sent.eventsId });
+    await botMoved();
+  });
+
+  it("keeps the bots waiting while a page that changed seat plays back the events its new seat had in a table sent for its seat before (#2183)", async () => {
+    const { page, last, moves, take, botMoved } = await battle();
+    await take();
+    const sent = last();
+    expect(answersAtOnce(sent, 2, true)).toBe(false);
+    await page.receive({ type: 'seat', seat: 2 });
+    expect(moves()).toBe(1);
+    await page.receive({ type: 'playback', holding: false, eventsId: sent.eventsId });
     await botMoved();
   });
 

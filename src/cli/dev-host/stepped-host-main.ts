@@ -4,7 +4,7 @@ import { themeCSS } from '../../ui/theme.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
 import { followedSeat } from './follow-seat.js';
-import { seatPage } from './seat-page.js';
+import { answersAtOnce, seatPage } from './seat-page.js';
 import SteppedDevBar from './SteppedDevBar.vue';
 
 const SOCKET = '/__boardsmith-stepped';
@@ -168,9 +168,8 @@ function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number)
   if ((seatPage(message, seat).frame?.events.length ?? 0) > 0) {
     lastEventsId = message.eventsId;
     playingBack = frameReady;
-    // A frame still loading plays nothing back, so the host's bots need not wait for it.
-    if (!frameReady) send({ type: 'playback', holding: false, eventsId: lastEventsId });
   }
+  if (answersAtOnce(message, seat, frameReady)) send({ type: 'playback', holding: false, eventsId: message.eventsId });
   follow();
 }
 
