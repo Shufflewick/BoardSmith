@@ -328,22 +328,39 @@ interface AllocationResult {
   problems: AllocationProblem[];
 }
 
+function provisionalBeforeNumbered(path: string, text: string, spec: NumberedLedgerSpec): AllocationProblem[] {
+  const blanked = blankComments(text);
+  const last = [...blanked.matchAll(entryHeadingPattern(spec.kind, spec.sep, '\\d+'))].at(-1);
+  if (last === undefined) return [];
+  return [...blanked.matchAll(entryHeadingPattern(spec.kind, spec.sep, PROVISIONAL_NUMBER))]
+    .filter((m) => m.index < last.index)
+    .map((m) => ({
+      path,
+      ids: [],
+      detail:
+        `puts ${spec.kind}${spec.sep}${m[1]} before ${spec.kind}${spec.sep}${last[1]}, so its new number would not match ` +
+        `its place. Merge the main line into the branch, move the entry to just after the whole of ` +
+        `${spec.kind}${spec.sep}${last[1]}, the last numbered entry of its kind, commit, and merge again.`,
+    }));
+}
+
 export function allocateProvisional(
   files: Record<string, string>,
   ledgers: ReadonlyArray<{ spec: NumberedLedgerSpec; path: string }>,
 ): AllocationResult {
   const mapping: Record<string, string> = {};
+  const problems: AllocationProblem[] = [];
   for (const { spec, path } of ledgers) {
     const text = files[path];
     if (text === undefined) continue;
+    problems.push(...provisionalBeforeNumbered(path, text, spec));
     let next = Math.max(0, ...plainNumbers(text, spec)) + 1;
     for (const id of provisionalHeadings(text, spec)) {
       if (!(id in mapping)) mapping[id] = `${spec.kind}${spec.sep}${next++}`;
     }
   }
-  if (Object.keys(mapping).length === 0) return { files: { ...files }, mapping, problems: [] };
+  if (Object.keys(mapping).length === 0) return { files: { ...files }, mapping, problems };
   const rewritten: Record<string, string> = {};
-  const problems: AllocationProblem[] = [];
   for (const [path, text] of Object.entries(files)) {
     const result = rewriteCitations(path, text, mapping);
     rewritten[path] = result.text;

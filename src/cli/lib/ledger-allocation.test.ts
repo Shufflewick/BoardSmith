@@ -53,6 +53,19 @@ describe('allocateProvisional', () => {
     expect(result.files['design/CONSTRAINTS.md']).toBe('### G1\n- State: a\n### G2\n- State: b\n');
   });
 
+  it('refuses a provisional entry that stands before a numbered one, since its number would not match its place (#2181)', () => {
+    const text = '### Question 1\n- Answer: B\n\n### Question @trading.1\n- Answer: pending\n\n### Question 2\n- Answer: pending\n';
+    const QUESTIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Question')!;
+    const result = allocateProvisional({ 'design/QUESTIONS.md': text }, [{ spec: QUESTIONS, path: 'design/QUESTIONS.md' }]);
+    expect(result.problems).toEqual([
+      {
+        path: 'design/QUESTIONS.md',
+        ids: [],
+        detail: expect.stringMatching(/^puts Question @trading\.1 before Question 2, .*just after the whole of Question 2/),
+      },
+    ]);
+  });
+
   it('starts at 1 in a ledger with no real entries, and ignores the template example in a comment', () => {
     const text = '<!--\n### Ruling 1\n- Decision: example\n-->\n### Ruling @a.1\n- Decision: x.\n';
     const result = allocateProvisional({ 'design/RULINGS.md': text }, [{ spec: RULINGS, path: 'design/RULINGS.md' }]);

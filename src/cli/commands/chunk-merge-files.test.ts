@@ -236,6 +236,34 @@ describe('chunkMerge: one chunk answers the last pending question while the othe
     });
   }
 
+  it('refuses a new question git placed before the question the main line added, rather than number it out of order (#2181)', async () => {
+    await write(main, { 'design/QUESTIONS.md': `# Questions\n\n${pending('Question 1')}` });
+    git(main, 'add', '-A');
+    git(main, 'commit', '-q', '-m', 'queue a question');
+    await buildOnBranch('quests', 100, { 'design/QUESTIONS.md': `# Questions\n\n${pending('Question 1')}\n${pending('Question @quests.1')}` });
+    await buildOnBranch('trading', 100, {
+      'design/QUESTIONS.md': `# Questions\n\n${question('Question 1', 'B: no.', '2026-09-01T02:00:00Z', 'n/a — no durable decision followed')}\n${pending('Question @trading.1')}`,
+    });
+    expect((await chunkMerge(main, 'quests', { runTests: budgetRunner, typeCheck })).refusals).toEqual([]);
+    const before = head();
+    const result = await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck });
+    expect(result.refusals.join('\n')).toMatch(/design\/QUESTIONS\.md puts Question @trading\.1 before Question 2/);
+    expect(head()).toBe(before);
+  });
+
+  it('refuses a pointer the branch added to the last ruling when the main line appended a ruling after it (#2181)', async () => {
+    await buildOnBranch('quests', 100, { 'design/RULINGS.md': rulings('### Ruling @quests.1\n- Decision: quests expire.\n') });
+    await buildOnBranch('trading', 100, {
+      'design/RULINGS.md':
+        '# Rulings\n\n### Ruling 1\n- Decision: the core loop.\n- Superseded by: Ruling @trading.1\n\n### Ruling @trading.1\n- Decision: trade only on your turn.\n',
+    });
+    expect((await chunkMerge(main, 'quests', { runTests: budgetRunner, typeCheck })).refusals).toEqual([]);
+    const before = head();
+    const result = await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck });
+    expect(result.refusals.join('\n')).toMatch(/conflicts in design\/RULINGS\.md/);
+    expect(head()).toBe(before);
+  });
+
   it('still refuses a rulebook line one chunk changed while the other added a line below it', async () => {
     await write(main, { 'design/rulebook/05-market.md': '# Market\n\nSell a card.\n' });
     git(main, 'commit', '-q', '-am', 'market rule');
@@ -616,6 +644,23 @@ describe('resolveDesignConflicts', () => {
       unresolved: 0,
     });
     expect(resolveDesignConflicts(conflict(main, entry, branch), 'FILINGS.md').unresolved).toBe(1);
+  });
+
+  it('leaves a line the branch added to a ledger entry for a person when the main line appended an entry after it (#2181)', () => {
+    const ruling2 = '\n### Ruling 2\n- Decision: b.\n';
+    const pointer = '- Superseded by: Ruling @x.1\n\n### Ruling @x.1\n- Decision: c. Supersedes Ruling 1.\n';
+    expect(resolveDesignConflicts(conflict(ruling2, '', pointer), 'RULINGS.md').unresolved).toBe(1);
+    expect(resolveDesignConflicts(conflict(ruling2, '', '\n### Ruling @x.1\n- Decision: c.\n'), 'RULINGS.md')).toEqual({
+      text: `before\n${ruling2}\n### Ruling @x.1\n- Decision: c.\nafter\n`,
+      unresolved: 0,
+    });
+  });
+
+  it('leaves lines for a person in any design file when they would land under a heading the main line added (#2181)', () => {
+    expect(resolveDesignConflicts(conflict('\n### quests\n- What it builds: quests\n', '', '- Note: trading\n'), 'SKETCH.md').unresolved).toBe(1);
+    expect(resolveDesignConflicts(conflict('\n### quests\n- What it builds: quests\n', '', '\n### auctions\n'), 'SKETCH.md').unresolved).toBe(0);
+    expect(resolveDesignConflicts(conflict('\n## Auctions\n', '', '\n### Selling\n'), 'DESIGN.md').unresolved).toBe(1);
+    expect(resolveDesignConflicts(conflict('- weather\n', '', '  - only at the harbor\n'), 'SKETCH.md').unresolved).toBe(1);
   });
 
   it('leaves a real edit conflict for a person to resolve', () => {
