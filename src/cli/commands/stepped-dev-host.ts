@@ -4,7 +4,7 @@ import { styleText } from 'node:util';
 import type { Carried, PresenceChange, Timer } from '../../stepped/index.js';
 import type { Answer } from '../../stepped/ui/index.js';
 import type { RecordedStep } from '../../stepped/testing.js';
-import type { BotSearch, BotSearched, DevTableShown } from '../dev-host/stepped-dev-table.js';
+import type { BotSearch, BotSearched, Deal, DevTableShown } from '../dev-host/stepped-dev-table.js';
 import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';
 import { startRulesWorker, type RulesWorker } from '../dev-host/rules-worker.js';
 import { createNodeWorldClock } from '../dev-host/node-world-clock.js';
@@ -26,6 +26,8 @@ export type FromPage =
   | Asked<'undo'>
   | { readonly type: 'travel'; readonly to: number }
   | { readonly type: 'restart' }
+  // The dev bar's Deal: a new game from the seed, seat count and options it names.
+  | ({ readonly type: 'deal' } & Deal)
   // The dev bar's stand-in for the platform's clock: the time limit runs out now.
   | { readonly type: 'expire' }
   | { readonly type: 'save' }
@@ -40,7 +42,7 @@ export type ToPage =
   // The rules stopped running before they answered, so the page cannot know whether its request was taken.
   | { readonly type: 'unreachable'; readonly requestId: string }
   // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, and `eventsId` for a page's playback message to name the table it answers.
-  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number } & DevTableShown)
+  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly openSeats: readonly number[] } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface SteppedDevHost {
@@ -104,12 +106,12 @@ async function startSteppedWorkers(cwd: string, rulesPath: string, start: Steppe
 
 // The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none) and the seats its bots play. Pages, reloads and saves take turns, so each runs on the rules the one before it left.
 export async function startSteppedDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null; readonly bots: readonly number[] }): Promise<SteppedDevHost> {
-  const { cwd, rulesPath, seats, carryStore, bots } = args;
-  // Each new game gets a seed of its own, so it deals differently from the last.
-  let seed = args.seed;
+  const { cwd, rulesPath, carryStore, bots } = args;
+  // Each new game gets a seed of its own, so it deals differently from the last, unless the dev bar deals one.
+  let deal: Deal = { seed: args.seed, seats: args.seats, options: {} };
   let sittings = 0;
-  let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, seats);
-  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { seats, seed, moves: [], carried, bots });
+  let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, args.seats);
+  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, moves: [], carried, bots });
   let standing: readonly RecordedStep[] = [];
   const clock = createNodeWorldClock();
   // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
@@ -224,7 +226,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const serverNow = Date.now();
       timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
       tables += 1;
-      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, ...(told === '' ? {} : { notice: told }) };
+      const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
+      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, ...(told === '' ? {} : { notice: told }) };
       const due = await call('due');
       clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
     } catch (error) {
@@ -289,10 +292,23 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
 
   // The seed is kept only once the new game has started from it, so a failed start leaves the host and the table on the same deal.
   const restartWith = async (next: Carried | null): Promise<void> => {
-    const nextSeed = `${args.seed}-${sittings + 1}`;
-    await call('restart', next, nextSeed);
+    const nextDeal = { ...deal, seed: `${args.seed}-${sittings + 1}` };
+    await call('restart', next, nextDeal);
     sittings += 1;
-    seed = nextSeed;
+    deal = nextDeal;
+  };
+
+  // A deal the dev bar asks for starts this sitting again, as New game does on a game that has not ended.
+  const dealAgain = async (asked: Deal): Promise<void> => {
+    if (asked.seats !== deal.seats) {
+      const one = (count: number) => `${count} seat${count === 1 ? '' : 's'}`;
+      if (carryStore !== null) throw new Error(`A campaign keeps what each seat carried, so dev deals it at the ${one(deal.seats)} it started with. Run boardsmith dev --players ${asked.seats} --reset to start the campaign again at ${asked.seats}.`);
+      const lost = bots.find((bot) => bot > asked.seats);
+      if (lost !== undefined) throw new Error(`The bot plays seat ${lost}, which a table of ${asked.seats} does not have. Deal at least ${Math.max(...bots)} seats, or start boardsmith dev with other --bot seats.`);
+      if (bots.length >= asked.seats) throw new Error(`The bot plays ${one(bots.length)}, so a table of ${asked.seats} leaves nobody to play it. Deal more seats.`);
+    }
+    await call('restart', carried, asked);
+    deal = asked;
   };
 
   // A game that has ended carries what it leaves into the next sitting, kept in the project folder; one that has not starts its sitting again.
@@ -324,7 +340,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
   const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
-    if (!(Number.isInteger(seat) && seat >= 1 && seat <= seats)) throw new Error(`There is no seat ${seat} at this table of ${seats}.`);
+    if (!(Number.isInteger(seat) && seat >= 1 && seat <= deal.seats)) throw new Error(`There is no seat ${seat} at this table of ${deal.seats}.`);
     // A page closed while its message waited its turn shows nothing.
     if (!pages.has(page)) return;
     if (message.type === 'seat') pages.set(page, seat);
@@ -340,9 +356,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
 
   // A move gone back to, or a new game, starts the time limit again.
-  const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' }>): Promise<void> => {
+  const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' | 'deal' }>): Promise<void> => {
     let told: string | undefined;
     if (message.type === 'travel') await call('travel', message.to);
+    else if (message.type === 'deal') await dealAgain({ seed: message.seed, seats: message.seats, options: message.options });
     else told = await newSitting();
     timeLimit = null;
     await show(told);
@@ -353,7 +370,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'seat' || message.type === 'leave') return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
-    else if (message.type === 'travel' || message.type === 'restart') await startOver(message);
+    else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal') await startOver(message);
     else await runOut();
     await playOwed();
   };
@@ -393,7 +410,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       return inTurn(async () => {
         let next: Awaited<ReturnType<typeof startSteppedWorkers>>;
         try {
-          next = await startSteppedWorkers(cwd, rulesPath, { seats, seed, moves: standing, carried, bots });
+          next = await startSteppedWorkers(cwd, rulesPath, { deal, moves: standing, carried, bots });
         } catch (error) {
           await show(`The rules did not reload: ${messageOf(error)}`);
           return;

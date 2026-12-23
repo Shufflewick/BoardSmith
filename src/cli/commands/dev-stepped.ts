@@ -133,17 +133,15 @@ export async function startSteppedDevServer(options: {
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
 }
 
-// Opens a tab for each seat no bot plays, or one for a world, whose bar switches seats among its hundreds.
+// Opens one tab, which plays whichever seat no bot plays the game awaits; `?seat=N` keeps a tab on one seat.
 async function announceTable(
   served: { readonly localUrl: string; readonly networkUrls: readonly string[] },
   options: { readonly game: GameRules<unknown>; readonly seats: number; readonly bots: readonly number[]; readonly openBrowser: boolean },
 ): Promise<void> {
-  announceHost({ hostUrl: served.localUrl, what: 'Dev host', join: 'each tab plays a seat', networkUrls: served.networkUrls });
-  console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. Each tab plays the seat in its address (?seat=2); the bar switches it.`));
+  announceHost({ hostUrl: served.localUrl, what: 'Dev host', join: 'the tab follows whose turn it is', networkUrls: served.networkUrls });
+  console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays whichever seat the game awaits; the bar's seat menu stops it on one seat, as an address with ?seat=2 does.`));
   if (options.bots.length > 0) console.log(styleText('dim', `  The bot plays ${options.bots.length === 1 ? 'seat' : 'seats'} ${options.bots.join(' and ')}.`));
-  console.log(styleText('dim', '  Click a move in the list to go back to it. Saving the rules replays the moves into them.'));
+  console.log(styleText('dim', '  The bar\'s Moves list goes back to any move. Saving the rules replays the moves into them.'));
   console.log(styleText('dim', `  "Save as test" writes the moves so far to ${RECORDINGS_DIR}/, which \`boardsmith test\` replays.`));
-  if (!options.openBrowser) return;
-  const tabs = options.game.world === true ? [1] : Array.from({ length: options.seats }, (_, i) => i + 1).filter((seat) => !options.bots.includes(seat));
-  for (const seat of tabs) await open(`${served.localUrl}/?seat=${seat}`);
+  if (options.openBrowser) await open(`${served.localUrl}/`);
 }

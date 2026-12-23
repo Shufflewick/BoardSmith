@@ -4,6 +4,7 @@ import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js'
 import { playStep, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { isEnded, seatRefusal } from '../../stepped/state.js';
+import { chooseOptions, type GameOption } from '../../stepped/options.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
@@ -31,6 +32,22 @@ export interface DevTableShown {
   readonly isWorld: boolean;
   // The time limit the game is under, which the dev bar lets run out by hand.
   readonly timer: Timer | null;
+  // The seats the game awaits a move from, which a tab following whose turn it is goes to.
+  readonly awaiting: readonly number[];
+  readonly bots: readonly number[];
+  readonly botLevel: string;
+  // What the game was dealt from, which the dev bar shows and deals again from.
+  readonly seed: string;
+  readonly playerRange: { readonly min: number; readonly max: number };
+  readonly options: readonly ({ readonly id: string; readonly value: Json } & GameOption)[];
+}
+
+// What a new game starts from.
+export interface Deal {
+  readonly seed: string;
+  readonly seats: number;
+  // The options chosen; each one left out plays at its default.
+  readonly options: Readonly<Record<string, Json>>;
 }
 
 interface Position {
@@ -56,9 +73,10 @@ const BOT_LEVEL = 'medium';
 const BOT_RUN = 50;
 
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it. The bots play the seats named.
-export function createDevTable(game: GameRules<unknown>, options: { readonly seats: number; readonly seed: string; readonly carried: Carried | null; readonly bots: readonly number[] }) {
-  // What the last sitting of a campaign left this one, and the seed it started from; a new sitting replaces both.
-  let { carried, seed } = options;
+export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[] }) {
+  // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both.
+  let { carried } = options;
+  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, options.options) };
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
@@ -69,7 +87,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
   let fresh: Addressed<Json>[] = [];
 
   const begin = (): Position => {
-    const started = start(game, { seed, seats: options.seats, carried });
+    const started = start(game, { ...deal, carried });
     return { state: started.state, log: started.log, wakes: [] };
   };
 
@@ -198,20 +216,37 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
     let run = 0;
     while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
     if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
-    return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: options.seats, seat, seed: `${seed}:${moves.length}`, level: BOT_LEVEL } } };
+    return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: deal.seats, seat, seed: `${deal.seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
   return {
     shown(): DevTableShown {
       const position = positions[at]!;
-      const frames = Object.fromEntries(Array.from({ length: options.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
+      const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
       const watching = watcher(position, fresh);
       const notice = droppedWakes.join(' ');
       droppedWakes = [];
       fresh = [];
-      const seated = game.world === true ? held() : Array.from({ length: options.seats }, (_, i) => i + 1);
+      const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
       const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
-      return { seats: options.seats, moves, at, frames, watcher: watching, players, isWorld: game.world === true, timer: due(game, position.state).timer, ...(notice === '' ? {} : { notice }) };
+      const seatOffers = offers(game, position.state);
+      return {
+        seats: deal.seats,
+        moves,
+        at,
+        frames,
+        watcher: watching,
+        players,
+        isWorld: game.world === true,
+        timer: due(game, position.state).timer,
+        awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(game, seatOffers[seat]!)),
+        bots: options.bots,
+        botLevel: BOT_LEVEL,
+        seed: deal.seed,
+        playerRange: game.players,
+        options: Object.entries(game.options).map(([id, option]) => ({ id, ...option, value: deal.options[id]! })),
+        ...(notice === '' ? {} : { notice }),
+      };
     },
     // Plays the work the game waits on, or hands out a bot seat's search: null when it owes neither, or while the table stands back in time.
     owed(): Answer | { readonly search: BotSearch } | null {
@@ -235,7 +270,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const timer = due(game, positions[at]!.state).timer;
       if (timer === null) return { ok: false, reason: 'No time limit is running now, so there is no time to run out.' };
       // Each seat's time runs out on the state the ones before it left, while the same time limit runs.
-      for (let seat = 1; seat <= options.seats; seat += 1) {
+      for (let seat = 1; seat <= deal.seats; seat += 1) {
         const { state } = positions[at]!;
         if (due(game, state).timer?.window !== timer.window) break;
         if (!offers(game, state)[seat]!.moves.some((offer) => offer.move === timer.idle && offer.available)) continue;
@@ -305,15 +340,16 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       const { state } = positions[at]!;
       return game.carry === undefined || !ended(state) ? null : carryOf(game, state);
     },
-    // A new sitting, from what the last one carried and a new seed.
-    restart(next: Carried | null, nextSeed: string): void {
-      const was = { carried, seed };
+    // A new sitting, from what the last one carried and a new deal.
+    restart(next: Carried | null, nextDeal: Deal): void {
+      const chosen = chooseOptions(game.name, game.options, nextDeal.options);
+      const was = { carried, deal };
       carried = next;
-      seed = nextSeed;
+      deal = { ...nextDeal, options: chosen };
       try {
         replay([]);
       } catch (error) {
-        ({ carried, seed } = was);
+        ({ carried, deal } = was);
         throw error;
       }
     },
@@ -322,7 +358,7 @@ export function createDevTable(game: GameRules<unknown>, options: { readonly sea
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
-      return { seats: options.seats, seed, options: {}, ...(carried === null ? {} : { carried }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
+      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(carried === null ? {} : { carried }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
     },
   };
 }

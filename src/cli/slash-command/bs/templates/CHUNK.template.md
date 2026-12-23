@@ -203,7 +203,7 @@ full
 
 ## Playtest Test Script
 <!-- Numbered, click-by-click. Must specify: seat count + per-seat steps; dev-host affordances
-     (seat picker, New game, move list, Save as test, etc.) taught once at the top rather than repeated per
+     (seat menu, New game, Moves, Table setup, Save as test, etc.) taught once at the top rather than repeated per
      step; a build stamp (so the human knows which commit they're testing); a one-line
      regression check ("does anything that worked before still work?"); a standing "does
      anything look off?" taste-check line; and — for chunks with hidden information — an

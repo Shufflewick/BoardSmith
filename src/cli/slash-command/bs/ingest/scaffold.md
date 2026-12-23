@@ -170,7 +170,7 @@ error, and what to fix) — never proceed past a failing step assuming it will "
    npx boardsmith dev --no-open
    ```
 
-   `--no-open` stops `boardsmith dev` opening a browser tab per seat, so this step never depends
+   `--no-open` stops `boardsmith dev` opening a browser tab, so this step never depends
    on a browser being available. Wait for the exact ready-state line before considering the server
    up:
 

@@ -476,11 +476,12 @@ After your tests pass, `boardsmith test` checks the game on its own:
 boardsmith dev
 ```
 
-`boardsmith dev` serves the game at the address it prints and opens one tab per
-seat, at the fewest seats the game takes. `--players 4` seats four, and
-`--no-open` opens no tabs, and `--port <number>` picks the port.
-Each tab plays the seat in its address (`?seat=2`), and the bar at the top
-switches it.
+`boardsmith dev` serves the game at the address it prints and opens one tab, at
+the fewest seats the game takes. `--players 4` seats four, `--no-open` opens no
+tab, and `--port <number>` picks the port. The tab follows whose turn it is: it
+plays whichever seat the game awaits, never a bot's, so you can play every seat
+in it. The seat menu at the left of the bar stops it on one seat, as an address
+with `?seat=2` does, and its "Follow whose turn it is" starts following again.
 
 The page is the one a player gets on ShufflewickPub. With no board of your own
 it lists every field of the seat's view, the Action Panel beside it lists the
@@ -490,9 +491,13 @@ suit; Back and Cancel step out of a move before it is sent. The panel names a ca
 
 The bar above the page:
 
-- **The move list.** Click a move to go back to it. A move made from there
-  replaces the moves after it.
-- **New game** starts a new game, with a new deal.
+- **Moves** lists the moves made. Click one to go back to it, or "Before the
+  first move". A move made from there replaces the moves after it.
+- **New game** starts a new game, with a new deal. Click it twice: the first
+  click asks you to confirm.
+- **Table setup** shows the players, the bot seats, the seed the game was dealt
+  from and its options, and deals again from a seed, player count and options
+  you choose. The same seed deals the same game.
 - **Save as test** writes the moves so far to `tests/recordings/<time>.json`.
   `boardsmith test` replays every recording and fails, naming the file, when a
   rules change makes a recorded move refused or ends it somewhere else. Commit

@@ -355,11 +355,10 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await tableOf(page).getByRole('button', { name: 'Take 1' }).click();
       assert((await waitUntil(() => held.length, (count) => count === 1)) === 1, "seat 2's move was never answered");
       // The old page asks as the seat changes, before its frame reloads.
+      await page.locator('[aria-controls="dev-seat-menu"]').click();
       const old = await (await page.locator('iframe').elementHandle()).contentFrame();
       await old.evaluate(() => {
-        const picker = parent.document.querySelector('select[aria-label="Seat"]');
-        picker.value = '1';
-        picker.dispatchEvent(new parent.Event('change'));
+        [...parent.document.querySelectorAll('#dev-seat-menu button')].find((item) => item.textContent.trim().startsWith('Seat 1')).click();
         parent.postMessage({ source: 'shufflewick-game', type: 'server_request', requestId: 'old-page-r1', op: 'nextPick', payload: { move: 'take', picks: {} } }, '*');
       });
       const take = tableOf(page).getByRole('button', { name: 'Take 1' });

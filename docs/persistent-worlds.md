@@ -514,7 +514,7 @@ says derivable from what its audience sees.
 boardsmith dev
 ```
 
-Dev opens one tab for a world, since it may have hundreds of seats; the bar switches between them.
+Dev opens one tab for a world, on seat 1; the bar's seat menu switches between the seats. A world awaits no seat in turn, so the tab does not follow whose turn it is.
 It opens with every seat the world declares (`--players` must equal `seats` if given). Moves, the
 move list, saving the rules to replay, and "Save as test" work as for a game ([Testing](./testing.md)).
 
@@ -524,7 +524,7 @@ table stands back at an earlier move, no wake runs. Dev has no Undo in a world w
 
 Dev runs a world's presence changes as steps in the move list: `arrive` when the first tab on a
 seat opens, `depart` two seconds after the last tab on it closes or switches seat, and `leave` from
-the bar's "Leave seat" button. A tab still on a seat that was left arrives again, as the next person
+"Leave seat" in the bar's seat menu. A tab still on a seat that was left arrives again, as the next person
 in the chair. While the table stands back at an earlier move, none runs. Dev has no referrals, so
 it runs no `onJoin` or `onGrant`: test them with `join` and `grant` ([Testing](#testing)).
 

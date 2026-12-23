@@ -235,6 +235,51 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
   });
 });
 
+// Stones for two to four, with the pile's size an option and a bot for the last seat.
+const dealtSource = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ stones: value<number>() });
+const rules = rulesFor(schema);
+export const game = rules.game({
+  name: 'Piles',
+  players: { min: 2, max: 4 },
+  options: { pile: { type: 'number', label: 'Stones in the pile', default: 15, min: 5, max: 30 } },
+  setup: ({ options }) => ({ stones: options.pile }),
+  moves: { take: rules.move({ label: 'Take', who: () => [1] }).apply(({ draft }) => { draft.stones -= 1; }) },
+  bot: { fill: (view) => view, score: () => 0.5 },
+});
+`;
+
+describe("boardsmith dev's deal from the dev bar", () => {
+  it("deals the seed, seat count and options the page asks for, and refuses a seat count that leaves out a bot's seat", async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 3, seed: 'test', carryStore: null, bots: [3] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 4, options: { pile: 9 } });
+    expect(table()).toMatchObject({ seats: 4, seed: 'chosen', options: [{ id: 'pile', value: 9 }], frames: { 1: { view: { data: { stones: 9 } } } } });
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: {} });
+    expect(table()).toMatchObject({ seats: 4, notice: 'The bot plays seat 3, which a table of 2 does not have. Deal at least 3 seats, or start boardsmith dev with other --bot seats.' });
+  });
+
+  it('refuses a new seat count for a campaign, whose seats keep what they carried', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: join(cwd, '.boardsmith-dev-store.json'), bots: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: {} });
+    expect(told.at(-1)).toMatchObject({ seats: 1, notice: 'A campaign keeps what each seat carried, so dev deals it at the 1 seat it started with. Run boardsmith dev --players 2 --reset to start the campaign again at 2.' });
+  });
+
+  it('tells each page which seats have a page open', async () => {
+    const { page, told } = await hosted();
+    await page.receive({ type: 'seat', seat: 2 });
+    expect(told.at(-1)).toMatchObject({ type: 'table', openSeats: [2] });
+  });
+});
+
 // A bell that rings a moment after it is struck, run by the world's clock.
 const bellSource = `import { defineSchema, rulesFor, value, wakes } from 'boardsmith/stepped';
 const schema = defineSchema({ rung: value<number>() });
