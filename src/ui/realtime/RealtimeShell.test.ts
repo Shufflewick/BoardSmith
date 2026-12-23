@@ -263,6 +263,7 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
   it('keeps a pointer hold on a panel button when Cmd goes down (#2156)', async () => {
     const shell = await joined(1);
     pointer('pointerdown', button(shell, 'down').element);
+    expect(await step()).toEqual({ move: 'down' });
     cmd(document.body);
     expect(await step()).toEqual({ move: 'down' });
   });
