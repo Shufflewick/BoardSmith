@@ -630,7 +630,6 @@ export function definitionOf(move: Move<unknown>): MoveDefinition {
   return move as unknown as MoveDefinition;
 }
 
-/** Whether undo passes over the seat's move of this name. */
 export function skipsUndo(game: Pick<GameRules<unknown>, 'moves'>, move: string): boolean {
   return definitionOf(game.moves[move] as Move<unknown>).options.skipsUndo === true;
 }
