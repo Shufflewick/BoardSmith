@@ -688,13 +688,13 @@ describe('a board playing back the last move', () => {
     finished(host);
     await flushPromises();
     expect(wrapper.find('.bs-stepped-page__notice--ending').exists()).toBe(false);
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: true, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: true, playing: true, eventsId: 7 }]);
     expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([]);
     ends[0]!();
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
     expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([{ source: 'shufflewick-game', type: 'game_over_shown' }]);
-    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 });
+    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 });
   });
 
   it("tells the host a view's events started no playback, so it need not wait", async () => {
@@ -702,16 +702,19 @@ describe('a board playing back the last move', () => {
     table(host, { board: defineComponent(() => () => h('p', 'Board')), coverage: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 }]);
   });
 
-  it("tells the host a playback that leaves moves open does not hold its bots", async () => {
+  it('tells the host a playback that leaves moves open does not hold its bots, but plays until it ends', async () => {
     const host = hostPage();
-    const { board } = playingBoard(['move']);
+    const { board, ends } = playingBoard(['move']);
     table(host, { board, coverage: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, playing: true, eventsId: 7 }]);
+    ends[0]!();
+    await flushPromises();
+    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 });
   });
 
   it('keeps the log and its unread count as they were when the playback began, through views that come meanwhile, until it ends', async () => {
