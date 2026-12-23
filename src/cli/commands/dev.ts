@@ -6,7 +6,7 @@ import { hostHoldings, onShutdown, type HostHoldings } from '../dev-host/shutdow
 import { requireFreePort } from '../dev-host/port.js';
 import { realtimeGameIn } from './game-runtime.js';
 import { RulesError } from '../dev-host/rules-worker.js';
-import { unknownKeyMessages } from '../lib/config-schema.js';
+import { paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
 import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
 import { realtimePagePath, requireGameProject, resolveRulesDir, requireProjectUi } from '../lib/game-project.js';
 import { resolveRealtimeMode } from '../lib/realtime-mode.js';
@@ -15,7 +15,7 @@ import { steppedDevBots, steppedDevReset, steppedDevTutorial, startSteppedDevSer
 import { steppedGameIn } from '../lib/stepped-game.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { strayPageProblem } from '../lib/stepped-page.js';
-import { firstTurnTipProblem } from '../../stepped/manifest.js';
+import { firstTurnTipProblem, parseColorPalette } from '../../stepped/manifest.js';
 import { startRealtimeDevServer } from './dev-realtime.js';
 
 interface DevOptions {
@@ -98,6 +98,7 @@ interface BoardSmithConfig {
   };
   backend?: string;
   firstTurnTip?: unknown;
+  colorPalette?: unknown;
 }
 
 const UNSAFE_PORTS = new Set([
@@ -216,11 +217,14 @@ async function startSteppedDev(options: DevOptions, botPlayers: number[], cwd: s
   const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (tipProblem !== undefined) throw new Error(tipProblem);
   const firstTurnTip = typeof config.firstTurnTip === 'string' ? config.firstTurnTip.trim() : undefined;
+  const paletteProblem = paletteBackendProblem({ backend: game.world === true ? 'world' : 'table', colorPalette: config.colorPalette });
+  if (paletteProblem !== undefined) throw new Error(paletteProblem);
+  const palette = config.colorPalette === undefined ? [] : parseColorPalette(config.colorPalette, game.players.max, 'boardsmith.json');
   const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
   const tutorial = steppedDevTutorial(options, game);
   validateBotSeats(botPlayers, seats);
   const bots = steppedDevBots(botPlayers, options, game, seats);
   const reset = steppedDevReset(options, game, cwd);
   if (reset !== undefined) console.log(styleText('dim', `  ${reset}`));
-  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, bots, ...serving, tutorial, firstTurnTip });
+  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, bots, palette, ...serving, tutorial, firstTurnTip });
 }

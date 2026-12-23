@@ -84,7 +84,7 @@ afterEach(async () => {
 
 async function hosted(throwsAt?: number, bots: readonly number[] = []) {
   const cwd = steppedProject({ 'src/rules/index.ts': rulesSource(throwsAt) });
-  const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots });
+  const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots, palette: [] });
   hosts.push(host);
   const { told, page: listener, tableWhere } = listening();
   const page = await host.join(listener);
@@ -176,7 +176,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
   it("gives every page the time limit's deadline, kept through a reload and a move in the same window, and none once it has run out", async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': timedSource });
     const opened = Date.now();
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
@@ -196,7 +196,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
 
   it('starts the time limit again for a new game, a move gone back to, and saved rules', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': timedSource });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
@@ -252,7 +252,7 @@ export const game = rules.game({
 describe("boardsmith dev's deal from the dev bar", () => {
   it("deals the seed, seat count and options the page asks for, and refuses a seat count that leaves out a bot's seat", async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 3, seed: 'test', carryStore: null, bots: [3] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 3, seed: 'test', carryStore: null, bots: [3], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
@@ -263,9 +263,40 @@ describe("boardsmith dev's deal from the dev bar", () => {
     expect(table()).toMatchObject({ seats: 4, notice: 'The bot plays seat 3, which a table of 2 does not have. Deal at least 3 seats, or start boardsmith dev with other --bot seats.' });
   });
 
+  it("gives each seat its own colour from the game's palette, as the lobby does, kept through a deal (#2174)", async () => {
+    const [red, blue, green, gold] = [
+      { id: 'red', label: 'Red', hex: '#b5544e' },
+      { id: 'blue', label: 'Blue', hex: '#5a7fa8' },
+      { id: 'green', label: 'Green', hex: '#6f9e74' },
+      { id: 'gold', label: 'Gold', hex: '#c9a64b' },
+    ];
+    const cwd = steppedProject({ 'src/rules/index.ts': dealtSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [red!, blue!, green!, gold!] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    expect(table()).toMatchObject({ palette: [red, blue, green, gold], seatColours: [red, blue] });
+    await page.receive({ type: 'colour', seat: 1, colour: 'green' });
+    expect(table().seatColours).toEqual([green, blue]);
+    await page.receive({ type: 'colour', seat: 2, colour: 'green' });
+    expect(table()).toMatchObject({ seatColours: [green, blue], notice: 'Seat 1 has Green, and no two seats share a colour. Give seat 1 another colour first.' });
+    await page.receive({ type: 'colour', seat: 2, colour: 'pink' });
+    expect(table()).toMatchObject({ seatColours: [green, blue], notice: 'boardsmith.json\'s "colorPalette" has no colour pink. Pick one of red, blue, green, gold.' });
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 3, options: {} });
+    expect(table().seatColours).toEqual([green, blue, red]);
+    await page.receive({ type: 'deal', seed: 'chosen', seats: 2, options: {} });
+    expect(table().seatColours).toEqual([green, blue]);
+  });
+
+  it('gives no seat a colour for a game with no palette, so the board keeps the theme\'s', async () => {
+    const { told } = await hosted();
+    expect(told.at(-1)).toMatchObject({ type: 'table', palette: [], seatColours: [] });
+  });
+
   it('refuses a new seat count for a campaign, whose seats keep what they carried', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': campaignSource });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: join(cwd, '.boardsmith-dev-store.json'), bots: [] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: join(cwd, '.boardsmith-dev-store.json'), bots: [], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
@@ -302,7 +333,7 @@ export const game = rules.world({
 describe("boardsmith dev's table for a boardsmith/stepped world with a clock", () => {
   it('runs a wake on real time once it falls due, and shows it in the move list', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': bellSource });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: null, bots: [] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: null, bots: [], palette: [] });
     hosts.push(host);
     let rang: (shown: ToPage) => void = () => {};
     const rung = new Promise<ToPage>((resolve) => (rang = resolve));
@@ -334,7 +365,7 @@ export const game = rules.world({
 describe("boardsmith dev's table for a boardsmith/stepped world with presence handlers", () => {
   it("runs arrive when a seat's first page opens, depart once its last has stayed closed, and leave when it is given up", async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': porchSource });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
     hosts.push(host);
     const shown: ToPage[] = [];
     let waiting: { readonly until: number; readonly resolve: () => void } | null = null;
@@ -415,7 +446,7 @@ describe("boardsmith dev's campaign", () => {
     const cwd = steppedProject({ 'src/rules/index.ts': campaignSource });
     const store = join(cwd, '.boardsmith-dev-store.json');
     const open = async () => {
-      const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store, bots: [] });
+      const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store, bots: [], palette: [] });
       hosts.push(host);
       const told: ToPage[] = [];
       const page = await host.join((message) => told.push(message));
@@ -441,7 +472,7 @@ describe("boardsmith dev's New game", () => {
   it('keeps dealing from the seed it had when a new game fails to start, through a reload of the rules', async () => {
     const refusing = campaignSource.replace("setup: ({ carried }) => ({", "setup: ({ carried }) => carried !== null ? (() => { throw new Error('no second sitting'); })() : ({");
     const cwd = steppedProject({ 'src/rules/index.ts': refusing });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: join(cwd, '.boardsmith-dev-store.json'), bots: [] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: join(cwd, '.boardsmith-dev-store.json'), bots: [], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
@@ -458,7 +489,7 @@ describe("boardsmith dev's New game", () => {
 
 async function porch() {
   const cwd = steppedProject({ 'src/rules/index.ts': porchSource });
-  const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [] });
+  const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
   hosts.push(host);
   const shown: ToPage[] = [];
   await host.join((message) => shown.push(message));
@@ -492,7 +523,7 @@ export const game = rules.game({
 describe("boardsmith dev's bot and a board's playback", () => {
   async function battle() {
     const cwd = steppedProject({ 'src/rules/index.ts': battleSource });
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2], palette: [] });
     hosts.push(host);
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
@@ -584,7 +615,7 @@ describe("boardsmith dev's table while a bot searches", () => {
     const gate = join(cwd, 'gate');
     const rules = join(cwd, 'src', 'rules', 'index.ts');
     writeFileSync(rules, source(gate));
-    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2] });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [2], palette: [] });
     hosts.push(host);
     const { told, page: listener, tableWhere } = listening();
     const page = await host.join(listener);

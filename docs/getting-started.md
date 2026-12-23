@@ -497,7 +497,9 @@ The bar above the page:
   click asks you to confirm.
 - **Table setup** shows the players, the bot seats, the seed the game was dealt
   from and its options, and deals again from a seed, player count and options
-  you choose. The same seed deals the same game.
+  you choose. The same seed deals the same game. A game with a `colorPalette`
+  gives each seat a colour from it there, never two the same, as the lobby
+  does, and the board shows a change at once.
 - **Save as test** writes the moves so far to `tests/recordings/<time>.json`.
   `boardsmith test` replays every recording and fails, naming the file, when a
   rules change makes a recorded move refused or ends it somewhere else. Commit

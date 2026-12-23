@@ -9,7 +9,7 @@ import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
 const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; notice: string }>();
-const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal] }>();
+const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string] }>();
 
 const seatMenuOpen = ref(false);
 const moreOpen = ref(false);
@@ -98,7 +98,7 @@ function chosen(act: () => void): void {
     </div>
     <p class="dev-bar__notice" role="status">{{ notice }}</p>
     <DevMoveList v-if="movesOpen" :moves="table.moves" :at="table.at" @travel="(to) => emit('travel', to)" />
-    <DevTableSetup v-if="setupOpen" :table="table" @deal="(dealt) => emit('deal', dealt)" />
+    <DevTableSetup v-if="setupOpen" :table="table" @deal="(dealt) => emit('deal', dealt)" @colour="(colourSeat, colour) => emit('colour', colourSeat, colour)" />
   </header>
 </template>
 
@@ -357,6 +357,14 @@ function chosen(act: () => void): void {
   background: var(--bsg-bg);
   color: var(--bsg-ink);
   font: inherit;
+}
+
+.dev-bar__swatch {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--bsg-line);
+  border-radius: 50%;
 }
 
 .dev-bar__deal input[type='number'] {

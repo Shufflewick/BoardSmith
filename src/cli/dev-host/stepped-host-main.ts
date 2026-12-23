@@ -34,6 +34,8 @@ let receivedAt = 0;
 let frameReady = false;
 // The last table whose events this page's seat was sent, which the host waits to hear a playback answer for.
 let lastEventsId: number | undefined;
+// The seat colours the frame was last sent, as the Pub's host sends each seat's lobby choice.
+let seatTheme = '';
 
 const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; notice: string }>({ table: null, seat, following, notice: '' });
 
@@ -53,6 +55,15 @@ function showFrame(fresh: boolean): void {
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
   toFrame({ type: 'game_state', ...rest, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
+}
+
+// The page applies a theme sent again without a reload, so a colour picked in the bar shows at once.
+function showColours(): void {
+  if (!frameReady || shown === null) return;
+  const theme = Object.fromEntries(shown.seatColours.map(({ hex }, index) => [`--bsg-seat-${index + 1}`, hex]));
+  if (JSON.stringify(theme) === seatTheme) return;
+  seatTheme = JSON.stringify(theme);
+  toFrame({ type: 'init', theme });
 }
 
 // The seats the table holds, and this page's seat among them or watching, as its frame shows it.
@@ -103,6 +114,7 @@ createApp({
           onExpire: () => send({ type: 'expire' }),
           onTravel: (to: number) => send({ type: 'travel', to }),
           onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
+          onColour: (chosenSeat: number, colour: string) => send({ type: 'colour', seat: chosenSeat, colour }),
         }),
 }).mount(barRoot);
 
@@ -150,6 +162,7 @@ function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number)
   bar.table = message;
   tell(message, first);
   if (first) takeSeat(message);
+  showColours();
   showRoster();
   showFrame(true);
   if ((seatPage(message, seat).frame?.events.length ?? 0) > 0) {
@@ -183,7 +196,9 @@ function askTable(requestId: string, op: unknown, payload: unknown): void {
 function frameLoaded(): void {
   frameReady = true;
   unanswered.clear();
+  seatTheme = '';
   toFrame({ type: 'init' });
+  showColours();
   // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
   toFrame({ type: 'host_chrome', items: [] });
   showRoster();
