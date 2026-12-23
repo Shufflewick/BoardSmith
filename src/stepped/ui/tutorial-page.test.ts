@@ -19,8 +19,11 @@ function lessonWorkers(game: GameRules<unknown>) {
   };
   const holds: ((held: (() => void)[] | null) => (() => void)[]) [] = [];
   const ended: LessonWorker[] = [];
+  let failLatest = (_message: string) => {};
   const start = (): LessonWorker => {
     let running = true;
+    const errors: ((event: ErrorEvent) => void)[] = [];
+    failLatest = (message) => errors.forEach((listener) => listener(new ErrorEvent('error', { message })));
     let held: (() => void)[] | null = null;
     holds.push((next) => {
       const was = held ?? [];
@@ -39,8 +42,7 @@ function lessonWorkers(game: GameRules<unknown>) {
     });
     const worker: LessonWorker = {
       postMessage: (message) => later(cross(toWorker, message, () => running)),
-      // Only a load that fails sends an error, and these load at once.
-      addEventListener: ((type: string, listener: Listener<FromLesson>) => void (type === 'message' && toPage.push(listener))) as LessonWorker['addEventListener'],
+      addEventListener: ((type: string, listener: Listener<FromLesson> & ((event: ErrorEvent) => void)) => void (type === 'message' ? toPage.push(listener) : errors.push(listener))) as LessonWorker['addEventListener'],
       terminate: () => {
         running = false;
         ended.push(worker);
@@ -58,6 +60,8 @@ function lessonWorkers(game: GameRules<unknown>) {
         if (at === queue) return;
       }
     },
+    // The latest worker fails outside any request, as one the browser ends for running out of memory does.
+    fail: (message: string) => failLatest(message),
     // What the workers started so far send waits until the release this returns, as a bot still searching would.
     hold: () => {
       const holding = [...holds];
@@ -389,9 +393,11 @@ describe('a lesson whose bot is still searching', () => {
     await play(page, 1, 0);
     expect(barText()).toBe('The bot is thinking…');
     await page.fromTable({ type: 'server_request', requestId: 'u1', op: 'undo', payload: { step: 1 } });
+    await page.fromTable({ type: 'server_request', requestId: 'p1', op: 'nextPick', payload: { move: 'add', picks: {} } });
     await play(page, 2, 1);
     expect(answers(page)).toEqual([
       { requestId: 'u1', result: { ok: false, reason: 'Wait until the bot has moved.' } },
+      { requestId: 'p1', result: { ok: false, reason: 'Wait until the bot has moved.' } },
       { requestId: 'r2', result: { ok: false, reason: 'Wait until the bot has moved.' } },
     ]);
     release();
@@ -413,5 +419,39 @@ describe('a lesson whose bot is still searching', () => {
     expect(answers(page)).toEqual([]);
     expect(lastTotal(page)).toBe(0);
     expect(barText()).toBe('Reach six.');
+  });
+});
+
+describe('a lesson run that ends or changes while it is busy', () => {
+  it('retries the lesson the list names when the learner presses Retry before the lesson they chose has started', async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    lessonPicker().value = 'ten';
+    lessonPicker().dispatchEvent(new Event('change'));
+    const release = page.workers.hold();
+    await retry(page);
+    release();
+    await page.idle();
+    expect(lessonPicker().value).toBe('ten');
+    expect(barText()).toBe('Reach ten.');
+    expect(lastTotal(page)).toBe(9);
+  });
+
+  it('answers the move a failed worker owed as unreachable, stops saying the bot is thinking, and lets the learner retry', async () => {
+    const page = await framedTutorial(race as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    page.workers.hold();
+    await play(page, 1, 0);
+    page.workers.fail('Out of memory.');
+    await page.idle();
+    expect(page.toldTable().filter(({ type }) => type === 'server_unreachable')).toEqual([{ source: 'shufflewick', type: 'server_unreachable', requestId: 'r1' }]);
+    expect(notice()).toBe('This lesson cannot go on: Out of memory.');
+    expect(barText()).toBe('Reach six.');
+    await play(page, 2, 0);
+    expect(lastAnswer(page)).toEqual({ ok: false, reason: 'This lesson cannot go on: Out of memory.' });
+    await retry(page);
+    await play(page, 1, 0);
+    expect(lastAnswer(page)).toEqual({ ok: true });
+    expect(lastTotal(page)).toBe(4);
   });
 });

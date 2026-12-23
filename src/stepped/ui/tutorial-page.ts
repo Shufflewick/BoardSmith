@@ -119,18 +119,20 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   let current: Run | null = null;
   let starting: Run | null = null;
   // The move or undo the current run has yet to answer.
-  let asked: string | null = null;
+  let asked: { readonly requestId: string; readonly op: 'play' | 'undo' } | null = null;
   let shown: Shown | null = null;
   let frameReady = false;
   let settings: HostSettings = {};
   const passed = new Set<string>();
 
-  const waiting = (): Run | null => (starting ?? (asked === null ? null : current));
-  const hasBot = (run: Run): boolean => lessonOf(game, run.id).bot !== undefined;
+  // Only a start or a learner's move can set the bot searching.
+  const searching = (): boolean => {
+    const run = starting ?? (asked?.op === 'play' ? current : null);
+    return run !== null && lessonOf(game, run.id).bot !== undefined;
+  };
   const drawBar = (): void => {
-    const busy = waiting();
     progress.textContent = shown?.progress == null ? '' : `Step ${shown.progress.done + 1} of ${shown.progress.steps}`;
-    text.textContent = busy === null ? (shown?.text ?? '') : hasBot(busy) ? 'The bot is thinking…' : 'The lesson is getting ready…';
+    text.textContent = searching() ? 'The bot is thinking…' : (shown?.text ?? '');
   };
   const sendState = (events?: readonly Json[]): void => {
     if (frameReady && shown !== null) toFrame({ type: 'game_state', view: shown.view, log: shown.log, ...(events && { events }), isComplete: false, winners: [] });
@@ -152,6 +154,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     current = run;
     asked = null;
     id = run.id;
+    picker.value = id;
     if (run.begun) {
       tell('');
       const address = new URL(location.href);
@@ -178,9 +181,21 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     if (run !== current) return;
     if (message.type === 'shown') return show(message.shown, message.events);
     if (message.type === 'broke') return tell(message.reason);
-    if (message.requestId === asked) asked = null;
+    if (message.requestId === asked?.requestId) asked = null;
     drawBar();
     respond(message.requestId, message.result);
+  };
+
+  // A worker that fails outside a request ends its run: the move it owed is answered as unreachable, and the learner may retry.
+  const died = (run: Run, reason: string): void => {
+    if (run === starting) return startHeard(run, { type: 'broke', reason });
+    if (run !== current) return;
+    run.worker.terminate();
+    current = null;
+    tell(reason);
+    if (asked !== null) toFrame({ type: 'server_unreachable', requestId: asked.requestId });
+    asked = null;
+    drawBar();
   };
 
   const begin = (chosen: string, begun: boolean): void => {
@@ -188,26 +203,26 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     const run: Run = { id: chosen, worker: startWorker(), begun };
     starting = run;
     run.worker.addEventListener('message', ({ data }) => heard(run, data));
-    run.worker.addEventListener('error', (event) => heard(run, { type: 'broke', reason: lessonBroke(new Error(event.message || 'its rules could not be loaded.')) }));
+    run.worker.addEventListener('error', (event) => died(run, lessonBroke(new Error(event.message || 'its rules could not be loaded.'))));
     run.worker.postMessage({ type: 'start', lesson: chosen });
     drawBar();
   };
   picker.addEventListener('change', () => begin(picker.value, true));
-  retry.addEventListener('click', () => begin(id, true));
+  // Retry starts again the lesson the list names, the one starting if the learner just chose it.
+  retry.addEventListener('click', () => begin(picker.value, true));
 
   // Why the page takes no request now, or null when the lesson shown can answer it.
   const refusal = (op: Request['op']): string | null => {
     if (!ANSWERED.has(op)) return `The tutorial answers nextPick, play and undo, not ${String(op)}.`;
     if (current === null && starting === null) return notice.textContent;
-    const holdsUp = current === null ? starting : op === 'nextPick' ? null : waiting();
-    if (holdsUp === null) return null;
-    return hasBot(holdsUp) ? 'Wait until the bot has moved.' : 'Wait until the lesson is ready.';
+    if (starting === null && asked === null) return null;
+    return searching() ? 'Wait until the bot has moved.' : 'Wait until the lesson is ready.';
   };
 
   const answer = ({ requestId, op, payload }: Request): void => {
     const refused = refusal(op);
     if (refused !== null) return respond(requestId, { ok: false, reason: refused });
-    if (op !== 'nextPick') asked = requestId;
+    if (op !== 'nextPick') asked = { requestId, op };
     current!.worker.postMessage({ type: 'request', requestId, op, payload } as ToLesson);
     drawBar();
   };
