@@ -4,6 +4,7 @@ import type { InlineConfig, Plugin } from 'vite';
 import { packageSourceFile } from '../commands/game-runtime.js';
 import { toPosix } from './posix-path.js';
 import { escapeHtml } from './project-scaffold.js';
+import { STATE_VIEW, STATE_VIEW_PARAM } from '../dev-host/state-view.js';
 import type { GameRules } from '../../stepped/index.js';
 
 // Where a boardsmith/stepped game keeps its board, if it has one; the page shows the action panel either way.
@@ -50,16 +51,31 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
 }
 
 // Globs, not imports, so dev notices a board or labels file added or deleted while it runs.
-const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined): string =>
-  [
+const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string => {
+  const board = JSON.stringify(`/${STEPPED_BOARD}`);
+  const coverage = JSON.stringify(`/${STEPPED_COVERAGE}`);
+  // Dev loads the board only when it mounts it, so its "Show state, not board" works while the board cannot load; a build always mounts it.
+  const mounted = serving
+    ? [
+        `const stateView = new URLSearchParams(location.search).get(${JSON.stringify(STATE_VIEW_PARAM)}) === ${JSON.stringify(STATE_VIEW)};`,
+        `const boards = import.meta.glob(${board}, { import: 'default' });`,
+        `const coverage = import.meta.glob(${coverage});`,
+        `const board = stateView ? undefined : await boards[${board}]?.();`,
+        `const covered = stateView ? undefined : await coverage[${coverage}]?.();`,
+      ]
+    : [
+        `const board = import.meta.glob(${board}, { eager: true, import: 'default' })[${board}];`,
+        `const covered = import.meta.glob(${coverage}, { eager: true })[${coverage}];`,
+      ];
+  return [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
-    `const boards = import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
+    ...mounted,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
-    `const coverage = import.meta.glob(${JSON.stringify(`/${STEPPED_COVERAGE}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: coverage[${JSON.stringify(`/${STEPPED_COVERAGE}`)}], playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
+};
 
 const rulesImport = (rulesPath: string): string => `import { game } from ${JSON.stringify(toPosix(join(rulesPath, 'index.ts')))};`;
 
@@ -90,13 +106,17 @@ export function steppedPages(cwd: string, game: GameRules<unknown>): ReadonlyMap
 // The page entries, generated so every game mounts its board and its tutorial the same way; each page is served as the HTML at its path.
 function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unknown>, firstTurnTip: string | undefined): Plugin {
   const pages = steppedPages(cwd, game);
+  let serving = false;
   return {
     name: 'boardsmith:stepped-page',
     enforce: 'pre',
+    configResolved: (config) => {
+      serving = config.command === 'serve';
+    },
     resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) || isLessonWorker(id) ? id : undefined),
     load: (id) => {
       if (isLessonWorker(id)) return WORKER_IMPORT.test(id) ? undefined : lessonWorkerModule(rulesPath);
-      return id === ENTRY_ID ? entryModule(game, firstTurnTip) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
+      return id === ENTRY_ID ? entryModule(game, firstTurnTip, serving) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
     },
   };
 }

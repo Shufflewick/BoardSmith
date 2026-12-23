@@ -33,7 +33,7 @@ describe("a boardsmith/stepped game's table page in dev", () => {
         socket.addEventListener('message', listen);
       });
     // The board as the page imports it, once Vite has expanded the glob.
-    const mounted = async () => /^import .* from "[^"]*\/src\/ui\/Board\.vue";/m.test((await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code);
+    const mounted = async () => /import\("[^"]*\/src\/ui\/Board\.vue"\)/.test((await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code);
     try {
       await heard('connected');
       expect(await mounted()).toBe(false);
@@ -56,6 +56,21 @@ describe("a boardsmith/stepped game's table page in dev", () => {
 });
 
 describe("a boardsmith/stepped game's table page entry", () => {
+  it("in dev loads the board and its coverage only when it mounts them, so a board that fails to load leaves dev's state view working", async () => {
+    const cwd = steppedProject();
+    mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
+    writeFileSync(join(cwd, STEPPED_BOARD), '<template><p>Board</p></template>\n');
+    writeFileSync(join(cwd, STEPPED_COVERAGE), "export default ['move'];\n");
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
+    const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
+    try {
+      const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
+      expect(entry).not.toMatch(/import [^;(]* from "[^"]*\/src\/ui\/(Board\.vue|coverage\.ts)"/);
+      expect(entry).toMatch(/import\("[^"]*\/src\/ui\/Board\.vue"\)/);
+    } finally {
+      await server.close();
+    }
+  });
   it("hands the Action Panel the game's labels file when it has one", async () => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
@@ -65,7 +80,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
       expect(entry).toMatch(/^import \* as \w+ from "[^"]*\/src\/ui\/labels\.ts";/m);
-      expect(entry).toMatch(/mountTable\('#app', \{ board: [^,]+, labels: \w+\["\/src\/ui\/labels\.ts"\], coverage: [^,]+, playerStats: [^}]+\}\)/);
+      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: \w+\["\/src\/ui\/labels\.ts"\], coverage: covered, playerStats: [^}]+\}\)/);
     } finally {
       await server.close();
     }
@@ -78,8 +93,8 @@ describe("a boardsmith/stepped game's table page entry", () => {
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
-      expect(entry).toMatch(/^import \* as \w+ from "[^"]*\/src\/ui\/coverage\.ts";/m);
-      expect(entry).toMatch(/mountTable\('#app', \{ board: [^,]+, labels: [^,]+, coverage: \w+\["\/src\/ui\/coverage\.ts"\], playerStats: [^}]+\}\)/);
+      expect(entry).toMatch(/import\("[^"]*\/src\/ui\/coverage\.ts"\)/);
+      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: [^,]+, coverage: covered, playerStats: [^}]+\}\)/);
     } finally {
       await server.close();
     }
@@ -93,7 +108,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
       expect(entry).toMatch(/^import \{ default as \w+ \} from "[^"]*\/src\/ui\/PlayerStats\.vue";/m);
-      expect(entry).toMatch(/mountTable\('#app', \{ board: [^,]+, labels: [^,]+, coverage: [^,]+, playerStats: \w+\["\/src\/ui\/PlayerStats\.vue"\] \}\)/);
+      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: [^,]+, coverage: covered, playerStats: \w+\["\/src\/ui\/PlayerStats\.vue"\] \}\)/);
     } finally {
       await server.close();
     }

@@ -7,6 +7,7 @@ import type { Deal, DevTableShown } from './stepped-dev-table.js';
 import { followedSeat } from './follow-seat.js';
 import { pagePlayback } from './page-playback.js';
 import { seatPage } from './seat-page.js';
+import { STATE_VIEW, STATE_VIEW_PARAM } from './state-view.js';
 import SteppedDevBar from './SteppedDevBar.vue';
 
 const SOCKET = '/__boardsmith-stepped';
@@ -19,13 +20,24 @@ iframe { width: 100%; height: 100%; border: 0; display: block; }`;
 document.head.append(style);
 
 const barRoot = document.createElement('div');
-const frame = Object.assign(document.createElement('iframe'), { src: TABLE_PAGE, title: 'Table' });
-document.body.append(barRoot, frame);
-
+const query = new URLSearchParams(location.search);
 // An address with no seat follows whose turn it is.
-const asked = new URLSearchParams(location.search).get('seat');
+const asked = query.get('seat');
 let seat = Number(asked ?? '1');
 let following = asked === null;
+let stateView = query.get(STATE_VIEW_PARAM) === STATE_VIEW;
+const tablePage = () => (stateView ? `${TABLE_PAGE}?${STATE_VIEW_PARAM}=${STATE_VIEW}` : TABLE_PAGE);
+const frame = Object.assign(document.createElement('iframe'), { src: tablePage(), title: 'Table' });
+document.body.append(barRoot, frame);
+
+// The address keeps the seat a tab is stopped on and the state view, so a reload comes back to both.
+function keepAddress(): void {
+  const kept = new URLSearchParams();
+  if (!following) kept.set('seat', String(seat));
+  if (stateView) kept.set(STATE_VIEW_PARAM, STATE_VIEW);
+  const search = kept.toString();
+  history.replaceState(null, '', search === '' ? location.pathname : `?${search}`);
+}
 let shown: Extract<ToPage, { type: 'table' }> | null = null;
 // The frame's playback, which the host's bots and a following tab wait out.
 const playback = pagePlayback();
@@ -37,7 +49,7 @@ let frameReady = false;
 // The seat colours the frame was last sent, as the Pub's host sends each seat's lobby choice.
 let seatTheme = '';
 
-const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; notice: string }>({ table: null, seat, following, notice: '' });
+const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string }>({ table: null, seat, following, stateView, notice: '' });
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
@@ -72,19 +84,31 @@ function showRoster(): void {
   toFrame({ type: 'roster', viewer: seatPage(shown, seat).viewer, players: shown.players });
 }
 
-// The frame reloads for the new seat, so nothing the old one sent or was owed reaches it.
-function changeSeat(next: number): void {
-  history.replaceState(null, '', following ? location.pathname : `?seat=${next}`);
-  bar.following = following;
-  if (next === seat) return;
-  seat = next;
-  bar.seat = seat;
-  changingSeat = true;
-  send({ type: 'seat', seat });
+// Nothing a reloaded frame sent or was owed reaches the one that replaces it, and the reload adds no step for Back to undo under the bar.
+function reloadFrame(): void {
   unanswered.clear();
   frameReady = false;
   answerPlayback(playback.reloaded());
-  frame.src = TABLE_PAGE;
+  frame.contentWindow!.location.replace(tablePage());
+}
+
+function changeSeat(next: number): void {
+  const before = seat;
+  seat = next;
+  keepAddress();
+  bar.following = following;
+  if (next === before) return;
+  bar.seat = seat;
+  changingSeat = true;
+  send({ type: 'seat', seat });
+  reloadFrame();
+}
+
+function toggleStateView(): void {
+  stateView = !stateView;
+  bar.stateView = stateView;
+  keepAddress();
+  reloadFrame();
 }
 
 // The newest table with events the frame plays back nothing of, which ends the host's wait for it and any before it.
@@ -113,6 +137,7 @@ createApp({
             changeSeat(seat);
             follow();
           },
+          onStateView: toggleStateView,
           onLeave: () => send({ type: 'leave', seat }),
           onRestart: () => send({ type: 'restart' }),
           onSave: () => send({ type: 'save' }),
@@ -131,7 +156,7 @@ function seatProblem(table: DevTableShown, first: boolean): string | undefined {
   if (first) {
     seat = 1;
     bar.seat = seat;
-    history.replaceState(null, '', '?seat=1');
+    keepAddress();
   } else changeSeat(1);
   return `There is no seat ${Number.isInteger(missing) ? missing : asked} at this table of ${table.seats}, so this tab plays seat 1.`;
 }
