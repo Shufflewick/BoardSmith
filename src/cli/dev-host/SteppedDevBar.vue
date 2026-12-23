@@ -10,8 +10,8 @@ import DevMoveList from './DevMoveList.vue';
 import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
-const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; notice: string }>();
-const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
+const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; stateView: boolean; notice: string }>();
+const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
 
 const seatMenuOpen = ref(false);
 const moreOpen = ref(false);
@@ -96,6 +96,7 @@ function chosen(act: () => void): void {
         >Run out the timer</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="closeMenus(); movesOpen = !movesOpen">Moves ({{ table.moves.length }})</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': setupOpen }" :aria-expanded="setupOpen" aria-controls="dev-setup" @click="closeMenus(); setupOpen = !setupOpen">Table setup</button>
+        <button type="button" class="dev-bar__button" :class="{ 'is-on': stateView }" :aria-pressed="stateView" @click="chosen(() => emit('stateView'))">Show state, not board</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': debugOpen }" :aria-expanded="debugOpen" aria-controls="dev-debug" @click="closeMenus(); debugOpen = !debugOpen">Debug</button>
         <button type="button" class="dev-bar__button" @click="chosen(() => emit('save'))">Save as test</button>
       </div>

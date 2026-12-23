@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// `boardsmith dev`'s "Show state, not board" over a stepped game with a board (#2186): the state view and the Action Panel in the board's place, kept through a reload and a following tab's seat change, and the board back at the same position.
+import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+
+const DESKTOP = { width: 1440, height: 900 };
+
+const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
+const rules = rulesFor(schema);
+
+const take = rules.move({ label: 'Take a stone', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, seats }) => {
+  draft.stones -= 1;
+  draft.turn = nextSeat(seat, seats);
+});
+
+export const game = rules.game({ name: 'Pile', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1 }), moves: { take } });
+`;
+
+const BOARD = `<script setup lang="ts">
+import { useSeat } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const seat = useSeat<typeof game>();
+</script>
+
+<template>
+  <div data-testid="pile">
+    <p data-testid="pile-stones">{{ seat.view?.data.stones }}</p>
+    <button type="button" @click="seat.start('take')">Take from the pile</button>
+  </div>
+</template>
+`;
+
+const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import type { game } from '../rules/index.js';
+
+const coverage: BoardCoverage<typeof game> = ['take'];
+
+export default coverage;
+`;
+
+const tableOf = (page) => page.frameLocator('iframe');
+const toggle = (page) => page.getByRole('button', { name: 'Show state, not board' });
+const panelTake = (page) => tableOf(page).locator('#bs-actionbar').getByRole('button', { name: 'Take a stone' });
+const stateStones = (page) => tableOf(page).getByRole('definition').first();
+const seatShown = (page) => page.locator('[aria-controls="dev-seat-menu"]').textContent().then((text) => text.replace('▾', '').trim());
+
+async function onSeat(page, label) {
+  const seen = await waitUntil(() => seatShown(page), (text) => text === label);
+  assert(seen === label, `the seat menu reads ${JSON.stringify(seen)}, not ${JSON.stringify(label)}`);
+}
+
+async function showsState(page, stones) {
+  await tableOf(page).getByRole('definition').first().waitFor({ timeout: 60_000 });
+  const shown = await waitUntil(() => stateStones(page).textContent(), (text) => text === String(stones));
+  assert(shown === String(stones), `the state view shows ${shown} stones, not ${stones}`);
+  assert((await tableOf(page).getByTestId('pile').count()) === 0, 'the board shows beside the state view');
+  assert((await toggle(page).getAttribute('aria-pressed')) === 'true', 'the toggle does not read as on');
+}
+
+await runBrowserRegression(
+  { script: 'stepped-state-view-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] },
+  async ({ launch, hostUrl }) => {
+    const browser = await launch();
+    try {
+      const page = await browser.newPage({ viewport: DESKTOP });
+      await page.goto(hostUrl);
+      await check('the board shows, with the Action Panel closed on the move it makes, and plays a move', async () => {
+        await tableOf(page).getByTestId('pile').waitFor({ timeout: 60_000 });
+        assert((await toggle(page).getAttribute('aria-pressed')) === 'false', 'the toggle reads as on before it is pressed');
+        assert(!(await panelTake(page).isVisible()), 'the Action Panel shows the move the board makes');
+        await tableOf(page).getByRole('button', { name: 'Take from the pile' }).click();
+        await onSeat(page, 'Following · Seat 2');
+        await tableOf(page).getByTestId('pile-stones').getByText('14').waitFor({ timeout: 60_000 });
+      });
+      await check('the toggle shows the state in place of the board, with the Action Panel open, and the panel plays the move', async () => {
+        await toggle(page).click();
+        await showsState(page, 14);
+        await panelTake(page).click();
+        await onSeat(page, 'Following · Seat 1');
+        await showsState(page, 13);
+      });
+      await check('the state view holds across a reload', async () => {
+        await page.reload();
+        await onSeat(page, 'Following · Seat 1');
+        await showsState(page, 13);
+      });
+      await check('toggling back shows the board at the same position', async () => {
+        await toggle(page).click();
+        await tableOf(page).getByTestId('pile-stones').getByText('13').waitFor({ timeout: 60_000 });
+        assert((await toggle(page).getAttribute('aria-pressed')) === 'false', 'the toggle still reads as on');
+        await tableOf(page).getByRole('button', { name: 'Take from the pile' }).click();
+        await onSeat(page, 'Following · Seat 2');
+        await tableOf(page).getByTestId('pile-stones').getByText('12').waitFor({ timeout: 60_000 });
+      });
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+    return summarise("for boardsmith dev's state view over a stepped game's board");
+  },
+);

@@ -4,6 +4,7 @@ import type { InlineConfig, Plugin } from 'vite';
 import { packageSourceFile } from '../commands/game-runtime.js';
 import { toPosix } from './posix-path.js';
 import { escapeHtml } from './project-scaffold.js';
+import { STATE_VIEW, STATE_VIEW_PARAM } from '../dev-host/state-view.js';
 import type { GameRules } from '../../stepped/index.js';
 
 // Where a boardsmith/stepped game keeps its board, if it has one; the page shows the action panel either way.
@@ -49,13 +50,14 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
   ].join('\n');
 }
 
-// Globs, not imports, so dev notices a board or labels file added or deleted while it runs.
-const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined): string =>
+// Globs, not imports, so dev notices a board or labels file added or deleted while it runs; only dev reads its "Show state, not board", so a build always mounts the board.
+const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string =>
   [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
-    `const boards = import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
+    `const stateView = ${serving ? `new URLSearchParams(location.search).get(${JSON.stringify(STATE_VIEW_PARAM)}) === ${JSON.stringify(STATE_VIEW)}` : 'false'};`,
+    `const boards = stateView ? {} : import.meta.glob(${JSON.stringify(`/${STEPPED_BOARD}`)}, { eager: true, import: 'default' });`,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
-    `const coverage = import.meta.glob(${JSON.stringify(`/${STEPPED_COVERAGE}`)}, { eager: true });`,
+    `const coverage = stateView ? {} : import.meta.glob(${JSON.stringify(`/${STEPPED_COVERAGE}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
     `mountTable('#app', { board: boards[${JSON.stringify(`/${STEPPED_BOARD}`)}], labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: coverage[${JSON.stringify(`/${STEPPED_COVERAGE}`)}], playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
@@ -90,13 +92,17 @@ export function steppedPages(cwd: string, game: GameRules<unknown>): ReadonlyMap
 // The page entries, generated so every game mounts its board and its tutorial the same way; each page is served as the HTML at its path.
 function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unknown>, firstTurnTip: string | undefined): Plugin {
   const pages = steppedPages(cwd, game);
+  let serving = false;
   return {
     name: 'boardsmith:stepped-page',
     enforce: 'pre',
+    configResolved: (config) => {
+      serving = config.command === 'serve';
+    },
     resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) || isLessonWorker(id) ? id : undefined),
     load: (id) => {
       if (isLessonWorker(id)) return WORKER_IMPORT.test(id) ? undefined : lessonWorkerModule(rulesPath);
-      return id === ENTRY_ID ? entryModule(game, firstTurnTip) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
+      return id === ENTRY_ID ? entryModule(game, firstTurnTip, serving) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
     },
   };
 }

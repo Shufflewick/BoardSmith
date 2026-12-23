@@ -500,6 +500,10 @@ The bar above the page:
   you choose. The same seed deals the same game. A game with a `colorPalette`
   gives each seat a colour from it there, never two the same, as the lobby
   does, and the board shows a change at once.
+- **Show state, not board** shows the seat's view as fields in place of your
+  board, with the Action Panel open on every move, to check the rules alone or
+  tell a board bug from a rules bug. It stays on through a reload and a seat
+  change; press it again for the board.
 - **Debug** shows the whole state, every hidden field included and marked with
   who sees it, and, for the seats you tick, each seat's view, log and moves
   (with the reason for each greyed one) side by side. In a table game, "Edit
