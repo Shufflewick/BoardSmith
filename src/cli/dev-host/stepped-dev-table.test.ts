@@ -582,12 +582,35 @@ describe("the dev host's debug panel", () => {
       expect(table.shown()).toMatchObject({ moves: [{ seat: 1 }], data: { tokens: { 1: 1, 2: 2, 3: 1 }, turn: 2 } });
     });
 
-    it('deals from the game\'s own setup, and says so, when reloaded rules declare a field the edited start leaves out', () => {
-      const start = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).edit({ tokens: {}, turn: 1 });
+    it("deals from the deal, drops the moves made from the edit, and says so, when reloaded rules declare a field the edited start leaves out (#2185 review F2, F7)", () => {
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      const start = table.edit({ tokens: {}, turn: 2 });
+      make(table, 2);
       const grown = { ...game, schema: defineSchema({ tokens: value<Record<string, number>>(), turn: value<number>(), round: value<number>() }), setup: () => ({ tokens: {}, turn: 1, round: 1 }) } as GameRules<unknown>;
       const reloaded = createDevTable(grown, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [], edited: start });
-      expect(reloaded.shown()).toMatchObject({ notice: 'The edited start leaves out round, which the schema of Tokens declares now, so dev dealt from its own setup.', data: { round: 1 } });
+      expect(reloaded.resume(table.recording().moves)).toBeUndefined();
+      expect(reloaded.shown()).toMatchObject({ moves: [], notice: 'The edited start leaves out round, which the schema of Tokens declares now, so dev dealt from its own setup and dropped the moves made from the edit.', data: { round: 1 } });
       expect(reloaded.edited()).toBeNull();
+      const scenario = { ...grown, scenarios: { Late: () => ({ tokens: {}, turn: 2, round: 9 }) } } as GameRules<unknown>;
+      const dealt = createDevTable(scenario, { seats: 2, seed: 'dev', options: {}, scenario: 'Late', carried: null, bots: [], edited: start });
+      expect(dealt.shown()).toMatchObject({ notice: 'The edited start leaves out round, which the schema of Tokens declares now, so dev dealt from the scenario "Late" and dropped the moves made from the edit.', data: { round: 9 } });
+    });
+
+    it('issues ids past every id the edit holds, and moves each seat on a step, so a move sent from the board before the edit is refused (#2185 review F1, F4)', () => {
+      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+      const before = table.shown().frames[1]!.view.offers!.step;
+      table.edit({ tokens: { 1: 1, 2: 2, 7: 1 }, turn: 1 });
+      expect(table.play(1, { move: 'make', picks: {}, step: before }, 0)).toMatchObject({ ok: false, reason: expect.stringContaining('earlier step') });
+      make(table, 1);
+      expect(table.shown().data).toEqual({ tokens: { 1: 1, 2: 2, 7: 1, 8: 1 }, turn: 2 });
+    });
+
+    it('starts a reloaded table from a frozen copy of the edit, as rules that change state by mistake throw on any other table (#2185 review F3)', () => {
+      const start = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).edit({ tokens: {}, turn: 1 });
+      const make = game.moves['make'] as unknown as { readonly options: object };
+      const careless = { ...game, moves: { make: { ...make, options: { ...make.options, who: (state: { tokens: object }) => (Object.assign(state.tokens, { 9: 1 }), 1) } } } } as unknown as GameRules<unknown>;
+      expect(() => createDevTable(careless, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).shown()).toThrow('not extensible');
+      expect(() => createDevTable(careless, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [], edited: structuredClone(start) })).toThrow('not extensible');
     });
 
     it('is refused for a world, whose presence and pending wakes a new start would clear', () => {

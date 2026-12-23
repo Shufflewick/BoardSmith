@@ -182,6 +182,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
 function recordedStart(rules: GameRules<unknown>, recording: Recording): State<unknown> {
   const { seats, seed, position, scenario } = recording;
   if (position === undefined) return start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null, ...(scenario === undefined ? {} : { scenario }) }).state;
+  if (typeof position.nextId !== 'number') throw new Error("The recording's position holds only the game's data, as recordings made before positions held the whole state did. Record the game again.");
   const missing = undeclared(rules, position.data);
   if (missing !== undefined) throw new Error(`The recording starts from a position that leaves out ${missing}, which the schema of ${rules.name} declares. Give ${missing} a value.`);
   return position;

@@ -18,7 +18,10 @@ const tab = ref<(typeof TABS)[number]>('State');
     <div class="dev-bar__tabs" role="tablist" aria-label="Debug views">
       <button v-for="name in TABS" :key="name" type="button" role="tab" class="dev-bar__button" :aria-selected="tab === name" :class="{ 'is-on': tab === name }" @click="tab = name">{{ name }}</button>
     </div>
-    <DevDebugState v-if="tab === 'State'" :table="table" @edit="(data) => emit('edit', data)" />
-    <DevDebugSeats v-else :table="table" :tab="tab" />
+    <!-- Kept alive, so an edit half written and the seats ticked outlast a visit to another tab. -->
+    <KeepAlive>
+      <DevDebugState v-if="tab === 'State'" :table="table" @edit="(data) => emit('edit', data)" />
+      <DevDebugSeats v-else :table="table" :tab="tab" />
+    </KeepAlive>
   </section>
 </template>

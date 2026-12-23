@@ -102,7 +102,8 @@ function chosen(act: () => void): void {
     </div>
     <p class="dev-bar__notice" role="status">{{ notice }}</p>
     <DevMoveList v-if="movesOpen" :moves="table.moves" :at="table.at" @travel="(to) => emit('travel', to)" />
-    <DevDebugPanel v-if="debugOpen" :table="table" @edit="(data) => emit('edit', data)" />
+    <!-- Kept alive, so closing the panel keeps an edit half written. -->
+    <KeepAlive><DevDebugPanel v-if="debugOpen" :table="table" @edit="(data) => emit('edit', data)" /></KeepAlive>
     <DevTableSetup v-if="setupOpen" :table="table" @deal="(dealt) => emit('deal', dealt)" @colour="(colourSeat, colour) => emit('colour', colourSeat, colour)" />
   </header>
 </template>

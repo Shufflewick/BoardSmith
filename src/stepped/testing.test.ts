@@ -69,6 +69,10 @@ describe('the boardsmith/stepped test kit', () => {
     expect(() => replay(game, { seats: 1, seed: 'test', position: { ...position, data: {} }, moves: [], data: {} })).toThrow('The recording starts from a position that leaves out marks, which the schema of Marks declares. Give marks a value.');
   });
 
+  it('refuses a recording whose position is the data alone, as older recordings kept it, saying to record it again (#2185 review F8)', () => {
+    expect(() => replay(checkers, { seats: 2, seed: 'test', position: jumps as never, moves: [], data: jumps })).toThrow("The recording's position holds only the game's data, as recordings made before positions held the whole state did. Record the game again.");
+  });
+
   it('refuses a recorded wake with no due time or clock time, naming it, as a recording made before wakes could repeat has', () => {
     const kindle = { seat: 1, move: 'kindle', picks: { logs: 1 }, now: 0 };
     const old = { wake: 'burn:1', move: 'settleBurn', args: { seat: 1 }, now: MS_PER_LOG } as never;

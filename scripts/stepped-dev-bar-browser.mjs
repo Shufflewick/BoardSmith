@@ -177,6 +177,12 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       const refused = 'The edit leaves out turn, which the schema of Pile declares. Give turn a value.';
       const notice = await waitUntil(() => page.locator('.dev-bar__notice').textContent(), (text) => text === refused);
       assert(notice === refused, `the bar says ${JSON.stringify(notice)}`);
+      await debug.getByRole('tab', { name: 'Views' }).click();
+      await page.getByRole('button', { name: 'Debug' }).click();
+      await page.getByRole('button', { name: 'Debug' }).click();
+      await debug.getByRole('tab', { name: 'State' }).click();
+      const kept = await state.getByLabel(/starts again from/).inputValue();
+      assert(kept === JSON.stringify({ stones: 4 }), `another tab and closing the panel lost the edit, which reads ${kept}`);
       await state.getByLabel(/starts again from/).fill(JSON.stringify({ stones: 4, turn: 2 }));
       await state.getByRole('button', { name: 'Start from this' }).click();
       await shows(page, 'Following · Seat 2');

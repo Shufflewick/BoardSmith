@@ -77,12 +77,21 @@ function hiddenFields({ fields, pieces }: SchemaJson): HiddenField[] {
   return found;
 }
 
-// Reloaded rules may declare a field the edited start leaves out, which deals from the game's own setup, and says so.
-function editedStart(game: GameRules<unknown>, edited: RecordedPosition | null, refused: string[]): RecordedPosition | null {
+// Reloaded rules may declare a field the edited start leaves out, which deals from the deal instead, and says so. Frozen again, as the copy a worker is sent is not.
+function editedStart(game: GameRules<unknown>, edited: RecordedPosition | null, deal: Deal, refused: string[]): RecordedPosition | null {
   const missing = edited === null ? undefined : undeclared(game, edited.data);
-  if (missing === undefined) return edited;
-  refused.push(`The edited start leaves out ${missing}, which the schema of ${game.name} declares now, so dev dealt from its own setup.`);
+  if (missing === undefined) return edited === null ? null : (freezeJson(edited, 'the edited start') as unknown as RecordedPosition);
+  const dealt = deal.scenario === undefined ? 'its own setup' : `the scenario "${deal.scenario}"`;
+  refused.push(`The edited start leaves out ${missing}, which the schema of ${game.name} declares now, so dev dealt from ${dealt} and dropped the moves made from the edit.`);
   return null;
+}
+
+// The highest whole-number id the data holds, as a key or a value, so ids issued after an edit pass every id the author wrote.
+function highestId(data: Json): number {
+  if (typeof data === 'string') return /^\d+$/.test(data) ? Number(data) : 0;
+  if (data === null || typeof data !== 'object') return 0;
+  const entries = Array.isArray(data) ? data.map((value) => ['', value] as const) : Object.entries(data);
+  return Math.max(0, ...entries.map(([key, value]) => Math.max(highestId(key), highestId(value))));
 }
 
 // What a new game starts from.
@@ -136,9 +145,11 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // Reloaded rules may no longer declare the scenario the last deal chose, which deals from the game's own setup.
   const declared = options.scenario !== undefined && Object.hasOwn(game.scenarios ?? {}, options.scenario);
   if (options.scenario !== undefined && !declared) refused.push(`${game.name} has no scenario "${options.scenario}" now, so dev dealt from its own setup.`);
-  let edited = editedStart(game, options.edited ?? null, refused);
-  const hidden = hiddenFields(schemaJson(game.schema));
   let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(accepted)), ...(declared ? { scenario: options.scenario } : {}) };
+  let edited = editedStart(game, options.edited ?? null, deal, refused);
+  // The moves the last table made were made from the edit, so with it dropped none of them are played.
+  const editDropped = options.edited != null && edited === null;
+  const hidden = hiddenFields(schemaJson(game.schema));
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
@@ -451,7 +462,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       if (game.world === true) throw new Error(`Dev edits a table game's state, not a world's: starting ${game.name} again would clear who is present and the wakes pending.`);
       const missing = undeclared(game, data);
       if (missing !== undefined) throw new Error(`The edit leaves out ${missing}, which the schema of ${game.name} declares. Give ${missing} a value.`);
-      const from = freezeJson({ ...positions[at]!.state, data }, 'the edit') as unknown as RecordedPosition;
+      const { state } = positions[at]!;
+      // Every seat moves on a step, so a move sent from the board before the edit is refused as stale.
+      const steps = Object.fromEntries(Object.entries(state.steps).map(([seat, step]) => [seat, step + 1]));
+      const from = freezeJson({ ...state, data, steps, nextId: Math.max(state.nextId, highestId(data) + 1) }, 'the edit') as unknown as RecordedPosition;
       startAgain(() => (edited = from));
       return from;
     },
@@ -464,6 +478,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       return deal;
     },
     resume(list: readonly RecordedStep[]): string | undefined {
+      if (editDropped) return undefined;
       const { dropped } = replay(list);
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
