@@ -4,6 +4,7 @@ import { themeCSS } from '../../ui/theme.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
 import { followedSeat } from './follow-seat.js';
+import { pagePlayback } from './page-playback.js';
 import { seatPage } from './seat-page.js';
 import SteppedDevBar from './SteppedDevBar.vue';
 
@@ -25,15 +26,13 @@ const asked = new URLSearchParams(location.search).get('seat');
 let seat = Number(asked ?? '1');
 let following = asked === null;
 let shown: Extract<ToPage, { type: 'table' }> | null = null;
-// Whether the frame is playing back the last events it was sent, which a following tab waits out before it changes seat.
-let playingBack = false;
+// The frame's playback, which the host's bots and a following tab wait out.
+const playback = pagePlayback();
 // The host shows the table again for this page's own seat change, which says nothing new, so the bar keeps what it said.
 let changingSeat = false;
 // This page's clock when the table came, which the frame needs to read the deadline on its own clock; kept when the frame is shown the table again.
 let receivedAt = 0;
 let frameReady = false;
-// The last table whose events this page's seat was sent, which the host waits to hear a playback answer for.
-let lastEventsId: number | undefined;
 // The seat colours the frame was last sent, as the Pub's host sends each seat's lobby choice.
 let seatTheme = '';
 
@@ -83,12 +82,17 @@ function changeSeat(next: number): void {
   send({ type: 'seat', seat });
   unanswered.clear();
   frameReady = false;
-  playingBack = false;
+  answerPlayback(playback.reloaded());
   frame.src = TABLE_PAGE;
 }
 
+// The newest table with events the frame plays back nothing of, which ends the host's wait for it and any before it.
+function answerPlayback(eventsId: number | undefined): void {
+  if (eventsId !== undefined) send({ type: 'playback', holding: false, eventsId });
+}
+
 function follow(): void {
-  if (following && shown !== null && !playingBack) changeSeat(followedSeat(shown, seat));
+  if (following && shown !== null && !playback.playing) changeSeat(followedSeat(shown, seat));
 }
 
 // Until the first table comes there is no seat to show, only what the bar may say.
@@ -165,12 +169,7 @@ function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number)
   showColours();
   showRoster();
   showFrame(true);
-  if ((seatPage(message, seat).frame?.events.length ?? 0) > 0) {
-    lastEventsId = message.eventsId;
-    playingBack = frameReady;
-    // A frame still loading plays nothing back, so the host's bots need not wait for it.
-    if (!frameReady) send({ type: 'playback', holding: false, eventsId: lastEventsId });
-  }
+  answerPlayback(playback.shown(message, seat, frameReady));
   follow();
 }
 
@@ -203,17 +202,18 @@ function frameLoaded(): void {
   toFrame({ type: 'host_chrome', items: [] });
   showRoster();
   showFrame(false);
-  // A fresh frame holds nothing, whatever the one before it held; before any table with events, the socket may still be connecting and the host awaits no answer.
-  if (lastEventsId !== undefined) send({ type: 'playback', holding: false, eventsId: lastEventsId });
-  playingBack = false;
+  // Before any table with events, the socket may still be connecting and the host awaits no answer.
+  answerPlayback(playback.reloaded());
   follow();
 }
 
 // The host's bots wait while the frame holds the page; a following tab waits until the last events have played.
 function playbackChanged(data: { readonly holding?: unknown; readonly playing?: unknown; readonly eventsId?: number }): void {
   send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
-  if (data.eventsId !== lastEventsId || data.playing !== false) return;
-  playingBack = false;
+  if (data.playing !== false) return;
+  const ended = playback.ended(data.eventsId);
+  if (ended === undefined) return;
+  if (ended !== data.eventsId) answerPlayback(ended);
   follow();
 }
 
