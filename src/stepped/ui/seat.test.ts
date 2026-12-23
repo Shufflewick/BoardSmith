@@ -363,7 +363,7 @@ describe("a board's playback", () => {
     await seat.start('move');
     const battle = playback();
     seat.hold('The battle is playing.', battle.done);
-    expect(seat.holding).toBe('The battle is playing.');
+    expect(seat.holding).toEqual({ reason: 'The battle is playing.', open: [] });
     expect(seat.making).toBeNull();
     expect(seat.moves.map((offer) => [offer.available, !offer.available && offer.reason])).toEqual(seat.moves.map(() => [false, 'The battle is playing.']));
     expect(seat.isTarget(piece)).toBe(false);
@@ -409,6 +409,64 @@ describe("a board's playback", () => {
     expect([asked, seat.error]).toEqual([0, 'The battle is playing.']);
   });
 
+  it('leaves open the moves it names, on the board too, while every other move and Undo stay closed', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const piece = pieceOn(game.state, 'b6');
+    await seat.start('move');
+    seat.hold('The battle is playing.', playback().done, { open: ['move'] });
+    expect(seat.making).toMatchObject({ move: 'move' });
+    expect(seat.moves.map((offer) => [offer.move, offer.available, !offer.available && offer.reason])).toEqual([
+      ['move', true, false],
+      ['endTurn', false, 'The battle is playing.'],
+    ]);
+    expect(seat.canUndo).toBe(false);
+    seat.cancel();
+    expect(seat.isTarget(piece)).toBe(true);
+    await seat.pick(piece);
+    expect(seat.making).toMatchObject({ move: 'move', picks: { piece } });
+  });
+
+  it('closes a move one playback leaves open while another playback closes it', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    const piece = pieceOn(game.state, 'b6');
+    seat.hold('The battle is playing.', playback().done, { open: ['move'] });
+    seat.hold('The game is ending.', playback().done);
+    expect(seat.holding).toEqual({ reason: 'The battle is playing.', open: [] });
+    expect(seat.isTarget(piece)).toBe(false);
+    await seat.pick(piece);
+    expect([seat.making, seat.error]).toEqual([null, 'The battle is playing.']);
+  });
+
+  it('drops a move it closes that was started before it began, while the table had yet to answer', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const answers: (() => void)[] = [];
+    const seat = createSeat<typeof checkers>({
+      nextPick: (partial) => new Promise((resolve) => answers.push(() => resolve(sent(nextPick(checkers, game.state, { seat: 1, ...partial }))))),
+      play: async () => ({ ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    void seat.show(shown(game.state, 1));
+    const starting = seat.start('move');
+    seat.hold('The battle is playing.', playback().done);
+    for (const answer of answers) answer();
+    await starting;
+    expect([seat.making, seat.error]).toEqual([null, 'The battle is playing.']);
+  });
+
+  it('says nothing of the playback for a click that no move could start with', async () => {
+    const game = table(checkers, opening());
+    await game.open();
+    const seat = game.seat(1);
+    seat.hold('The battle is playing.', playback().done, { open: ['move'] });
+    await seat.pick('no such piece');
+    expect([seat.making, seat.error]).toEqual([null, null]);
+  });
+
   it('ends a playback that fails, or that runs past three minutes, and says why', async () => {
     vi.useFakeTimers();
     try {
@@ -423,7 +481,7 @@ describe("a board's playback", () => {
       expect(said).toHaveBeenLastCalledWith('[boardsmith] The board\'s playback "The battle is playing." failed, so the player may move again: no sprite');
       seat.hold('The battle is playing.', playback().done);
       vi.advanceTimersByTime(3 * 60 * 1000 - 1);
-      expect(seat.holding).toBe('The battle is playing.');
+      expect(seat.holding).toEqual({ reason: 'The battle is playing.', open: [] });
       vi.advanceTimersByTime(1);
       expect(seat.holding).toBeNull();
       expect(said).toHaveBeenLastCalledWith(

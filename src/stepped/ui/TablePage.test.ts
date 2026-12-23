@@ -665,12 +665,12 @@ describe("the table page's log", () => {
 
 describe('a board playing back the last move', () => {
   // A board that plays back each event until the test ends it, and draws nothing once `broken` is set.
-  function playingBoard() {
+  function playingBoard(open: readonly string[] = []) {
     const ends: (() => void)[] = [];
     const state = { broken: false };
     const board = defineComponent(() => {
       const seat = useSeat();
-      seat.onEvent(() => seat.hold('The battle is playing.', new Promise<void>((resolve) => ends.push(resolve))));
+      seat.onEvent(() => seat.hold('The battle is playing.', new Promise<void>((resolve) => ends.push(resolve)), { open }));
       return () => {
         if (state.broken) throw new Error('no sprite');
         return h('p', seat.view === null ? 'Waiting' : 'Board');
@@ -703,6 +703,54 @@ describe('a board playing back the last move', () => {
     finished(host);
     await flushPromises();
     expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 }]);
+  });
+
+  it("tells the host a playback that leaves moves open does not hold its bots", async () => {
+    const host = hostPage();
+    const { board } = playingBoard(['move']);
+    table(host, { board, coverage: ['move', 'endTurn'] });
+    finished(host);
+    await flushPromises();
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, eventsId: 7 }]);
+  });
+
+  it('keeps the log and its unread count as they were when the playback began, through views that come meanwhile, until it ends', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const { board, ends } = playingBoard(['move']);
+    const wrapper = table(host, { board, coverage: ['move', 'endTurn'] });
+    host.showState();
+    await flushPromises();
+    const unread = () => wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]');
+    const battle = ['Seat 1 moved.', 'Seat 2 won the battle.'];
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: battle, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [...battle, 'Seat 2 voted for 2x.'], isComplete: false, winners: [] });
+    await flushPromises();
+    expect([host.frame.log, unread().exists()]).toEqual([['Seat 1 moved.'], false]);
+    ends[0]!();
+    await flushPromises();
+    expect([host.frame.log, unread().text()]).toEqual([[...battle, 'Seat 2 voted for 2x.'], '2']);
+  });
+
+  it('shows a new viewer the log sent for them, not the one held for the viewer before', async () => {
+    const host = hostPage();
+    const { board } = playingBoard();
+    table(host, { board, coverage: ['move', 'endTurn'] });
+    host.roster(1);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew the Ace.'], events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.roster(2);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew a card.'], isComplete: false, winners: [] });
+    await flushPromises();
+    expect(host.frame.log).toEqual(['Seat 1 drew a card.']);
+  });
+
+  it('leaves the panel shut for a move the board does not make that the playback leaves open', async () => {
+    const host = hostPage();
+    const { board } = playingBoard(['move', 'endTurn']);
+    const wrapper = table(host, { board, coverage: ['move'] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    await flushPromises();
+    expect(panel(wrapper).exists(), 'End turn is not available by the rules, and Move the board makes').toBe(false);
   });
 
   it('keeps the panel open on the moves the board does not make while their reason says the playback holds them', async () => {
