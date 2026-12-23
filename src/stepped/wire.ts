@@ -2,6 +2,7 @@ import { nextPick, offers, optionalMoves, play, start, type Advanced, type GameR
 import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
 import { advance, carryOf, due, expire, finish, gameResult, type Due } from './platform.js';
 import type { Carried } from './carry.js';
+import type { SeatPicks } from './options.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
 import type { Json, State } from './state.js';
 import type { Told } from './events.js';
@@ -85,6 +86,8 @@ export interface RulesWire {
   worldGrant(resident: Resident, run: GrantRun): WorldMoved;
   /** The moves no seat is waited on for, by name: a host asks a bot to move only for a seat with an open move not named here. */
   readonly optional: readonly string[];
+  /** setupCarried, with the seat options each seat picked, by seat from 1: each one left out plays at its default. Throws naming the seat and option when a pick does not fit. */
+  setupSeated(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>>; readonly seatOptions: SeatPicks; readonly carried: Carried | null }): Started;
 }
 
 // What rules wire 4 to 9 carry: a world's state from before a world could end, as their hosts store no `ended`.
@@ -107,7 +110,7 @@ function once(moved: WorldMoved<Json, Before10>): WorldMovedOnce {
 
 export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>): RulesWire {
   const game = rules as unknown as GameRules<WireData, Views, unknown, unknown, Json>;
-  const setupFrom = (input: Parameters<RulesWire['setupCarried']>[0]): Started => {
+  const setupFrom = (input: Parameters<RulesWire['setupSeated']>[0] | Parameters<RulesWire['setupCarried']>[0]): Started => {
     const started = start(game, input);
     return { ...started, offers: offers(game, started.state) };
   };
@@ -144,5 +147,6 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     worldJoin: (resident, run) => worldJoin(game, resident, run),
     worldGrant: (resident, run) => worldGrant(game, resident, run),
     optional: optionalMoves(game),
+    setupSeated: (input) => setupFrom(input),
   };
 }

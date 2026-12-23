@@ -59,7 +59,11 @@ referred seat founds with, `worldJoin` runs the world's handler for a seat
 the host gives a referred player, and `worldGrant` its handler for each
 referral grant. From version 12 `optional` names the moves no seat is
 waited on for: a host asks a bot to move only for a seat with an open move
-not named there. Versions 6 to 8's members refuse a
+not named there. From version 13 `setupSeated` starts a table with the seat
+options each seat picked, beside the table's options and what a campaign
+carried; `setup` and `setupCarried` deal every seat its defaults, and
+`parseSteppedManifest` refuses `seatOptions` or a `seat` option on a manifest
+below version 13. Versions 6 to 8's members refuse a
 repeating wake, which their hosts would run only once, and versions 4 to 9's
 refuse a run that ends the world, which their hosts would never learn). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the

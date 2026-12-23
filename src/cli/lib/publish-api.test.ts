@@ -250,6 +250,12 @@ describe('initiatePublish manifest payload', () => {
     expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 9 })).not.toHaveProperty('gameOptions');
   });
 
+  it("sends a boardsmith/stepped game's seat options, which the lobby offers each seat, and omits them for a game with none (#2190)", async () => {
+    const seatOptions = [{ id: 'faction', type: 'select', label: 'Faction', exclusive: true, choices: [{ value: 'red', label: 'Red' }] }];
+    expect((await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 13, seatOptions })).seatOptions).toEqual(seatOptions);
+    expect(await sentManifest({ displayName: 'Fixture', backend: 'table', rulesWire: 13 })).not.toHaveProperty('seatOptions');
+  });
+
   it('threads the derived backend through beside the set', async () => {
     expect((await sentManifest({ displayName: 'Fixture', backend: 'world' })).backend)
       .toBe('world');

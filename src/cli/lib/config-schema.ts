@@ -123,7 +123,7 @@ export function topLevelIdMessage(key: 'gameId' | 'publisherId'): string {
 
 export const GAME_BACKENDS = ['table', 'world', 'realtime'] as const;
 
-const ELEMENT_TREE_KEYS = ['gameOptions', 'playerOptions', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'];
+const ELEMENT_TREE_KEYS = ['gameOptions', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'];
 
 const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(ELEMENT_TREE_KEYS.map((key) => [
@@ -131,6 +131,9 @@ const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
     `Unknown key '${key}': only the deleted element-tree engine read it (docs/migration-guide.md says what replaces it). `
     + 'Remove this key from boardsmith.json.',
   ])),
+  playerOptions:
+    "Unknown key 'playerOptions': a table game declares the options each seat chooses as `seatOptions` in `rules.game`, "
+    + 'in src/rules/index.ts. Remove this key from boardsmith.json.',
   ui:
     "Unknown key 'ui': a game's page comes from its project files (src/ui/Board.vue for a table or world game), "
     + 'not boardsmith.json. Remove this key from boardsmith.json.',

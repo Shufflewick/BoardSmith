@@ -5,7 +5,7 @@ import { playStep, type RecordedPosition, type RecordedStep, type Recording } fr
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
 import { undeclared } from '../../stepped/moves.js';
-import { chooseOptions, type GameOption } from '../../stepped/options.js';
+import { chooseOptions, chooseSeatOptions, type GameOption, type SeatOption, type SeatPicks } from '../../stepped/options.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
@@ -43,6 +43,8 @@ export interface DevTableShown {
   readonly seed: string;
   readonly playerRange: { readonly min: number; readonly max: number };
   readonly options: readonly ({ readonly id: string; readonly value: Json } & GameOption)[];
+  // Each seat option with every seat's value, by seat from 1.
+  readonly seatOptions: readonly ({ readonly id: string; readonly values: Readonly<Record<number, Json>> } & SeatOption)[];
   // The scenarios the game declares, and the one the game was dealt from: null for the game's own setup.
   readonly scenarios: readonly string[];
   readonly scenario: string | null;
@@ -96,12 +98,44 @@ function highestId(data: Json): number {
   return Math.max(0, ...entries.map(([key, value]) => Math.max(highestId(key), highestId(value))));
 }
 
+// The deal with every option and seat option resolved, so the dev bar shows what the game was dealt; throws what the rules refuse.
+function dealOf(game: GameRules<unknown>, deal: Deal): Deal {
+  return { ...deal, options: chooseOptions(game.name, game.options, deal.options, deal.seats), seatOptions: chooseSeatOptions(game.name, game.seatOptions, deal.seatOptions ?? {}, deal.seats) };
+}
+
+// Whether the check passes; what it throws is told, as dev leaves the value out.
+function droppedInto(refused: string[]): (check: () => void) => boolean {
+  return (check) => {
+    try {
+      check();
+      return true;
+    } catch (error) {
+      refused.push(`${(error as Error).message} Dev left it out of the deal.`);
+      return false;
+    }
+  };
+}
+
+// Each pick is tried with the ones kept before it, so two seats that now share an exclusive value keep only the first.
+function keptPicks(game: GameRules<unknown>, deal: Deal, takes: (check: () => void) => boolean): SeatPicks {
+  const kept: Record<number, Record<string, Json>> = {};
+  for (const [seat, picks] of Object.entries(deal.seatOptions ?? {})) {
+    for (const [name, value] of Object.entries(picks)) {
+      const tried = { ...kept, [seat]: { ...kept[Number(seat)], [name]: value } };
+      if (takes(() => chooseSeatOptions(game.name, game.seatOptions, tried, deal.seats))) Object.assign(kept, tried);
+    }
+  }
+  return kept;
+}
+
 // What a new game starts from.
 export interface Deal {
   readonly seed: string;
   readonly seats: number;
   // The options chosen; each one left out plays at its default.
   readonly options: Readonly<Record<string, Json>>;
+  // The seat options each seat picked, by seat from 1; each one left out plays at its default.
+  readonly seatOptions?: SeatPicks;
   // The scenario to deal from in place of the game's own setup.
   readonly scenario?: string;
 }
@@ -134,19 +168,13 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   let { carried } = options;
   // Reloaded rules may no longer take an option the last deal chose, which is left out, so the rules still load.
   const refused: string[] = [];
-  const accepted = Object.entries(options.options).filter(([name, value]) => {
-    try {
-      chooseOptions(game.name, game.options, { [name]: value });
-      return true;
-    } catch (error) {
-      refused.push(`${(error as Error).message} Dev left it out of the deal.`);
-      return false;
-    }
-  });
+  const takes = droppedInto(refused);
+  const accepted = Object.entries(options.options).filter(([name, value]) => takes(() => chooseOptions(game.name, game.options, { [name]: value }, options.seats)));
+  const picked = keptPicks(game, options, takes);
   // Reloaded rules may no longer declare the scenario the last deal chose, which deals from the game's own setup.
   const declared = options.scenario !== undefined && Object.hasOwn(game.scenarios ?? {}, options.scenario);
   if (options.scenario !== undefined && !declared) refused.push(`${game.name} has no scenario "${options.scenario}" now, so dev dealt from its own setup.`);
-  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(accepted)), ...(declared ? { scenario: options.scenario } : {}) };
+  let deal: Deal = { ...dealOf(game, { seed: options.seed, seats: options.seats, options: Object.fromEntries(accepted), seatOptions: picked }), ...(declared ? { scenario: options.scenario } : {}) };
   let edited = editedStart(game, options.edited ?? null, deal, refused);
   // The moves the last table made were made from the edit, so with it dropped none of them are played.
   const editDropped = options.edited != null && edited === null;
@@ -320,6 +348,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       seed: deal.seed,
       playerRange: game.players,
       options: Object.entries(game.options).map(([id, option]) => ({ id, ...option, value: deal.options[id]! })),
+      seatOptions: Object.entries(game.seatOptions).map(([id, option]) => ({ id, ...option, values: Object.fromEntries(Object.entries(deal.seatOptions ?? {}).map(([seat, values]) => [seat, values[id]!])) })),
       scenarios: Object.keys(game.scenarios ?? {}),
       scenario: deal.scenario ?? null,
       data: position.state.data as Json,
@@ -452,10 +481,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     },
     // A new sitting, from what the last one carried and a new deal.
     restart(next: Carried | null, nextDeal: Deal): void {
-      const chosen = chooseOptions(game.name, game.options, nextDeal.options);
+      const chosen = dealOf(game, nextDeal);
       startAgain(() => {
         carried = next;
-        deal = { ...nextDeal, options: chosen };
+        deal = chosen;
         edited = null;
       });
     },
@@ -486,7 +515,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     },
     recording(): Recording {
       if (edited !== null) return { seats: deal.seats, seed: deal.seed, position: edited, moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
-      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(carried === null ? {} : { carried }), ...(deal.scenario === undefined ? {} : { scenario: deal.scenario }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
+      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(Object.keys(game.seatOptions).length === 0 ? {} : { seatOptions: deal.seatOptions }), ...(carried === null ? {} : { carried }), ...(deal.scenario === undefined ? {} : { scenario: deal.scenario }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
     },
   };
 }

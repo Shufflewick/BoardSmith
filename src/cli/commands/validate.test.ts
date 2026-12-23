@@ -486,13 +486,18 @@ describe('platform-consumed blocks', () => {
     }
   });
 
-  it.each(['gameOptions', 'playerOptions', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'])(
+  it.each(['gameOptions', 'defaultTimePerTurn', 'maxWatchSeconds', 'idleAction', 'roundDeadline'])(
     'refuses %s, which only the removed element-tree engine read (#2060)',
     (key) => {
       const [message] = checkMetadataIssues({ ...validConfig(), [key]: {} });
       expect(message).toContain(`Unknown key '${key}'`);
     },
   );
+
+  it("points playerOptions at the seat options a table game declares in its rules (#2190)", () => {
+    const [message] = checkMetadataIssues({ ...validConfig(), playerOptions: {} });
+    expect(message).toBe("Unknown key 'playerOptions': a table game declares the options each seat chooses as `seatOptions` in `rules.game`, in src/rules/index.ts. Remove this key from boardsmith.json.");
+  });
 });
 
 describe('the platforms block', () => {

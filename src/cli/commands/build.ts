@@ -92,11 +92,13 @@ function steppedSeating(config: Record<string, unknown>, game: GameRules<unknown
     return { backend, world: { maxPlayers: game.players.max } };
   }
   const options = Object.entries(game.options).map(([id, option]) => ({ id, ...option }));
+  const seatOptions = Object.entries(game.seatOptions).map(([id, option]) => ({ id, ...option }));
   const { colorPalette } = config;
   return {
     backend,
     playerCount: { min: game.players.min, max: game.players.max },
     ...(options.length === 0 ? {} : { gameOptions: options }),
+    ...(seatOptions.length === 0 ? {} : { seatOptions }),
     ...(colorPalette === undefined ? {} : { colorPalette: parseColorPalette(colorPalette, game.players.max, 'boardsmith.json') }),
   };
 }
