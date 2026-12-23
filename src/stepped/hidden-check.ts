@@ -426,7 +426,7 @@ function checkReplays<T>(
         checkIrreversible(game, after, replayed, seat, options.where);
       } else if (options.undoable) {
         throw new Error(
-          `${options.where} showed seat ${seat} something hidden from it, and the move could still be taken back. ` +
+          `${options.where} showed seat ${seat} something hidden from it, and undo could still take back the move or the seat's moves before it. ` +
             'Undo stops on its own only where a move draws at random or brings a hidden piece into view, and this move copied what it showed instead. ' +
             'Show hidden information by moving the piece that holds it into view, or give the move `irreversible` with the rules\' reason.',
         );
