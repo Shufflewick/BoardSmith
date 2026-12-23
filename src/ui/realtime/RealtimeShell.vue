@@ -361,7 +361,7 @@ onUnmounted(() => {
       </template>
     </PlayShell>
     <!-- Outside the shell, which the phone menu makes inert, so a screen reader hears the connection change whatever is open. -->
-    <p class="sr-only" role="status" data-testid="bs-realtime-connection">{{ hostConnection }}</p>
+    <p class="bs-sr-only" role="status" data-testid="bs-realtime-connection">{{ hostConnection }}</p>
 
     <Toast />
   </div>

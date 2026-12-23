@@ -176,7 +176,7 @@ defineSlots<{
           :size="STRIP_TOKEN"
           :out="player.out !== undefined"
         />
-        <span class="sr-only">{{ stripTitle(player) }}</span>
+        <span class="bs-sr-only">{{ stripTitle(player) }}</span>
         <slot name="player-strip-extra" :player="player"></slot>
       </span>
     </div>

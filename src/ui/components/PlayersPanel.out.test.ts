@@ -27,10 +27,10 @@ describe('a seat the game marks as out (#1960)', () => {
 
     expect(out!.find('.tok .out-cross').exists()).toBe(true);
     expect(out!.attributes('title')).toBe('Alice: Fell');
-    expect(out!.find('.sr-only').text()).toBe('Alice: Fell');
-    expect(out!.find('.sr-only').element.closest('[aria-hidden="true"]')).toBeNull();
+    expect(out!.find('.bs-sr-only').text()).toBe('Alice: Fell');
+    expect(out!.find('.bs-sr-only').element.closest('[aria-hidden="true"]')).toBeNull();
     expect(standing!.find('.out-cross').exists()).toBe(false);
     expect(standing!.attributes('title')).toBe('Bob');
-    expect(standing!.find('.sr-only').text()).toBe('Bob');
+    expect(standing!.find('.bs-sr-only').text()).toBe('Bob');
   });
 });
