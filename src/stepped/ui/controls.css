@@ -1,8 +1,9 @@
-/* The Action Panel's controls (its own, MoveList's and PickControls') and the log's buttons, in the shell's theme. A checkbox stays native; its label is the tap target. */
+/* The Action Panel's controls (its own, MoveList's and PickControls'), the log's buttons and the tip's, in the shell's theme. A checkbox stays native; its label is the tap target. */
 .bs-stepped-panel button,
 .bs-stepped-panel input:not([type='checkbox']),
 .bs-stepped-log__opener,
-.bs-stepped-log__close {
+.bs-stepped-log__close,
+.bs-stepped-tip__dismiss {
   padding: 0 var(--bsg-s3);
   font-family: var(--bsg-font);
   font-size: inherit;
@@ -24,7 +25,8 @@
 
 .bs-stepped-panel :is(button, input):focus-visible,
 .bs-stepped-log__opener:focus-visible,
-.bs-stepped-log__close:focus-visible {
+.bs-stepped-log__close:focus-visible,
+.bs-stepped-tip__dismiss:focus-visible {
   /* Inside the control, since the rail and the panel's bar both clip what overflows them. */
   outline: 2px solid var(--bsg-accent);
   outline-offset: -2px;
@@ -33,7 +35,8 @@
 @media (hover: hover) {
   .bs-stepped-panel button:not(:disabled, [aria-disabled='true']):hover,
   .bs-stepped-log__opener:hover,
-  .bs-stepped-log__close:hover {
+  .bs-stepped-log__close:hover,
+  .bs-stepped-tip__dismiss:hover {
     border-color: var(--bsg-line-2);
     background: var(--bsg-surface-3);
   }

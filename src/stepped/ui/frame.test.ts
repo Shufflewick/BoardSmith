@@ -5,7 +5,7 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
-import { connectFrame, mountTable, type Frame, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import { connectFrame, mountTable, type FirstTurnTip, type Frame, type FrameHostMessage, type FramePageMessage } from './frame.js';
 import { useSeat, type Labels } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 // A host page as the Pub's play page is: it holds the table, answers each request from the rules, and posts the whole view after a move.
-function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePageMessage, { type: 'server_request' }>) => boolean = () => false) {
+function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePageMessage, { type: 'server_request' }>) => boolean = () => false, tip?: FirstTurnTip) {
   let state = first;
   const posted: FramePageMessage[] = [];
   const frame = connectFrame((message) => {
@@ -45,7 +45,7 @@ function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePag
     state = played.state;
     showState();
     reply({ ok: true });
-  });
+  }, tip);
   const showState = (canUndo = true) =>
     frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1], canUndo }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
   return { frame, posted, showState };
@@ -231,6 +231,68 @@ describe('a table page in the host frame', () => {
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
     expect(wrapper.findAll('.bs-stepped-panel button')).toEqual([]);
+  });
+});
+
+describe("the game's first-turn tip on a table page", () => {
+  const tip = { text: 'Jump a piece to take it.', game: 'Checkers' };
+  const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
+  const seated = (viewer: 1 | 'spectator' = 1) => {
+    const host = hostPage(jumpPosition(), () => false, tip);
+    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard } });
+    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer, players });
+    host.showState();
+    return { host, wrapper };
+  };
+  const shownTip = (wrapper: ReturnType<typeof mount>) => wrapper.find('[data-testid="bs-first-turn-tip"]');
+
+  it("shows the tip above the board until the player's first move, and not in their later games", async () => {
+    const { wrapper } = seated();
+    await flushPromises();
+    expect(shownTip(wrapper).text()).toContain('Jump a piece to take it.');
+    expect(wrapper.find('.board-notice [data-testid="bs-first-turn-tip"]').exists()).toBe(true);
+
+    await wrapper.get('[data-square="c7"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-square="e5"]').trigger('click');
+    await wrapper.get('[data-square="g3"]').trigger('click');
+    await flushPromises();
+    expect(shownTip(wrapper).exists()).toBe(false);
+
+    const later = seated();
+    await flushPromises();
+    expect(shownTip(later.wrapper).exists()).toBe(false);
+  });
+
+  it('goes when the player dismisses it, and does not come back in their later games', async () => {
+    const { wrapper } = seated();
+    await flushPromises();
+    await wrapper.get('[data-testid="bs-first-turn-tip"] button').trigger('click');
+    expect(shownTip(wrapper).exists()).toBe(false);
+
+    const later = seated();
+    await flushPromises();
+    expect(shownTip(later.wrapper).exists()).toBe(false);
+  });
+
+  it('shows no tip to a spectator, nor when the host says not to, as a tutorial does, and keeps it for the player\'s own game', async () => {
+    const watching = seated('spectator');
+    await flushPromises();
+    expect(shownTip(watching.wrapper).exists()).toBe(false);
+
+    const lesson = seated();
+    lesson.host.frame.receive({ source: 'shufflewick', type: 'init', firstTurnTip: false });
+    await flushPromises();
+    expect(shownTip(lesson.wrapper).exists()).toBe(false);
+    await lesson.wrapper.get('[data-square="c7"]').trigger('click');
+    await flushPromises();
+    await lesson.wrapper.get('[data-square="e5"]').trigger('click');
+    await lesson.wrapper.get('[data-square="g3"]').trigger('click');
+    await flushPromises();
+
+    const own = seated();
+    await flushPromises();
+    expect(shownTip(own.wrapper).text()).toContain('Jump a piece to take it.');
   });
 });
 

@@ -18,7 +18,7 @@ describe("a boardsmith/stepped game's table page in dev", () => {
     if (existsSync(board)) rmSync(board);
     // Vite 8 names files by their real path, so a file event under a symlinked temp folder must too.
     const watched = join(realpathSync(cwd), STEPPED_BOARD);
-    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
     const port = await freePort();
     // No file watcher: the test tells Vite of each file itself, so no late event of the watcher's can answer for the next.
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: { port }, watch: null } });
@@ -60,7 +60,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
     writeFileSync(join(cwd, STEPPED_LABELS), 'export default { option: () => undefined };\n');
-    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
@@ -74,7 +74,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
     writeFileSync(join(cwd, STEPPED_COVERAGE), "export default ['move'];\n");
-    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
@@ -88,7 +88,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
     writeFileSync(join(cwd, STEPPED_PLAYER_STATS), '<template><span>Stats</span></template>\n');
-    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>);
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;

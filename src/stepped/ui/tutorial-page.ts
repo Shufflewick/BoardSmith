@@ -130,6 +130,8 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   let eventsSent = 0;
   let frameReady = false;
   let settings: HostSettings = {};
+  // A lesson is no player's first game, so its table shows no first-turn tip.
+  const tellSettings = () => toFrame({ type: 'init', ...settings, firstTurnTip: false });
   const passed = new Set<string>();
   let overTold = false;
 
@@ -260,7 +262,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     }
     if (message.type !== 'game_ready') return;
     frameReady = true;
-    toFrame({ type: 'init', ...settings });
+    tellSettings();
     // This page draws the host's bar, so the learner's table gets none and keeps no corner for one.
     toFrame({ type: 'host_chrome', items: [] });
     // A tutorial's seats are its script's, with no player's name to show.
@@ -277,7 +279,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
       if (typeof read === 'string') return console.error(read);
       settings = { ...settings, ...read };
       applyTheme(read.theme, { scheme: read.scheme });
-      if (frameReady) toFrame({ type: 'init', ...settings });
+      if (frameReady) tellSettings();
     } else if (message.type === 'safe_area') takeSafeArea(message);
     else if (message.type === 'host_chrome') hostBar.take(message);
   };

@@ -675,7 +675,9 @@ scaffold's with Crazy Eights':
   mismatch is refused with the fix.
 - Do not write `displayName` or `playerCount`: the rules state them (`name`,
   `players`). Build refuses `displayName`, and validate refuses `playerCount`.
-- `firstTurnTip` is an optional one-sentence tip for a player's first turn.
+- `firstTurnTip` is an optional one-sentence tip for a player's first turn. The
+  table page shows it above the board in a player's first game of yours, until
+  they dismiss it or make a move, and never to a spectator or in the tutorial.
 - `colorPalette` is an optional list of colours a player may choose for their
   seat in a table game's lobby, each `{ "id": "red", "label": "Red", "hex":
   "#b5544e" }`: at least one per seat, each with its own id and hex. The rules never see

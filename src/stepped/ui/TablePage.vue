@@ -150,6 +150,10 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
     >
       <template #board-notice="{ panelShown }">
         <p class="bs-stepped-page__notice bs-stepped-page__notice--connection" aria-hidden="true">{{ connection }}</p>
+        <div v-if="frame.firstTurnTip !== null" class="bs-stepped-page__notice bs-stepped-tip" data-testid="bs-first-turn-tip">
+          <p class="bs-stepped-tip__text">{{ frame.firstTurnTip }}</p>
+          <button type="button" class="bs-stepped-tip__dismiss" @click="frame.dismissFirstTurnTip()">Dismiss</button>
+        </div>
         <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
       </template>
       <template #board>
@@ -197,6 +201,17 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
 
 .bs-stepped-page__notice--error {
   color: var(--bsg-danger);
+}
+
+.bs-stepped-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--bsg-s3);
+}
+
+.bs-stepped-tip__text {
+  flex: 1;
+  margin: 0;
 }
 
 </style>

@@ -118,6 +118,11 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(printed.get(cribbage)).toContain('Building Cribbage...');
   });
 
+  it("builds boardsmith.json's first-turn tip, trimmed, into the table page, so a player sees it with no host's help (#2168)", () => {
+    expect(pageScripts(cribbage)).toMatch(/[`'"]Discard two cards to the crib\.[`'"]/);
+    expect(pageScripts(checkers)).not.toContain('Discard two cards');
+  });
+
   it('refuses a boardsmith.json colorPalette with fewer colours than the game has seats, so every seat a lobby fills can choose one (#2115)', () => {
     const red = { id: 'red', label: 'Red', hex: '#b5544e' };
     expect(() => deriveSteppedManifest({ name: 'example', backend: 'table', colorPalette: [red] }, caravan as never)).toThrow(

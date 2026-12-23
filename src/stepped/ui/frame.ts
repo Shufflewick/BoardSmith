@@ -78,6 +78,9 @@ export interface Frame {
   readonly viewRoster: Roster | null;
   /** The host's setting for whether the Action Panel starts open; null when it sends none. */
   readonly actionPanelSeed: ActionPanelSeed | null;
+  /** The game's first-turn tip while it shows: to a seated player who has neither dismissed it nor made a move in any game of this game, unless the host's init turned it off. */
+  readonly firstTurnTip: string | null;
+  dismissFirstTurnTip(): void;
   /** Take a message the host page posted; anything else is ignored. */
   receive(message: unknown): void;
 }
@@ -105,6 +108,28 @@ export function joinHostBar(post: (message: HostActionMessage) => void): HostBar
   };
 }
 
+/** boardsmith.json's one-sentence tip for a player's first game, and the game it is remembered for once seen. */
+export interface FirstTurnTip {
+  readonly text: string;
+  readonly game: string;
+}
+
+// Storage can be blocked (private browsing, a sandboxed frame): the tip then shows again in each game.
+function tipSeen(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+function rememberTipSeen(key: string): void {
+  try {
+    localStorage.setItem(key, 'seen');
+  } catch {
+    // Blocked storage: the tip stays gone for this page.
+  }
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 type GameState = Extract<FrameHostMessage, { type: 'game_state' }>;
@@ -121,7 +146,7 @@ function deadlineOf({ deadlineAt, serverNow, receivedAt }: GameState): number | 
 const viewOf = (state: GameState): TableView => (state.isComplete ? { data: state.view.data, derived: state.view.derived } : { ...state.view, deadline: deadlineOf(state) });
 
 /** A seat whose table is the host page, reached by posting it messages. */
-export function connectFrame(post: (message: FramePageMessage) => void): Frame {
+export function connectFrame(post: (message: FramePageMessage) => void, tip?: FirstTurnTip): Frame {
   const waiting = new Map<string, { readonly resolve: (answer: Answer<{ readonly next?: unknown }>) => void; readonly reject: (lost: Error) => void }>();
   // Each page's own, so an answer the host still owes a page loaded before this one settles none of this page's requests; randomUUID is missing over plain HTTP.
   const pageId = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
@@ -135,7 +160,11 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     });
   const link: TableLink = {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
-    play: (submission) => ask({ op: 'play', payload: submission }),
+    play: async (submission) => {
+      const answer = await ask({ op: 'play', payload: submission });
+      if (answer.ok && shownTip.value !== null) dismissTip();
+      return answer;
+    },
     undo: (request) => ask({ op: 'undo', payload: request }),
   };
   const seat = createSeat<GameRules<unknown>>(link);
@@ -154,6 +183,17 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const heldLog = shallowRef<readonly string[] | null>(null);
   watch(() => seat.holding !== null, (held) => (heldLog.value = held ? log.value : null), { flush: 'sync' });
   const shownEnding = computed(() => (seat.holding === null ? ending.value : null));
+  const tipKey = `boardsmith-first-turn-tip:${tip?.game}`;
+  const tipGone = shallowRef(tip === undefined || tipSeen(tipKey));
+  const tipOff = shallowRef(false);
+  const shownTip = computed(() => {
+    const viewer = roster.value?.viewer;
+    return tip === undefined || tipGone.value || tipOff.value || viewer === undefined || viewer === 'spectator' || shownEnding.value !== null ? null : tip.text;
+  });
+  const dismissTip = () => {
+    tipGone.value = true;
+    rememberTipSeen(tipKey);
+  };
   watch(shownEnding, (shown, before) => {
     if (shown !== null && before === null) post({ source: PAGE, type: 'game_over_shown' });
   });
@@ -186,6 +226,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       if (typeof read === 'string') return console.error(read);
       applyTheme(read.theme, { scheme: read.scheme });
       if (read.actionPanel !== undefined) actionPanelSeed.value = read.actionPanel;
+      if (read.firstTurnTip !== undefined) tipOff.value = !read.firstTurnTip;
     },
     roster: (message) => {
       const read = readRoster(message);
@@ -227,6 +268,10 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     get actionPanelSeed() {
       return actionPanelSeed.value;
     },
+    get firstTurnTip() {
+      return shownTip.value;
+    },
+    dismissFirstTurnTip: dismissTip,
     receive,
   };
 }
@@ -264,14 +309,17 @@ function coverageOf(coverage: Module | undefined, board: Component | undefined):
 }
 
 /** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
-export function mountTable(target: string | Element, options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component } = {}): void {
+export function mountTable(
+  target: string | Element,
+  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component; readonly firstTurnTip?: FirstTurnTip } = {},
+): void {
   const labels = labelsOf(options.labels);
   const coverage = coverageOf(options.coverage, options.board);
   applyTheme();
   const host = window.parent;
   const frame = connectFrame((message) => {
     host.postMessage(message, '*');
-  });
+  }, options.firstTurnTip);
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });

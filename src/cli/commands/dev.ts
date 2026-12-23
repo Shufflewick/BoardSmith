@@ -15,6 +15,7 @@ import { steppedDevBots, steppedDevReset, steppedDevTutorial, startSteppedDevSer
 import { steppedGameIn } from '../lib/stepped-game.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { strayPageProblem } from '../lib/stepped-page.js';
+import { firstTurnTipProblem } from '../../stepped/manifest.js';
 import { startRealtimeDevServer } from './dev-realtime.js';
 
 interface DevOptions {
@@ -96,6 +97,7 @@ interface BoardSmithConfig {
     ui?: string;
   };
   backend?: string;
+  firstTurnTip?: unknown;
 }
 
 const UNSAFE_PORTS = new Set([
@@ -211,11 +213,14 @@ async function startSteppedDev(options: DevOptions, botPlayers: number[], cwd: s
   }
   const strayPage = strayPageProblem(cwd, game);
   if (strayPage !== undefined) throw new Error(strayPage);
+  const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
+  if (tipProblem !== undefined) throw new Error(tipProblem);
+  const firstTurnTip = typeof config.firstTurnTip === 'string' ? config.firstTurnTip.trim() : undefined;
   const seats = resolvePlayerCount(options.players, game.players.min, game.players.max);
   const tutorial = steppedDevTutorial(options, game);
   validateBotSeats(botPlayers, seats);
   const bots = steppedDevBots(botPlayers, options, game, seats);
   const reset = steppedDevReset(options, game, cwd);
   if (reset !== undefined) console.log(styleText('dim', `  ${reset}`));
-  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, bots, ...serving, tutorial });
+  await startSteppedDevServer({ cwd, rulesPath: resolveRulesDir(cwd, config), game, seats, bots, ...serving, tutorial, firstTurnTip });
 }

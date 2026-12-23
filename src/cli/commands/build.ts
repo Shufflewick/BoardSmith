@@ -171,7 +171,7 @@ async function buildSteppedRules(
   spinner.succeed('Game rules built');
   spinner.start('Building the page...');
   const file = steppedPageFile(project.game);
-  const page = await steppedPageConfig(cwd, rulesPath, project.game);
+  const page = await steppedPageConfig(cwd, rulesPath, project.game, manifest.firstTurnTip);
   await viteBuild({
     ...page,
     base: './',
