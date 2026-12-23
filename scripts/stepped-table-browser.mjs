@@ -203,6 +203,19 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const tab = await tableOf(phone).locator('[data-testid="bs-actionbar-close"]').boundingBox();
       assert(tab.width >= 44 && tab.height >= 44, `the Close actions tab is ${tab.width}x${tab.height}, under the 44x44 a thumb needs`);
     });
+    await check('phone, touch: a board taller than its area, scrolled to its end, ends above the Close actions tab (#2151)', async () => {
+      const { end, tabTop } = await shell(phone).evaluate((root) => {
+        const tall = root.ownerDocument.createElement('div');
+        tall.style.height = '2000px';
+        root.querySelector('.game-shell__board-content').append(tall);
+        const region = root.querySelector('[data-testid="bs-board"]');
+        region.scrollTop = region.scrollHeight;
+        const seen = { end: tall.getBoundingClientRect().bottom, tabTop: root.querySelector('[data-testid="bs-actionbar-close"]').getBoundingClientRect().top };
+        tall.remove();
+        return seen;
+      });
+      assert(end <= tabTop + 0.5, `the board ends at ${end}px, behind the Close actions tab, which starts at ${tabTop}px`);
+    });
     await check("phone, dark theme: the panel's move button draws in the dark theme's colours", async () => {
       await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }), 'Take stones');
     });
