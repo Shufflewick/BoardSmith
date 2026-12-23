@@ -497,7 +497,15 @@ The bar above the page:
   click asks you to confirm.
 - **Table setup** shows the players, the bot seats, the seed the game was dealt
   from and its options, and deals again from a seed, player count and options
-  you choose. The same seed deals the same game. A game with a `colorPalette`
+  you choose. The same seed deals the same game. A game that declares
+  `scenarios` (see [Rules](./rules.md#scenarios)) also shows the scenario it
+  was dealt from and lets you pick one to deal from, or none for the game's own
+  setup. New game, a save under `src/rules/`, and Save as test keep the
+  scenario (once the state is edited in Debug, Save as test saves from the
+  edit instead); when reloaded rules no longer declare it, dev deals from the game's
+  own setup and says so. In a campaign, a sitting dealt from a scenario carries
+  nothing forward: New game deals the scenario again and leaves the campaign's
+  store as it was. A game with a `colorPalette`
   gives each seat a colour from it there, never two the same, as the lobby
   does, and the board shows a change at once.
 - **Show state, not board** shows the seat's view as fields in place of your
@@ -509,7 +517,8 @@ The bar above the page:
   (with the reason for each greyed one) side by side. In a table game, "Edit
   the state" lets you change the state's JSON at the move the table stands at
   and start the table again from it. The move list starts over from there, the
-  edit is kept when the rules reload, and New game deals from setup again. An
+  edit is kept when the rules reload, and New game deals again from setup, or
+  from the scenario the table was dealt from. An
   edit that leaves out a field the schema declares is refused, naming it.
 - **Save as test** writes the moves so far to `tests/recordings/<time>.json`.
   `boardsmith test` replays every recording and fails, naming the file, when a

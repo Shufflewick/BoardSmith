@@ -201,6 +201,24 @@ interface SetupTools {
 
 plus `options`, the values the table chose (see [Game options](#game-options)), and in a campaign `carried`, what the last sitting left (see [Campaigns](#campaigns-state-carried-between-sittings)). `perSeat` builds a record with one entry per seat, from 1. `after` runs once right after `setup`, so setup can leave dealing to it, as Card Race does.
 
+### Scenarios
+
+A table game may declare `scenarios`: named start positions to deal from in place of `setup`, such as a late position you want to test without playing up to it every time. Each is a setup function of its own, with the same tools, `options` and `carried` as `setup`, and `after` runs once after it just as it does after `setup`:
+
+```ts
+rules.game({
+  // ...
+  setup: ({ perSeat }) => ({ scores: perSeat(() => 0), round: 1 }),
+  scenarios: {
+    'Last round': ({ perSeat }) => ({ scores: perSeat((seat) => seat * 10), round: 5 }),
+  },
+});
+```
+
+`boardsmith dev` lists them in Table setup (see [Getting started](./getting-started.md)), and a recording saved from one replays from it. The test kit's `table` does not start from a scenario: start a test from the position with `data`, or replay a recording saved from it (see [Testing](./testing.md)). `rules.world` does not take `scenarios`; the type check refuses them.
+
+A scenario named blank or only spaces is refused when the rules load. When a table deals from a scenario, a scenario that throws, or returns data that leaves out a field the schema declares, is refused with a sentence naming the scenario (and the missing field), and the table stays as it was.
+
 ## Players and seats
 
 Seats are numbers from 1. `players: { min, max }` says how many seats a table may have; starting with any other number is refused. Setup reads the count as `seats`.
@@ -415,7 +433,7 @@ Write each parser as a named function taking `Json`, as the caravan does, so the
 
 The host asks for `of` once, when the game ends. A seat's value goes to that seat's account and is never sent to anyone else; seat numbers change between sittings, so the host gives each seat the value its account holds. The engine runs the parsers on both sides: a stored value that does not fit refuses the start with the parser's message, and a value `of` returns that does not fit refuses the move that ended the game. Each part, the shared value and each seat's, holds at most 8 KiB as JSON (`CARRY_MAX_PART_BYTES`); over it, the move that ended the game is refused, naming the size. To change what a game carries, read the old shape in the parser and return the new one.
 
-A world cannot declare `carry`: its state already lasts. In a test, `table(...).carry()` gives what a sitting leaves and `table(game, { seats, carried })` starts the next from it (see [Testing](./testing.md)). `boardsmith dev` keeps what a campaign carried in `.boardsmith-dev-store.json` beside `boardsmith.json`: "New game" on an ended game starts the next sitting from it, and `boardsmith dev --reset` forgets it.
+A world cannot declare `carry`: its state already lasts. In a test, `table(...).carry()` gives what a sitting leaves and `table(game, { seats, carried })` starts the next from it (see [Testing](./testing.md)). `boardsmith dev` keeps what a campaign carried in `.boardsmith-dev-store.json` beside `boardsmith.json`: "New game" on an ended game starts the next sitting from it, except after a sitting dealt from a [scenario](#scenarios), which carries nothing and deals the scenario again, and `boardsmith dev --reset` forgets it.
 
 ## Game options
 
@@ -430,7 +448,7 @@ type GameOption =
 
 `OptionValues<O>` types each value: a number, a boolean, or the union of a select's choice values. Every option needs a label, a valid default, and (for a select) at least one choice; a bad declaration throws when the rules load. A chosen value that is unknown or out of range is refused when the table starts, with a sentence naming what the option takes. An option not chosen plays at its default.
 
-Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` cannot choose options yet: every dev game plays at the defaults. A test can start a table with options (see [Testing](./testing.md)).
+Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` starts at the defaults, and its Table setup deals again with options you choose. A test can start a table with options (see [Testing](./testing.md)).
 
 ## Derived values
 
