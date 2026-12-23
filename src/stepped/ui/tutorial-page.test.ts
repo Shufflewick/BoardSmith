@@ -261,6 +261,18 @@ describe("a tutorial's lessons", () => {
     expect(page.toldTable().slice(sent).map(({ type }) => type)).toEqual(['init', 'host_chrome', 'roster', 'game_state']);
   });
 
+  it('ignores a move the replaced table page sends after Retry, so the fresh table opens with no move made', async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
+    await page.idle();
+    await play(page, 2, 0);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    expect(answers(page)).toEqual([]);
+    expect(lastTotal(page)).toBe(0);
+    expect(barText()).toBe('Add two.');
+  });
+
   it('starts the lesson a link names', async () => {
     history.replaceState(null, '', '?lesson=ten');
     await framedTutorial(counting as never);

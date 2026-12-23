@@ -228,7 +228,8 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   };
 
   const fromFrame = (message: Partial<FramePageMessage>): void => {
-    if (message.type === 'server_request') return answer(message as Request);
+    // The table page says it is ready before it asks anything, so a request before then is from the page a new run replaced.
+    if (message.type === 'server_request' && frameReady) return answer(message as Request);
     if (message.type !== 'game_ready') return;
     frameReady = true;
     toFrame({ type: 'init', ...settings });
