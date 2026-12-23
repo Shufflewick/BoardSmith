@@ -188,8 +188,8 @@ function frameLoaded(): void {
   toFrame({ type: 'host_chrome', items: [] });
   showRoster();
   showFrame(false);
-  // A fresh frame holds nothing, whatever the one before it held.
-  send({ type: 'playback', holding: false, eventsId: lastEventsId });
+  // A fresh frame holds nothing, whatever the one before it held; before any table with events, the socket may still be connecting and the host awaits no answer.
+  if (lastEventsId !== undefined) send({ type: 'playback', holding: false, eventsId: lastEventsId });
   playingBack = false;
   follow();
 }
