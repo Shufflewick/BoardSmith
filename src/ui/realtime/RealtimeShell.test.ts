@@ -140,6 +140,12 @@ const button = (shell: VueWrapper, name: string) => shell.get(`[data-bs-control=
 const board = (shell: VueWrapper) => shell.get('.board');
 const pointer = (type: string, target: Element, id = 1) =>
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, button: 0, pointerType: 'touch' }));
+// jsdom has no Touch, so the touch a browser sends alongside the pointer is a plain record.
+function touch(type: 'touchstart' | 'touchend' | 'touchcancel', target: Element, identifier: number): void {
+  const event = new TouchEvent(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'changedTouches', { value: [{ identifier, target }] });
+  target.dispatchEvent(event);
+}
 const key = (type: string, target: EventTarget, code: string) =>
   target.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, code }));
 
@@ -326,6 +332,21 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     await nextTick();
     expect(button(shell, 'jump').attributes('aria-pressed')).toBe('true');
     expect(board(shell).attributes('data-held')).toBe('jump');
+  });
+
+  it('lets go of a panel button whose touch ends or is cancelled with no pointer event, as iOS Safari can (#2159)', async () => {
+    const shell = await joined(1);
+    pointer('pointerdown', button(shell, 'down').element, 1);
+    touch('touchstart', button(shell, 'down').element, 7);
+    pointer('pointerdown', button(shell, 'up').element, 2);
+    touch('touchstart', button(shell, 'up').element, 8);
+    touch('touchend', button(shell, 'down').element, 7);
+    await nextTick();
+    expect(button(shell, 'down').attributes('aria-pressed')).toBe('false');
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('true');
+    touch('touchcancel', button(shell, 'up').element, 8);
+    await nextTick();
+    expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
   });
 
   it('lets go when the touch is cancelled, the page loses focus, or the button leaves the page', async () => {

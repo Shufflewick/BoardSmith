@@ -1,3 +1,5 @@
+import { touchPointers } from './touch-pointers.js';
+
 interface TouchHandlers {
   touch(event: PointerEvent): void;
   end(lifted: boolean): void;
@@ -15,6 +17,7 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): { on
   });
 
   let pointer: number | null = null;
+  const touches = touchPointers();
 
   function follow(event: PointerEvent): void {
     if (event.pointerId === pointer && onPage()) handlers.touch(event);
@@ -50,6 +53,7 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): { on
     event.preventDefault();
     element.setPointerCapture(event.pointerId);
     pointer = event.pointerId;
+    touches.pointerDown(event);
     window.addEventListener('pointermove', follow);
     window.addEventListener('pointerup', lift);
     window.addEventListener('pointercancel', cancel);
@@ -57,8 +61,16 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): { on
     document.addEventListener('visibilitychange', hidden);
     follow(event);
   });
-  // Safari can double-tap zoom an overlay even with touch-action: none.
-  element.addEventListener('touchend', (event) => event.preventDefault(), { passive: false });
+  function touchEnded(event: TouchEvent): void {
+    if (pointer !== null && touches.ended(event).includes(pointer)) stop(event.type === 'touchend');
+  }
+  element.addEventListener('touchstart', touches.touchStart);
+  element.addEventListener('touchend', (event) => {
+    // Safari can double-tap zoom an overlay even with touch-action: none.
+    event.preventDefault();
+    touchEnded(event);
+  }, { passive: false });
+  element.addEventListener('touchcancel', touchEnded);
   element.addEventListener('contextmenu', (event) => event.preventDefault());
 
   return {
