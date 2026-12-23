@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // The dev host's bar over a boardsmith/stepped table: the seat menu, the game's controls and the panels for its moves and its deal.
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { handleEscape } from '../../ui/utils/escape.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
-import type { Deal, DevTableShown } from './stepped-dev-table.js';
+import type { Deal } from './stepped-dev-table.js';
+import DevMoveList from './DevMoveList.vue';
 import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
-defineProps<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; notice: string }>();
+const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; notice: string }>();
 const emit = defineEmits<{ seat: [seat: number]; follow: []; leave: []; restart: []; save: []; expire: []; travel: [to: number]; deal: [deal: Deal] }>();
 
 const seatMenuOpen = ref(false);
@@ -15,6 +16,8 @@ const moreOpen = ref(false);
 const movesOpen = ref(false);
 const setupOpen = ref(false);
 const root = ref<HTMLElement | null>(null);
+const seatLabel = computed(() => (props.following ? `Following · Seat ${props.seat}` : `Seat ${props.seat}`));
+const timerTitle = computed(() => (props.table.timer === null ? '' : `The time limit is ${props.table.timer.seconds} seconds; when it runs out the platform makes ${props.table.timer.idle} for each seat it is offered and available to.`));
 
 function closeMenus(): void {
   seatMenuOpen.value = false;
@@ -58,14 +61,6 @@ function chosen(act: () => void): void {
   closeMenus();
   act();
 }
-
-function stepLabel(step: DevTableShown['moves'][number]): string {
-  if ('wake' in step) return `The clock: ${step.move} ${JSON.stringify(step.args)}`;
-  if ('work' in step) return `The platform: ${step.work}`;
-  if ('expire' in step) return `Seat ${step.expire}'s time ran out`;
-  if ('presence' in step) return `Seat ${step.seat} ${step.presence === 'arrive' ? 'arrives' : step.presence === 'depart' ? 'departs' : 'leaves'}`;
-  return `Seat ${step.seat}: ${step.move} ${JSON.stringify(step.picks)}`;
-}
 </script>
 
 <template>
@@ -73,11 +68,11 @@ function stepLabel(step: DevTableShown['moves'][number]): string {
     <div class="dev-bar__row">
       <span class="dev-bar__brand">Dev</span>
       <div class="dev-bar__seat">
-        <button type="button" class="dev-bar__seat-button" aria-haspopup="true" aria-controls="dev-seat-menu" :aria-expanded="seatMenuOpen" :disabled="table === null" @click="moreOpen = false; seatMenuOpen = !seatMenuOpen">
-          {{ following ? `Following · Seat ${seat}` : `Seat ${seat}` }} ▾
+        <button type="button" class="dev-bar__seat-button" aria-haspopup="true" aria-controls="dev-seat-menu" :aria-expanded="seatMenuOpen" @click="moreOpen = false; seatMenuOpen = !seatMenuOpen">
+          {{ seatLabel }} ▾
         </button>
         <DevSeatMenu
-          v-if="seatMenuOpen && table"
+          v-if="seatMenuOpen"
           :table="table"
           :seat="seat"
           :following="following"
@@ -90,25 +85,20 @@ function stepLabel(step: DevTableShown['moves'][number]): string {
       <div id="dev-actions" class="dev-bar__actions" :class="{ 'is-open': moreOpen }">
         <button type="button" class="dev-bar__button" :class="{ 'is-confirming': confirming }" @click="newGame">{{ confirming ? 'Confirm new game?' : 'New game' }}</button>
         <button
-          v-if="table?.timer"
+          v-if="table.timer"
           type="button"
           class="dev-bar__button"
-          :title="`The time limit is ${table.timer.seconds} seconds; when it runs out the platform makes ${table.timer.idle} for each seat it is offered and available to.`"
+          :title="timerTitle"
           @click="chosen(() => emit('expire'))"
         >Run out the timer</button>
-        <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="closeMenus(); movesOpen = !movesOpen">Moves ({{ table?.moves.length ?? 0 }})</button>
+        <button type="button" class="dev-bar__button" :class="{ 'is-on': movesOpen }" :aria-expanded="movesOpen" aria-controls="dev-moves" @click="closeMenus(); movesOpen = !movesOpen">Moves ({{ table.moves.length }})</button>
         <button type="button" class="dev-bar__button" :class="{ 'is-on': setupOpen }" :aria-expanded="setupOpen" aria-controls="dev-setup" @click="closeMenus(); setupOpen = !setupOpen">Table setup</button>
         <button type="button" class="dev-bar__button" @click="chosen(() => emit('save'))">Save as test</button>
       </div>
     </div>
     <p class="dev-bar__notice" role="status">{{ notice }}</p>
-    <ol v-if="movesOpen && table" id="dev-moves" class="dev-bar__panel dev-bar__moves" aria-label="Moves">
-      <li><button type="button" class="dev-bar__button" :aria-current="table.at === 0 ? 'step' : undefined" @click="emit('travel', 0)">Before the first move</button></li>
-      <li v-for="(step, i) in table.moves" :key="i">
-        <button type="button" class="dev-bar__button" :aria-current="table.at === i + 1 ? 'step' : undefined" @click="emit('travel', i + 1)">{{ i + 1 }}. {{ stepLabel(step) }}</button>
-      </li>
-    </ol>
-    <DevTableSetup v-if="setupOpen && table" :table="table" @deal="(dealt) => emit('deal', dealt)" />
+    <DevMoveList v-if="movesOpen" :moves="table.moves" :at="table.at" @travel="(to) => emit('travel', to)" />
+    <DevTableSetup v-if="setupOpen" :table="table" @deal="(dealt) => emit('deal', dealt)" />
   </header>
 </template>
 

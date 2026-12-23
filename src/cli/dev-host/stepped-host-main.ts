@@ -80,26 +80,30 @@ function follow(): void {
   if (following && shown !== null && !playingBack) changeSeat(followedSeat(shown, seat));
 }
 
+// Until the first table comes there is no seat to show, only what the bar may say.
 createApp({
   render: () =>
-    h(SteppedDevBar, {
-      ...bar,
-      onSeat: (chosen: number) => {
-        following = false;
-        changeSeat(chosen);
-      },
-      onFollow: () => {
-        following = !following;
-        changeSeat(seat);
-        follow();
-      },
-      onLeave: () => send({ type: 'leave', seat }),
-      onRestart: () => send({ type: 'restart' }),
-      onSave: () => send({ type: 'save' }),
-      onExpire: () => send({ type: 'expire' }),
-      onTravel: (to: number) => send({ type: 'travel', to }),
-      onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
-    }),
+    bar.table === null
+      ? h('p', { role: 'status' }, bar.notice)
+      : h(SteppedDevBar, {
+          ...bar,
+          table: bar.table,
+          onSeat: (chosen: number) => {
+            following = false;
+            changeSeat(chosen);
+          },
+          onFollow: () => {
+            following = !following;
+            changeSeat(seat);
+            follow();
+          },
+          onLeave: () => send({ type: 'leave', seat }),
+          onRestart: () => send({ type: 'restart' }),
+          onSave: () => send({ type: 'save' }),
+          onExpire: () => send({ type: 'expire' }),
+          onTravel: (to: number) => send({ type: 'travel', to }),
+          onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
+        }),
 }).mount(barRoot);
 
 // A tab on a seat the table does not have, from its address or after a deal with fewer seats, plays seat 1, and says so.
