@@ -129,6 +129,26 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       assert(wide <= PHONE.width, `the page is ${wide}px wide on a ${PHONE.width}px phone`);
     });
     await phone.close();
+
+    const early = await browser.newPage({ viewport: DESKTOP });
+    const errors = [];
+    early.on('pageerror', (error) => errors.push(error.message));
+    await early.addInitScript(() => {
+      if (window !== window.top) return;
+      window.addEventListener('message', (event) => {
+        if (event.data?.source === 'shufflewick-game' && event.data.type === 'game_ready') window.__gameReady = true;
+      });
+    });
+    await early.routeWebSocket(/__boardsmith-stepped/, async (socket) => {
+      await early.waitForFunction(() => window.__gameReady === true);
+      socket.connectToServer();
+    });
+    await early.goto(hostUrl);
+    await check('a table page ready before the socket opens raises no error, and the table still comes', async () => {
+      await shows(early, 'Following · Seat 1');
+      assert(errors.length === 0, `the page raised ${errors.join('; ')}`);
+    });
+    await early.close();
   } finally {
     await browser.close();
   }
