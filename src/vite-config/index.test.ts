@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isFileLoadingAllowed, resolveConfig } from 'vite';
 import { configDefaults } from 'vitest/config';
 import { defineGameViteConfig } from './index.js';
 import { VITEST_EXCLUDES } from './test-files.js';
@@ -12,13 +13,16 @@ import { commitAll, git, initRepo } from '../cli/lib/verify-result.test-helper.j
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+function copyPackage(to: string): void {
+  mkdirSync(join(to, 'src'), { recursive: true });
+  cpSync(join(CHECKOUT, 'package.json'), join(to, 'package.json'));
+  cpSync(join(CHECKOUT, 'src', 'vite-config'), join(to, 'src', 'vite-config'), { recursive: true });
+}
+
 function packedGame(prefix: string, within = ''): string {
   const tree = tempTree(prefix);
   const game = join(tree, within);
-  const packed = join(game, 'node_modules', 'boardsmith');
-  mkdirSync(join(packed, 'src'), { recursive: true });
-  cpSync(join(CHECKOUT, 'package.json'), join(packed, 'package.json'));
-  cpSync(join(CHECKOUT, 'src', 'vite-config'), join(packed, 'src', 'vite-config'), { recursive: true });
+  copyPackage(join(game, 'node_modules', 'boardsmith'));
   for (const name of readdirSync(INSTALLED_MODULES)) symlinkSync(join(INSTALLED_MODULES, name), join(game, 'node_modules', name), 'dir');
   writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
   writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig();\n");
@@ -28,7 +32,7 @@ function packedGame(prefix: string, within = ''): string {
 describe('defineGameViteConfig', () => {
   it('gives a game the Vue plugin and one Vue runtime', () => {
     const config = defineGameViteConfig();
-    expect(config.plugins?.flat().map((p: unknown) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes', 'boardsmith:sims-only']);
+    expect(config.plugins?.flat().map((p: unknown) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:package-access', 'boardsmith:rerun-triggers', 'boardsmith:test-classes', 'boardsmith:sims-only']);
     expect(config.resolve?.dedupe).toEqual(['vue']);
   });
 
@@ -58,6 +62,45 @@ describe('defineGameViteConfig', () => {
     ]);
     expect(config.resolve?.dedupe).toEqual(['vue']);
   });
+
+  it("lets a game load its own folder, the folders it adds and boardsmith's, and no other (#2179)", async () => {
+    const tree = tempTree('bs-vite-config-allow-');
+    const game = join(tree, 'game');
+    mkdirSync(game);
+    writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
+    const config = await resolveConfig({ ...defineGameViteConfig({ server: { fs: { allow: ['../shared'] } } }), root: game, configFile: false }, 'serve');
+
+    const files = [join(game, 'a.vue'), join(tree, 'shared', 'a.vue'), join(CHECKOUT, 'src', 'ui', 'a.vue'), join(tree, 'other', 'a.vue'), join(CHECKOUT, '..', 'other', 'a.vue')];
+    expect(files.map((file) => isFileLoadingAllowed(config, file.split(sep).join('/')))).toEqual([true, true, true, false, false]);
+  });
+
+  it('runs a test that reaches a .vue file changed in a linked boardsmith since the last run (#2179)', () => {
+    const tree = tempTree('bs-vite-config-linked-');
+    const linked = join(tree, 'BoardSmith');
+    const game = join(tree, 'game');
+    copyPackage(linked);
+    symlinkSync(INSTALLED_MODULES, join(tree, 'node_modules'), 'dir');
+    mkdirSync(join(game, 'node_modules'), { recursive: true });
+    symlinkSync(linked, join(game, 'node_modules', 'boardsmith'), 'dir');
+    mkdirSync(join(linked, 'src', 'ui'));
+    writeFileSync(join(linked, 'src', 'ui', 'index.ts'), "export { default as Shell } from './Shell.vue';\n");
+    writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), '<template><p>before</p></template>\n');
+    writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
+    writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig();\n");
+    writeFileSync(join(game, 'a.test.ts'), "import { expect, it } from 'vitest';\nimport { Shell } from 'boardsmith/ui';\nit('loads', () => expect(Shell).toBeDefined());\n");
+    const run = () => {
+      const { stdout, stderr, status } = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: game, encoding: 'utf-8' });
+      return { output: `${stdout}${stderr}`, status };
+    };
+
+    const first = run();
+    expect(first.status, first.output).toBe(0);
+    writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), '<template><p>after</p></template>\n');
+    const second = run();
+
+    expect(second.output).not.toContain('Denied ID');
+    expect(second.status, second.output).toBe(0);
+  }, 60_000);
 
   it('loads from a packed boardsmith under node_modules, where Node strips no TypeScript', () => {
     const game = packedGame('bs-vite-config-packed-');

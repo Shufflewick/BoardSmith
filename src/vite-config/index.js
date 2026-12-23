@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
+import { searchForWorkspaceRoot } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
 import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
 
@@ -28,6 +29,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
  *   in-browser smoke test under `tests/browser/` at any depth, which runs under Playwright
  *   (`boardsmith verify`, `boardsmith smoke`), not vitest. `configDefaults.exclude` is spread in
  *   because setting `exclude` at all replaces vitest's defaults.
+ * - Leave to load files from the `boardsmith` package's folder, by `packageAccess` below.
  * - The rerun triggers of `rerunTriggers` below.
  * - The test classes of `testClasses` below: sims (`*.sim.test.ts`) run only under `--mode sims`.
  *
@@ -44,7 +46,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
 export function defineGameViteConfig(overrides = {}) {
   const config = mergeConfig(
     {
-      plugins: [vue({ template: { compilerOptions: { comments: false } } }), rerunTriggers(), testClasses()],
+      plugins: [vue({ template: { compilerOptions: { comments: false } } }), packageAccess(), rerunTriggers(), testClasses()],
       resolve: { dedupe: ['vue'] },
       test: {
         exclude: [...configDefaults.exclude, ...GAME_EXCLUDES],
@@ -59,6 +61,24 @@ export function defineGameViteConfig(overrides = {}) {
 
 // Node 25+ defines a global localStorage that is undefined without --localstorage-file and hides jsdom's.
 export const TEST_EXEC_ARGV = ['--no-experimental-webstorage'];
+
+/**
+ * Lets a game load files from this package's folder, which a linked checkout keeps outside the game.
+ * Without it vitest refuses a changed `.vue` file there with "Denied ID" when the file importing it
+ * comes from vitest's cache (#2179, vitest-dev/vitest#12329). Vite drops its default folder once the
+ * list is set, so that is named too; vite adds both to any the game lists.
+ *
+ * @returns {import('vite').Plugin}
+ */
+function packageAccess() {
+  return {
+    name: 'boardsmith:package-access',
+    config(config) {
+      const root = resolve(config.root || process.cwd());
+      return { server: { fs: { allow: [searchForWorkspaceRoot(root), resolve(import.meta.dirname, '..', '..')] } } };
+    },
+  };
+}
 
 /**
  * Files no test imports whose change makes `vitest --changed` run the whole suite: vitest's own
