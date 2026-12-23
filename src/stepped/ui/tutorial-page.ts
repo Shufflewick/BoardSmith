@@ -83,7 +83,7 @@ function linkedLesson(lessons: readonly { readonly id: string }[]): { readonly i
 type Request = Extract<FramePageMessage, { type: 'server_request' }>;
 const ANSWERED: ReadonlySet<string> = new Set(['nextPick', 'play', 'undo']);
 
-/** A lesson's worker as the page sees it; a browser Worker is one. */
+// A browser Worker is one.
 export interface LessonWorker {
   postMessage(message: ToLesson): void;
   addEventListener(type: 'message', listener: (event: MessageEvent<FromLesson>) => void): void;
