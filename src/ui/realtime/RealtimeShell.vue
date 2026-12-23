@@ -205,14 +205,19 @@ const focusOut = (event: FocusEvent) => {
 // A key the keyboard-focused control or scrolling area uses itself goes to it only, never to the game's control too.
 function gameControl(event: KeyboardEvent): string | undefined {
   const control = state.value.keyControl(event.code);
-  if (control === undefined || event.defaultPrevented || !mayAct.value) return undefined;
+  if (control === undefined || event.defaultPrevented || event.metaKey || !mayAct.value) return undefined;
   const target = event.target instanceof Element ? event.target.closest(FOCUSABLE) : null;
   if (target === null || target === pointerFocused) return control;
   return (target.matches(INTERACTIVE) ? ACTIVATES : SCROLLS).has(event.code) ? undefined : control;
 }
 // Keys the game took on their way down; their release is prevented too, so the button a click focused stays still.
 const taken = new Set<string>();
+// A Mac browser sends no keyup for a key let go while Cmd is down, so Cmd lets go of every key and takes none.
 function keyDown(event: KeyboardEvent): void {
+  if (event.key === 'Meta') {
+    for (const code of taken) hold(`key:${code}`, null);
+    taken.clear();
+  }
   const control = gameControl(event);
   if (control === undefined) return;
   event.preventDefault();
@@ -222,11 +227,6 @@ function keyDown(event: KeyboardEvent): void {
 function keyUp(event: KeyboardEvent): void {
   if (taken.delete(event.code)) event.preventDefault();
   hold(`key:${event.code}`, null);
-  // A Mac browser sends no keyup for a key let go while Cmd was down.
-  if (event.key === 'Meta') {
-    for (const code of taken) hold(`key:${code}`, null);
-    taken.clear();
-  }
 }
 function blurred(): void {
   taken.clear();

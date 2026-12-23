@@ -31,13 +31,13 @@ function pointerUp(event: PointerEvent): void {
 }
 // Prevented both ways, so the browser makes no click of it and the shell's key handler leaves it alone.
 function keyDown(event: KeyboardEvent, control: string): void {
+  // A Mac browser sends no keyup for a key let go while Cmd is down, so no key holds the button past Cmd going down.
+  if (event.key === 'Meta') hold('focus', null);
   if (!ACTIVATES.has(event.code)) return;
   event.preventDefault();
-  hold('focus', control);
+  if (!event.metaKey) hold('focus', control);
 }
 function keyUp(event: KeyboardEvent): void {
-  // A Mac browser sends no keyup for a key let go while Cmd was down.
-  if (event.key === 'Meta') hold('focus', null);
   if (!ACTIVATES.has(event.code)) return;
   event.preventDefault();
   hold('focus', null);

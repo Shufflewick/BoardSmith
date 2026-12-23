@@ -214,28 +214,40 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(await step()).toBeNull();
   });
 
-  // A Mac browser sends no keyup for a key let go while Cmd is down.
-  it('lets go of a key held when Cmd comes up, though that key sent no keyup of its own (#2156)', async () => {
+  // A Mac browser sends no keyup for a key let go while Cmd is down, so no key may hold a control past Cmd going down.
+  const cmd = (target: EventTarget) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta', metaKey: true }));
+
+  it('lets go of a key held when Cmd goes down, as its keyup may never come (#2156)', async () => {
     const shell = await joined(1);
     key('keydown', document.body, 'ArrowUp');
     expect(await step()).toEqual({ move: 'up' });
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta' }));
-    document.body.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta' }));
+    cmd(document.body);
     await nextTick();
     expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
     expect(await step()).toBeNull();
   });
 
-  it('lets go of a panel button held by Space when Cmd comes up, though Space sent no keyup (#2156)', async () => {
+  it('lets go of a panel button held by Space when Cmd goes down (#2156)', async () => {
     const shell = await joined(1);
     const up = button(shell, 'up').element as HTMLButtonElement;
     up.focus();
     key('keydown', up, 'Space');
     expect(await step()).toEqual({ move: 'up' });
-    up.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'MetaRight', key: 'Meta' }));
-    up.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'MetaRight', key: 'Meta' }));
+    cmd(up);
     await nextTick();
     expect(button(shell, 'up').attributes('aria-pressed')).toBe('false');
+    expect(await step()).toBeNull();
+  });
+
+  it('leaves a key pressed with Cmd down to the browser as a shortcut, and holds no control with it (#2156)', async () => {
+    const shell = await joined(1);
+    const shortcut = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowUp', metaKey: true });
+    document.body.dispatchEvent(shortcut);
+    expect(shortcut.defaultPrevented).toBe(false);
+    const up = button(shell, 'up').element as HTMLButtonElement;
+    up.focus();
+    up.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Enter', metaKey: true }));
     expect(await step()).toBeNull();
   });
 
@@ -248,10 +260,10 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(release.defaultPrevented).toBe(false);
   });
 
-  it('keeps a pointer hold on a panel button when Cmd comes up (#2156)', async () => {
+  it('keeps a pointer hold on a panel button when Cmd goes down (#2156)', async () => {
     const shell = await joined(1);
     pointer('pointerdown', button(shell, 'down').element);
-    document.body.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, code: 'MetaLeft', key: 'Meta' }));
+    cmd(document.body);
     expect(await step()).toEqual({ move: 'down' });
   });
 
