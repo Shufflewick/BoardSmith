@@ -230,13 +230,14 @@ interface MoveOptions<T, Phase> {
   readonly who: (state: DeepReadonly<T>, seats: number) => number | readonly number[];
   readonly when?: (context: { state: DeepReadonly<T>; seat: number; seats: number }) => true | string;
   readonly irreversible?: string | ((context: { state: DeepReadonly<T>; seat: number; seats: number }) => string | undefined);  // why this seat may not take it back
+  readonly skipsUndo?: true;       // undo passes over it (not with irreversible)
   readonly optional?: true;        // nobody is waited on for it
 }
 ```
 
 - **`who`** lists the seats the move is offered to now. Return `[]` for nobody. Several seats make a simultaneous choice: each seat makes its own, in any order. Naming a seat that is not at the table throws.
 - **`when`** says whether a seat in `who` may make it now. A string is the reason: the move stays listed, greyed out, with that reason beside it. A seat not in `who`, or a move out of phase, is not listed at all.
-- **`irreversible`**: see [Undo](#undo).
+- **`irreversible`** and **`skipsUndo`**: see [Undo](#undo).
 - **`optional`** marks a move a seat may make but never has to, such as rearranging squads during another seat's turn. A bot is asked to move only for a seat with an open move that is not optional, so a seat with only optional moves open is left alone rather than asked to make them. When a required move is open too, the bot's search leaves the optional ones out, unless the rules refuse every pick of the others or the game's bot lists them in `candidates` (see [What the search considers](./bots.md#what-the-search-considers)). Mark it only on moves nothing waits for; a reaction's answers cannot be optional.
 
 Use `when` for "yours, but not now" and `who` for "not yours". Card Race lists "Play a pair" greyed out, with "You hold no pair", so the player learns the move exists.
@@ -559,6 +560,8 @@ const march = rules
     draft.marched[seat] = true;
   });
 ```
+
+A move that should never be taken back, but should not stop the seat taking back its earlier moves either, such as a vote to speed up playback, takes `skipsUndo: true` instead. Undo passes over it: the seat's Undo takes back its last move before it and leaves this one in place. If this move depends on the earlier one (it would come out differently without it), or is itself fenced, the earlier move cannot be taken back. A move takes `irreversible` or `skipsUndo`, never both.
 
 ## Reactions out of turn
 

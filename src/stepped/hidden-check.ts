@@ -250,7 +250,7 @@ function playChecked<T>(game: GameRules<T>, state: State<T>, next: RandomMove, n
   const result = made(state);
   if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
   // A world keeps no undo, so a move may show what it reads.
-  const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
+  const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined && result.undo.skipsUndo === undefined;
   const again = (variant: State<T>) => {
     const replayed = made(variant);
     return replayed.ok ? replayed : null;

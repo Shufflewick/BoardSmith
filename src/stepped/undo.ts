@@ -23,15 +23,15 @@ function standsWithout<T>(game: GameRules<T>, state: State<T>, rows: readonly Un
 // A seat takes back its own last move while nothing since depends on it, so its turn and other seats' choices stay as they are.
 function reach<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[], seat: number): Reach {
   let index = rows.length - 1;
-  while (index >= 0 && rows[index]!.seat !== seat) index -= 1;
+  while (index >= 0 && (rows[index]!.seat !== seat || rows[index]!.skipsUndo === true)) index -= 1;
   if (index === -1) return refuse('You have no moves to take back.');
   const row = rows[index]!;
   const stop = row.irreversible ?? row.fence;
   if (stop !== undefined) return refuse(stop);
   const later = rows.slice(index + 1);
-  if (later.some((other) => other.raised.includes(seat))) return refuse("Another player's move since then changed what you may do, so your earlier moves cannot be taken back.");
+  if (later.some((other) => other.seat !== seat && other.raised.includes(seat))) return refuse("Another player's move since then changed what you may do, so your earlier moves cannot be taken back.");
   if (later.some((other) => other.fence !== undefined)) return refuse('A move since then cannot be taken back, so neither can your earlier ones.');
-  if (!standsWithout(game, state, rows, index)) return refuse("Another player's move since then depends on your last move, so it cannot be taken back.");
+  if (!standsWithout(game, state, rows, index)) return refuse(later.some((other) => other.seat === seat) ? 'A move since then depends on your last move, so it cannot be taken back.' : "Another player's move since then depends on your last move, so it cannot be taken back.");
   return { ok: true, index };
 }
 

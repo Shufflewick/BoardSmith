@@ -90,8 +90,8 @@ const matchColour = rules
   .choose('colour', ({ state, seat }) => [state.colours[3 - seat] ?? 'none'])
   .apply(() => {});
 
-const announcing = (irreversible?: string) =>
-  rules.move({ label: 'Announce the other colour', who: toMove, ...(irreversible === undefined ? {} : { irreversible }) }).apply(({ draft, seat }) => {
+const announcing = (undo: { irreversible: string } | { skipsUndo: true } | Record<string, never>) =>
+  rules.move({ label: 'Announce the other colour', who: toMove, ...undo }).apply(({ draft, seat }) => {
     draft.announced = draft.colours[3 - seat]!;
   });
 
@@ -129,9 +129,10 @@ describe('the hidden-information check', () => {
     expect(() => checkHiddenInformation(withMoves({ matchColour }), { seats: 2, games: 5, plies: 30 })).toThrow(/Match a colour/);
   });
 
-  it('catches a move undo could take back that copies a hidden value into view, and passes it once marked irreversible', () => {
-    expect(() => checkHiddenInformation(withMoves({ announce: announcing() }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
-    expect(checkHiddenInformation(withMoves({ announce: announcing('An announcement stands.') }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
+  it('catches a move undo could take back that copies a hidden value into view, and passes it once marked irreversible or skipped by undo', () => {
+    expect(() => checkHiddenInformation(withMoves({ announce: announcing({}) }), { seats: 2, games: 5, plies: 30 })).toThrow(/move "announce" by seat \d showed seat \d something hidden from it/);
+    expect(checkHiddenInformation(withMoves({ announce: announcing({ irreversible: 'An announcement stands.' }) }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
+    expect(checkHiddenInformation(withMoves({ announce: announcing({ skipsUndo: true }) }), { seats: 2, games: 5, plies: 30 }).positions).toBeGreaterThan(0);
   });
 
   it('catches whether a move may be taken back read from a hidden value', () => {
