@@ -227,6 +227,8 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly players: Players;
   readonly options: GameOptions;
   readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>>; readonly carried?: Carried<unknown, unknown> | null }) => DeepReadonly<T>;
+  /** Named start positions a table game may be dealt from in place of its setup, such as a late position to test in `boardsmith dev`. */
+  readonly scenarios?: Readonly<Record<string, GameRules<T>['setup']>>;
   /** What a table game carries from one sitting of a campaign to the next, read by setup and produced once the game ends. */
   readonly carry?: Carry<T, unknown, unknown>;
   /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
@@ -361,14 +363,18 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'tutorial' | 'wakes' | 'presence' | 'referral' | 'carry'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'scenarios' | 'tutorial' | 'wakes' | 'presence' | 'referral' | 'carry'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
   /** What the game carries from one sitting of a campaign to the next: setup reads it as `carried`. */
   readonly carry?: Carry<T, CS, CP>;
-  readonly setup: (tools: SetupTools & { readonly options: OptionValues<O> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
+  readonly setup: GameSetup<T, O, CS, CP>;
+  /** Named start positions a table may be dealt from in place of setup, such as a late position to test in `boardsmith dev`. Each is a setup of its own. */
+  readonly scenarios?: Readonly<Record<string, GameSetup<T, O, CS, CP>>>;
 };
+
+type GameSetup<T, O extends GameOptions, CS, CP> = (tools: SetupTools & { readonly options: OptionValues<O> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
 
 /** What an author writes for a persistent world: a game whose seats are its wanderers, played until its rules end it. */
 type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'moves' | 'derived'> & {
@@ -477,7 +483,24 @@ function checkGame(definition: { readonly name: string; readonly players: Player
 
 /** Start a game with the options its table chose: its setup, then `after`, with the events and log lines `after` wrote. */
 export function start<T, E>(game: GameRules<T, Views, unknown, unknown, E>, options: StartOptions): { readonly state: State<T> } & Told<E> {
-  return pure('The setup', () => begin(game, setUp(game, options)));
+  const { scenario } = options;
+  if (scenario === undefined) return pure('The setup', () => begin(game, setUp(game, options)));
+  const scenarios = game.scenarios ?? {};
+  if (!Object.hasOwn(scenarios, scenario)) {
+    const names = Object.keys(scenarios);
+    throw new Error(`${game.name} has no scenario "${scenario}". ${names.length === 0 ? 'It declares no scenarios.' : `Its scenarios are ${names.map((name) => `"${name}"`).join(', ')}.`}`);
+  }
+  const setup: GameRules<T>['setup'] = (tools) => {
+    const data = scenarios[scenario]!(tools);
+    const missing = Object.keys(game.schema.fields).find((field) => !Object.hasOwn(Object(data), field));
+    if (missing !== undefined) throw new Error(`it leaves out ${missing}, which the schema of ${game.name} declares. Give ${missing} a value in the scenario.`);
+    return data;
+  };
+  try {
+    return pure('The setup', () => begin(game, setUp({ ...game, setup }, options)));
+  } catch (error) {
+    throw new Error(`The scenario "${scenario}" did not start: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 interface StartOptions {
@@ -487,6 +510,8 @@ interface StartOptions {
   readonly options?: Readonly<Record<string, Json>>;
   /** What the last sitting of a campaign carried, for a game that declares carry; null or left out on its first sitting. */
   readonly carried?: Carried | null;
+  /** The scenario to start from in place of the game's own setup. */
+  readonly scenario?: string;
 }
 
 export function checkSeats(game: Pick<GameRules<unknown>, 'name' | 'players'>, seats: number): void {

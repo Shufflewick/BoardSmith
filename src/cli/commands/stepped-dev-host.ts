@@ -26,7 +26,7 @@ export type FromPage =
   | Asked<'undo'>
   | { readonly type: 'travel'; readonly to: number }
   | { readonly type: 'restart' }
-  // The dev bar's Deal: a new game from the seed, seat count and options it names.
+  // The dev bar's Deal: a new game from the seed, seat count, options and scenario it names.
   | ({ readonly type: 'deal' } & Deal)
   // The dev bar's stand-in for the platform's clock: the time limit runs out now.
   | { readonly type: 'expire' }
@@ -382,7 +382,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' | 'deal' }>): Promise<void> => {
     let told: string | undefined;
     if (message.type === 'travel') await call('travel', message.to);
-    else if (message.type === 'deal') await dealAgain({ seed: message.seed, seats: message.seats, options: message.options });
+    else if (message.type === 'deal') {
+      const { type: _, ...asked } = message;
+      await dealAgain(asked);
+    }
     else told = await newSitting();
     timeLimit = null;
     await show(told);

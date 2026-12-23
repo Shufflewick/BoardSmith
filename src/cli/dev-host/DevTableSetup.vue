@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The dev bar's Table setup: what the game was dealt, each seat's colour, and a form that deals it again from a chosen seed, seat count and options.
+// The dev bar's Table setup: what the game was dealt, each seat's colour, and a form that deals it again from a chosen seed, seat count, options and scenario.
 import { ref, watch } from 'vue';
 import type { Json } from '../../stepped/index.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
@@ -16,14 +16,17 @@ const optionLabel = (option: Option): string => (option.type === 'select' ? (opt
 const dealSeed = ref('');
 const dealSeats = ref(0);
 const dealOptions = ref<Record<string, Json>>({});
+// Empty for the game's own setup.
+const dealScenario = ref('');
 function fillDeal(): void {
   dealSeed.value = props.table.seed;
   dealSeats.value = props.table.seats;
   dealOptions.value = Object.fromEntries(props.table.options.map(({ id, value }) => [id, value]));
+  dealScenario.value = props.table.scenario ?? '';
 }
-watch(() => JSON.stringify([props.table.seed, props.table.seats, props.table.options]), fillDeal, { immediate: true });
+watch(() => JSON.stringify([props.table.seed, props.table.seats, props.table.options, props.table.scenario]), fillDeal, { immediate: true });
 const colour = (seat: number, chosen: string) => emit('colour', seat, chosen);
-const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, options: { ...dealOptions.value } });
+const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, options: { ...dealOptions.value }, ...(dealScenario.value === '' ? {} : { scenario: dealScenario.value }) });
 </script>
 
 <template>
@@ -33,6 +36,7 @@ const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, 
       <div><dt>Bot seats</dt><dd>{{ table.bots.length === 0 ? 'none' : `${table.bots.join(', ')} (${table.botLevel})` }}</dd></div>
       <div><dt>Seed</dt><dd data-testid="game-seed">{{ table.seed }}</dd></div>
       <div v-for="option in table.options" :key="option.id"><dt>{{ option.label }}</dt><dd>{{ optionLabel(option) }}</dd></div>
+      <div v-if="table.scenarios.length > 0"><dt>Scenario</dt><dd data-testid="game-scenario">{{ table.scenario ?? 'none' }}</dd></div>
     </dl>
     <DevSeatColours :table="table" @colour="colour" />
     <form class="dev-bar__deal" @submit.prevent="deal">
@@ -45,6 +49,13 @@ const deal = () => emit('deal', { seed: dealSeed.value, seats: dealSeats.value, 
         </select>
         <input v-else-if="option.type === 'boolean'" v-model="dealOptions[option.id]" type="checkbox" />
         <input v-else v-model.number="dealOptions[option.id]" type="number" :min="option.min" :max="option.max" :step="option.step ?? 'any'" required />
+      </label>
+      <label v-if="table.scenarios.length > 0">
+        Scenario
+        <select v-model="dealScenario">
+          <option value="">None: the game's own setup</option>
+          <option v-for="scenario in table.scenarios" :key="scenario" :value="scenario">{{ scenario }}</option>
+        </select>
       </label>
       <button type="submit" class="dev-bar__button dev-bar__button--primary">Deal</button>
     </form>

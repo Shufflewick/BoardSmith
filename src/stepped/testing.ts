@@ -82,6 +82,8 @@ export interface Recording {
   readonly options?: Readonly<Record<string, Json>>;
   /** What the last sitting of a campaign carried, when this sitting started from it. */
   readonly carried?: Carried;
+  /** The scenario it was dealt from, in place of the game's own setup. */
+  readonly scenario?: string;
   /** The position it started from, when it did not start as a table starts. */
   readonly position?: Json;
   readonly moves: readonly RecordedStep[];
@@ -180,7 +182,7 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   const { seats, seed, position } = recording;
   checkSeats(rules, seats);
   let state = position === undefined
-    ? start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null }).state
+    ? start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null, ...(recording.scenario === undefined ? {} : { scenario: recording.scenario }) }).state
     : createState({ schema: rules.schema, seed, seats, setup: () => position as never });
   for (const [index, step] of recording.moves.entries()) {
     const played = playStep(rules, state, step);
