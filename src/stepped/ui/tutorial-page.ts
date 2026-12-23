@@ -25,13 +25,14 @@ body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display
   padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px); background: var(--bsg-bg); color: var(--bsg-ink); font-family: var(--bsg-font); }
 .bs-tutorial-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: calc(0.5rem + var(--safe-top, 0px)) 1rem 0.5rem;
   background: var(--bsg-surface); border-bottom: 1px solid var(--bsg-line); }
-.bs-tutorial-bar__text { flex: 1 1 16rem; margin: 0; }
-.bs-tutorial-bar__lessons { display: flex; gap: 0.5rem; align-items: center; }
+.bs-tutorial-bar__text { flex: 1 1 16rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.bs-tutorial-bar__lessons { display: flex; gap: 0.5rem; align-items: center; min-width: 0; }
+.bs-tutorial-bar__lessons select { min-width: 0; text-overflow: ellipsis; }
 .bs-tutorial-bar__lessons select, .bs-tutorial-bar__lessons button { font: inherit; color: var(--bsg-ink); background: var(--bsg-bg); border: 1px solid var(--bsg-line); border-radius: 0.375rem; padding: 0.25rem 0.5rem; }
 .bs-tutorial-bar__lessons button { cursor: pointer; }
 .bs-tutorial-bar__progress { color: var(--bsg-ink-2); font-variant-numeric: tabular-nums; }
 .bs-tutorial-bar__progress:empty { display: none; }
-.bs-tutorial-bar__notice { flex-basis: 100%; margin: 0; color: var(--bsg-danger); }
+.bs-tutorial-bar__notice { flex-basis: 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--bsg-danger); }
 .bs-tutorial-bar__notice:empty { display: none; }
 .bs-tutorial-bar__host { flex-basis: 100%; }
 .bs-tutorial-bar__host:empty { display: none; }

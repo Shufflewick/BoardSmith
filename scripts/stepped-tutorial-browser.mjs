@@ -47,7 +47,7 @@ export const game = rules.game({
         bot: 'easy',
         goal: { text: 'Reach six yourself.', outcome: (state) => (state.total < 6 ? null : state.turn === 2 ? { passed: 'You reached six.' } : { failed: 'The bot reached six. Add three.' }) },
       },
-      { id: 'stuck', title: 'The endless bot', bot: 'easy', goal: { text: 'Add one, and watch the bot think.', outcome: (state) => (state.total < 6 ? null : { passed: 'Six.' }) } },
+      { id: 'stuck', title: 'The bot that thinks and never stops', bot: 'easy', goal: { text: 'Add one, and watch the bot think.', outcome: (state) => (state.total < 6 ? null : { passed: 'Six.' }) } },
     ],
   },
 });
@@ -234,14 +234,29 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await reloadingTable(counting, () => tutorialOf(counting).getByRole('combobox', { name: 'Lesson' }).selectOption('basics'));
       await showsStep(counting, 'Add two.');
     });
-    const linked = await open(browser, hostUrl, 'counting', { width: 390, height: 844 }, '?lesson=last');
-    await check('counting on a phone: a link to a lesson starts it, with the lesson list and Retry in the bar', async () => {
+    const linked = await open(browser, hostUrl, 'counting', { width: 320, height: 640 }, '?lesson=last');
+    await check('counting on a narrow phone: a link to a lesson starts it, and a long lesson title keeps the page and Retry on the screen', async () => {
       await showsStep(linked, 'Reach six yourself.');
       await fieldIs(linked, 'total', '3');
-      const bar = await tutorialOf(linked).locator('.bs-tutorial-bar').evaluate((element) => ({ right: element.getBoundingClientRect().right, wide: element.scrollWidth, room: element.clientWidth }));
-      assert(bar.wide <= bar.room, `the tutorial bar holds ${bar.wide}px of content in ${bar.room}px`);
+      const page = await tutorialOf(linked).locator('body').evaluate((body) => ({
+        wide: document.documentElement.scrollWidth,
+        retryRight: [...body.querySelectorAll('button')].find((button) => button.textContent === 'Retry').getBoundingClientRect().right,
+        screen: window.innerWidth,
+      }));
+      assert(page.wide <= page.screen, `the tutorial page is ${page.wide}px wide on a ${page.screen}px screen`);
+      assert(page.retryRight <= page.screen, `Retry ends at ${page.retryRight}px, past the ${page.screen}px screen`);
     });
     await linked.close();
+    const unknown = 'aLessonIdThatNoLessonInThisTutorialHasAtAll';
+    const misLinked = await open(browser, hostUrl, 'counting', { width: 320, height: 640 }, `?lesson=${unknown}`);
+    await check('counting on a narrow phone: a link to no lesson says so, and its long name wraps on the screen', async () => {
+      await showsStep(misLinked, 'Add two.');
+      const said = await tutorialOf(misLinked).locator('.bs-tutorial-bar__notice').textContent();
+      assert(said.includes(unknown), `the bar says "${said}", not that there is no lesson ${unknown}`);
+      const page = await tutorialOf(misLinked).locator('body').evaluate(() => ({ wide: document.documentElement.scrollWidth, screen: window.innerWidth }));
+      assert(page.wide <= page.screen, `the tutorial page is ${page.wide}px wide on a ${page.screen}px screen`);
+    });
+    await misLinked.close();
   } finally {
     await browser.close();
   }
