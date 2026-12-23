@@ -2,6 +2,7 @@ import { checkSeats, offers, play, playAt, start, undeclared, type GameResult, t
 import { candidates, pickRandomMove } from './picking.js';
 import { carryOf, expire, gameResult, runWork } from './platform.js';
 import type { Carried } from './carry.js';
+import type { SeatPicks } from './options.js';
 import { createLesson, lessonOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
 import { createState, type DeepReadonly, type Json, type State, type WorldState } from './state.js';
@@ -83,6 +84,8 @@ export interface Recording {
   readonly seats: number;
   readonly seed: string;
   readonly options?: Readonly<Record<string, Json>>;
+  /** The seat options each seat picked, by seat from 1. */
+  readonly seatOptions?: SeatPicks;
   /** What the last sitting of a campaign carried, when this sitting started from it. */
   readonly carried?: Carried;
   /** The scenario it was dealt from, in place of the game's own setup. */
@@ -93,9 +96,9 @@ export interface Recording {
   readonly data: Json;
 }
 
-/** How a test table starts: as a table does, from a seed, options and what the last sitting of a campaign carried, or at a position written out as one literal. */
+/** How a test table starts: as a table does, from a seed, options, each seat's options and what the last sitting of a campaign carried, or at a position written out as one literal. */
 export type TableStart<G> = { readonly seats: number; readonly seed?: string } & (
-  | { readonly options?: Readonly<Record<string, Json>>; readonly carried?: Carried; readonly data?: undefined }
+  | { readonly options?: Readonly<Record<string, Json>>; readonly seatOptions?: SeatPicks; readonly carried?: Carried; readonly data?: undefined }
   | { readonly data: DeepReadonly<DataOf<G>> }
 );
 
@@ -124,15 +127,15 @@ type Options = Readonly<Record<string, Json>>;
 
 const optionsOf = <G>(setup: TableStart<G>): Options => (setup as { readonly options?: Options }).options ?? {};
 
-// Left out of a recording when nothing was carried, as a table that is no campaign has none.
-const carriedOf = <G>(setup: TableStart<G>): { readonly carried?: Carried } => {
-  const { carried } = setup as { readonly carried?: Carried };
-  return carried === undefined ? {} : { carried };
+// Left out of a recording when nothing was carried or picked, as a table that is no campaign has none.
+const startedWith = <G>(setup: TableStart<G>): { readonly carried?: Carried; readonly seatOptions?: SeatPicks } => {
+  const { carried, seatOptions } = setup as { readonly carried?: Carried; readonly seatOptions?: SeatPicks };
+  return { ...(carried === undefined ? {} : { carried }), ...(seatOptions === undefined ? {} : { seatOptions }) };
 };
 
 function firstState<G>(game: GameRules<unknown>, setup: TableStart<G>): State<unknown> {
   const seed = setup.seed ?? DEFAULT_SEED;
-  if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: optionsOf(setup), ...carriedOf(setup) }).state;
+  if (setup.data === undefined) return start(game, { seed, seats: setup.seats, options: optionsOf(setup), ...startedWith(setup) }).state;
   checkSeats(game, setup.seats);
   return createState({ schema: game.schema, seed, seats: setup.seats, setup: () => setup.data as never });
 }
@@ -146,7 +149,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
   const began: Omit<Recording, 'moves' | 'data'> = {
     seats: setup.seats,
     seed: setup.seed ?? DEFAULT_SEED,
-    ...(setup.data === undefined ? { options: optionsOf(setup), ...carriedOf(setup) } : { position: state as RecordedPosition }),
+    ...(setup.data === undefined ? { options: optionsOf(setup), ...startedWith(setup) } : { position: state as RecordedPosition }),
   };
   return {
     get state() {
@@ -181,7 +184,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
 
 function recordedStart(rules: GameRules<unknown>, recording: Recording): State<unknown> {
   const { seats, seed, position, scenario } = recording;
-  if (position === undefined) return start(rules, { seed, seats, options: recording.options ?? {}, carried: recording.carried ?? null, ...(scenario === undefined ? {} : { scenario }) }).state;
+  if (position === undefined) return start(rules, { seed, seats, options: recording.options ?? {}, seatOptions: recording.seatOptions ?? {}, carried: recording.carried ?? null, ...(scenario === undefined ? {} : { scenario }) }).state;
   if (typeof position.nextId !== 'number') throw new Error("The recording's position holds only the game's data, as recordings made before positions held the whole state did. Record the game again.");
   const missing = undeclared(rules, position.data);
   if (missing !== undefined) throw new Error(`The recording starts from a position that leaves out ${missing}, which the schema of ${rules.name} declares. Give ${missing} a value.`);

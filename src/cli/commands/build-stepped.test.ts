@@ -8,7 +8,7 @@ import { caravan } from '../../stepped/examples/caravan.js';
 import { ENGINE_REVISION, RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
 import { readDistDir } from '../lib/zip.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { parseSteppedManifest, type RulesWire } from '../../stepped/index.js';
+import { defineSchema, parseSteppedManifest, rulesFor, value, type RulesWire } from '../../stepped/index.js';
 
 // The builds below bundle these by path; this links the tests to them, loading nothing (#1415).
 import.meta.glob(['../../stepped/*.ts', '../../stepped/examples/*.ts', '../../stepped/ui/*.{ts,vue}', '../../ui/theme.ts']);
@@ -135,6 +135,22 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(manifestOf(checkers)).not.toHaveProperty('carry');
   });
 
+  it('writes the options each seat chooses, and a seat option, which a host reads back as it was declared (#2190)', () => {
+    const factions = rulesFor(defineSchema({ ruler: value<number>() })).game({
+      name: 'Factions',
+      players: { min: 2, max: 3 },
+      options: { ruler: { type: 'seat', label: 'Ruler', default: 'first' } },
+      seatOptions: { faction: { type: 'select', label: 'Faction', exclusive: true, choices: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }] } },
+      setup: ({ options }) => ({ ruler: options.ruler }),
+      moves: {},
+    });
+    expect(parseSteppedManifest(deriveSteppedManifest({ name: 'example', backend: 'table' }, factions as never))).toMatchObject({
+      gameOptions: [{ id: 'ruler', type: 'seat', label: 'Ruler', default: 'first' }],
+      seatOptions: [{ id: 'faction', type: 'select', label: 'Faction', exclusive: true, choices: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }] }],
+    });
+    expect(manifestOf(checkers)).not.toHaveProperty('seatOptions');
+  });
+
   it('builds rules.js that exports the wire and plays with no clock, chance or module to load', () => {
     const { wire, sent } = inBareSandbox(checkers);
     expect(Object.keys(wire).sort()).toEqual([...RULES_WIRE_MEMBERS].sort());
@@ -184,8 +200,8 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(namedFailure?.message).toContain('boardsmith.json declares "displayName", which this game states in its rules as `name`. Delete it from boardsmith.json.');
   });
 
-  it('refuses settings only the deleted element-tree engine read', () => {
-    expect(colouredFailure?.message).toContain("Unknown key 'playerOptions': only the deleted element-tree engine read it (docs/migration-guide.md says what replaces it). Remove this key from boardsmith.json.");
+  it('refuses playerOptions in boardsmith.json, which a table game declares in its rules as seatOptions (#2190)', () => {
+    expect(colouredFailure?.message).toContain("Unknown key 'playerOptions': a table game declares the options each seat chooses as `seatOptions` in `rules.game`");
   });
 
   it('refuses rules that keep state in a module variable', () => {

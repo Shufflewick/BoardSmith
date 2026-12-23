@@ -496,8 +496,12 @@ The bar above the page:
 - **New game** starts a new game, with a new deal. Click it twice: the first
   click asks you to confirm.
 - **Table setup** shows the players, the bot seats, the seed the game was dealt
-  from and its options, and deals again from a seed, player count and options
-  you choose. The same seed deals the same game. A game that declares
+  from, its options and each seat's
+  [seat options](./rules.md#seat-options), and deals again from a seed, player
+  count, options and seat options you choose, one row per seat. Picking a value
+  of an exclusive seat option that another seat holds hands that seat yours.
+  New game, a save under `src/rules/` and Save as test keep each seat's values.
+  The same seed deals the same game. A game that declares
   `scenarios` (see [Rules](./rules.md#scenarios)) also shows the scenario it
   was dealt from and lets you pick one to deal from, or none for the game's own
   setup. New game, a save under `src/rules/`, and Save as test keep the

@@ -70,7 +70,7 @@ function buildInitiateManifest(
 ): Record<string, unknown> {
   // !== undefined, not truthiness: a declared false must reach the platform, and an absent key stays absent rather than an explicit undefined.
   const forwarded: Record<string, unknown> = {};
-  for (const key of [...CONVEX_SINK_KEYS, 'playerCount', 'gameOptions', 'world', 'bot', 'carry']) {
+  for (const key of [...CONVEX_SINK_KEYS, 'playerCount', 'gameOptions', 'seatOptions', 'world', 'bot', 'carry']) {
     if (manifest[key] !== undefined) forwarded[key] = manifest[key];
   }
 

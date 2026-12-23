@@ -33,6 +33,23 @@ const stones = (most: number): GameRules<unknown> =>
     bot: { fill: (view) => view, score: (state, seat) => (state.stones === 0 ? (state.turn === seat ? 0 : 1) : 0.5) },
   }) as unknown as GameRules<unknown>;
 
+const seated = rulesFor(defineSchema({ factions: value<Record<number, string>>(), handicaps: value<Record<number, number>>(), ruler: value<number>() }));
+// Each seat picks a faction no other seat holds and a handicap, and the table picks the seat that rules.
+const factions = seated.game({
+  name: 'Factions',
+  players: { min: 2, max: 3 },
+  options: { ruler: { type: 'seat', label: 'Ruler', default: 'first' } },
+  seatOptions: {
+    faction: { type: 'select', label: 'Faction', exclusive: true, choices: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }] },
+    handicap: { type: 'number', label: 'Handicap', default: 0, min: 0, max: 3 },
+  },
+  setup: ({ seats, options, seatOptions }) => {
+    const each = <V>(read: (seat: number) => V) => Object.fromEntries(Array.from({ length: seats }, (_, i) => [i + 1, read(i + 1)]));
+    return { factions: each((seat) => seatOptions[seat]!.faction), handicaps: each((seat) => seatOptions[seat]!.handicap), ruler: options.ruler };
+  },
+  moves: {},
+});
+
 // What the dev host does with what the table owes: a bot's search runs, then its answer goes back to the table.
 const owe = (game: GameRules<unknown>, table: ReturnType<typeof createDevTable>) => {
   const owed = table.owed();
@@ -231,7 +248,25 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     });
   });
 
-  it('tells the page which seats the game awaits a move from and which its bots play', () => {
+  it("deals each seat the seat options it picks, shows every seat's values and records them for a replay (#2190)", () => {
+    const game = factions as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 3, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(table.shown().seatOptions).toMatchObject([{ id: 'faction', type: 'select', exclusive: true, values: { 1: 'red', 2: 'blue', 3: 'green' } }, { id: 'handicap', values: { 1: 0, 2: 0, 3: 0 } }]);
+    table.restart(null, { seed: 'again', seats: 3, options: { ruler: 2 }, seatOptions: { 1: { faction: 'green', handicap: 2 } } });
+    expect(table.shown()).toMatchObject({ options: [{ id: 'ruler', value: 2 }], seatOptions: [{ id: 'faction', values: { 1: 'green', 2: 'red', 3: 'blue' } }, { id: 'handicap', values: { 1: 2, 2: 0, 3: 0 } }] });
+    expect(table.recording().seatOptions).toEqual({ 1: { faction: 'green', handicap: 2 }, 2: { faction: 'red', handicap: 0 }, 3: { faction: 'blue', handicap: 0 } });
+    expect(replay(game, JSON.parse(JSON.stringify(table.recording()))).data).toEqual(table.shown().data);
+  });
+
+  it('plays a seat pick that changed rules no longer take at its default, and says so, so the rules still reload (#2190)', () => {
+    const table = createDevTable(factions as unknown as GameRules<unknown>, { seats: 2, seed: 'dev', options: {}, seatOptions: { 1: { faction: 'purple', handicap: 1 }, 2: { faction: 'blue', colour: 'red' } }, carried: null, bots: [] });
+    expect(table.shown()).toMatchObject({
+      seatOptions: [{ id: 'faction', values: { 1: 'red', 2: 'blue' } }, { id: 'handicap', values: { 1: 1, 2: 0 } }],
+      notice: 'Seat 1 picks "purple" for the seat option faction, which takes one of "red", "blue", "green". Dev left it out of the deal. Seat 2 picks colour, which is not a seat option of Factions. Its seat options are faction, handicap. Dev left it out of the deal.',
+    });
+  });
+
+    it('tells the page which seats the game awaits a move from and which its bots play', () => {
     const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, carried: null, bots: [1] });
     expect(table.shown()).toMatchObject({ awaiting: [1], bots: [1] });
     take(table, 1, 1);

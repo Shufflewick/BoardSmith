@@ -144,3 +144,34 @@ describe('parseSteppedManifest reads the colours a player may choose for their s
     expect(() => parseSteppedManifest({ ...world, colorPalette: palette })).toThrow('A world carries no "colorPalette"');
   });
 });
+
+describe('parseSteppedManifest reads the options each seat chooses and the seat that holds a role (#2190)', () => {
+  const factions = [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }];
+  const seated: Extract<SteppedManifest, { backend: 'table' }> = {
+    ...owned,
+    gameOptions: [{ id: 'dictator', type: 'seat', label: 'Dictator', default: 'first' }],
+    seatOptions: [
+      { id: 'faction', type: 'select', label: 'Faction', exclusive: true, choices: factions },
+      { id: 'handicap', type: 'number', label: 'Handicap', default: 0, min: 0, max: 3 },
+    ],
+    rulesWire: 13,
+  };
+
+  it('round-trips seat options and a seat option', () => {
+    expect(parseSteppedManifest(JSON.parse(JSON.stringify(seated)))).toEqual(seated);
+  });
+
+  it('refuses them on a manifest built for a rules wire with no setupSeated, as its host could not start the game with them', () => {
+    expect(() => parseSteppedManifest({ ...seated, rulesWire: 12, gameOptions: [] })).toThrow('The manifest has "seatOptions", which a host starts only through setupSeated, from rules wire 13; it says rules wire 12.');
+    expect(() => parseSteppedManifest({ ...seated, rulesWire: 12, seatOptions: undefined })).toThrow('The manifest has the seat option dictator, which a host starts only through setupSeated, from rules wire 13; it says rules wire 12.');
+  });
+
+  it('refuses an exclusive seat option with too few choices for the seats, naming it', () => {
+    expect(() => parseSteppedManifest({ ...seated, seatOptions: [{ id: 'faction', type: 'select', label: 'Faction', exclusive: true, choices: factions.slice(0, 2) }] })).toThrow('The seat option faction is exclusive, so it needs a choice for each of the 3 seats');
+  });
+
+  it('refuses either on a world, which has no lobby to choose in', () => {
+    expect(() => parseSteppedManifest({ ...world, seatOptions: seated.seatOptions })).toThrow('A world carries no "seatOptions"');
+    expect(() => parseSteppedManifest({ ...world, gameOptions: seated.gameOptions })).toThrow('A world carries no "gameOptions"');
+  });
+});

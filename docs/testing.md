@@ -119,7 +119,7 @@ Move names and picks are typed from the rules: a misspelled move, a pick the mov
 
 A table starts one of two ways:
 
-- **From setup**: `table(game, { seats: 2 })`, with an optional `seed`, `options` and, for a campaign, `carried`, what the last sitting left. It runs the game's `setup`, then `after`, exactly as a real table starts. Options you leave out take their defaults. To prove what a campaign carries, play one sitting to its end and start the next from it: `table(game, { seats: 2, carried: first.carry() })`. A recording of a sitting started this way keeps what it was given, so it replays.
+- **From setup**: `table(game, { seats: 2 })`, with an optional `seed`, `options`, `seatOptions` (each seat's picks by seat, such as `{ 2: { faction: 'red' } }`) and, for a campaign, `carried`, what the last sitting left. It runs the game's `setup`, then `after`, exactly as a real table starts. Options and seat options you leave out take their defaults. To prove what a campaign carries, play one sitting to its end and start the next from it: `table(game, { seats: 2, carried: first.carry() })`. A recording of a sitting started this way keeps what it was given, so it replays.
 - **From a position**: `table(game, { seats: 2, data: { ... } })`. The data is used as it is: `setup` and `after` do not run first (`after` does run after each move you play). The position is type-checked against the schema, so a test cannot build a position the game could not hold. This is the way to test a rule in the middle of a game without playing up to it.
 
 <!-- typecheck: game tests/game.test.ts -->
@@ -284,6 +284,7 @@ A recording is one played game as plain JSON: how it started, every move, and th
 |---|---|
 | `seats`, `seed` | The table it was played at. |
 | `options` | The game options it started with, when it started from setup. |
+| `seatOptions` | Each seat's [seat options](./rules.md#seat-options), by seat, when the game declares any. `replay` deals the table with them. |
 | `position` | The whole state it started from, when it started from a position instead of setup: its `data`, and the `nextId`, `random` and `steps` the engine had reached, so its moves issue the same ids and draws. A table started from `data` and a game saved after a dev edit record one. |
 | `moves` | Each move: `seat`, `move` and `picks`. |
 | `data` | The data the moves reached. |

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count, options and scenario (#2184), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-// Each seat takes a stone in turn from a pile whose size is an option, at a table of two or three.
+// Each seat takes a stone in turn from a pile whose size is an option, at a table of two or three, from the seat the table names; each seat picks a faction no other holds and a handicap.
 const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
 
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
@@ -19,8 +21,12 @@ const take = rules.move({ label: 'Take a stone', who: (state) => (state.stones >
 export const game = rules.game({
   name: 'Pile',
   players: { min: 2, max: 3 },
-  options: { pile: { type: 'number', label: 'Stones in the pile', default: 15, min: 5, max: 30 } },
-  setup: ({ options }) => ({ stones: options.pile, turn: 1 }),
+  options: { pile: { type: 'number', label: 'Stones in the pile', default: 15, min: 5, max: 30 }, first: { type: 'seat', label: 'First to take', default: 'first' } },
+  seatOptions: {
+    faction: { type: 'select', label: 'Faction', exclusive: true, choices: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }] },
+    handicap: { type: 'number', label: 'Handicap', default: 0, min: 0, max: 3 },
+  },
+  setup: ({ options }) => ({ stones: options.pile, turn: options.first }),
   scenarios: {
     'Last stone': () => ({ stones: 1, turn: 2 }),
     Broken: () => {
@@ -63,7 +69,7 @@ async function menuSeat(page, name) {
   await page.locator('#dev-seat-menu').getByRole('button', { name }).click();
 }
 
-await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'boardsmith.json': CONFIG } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'boardsmith.json': CONFIG } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl, fixture }) => {
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: DESKTOP });
@@ -126,6 +132,43 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       assert(notice === said, `the bar says ${JSON.stringify(notice)}`);
       await menuSeat(page, /Follow whose turn it is/);
     });
+    await check("desktop: Table setup deals each seat its own options, swaps an exclusive one another seat holds, and keeps them through a seat count, New game and Save as test (#2190)", async () => {
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      const seatPicks = (seat) => setup.getByRole('group', { name: `Seat ${seat}`, exact: true });
+      const fact = (label) => setup.locator(`dl > div:has(> dt:text-is("${label}")) > dd`).textContent();
+      await setup.getByLabel('Players').fill('3');
+      assert((await seatPicks(3).getByLabel('Faction').inputValue()) === 'green', 'the seat added is not given the faction no seat holds');
+      await seatPicks(2).getByLabel('Faction').selectOption('red');
+      assert((await seatPicks(1).getByLabel('Faction').inputValue()) === 'blue', "seat 1 was not handed seat 2's faction when seat 2 took red");
+      await seatPicks(3).getByLabel('Handicap').fill('2');
+      await setup.getByLabel('First to take').selectOption('3');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      const dealt = { 'Seat 1': 'Faction: Blue, Handicap: 0', 'Seat 2': 'Faction: Red, Handicap: 0', 'Seat 3': 'Faction: Green, Handicap: 2', 'First to take': 'Seat 3' };
+      const showsDealt = async (when) => {
+        for (const [label, value] of Object.entries(dealt)) {
+          const shown = await waitUntil(() => fact(label), (text) => text === value);
+          assert(shown === value, `${when}, the setup shows ${label} as ${JSON.stringify(shown)}, not ${JSON.stringify(value)}`);
+        }
+      };
+      await showsDealt('after the deal');
+      await shows(page, 'Following · Seat 3');
+      await setup.getByLabel('Players').fill('2');
+      assert((await seatPicks(3).count()) === 0, 'the form still has seat 3 at a table of 2');
+      assert((await setup.getByLabel('First to take').inputValue()) === '1', 'First to take still names seat 3 at a table of 2');
+      await setup.getByLabel('Players').fill('3');
+      assert((await seatPicks(3).getByLabel('Faction').inputValue()) === 'green', 'seat 3 is not given the faction no seat holds when it comes back');
+      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      await showsDealt('after New game');
+      await page.getByRole('button', { name: 'Save as test' }).click();
+      const saved = await waitUntil(() => page.locator('.dev-bar__notice').textContent(), (text) => text.startsWith('Saved '));
+      const recording = JSON.parse(readFileSync(join(fixture, saved.slice('Saved '.length, saved.indexOf(';'))), 'utf8'));
+      const recorded = JSON.stringify(recording.seatOptions);
+      assert(recorded === JSON.stringify({ 1: { faction: 'blue', handicap: 0 }, 2: { faction: 'red', handicap: 0 }, 3: { faction: 'green', handicap: 2 } }), `the saved test records the seat options ${recorded}`);
+      await setup.getByLabel('Players').fill('2');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      await shows(page, 'Following · Seat 1');
+    });
     await check("desktop: Table setup's form shows a new game's seed while the panel stays open", async () => {
       const setup = page.getByRole('region', { name: 'Table setup' });
       const before = await setup.getByTestId('game-seed').textContent();
@@ -138,7 +181,7 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
     await check('desktop: a press on the table closes the seat menu', async () => {
       await seatButton(page).click();
       await page.locator('#dev-seat-menu').waitFor();
-      await tableOf(page).locator('body').click({ position: { x: 700, y: 600 } });
+      await tableOf(page).locator('body').click({ position: { x: 700, y: 200 } });
       await page.locator('#dev-seat-menu').waitFor({ state: 'detached', timeout: 5_000 });
     });
     await check('desktop: New game asks again before it starts the game over', async () => {
@@ -208,6 +251,12 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       assert(await phone.getByRole('button', { name: 'Save as test' }).isVisible(), 'More dev controls does not open the controls');
       const wide = await phone.evaluate(() => document.documentElement.scrollWidth);
       assert(wide <= PHONE.width, `the page is ${wide}px wide on a ${PHONE.width}px phone`);
+    });
+    await check("phone: Table setup's rows of seat options fit the screen", async () => {
+      await phone.getByRole('button', { name: 'Table setup' }).click();
+      await phone.getByRole('region', { name: 'Table setup' }).getByRole('group', { name: 'Seat 2', exact: true }).waitFor();
+      const wide = await phone.evaluate(() => document.documentElement.scrollWidth);
+      assert(wide <= PHONE.width, `with Table setup open, the page is ${wide}px wide on a ${PHONE.width}px phone`);
     });
     await phone.close();
 

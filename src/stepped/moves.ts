@@ -2,7 +2,7 @@ import type { Schema, StateOf, Views, ViewsOf, WorldViewsOf } from './schema.js'
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
 import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type WorldEnd, type Json, type SetupTools, type State, type Tools, isEnded, isSeat, seatRefusal, type WorldState } from './state.js';
-import { checkOptions, chooseOptions, type GameOptions, type OptionValues } from './options.js';
+import { checkOptions, checkSeatOptions, chooseOptions, chooseSeatOptions, type GameOptions, type OptionValues, type SeatOptions, type SeatOptionValues, type SeatPicks } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
 import { carriedIn, carriedOut, checkCarry, CarryRefused, type Carried, type CarriedTools, type Carry } from './carry.js';
@@ -226,7 +226,9 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly name: string;
   readonly players: Players;
   readonly options: GameOptions;
-  readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>>; readonly carried?: Carried<unknown, unknown> | null }) => DeepReadonly<T>;
+  /** The choices each seat makes for itself before the game starts, such as a faction. */
+  readonly seatOptions: SeatOptions;
+  readonly setup: (tools: SetupTools & { readonly options: Readonly<Record<string, Json>>; readonly seatOptions: SeatPicks; readonly carried?: Carried<unknown, unknown> | null }) => DeepReadonly<T>;
   /** Named start positions a table game may be dealt from in place of its setup, such as a late position to test in `boardsmith dev`. */
   readonly scenarios?: Readonly<Record<string, GameRules<T>['setup']>>;
   /** What a table game carries from one sitting of a campaign to the next, read by setup and produced once the game ends. */
@@ -363,18 +365,20 @@ export interface Derived<W extends Views, Shared, Mine> {
 }
 
 /** What an author writes for a game: everything a build, a lobby and a table read is stated here once. */
-type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'setup' | 'scenarios' | 'tutorial' | 'wakes' | 'presence' | 'referral' | 'carry'> & {
+type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, SO extends SeatOptions, M extends Moves<T>, CS, CP> = Omit<GameRules<T, W, Shared, Mine, E, M>, 'schema' | 'world' | 'phase' | 'options' | 'seatOptions' | 'setup' | 'scenarios' | 'tutorial' | 'wakes' | 'presence' | 'referral' | 'carry'> & {
   readonly tutorial?: Tutorial<T, NoInfer<M>>;
   /** Choices a table makes before the game starts; setup reads the chosen values. */
   readonly options?: O;
+  /** Choices each seat makes for itself before the game starts; setup reads each seat's values. */
+  readonly seatOptions?: SO;
   /** What the game carries from one sitting of a campaign to the next: setup reads it as `carried`. */
   readonly carry?: Carry<T, CS, CP>;
-  readonly setup: GameSetup<T, O, CS, CP>;
+  readonly setup: GameSetup<T, O, SO, CS, CP>;
   /** Named start positions a table may be dealt from in place of setup, such as a late position to test in `boardsmith dev`. Each is a setup of its own. */
-  readonly scenarios?: Readonly<Record<string, GameSetup<T, O, CS, CP>>>;
+  readonly scenarios?: Readonly<Record<string, GameSetup<T, O, SO, CS, CP>>>;
 };
 
-type GameSetup<T, O extends GameOptions, CS, CP> = (tools: SetupTools & { readonly options: OptionValues<O> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
+type GameSetup<T, O extends GameOptions, SO extends SeatOptions, CS, CP> = (tools: SetupTools & { readonly options: OptionValues<O>; readonly seatOptions: SeatOptionValues<SO> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
 
 /** What an author writes for a persistent world: a game whose seats are its wanderers, played until its rules end it. */
 type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'moves' | 'derived'> & {
@@ -394,7 +398,7 @@ export interface Rules<T, Phase, W extends Views, E, A = never> {
   move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E, A>;
   /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. Rules declared with wake moves are a world's, and have none. */
   game: [A] extends [never]
-    ? <Shared = {}, Mine = {}, const O extends GameOptions = {}, M extends Moves<T> = Moves<T>, CS = never, CP = never>(definition: GameDefinition<T, W, Shared, Mine, E, O, M, CS, CP>) => GameRules<T, W, Shared, Mine, E, M>
+    ? <Shared = {}, Mine = {}, const O extends GameOptions = {}, const SO extends SeatOptions = {}, M extends Moves<T> = Moves<T>, CS = never, CP = never>(definition: GameDefinition<T, W, Shared, Mine, E, O, SO, M, CS, CP>) => GameRules<T, W, Shared, Mine, E, M>
     : never;
   /**
    * A persistent world: the same schema and moves as a game, with each top-level field kept as its own
@@ -444,12 +448,13 @@ export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<Sta
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
       checkReferral(definition.name, definition.moves, definition.referral);
-      return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
+      return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, seatOptions: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
-    game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, Moves<StateOf<S>>, unknown, unknown>) => {
+    game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, SeatOptions, Moves<StateOf<S>>, unknown, unknown>) => {
       checkGame(definition);
+      checkSeatOptions(definition.name, definition.seatOptions ?? {}, definition.players.max);
       checkCarry(definition.name, definition.carry as Carry<unknown, unknown, unknown> | undefined);
-      return { ...definition, options: definition.options ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
+      return { ...definition, options: definition.options ?? {}, seatOptions: definition.seatOptions ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     }) as never,
   };
 }
@@ -517,6 +522,8 @@ interface StartOptions {
   readonly seats: number;
   /** The options the table chose; each one left out plays at its default. */
   readonly options?: Readonly<Record<string, Json>>;
+  /** The seat options each seat picked, by seat from 1; each one left out plays at its default. */
+  readonly seatOptions?: SeatPicks;
   /** What the last sitting of a campaign carried, for a game that declares carry; null or left out on its first sitting. */
   readonly carried?: Carried | null;
   /** The scenario to start from in place of the game's own setup. */
@@ -533,9 +540,10 @@ export function checkSeats(game: Pick<GameRules<unknown>, 'name' | 'players'>, s
 export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
   const { name } = game;
   checkSeats(game as GameRules<unknown>, table.seats);
-  const options = chooseOptions(name, game.options, table.options ?? {});
+  const options = chooseOptions(name, game.options, table.options ?? {}, table.seats);
+  const seatOptions = chooseSeatOptions(name, game.seatOptions, table.seatOptions ?? {}, table.seats);
   const carried = carriedIn(name, game.carry as Carry<unknown, unknown, unknown> | undefined, table.carried, table.seats);
-  const lent = game.carry === undefined ? { options } : { options, carried };
+  const lent = game.carry === undefined ? { options, seatOptions } : { options, seatOptions, carried };
   return createState({ schema: game.schema, seed: table.seed, seats: table.seats, setup: (tools) => game.setup({ ...tools, ...lent }) }) as State<T>;
 }
 

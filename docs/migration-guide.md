@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## Each seat chooses its own options, and a table option can name a seat (#2190)
+
+- A table game declares `seatOptions` in `rules.game`, such as a faction or a handicap each seat picks, and `setup` reads them as `seatOptions`, by seat. A `select` seat option may be `exclusive`, so no two seats share a value. A table option `{ type: 'seat', label, default: 'first' | 'last' }` names the seat that holds a role. A game that hard-codes which seat holds a role can declare it now. See [Seat options](./rules.md#seat-options).
+- These need rules wire 13: a host starts such a game through `setupSeated`, and `parseSteppedManifest` refuses `seatOptions` or a `seat` option on a manifest below it. A host updates its BoardSmith copy before it accepts such a game.
+
 ## `boardsmith claude` is now `boardsmith skills install` (#2094)
 
 - Run `boardsmith skills install` (add `--local` for one project) in place of `boardsmith claude`, and `boardsmith skills uninstall` in place of `boardsmith claude uninstall`. It installs the bs- skills and role agents for Claude Code, Codex and Antigravity.
@@ -24,7 +29,7 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 - The commands `add-ui`, `run-op`, `simulate`, `bot-strength` and `evolve-bot-weights` are gone, and `boardsmith dev` lost `--bot-level`, `--seed`, `--preset`, `--game-option`, `--debug` and `--lock-teaching`. `--bot` seats the game's bots.
 - `boardsmith smoke` runs only a real-time game's `defineRealtimeSmokeTest`.
 - A manifest no longer carries `platformProtocol` or `world.formatHash`, and `boardsmith contract` lost `--bump-protocol` and `--regenerate-format`. A host gates a bundle on `rulesWire` or `realtimeProtocol`.
-- `boardsmith.json` no longer takes `gameOptions`, `playerOptions`, `colorPalette`, `defaultTimePerTurn`, `maxWatchSeconds`, `idleAction` or `roundDeadline`; a `boardsmith/next` game states its options in its rules.
+- `boardsmith.json` no longer takes `gameOptions`, `playerOptions`, `colorPalette`, `defaultTimePerTurn`, `maxWatchSeconds`, `idleAction` or `roundDeadline`; a `boardsmith/next` game states its options in its rules, and the options each seat chooses as `seatOptions` there (#2190).
 - The theme no longer defines the `--bsg-destructive-*` or drag-and-drop tokens.
 
 ## The docs and the bs- skills teach only `boardsmith/next` (#2059)

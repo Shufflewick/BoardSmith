@@ -1,4 +1,4 @@
-import { checkOptions, type GameOption, type GameOptions } from './options.js';
+import { checkOptions, checkSeatOptions, type GameOption, type GameOptions, type SeatOption, type SeatOptions } from './options.js';
 
 /** What a boardsmith/stepped manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
 export type SteppedManifest = {
@@ -20,6 +20,8 @@ export type Seating =
       readonly backend: 'table';
       readonly playerCount: { readonly min: number; readonly max: number };
       readonly gameOptions?: readonly ({ readonly id: string } & GameOption)[];
+      /** The options each seat chooses for itself, which a host starts the game with through setupSeated. */
+      readonly seatOptions?: readonly ({ readonly id: string } & SeatOption)[];
       /** The colours a lobby offers each seat; the host sends each seat's choice to the board as `--bsg-seat-N`. The rules never see it. */
       readonly colorPalette?: readonly SeatColour[];
     }
@@ -45,36 +47,52 @@ function optional(option: Record<string, unknown>, name: string, key: 'min' | 'm
   return { [key]: found };
 }
 
-function parseOption(option: Record<string, unknown>, name: string): GameOption {
+// The type is only read here; checkOptions and checkSeatOptions refuse a kind the list may not hold, with the reason.
+function parseOption(option: Record<string, unknown>, name: string): GameOption | SeatOption {
   const { type, label, default: fallback } = option;
   if (typeof label !== 'string') refuse(`The option ${name} has no label.`);
   if (type === 'boolean') return { type, label, default: fallback as boolean };
   if (type === 'number') return { type, label, default: fallback as number, ...optional(option, name, 'min'), ...optional(option, name, 'max'), ...optional(option, name, 'step') };
-  if (type !== 'select') refuse(`The option ${name} has type ${JSON.stringify(type)}; an option is a "number", "boolean" or "select".`);
+  if (type === 'seat') return { type, label, default: fallback as 'first' | 'last' };
+  if (type !== 'select') refuse(`The option ${name} has type ${JSON.stringify(type)}; an option is a "number", "boolean", "select" or "seat".`);
   if (!Array.isArray(option.choices)) refuse(`The option ${name} has no list of choices.`);
   const choices = option.choices.map((choice: unknown) => {
     if (!isObject(choice) || typeof choice.value !== 'string' || typeof choice.label !== 'string') refuse(`The option ${name} has a choice with no value and label.`);
     return { value: choice.value, label: choice.label };
   });
+  // A default is kept for checkSeatOptions to refuse, as an exclusive option takes none.
+  if (option.exclusive === true) return { type, label, exclusive: true, ...(Object.hasOwn(option, 'default') ? { default: fallback as undefined } : {}), choices };
   return { type, label, default: fallback as string, choices };
 }
 
-function parseGameOptions(list: unknown): ({ readonly id: string } & GameOption)[] {
-  if (!Array.isArray(list)) refuse(`The manifest's "gameOptions" must be a list, got ${JSON.stringify(list)}.`);
+function parseOptionList<O>(list: unknown, key: 'gameOptions' | 'seatOptions', check: (options: Record<string, O>) => void): ({ readonly id: string } & O)[] {
+  const [entry, kind] = key === 'gameOptions' ? ['game option', 'option'] : ['seat option', 'seat option'];
+  if (!Array.isArray(list)) refuse(`The manifest's "${key}" must be a list, got ${JSON.stringify(list)}.`);
   // No prototype, so an option named __proto__ is kept and checked like any other.
-  const options: Record<string, GameOption> = Object.create(null);
-  list.forEach((entry: unknown, index) => {
-    const id = isObject(entry) ? entry.id : undefined;
-    if (typeof id !== 'string' || id === '') refuse(`The manifest's game option ${index + 1} has no "id".`);
-    if (Object.hasOwn(options, id)) refuse(`The manifest names the option ${id} twice.`);
-    options[id] = parseOption(entry as Record<string, unknown>, id);
+  const options: Record<string, O> = Object.create(null);
+  list.forEach((listed: unknown, index) => {
+    const id = isObject(listed) ? listed.id : undefined;
+    if (typeof id !== 'string' || id === '') refuse(`The manifest's ${entry} ${index + 1} has no "id".`);
+    if (Object.hasOwn(options, id)) refuse(`The manifest names the ${kind} ${id} twice.`);
+    options[id] = parseOption(listed as Record<string, unknown>, id) as O;
   });
   try {
-    checkOptions(options as GameOptions);
+    check(options);
   } catch (error) {
     refuse((error as Error).message);
   }
   return Object.entries(options).map(([id, option]) => ({ id, ...option }));
+}
+
+const SEATED_WIRE = 13;
+
+// A host on an older wire calls only setup and setupCarried, which deal every seat its defaults and cannot start a chosen seat.
+function refuseUnseated(rulesWire: number, gameOptions: readonly ({ readonly id: string } & GameOption)[] | undefined, seatOptions: unknown): void {
+  if (rulesWire >= SEATED_WIRE) return;
+  const later = `which a host starts only through setupSeated, from rules wire ${SEATED_WIRE}; it says rules wire ${rulesWire}.`;
+  if (seatOptions !== undefined) refuse(`The manifest has "seatOptions", ${later}`);
+  const seat = gameOptions?.find((option) => option.type === 'seat');
+  if (seat !== undefined) refuse(`The manifest has the seat option ${seat.id}, ${later}`);
 }
 
 function parsePlayerCount(playerCount: unknown): { min: number; max: number } {
@@ -126,10 +144,10 @@ function palette(value: unknown, seats: number): { colorPalette?: readonly SeatC
 }
 
 // What only a table or only a world carries, from the backend the manifest declares.
-function seating(raw: Record<string, unknown>): Seating {
-  const { backend, playerCount, gameOptions, world } = raw;
+function seating(raw: Record<string, unknown>, rulesWire: number): Seating {
+  const { backend, playerCount, gameOptions, seatOptions, world } = raw;
   if (backend === 'world') {
-    for (const key of ['playerCount', 'gameOptions', 'colorPalette', 'carry'] as const) {
+    for (const key of ['playerCount', 'gameOptions', 'seatOptions', 'colorPalette', 'carry'] as const) {
       if (raw[key] !== undefined) refuse(`A world carries no "${key}": it seats players as they arrive up to world.maxPlayers, has no options or seat colours, and its state already lasts.`);
     }
     const maxPlayers = isObject(world) ? world.maxPlayers : undefined;
@@ -139,11 +157,15 @@ function seating(raw: Record<string, unknown>): Seating {
   if (backend !== 'table') refuse(`The manifest's "backend" must be "table" or "world", got ${JSON.stringify(backend)}.`);
   if (world !== undefined) refuse('A table carries no "world": only a world declared with rulesFor(schema).world has one.');
   const seats = parsePlayerCount(playerCount);
+  return { backend, playerCount: seats, ...tableOptions(gameOptions, seatOptions, seats.max, rulesWire), ...palette(raw.colorPalette, seats.max) };
+}
+
+function tableOptions(gameOptions: unknown, seatOptions: unknown, most: number, rulesWire: number): Pick<Extract<Seating, { backend: 'table' }>, 'gameOptions' | 'seatOptions'> {
+  const table = gameOptions === undefined ? undefined : parseOptionList<GameOption>(gameOptions, 'gameOptions', (options) => checkOptions(options as GameOptions));
+  refuseUnseated(rulesWire, table, seatOptions);
   return {
-    backend,
-    playerCount: seats,
-    ...(gameOptions === undefined ? {} : { gameOptions: parseGameOptions(gameOptions) }),
-    ...palette(raw.colorPalette, seats.max),
+    ...(table === undefined ? {} : { gameOptions: table }),
+    ...(seatOptions === undefined ? {} : { seatOptions: parseOptionList<SeatOption>(seatOptions, 'seatOptions', (options) => checkSeatOptions('The game', options as SeatOptions, most)) }),
   };
 }
 
@@ -181,7 +203,7 @@ export function parseSteppedManifest(raw: unknown): SteppedManifest {
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
   return {
     displayName,
-    ...seating(raw),
+    ...seating(raw, rulesWire),
     ...optionalFields(raw),
     engineRevision,
     rulesWire,

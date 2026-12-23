@@ -199,11 +199,11 @@ interface SetupTools {
 }
 ```
 
-plus `options`, the values the table chose (see [Game options](#game-options)), and in a campaign `carried`, what the last sitting left (see [Campaigns](#campaigns-state-carried-between-sittings)). `perSeat` builds a record with one entry per seat, from 1. `after` runs once right after `setup`, so setup can leave dealing to it, as Card Race does.
+plus `options`, the values the table chose (see [Game options](#game-options)), `seatOptions`, the values each seat chose (see [Seat options](#seat-options)), and in a campaign `carried`, what the last sitting left (see [Campaigns](#campaigns-state-carried-between-sittings)). `perSeat` builds a record with one entry per seat, from 1. `after` runs once right after `setup`, so setup can leave dealing to it, as Card Race does.
 
 ### Scenarios
 
-A table game may declare `scenarios`: named start positions to deal from in place of `setup`, such as a late position you want to test without playing up to it every time. Each is a setup function of its own, with the same tools, `options` and `carried` as `setup`, and `after` runs once after it just as it does after `setup`:
+A table game may declare `scenarios`: named start positions to deal from in place of `setup`, such as a late position you want to test without playing up to it every time. Each is a setup function of its own, with the same tools, `options`, `seatOptions` and `carried` as `setup`, and `after` runs once after it just as it does after `setup`:
 
 ```ts
 rules.game({
@@ -443,12 +443,39 @@ Options are choices a table makes before the game starts. Declare them in `rules
 type GameOption =
   | { type: 'number'; label: string; default: number; min?: number; max?: number; step?: number }
   | { type: 'boolean'; label: string; default: boolean }
-  | { type: 'select'; label: string; default: string; choices: readonly { value: string; label: string }[] };
+  | { type: 'select'; label: string; default: string; choices: readonly { value: string; label: string }[] }
+  | { type: 'seat'; label: string; default: 'first' | 'last' };
 ```
 
-`OptionValues<O>` types each value: a number, a boolean, or the union of a select's choice values. Every option needs a label, a valid default, and (for a select) at least one choice; a bad declaration throws when the rules load. A chosen value that is unknown or out of range is refused when the table starts, with a sentence naming what the option takes. An option not chosen plays at its default.
+`OptionValues<O>` types each value: a number, a boolean, the union of a select's choice values, or for a `seat` option a seat number from 1. Every option needs a label, a valid default, and (for a select) at least one choice; a bad declaration throws when the rules load. A chosen value that is unknown or out of range is refused when the table starts, with a sentence naming what the option takes. An option not chosen plays at its default.
+
+A `seat` option names the one seat that holds a role, such as the seat that plays the dictator. Its default is the first or the last seat at the table, and a chosen seat must be one the table has: a game of 3 refuses seat 4.
 
 Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` starts at the defaults, and its Table setup deals again with options you choose. A test can start a table with options (see [Testing](./testing.md)).
+
+## Seat options
+
+Seat options are choices each seat makes for itself before the game starts, such as a faction or a handicap. Declare them in `rules.game({ seatOptions })`, with the same `number`, `boolean` and `select` kinds as options. `setup` reads them as `seatOptions`, keyed by seat from 1 and typed from the declaration:
+
+```ts
+rules.game({
+  // ...
+  players: { min: 2, max: 3 },
+  seatOptions: {
+    handicap: { type: 'number', label: 'Handicap', default: 0, min: 0, max: 3 },
+    faction: { type: 'select', label: 'Faction', exclusive: true, choices: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }] },
+  },
+  setup: ({ perSeat, seatOptions }) => ({ factions: perSeat((seat) => seatOptions[seat]!.faction), turn: 1 }),
+});
+```
+
+An `exclusive` select is a choice no two seats share. It takes no `default`: the seats that picked keep their picks, and each seat that did not is given the first choice nobody holds, in seat order. So when seat 2 picks red, seat 1 gets blue. It needs a choice for each of `players.max` seats and no choice twice, or the rules refuse to load. Two seats picking the same value refuse the start. A role only one seat holds is a [`seat` option](#game-options) for the table, not a seat option.
+
+A seat or option left out plays at its default. A start that names a seat the table does not have, an option the game does not declare, or a value the option does not take is refused with a sentence naming the seat and the option. A lesson of a tutorial starts every seat at its defaults.
+
+Seat options reach the rules only through setup: keep what play needs in the state, as with options. They are chosen in the lobby, where everyone sees them, so the engine hides none of them. In a campaign they are chosen again for each sitting; only what [`carry.of`](#campaigns-state-carried-between-sittings) returns lasts from one sitting to the next. A world takes neither seat options nor `seat` options.
+
+`boardsmith dev`'s Table setup shows each seat's values and deals again with the ones you choose, one row per seat. Picking a faction another seat holds there hands that seat yours. A test starts a table with `seatOptions` (see [Testing](./testing.md)).
 
 ## Derived values
 

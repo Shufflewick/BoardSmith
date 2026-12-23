@@ -373,6 +373,27 @@ function chosen(act: () => void): void {
   font: inherit;
 }
 
+/* One seat's picks, on a line of its own so each seat reads as a row. */
+.dev-bar__seat-picks {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.dev-bar__seat-picks legend {
+  float: left;
+  margin-right: 4px;
+  padding: 0;
+  color: var(--bsg-ink-2);
+  font-weight: 600;
+}
+
 .dev-bar__swatch {
   flex-shrink: 0;
   width: 12px;
