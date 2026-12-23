@@ -21,7 +21,7 @@ export type FramePageMessage =
   // Sent once the page shows the game's result, after any playback of the moves that led to it.
   | { readonly source: typeof PAGE; readonly type: 'game_over_shown' }
   | HostActionMessage
-  // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds.
+  // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds every move.
   | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
   | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
@@ -146,8 +146,13 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   const viewRoster = shallowRef<Roster | null>(null);
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
   let eventsId: number | undefined;
-  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: seat.holding !== null, ...(eventsId === undefined ? {} : { eventsId }) });
-  watch(() => seat.holding !== null, tellPlayback, { flush: 'sync' });
+  // A hold that leaves the players moves leaves the bots theirs too.
+  const holdsAll = () => seat.holding !== null && seat.holding.open.length === 0;
+  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: holdsAll(), ...(eventsId === undefined ? {} : { eventsId }) });
+  watch(holdsAll, tellPlayback, { flush: 'sync' });
+  // The log as it was when a playback began, so it does not tell what the board has yet to show.
+  const heldLog = shallowRef<readonly string[] | null>(null);
+  watch(() => seat.holding !== null, (held) => (heldLog.value = held ? log.value : null), { flush: 'sync' });
   const shownEnding = computed(() => (seat.holding === null ? ending.value : null));
   watch(shownEnding, (shown, before) => {
     if (shown !== null && before === null) post({ source: PAGE, type: 'game_over_shown' });
@@ -163,16 +168,17 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
     server_response: ({ requestId, result }) => settled(requestId)?.resolve(result),
     server_unreachable: ({ requestId }) => settled(requestId)?.reject(new Error(`The host could not reach the table for request ${requestId}.`)),
     game_state: (state) => {
-      log.value = state.log ?? [];
       ending.value = state.isComplete ? { winners: state.winners } : null;
       viewRoster.value = roster.value;
-      const held = seat.holding !== null;
+      const held = holdsAll();
       if (typeof state.eventsId === 'number') eventsId = state.eventsId;
       try {
         void seat.show(viewOf(state), state.events);
       } finally {
+        // Set after the events, whose playback keeps the log from before them.
+        log.value = state.log ?? [];
         // The host waits to hear whether a view's events started a playback before its bots move; a playback started here was told as it began.
-        if ((state.events?.length ?? 0) > 0 && (seat.holding !== null) === held) tellPlayback();
+        if ((state.events?.length ?? 0) > 0 && holdsAll() === held) tellPlayback();
       }
     },
     init: (message) => {
@@ -186,7 +192,11 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
       if (typeof read === 'string') return console.error(read);
       // The page opens for its first viewer, so any view it already has is theirs.
       if (roster.value === null) viewRoster.value = read;
-      else if (read.viewer !== roster.value.viewer) seat.cancel();
+      else if (read.viewer !== roster.value.viewer) {
+        seat.cancel();
+        // The log held for a playback is the viewer before's.
+        heldLog.value = null;
+      }
       roster.value = read;
     },
     host_chrome: (chrome) => hostBar.take(chrome),
@@ -202,7 +212,7 @@ export function connectFrame(post: (message: FramePageMessage) => void): Frame {
   return {
     seat,
     get log() {
-      return log.value;
+      return heldLog.value ?? log.value;
     },
     get ending() {
       return shownEnding.value;

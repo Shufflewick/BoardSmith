@@ -480,9 +480,17 @@ seat.onEvent((event) => {
 });
 ```
 
-Until the promise settles, every move in the Action Panel is greyed with that reason, the board's `isTarget` and `canExtend` are false, a move in progress is dropped, Undo is not offered, and the page does not announce the game's result. `boardsmith dev` makes no bot move and runs no platform work while any seat's page holds, and after each view with events it waits for the page to say whether those events started a playback. It stops waiting for a page that has not said its playback ended 10 seconds past the three-minute limit (a phone gone to sleep, say), and says so. Call `hold` in the handler itself, not later, so the host hears of it before its bots move. The tutorial page plays a lesson's bot moves with the learner's, so its bot never waits.
+Until the promise settles, every move in the Action Panel is greyed with that reason, the board's `isTarget` and `canExtend` are false, a move in progress is dropped, Undo is not offered, the message log and its unread count stay as they were before the move's view came, and the page does not announce the game's result. `boardsmith dev` makes no bot move and runs no platform work while any seat's page holds, and after each view with events it waits for the page to say whether those events started a playback. It stops waiting for a page that has not said its playback ended 10 seconds past the three-minute limit (a phone gone to sleep, say), and says so. Call `hold` in the handler itself, not later, so the host hears of it before its bots move. The tutorial page plays a lesson's bot moves with the learner's, so its bot never waits.
 
-A hold ends when its promise resolves or rejects (a rejection is logged), after three minutes at most (logged, since the board never ended it), and when the board unmounts: when it cannot be drawn, and when it is replaced or reloaded, as saving `src/ui/Board.vue` in `boardsmith dev` does. While it holds, the board's `pick`, `extend` and `undo` are refused with its reason. Several holds may run at once; the panel shows the first one's reason until they have all ended.
+A playback the players may act during names the moves it leaves open:
+
+```ts
+seat.hold('The battle is playing.', playBattle(event), { open: ['vote', 'checkIn'] });
+```
+
+Those moves stay offered in the panel and on the board, and a move in progress among them is kept; every other move and Undo stay closed, and the log and the result stay held. Such a hold does not hold `boardsmith dev`'s bots or platform work, since the players may move meanwhile too. While several holds run, a move is open only if each of them leaves it open, and `seat.holding` gives the first one's reason and the moves they all leave open.
+
+A hold ends when its promise resolves or rejects (a rejection is logged), after three minutes at most (logged, since the board never ended it), and when the board unmounts: when it cannot be drawn, and when it is replaced or reloaded, as saving `src/ui/Board.vue` in `boardsmith dev` does. While it holds, the board's `pick` and `extend` are refused with its reason for the moves it closes, and `undo` always is. Several holds may run at once; the panel shows the first one's reason until they have all ended.
 
 ## What the page does not do
 
