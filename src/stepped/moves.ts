@@ -614,8 +614,6 @@ export interface UndoRow {
   readonly fence?: string;
   /** The author's reason this seat's moves cannot be taken back past this one, when there is one. */
   readonly irreversible?: string;
-  /** Undo passes over this move: it is never taken back, and does not stop the seat's earlier moves being taken back. */
-  readonly skipsUndo?: true;
 }
 
 /** The state after a move or an undo, its changes, and every seat's moves now. */
@@ -630,6 +628,11 @@ export type Played<T, E = unknown> = ({ readonly ok: true; readonly undo: UndoRo
 
 export function definitionOf(move: Move<unknown>): MoveDefinition {
   return move as unknown as MoveDefinition;
+}
+
+/** Whether undo passes over the seat's move of this name. */
+export function skipsUndo(game: Pick<GameRules<unknown>, 'moves'>, move: string): boolean {
+  return definitionOf(game.moves[move] as Move<unknown>).options.skipsUndo === true;
 }
 
 function seatsOf(state: State<unknown>): number[] {
@@ -868,7 +871,7 @@ export function playInPlace<T>(game: GameRules<T>, state: State<T>, choice: Omit
 export function made<T, E>(
   game: GameRules<T, Views, unknown, unknown, E>,
   state: State<T>,
-  row: Pick<UndoRow, 'seat' | 'move' | 'picks' | 'irreversible' | 'skipsUndo'>,
+  row: Pick<UndoRow, 'seat' | 'move' | 'picks' | 'irreversible'>,
   effect: (draft: Draft<T>, tools: Tools & Effects<E> & WorldEnd) => void,
   clock?: AnyClock,
 ): Extract<Played<T, E>, { ok: true }> {
@@ -894,8 +897,7 @@ function carriedNow<T>(game: GameRules<T>, state: State<T>): void {
   }
 }
 
-function irreversibleOf(definition: MoveDefinition, context: MoveContext<unknown>): Pick<UndoRow, 'irreversible' | 'skipsUndo'> {
-  if (definition.options.skipsUndo === true) return { skipsUndo: true };
+function irreversibleOf(definition: MoveDefinition, context: MoveContext<unknown>): Pick<UndoRow, 'irreversible'> {
   const { irreversible: given } = definition.options;
   const irreversible = typeof given === 'function' ? given(context) : given;
   return irreversible === undefined ? {} : { irreversible };

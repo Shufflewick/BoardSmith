@@ -1,4 +1,4 @@
-import { key, play, settle, type GameRules, type Settled, type UndoRow } from './moves.js';
+import { key, play, settle, skipsUndo, type GameRules, type Settled, type UndoRow } from './moves.js';
 import { applyChanges, seatRefusal, type State } from './state.js';
 
 export type Undone<T> = ({ readonly ok: true; readonly rows: readonly UndoRow[] } & Settled<T>) | { readonly ok: false; readonly reason: string };
@@ -23,7 +23,7 @@ function standsWithout<T>(game: GameRules<T>, state: State<T>, rows: readonly Un
 // A seat takes back its own last move while nothing since depends on it, so its turn and other seats' choices stay as they are.
 function reach<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[], seat: number): Reach {
   let index = rows.length - 1;
-  while (index >= 0 && (rows[index]!.seat !== seat || rows[index]!.skipsUndo === true)) index -= 1;
+  while (index >= 0 && (rows[index]!.seat !== seat || skipsUndo(game, rows[index]!.move))) index -= 1;
   if (index === -1) return refuse('You have no moves to take back.');
   const row = rows[index]!;
   const stop = row.irreversible ?? row.fence;

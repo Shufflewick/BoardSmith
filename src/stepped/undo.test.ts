@@ -192,7 +192,6 @@ describe('undo', () => {
 
   it('passes over a move that skips undo: it stays, and the seat can still take back its earlier moves', () => {
     const voted = played(played(inTurns(), 1, 'mark'), 1, 'vote');
-    expect(voted.rows.at(-1)).toMatchObject({ move: 'vote', skipsUndo: true });
     const back = undone(voted, 1);
     expect(back.state.data.marks[1]).toBe(0);
     expect(back.state.data.tally).toBe(1);
