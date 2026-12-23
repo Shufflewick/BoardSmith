@@ -355,6 +355,34 @@ In a tutorial the step bar above the page takes some of the height too. Keep wha
 
 Text on the board must be readable at phone width without pinching or scrolling sideways. A card's rules text that does not fit belongs in the view on a press (or in the log), not in a smaller font.
 
+### A board that fills the board area
+
+A board that covers the whole board area, such as a map the player drags, does not size itself from the screen. Give its outer element `position: absolute; inset: 0`: the board area is the box it fills, so the board runs on behind the open Action Panel and the area never scrolls. A board that scrolls stays in the area's normal flow instead.
+
+The page gives the board `--bsg-board-visible-height`, the height from the top of the board area's content to the first thing covering it from below: the open Action Panel and its close tab or, while the panel is closed, the bottom safe area. Put the board's own controls in a box that tall, so neither covers them, and let presses through its empty part to the board:
+
+```css
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.map__controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: var(--bsg-board-visible-height);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.map__controls > * {
+  pointer-events: auto;
+}
+```
+
 ### Tap targets
 
 Anything a thumb must hit is at least `--bsg-tap-min` (44px) on its short side. A dense board may go smaller, never below 24px, and the gap between two targets counts toward that size. Size cells between the floor and their natural size, so a large board stays usable:
@@ -388,14 +416,14 @@ Never show information only on hover. A coordinate, a card's text or why somethi
 
 ### Edges, notches and safe areas
 
-The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's items in its own menu when the host offers them. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the board area's normal flow, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator, the strip or the Action Panel could cover it.
+The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's items in its own menu when the host offers them. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the board area, in its normal flow or over the whole area as above, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator, the strip or the Action Panel could cover it.
 
 ### Test it in a narrow window
 
 While you build, run `boardsmith dev` and look at each seat's tab in the browser's device mode at 390 by 844, upright, and also turned (844 by 390). Check that:
 
 - the page does not scroll sideways,
-- the board fits between the strip and the open Action Panel without scrolling,
+- the board fits between the strip and the open Action Panel without scrolling, or, filling the board area, keeps its controls clear of the panel,
 - every board target is easy to hit, and highlighted when `seat.isTarget` says so,
 - a whole game can be played from the Action Panel alone with the keyboard (Tab and Enter), and
 - the board looks right in both light and dark (set the browser's colour scheme).

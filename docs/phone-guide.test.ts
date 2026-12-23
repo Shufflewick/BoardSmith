@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import guide from './ui.md?raw';
 import gettingStarted from './getting-started.md?raw';
 import { themeCSS } from '../src/ui/theme.js';
+import playShell from '../src/ui/components/PlayShell.vue?raw';
 
 const docs = import.meta.glob<string>('/docs/*.md', { query: '?raw', import: 'default', eager: true });
 
@@ -66,10 +67,14 @@ const samples = {
   ...import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', import: 'default', eager: true }),
 };
 
-describe('docs and skills name only theme tokens the page defines (#1613, #2059)', () => {
+// What the shell measures and sets on the board for it to read, beside the theme's tokens (#2169).
+const boardTokens = ['--bsg-board-visible-height'];
+const defined = (token: string) => themeCSS.includes(`${token}:`) || (boardTokens.includes(token) && playShell.includes(`'${token}':`));
+
+describe('docs and skills name only theme tokens the page defines (#1613, #2059, #2169)', () => {
   it.each(Object.keys(samples))('%s', (file) => {
     const tokens = [...samples[file].matchAll(/var\(\s*(--bsg-[\w-]*\w)(?![\w-])/g)].map(([, token]) => token);
-    expect(tokens.filter((token) => !themeCSS.includes(`${token}:`))).toEqual([]);
+    expect(tokens.filter((token) => !defined(token))).toEqual([]);
   });
 });
 
