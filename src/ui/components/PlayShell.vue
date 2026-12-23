@@ -501,8 +501,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   }
 }
 
-/* The close tab rises above the bar, so what the bar covers of the board includes it; a panel held open has no tab. */
-.game-shell__game:not(.action-panel-off, .action-panel-forced) {
+/* The close tab rises above the bar, so what the bar covers of the board includes it; a panel held open, or hidden with the chrome, has no tab. */
+.game-shell__game:not(.action-panel-off, .action-panel-forced, .chrome-hidden) {
   --bsg-close-rise: var(--bsg-close-tab);
 }
 
@@ -633,15 +633,15 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   /* The game's own scroll is the only scroll: anchoring jumped the board when content above shrank, and a game cannot opt out (#2006). */
   overflow-anchor: none;
   padding: var(--bsg-s1);
-  padding-bottom: var(--bsg-panel-reserved);
+  padding-bottom: calc(var(--bsg-panel-reserved) + var(--bsg-close-rise));
   scroll-padding-bottom: calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + max(var(--bsg-close-rise), var(--bsg-touch-clearance)));
 }
 
-/* Touch controls sit above the close tab, so their clearance already holds its rise. */
+/* Touch controls sit above the close tab, so their clearance already holds the rise the padding keeps. */
 .boardregion::after {
   content: '';
   flex: none;
-  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + max(var(--bsg-close-rise), var(--bsg-touch-clearance)));
+  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + max(0px, var(--bsg-touch-clearance) - var(--bsg-close-rise)));
 }
 
 /* No z-index here: the bar sits under a game modal and the game-over scrim (z-32) (#1346). */

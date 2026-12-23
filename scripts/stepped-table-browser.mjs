@@ -251,6 +251,18 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       });
       assert(end <= tabTop + 0.5, `the board ends at ${end}px, behind the Close actions tab, which starts at ${tabTop}px`);
     });
+    await check("phone, touch: a board as tall as the board area's room, not scrolled, ends above the Close actions tab (#2175)", async () => {
+      const { end, tabTop } = await shell(phone).evaluate((root) => {
+        const region = root.querySelector('[data-testid="bs-board"]');
+        const style = getComputedStyle(region);
+        const box = region.getBoundingClientRect();
+        return {
+          end: box.top + region.clientTop + region.clientHeight - parseFloat(style.paddingBottom),
+          tabTop: root.querySelector('[data-testid="bs-actionbar-close"]').getBoundingClientRect().top,
+        };
+      });
+      assert(end <= tabTop + 0.5, `the board ends at ${end}px, behind the Close actions tab, which starts at ${tabTop}px`);
+    });
     await check("phone, dark theme: the panel's move button draws in the dark theme's colours", async () => {
       await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }), 'Take stones');
     });
