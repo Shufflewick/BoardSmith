@@ -146,11 +146,22 @@ function answerBesideNewQuestions(ours: string, base: string, theirs: string): s
   return answered + oursAdded + theirsAdded;
 }
 
+const NUMBERED_LEDGER_FILES = new Set(NUMBERED_LEDGER_SPECS.map((s) => s.file));
+const STARTS_WITH_ENTRY = /^(?:\r?\n)*### /;
+const STARTS_WITH_HEADING = /^(?:\r?\n)*#{1,6} /;
+const HAS_HEADING = /^#{1,6} /m;
+
+// Lines theirs adds to the end of an old section would otherwise land under the section ours appended (#2181).
+function appendsJoin(ours: string, theirs: string, designRel: string): boolean {
+  if (NUMBERED_LEDGER_FILES.has(designRel)) return STARTS_WITH_ENTRY.test(theirs);
+  return STARTS_WITH_HEADING.test(theirs) || !HAS_HEADING.test(ours);
+}
+
 export function resolveDesignConflicts(text: string, designRel: string): { text: string; unresolved: number } {
   let unresolved = 0;
   const resolved = text.replace(CONFLICT, (whole, ours: string, base: string, theirs: string) => {
     if (LOCK_ONLY(ours) && LOCK_ONLY(base) && LOCK_ONLY(theirs)) return ours;
-    if (base === '') return ours + theirs;
+    if (base === '' && appendsJoin(ours, theirs, designRel)) return ours + theirs;
     const kept = designRel === QUESTIONS_MD ? answerBesideNewQuestions(ours, base, theirs) : undefined;
     if (kept !== undefined) return kept;
     unresolved++;
