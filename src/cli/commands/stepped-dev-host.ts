@@ -434,9 +434,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if ('seat' in message) return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
-    else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal' || message.type === 'edit') await startOver(message);
     else if (message.type === 'wake') await runNextWake(message.at);
-    else await runOut();
+    else if (message.type === 'expire') await runOut();
+    else await startOver(message);
     await playOwed();
   };
 
