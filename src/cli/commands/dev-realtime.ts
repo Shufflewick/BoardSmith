@@ -11,6 +11,7 @@ import { REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, STEPS_PER_SECOND, type InputV
 import { createRealtimeDevMatches } from '../dev-host/realtime-dev-matches.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
+import { playSteps } from '../dev-host/step-clock.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { UI_ENTRY } from '../lib/game-project.js';
 import { claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
@@ -88,15 +89,15 @@ export async function startRealtimeDevServer(options: {
     relay.setBots(bots);
     return relay;
   };
-  let clock: { readonly timer: NodeJS.Timeout; readonly ms: number } | null = null;
+  let clock: { readonly stop: () => void; readonly ms: number } | null = null;
   // The clock runs only while a page plays and nobody has paused, so a page that opens later does not replay hours of idle steps.
   const keepTime = () => {
     const relay = matches.relay;
     if (relay === null) return;
     const ms = relay.stepMs;
     if (clock?.ms === ms) return;
-    if (clock !== null) clearInterval(clock.timer);
-    clock = ms === null ? null : { ms, timer: setInterval(() => reported(() => relay.tick()), ms) };
+    clock?.stop();
+    clock = ms === null ? null : { ms, stop: playSteps(ms, () => reported(() => relay.tick())) };
   };
   const matches = createRealtimeDevMatches(options.game, startRelay, keepTime);
   const lobby = options.lobbyMaxSeats === undefined
@@ -126,7 +127,7 @@ export async function startRealtimeDevServer(options: {
     {
       name: 'the relay clock',
       close: () => {
-        if (clock !== null) clearInterval(clock.timer);
+        clock?.stop();
         clock = null;
       },
     },
