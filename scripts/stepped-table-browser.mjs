@@ -266,6 +266,25 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     await check("phone, dark theme: the panel's move button draws in the dark theme's colours", async () => {
       await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }), 'Take stones');
     });
+    await check('phone, touch: a board scrolled to its end stays put when the Close actions tab closes the panel (#2175)', async () => {
+      const board = () => shell(phone).evaluate((root) => ({
+        closed: root.querySelector('.actionbar-frame') === null,
+        end: root.querySelector('[data-bs-tall-board]').getBoundingClientRect().bottom,
+      }));
+      await shell(phone).evaluate((root) => {
+        const tall = root.ownerDocument.createElement('div');
+        tall.dataset.bsTallBoard = '';
+        tall.style.height = '2000px';
+        root.querySelector('.game-shell__board-content').append(tall);
+        const region = root.querySelector('[data-testid="bs-board"]');
+        region.scrollTop = region.scrollHeight;
+      });
+      const before = (await board()).end;
+      await tableOf(phone).locator('[data-testid="bs-actionbar-close"]').click();
+      const after = (await waitUntil(board, (now) => now.closed)).end;
+      await shell(phone).evaluate((root) => root.querySelector('[data-bs-tall-board]').remove());
+      assert(Math.abs(after - before) < 0.5, `closing the panel moved the board's end from ${before}px to ${after}px`);
+    });
 
     const landscape = await open(browser, hostUrl, 1, { width: 844, height: 390 }, true);
     await check('short landscape phone: the sidebar is its rail, and its themed Log button opens the log over the board', async () => {

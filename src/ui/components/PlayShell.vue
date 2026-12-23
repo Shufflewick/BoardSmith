@@ -179,13 +179,14 @@ watch(actionBarEl, (bar, _previous, onCleanup) => {
 
 const boardRegionEl = ref<HTMLElement | null>(null);
 
-// Shrinks only out of what the player has not scrolled into: a tail shrinking under a scrolled board clamps and moves it (#1514).
+// What the bar and its close tab cover. Shrinks only out of what the player has not scrolled into: a tail shrinking under a scrolled board clamps and moves it (#1514).
 const boardTail = ref(0);
 function fitBoardRoom(): void {
   const region = boardRegionEl.value;
   if (!region) return;
-  const covered = barClearance.value;
-  const tail = Math.max(boardTail.value, parseFloat(getComputedStyle(region).paddingBottom));
+  const style = getComputedStyle(region);
+  const covered = barClearance.value + parseFloat(style.getPropertyValue('--bsg-close-rise'));
+  const tail = Math.max(boardTail.value, parseFloat(style.paddingBottom));
   const held = region.scrollTop > 0 ? region.scrollTop + region.clientHeight - (region.scrollHeight - tail) : 0;
   boardTail.value = Math.max(covered, Math.min(boardTail.value, held));
 }
@@ -242,7 +243,7 @@ function measureBoardVisibleHeight(): void {
   const box = region.getBoundingClientRect();
   const style = getComputedStyle(region);
   const contentTop = box.top + region.clientTop + parseFloat(style.paddingTop);
-  // The bottom padding is the open panel's room or, while it is closed, the bottom safe area (#2169).
+  // The bottom padding is the open panel's room and its close tab's or, while it is closed, the bottom safe area (#2169).
   const contentBottom = box.top + region.clientTop + region.clientHeight - parseFloat(style.paddingBottom);
   const covers = [touchControlsEl, actionBarEl, closeEl].flatMap((el) => {
     const cover = el.value?.getBoundingClientRect();
@@ -641,7 +642,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 .boardregion::after {
   content: '';
   flex: none;
-  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + max(0px, var(--bsg-touch-clearance) - var(--bsg-close-rise)));
+  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved) - var(--bsg-close-rise)) + max(0px, var(--bsg-touch-clearance) - var(--bsg-close-rise)));
 }
 
 /* No z-index here: the bar sits under a game modal and the game-over scrim (z-32) (#1346). */
@@ -813,13 +814,13 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 /* Half-open ranges, so a fractional width such as 639.5px still falls in exactly one tier (#1621). */
 @media (640px <= width < 1024px) {
   .boardregion {
-    min-height: 380px;
+    min-height: calc(380px - var(--bsg-close-rise));
   }
 }
 
 @media (width >= 1024px) {
   .boardregion {
-    min-height: 480px;
+    min-height: calc(480px - var(--bsg-close-rise));
   }
 }
 
@@ -931,6 +932,9 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 }
 .chrome-hidden .board-viewport {
   --bsg-panel-overlap: 0px;
+}
+.chrome-hidden .boardregion {
+  scroll-padding-bottom: calc(var(--bsg-safe-bottom) + var(--bsg-touch-clearance));
 }
 .chrome-hidden .boardregion::after {
   height: 0;
