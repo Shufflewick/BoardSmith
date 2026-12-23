@@ -88,9 +88,10 @@ const SeatStats = defineComponent({
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const covered = computed(() => new Set(props.coverage ?? []));
-// A playback greys every move, so while it holds, any move the board does not make keeps the panel open on its reason.
+// A move a playback closes keeps the panel open on its reason while the board does not make it.
+const closedByHold = (move: string) => seat.holding !== null && !seat.holding.open.includes(move);
 const uncovered = computed(
-  () => seat.moves.some((offer) => (offer.available || seat.holding !== null) && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)),
+  () => seat.moves.some((offer) => (offer.available || closedByHold(offer.move)) && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)),
 );
 const forced = computed(() => props.board === undefined || failed.value !== null || uncovered.value);
 // A failed board gets another try, drawn afresh, with each view or a new board.

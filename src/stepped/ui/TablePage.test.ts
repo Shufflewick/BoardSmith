@@ -732,6 +732,27 @@ describe('a board playing back the last move', () => {
     expect([host.frame.log, unread().text()]).toEqual([[...battle, 'Seat 2 voted for 2x.'], '2']);
   });
 
+  it('shows a new viewer the log sent for them, not the one held for the viewer before', async () => {
+    const host = hostPage();
+    const { board } = playingBoard();
+    table(host, { board, coverage: ['move', 'endTurn'] });
+    host.roster(1);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew the Ace.'], events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.roster(2);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew a card.'], isComplete: false, winners: [] });
+    await flushPromises();
+    expect(host.frame.log).toEqual(['Seat 1 drew a card.']);
+  });
+
+  it('leaves the panel shut for a move the board does not make that the playback leaves open', async () => {
+    const host = hostPage();
+    const { board } = playingBoard(['move', 'endTurn']);
+    const wrapper = table(host, { board, coverage: ['move'] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    await flushPromises();
+    expect(panel(wrapper).exists(), 'End turn is not available by the rules, and Move the board makes').toBe(false);
+  });
+
   it('keeps the panel open on the moves the board does not make while their reason says the playback holds them', async () => {
     const host = hostPage();
     const { board } = playingBoard();

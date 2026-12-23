@@ -262,7 +262,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (!answer.ok) error.value = answer.reason;
     } catch {
       if (step() !== at) return;
-      if (asked === turn) making.value = was;
+      if (asked === turn && !closes(begun.move)) making.value = was;
       error.value = UNSURE;
     }
   };
@@ -273,6 +273,11 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     const asked = turn;
     const answer = await ask(begun.move, picks);
     if (asked !== turn) return;
+    // A playback that began while the table answered closes the move.
+    if (closes(begun.move)) {
+      error.value = holding.value!.reason;
+      return;
+    }
     if (!answer.ok) {
       error.value = answer.reason;
       return;
@@ -304,7 +309,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // The one move whose first pick this would start, or null after saying why there is not one.
   const startedBy = (fits: (first: PickOffer) => boolean): string | null => {
     const starting = [...opening.value].filter(([, first]) => fits(first)).map(([move]) => move);
-    if (starting.length === 0 && holding.value !== null) error.value = holding.value.reason;
+    if (starting.length === 0 && [...firsts.value].some(([move, first]) => closes(move) && fits(first))) error.value = holding.value!.reason;
     if (starting.length > 1) error.value = 'More than one move can start with this. Choose which in the action panel.';
     return starting.length === 1 ? starting[0]! : null;
   };
