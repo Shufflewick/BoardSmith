@@ -27,6 +27,8 @@ let following = asked === null;
 let shown: Extract<ToPage, { type: 'table' }> | null = null;
 // Whether the frame is playing back the last events it was sent, which a following tab waits out before it changes seat.
 let playingBack = false;
+// The host shows the table again for this page's own seat change, which says nothing new, so the bar keeps what it said.
+let changingSeat = false;
 // This page's clock when the table came, which the frame needs to read the deadline on its own clock; kept when the frame is shown the table again.
 let receivedAt = 0;
 let frameReady = false;
@@ -66,6 +68,7 @@ function changeSeat(next: number): void {
   if (next === seat) return;
   seat = next;
   bar.seat = seat;
+  changingSeat = true;
   send({ type: 'seat', seat });
   unanswered.clear();
   frameReady = false;
@@ -133,7 +136,10 @@ socket.addEventListener('message', (event) => {
   shown = message;
   receivedAt = arrived;
   bar.table = message;
-  bar.notice = [seatProblem(message, first), message.notice].filter((said) => said !== undefined).join(' ');
+  const echo = changingSeat;
+  changingSeat = false;
+  const said = [seatProblem(message, first), message.notice].filter((told) => told !== undefined).join(' ');
+  if (!(echo && said === '')) bar.notice = said;
   if (first) {
     if (following) seat = followedSeat(message, null);
     bar.seat = seat;
@@ -172,18 +178,20 @@ function frameLoaded(): void {
   showFrame(false);
   // A fresh frame holds nothing, whatever the one before it held.
   send({ type: 'playback', holding: false, eventsId: lastEventsId });
+  playingBack = false;
+  follow();
 }
 
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow) return;
-  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; eventsId?: number };
+  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; playing?: unknown; eventsId?: number };
   if (data?.source !== 'shufflewick-game') return;
   if (data.type === 'game_ready') return frameLoaded();
   // Until the frame loaded for this seat says it is ready, what comes is from the one it replaced, for the seat before.
   if (!frameReady) return;
   if (data.type === 'playback') {
     send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
-    if (data.eventsId === lastEventsId && data.holding !== true) {
+    if (data.eventsId === lastEventsId && data.playing === false) {
       playingBack = false;
       follow();
     }

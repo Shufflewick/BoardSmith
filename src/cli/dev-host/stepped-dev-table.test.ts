@@ -223,6 +223,14 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(table.shown()).toMatchObject({ seed: 'dev', options: [{ id: 'target', value: 121 }] });
   });
 
+  it('plays an option that changed rules no longer take at its default, and says so, so the rules still reload', () => {
+    const table = createDevTable(cribbage as unknown as GameRules<unknown>, { seats: 2, seed: 'dev', options: { target: 100, stakes: 2 }, carried: null, bots: [] });
+    expect(table.shown()).toMatchObject({
+      options: [{ id: 'target', value: 121 }],
+      notice: 'The option target takes a number from 61 to 121 in steps of 60, not 100. Dev left it out of the deal. Cribbage has no option named stakes. Its options are target. Dev left it out of the deal.',
+    });
+  });
+
   it('tells the page which seats the game awaits a move from and which its bots play', () => {
     const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, carried: null, bots: [1] });
     expect(table.shown()).toMatchObject({ awaiting: [1], bots: [1] });

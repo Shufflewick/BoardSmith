@@ -133,13 +133,15 @@ export async function startSteppedDevServer(options: {
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
 }
 
-// Opens one tab, which plays whichever seat no bot plays the game awaits; `?seat=N` keeps a tab on one seat.
+// Opens one tab, which plays whichever seat no bot plays the game awaits, or seat 1 of a world; `?seat=N` keeps a tab on one seat.
 async function announceTable(
   served: { readonly localUrl: string; readonly networkUrls: readonly string[] },
   options: { readonly game: GameRules<unknown>; readonly seats: number; readonly bots: readonly number[]; readonly openBrowser: boolean },
 ): Promise<void> {
-  announceHost({ hostUrl: served.localUrl, what: 'Dev host', join: 'the tab follows whose turn it is', networkUrls: served.networkUrls });
-  console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays whichever seat the game awaits; the bar's seat menu stops it on one seat, as an address with ?seat=2 does.`));
+  const world = options.game.world === true;
+  announceHost({ hostUrl: served.localUrl, what: 'Dev host', join: 'add ?seat=2 to play seat 2', networkUrls: served.networkUrls });
+  if (world) console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays seat 1, or the seat in its address (?seat=2); the bar's seat menu switches it.`));
+  else console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays whichever seat the game awaits; the bar's seat menu stops it on one seat, as an address with ?seat=2 does.`));
   if (options.bots.length > 0) console.log(styleText('dim', `  The bot plays ${options.bots.length === 1 ? 'seat' : 'seats'} ${options.bots.join(' and ')}.`));
   console.log(styleText('dim', '  The bar\'s Moves list goes back to any move. Saving the rules replays the moves into them.'));
   console.log(styleText('dim', `  "Save as test" writes the moves so far to ${RECORDINGS_DIR}/, which \`boardsmith test\` replays.`));

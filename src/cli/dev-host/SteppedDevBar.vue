@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The dev host's bar over a boardsmith/stepped table: the seat menu, the game's controls and the panels for its moves and its deal.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Json } from '../../stepped/index.js';
 import { handleEscape } from '../../ui/utils/escape.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
@@ -33,9 +33,11 @@ const dismiss = (event: PointerEvent) => {
 const escape = (event: KeyboardEvent) => {
   if (seatMenuOpen.value || moreOpen.value) handleEscape(event, closeMenus);
 };
+// A press on the table lands in its frame, which takes focus from this window.
 onMounted(() => {
   document.addEventListener('pointerdown', dismiss);
   document.addEventListener('keydown', escape);
+  window.addEventListener('blur', closeMenus);
 });
 
 // New game asks once more before it throws the moves away, and stops asking a moment later.
@@ -56,6 +58,7 @@ onBeforeUnmount(() => {
   clearTimeout(disarm);
   document.removeEventListener('pointerdown', dismiss);
   document.removeEventListener('keydown', escape);
+  window.removeEventListener('blur', closeMenus);
 });
 
 function chosen(act: () => void): void {
@@ -74,17 +77,21 @@ function stepLabel(step: DevTableShown['moves'][number]): string {
 type Option = DevTableShown['options'][number];
 const optionLabel = (option: Option): string => (option.type === 'select' ? (option.choices.find(({ value }) => value === option.value)?.label ?? String(option.value)) : String(option.value));
 
-// The deal form starts from the deal the table has each time the panel opens.
+// The deal form starts from the deal the table has, as the panel opens and whenever the table is dealt again.
 const dealSeed = ref('');
 const dealSeats = ref(0);
 const dealOptions = ref<Record<string, Json>>({});
-function toggleSetup(): void {
-  setupOpen.value = !setupOpen.value;
-  closeMenus();
-  if (!setupOpen.value || props.table === null) return;
+function fillDeal(): void {
+  if (props.table === null) return;
   dealSeed.value = props.table.seed;
   dealSeats.value = props.table.seats;
   dealOptions.value = Object.fromEntries(props.table.options.map(({ id, value }) => [id, value]));
+}
+watch(() => JSON.stringify([props.table?.seed, props.table?.seats, props.table?.options]), fillDeal);
+function toggleSetup(): void {
+  setupOpen.value = !setupOpen.value;
+  closeMenus();
+  if (setupOpen.value) fillDeal();
 }
 function toggleMoves(): void {
   movesOpen.value = !movesOpen.value;

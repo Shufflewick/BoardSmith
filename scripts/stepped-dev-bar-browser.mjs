@@ -82,6 +82,33 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       assert((await page.locator('#dev-seat-menu').getByRole('button', { name: /^Seat/ }).count()) === 3, 'the seat menu does not list the three seats dealt');
       await page.keyboard.press('Escape');
     });
+    await check('desktop: a tab on a seat a new deal drops plays seat 1, and the bar keeps saying why', async () => {
+      await menuSeat(page, /Seat 3/);
+      await shows(page, 'Seat 3', false);
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      await setup.getByLabel('Players').fill('2');
+      await setup.getByRole('button', { name: 'Deal' }).click();
+      await shows(page, 'Seat 1');
+      const said = 'There is no seat 3 at this table of 2, so this tab plays seat 1.';
+      const notice = await page.locator('.dev-bar__notice').textContent();
+      assert(notice === said, `the bar says ${JSON.stringify(notice)}`);
+      await menuSeat(page, /Follow whose turn it is/);
+    });
+    await check("desktop: Table setup's form shows a new game's seed while the panel stays open", async () => {
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      const before = await setup.getByTestId('game-seed').textContent();
+      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      const after = await waitUntil(() => setup.getByTestId('game-seed').textContent(), (text) => text !== before);
+      const field = await waitUntil(() => setup.getByLabel('Seed').inputValue(), (value) => value === after);
+      assert(field === after, `the Seed field holds ${field}, not the new game's ${after}`);
+    });
+    await check('desktop: a press on the table closes the seat menu', async () => {
+      await seatButton(page).click();
+      await page.locator('#dev-seat-menu').waitFor();
+      await tableOf(page).locator('body').click({ position: { x: 700, y: 600 } });
+      await page.locator('#dev-seat-menu').waitFor({ state: 'detached', timeout: 5_000 });
+    });
     await check('desktop: New game asks again before it starts the game over', async () => {
       await takeStone(page).click();
       await shows(page, 'Following · Seat 2');

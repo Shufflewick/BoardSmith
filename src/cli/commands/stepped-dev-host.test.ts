@@ -273,10 +273,16 @@ describe("boardsmith dev's deal from the dev bar", () => {
     expect(told.at(-1)).toMatchObject({ seats: 1, notice: 'A campaign keeps what each seat carried, so dev deals it at the 1 seat it started with. Run boardsmith dev --players 2 --reset to start the campaign again at 2.' });
   });
 
-  it('tells each page which seats have a page open', async () => {
-    const { page, told } = await hosted();
+  it('tells each page which seats have a page open, again when one closes', async () => {
+    const { host, page, told } = await hosted();
     await page.receive({ type: 'seat', seat: 2 });
     expect(told.at(-1)).toMatchObject({ type: 'table', openSeats: [2] });
+    const other = await host.join(() => {});
+    await other.receive({ type: 'seat', seat: 1 });
+    expect(told.at(-1)).toMatchObject({ type: 'table', openSeats: [1, 2] });
+    other.leave();
+    await page.receive({ type: 'playback', holding: false });
+    expect(told.filter((message) => message.type === 'table').at(-1)).toMatchObject({ openSeats: [2] });
   });
 });
 

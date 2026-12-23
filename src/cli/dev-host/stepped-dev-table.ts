@@ -76,7 +76,18 @@ const BOT_RUN = 50;
 export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[] }) {
   // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both.
   let { carried } = options;
-  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, options.options) };
+  // Reloaded rules may no longer take an option the last deal chose, which is left out, so the rules still load.
+  const refused: string[] = [];
+  const taken = Object.entries(options.options).filter(([name, value]) => {
+    try {
+      chooseOptions(game.name, game.options, { [name]: value });
+      return true;
+    } catch (error) {
+      refused.push(`${(error as Error).message} Dev left it out of the deal.`);
+      return false;
+    }
+  });
+  let deal: Deal = { seed: options.seed, seats: options.seats, options: chooseOptions(game.name, game.options, Object.fromEntries(taken)) };
   const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
@@ -142,8 +153,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     return { ok: true };
   };
 
-  // Wakes dropped since the table was last shown, for the next showing to tell.
-  let droppedWakes: string[] = [];
+  // Options and wakes dropped since the table was last shown, for the next showing to tell.
+  let notices: string[] = refused;
 
   // A wake the rules refuse or throw at is dropped and told, so the wakes behind it still run.
   const wakeUntil = (now: number): void => {
@@ -160,7 +171,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       moves = moves.slice(0, at);
       rows = rows.slice(0, at);
       positions = [...positions.slice(0, at), { ...positions[at]!, wakes: positions[at]!.wakes.filter((wake) => wake !== next) }];
-      droppedWakes = [...droppedWakes, `The wake ${next.key} (${next.move}) was dropped: ${reason}`];
+      notices = [...notices, `The wake ${next.key} (${next.move}) was dropped: ${reason}`];
     }
   };
 
@@ -224,8 +235,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       const position = positions[at]!;
       const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
       const watching = watcher(position, fresh);
-      const notice = droppedWakes.join(' ');
-      droppedWakes = [];
+      const notice = notices.join(' ');
+      notices = [];
       fresh = [];
       const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
       const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));

@@ -39,8 +39,8 @@ npm install
 boardsmith dev
 ```
 
-`boardsmith dev` serves the game on http://localhost:5173 and opens a tab per
-seat. Every tab is a real player.
+`boardsmith dev` serves the game on http://localhost:5173 and opens one tab,
+which plays whichever seat the game awaits, so one person can play every seat.
 
 ## Documentation
 

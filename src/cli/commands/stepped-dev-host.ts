@@ -399,8 +399,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
           pages.delete(page);
           unwait(page);
           lastEvents.delete(page);
+          // Shown again, so the other pages' seat menus drop the seat this page had open.
           void inTurn(async () => {
-            await settle();
+            await show();
             await playOwed();
           });
         },
