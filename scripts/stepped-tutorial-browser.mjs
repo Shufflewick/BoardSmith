@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165), and never plays a move from the table page a new run replaced (#2176).
+// A boardsmith/stepped game's built tutorial.html plays its tutorial in the browser, framed as the platform frames it (#2078), undoing through the table page's Undo (#2072), which shows only with a step to take back (#2096), and offers its lessons to choose, retry and link to, one played against the bot (#2134), whose search runs in a worker so the bar still answers (#2165), whose moves emit events the bar waits on the table page to say it has played back (#2161), and never plays a move from the table page a new run replaced (#2176).
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -7,12 +7,13 @@ import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitU
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const STEPPED = join(REPO, 'src', 'stepped');
 
-const COUNTING = `import { defineSchema, rulesFor, value } from ${JSON.stringify(join(STEPPED, 'index.ts'))};
-const rules = rulesFor(defineSchema({ total: value<number>(), turn: value<number>() }));
+const COUNTING = `import { defineSchema, events, rulesFor, value } from ${JSON.stringify(join(STEPPED, 'index.ts'))};
+// Each move emits an event, so the tutorial page waits for the table page to say it played the move back before the bar moves on (#2161).
+const rules = rulesFor(defineSchema({ total: value<number>(), turn: value<number>() }), { events: events<{ type: 'added'; amount: number }>() });
 const add = rules
   .move({ label: 'Add', who: (state) => state.turn })
   .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
-  .apply(({ draft, picks }) => { draft.total += picks.amount; draft.turn = 3 - draft.turn; });
+  .apply(({ draft, picks, emit }) => { draft.total += picks.amount; draft.turn = 3 - draft.turn; emit({ type: 'added', amount: picks.amount }); });
 export const game = rules.game({
   name: 'Counting',
   players: { min: 2, max: 2 },

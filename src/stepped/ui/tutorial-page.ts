@@ -124,9 +124,14 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   // The move or undo the current run has yet to answer.
   let asked: { readonly requestId: string; readonly op: 'play' | 'undo' } | null = null;
   let shown: Shown | null = null;
+  // The bar tells a played step's result only once the table page has played back its events, the ones sent with eventsId `playing`.
+  let barred: Shown | null = null;
+  let playing: number | null = null;
+  let eventsSent = 0;
   let frameReady = false;
   let settings: HostSettings = {};
   const passed = new Set<string>();
+  let overTold = false;
 
   // Only a start or a learner's move can set the bot searching.
   const searching = (): boolean => {
@@ -134,21 +139,35 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     return run !== null && lessonOf(game, run.id).bot !== undefined;
   };
   const drawBar = (): void => {
-    progress.textContent = shown?.progress == null ? '' : `Step ${shown.progress.done + 1} of ${shown.progress.steps}`;
-    text.textContent = searching() ? 'The bot is thinking…' : (shown?.text ?? '');
+    progress.textContent = barred?.progress == null ? '' : `Step ${barred.progress.done + 1} of ${barred.progress.steps}`;
+    // A step's text stays as it was while its move plays back, so the bar never tells again the instruction just followed.
+    if (searching()) text.textContent = 'The bot is thinking…';
+    else if (playing === null) text.textContent = barred?.text ?? '';
   };
   const sendState = (events?: readonly Json[]): void => {
-    if (frameReady && shown !== null) toFrame({ type: 'game_state', view: shown.view, log: shown.log, ...(events && { events }), isComplete: false, winners: [] });
+    if (!frameReady || shown === null) return;
+    if (events === undefined || events.length === 0) return toFrame({ type: 'game_state', view: shown.view, log: shown.log, isComplete: false, winners: [] });
+    playing = ++eventsSent;
+    toFrame({ type: 'game_state', view: shown.view, log: shown.log, events, eventsId: playing, isComplete: false, winners: [] });
+  };
+
+  const reveal = (): void => {
+    playing = null;
+    barred = shown;
+    drawBar();
+    if (overTold || passed.size < lessons.length) return;
+    overTold = true;
+    toHost({ source: PAGE, type: 'game_over_shown' });
   };
 
   const show = (next: Shown, events?: readonly Json[]): void => {
     shown = next;
+    if (next.outcome?.passed !== undefined) passed.add(id);
     if (events !== undefined) tell('');
-    drawBar();
+    playing = null;
     sendState(events);
-    if (next.outcome?.passed === undefined || passed.has(id)) return;
-    passed.add(id);
-    if (passed.size === lessons.length) toHost({ source: PAGE, type: 'game_over_shown' });
+    if (playing === null) reveal();
+    else drawBar();
   };
 
   // Each run begun from the bar is a fresh run from its own position, on a fresh table page, named in the address so it can be linked to.
@@ -235,6 +254,10 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
 
   const fromFrame = (message: Partial<FramePageMessage>): void => {
     if (message.type === 'server_request') return answer(message as Request);
+    if (message.type === 'playback') {
+      if (message.playing === false && message.eventsId === playing) reveal();
+      return;
+    }
     if (message.type !== 'game_ready') return;
     frameReady = true;
     toFrame({ type: 'init', ...settings });
@@ -243,6 +266,8 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     // A tutorial's seats are its script's, with no player's name to show.
     toFrame({ type: 'roster', viewer: learner, players: Array.from({ length: game.players.min }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}` })) });
     sendState();
+    // A reloaded table page plays back nothing it was sent before.
+    if (playing !== null) reveal();
   };
 
   const fromHost = (message: Record<string, unknown>): void => {
