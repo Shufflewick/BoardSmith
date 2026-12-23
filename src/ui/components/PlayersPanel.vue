@@ -6,6 +6,7 @@ import { effectiveBackground } from '../utils/effective-background.js';
 import { devWarn } from '../../utils/dev.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import type { SeatIdentity } from '../seat-display.js';
+import './sr-only.css';
 
 syncReducedMotionClass();
 
@@ -347,5 +348,3 @@ defineSlots<{
   color: var(--bsg-ink-3);
 }
 </style>
-
-<style scoped src="./sr-only.css"></style>

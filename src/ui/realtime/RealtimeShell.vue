@@ -21,6 +21,7 @@ import { DEFAULT_COLOR_PALETTE, orderSeats } from '../seat-defaults.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { HANDED_CONTROLS_KEY } from '../composables/handedness.js';
+import '../components/sr-only.css';
 
 const props = withDefaults(defineProps<{
   /** The game's `realtimeGame`, from its rules entry. */
@@ -400,5 +401,3 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--bsg-danger) 25%, var(--bsg-surface));
 }
 </style>
-
-<style scoped src="../components/sr-only.css"></style>

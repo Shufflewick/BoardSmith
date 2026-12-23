@@ -4,6 +4,7 @@ import type { Json } from '../state.js';
 import MoveList from './MoveList.vue';
 import PickControls from './PickControls.vue';
 import { useSeat, type PanelLabels } from './seat.js';
+import './controls.css';
 
 const props = defineProps<{
   /** The game's Labels, from `src/ui/labels.ts`. */
@@ -127,5 +128,3 @@ const prompted = (): string => {
   color: var(--bsg-danger);
 }
 </style>
-
-<style src="./controls.css"></style>

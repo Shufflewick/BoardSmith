@@ -12,6 +12,7 @@ import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
 import { provideSeat, type PanelLabels } from './seat.js';
 import type { Frame } from './frame.js';
+import '../../ui/components/sr-only.css';
 
 const props = defineProps<{
   frame: Frame;
@@ -222,5 +223,3 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
 }
 
 </style>
-
-<style scoped src="../../ui/components/sr-only.css"></style>
