@@ -48,15 +48,25 @@ describe('playSteps', () => {
     }
   });
 
-  it('plays no more than the catch-up limit after a long stall, then keeps pace again', () => {
+  it('makes up no more than the catch-up limit after a long stall, then keeps pace again', () => {
     const clock = lateTimer();
     let played = 0;
     playSteps(STEP_MS, () => played++, clock.timer);
     clock.runUntil(1000 + TICK_MS);
     clock.stallUntil(11_000);
-    expect(played).toBe(20 + STEP_CATCH_UP_LIMIT);
     clock.runUntil(12_000 + TICK_MS);
     expect(played).toBe(40 + STEP_CATCH_UP_LIMIT);
+  });
+
+  it('catches up with steps at least half a step apart, so a page can answer each in time', () => {
+    const clock = lateTimer();
+    const times: number[] = [];
+    playSteps(STEP_MS, () => times.push(clock.timer.now()), clock.timer);
+    clock.runUntil(1000 + TICK_MS);
+    clock.stallUntil(11_000);
+    clock.runUntil(12_000);
+    const gaps = times.slice(1).map((time, at) => time - times[at]!);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(STEP_MS / 2);
   });
 
   it('plays nothing once stopped', () => {

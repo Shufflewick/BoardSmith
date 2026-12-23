@@ -15,21 +15,18 @@ const nodeTimer: StepTimer = {
 
 // Each wake is aimed at the next step's due time, so late timer callbacks (Windows wakes on ~15.6 ms ticks) do not add up (#2158).
 export function playSteps(ms: number, play: () => void, timer: StepTimer = nodeTimer): () => void {
-  let stopped = false;
   let due = timer.now() + ms;
   let cancel = timer.after(ms, wake);
   function wake(): void {
     const now = timer.now();
-    for (let caught = 0; due <= now && caught < STEP_CATCH_UP_LIMIT && !stopped; caught++) {
-      play();
-      due += ms;
+    if (now < due) {
+      cancel = timer.after(due - now, wake);
+      return;
     }
-    if (stopped) return;
-    if (due <= now) due = now + ms;
-    cancel = timer.after(due - now, wake);
+    due = Math.max(due, now - (STEP_CATCH_UP_LIMIT - 1) * ms) + ms;
+    play();
+    // Pages send each input in reply to a step, INPUT_DELAY_STEPS ahead, so catch-up steps leave them time to answer.
+    cancel = timer.after(Math.max(due - now, ms / 2), wake);
   }
-  return () => {
-    stopped = true;
-    cancel();
-  };
+  return () => cancel();
 }
