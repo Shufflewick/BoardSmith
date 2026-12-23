@@ -50,8 +50,6 @@ const props = withDefaults(defineProps<{
   logUnread?: number;
   // The drawer's name, such as 'Players and log' when a game puts its log beside the players.
   drawerName?: string;
-  // Lines of text the action panel shows above its controls, such as a pick's prompt, which the one-row bar of a phone held sideways grows to fit.
-  panelLines?: number;
 }>(), {
   phoneStripExtra: 'beside',
   connection: null,
@@ -62,7 +60,6 @@ const props = withDefaults(defineProps<{
   actionPanelSeed: null,
   logUnread: 0,
   drawerName: 'Players',
-  panelLines: 0,
 });
 
 const emit = defineEmits<{
@@ -144,10 +141,13 @@ const actionsState = computed<ActionsState>(() => ({
 const actionBarEl = ref<HTMLElement | null>(null);
 const barClearance = ref(0);
 const barHasMoreBelow = ref(false);
+// How far down the bar's content the first row of a pick's choices ends: the action panel marks its first choice with data-bs-panel-reach.
+const panelReach = ref(0);
 watch(actionBarEl, (bar, _previous, onCleanup) => {
   if (!bar) {
     barClearance.value = 0;
     barHasMoreBelow.value = false;
+    panelReach.value = 0;
     fitBoardRoom();
     return;
   }
@@ -155,6 +155,8 @@ watch(actionBarEl, (bar, _previous, onCleanup) => {
     barClearance.value = bar.getBoundingClientRect().height;
     fitBoardRoom();
     barHasMoreBelow.value = bar.scrollHeight - bar.scrollTop - bar.clientHeight > 1;
+    const first = bar.querySelector('[data-bs-panel-reach]');
+    panelReach.value = first === null ? 0 : first.getBoundingClientRect().bottom - bar.getBoundingClientRect().top - bar.clientTop + bar.scrollTop;
   };
   const observer = new ResizeObserver(measure);
   const observeAll = () => {
@@ -320,7 +322,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   <div
     class="game-shell__game"
     :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
-    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px`, '--bsg-panel-lines': panelLines }"
+    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px`, '--bsg-panel-reach': `${panelReach}px` }"
     :data-bs-host-bar="hostBarMark"
     @focusin="focusDropped = false"
     @focusout="noteFocusout"
@@ -833,9 +835,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
     --bsg-panel-pad: 6px;
     --bsg-panel-reserved: calc(var(--bsg-panel-row) + var(--bsg-panel-pad)
                                + max(var(--bsg-panel-pad), var(--bsg-safe-bottom)));
-    /* Grows over the board rather than reflowing it, so a pick's prompt never pushes its first row of controls out of sight or under the More fade (#2170). */
-    --bsg-panel-max: calc(var(--bsg-panel-reserved) + var(--bsg-panel-lines) * (1lh + var(--bsg-panel-gap))
-                          + min(var(--bsg-panel-lines), 1) * var(--bsg-panel-more));
+    /* Grows over the board rather than reflowing it, so whatever stands above a pick's choices never pushes their first row out of sight or under the More fade (#2170). */
+    --bsg-panel-max: max(var(--bsg-panel-reserved), var(--bsg-panel-reach) + var(--bsg-panel-more) + var(--bsg-safe-bottom));
   }
 
   .actionbar {

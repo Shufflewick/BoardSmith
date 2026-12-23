@@ -18,6 +18,12 @@ watch(() => seat.error, (error) => {
   if (error !== null) void nextTick(() => errorEl.value?.scrollIntoView?.({ block: 'nearest' }));
 });
 
+// Each new pick opens at its prompt, even when the player had scrolled the panel to reach the control that opened it.
+const promptEl = ref<HTMLElement | null>(null);
+watch(() => (seat.making ? `${seat.making.move} ${seat.making.next.name}` : null), (pick) => {
+  if (pick !== null) void nextTick(() => promptEl.value?.scrollIntoView?.({ block: 'nearest' }));
+});
+
 // A redraw can drop or move the control the keyboard was on, which leaves focus on the page; it goes back to that control, else to the first pick or move, else to the panel. A pointer, or focus taken elsewhere such as by the board, lets it go.
 const panelEl = ref<HTMLElement | null>(null);
 let pointed = false;
@@ -73,7 +79,7 @@ const prompted = (): string => {
   <div ref="panelEl" class="bs-stepped-panel" role="group" tabindex="-1" @keydown.enter="once" aria-label="Actions">
     <p v-if="seat.error" ref="errorEl" class="bs-stepped-panel__error" role="alert">{{ seat.error }}</p>
     <template v-if="seat.making">
-      <p class="bs-stepped-panel__prompt">
+      <p ref="promptEl" class="bs-stepped-panel__prompt">
         <strong>{{ named(seat.making.move, seat.making.label, seat.making.view) }}</strong>: {{ prompted() }}
       </p>
       <p v-if="seat.making.path.length > 0" class="bs-stepped-panel__path">

@@ -74,14 +74,14 @@ async function enter(): Promise<void> {
     <p class="bs-stepped-panel__count" role="status">{{ count }}</p>
   </div>
   <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options">
-    <button v-for="option in listed" :key="key(option)" type="button" @click="seat.pick(option)">
+    <button v-for="(option, i) in listed" :key="key(option)" type="button" :data-bs-panel-reach="i === 0 ? '' : undefined" @click="seat.pick(option)">
       {{ described(option) }}
     </button>
     <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
   </div>
   <fieldset v-else-if="next.kind === 'chooseMany'" class="bs-stepped-panel__options">
     <legend>Choose {{ next.min }} to {{ next.max }}</legend>
-    <label v-for="option in listed" :key="key(option)">
+    <label v-for="(option, i) in listed" :key="key(option)" :data-bs-panel-reach="i === 0 ? '' : undefined">
       <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
       {{ described(option) }}
     </label>
@@ -89,7 +89,7 @@ async function enter(): Promise<void> {
     <button type="button" :disabled="!enough" @click="seat.confirm()">Done</button>
   </fieldset>
   <form v-else class="bs-stepped-panel__options" @submit.prevent="enter()">
-    <input v-model="entered" v-bind="limits" :aria-label="prompt" />
+    <input v-model="entered" v-bind="limits" :aria-label="prompt" data-bs-panel-reach />
     <button type="submit">OK</button>
   </form>
 </template>
