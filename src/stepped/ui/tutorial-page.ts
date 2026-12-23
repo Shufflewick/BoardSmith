@@ -124,6 +124,10 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   // The move or undo the current run has yet to answer.
   let asked: { readonly requestId: string; readonly op: 'play' | 'undo' } | null = null;
   let shown: Shown | null = null;
+  // The bar tells a played step's result only once the table page has played back its events, the ones sent with eventsId `playing`.
+  let barred: Shown | null = null;
+  let playing: number | null = null;
+  let eventsSent = 0;
   let frameReady = false;
   let settings: HostSettings = {};
   const passed = new Set<string>();
@@ -134,21 +138,32 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     return run !== null && lessonOf(game, run.id).bot !== undefined;
   };
   const drawBar = (): void => {
-    progress.textContent = shown?.progress == null ? '' : `Step ${shown.progress.done + 1} of ${shown.progress.steps}`;
-    text.textContent = searching() ? 'The bot is thinking…' : (shown?.text ?? '');
+    progress.textContent = barred?.progress == null ? '' : `Step ${barred.progress.done + 1} of ${barred.progress.steps}`;
+    text.textContent = searching() ? 'The bot is thinking…' : (barred?.text ?? '');
   };
   const sendState = (events?: readonly Json[]): void => {
-    if (frameReady && shown !== null) toFrame({ type: 'game_state', view: shown.view, log: shown.log, ...(events && { events }), isComplete: false, winners: [] });
+    if (!frameReady || shown === null) return;
+    if (events === undefined || events.length === 0) return toFrame({ type: 'game_state', view: shown.view, log: shown.log, isComplete: false, winners: [] });
+    playing = ++eventsSent;
+    toFrame({ type: 'game_state', view: shown.view, log: shown.log, events, eventsId: playing, isComplete: false, winners: [] });
+  };
+
+  const reveal = (): void => {
+    playing = null;
+    barred = shown;
+    drawBar();
+    if (barred?.outcome?.passed === undefined || passed.has(id)) return;
+    passed.add(id);
+    if (passed.size === lessons.length) toHost({ source: PAGE, type: 'game_over_shown' });
   };
 
   const show = (next: Shown, events?: readonly Json[]): void => {
     shown = next;
     if (events !== undefined) tell('');
-    drawBar();
+    playing = null;
     sendState(events);
-    if (next.outcome?.passed === undefined || passed.has(id)) return;
-    passed.add(id);
-    if (passed.size === lessons.length) toHost({ source: PAGE, type: 'game_over_shown' });
+    if (playing === null) reveal();
+    else drawBar();
   };
 
   // Each run begun from the bar is a fresh run from its own position, on a fresh table page, named in the address so it can be linked to.
@@ -235,6 +250,10 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
 
   const fromFrame = (message: Partial<FramePageMessage>): void => {
     if (message.type === 'server_request') return answer(message as Request);
+    if (message.type === 'playback') {
+      if (message.holding === false && message.eventsId === playing) reveal();
+      return;
+    }
     if (message.type !== 'game_ready') return;
     frameReady = true;
     toFrame({ type: 'init', ...settings });

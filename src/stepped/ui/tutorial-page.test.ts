@@ -219,7 +219,14 @@ const lessonPicker = () => document.querySelector<HTMLSelectElement>('select[ari
 const barText = () => document.querySelector('.bs-tutorial-bar__text')!.textContent;
 const notice = () => document.querySelector('.bs-tutorial-bar__notice')!.textContent;
 const lastTotal = (page: Page) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
-const play = (page: Page, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
+const request = (page: Page, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
+const lastEventsId = (page: Page) => page.toldTable().findLast(({ type, eventsId }) => type === 'game_state' && eventsId !== undefined)?.eventsId;
+// The table page tells its playback of the latest events ended, as one whose board plays nothing back does at once.
+const playedBack = (page: Page) => page.fromTable({ type: 'playback', holding: false, eventsId: lastEventsId(page) });
+const play = async (page: Page, amount: number, step: number) => {
+  await request(page, amount, step);
+  return playedBack(page);
+};
 const lastAnswer = (page: Page) => page.toldTable().filter(({ type }) => type === 'server_response').at(-1)!.result;
 // A new run loads a fresh table page, which says it is ready again.
 const choose = async (page: Page, id: string) => {
@@ -317,6 +324,38 @@ describe("a tutorial's lessons", () => {
     await retry(page);
     await play(page, 2, 0);
     expect(over()).toBe(1);
+  });
+});
+
+describe("a lesson's result while the table page plays the move back", () => {
+  it("keeps the bar's step and the host's game_over_shown until the table page says its playback of that move has ended", async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
+    await choose(page, 'ten');
+    await play(page, 1, 0);
+    await choose(page, 'two');
+    await request(page, 2, 0);
+    const eventsId = lastEventsId(page);
+    await page.fromTable({ type: 'playback', holding: true, eventsId });
+    await page.fromTable({ type: 'playback', holding: false, eventsId: -1 });
+    expect([barText(), over()]).toEqual(['Add two.', 0]);
+    await page.fromTable({ type: 'playback', holding: false, eventsId });
+    expect([barText(), over()]).toEqual(['Lesson complete.', 1]);
+  });
+
+  it('drops a result still playing back when the learner retries, so the fresh run shows its start and passes nothing', async () => {
+    const page = await framedTutorial(counting as never);
+    await page.fromTable({ type: 'game_ready', hostBar: true });
+    const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
+    await choose(page, 'ten');
+    await play(page, 1, 0);
+    await choose(page, 'two');
+    await request(page, 2, 0);
+    const eventsId = lastEventsId(page);
+    await retry(page);
+    await page.fromTable({ type: 'playback', holding: false, eventsId });
+    expect([barText(), over()]).toEqual(['Add two.', 0]);
   });
 });
 
