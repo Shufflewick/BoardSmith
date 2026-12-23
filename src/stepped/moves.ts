@@ -479,7 +479,11 @@ function checkGame(definition: { readonly name: string; readonly players: Player
   const shared = Object.keys(definition.work ?? {}).find((work) => Object.hasOwn(definition.moves, work));
   if (shared !== undefined) throw new Error(`${name} has a move and work both named ${shared}. Give the work its own name, so no seat can submit its result.`);
   checkOptions(definition.options ?? {});
-  if (Object.keys(definition.scenarios ?? {}).some((scenario) => scenario.trim() === '')) throw new Error(`${name} declares a scenario with no name. Give each scenario the name dev lists it by.`);
+  checkScenarios(name, definition.scenarios ?? {});
+}
+
+function checkScenarios(name: string, scenarios: object): void {
+  if (Object.keys(scenarios).some((scenario) => scenario.trim() === '')) throw new Error(`${name} declares a scenario with no name. Give each scenario the name dev lists it by.`);
 }
 
 /** Start a game with the options its table chose: its setup, then `after`, with the events and log lines `after` wrote. */
