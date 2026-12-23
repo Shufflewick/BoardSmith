@@ -151,7 +151,7 @@ bar's seat menu stops the tab on one seat (as `/?seat=2` does) and starts it fol
 rest of the bar: **New game** starts a new game with a new deal (click twice), **Moves** goes back
 to any earlier move when one is clicked (a move made from there replaces the later ones),
 **Table setup** shows the seed and deals again from a chosen seed, player count and options, **Undo** in the Action Panel takes back the seat's own
-last move, **Run out the timer** (shown while a time limit runs) makes the idle move as the platform's clock would, and **Save as test** writes the moves so far to `tests/recordings/`, which
+last move, **Run out the timer** (shown while a time limit runs) makes the idle move as the platform's clock would, **Run next wake** (shown in a world while a wake is pending) moves dev's clock to that wake and runs it, and **Save as test** writes the moves so far to `tests/recordings/`, which
 `boardsmith test` replays from then on: a position worth keeping is one click away from being a
 regression test. Saving a rules file replays the moves so far into the new rules.
 

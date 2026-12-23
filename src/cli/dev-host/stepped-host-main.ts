@@ -142,6 +142,7 @@ createApp({
           onRestart: () => send({ type: 'restart' }),
           onSave: () => send({ type: 'save' }),
           onExpire: () => send({ type: 'expire' }),
+          onWake: (at: number) => send({ type: 'wake', at }),
           onTravel: (to: number) => send({ type: 'travel', to }),
           onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
           onColour: (chosenSeat: number, colour: string) => send({ type: 'colour', seat: chosenSeat, colour }),

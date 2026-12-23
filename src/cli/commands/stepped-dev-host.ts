@@ -32,6 +32,8 @@ export type FromPage =
   | { readonly type: 'edit'; readonly data: Json }
   // The dev bar's stand-in for the platform's clock: the time limit runs out now.
   | { readonly type: 'expire' }
+  // The dev bar's stand-in for waiting: dev's world clock moves forward to the next wake, which runs now. It names when the wake the bar showed is due, so a late press runs no other.
+  | { readonly type: 'wake'; readonly at: number }
   | { readonly type: 'save' }
   // The dev bar's stand-in for the lobby's colour picker: the seat takes the palette's colour of this id.
   | { readonly type: 'colour'; readonly seat: number; readonly colour: string }
@@ -127,6 +129,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   };
   let seatColours = coloured([], args.seats);
   const clock = createNodeWorldClock();
+  // How far the dev bar has moved the world's clock past real time, so later moves are stamped after the wakes it ran.
+  let ahead = 0;
+  const now = (): number => Date.now() + ahead;
+  // Wherever the table now stands, its clock runs from the last time its steps were stamped with, or from real time once that has passed.
+  const reclock = async (): Promise<void> => {
+    const stamped = (step: RecordedStep): number => ('until' in step ? step.until : 'now' in step ? (step.now ?? 0) : 0);
+    ahead = (await call('recording')).moves.reduce((most, step) => Math.max(most, stamped(step) - Date.now()), 0);
+  };
   // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
   let timeLimit: Clock | null = null;
   // Each open page, with the seat it shows once it has said.
@@ -180,7 +190,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const runWakes = (): Promise<void> =>
     inTurn(async () => {
       try {
-        await call('runDue', Date.now());
+        await call('runDue', now());
         await show();
       } catch (error) {
         await show(`The world's clock stopped: ${messageOf(error)}`);
@@ -194,7 +204,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // A presence change the rules refuse or throw at is told, and is tried again at the next showing, as the table did not record it.
   const changePresence = async (seat: number, change: PresenceChange): Promise<string | undefined> => {
     try {
-      const result = await call('presence', seat, change, Date.now());
+      const result = await call('presence', seat, change, now());
       return result.ok ? undefined : `Seat ${seat}'s ${change} was refused: ${result.reason}`;
     } catch (error) {
       return `Seat ${seat}'s ${change} threw: ${messageOf(error)}`;
@@ -242,8 +252,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
       message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
-      const due = await call('due');
-      clock.arm(due === null ? null : due - Date.now(), () => void runWakes());
+      clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
     } catch (error) {
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
@@ -365,7 +374,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const answer = async ({ requestId, seat, op, payload }: Extract<FromPage, { type: 'request' }>, page: (message: ToPage) => void): Promise<void> => {
     if (op === 'nextPick') return page({ type: 'answer', requestId, result: await call('nextPick', seat, payload) });
     if (op !== 'play' && op !== 'undo') return page({ type: 'answer', requestId, result: { ok: false, reason: `The table answers nextPick, play and undo, not ${String(op)}.` } });
-    const result = op === 'play' ? await call('play', seat, payload, Date.now()) : await call('undo', seat, payload);
+    const result = op === 'play' ? await call('play', seat, payload, now()) : await call('undo', seat, payload);
     // The table pushes the new views before it answers, as the Pub's does.
     if (result.ok) await show();
     // Rules that stopped while the table was shown may have lost the move with them.
@@ -393,6 +402,15 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show();
   };
 
+  // The wake runs at its own time, as the engine refuses one run before it is due.
+  const runNextWake = async (at: number): Promise<void> => {
+    const due = await call('due');
+    if (due !== at) return show('The wake the bar showed is no longer the next one due here, so dev ran none. Press Run next wake again to run the one it shows now.');
+    ahead = Math.max(ahead, due - Date.now());
+    await call('runDue', now());
+    await show();
+  };
+
   // A move gone back to, a new game or an edit starts the time limit again.
   const startOver = async (message: Extract<FromPage, { type: 'travel' | 'restart' | 'deal' | 'edit' }>): Promise<void> => {
     let told: string | undefined;
@@ -407,6 +425,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     }
     else told = await newSitting();
     timeLimit = null;
+    await reclock();
     await show(told);
   };
 
@@ -415,8 +434,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if ('seat' in message) return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
     if (message.type === 'playback') heard(message, page);
-    else if (message.type === 'travel' || message.type === 'restart' || message.type === 'deal' || message.type === 'edit') await startOver(message);
-    else await runOut();
+    else if (message.type === 'wake') await runNextWake(message.at);
+    else if (message.type === 'expire') await runOut();
+    else await startOver(message);
     await playOwed();
   };
 
@@ -467,6 +487,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         edited = next.edited;
         timeLimit = null;
         await Promise.all([replaced.table.close(), replaced.search.terminate()]);
+        await reclock();
         // Written with /, so the notice reads the same on every platform.
         await show(next.dropped ?? `Reloaded the rules after ${relative(cwd, file).split(sep).join('/')} changed, and replayed the moves.`);
         await playOwed();
