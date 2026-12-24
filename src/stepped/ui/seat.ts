@@ -1,23 +1,10 @@
 import { computed, getCurrentScope, inject, onScopeDispose, provide, shallowRef, type InjectionKey } from 'vue';
 import { key } from '../moves.js';
-import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf, SeatOffers } from '../moves.js';
+import type { Answer, TableView } from '../frame-messages.js';
+import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf } from '../moves.js';
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
 import { PLAYBACK_LIMIT_MS } from './playback.js';
-
-/** What a table shows one seat: its view, the derived values for it, the moves it may make now, and whether it may take its last move back. A spectator has no moves. */
-export interface TableView {
-  readonly data: Json;
-  readonly derived: Json;
-  readonly offers?: SeatOffers;
-  /** True when the engine's canUndo lets the seat take back its last move now; the panel offers Undo only then. */
-  readonly canUndo?: boolean;
-  /** When the time limit running now runs out, in milliseconds on this page's clock as `Date.now()` reads it; null or absent when none runs. */
-  readonly deadline?: number | null;
-}
-
-/** A table's answer: done, or the reason it was refused. */
-export type Answer<X = {}> = ({ readonly ok: true } & X) | { readonly ok: false; readonly reason: string };
 
 type Picks = Readonly<Record<string, Json>>;
 

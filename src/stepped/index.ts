@@ -14,6 +14,7 @@ export { undo, canUndo } from './undo.js';
 export type { Undone } from './undo.js';
 export { view, viewOf, viewChanges } from './views.js';
 export type { SeatView, SpectatorView } from './views.js';
+export type { FrameHostMessage, FramePageMessage, HostActionMessage } from './frame-messages.js';
 export { checkHiddenInformation } from './hidden-check.js';
 export type { HiddenCheckOptions } from './hidden-check.js';
 export { events, addressedTo } from './events.js';
