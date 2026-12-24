@@ -1,7 +1,7 @@
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
 import { createLesson } from '../tutorial.js';
-import type { FramePageMessage } from './frame.js';
+import type { FramePageMessage } from '../frame-messages.js';
 
 type Lesson = ReturnType<typeof createLesson<unknown, unknown>>;
 type Shown = ReturnType<Lesson['shown']>;

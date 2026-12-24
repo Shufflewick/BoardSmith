@@ -1,19 +1,5 @@
 // Who sits at a table and who is looking at it, as its host names them. For display only: it grants no seat any view or move.
-
-/** One seat the host names. */
-export interface RosterPlayer {
-  readonly seat: number;
-  readonly name: string;
-}
-
-/** The seat the page shows, or a spectator, who holds none. */
-export type Viewer = number | 'spectator';
-
-/** The players a host seats and the one its page shows. A world's lists only the seats held now, so the host sends it again as they change. */
-export interface Roster {
-  readonly viewer: Viewer;
-  readonly players: readonly RosterPlayer[];
-}
+import type { Roster, RosterPlayer, Viewer } from '../frame-messages.js';
 
 type Fields = { readonly [key: string]: unknown };
 
