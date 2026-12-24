@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
+import { posixRelative, toPosix } from '../cli/lib/posix-path.js';
 
 // Links the files the program below compiles, so `--changed` runs this test when one changes; nothing loads.
 const LINKED = import.meta.glob(['./*.ts', '../ui/hostChrome.ts', '../utils/*.ts', '../types/node-globals.d.ts', '../contract/rules-wire.json', '!./*.test.ts', '!../utils/*.test.ts']);
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-// A host that posts to a table page, sending the init ShufflewickPub#1110 sent.
-const HOST = path.join(DIR, 'host.ts');
+// A host that posts to a table page, sending the init ShufflewickPub#1110 sent; named with /, as TypeScript names files on Windows too.
+const HOST = toPosix(path.join(DIR, 'host.ts'));
 const HOST_SOURCE = `import type { FrameHostMessage, FramePageMessage } from './index.js';
 export const init: FrameHostMessage = { source: 'shufflewick', type: 'init', scheme: 'dark', firstTurnTip: true };
 // @ts-expect-error The page ignores an init whose firstTurnTip is text.
@@ -43,7 +44,7 @@ describe('boardsmith/stepped in a browser app', () => {
 
   it('compiles only the files linked above, none of them the page\'s UI (#2192)', () => {
     const compiled = consumer.getSourceFiles().filter((file) => file.fileName !== HOST && !consumer.isSourceFileDefaultLibrary(file));
-    const unlinked = compiled.map(({ fileName }) => path.relative(DIR, fileName).split(path.sep).join('/')).filter((file) => !(file in LINKED) && !(`./${file}` in LINKED));
+    const unlinked = compiled.map(({ fileName }) => posixRelative(DIR, fileName)).filter((file) => !(file in LINKED) && !(`./${file}` in LINKED));
     expect(unlinked, 'boardsmith/stepped reaches these files, so a host compiles them. Move what it needs from UI code into src/stepped, or link the file above.').toEqual([]);
   });
 });
