@@ -519,7 +519,7 @@ A move that draws from `random` cannot be taken back (see [Undo](#undo)).
 
 `apply`, `after` and work's `apply` can tell the table what happened in two ways. Neither is stored in the game state.
 
-- **`log(text, { to })`** writes a line to the message log. With no `to`, everyone sees it, spectators included; with `to`, only those seats do. The table page shows each seat the lines meant for it, under the Action Panel.
+- **`log(text, { to })`** writes a line to the message log. With no `to`, everyone sees it, spectators included; with `to`, only those seats do. The table page shows each seat the lines meant for it, newest first, beside the players.
 - **`emit(event, { to })`** sends a typed event, addressed the same way. Declare the event types once with `events<Union>()` in `rulesFor`; `emit` then accepts only that union. Carry the pieces themselves in an event, not their ids, as `RaceEvent` does.
 
 Addressing a seat that is not at the table throws.
