@@ -444,7 +444,7 @@ The page keeps the host's safe areas clear around itself: on Shufflewick it pads
 
 ### Test it in a narrow window
 
-While you build, run `boardsmith dev` and look at each seat (the bar's seat menu switches it) in the browser's device mode at 390 by 844, upright, and also turned (844 by 390). Check that:
+While you build, run `boardsmith dev` and look at each seat (open it at `?seat=2`, which seats no bot) in the browser's device mode at 390 by 844, upright, and also turned (844 by 390). Check that:
 
 - the page does not scroll sideways,
 - the board fits between the strip and the open Action Panel without scrolling, or, filling the board area, keeps its controls clear of the panel,

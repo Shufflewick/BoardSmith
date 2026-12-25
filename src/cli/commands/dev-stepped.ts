@@ -141,7 +141,8 @@ async function announceTable(
   const world = options.game.world === true;
   announceHost({ hostUrl: served.localUrl, what: 'Dev host', join: 'add ?seat=2 to play seat 2', networkUrls: served.networkUrls });
   if (world) console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays seat 1, or the seat in its address (?seat=2); the bar's seat menu switches it.`));
-  else console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays whichever seat the game awaits; the bar's seat menu stops it on one seat, as an address with ?seat=2 does.`));
+  else if (options.game.bot === undefined) console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays whichever seat the game awaits; the bar's seat menu stops it on one seat, as an address with ?seat=2 does.`));
+  else console.log(styleText('dim', `  ${options.game.name}, ${options.seats} seats. The tab plays whichever seat the game awaits; a seat chosen in the bar's seat menu plays against the bot, which takes the seats no tab has open.${options.bots.length === 0 ? ' Two tabs opened at ?seat=1 and ?seat=2 play each other with no bot.' : ''}`));
   if (options.bots.length > 0) console.log(styleText('dim', `  The bot plays ${options.bots.length === 1 ? 'seat' : 'seats'} ${options.bots.join(' and ')}.`));
   console.log(styleText('dim', '  The bar\'s Moves list goes back to any move. Saving the rules replays the moves into them.'));
   console.log(styleText('dim', `  "Save as test" writes the moves so far to ${RECORDINGS_DIR}/, which \`boardsmith test\` replays.`));

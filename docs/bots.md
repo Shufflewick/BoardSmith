@@ -263,17 +263,22 @@ in a row with no other step between, dev stops the bots and says so, until you m
 for a game with no `bot`, for a world and with `--tutorial`, where a lesson's own `bot` plays the
 other seats (see [Tutorials](./tutorials.md)).
 
-To play against the bot without starting dev again, switch "Follow whose turn it is" off in the
-seat menu. The tab stays on its seat, and the bot takes every seat no tab has open, in the game being
+To play against the bot without starting dev again, choose a seat by name in the seat menu, or
+switch "Follow whose turn it is" off there. The tab plays that seat, and the bot takes every seat no tab has open, in the game being
 played, with its moves and seed kept; it moves at once if one of those seats has a move due, and the
 bar says which seats it took. A seat with a tab open stays that tab's, and a tab opened on a bot's
 seat takes it back. A tab that still follows whose turn it is plays every seat, so the bot takes
 none while one is open, and a seat whose tab just closed is left for two seconds, as a reloaded tab
 comes back to it. The address keeps `?seat=1&against=bots`, so a reload, or a reload of the
 rules, keeps the bot playing. Switching Follow on again gives those seats back, and a move the bot
-was still choosing is dropped; `--bot` seats stay the bot's. Choosing a seat in the menu, or an
-address with only `?seat=2`, keeps a tab on that seat without a bot, so two tabs can still play each
-other.
+was still choosing is dropped; `--bot` seats stay the bot's. Choosing another seat in the menu
+swaps sides in the same game: the tab takes that seat and the bot takes the one it left. A tab on a
+`--bot` seat only looks at it, so the bot takes no other seat for it.
+
+For two people, open the tabs directly at `?seat=1` and `?seat=2`. An address with only `?seat=N`
+never asks for a bot, while choosing a seat by name does, so the bot may move for seat 2 before
+its tab opens if you choose seat 1 in the menu first. In a game with no bot, choosing a seat only
+keeps the tab there.
 
 ## Not supported yet
 

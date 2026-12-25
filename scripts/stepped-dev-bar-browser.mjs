@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, Follow switched off to play against the bot (#2205), the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, an address that stops it on one seat, Follow switched off or a seat chosen by name to play against the bot (#2205, #2206), the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -81,10 +81,11 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       await shows(page, 'Following · Seat 2');
       assert(new URL(page.url()).search === '', `following changed the address to ${page.url()}`);
     });
-    await check('desktop: choosing a seat stops following and keeps the tab there, and following again goes to whose turn it is', async () => {
-      await menuSeat(page, /Seat 1/);
+    await check('desktop: an address with ?seat=1 keeps the tab there with no bot, and following again goes to whose turn it is', async () => {
+      await page.goto(`${hostUrl}?seat=1`);
       await shows(page, 'Seat 1', false);
-      assert(new URL(page.url()).searchParams.get('seat') === '1', `the address is ${page.url()}, not ?seat=1`);
+      assert(new URL(page.url()).search === '?seat=1', `the address is ${page.url()}, not ?seat=1`);
+      assert((await page.getByRole('button', { name: /^Moves \(\d+\)$/ }).textContent()) === 'Moves (1)', 'a bot moved for the seat the address left open');
       await menuSeat(page, /Follow whose turn it is/);
       await shows(page, 'Following · Seat 2');
     });
@@ -122,8 +123,9 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       assert(!(await offOffer(colours, 'Seat 2', 'red')), "seat 2 is not offered the colour seat 1 gave up");
     });
     await check('desktop: a tab on a seat a new deal drops plays seat 1, and the bar keeps saying why', async () => {
-      await menuSeat(page, /Seat 3/);
+      await page.goto(`${hostUrl}?seat=3`);
       await shows(page, 'Seat 3', false);
+      await page.getByRole('button', { name: 'Table setup' }).click();
       const setup = page.getByRole('region', { name: 'Table setup' });
       await setup.getByLabel('Players').fill('2');
       await setup.getByRole('button', { name: 'Deal' }).click();
@@ -260,6 +262,45 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       await menuSeat(page, /Follow whose turn it is/);
       await shows(page, 'Following · Seat 1');
       assert((await waitUntil(botSeat, (text) => text === 'none')) === 'none', `with Follow on again, Table setup shows the bot seats as ${await botSeat()}`);
+    });
+    await check('desktop: choosing a seat by name seats the bot in the other, which makes the move due there, and choosing the other seat swaps sides in the same game, through a reload; ?seat= links seat none (#2206)', async () => {
+      const setup = page.getByRole('region', { name: 'Table setup' });
+      const botSeat = () => setup.locator('dl > div:has(> dt:text-is("Bot seats")) > dd').textContent();
+      const movesMade = () => page.getByRole('button', { name: /^Moves \(\d+\)$/ }).textContent();
+      const botsAre = async (seats, when) => assert((await waitUntil(botSeat, (text) => text === seats)) === seats, `${when}, Table setup shows the bot seats as ${await botSeat()}`);
+      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      await shows(page, 'Following · Seat 1');
+      await menuSeat(page, /^Seat 2/);
+      await shows(page, 'Seat 2');
+      await botsAre('1 (medium)', 'with Seat 2 chosen');
+      assert((await waitUntil(movesMade, (text) => text === 'Moves (1)')) === 'Moves (1)', `the bot did not make seat 1's move: the bar reads ${await movesMade()}`);
+      assert(new URL(page.url()).search === '?seat=2&against=bots', `the address is ${page.url()}`);
+      const seed = await setup.getByTestId('game-seed').textContent();
+      await takeStone(page).click();
+      assert((await waitUntil(movesMade, (text) => text === 'Moves (3)')) === 'Moves (3)', `the bot did not answer: the bar reads ${await movesMade()}`);
+      await menuSeat(page, /^Seat 1/);
+      await shows(page, 'Seat 1');
+      await botsAre('2 (medium)', 'after switching to Seat 1');
+      assert((await waitUntil(movesMade, (text) => text === 'Moves (4)')) === 'Moves (4)', `switching sides did not keep the game: the bar reads ${await movesMade()}`);
+      assert((await setup.getByTestId('game-seed').textContent()) === seed, 'switching sides dealt a new game');
+      await page.reload();
+      await shows(page, 'Seat 1');
+      await page.getByRole('button', { name: 'Table setup' }).click();
+      await botsAre('2 (medium)', 'after a reload');
+      await page.goto(`${hostUrl}?seat=1`);
+      const other = await browser.newPage({ viewport: DESKTOP });
+      await other.goto(`${hostUrl}?seat=2`);
+      await shows(other, 'Seat 2', false);
+      await shows(page, 'Seat 1');
+      await page.getByRole('button', { name: 'Table setup' }).click();
+      await botsAre('none', 'with two tabs at ?seat=1 and ?seat=2');
+      await takeStone(page).click();
+      await shows(other, 'Seat 2');
+      await takeStone(other).click();
+      await shows(page, 'Seat 1');
+      assert((await movesMade()) === 'Moves (6)', `a bot moved between the two tabs: the bar reads ${await movesMade()}`);
+      await other.close();
     });
     await page.close();
 

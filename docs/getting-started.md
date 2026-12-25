@@ -481,9 +481,10 @@ boardsmith dev
 the fewest seats the game takes. `--players 4` seats four, `--no-open` opens no
 tab, and `--port <number>` picks the port. The tab follows whose turn it is: it
 plays whichever seat the game awaits, never a bot's, so you can play every seat
-in it. The seat menu at the left of the bar stops it on one seat, as an address
-with `?seat=2` does, and its "Follow whose turn it is" starts following again.
-Switching "Follow whose turn it is" off keeps the tab on its seat and, for a
+in it. An address with `?seat=2` stops it on one seat, so two tabs at `?seat=1`
+and `?seat=2` play each other, and the seat menu's "Follow whose turn it is"
+starts following again. Choosing a seat in the seat menu at the left of the bar,
+or switching "Follow whose turn it is" off, keeps the tab on that seat and, for a
 game with a bot, seats the bot in every seat no tab has open, at once and in the
 game being played; see [Bots](./bots.md#playing-against-the-bot).
 
