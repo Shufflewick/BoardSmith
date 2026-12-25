@@ -625,7 +625,8 @@ it('settles a burn once the clock reaches it, and never runs one that was doused
 
 `boardsmith test` then checks every world by itself: 200 random moves through a hosted world, with its
 clock moved up to a minute before each so wakes fall due, which fail where a `who` or `when` reads a partition the seat does not see or a move lists or replaces a
-field, then the hidden-information check on four seats at each position, which runs the wakes that fall due
+field. Every seat's moves are listed at the first position and after the last move; before each move in between, seats are asked in
+random order until one has a move to make, so a check that reads what one seat cannot see only now and then may be missed. Then the hidden-information check on four seats at each position, which runs the wakes that fall due
 between its moves too. It also replays any
 recordings in `tests/recordings/`.
 
@@ -646,7 +647,8 @@ running. The platform keeps the latest 500 lines of a world's log.
   or result. `rules.world` refuses them when the rules load, and `boardsmith dev --tutorial` refuses
   a world.
 - There is no undo in a world on the platform. Dev's Undo works on a world only because dev runs it
-  as one state.
+  as one state. A world raises only the mover's step, as its host does, so dev's Undo there does not
+  stop at another seat's move that changed what you may do.
 - The number of seats is fixed by `seats`.
 - `rules.world` has no migration step: nothing converts partitions written by an older version of
   the rules.

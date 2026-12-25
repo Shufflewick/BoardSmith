@@ -272,16 +272,6 @@ describe('moves', () => {
     expect(late.ok ? 'accepted' : late.reason).toMatch(/earlier step/);
   });
 
-  it('returns each seat its legal moves and the recorded changes after every move', () => {
-    const state = inPlay();
-    const result = play(game, state, { seat: 1, move: 'pass', picks: {}, step: state.steps[1]! });
-    if (!result.ok) throw new Error(result.reason);
-    expect(result.offers[1]!.moves).toEqual([]);
-    expect(result.offers[2]!.moves.map((offer) => offer.move)).toEqual(['pass', 'playCard']);
-    expect(result.offers[2]!.step).toBe(result.state.steps[2]);
-    expect(result.changes.length).toBeGreaterThan(0);
-  });
-
   it('plays nothing on its own, even a seat\'s only legal move', () => {
     const state = inPlay();
     const onlyPass = play(game, state, { seat: 1, move: 'pass', picks: {}, step: state.steps[1]! });

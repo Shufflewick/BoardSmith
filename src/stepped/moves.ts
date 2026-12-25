@@ -664,7 +664,7 @@ export interface UndoRow {
   readonly nextId: number;
   /** The changes that put the game's data back as it was before the move. */
   readonly inverses: readonly Change[];
-  /** The seats whose step the move raised: the mover, and each seat whose moves it changed. */
+  /** The seats whose step the move raised: the mover, and in a table game each seat whose moves it changed. */
   readonly raised: readonly number[];
   /** Why no move before this one, by any seat, can be taken back, when none can. */
   readonly fence?: string;
@@ -672,11 +672,10 @@ export interface UndoRow {
   readonly irreversible?: string;
 }
 
-/** The state after a move or an undo, its changes, and every seat's moves now. */
+/** The state after a move or an undo, and its changes. */
 export interface Settled<T> {
   readonly state: State<T>;
   readonly changes: readonly Change[];
-  readonly offers: Readonly<Record<number, SeatOffers>>;
 }
 
 /** A move made, with its events and log lines beside its changes, or the reason it was refused. */
@@ -694,8 +693,8 @@ function seatsOf(state: State<unknown>): number[] {
   return Object.keys(state.steps).map(Number);
 }
 
-function whoOf(name: string, definition: MoveDefinition, state: State<unknown>): readonly number[] {
-  const who = definition.options.who(state.data, seatsOf(state).length);
+function whoOf(name: string, definition: MoveDefinition, state: State<unknown>, count: number): readonly number[] {
+  const who = definition.options.who(state.data, count);
   const seats = typeof who === 'number' ? [who] : who;
   for (const seat of seats) {
     if (!isSeat(state, seat)) throw new Error(`Move "${name}" names seat ${JSON.stringify(seat)} in who, but this game's seats are ${seatsOf(state).join(', ')}.`);
@@ -708,29 +707,39 @@ function inPhase<T>(game: GameRules<T>, definition: MoveDefinition, state: State
   return phase === undefined || (game.phase !== undefined && (state.data as Record<string, unknown>)[game.phase] === phase);
 }
 
-function allowedNow<T>(definition: MoveDefinition, state: State<T>, seat: number, waiting: Waiting | null): true | string {
+function allowedNow<T>(definition: MoveDefinition, state: State<T>, seat: number, count: number, waiting: Waiting | null): true | string {
   if (waiting !== null && paused(waiting, definition)) return `Waiting on ${waiting.label}.`;
-  return definition.options.when?.({ state: state.data, seat, seats: seatsOf(state as State<unknown>).length }) ?? true;
+  return definition.options.when?.({ state: state.data, seat, seats: count }) ?? true;
+}
+
+// Each move's who is asked once for all the seats listed, so listing every seat of a large world costs seats times moves.
+function movesOf<T>(game: GameRules<T>, state: WorldState<T>, seats: readonly number[], waiting: Waiting | null): Map<number, Offer[]> {
+  const listed = new Map(seats.map((seat) => [seat, [] as Offer[]]));
+  if (isEnded(state)) return listed;
+  const count = Object.keys(state.steps).length;
+  for (const [name, move] of Object.entries(game.moves)) {
+    const definition = definitionOf(move as Move<unknown>);
+    if (!inPhase(game, definition, state)) continue;
+    for (const seat of new Set(whoOf(name, definition, state as State<unknown>, count))) listed.get(seat)?.push(offerOf(name, definition, allowedNow(definition, state, seat, count, waiting)));
+  }
+  for (const moves of listed.values()) moves.sort((a, b) => a.order - b.order);
+  return listed;
+}
+
+function offerOf(name: string, definition: MoveDefinition, allowed: true | string): Offer {
+  const { label, prompt, group, order = 0 } = definition.options;
+  return {
+    move: name,
+    label,
+    ...(prompt === undefined ? {} : { prompt }),
+    ...(group === undefined ? {} : { group }),
+    order,
+    ...(allowed === true ? { available: true as const } : { available: false as const, reason: allowed }),
+  };
 }
 
 export function seatMoves<T>(game: GameRules<T>, state: WorldState<T>, seat: number, waiting: Waiting | null): Offer[] {
-  const listed: Offer[] = [];
-  if (isEnded(state)) return listed;
-  for (const [name, move] of Object.entries(game.moves)) {
-    const definition = definitionOf(move as Move<unknown>);
-    if (!inPhase(game, definition, state) || !whoOf(name, definition, state as State<unknown>).includes(seat)) continue;
-    const { label, prompt, group, order = 0 } = definition.options;
-    const allowed = allowedNow(definition, state, seat, waiting);
-    listed.push({
-      move: name,
-      label,
-      ...(prompt === undefined ? {} : { prompt }),
-      ...(group === undefined ? {} : { group }),
-      order,
-      ...(allowed === true ? { available: true as const } : { available: false as const, reason: allowed }),
-    });
-  }
-  return listed.sort((a, b) => a.order - b.order);
+  return movesOf(game, state, [seat], waiting).get(seat)!;
 }
 
 /** Every seat's moves now: those it may make, and those it may not with the reason. */
@@ -738,9 +747,14 @@ export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, S
   return pure("Listing each seat's moves", () => listOffers(game, state));
 }
 
+export function offersTo<T>(game: GameRules<T>, state: State<T>, seat: number): SeatOffers {
+  return pure("Listing a seat's moves", () => ({ step: state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data, seatsOf(state as State<unknown>).length)) }));
+}
+
 export function listOffers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
-  const waiting = waitingOn(game, state.data, seatsOf(state as State<unknown>).length);
-  return Object.fromEntries(seatsOf(state as State<unknown>).map((seat) => [seat, { step: state.steps[seat]!, moves: seatMoves(game, state, seat, waiting) }]));
+  const seats = seatsOf(state as State<unknown>);
+  const listed = movesOf(game, state, seats, waitingOn(game, state.data, seats.length));
+  return Object.fromEntries(seats.map((seat) => [seat, { step: state.steps[seat]!, moves: listed.get(seat)! }]));
 }
 
 const sortedKeys = (_: string, value: unknown): unknown =>
@@ -815,8 +829,8 @@ function allowedWhilePlaying<T>(game: GameRules<T>, state: State<T>, seat: numbe
   const definition = definitionOf(game.moves[name] as Move<unknown>);
   const { label, when } = definition.options;
   if (!inPhase(game, definition, state)) return refuse(`${label} is not part of this phase of the game.`);
-  if (!whoOf(name, definition, state as State<unknown>).includes(seat)) return refuse(`${label} is not yours to make now.`);
   const seats = seatsOf(state as State<unknown>).length;
+  if (!whoOf(name, definition, state as State<unknown>, seats).includes(seat)) return refuse(`${label} is not yours to make now.`);
   const waiting = waitingOn(game, state.data, seats);
   if (waiting !== null && paused(waiting, definition)) return refuse(`The game is waiting on ${waiting.label}.`);
   const allowed = when?.({ state: state.data, seat, seats }) ?? true;
@@ -938,9 +952,9 @@ export function made<T, E>(
     goOn(game, draft, lent);
   });
   const done = close.settled(moved.state, moved.changes);
-  const { raised, ...settled } = settle(game, state, done.state, done.changes, row.seat);
-  if (game.carry !== undefined && ended(game, settled.state, settled.offers)) carriedNow(game, settled.state);
-  return { ok: true, ...settled, ...told, undo: { ...row, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...fenceOf(game, state, settled, raised, row.seat) } };
+  const { raised, over, ...settled } = settle(game, state, done.state, done.changes, row.seat);
+  if (game.carry !== undefined && over) carriedNow(game, settled.state);
+  return { ok: true, ...settled, ...told, undo: { ...row, nextId: state.nextId, inverses: moved.inverses.filter((change) => change.path[0] === 'data'), raised, ...fenceOf(game, state, settled, raised, over, row.seat) } };
 }
 
 // A move that ends a campaign is refused when what it would carry does not fit, so no host holds an ended game it cannot carry.
@@ -959,25 +973,24 @@ function irreversibleOf(definition: MoveDefinition, context: MoveContext<unknown
 }
 
 // What later moves may have built on, so nothing before it can be taken back: a draw, a reveal, a change to another seat's moves, or the end of the game.
-function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, raised: readonly number[], seat: number): Pick<UndoRow, 'fence'> {
+function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, raised: readonly number[], over: boolean, seat: number): Pick<UndoRow, 'fence'> {
   if (after.changes.some((change) => change.path[0] === 'random')) return { fence: 'Your last move led to a random draw, so it cannot be taken back.' };
   if (revealed(game.schema, before, after.state, after.changes)) return { fence: 'Your last move showed hidden information, so it cannot be taken back.' };
   if (raised.some((other) => other !== seat)) return { fence: 'Your last move changed what another player may do, so it cannot be taken back.' };
-  if (ended(game, after.state, after.offers)) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
+  if (over) return { fence: 'Your last move ended the game, so it cannot be taken back.' };
   return {};
 }
 
-// Steps only ever go up, so a submission made before a move or an undo never matches again.
-export function settle<T>(game: GameRules<T>, before: State<T>, after: State<T>, changes: readonly Change[], seat: number): Settled<T> & { readonly raised: readonly number[] } {
+// Steps only ever go up, so a submission made before a move or an undo never matches again; a world raises only the mover's, as its host does.
+export function settle<T>(game: GameRules<T>, before: State<T>, after: State<T>, changes: readonly Change[], seat: number): Settled<T> & { readonly raised: readonly number[]; readonly over: boolean } {
+  const { raised, over } = game.world === true ? { raised: isSeat(before, seat) ? [seat] : [], over: isEnded(after) } : tableRaised(game, before, after, seat);
+  const raises: Change[] = raised.map((other) => ({ op: 'set', path: ['steps', String(other)], value: after.steps[other]! + 1 }));
+  return { raised, over, state: applyChanges(after, raises), changes: [...changes, ...raises] };
+}
+
+function tableRaised<T>(game: GameRules<T>, before: State<T>, after: State<T>, seat: number): { readonly raised: number[]; readonly over: boolean } {
   const was = listOffers(game, before);
   const now = listOffers(game, after);
   const raised = seatsOf(before as State<unknown>).filter((other) => other === seat || key(was[other]!.moves) !== key(now[other]!.moves));
-  const raises: Change[] = raised.map((other) => ({ op: 'set', path: ['steps', String(other)], value: after.steps[other]! + 1 }));
-  const next = applyChanges(after, raises);
-  return {
-    raised,
-    state: next,
-    changes: [...changes, ...raises],
-    offers: Object.fromEntries(Object.entries(now).map(([other, { moves }]) => [other, { step: next.steps[Number(other)]!, moves }])),
-  };
+  return { raised, over: ended(game, after, now) };
 }
