@@ -65,6 +65,6 @@ export function undo<T>(game: GameRules<T>, state: State<T>, rows: readonly Undo
   const found = reach(game, state, rows, seat);
   if (!found.ok) return found;
   const { inverses } = rows[found.index]!;
-  const { state: next, changes, offers } = settle(game, state, applyChanges(state, inverses), inverses, seat);
-  return { ok: true, state: next, changes, offers, rows: rows.filter((_, i) => i !== found.index) };
+  const { state: next, changes } = settle(game, state, applyChanges(state, inverses), inverses, seat);
+  return { ok: true, state: next, changes, rows: rows.filter((_, i) => i !== found.index) };
 }

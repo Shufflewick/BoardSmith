@@ -25,9 +25,12 @@ describe('the rules wire', () => {
     expect(sent(wire.nextPick(started.state, { seat: 1, move: 'move', picks: { piece } }))).toMatchObject({ ok: true, next: { name: 'path', options: [['a5'], ['c5']] } });
     const moved = sent(wire.play(started.state, { seat: 1, move: 'move', picks: { piece, path: ['a5'] }, step: 0 }));
     if (!moved.ok) throw new Error(moved.reason);
+    expect(moved.offers).toEqual(sent(wire.offers(moved.state)));
     expect(wire.canUndo(moved.state, [moved.undo], 1)).toBe(true);
     const undone = sent(wire.undo(moved.state, [moved.undo], { seat: 1, step: moved.state.steps[1]! }));
-    expect(undone.ok && undone.state.data).toEqual(started.state.data);
+    if (!undone.ok) throw new Error(undone.reason);
+    expect(undone.state.data).toEqual(started.state.data);
+    expect(undone.offers).toEqual(sent(wire.offers(undone.state)));
     expect(sent(wire.play(started.state, { seat: 2, move: 'move', picks: {}, step: 0 }))).toEqual({ ok: false, reason: 'Move is not yours to make now.' });
   });
 

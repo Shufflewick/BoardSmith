@@ -18,6 +18,9 @@ export type WireData = Readonly<Record<string, unknown>>;
 /** A game's first state, what its setup told the table, and every seat's moves. */
 export type Started = { readonly state: State<WireData>; readonly offers: Readonly<Record<number, SeatOffers>> } & Told<Json>;
 
+/** A change the host keeps, with every seat's moves after it. */
+export type Listed<R> = R extends { readonly ok: true } ? R & { readonly offers: Readonly<Record<number, SeatOffers>> } : R;
+
 /**
  * What a built rules bundle exports, for a host to call with the whole game state as JSON on each
  * call. It only ever gains members: a host built for an earlier version still finds every one it
@@ -29,8 +32,8 @@ export interface RulesWire {
   setup(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>> }): Started;
   offers(state: State<WireData>): Readonly<Record<number, SeatOffers>>;
   nextPick(state: State<WireData>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string };
-  play(state: State<WireData>, submission: Submission): Played<WireData, Json>;
-  undo(state: State<WireData>, rows: readonly UndoRow[], request: { readonly seat: number; readonly step: number }): Undone<WireData>;
+  play(state: State<WireData>, submission: Submission): Listed<Played<WireData, Json>>;
+  undo(state: State<WireData>, rows: readonly UndoRow[], request: { readonly seat: number; readonly step: number }): Listed<Undone<WireData>>;
   canUndo(state: State<WireData>, rows: readonly UndoRow[], seat: number): true | string;
   /** The derived values an audience is sent: from the spectator's view, and for a seat also from its own. */
   derived(spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json;
@@ -39,9 +42,9 @@ export interface RulesWire {
   /** One bounded unit of the named work: the host keeps the progress and calls again until it gets the result. */
   advance(request: { readonly work: string; readonly input: Json; readonly progress?: Json }): Advanced<Json, Json>;
   /** Apply the work's result as the platform's own move, which no seat can make. */
-  finish(state: State<WireData>, report: { readonly work: string; readonly input: Json; readonly result: Json }): Played<WireData, Json>;
+  finish(state: State<WireData>, report: { readonly work: string; readonly input: Json; readonly result: Json }): Listed<Played<WireData, Json>>;
   /** Make the idle move for a seat whose time ran out in the window named. */
-  expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Played<WireData, Json>;
+  expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Listed<Played<WireData, Json>>;
   /** The move a bot makes for a seat, searched from the seat's view alone, so a player's browser can run it. */
   bot(request: BotRequest): BotAnswer;
   /** Who won, for the host to call once the game has ended, whatever ended it: a move, the platform's work or a time-out. */
@@ -114,20 +117,21 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     const started = start(game, input);
     return { ...started, offers: offers(game, started.state) };
   };
+  const listed = <R extends { readonly ok: true; readonly state: State<WireData> } | { readonly ok: false }>(changed: R): Listed<R> => (changed.ok ? { ...changed, offers: offers(game, changed.state) } : changed) as Listed<R>;
   return {
     schema: schemaJson(rules.schema),
     setup: ({ seed, seats, options }) => setupFrom({ seed, seats, options, carried: null }),
     setupCarried: (input) => setupFrom(input),
     offers: (state) => offers(game, state),
     nextPick: (state, partial) => nextPick(game, state, partial),
-    play: (state, submission) => play(game, state, submission),
-    undo: (state, rows, request) => undo(game, state, rows, request),
+    play: (state, submission) => listed(play(game, state, submission)),
+    undo: (state, rows, request) => listed(undo(game, state, rows, request)),
     canUndo: (state, rows, seat) => canUndo(game, state, rows, seat),
     derived: (spectator, seat) => derivedFor(game as GameRules<unknown>, spectator, seat),
     due: (state) => due(game, state),
     advance: (request) => advance(game, request),
-    finish: (state, report) => finish(game, state, report),
-    expire: (state, request) => expire(game, state, request),
+    finish: (state, report) => listed(finish(game, state, report)),
+    expire: (state, request) => listed(expire(game, state, request)),
     bot: (request) => searchMove(game, request),
     result: (state) => gameResult(game, state),
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),

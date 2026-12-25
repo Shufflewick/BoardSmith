@@ -646,7 +646,8 @@ running. The platform keeps the latest 500 lines of a world's log.
   or result. `rules.world` refuses them when the rules load, and `boardsmith dev --tutorial` refuses
   a world.
 - There is no undo in a world on the platform. Dev's Undo works on a world only because dev runs it
-  as one state.
+  as one state. A world raises only the mover's step, as its host does, so dev's Undo there does not
+  stop at another seat's move that changed what you may do.
 - The number of seats is fixed by `seats`.
 - `rules.world` has no migration step: nothing converts partitions written by an older version of
   the rules.

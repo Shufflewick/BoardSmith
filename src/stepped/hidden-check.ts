@@ -1,7 +1,7 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { begin, ended, nextPick, offers, play, playAt, setUp, type GameRules, type Played, type UndoRow } from './moves.js';
+import { begin, ended, nextPick, offers, offersTo, play, playAt, setUp, type GameRules, type Played, type UndoRow } from './moves.js';
 import { carryOf, gameResult } from './platform.js';
 import { nextDue, pendingAfter, runsAt, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { wakeAt } from './world.js';
@@ -139,7 +139,7 @@ function offered<T>(game: GameRules<T>, state: State<T>, seat: number): string[]
   let moves: readonly { move: string; label: string; available: boolean }[] = [];
   lines.push(
     `moves: ${attempt(() => {
-      moves = offers(game, state)[seat]!.moves;
+      moves = offersTo(game, state, seat).moves;
       return moves;
     })}`,
   );

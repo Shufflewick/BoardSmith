@@ -1,5 +1,5 @@
 import { checkSeats, offers, play, playAt, start, undeclared, type GameResult, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
-import { candidates, pickRandomMove } from './picking.js';
+import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import { carryOf, expire, gameResult, runWork } from './platform.js';
 import type { Carried } from './carry.js';
 import type { SeatPicks } from './options.js';
@@ -473,7 +473,7 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   try {
     for (; made < moves; made += 1) {
       host.advance(clock.nextInt(CLOCK_STEP_MS));
-      const next = pickRandomMove({ offers: () => Object.fromEntries(everySeat.map((seat) => [seat, host.offers(seat)])), nextPick: host.nextPick }, random);
+      const next = randomHostedMove(host, everySeat, random);
       if (next === null) break;
       const { played } = host.attempt(next.seat, next.move, next.picks);
       if (!played.ok) throw new Error(`The world offered seat ${next.seat} "${next.move}" and then refused it: ${played.reason}`);
@@ -484,6 +484,15 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   }
   const hidden = checkHiddenInformation(game, { seats: host.seats, games: options.games ?? 5, seed: 'check:world', watched: WATCHED_SEATS });
   return { positions: made + 1 + hidden.positions };
+}
+
+// Each hosted seat's moves are worked out from what it sees, which costs a pass over every partition, so seats are asked one at a time.
+function randomHostedMove(host: Pick<ReturnType<typeof hosting>, 'offers' | 'nextPick'>, seats: readonly number[], random: SeededRandom): RandomMove | null {
+  for (const seat of random.shuffle(seats)) {
+    const next = pickRandomMove({ offers: () => ({ [seat]: host.offers(seat) }), nextPick: host.nextPick }, random);
+    if (next !== null) return next;
+  }
+  return null;
 }
 
 // A world may hold hundreds of seats; checking each at every position is slow and finds what a few find.
