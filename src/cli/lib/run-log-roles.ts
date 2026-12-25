@@ -1,5 +1,5 @@
 import { ESCALATION_LADDER, type WorkRole, nextRole, rolesDispatchedAs } from './agent-roles.js';
-import { type LedgerEntry, entryField, parseLedgerEntries } from './ledger-entries.js';
+import { ENTRY_NUMBER, type LedgerEntry, entryField, parseLedgerEntries } from './ledger-entries.js';
 import { VERIFY_RESULT_FORMAT, type VerifyResult } from './verify-result.js';
 
 interface RunLogRoleFinding {
@@ -126,11 +126,11 @@ function movedUpEarly(f: Failure, role: DispatchRole): boolean {
   return f.failed.attempt < 2 && failed !== 'second-opinion' && role === nextRole(failed);
 }
 
-const citesRecord = (answer: string | undefined) => answer !== undefined && /\w\.md\b/.test(answer);
+const CITED_QUESTION = new RegExp(`^QUESTIONS\\.md Question (${ENTRY_NUMBER})$`);
 
 const howToRecordAcceptance = (d: Dispatch) =>
-  `Only if the designer has been told that ${d.name} moved up too early and has accepted its work, add "- Designer answer:" to ` +
-  `${d.name}, naming the file and entry that record their acceptance, such as "QUESTIONS.md Question 7".`;
+  `Only if the designer, told once ${d.name} has returned that it moved up too early, accepted its work: record the question and ` +
+  `their answer in QUESTIONS.md and add "- Designer answer: QUESTIONS.md Question N" to ${d.name}, naming that question.`;
 
 const designerDecides = (f: Failure) => `${described(f)}, its second failure there. ${ASK_DESIGNER}`;
 
@@ -149,7 +149,13 @@ class RunLogChecker {
   constructor(
     private readonly verifyOnFile: VerifyLookup,
     private readonly projectConfig: Record<string, unknown>,
+    private readonly answeredQuestions: ReadonlySet<string>,
   ) {}
+
+  private designerAccepted(d: Dispatch): boolean {
+    const question = CITED_QUESTION.exec(d.designerAnswer ?? '')?.[1];
+    return d.outcome !== 'pending' && question !== undefined && this.answeredQuestions.has(question);
+  }
 
   private report(entry: string, kind: RunLogRoleFinding['kind'], details: string[]): void {
     this.findings.push(...details.map((detail) => ({ entry, kind, detail })));
@@ -232,7 +238,7 @@ class RunLogChecker {
       const role = retryRole(failure);
       if (role === undefined) return `${d.name} retries ${failure.name}, but ${designerDecides(failure)}`;
       const early = movedUpEarly(failure, d.role);
-      if (d.role !== role && !(early && citesRecord(d.designerAnswer))) {
+      if (d.role !== role && !(early && this.designerAccepted(d))) {
         const refusal = `${d.name} retries ${failure.name} at ${d.role}, but ${described(failure)}. ${howToRetry(failure, role)}`;
         return early ? `${refusal} ${howToRecordAcceptance(d)}` : refusal;
       }
@@ -473,8 +479,9 @@ export function checkRunLogRoles(
   verifyOnFile: VerifyLookup,
   projectConfig: Record<string, unknown>,
   recordedAt: (line: number) => number | null = () => null,
+  answeredQuestions: ReadonlySet<string> = new Set(),
 ): RunLogRoleFinding[] {
-  const checker = new RunLogChecker(verifyOnFile, projectConfig);
+  const checker = new RunLogChecker(verifyOnFile, projectConfig, answeredQuestions);
   for (const entry of runLogEntries(text)) {
     if (entry.kind === 'Dispatch' && historicalDispatch(entry, recordedAt)) checker.historicalDispatch(entry);
     else if (entry.kind === 'Dispatch') checker.dispatch(entry);

@@ -34,7 +34,7 @@ const J = { Role: 'judgement', Agent: 'bs-judgement' };
 const M = { Role: 'mechanical', Agent: 'bs-mechanical' };
 const noVerifyFiles: VerifyLookup = () => undefined;
 const details = (text: string, lookup: VerifyLookup = noVerifyFiles, config: Record<string, unknown> = {}) =>
-  checkRunLogRoles(text, lookup, config).map((f) => `${f.entry}: ${f.detail}`);
+  checkRunLogRoles(text, lookup, config, () => null, new Set(['7'])).map((f) => `${f.entry}: ${f.detail}`);
 const log = (...entries: string[]) => entries.join('\n');
 const matching = (...patterns: RegExp[]) => patterns.map((p) => expect.stringMatching(p));
 
@@ -306,11 +306,22 @@ describe('dispatch entries', () => {
     );
   });
 
-  it.each([undefined, 'none', 'pending', 'accepted'])('refuse an early move up whose designer answer is %s, and say how an accepted one is recorded (#2199)', (answer) => {
+  it.each([
+    undefined,
+    'none',
+    'QUESTIONS.md',
+    'QUESTIONS.md Question 8',
+    'not accepted, QUESTIONS.md Question 7',
+  ])('refuse an early move up whose designer answer, %s, is not an answered question, and say how an accepted one is recorded (#2199)', (answer) => {
     const text = log(dispatch(1, { Outcome: 'failed' }), dispatch(2, { ...J, 'Retry of': 'Dispatch 1', 'Designer answer': answer ?? '' }));
     expect(details(text)).toEqual(
-      matching(/^Dispatch 2: .*one retry at the same role, bounded.*Only if the designer has been told.*accepted.*"- Designer answer:" to Dispatch 2.*QUESTIONS\.md/),
+      matching(/^Dispatch 2: .*one retry at the same role, bounded.*Only if the designer.*accepted.*QUESTIONS\.md.*"- Designer answer: QUESTIONS\.md Question N" to Dispatch 2/),
     );
+  });
+
+  it('refuse an early move up that claims acceptance before the dispatch has returned (#2199)', () => {
+    const running = dispatch(2, { ...J, 'Retry of': 'Dispatch 1', ...acceptance, Outcome: 'pending', 'Finished at': 'pending' });
+    expect(details(log(dispatch(1, { Outcome: 'failed' }), running))).toEqual(matching(/^Dispatch 2: .*once Dispatch 2 has returned/));
   });
 
   it('refuse a designer answer for any other wrong role: a skipped role, a move down, or a third attempt (#2199)', () => {

@@ -279,8 +279,9 @@ round that asked for changes, whether the retry is at the same role or one up. A
 does work again after it failed twice at the top role, once the designer has answered, writes
 `Retry of: none` and records where their answer is in `Designer answer:`. A first failure's retry
 that was already dispatched one role up, too early, is a slip to tell the designer about: never
-plan one. If they accept its work, record that in `QUESTIONS.md` and add `Designer answer:`, naming
-that entry, to the early dispatch, which keeps its `Retry of:`. A dispatch's Outcome is `failed` when its
+plan one. If they accept its work once it has returned, record the question and their answer in
+`QUESTIONS.md` and add `Designer answer: QUESTIONS.md Question N`, naming that entry, to the early
+dispatch, which keeps its `Retry of:`. A dispatch's Outcome is `failed` when its
 verify failed or a check run on its return refused it (for `build`, once `test`'s verify has run,
 since that is its check); a reviewer's request for changes is the round's Outcome, not the
 dispatch's.

@@ -387,6 +387,7 @@ export function checkRunLog(
   nowSeconds: number,
   verifyOnFile: VerifyLookup,
   projectConfig: Record<string, unknown>,
+  answeredQuestions?: ReadonlySet<string>,
 ): LedgerFinding[] {
   const entries = runLogEntries(text).filter((e) => e.kind === 'Dispatch');
   const findings = duplicateFindings(groupById(entries), 'Dispatch', ledger);
@@ -407,7 +408,7 @@ export function checkRunLog(
     finishProblems(name, entry, dispatched, clock, out);
     findings.push(...out.map((detail) => ({ ledger, entry: name, kind: 'run-timestamp' as const, detail })));
   }
-  findings.push(...checkRunLogRoles(text, verifyOnFile, projectConfig, commitTimeOfLine).map((f) => ({ ledger, ...f })));
+  findings.push(...checkRunLogRoles(text, verifyOnFile, projectConfig, commitTimeOfLine, answeredQuestions).map((f) => ({ ledger, ...f })));
   return findings;
 }
 
@@ -820,10 +821,16 @@ async function readLedger(projectDir: string, file: string): Promise<string | un
   }
 }
 
+async function answeredQuestionIds(projectDir: string): Promise<Set<string>> {
+  const questions = parseLedgerEntries((await readLedger(projectDir, QUESTIONS_MD)) ?? '', 'Question');
+  return new Set(questions.filter((q) => !['', 'pending'].includes(entryField(q, 'Answer')?.value ?? '')).map((q) => q.id));
+}
+
 async function checkRunLogs(projectDir: string, command: string, logs: string[], result: LedgerCheckResult): Promise<void> {
   if (logs.length === 0) return;
   await requireLedgerGitRepo(projectDir, 'compares each run log\'s timestamps against the commits that recorded them');
   const config = await readProjectConfig(projectDir, { command, purpose: "check each run log's agents against their roles" });
+  const answered = await answeredQuestionIds(projectDir);
   const trackedLogs = await trackedFiles(projectDir, logs.map((log) => `${DESIGN_DIR}/${log}`));
   for (const log of logs) {
     const text = (await readLedger(projectDir, log))!;
@@ -831,7 +838,7 @@ async function checkRunLogs(projectDir: string, command: string, logs: string[],
     const rel = `${DESIGN_DIR}/${log}`;
     const commits = trackedLogs.has(rel) ? await lineCommits(projectDir, rel) : [];
     const verifyOnFile = await verifyResultsOnFile(projectDir, reviewRoundVerifies(text).map((r) => r.commit));
-    result.findings.push(...checkRunLog(text, log, (line) => commits[line]?.time ?? null, Math.floor(Date.now() / 1000), verifyOnFile, config));
+    result.findings.push(...checkRunLog(text, log, (line) => commits[line]?.time ?? null, Math.floor(Date.now() / 1000), verifyOnFile, config, answered));
   }
 }
 

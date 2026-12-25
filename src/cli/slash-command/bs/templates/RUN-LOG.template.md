@@ -63,8 +63,8 @@
      - Designer answer: only on a dispatch that does work again after it failed twice at the top
        role and the designer answered: where their answer is recorded (a RULINGS.md or DECISIONS.md entry, or
        the triage in CHUNK.md's Findings Ledger). Also added to a first failure's retry that was
-       dispatched one role up too early, once the designer was told and accepted its work: the file
-       and entry that record the acceptance ("QUESTIONS.md Question 7"). Leave the field out otherwise.
+       dispatched one role up too early, once it has returned and the designer was told and accepted
+       its work: exactly "QUESTIONS.md Question N", the answered entry that records it. Leave the field out otherwise.
      - Dispatched at: ISO timestamp from `date -u +%Y-%m-%dT%H:%M:%SZ` (never fabricated — the
        same single sanctioned clock read state-machine.md "Session Lock" requires)
      - Finished at: `pending` while the dispatch runs, then an ISO timestamp from `date -u +%Y-%m-%dT%H:%M:%SZ`,
