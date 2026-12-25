@@ -747,7 +747,6 @@ export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, S
   return pure("Listing each seat's moves", () => listOffers(game, state));
 }
 
-/** One seat's moves now, worked out for that seat alone. */
 export function offersTo<T>(game: GameRules<T>, state: State<T>, seat: number): SeatOffers {
   return pure("Listing a seat's moves", () => ({ step: state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data, seatsOf(state as State<unknown>).length)) }));
 }
