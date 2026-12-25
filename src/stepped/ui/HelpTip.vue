@@ -10,8 +10,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, type CSSProperties } 
 import { handleEscape } from '../../ui/utils/escape.js';
 
 defineProps<{
-  /** The move's name, which the "?" is named for. */
-  of: string;
+  move: string;
   reason?: string;
   help?: string;
 }>();
@@ -115,7 +114,7 @@ onBeforeUnmount(() => {
     ref="button"
     type="button"
     class="bs-stepped-help"
-    :aria-label="`Help for ${of}`"
+    :aria-label="`Help for ${move}`"
     :aria-expanded="isOpen"
     :aria-describedby="id"
     @click="press"

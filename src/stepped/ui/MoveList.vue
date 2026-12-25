@@ -37,7 +37,7 @@ const groups = computed(() => {
           <button type="button" :aria-disabled="why !== undefined" :aria-describedby="why?.id" @click="seat.start(move)">{{ name }}</button>
           <!-- Hidden, yet read out with the greyed button it describes. -->
           <span v-if="why" :id="why.id" class="bs-stepped-panel__reason" hidden>{{ why.reason }}</span>
-          <HelpTip v-if="tipped" :of="name" :reason="why?.reason" :help="help" />
+          <HelpTip v-if="tipped" :move="name" :reason="why?.reason" :help="help" />
         </li>
       </ul>
     </section>
