@@ -34,7 +34,7 @@ const J = { Role: 'judgement', Agent: 'bs-judgement' };
 const M = { Role: 'mechanical', Agent: 'bs-mechanical' };
 const noVerifyFiles: VerifyLookup = () => undefined;
 const details = (text: string, lookup: VerifyLookup = noVerifyFiles, config: Record<string, unknown> = {}) =>
-  checkRunLogRoles(text, lookup, config).map((f) => `${f.entry}: ${f.detail}`);
+  checkRunLogRoles(text, lookup, config, () => null, new Set(['7'])).map((f) => `${f.entry}: ${f.detail}`);
 const log = (...entries: string[]) => entries.join('\n');
 const matching = (...patterns: RegExp[]) => patterns.map((p) => expect.stringMatching(p));
 
@@ -291,6 +291,49 @@ describe('dispatch entries', () => {
     expect(details(atJudgement)).toEqual([expect.stringMatching(/^Dispatch 2: .*without naming it.*one retry at the same role, judgement.*"Retry of: Dispatch 1"/)]);
     const below = log(dispatch(1, { Outcome: 'failed' }), dispatch(2, { 'Designer answer': 'DECISIONS.md Decision 2' }));
     expect(details(below)).toEqual([expect.stringMatching(/^Dispatch 2: .*does "build" at bounded after Dispatch 1 failed at bounded, without naming it/)]);
+  });
+
+  const acceptance = { 'Designer answer': 'QUESTIONS.md Question 7' };
+
+  it('accept a first failure retried one role up when the retry cites where the designer accepted the early move (#2199)', () => {
+    const early = { ...J, 'Retry of': 'Dispatch 1', ...acceptance };
+    expect(details(log(dispatch(1, { Outcome: 'failed' }), dispatch(2, early)))).toEqual([]);
+    expect(details(log(...buildWithFindings, repairOf(2, 1, acceptance)))).toEqual([]);
+
+    const thenFailed = [dispatch(1, { Outcome: 'failed' }), dispatch(2, { ...early, Outcome: 'failed' }), dispatch(3, { ...J, 'Retry of': 'Dispatch 2', Outcome: 'failed' })];
+    expect(details(log(...thenFailed, dispatch(4, { ...J, 'Retry of': 'Dispatch 3' })))).toEqual(
+      matching(/^Dispatch 4: .*Dispatch 3 failed at judgement, the top role, its second failure there/),
+    );
+  });
+
+  it.each([
+    undefined,
+    'none',
+    'QUESTIONS.md',
+    'QUESTIONS.md Question 8',
+    'not accepted, QUESTIONS.md Question 7',
+  ])('refuse an early move up whose designer answer, %s, is not an answered question, and say how an accepted one is recorded (#2199)', (answer) => {
+    const text = log(dispatch(1, { Outcome: 'failed' }), dispatch(2, { ...J, 'Retry of': 'Dispatch 1', 'Designer answer': answer ?? '' }));
+    expect(details(text)).toEqual(
+      matching(/^Dispatch 2: .*one retry at the same role, bounded.*Only if the designer.*accepted.*QUESTIONS\.md.*"- Designer answer: QUESTIONS\.md Question N" to Dispatch 2/),
+    );
+  });
+
+  it('refuse an early move up that claims acceptance before the dispatch has returned (#2199)', () => {
+    const running = dispatch(2, { ...J, 'Retry of': 'Dispatch 1', ...acceptance, Outcome: 'pending', 'Finished at': 'pending' });
+    expect(details(log(dispatch(1, { Outcome: 'failed' }), running))).toEqual(matching(/^Dispatch 2: .*once Dispatch 2 has returned/));
+  });
+
+  it('refuse a designer answer for any other wrong role: a skipped role, a move down, or a third attempt (#2199)', () => {
+    const failed = (fields: Record<string, string>) => dispatch(1, { ...fields, Outcome: 'failed' });
+    const retry = { 'Retry of': 'Dispatch 1', ...acceptance };
+    expect(details(log(failed(M), dispatch(2, { ...J, ...retry })))).toEqual(matching(/^Dispatch 2: .*one retry at the same role, mechanical/));
+    expect(details(log(failed({}), dispatch(2, { ...M, ...retry })))).toEqual(matching(/^Dispatch 2: .*one retry at the same role, bounded/));
+    expect(details(log(failed({ Role: 'second-opinion', Agent: 'bs-second-opinion' }), dispatch(2, { ...M, ...retry })))).toEqual(
+      matching(/^Dispatch 2: .*one retry at the same role, second-opinion/),
+    );
+    const third = log(failed({}), dispatch(2, { 'Retry of': 'Dispatch 1', Outcome: 'failed' }), dispatch(3, { ...acceptance, 'Retry of': 'Dispatch 2' }));
+    expect(details(third)).toEqual(matching(/^Dispatch 3: .*failed twice at bounded/));
   });
 
   it("let a build wait for test's verify: pending until the done gate, then failed naming the check, then a retry that names it", () => {

@@ -329,6 +329,19 @@ describe('ledgerCheck — the whole project', () => {
     expect(result.findings[0].detail).toMatch(/"Agent: senior", the agent this project dispatches as the review role, not as judgement/);
   });
 
+  it.each([
+    ['You may keep it.', []],
+    ['pending', ['run-log/core-loop.md:run-role']],
+  ] as const)('reads whether the designer accepted a retry moved up a role too early from QUESTIONS.md: Answer "%s" (#2199)', async (answer, expected) => {
+    const failed = dispatch(1, '2026-09-23T10:00:00Z', 'failed', '2026-09-23T10:10:00Z').replace('judgement', 'bounded').replace('bs-judgement', 'bs-bounded');
+    const early = dispatch(2, '2026-09-23T10:20:00Z', 'done', '2026-09-23T11:00:00Z');
+    const { result } = await committedProject({
+      'run-log/core-loop.md': `${failed}\n${early.trimEnd()}\n- Retry of: Dispatch 1\n- Designer answer: QUESTIONS.md Question 7\n`,
+      'QUESTIONS.md': `# Questions\n\n## Ledger\n\n### Question 7\n- Question: The second try used a stronger helper too early. Keep its work?\n- Answer: ${answer}\n`,
+    });
+    expect(located(result.findings)).toEqual(expected);
+  });
+
   it('refuses a project with no boardsmith.json, as boardsmith-pipeline agent does, rather than check run logs against default roles (#1202)', async () => {
     const dir = await project({ 'run-log/core-loop.md': dispatch(1, '2026-09-23T10:00:00Z', 'closed', '2026-09-23T11:00:00Z') });
     await fs.rm(join(dir, 'boardsmith.json'));
