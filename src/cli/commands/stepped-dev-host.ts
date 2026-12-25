@@ -268,6 +268,16 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     return told.join(' ');
   };
 
+  // A move gone back to in the move list is looked at, not played on, so no clock runs there, and a move played from it starts a fresh one. Returns the deadline the pages count down to.
+  const startTimeLimit = (shown: DevTableShown, serverNow: number): number | null => {
+    const armed = shown.at < shown.moves.length ? null : clockAfter(timeLimit, shown.timer, serverNow);
+    timeLimit = armed;
+    const deadline = armed?.deadline ?? null;
+    if (armed === null || deadline === null) deadlines.arm(null, () => {});
+    else deadlines.arm(deadline - serverNow, () => void runOutAtDeadline(armed));
+    return deadline;
+  };
+
   const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys()): Promise<void> => {
     let message: ToPage;
     try {
@@ -277,14 +287,11 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       standing = shown.moves.slice(0, shown.at);
       const told = [shown.notice, notice, ...refused, seated].filter((said) => said !== undefined).join(' ');
       const serverNow = Date.now();
-      // A move gone back to in the move list is looked at, not played on, so no clock runs there, and a move played from it starts a fresh one.
-      timeLimit = shown.at < shown.moves.length ? null : clockAfter(timeLimit, shown.timer, serverNow);
+      const deadlineAt = startTimeLimit(shown, serverNow);
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
+      message = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
-      const armed = timeLimit;
-      deadlines.arm(armed?.deadline == null ? null : armed.deadline - serverNow, () => void runOutAtDeadline(armed!));
     } catch (error) {
       // A table that could not be shown may stand in a later window than the one the deadline was set for.
       deadlines.arm(null, () => {});
