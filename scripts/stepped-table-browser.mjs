@@ -145,6 +145,7 @@ async function assertSideScrollByKeyboard(page, from) {
 }
 // Each open card's details against the card's inner box, and the room left under its token, name and stats.
 async function assertDetailsSpanCard(page) {
+  await tableOf(page).getByTestId('details').waitFor();
   const seen = await tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => {
     const style = getComputedStyle(card);
     const box = card.getBoundingClientRect();
@@ -371,7 +372,8 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
 
     const landscape = await open(browser, hostUrl, 1, { width: 844, height: 390 }, true);
     await check("short landscape phone: the rail draws none of a game's player details (#2197)", async () => {
-      await tableOf(landscape).locator('.side-scroll .seat-strip').waitFor();
+      // The stats show that the view the details would draw from has come.
+      await tableOf(landscape).locator('.side-scroll .seat-strip').getByText('Some stats').first().waitFor();
       assert((await tableOf(landscape).locator('[data-testid="details"]').count()) === 0, 'the rail draws the details');
     });
     await check('short landscape phone: the sidebar is its rail, and its themed Log button opens the log over the board', async () => {
