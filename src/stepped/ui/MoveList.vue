@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import type { Offer } from '../moves.js';
+import HelpTip from './HelpTip.vue';
 import { useSeat } from './seat.js';
 
 defineProps<{
@@ -8,6 +9,7 @@ defineProps<{
 }>();
 
 const seat = useSeat();
+const idPrefix = useId();
 
 // The moves with no group come first; each group sits where its first move sorts.
 const groups = computed(() => {
@@ -23,9 +25,10 @@ const groups = computed(() => {
       <h3 v-if="group.name">{{ group.name }}</h3>
       <ul>
         <li v-for="offer in group.moves" :key="offer.move">
-          <button type="button" :aria-disabled="!offer.available" @click="seat.start(offer.move)">{{ named(offer.move, offer.label) }}</button>
-          <span v-if="offer.prompt" class="bs-stepped-panel__hint">{{ offer.prompt }}</span>
-          <span v-if="!offer.available" class="bs-stepped-panel__reason">{{ offer.reason }}</span>
+          <button type="button" :aria-disabled="!offer.available" :aria-describedby="offer.available ? undefined : `${idPrefix}-${offer.move}`" @click="seat.start(offer.move)">{{ named(offer.move, offer.label) }}</button>
+          <!-- Hidden, yet read out with the greyed button it describes. -->
+          <span v-if="!offer.available" :id="`${idPrefix}-${offer.move}`" class="bs-stepped-panel__reason" hidden>{{ offer.reason }}</span>
+          <HelpTip v-if="offer.prompt || !offer.available" :of="named(offer.move, offer.label)" :reason="offer.available ? undefined : offer.reason" :help="offer.prompt" />
         </li>
       </ul>
     </section>
@@ -33,7 +36,7 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
-/* Each group, and each move with its prompt or reason, wraps along the panel's line as one piece, so nothing is torn from what it belongs to. */
+/* Each group, and each move with its "?", wraps along the panel's line as one piece, so nothing is torn from what it belongs to. */
 .bs-stepped-panel__moves,
 .bs-stepped-panel__group ul {
   display: contents;
@@ -46,6 +49,11 @@ const groups = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--bsg-s2);
+}
+
+.bs-stepped-panel__group li {
+  flex-wrap: nowrap;
+  gap: 0;
 }
 
 .bs-stepped-panel__group + .bs-stepped-panel__group {

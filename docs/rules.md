@@ -241,7 +241,7 @@ function rulesFor(schema, options?: { phase?: K; events?: EventTypes<E> }): Rule
 ```ts
 interface MoveOptions<T, Phase> {
   readonly label: string;          // its name in the Action Panel
-  readonly prompt?: string;        // shown beside the move in the Action Panel
+  readonly prompt?: string;        // its help, behind the "?" beside it in the Action Panel
   readonly group?: string;         // the heading the Action Panel lists it under
   readonly order?: number;         // where it sorts among a seat's moves, lowest first (default 0)
   readonly phase?: Phase;          // the phase it belongs to
@@ -254,7 +254,7 @@ interface MoveOptions<T, Phase> {
 ```
 
 - **`who`** lists the seats the move is offered to now. Return `[]` for nobody. Several seats make a simultaneous choice: each seat makes its own, in any order. Naming a seat that is not at the table throws.
-- **`when`** says whether a seat in `who` may make it now. A string is the reason: the move stays listed, greyed out, with that reason beside it. A seat not in `who`, or a move out of phase, is not listed at all.
+- **`when`** says whether a seat in `who` may make it now. A string is the reason: the move stays listed, greyed out, with that reason behind the "?" beside it. A seat not in `who`, or a move out of phase, is not listed at all.
 - **`irreversible`** and **`skipsUndo`**: see [Undo](#undo).
 - **`optional`** marks a move a seat may make but never has to, such as rearranging squads during another seat's turn. A bot is asked to move only for a seat with an open move that is not optional, so a seat with only optional moves open is left alone rather than asked to make them. When a required move is open too, the bot's search leaves the optional ones out, unless the rules refuse every pick of the others or the game's bot lists them in `candidates` (see [What the search considers](./bots.md#what-the-search-considers)). Mark it only on moves nothing waits for; a reaction's answers cannot be optional.
 

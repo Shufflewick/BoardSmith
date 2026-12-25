@@ -219,7 +219,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const seen = await waitUntil(() => layout(desktop), (now) => now.panel !== null);
       assert(seen.panel.left >= seen.sidebar.right - 0.5, `the panel starts at ${seen.panel.left}px, over the sidebar ending at ${seen.sidebar.right}px`);
       assert(Math.abs(seen.panel.bottom - seen.viewport.bottom) < 1, `the panel ends at ${seen.panel.bottom}px, not the board area's bottom, ${seen.viewport.bottom}px`);
-      assert(await tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }).isVisible(), 'the open panel does not offer Take stones');
+      assert(await tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones', exact: true }).isVisible(), 'the open panel does not offer Take stones');
       await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
       const closed = await waitUntil(() => layout(desktop), (now) => now.panel === null);
       assert(closed.boardPadding === 0, `the board keeps ${closed.boardPadding}px under it once the panel closed`);
@@ -253,7 +253,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     await waitUntil(() => layout(desktop), (now) => now.panel === null);
     await check("desktop: the panel's move buttons draw in the theme's font and colours, with a visible keyboard focus", async () => {
       await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
-      const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' });
+      const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones', exact: true });
       await assertThemed(move, 'Take stones');
       // WebKit's Tab skips buttons unless Alt is held, as macOS does without full keyboard access.
       const tab = browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
@@ -327,7 +327,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     });
     await check('desktop: a move this seat cannot make now draws in the theme\'s disabled colours, unlike an enabled one', async () => {
       await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
-      const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' });
+      const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones', exact: true });
       await waitUntil(() => move.getAttribute('aria-disabled'), (disabled) => disabled === 'true');
       const { drawn, enabled, disabled } = await look(move);
       assert(drawn.ink === disabled.ink && drawn.surface === disabled.surface, `the unavailable move draws as ${JSON.stringify(drawn)}, not the theme's disabled ${JSON.stringify(disabled)}`);
@@ -340,7 +340,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await tableOf(phone).locator('.mobile-strip').getByRole('button', { name: 'Actions, your move' }).click();
       const seen = await waitUntil(() => layout(phone), (now) => now.panel !== null);
       assert(Math.abs(seen.panel.bottom - seen.viewport.bottom) < 1, `the panel ends at ${seen.panel.bottom}px, not the board area's bottom, ${seen.viewport.bottom}px`);
-      assert(await tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }).isVisible(), 'the open panel does not offer Take stones');
+      assert(await tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones', exact: true }).isVisible(), 'the open panel does not offer Take stones');
     });
     await check('phone, touch: the tab that closes the open panel is at least 44px on each side (#2151)', async () => {
       const tab = await tableOf(phone).locator('[data-testid="bs-actionbar-close"]').boundingBox();
@@ -372,7 +372,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(end <= tabTop + 0.5, `the board ends at ${end}px, behind the Close actions tab, which starts at ${tabTop}px`);
     });
     await check("phone, dark theme: the panel's move button draws in the dark theme's colours", async () => {
-      await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' }), 'Take stones');
+      await assertThemed(tableOf(phone).locator('#bs-actionbar').getByRole('button', { name: 'Take stones', exact: true }), 'Take stones');
     });
     await check('phone, touch: a board scrolled to its end stays put when the Close actions tab closes the panel (#2175)', async () => {
       const board = () => shell(phone).evaluate((root) => ({
