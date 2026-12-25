@@ -353,11 +353,9 @@ const preferences = definePlayerPreferences('three-in-a-row', {
 export default preferences;
 ```
 
-The board imports the same object and reads each value as a ref, so a change in the menu shows on the board at once:
+The board imports the same object (`import preferences from './preferences.js'`) and reads each value as a ref, so a change in the menu shows on the board at once:
 
 ```ts
-import preferences from './preferences.js';
-
 const markAnimations = preferences.use('markAnimations');
 ```
 
