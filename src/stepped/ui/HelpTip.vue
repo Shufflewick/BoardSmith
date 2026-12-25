@@ -25,7 +25,10 @@ const id = useId();
 const button = ref<HTMLButtonElement | null>(null);
 const tip = ref<HTMLElement | null>(null);
 const place = ref<CSSProperties>({});
+let frame = 0;
 const isOpen = computed(() => open.value?.tip === me);
+
+const spot = (): string => JSON.stringify(button.value?.getBoundingClientRect());
 
 function show(by: 'hover' | 'press'): void {
   const { left, right, top, bottom } = button.value!.getBoundingClientRect();
@@ -40,6 +43,15 @@ function show(by: 'hover' | 'press'): void {
     maxWidth: `min(240px, ${(toLeft ? right : clientWidth - left) - MARGIN}px)`,
   };
   open.value = { tip: me, by };
+  // A scroll, a resize, a changed list and a hidden panel all move the "?" from where the tip points, and no one event tells of them all.
+  const from = spot();
+  const follow = () => {
+    if (!isOpen.value) return;
+    if (spot() === from) frame = requestAnimationFrame(follow);
+    else hide();
+  };
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(follow);
 }
 
 function hide(): void {
@@ -93,6 +105,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', pointed);
   document.removeEventListener('keydown', typed);
+  cancelAnimationFrame(frame);
   hide();
 });
 </script>
@@ -104,8 +117,9 @@ onBeforeUnmount(() => {
     class="bs-stepped-help"
     :aria-label="`Help for ${of}`"
     :aria-expanded="isOpen"
-    :aria-describedby="isOpen ? id : undefined"
+    :aria-describedby="id"
     @click="press"
+    @blur="hide"
     @pointerenter="enter"
     @pointerleave="leave"
     @keydown="scroll"
@@ -115,9 +129,10 @@ onBeforeUnmount(() => {
       <path d="M5 5.5a2 2 0 1 1 2.7 1.9c-.4.2-.7.5-.7 1M7 10.4v.1" />
     </svg>
   </button>
-  <!-- In body, since the panel's bar clips what overflows it. -->
-  <Teleport v-if="isOpen" to="body">
-    <div :id="id" ref="tip" class="bs-stepped-help-tip" role="tooltip" :style="place" @pointerleave="leave">
+  <!-- In body, since the panel's bar clips what overflows it. There while closed, so a screen reader reads it when the "?" takes focus. -->
+  <Teleport to="body">
+    <!-- A press on the tip, as to scroll it, leaves focus on its "?". -->
+    <div v-show="isOpen" :id="id" ref="tip" class="bs-stepped-help-tip" role="tooltip" :style="place" @pointerleave="leave" @mousedown.prevent>
       <p v-if="reason"><strong>{{ reason }}</strong></p>
       <p v-if="help">{{ help }}</p>
     </div>

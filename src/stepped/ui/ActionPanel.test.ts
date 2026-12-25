@@ -247,9 +247,11 @@ describe('the action panel', () => {
 
   it('shows one help at a time, opened from the keyboard, and puts it away on Escape', async () => {
     const { wrapper } = await panelOn(table(bazaar, start(bazaar, { seed: 'bazaar', seats: 1 }).state));
-    const shown = () => [...document.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent?.trim());
+    const shown = () => [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].filter((tip) => tip.style.display !== 'none').map((tip) => tip.textContent?.trim());
     const pressKeyOn = (label: string) => wrapper.get(`button[aria-label="${label}"]`).trigger('click', { detail: 0 });
     expect(shown()).toEqual([]);
+    const described = wrapper.get('button[aria-label="Help for Buy"]').attributes('aria-describedby');
+    expect(document.getElementById(described!)?.textContent, 'a screen reader reads the help when its "?" takes focus, before it opens').toBe('Spend a coin on a good');
     await pressKeyOn('Help for Buy');
     expect(shown()).toEqual(['Spend a coin on a good']);
     await pressKeyOn('Help for Pray');

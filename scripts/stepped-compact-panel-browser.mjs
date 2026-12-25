@@ -138,7 +138,7 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
       await tableOf(desk).getByRole('tooltip').filter({ hasText: REASON }).waitFor({ timeout: 5_000 });
       await tipShows(desk, 'Recruit', REASON);
       await deskBar.getByRole('button', { name: 'Hire' }).hover();
-      await tip.waitFor({ state: 'detached', timeout: 5_000 });
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 });
     });
 
     await check('1440px: the keyboard opens help taller than the window, scrolls it to its end and closes it', async () => {
@@ -150,7 +150,32 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
       assert(await left() > 0, 'the help is not taller than its room, so this checks nothing');
       await waitUntil(async () => { await desk.keyboard.press('PageDown'); return left(); }, (rest) => rest <= 1, 5_000);
       await desk.keyboard.press('Escape');
-      await tip.waitFor({ state: 'detached', timeout: 5_000 });
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 });
+    });
+
+    await check('1440px: help opened from the keyboard closes when Tab leaves its "?"', async () => {
+      const help = deskBar.getByRole('button', { name: 'Help for Rest' });
+      await help.focus();
+      await desk.keyboard.press('Enter');
+      const tip = await tipShows(desk, 'Rest', HELP);
+      await desk.keyboard.press(tab);
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 });
+    });
+
+    await check('1440px: help closes when its "?" moves, or is hidden with the panel', async () => {
+      const help = deskBar.getByRole('button', { name: 'Help for Rest' });
+      await help.focus();
+      await desk.keyboard.press('Enter');
+      const tip = await tipShows(desk, 'Rest', HELP);
+      await desk.setViewportSize({ width: 1440, height: 700 });
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 });
+      await desk.setViewportSize({ width: 1440, height: 900 });
+      await help.hover();
+      await tipShows(desk, 'Rest', HELP);
+      const hideBar = (hidden) => deskBar.evaluate((bar, display) => { bar.style.display = display; }, hidden ? 'none' : '');
+      await hideBar(true);
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 });
+      await hideBar(false);
     });
 
     await check('1440px: a pick of exactly two of three names its count "Choose 2" and fits on one line with Done, Back and Cancel, with no scroll', async () => {
@@ -207,7 +232,7 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
         await tipShows(phone, move, words);
       }
       await tableOf(phone).locator('.bs-stepped-page').first().tap({ position: { x: 5, y: 5 } });
-      await tip.waitFor({ state: 'detached', timeout: 5_000 });
+      await tip.waitFor({ state: 'hidden', timeout: 5_000 });
     });
     await check('390px: a pick wraps only when the width runs out, leaving no line with room for what comes next', async () => {
       const seen = await open(phone, 'Hire', 'Vrbansk');
