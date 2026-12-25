@@ -286,13 +286,18 @@ class RunLogChecker {
     if (failure === undefined || failure.answeredBy !== undefined || failure.failed.role === undefined) return undefined;
     const role = retryRole(failure);
     if (role !== undefined) return `${d.name} does "${d.work}" at ${d.role} after ${described(failure)}, without naming it. ${howToRetry(failure, role)}`;
-    if (d.designerAnswer === undefined || !this.designerAnswered(d.designerAnswer)) {
-      const found = d.designerAnswer === undefined ? '' : ` Its "Designer answer: ${d.designerAnswer}" does not name a recorded answer; once there is one, correct that field in ${d.name}.`;
-      return `${d.name} does "${d.work}" at ${d.role} after ${designerDecides(failure)}${found}`;
-    }
+    const unanswered = this.unansweredProblem(d, failure);
+    if (unanswered !== undefined) return unanswered;
     failure.answeredBy = d.name;
     d.parent = failure.failed;
     return undefined;
+  }
+
+  private unansweredProblem(d: Dispatch, failure: Failure): string | undefined {
+    const refusal = `${d.name} does "${d.work}" at ${d.role} after ${designerDecides(failure)}`;
+    if (d.designerAnswer === undefined) return refusal;
+    if (this.designerAnswered(d.designerAnswer)) return undefined;
+    return `${refusal} Its "Designer answer: ${d.designerAnswer}" does not name a recorded answer; once there is one, correct that field in ${d.name}.`;
   }
 
   private resume(d: Dispatch): void {
