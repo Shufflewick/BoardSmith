@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, defineSchema, offers, play, rulesFor, start, value } from './index.js';
+import { checkHiddenInformation, defineSchema, offers, piece, play, rulesFor, start, value, zone } from './index.js';
 import { checkHostedWorld } from './testing.js';
 
 // A world where every seat may tap, counting how often the rules are asked who may and whether a seat may now.
@@ -64,8 +64,29 @@ describe('a world of many seats', () => {
   });
 
   it('asks seats one at a time in the hosted check until one has a move to make', () => {
-    const { game, asked } = crowd(6);
-    checkHostedWorld(game, { moves: 1, games: 0 });
-    expect(asked.when.size).toBe(1);
+    const askedIn = (moves: number) => {
+      const { game, asked } = crowd(6);
+      checkHostedWorld(game, { moves, games: 0 });
+      return asked.when;
+    };
+    const one = askedIn(1);
+    const two = askedIn(2);
+    expect([...two].filter(([seat, times]) => times > (one.get(seat) ?? 0)).length).toBe(1);
+  });
+
+  it("still fails a world where one seat's when reads what that seat cannot see, at the first position and after the last move", () => {
+    const rules = rulesFor(defineSchema({ opened: value<boolean>(), rooms: zone(piece({ seenBy: value<number[]>(), visitors: value<number>() }), { see: 'each' }) }));
+    const seats = Array.from({ length: 30 }, (_, k) => k + 1);
+    const rooms = { a: { seenBy: seats, visitors: 0 }, b: { seenBy: seats.slice(1), visitors: 0 } };
+    const wait = rules.move({ label: 'Wait', who: () => seats.slice(1) }).apply(() => {});
+    const peek = rules.move({ label: 'Peek', who: () => 1, when: ({ state }) => (state.rooms['b']!.visitors > 0 ? true : 'Nobody has been to b.') }).apply(() => {});
+    const always = rules.world({ name: 'Always', seats: 30, setup: () => ({ opened: false, rooms }), moves: { wait, peek } });
+    expect(() => checkHostedWorld(always, { moves: 0, games: 0 })).toThrow("In the hosted world after 0 moves: A move's who or when read rooms/b, which seat 1 does not see.");
+    const open = rules.move({ label: 'Open', who: () => seats }).apply(({ draft }) => {
+      draft.opened = true;
+    });
+    const late = rules.move({ label: 'Peek', who: () => 1, when: ({ state }) => (!state.opened ? 'Closed.' : state.rooms['b']!.visitors > 0 ? true : 'Nobody has been to b.') }).apply(() => {});
+    const opening = rules.world({ name: 'Opening', seats: 30, setup: () => ({ opened: false, rooms }), moves: { open, late } });
+    expect(() => checkHostedWorld(opening, { moves: 1, games: 0 })).toThrow("In the hosted world after 1 moves: A move's who or when read rooms/b, which seat 1 does not see.");
   });
 });

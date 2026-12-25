@@ -470,7 +470,10 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
   const everySeat = Array.from({ length: host.seats }, (_, i) => i + 1);
   const moves = options.moves ?? 200;
   let made = 0;
+  // Every seat is listed at the first and last positions, so a who or when that reads what its seat cannot see fails however few seats a move asks.
+  const listEverySeat = () => everySeat.forEach((seat) => host.offers(seat));
   try {
+    listEverySeat();
     for (; made < moves; made += 1) {
       host.advance(clock.nextInt(CLOCK_STEP_MS));
       const next = randomHostedMove(host, everySeat, random);
@@ -479,6 +482,7 @@ export function checkHostedWorld<T>(game: GameRules<T>, options: { readonly game
       if (!played.ok) throw new Error(`The world offered seat ${next.seat} "${next.move}" and then refused it: ${played.reason}`);
       host.keep(played);
     }
+    listEverySeat();
   } catch (error) {
     throw new Error(`In the hosted world after ${made} moves: ${(error as Error).message}`);
   }
