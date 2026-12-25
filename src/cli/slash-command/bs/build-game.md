@@ -253,8 +253,8 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   first failure there, re-dispatch the chunk once at `judgement` with the check's message in the
   brief (`Retry of:` naming the failed dispatch); on a second, stop and put it to the designer
   with the check's message, and re-dispatch only with their answer in the brief and
-  `Designer answer:` in the re-dispatch's run log entry (`orchestrate/chunk-dispatch.md`
-  "The Return Shape", `routing.md`). Then run `npx --no-install boardsmith-pipeline chunk-check <slug>` (with `--project` set to the chunk's
+  `Designer answer:` in the re-dispatch's run log entry, in a form `routing.md` "The Run Log" lists
+  (`orchestrate/chunk-dispatch.md` "The Return Shape"). Then run `npx --no-install boardsmith-pipeline chunk-check <slug>` (with `--project` set to the chunk's
   worktree when it was built in one, then `npx --no-install boardsmith-pipeline chunk-merge <slug>` from the main checkout). A non-zero exit that names the
   sign-off means the chunk's verified status is not backed by the designer (or by a waiver naming
   it): treat the chunk as still at its playtest gate, never as closed. For a chunk built in the

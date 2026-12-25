@@ -104,8 +104,9 @@ present exactly three plain-language options, one per finding:
   concrete plain-language question with concrete options), never engine or agent vocabulary.
 
 A finding the user calls a real blocker is worked by a further `repair` at the `judgement` role,
-whose run log entry records `Designer answer:` naming this triage in the Findings Ledger, since the
-work already failed at the top role and only the designer's answer lets it go on
+whose run log entry records `Designer answer: CHUNK.md Findings Ledger`, naming this triage, since the
+work already failed at the top role and only the designer's answer lets it go on. `ledger-check`
+also accepts `RULINGS.md Ruling N`, `DECISIONS.md Decision N` or an answered `QUESTIONS.md Question N`
 (`routing.md` "The Run Log").
 
 Whatever the user chooses becomes that finding's final disposition in the `## Findings Ledger`

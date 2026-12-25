@@ -16,7 +16,8 @@
      visible as a dispatch with no outcome) and its Outcome is filled in once, when that dispatch
      returns and the checks run on its return (verify, claim-quote-check) have answered. The one
      line ever added to an entry later is the Designer answer of a retry moved up too early
-     (below). Never delete, renumber, or rewrite an entry: a re-dispatch (after a gate is answered, after a crash,
+     (below), and the one line ever corrected is a Designer answer ledger-check refused as naming no
+     recorded answer. Never delete, renumber, or rewrite an entry: a re-dispatch (after a gate is answered, after a crash,
      or a retry after a failure) is a NEW entry, not an edit of the old one. That is what makes
      the log a readable history of how many passes the work took, who did each one, and how many
      review rounds it needed.
@@ -36,7 +37,8 @@
      fails a dispatch with no Work, Role or Agent, a role that does not exist, a failure answered
      twice, failed work done again without naming the failure, a retry of a first failure at any
      role but the one that failed (unless it went one role up and its Designer answer cites the
-     designer's acceptance), a third attempt at one role, a move up by anything but one role,
+     designer's acceptance), a third attempt at one role, a move up by anything but one role
+     (each of these three until the same failure is retried at the right role),
      a dispatch after a second failure at the top role without the designer's answer, a review
      round with no link to the finished dispatch it reviewed or one naming a dispatch a later
      finished dispatch carried on from, and a review round that did not start from a passing verify (checked against
@@ -61,8 +63,9 @@
        one role up (`npx --no-install boardsmith-pipeline agent <role> --escalate`), and a second failure at the top goes
        to the designer (routing.md "When a Step Fails").
      - Designer answer: only on a dispatch that does work again after it failed twice at the top
-       role and the designer answered: where their answer is recorded (a RULINGS.md or DECISIONS.md entry, or
-       the triage in CHUNK.md's Findings Ledger). Also added to a first failure's retry that was
+       role and the designer answered: where their answer is recorded: "RULINGS.md Ruling N", "DECISIONS.md
+       Decision N", "CHUNK.md Findings Ledger" for a triage recorded there, or "QUESTIONS.md
+       Question N" for a question that has its answer; never a placeholder. Also added to a first failure's retry that was
        dispatched one role up too early, once it has returned and the designer was told and accepted
        its work: exactly "QUESTIONS.md Question N", the answered entry that records it. Leave the field out otherwise.
      - Dispatched at: ISO timestamp from `date -u +%Y-%m-%dT%H:%M:%SZ` (never fabricated — the

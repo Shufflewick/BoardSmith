@@ -277,11 +277,16 @@ this one, and lets through an agent no role is mapped to now), and the failure i
 retries: `Retry of: Dispatch N` for a dispatch that failed, or `Retry of: Review Round N` for a
 round that asked for changes, whether the retry is at the same role or one up. A dispatch that
 does work again after it failed twice at the top role, once the designer has answered, writes
-`Retry of: none` and records where their answer is in `Designer answer:`. A first failure's retry
+`Retry of: none` and records where their answer is in `Designer answer:`: `RULINGS.md Ruling N`,
+`DECISIONS.md Decision N`, `CHUNK.md Findings Ledger` for a triage recorded there, or
+`QUESTIONS.md Question N` for a question that has its answer. If `ledger-check` refuses that field as
+naming no recorded answer, get the answer recorded and correct the field in place. A first failure's retry
 that was already dispatched one role up, too early, is a slip to tell the designer about: never
 plan one. If they accept its work once it has returned, record the question and their answer in
 `QUESTIONS.md` and add `Designer answer: QUESTIONS.md Question N`, naming that entry, to the early
-dispatch, which keeps its `Retry of:`. A dispatch's Outcome is `failed` when its
+dispatch, which keeps its `Retry of:`. If they reject it, or for any other retry at the wrong role,
+dispatch the retry again at the right role with the same `Retry of:`: `ledger-check` then drops its
+refusal, and the wrong-role retry's own failure needs no retry. A dispatch's Outcome is `failed` when its
 verify failed or a check run on its return refused it (for `build`, once `test`'s verify has run,
 since that is its check); a reviewer's request for changes is the round's Outcome, not the
 dispatch's.
@@ -296,7 +301,7 @@ from, is on file.
 exist, answers one failure twice, does failed work again without naming the failure, retries a
 first failure at any role but its own (unless it went one role up and cites the designer's
 acceptance), makes a third attempt at one role, moves up by anything but
-one role, dispatches more after a second failure at the top without the designer's answer, reviews a dispatch that did not finish or one a later finished dispatch
+one role (each of these three until the same failure is retried at the right role), dispatches more after a second failure at the top without the designer's answer, reviews a dispatch that did not finish or one a later finished dispatch
 carried on from, records an agent the project dispatches as another role and not this one, or
 records a review round that did not start from a passing verify, checked against
 `.boardsmith/verify/<commit>.json` when that result is on this machine.
