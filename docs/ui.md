@@ -479,6 +479,12 @@ const marked = computed(() => Object.values(seat.view?.data.marks ?? {}).filter(
 
 The view is the viewer's, never the seat's the component is drawn for: a card for another seat can show only what the viewer may see of it (its hidden fields are `{ hidden: true, count }`, see [A seat sees only its view](#a-seat-sees-only-its-view)), and a spectator's page shows what a spectator sees. The shell draws nothing in place of the stats until the viewer's first view comes, again when the host names another viewer, until that viewer's view comes, so a card never shows the last viewer's data, and for a seat that joins a world until a view sent with it at the table comes. A component that throws while drawing shows "The stats could not be drawn." in that seat's place (a red "!" in the strip), logs why, and is drawn again with the next view; the board and the Action Panel carry on. Keep the compact form short: it sits beside a 28px token in the phone strip. Without the file, the strip and the cards show only each seat's token and name, at their usual size. Like the board, the file is found while `boardsmith dev` runs.
 
+### Player details: `src/ui/PlayerDetails.vue`
+
+In a player card the stats sit beside the token, which suits a line or two of numbers. Something larger, such as a picture of a player's board or a rack of items, goes in `src/ui/PlayerDetails.vue`, exactly that path. The shell draws it in each open player card (the sidebar, and the phone's drawer), below the token, name and stats and across the card's full width, and never in the phone strip or the collapsed rail. It takes one prop, `seat`, the seat it is drawn for, and reads the viewer's view from `useSeat`. A game may have either file, both or neither.
+
+It follows the same rules as the stats: nothing is drawn until a view for the current viewer, with that seat at the table, has come, and a component that throws while drawing shows "The details could not be drawn." in that seat's card, logs why, and is drawn again with the next view. A component that renders nothing, as with a `v-if` on its root that is false, leaves no gap in the card; an empty element does.
+
 ## Game over
 
 The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above). While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
@@ -522,7 +528,7 @@ A hold ends when its promise resolves or rejects (a rejection is logged), after 
 
 ## What the page does not do
 
-- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts` and `src/ui/PlayerStats.vue`.
+- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts`, `src/ui/PlayerStats.vue` and `src/ui/PlayerDetails.vue`.
 - No layout of its own beside the shell: the board cannot move the players, the log, the menu or the Action Panel.
 - No drag and drop helper.
 

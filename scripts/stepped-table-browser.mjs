@@ -50,6 +50,17 @@ const pass = rules.move({ label: 'Pass', who: () => [] }).apply(() => {});
 
 export const game = rules.game({ name: 'Stones', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1, winner: null }), timer: () => ({ window: 1, seconds: 600, idle: 'pass' }), moves: { take, pass } });
 `;
+const STATS = `<template><span>Some stats</span></template>
+`;
+// Seat 1's details are a block as wide as the card gives them; seat 2 has none to draw.
+const DETAILS = `<script setup lang="ts">
+defineProps<{ seat: number }>();
+</script>
+
+<template>
+  <div v-if="seat === 1" data-testid="details" style="height: 40px; background: var(--bsg-accent)"></div>
+</template>
+`;
 const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
 
@@ -132,9 +143,24 @@ async function assertSideScrollByKeyboard(page, from) {
     await shell(page).evaluate((root) => root.querySelector('[data-tall]').remove());
   }
 }
+// Each open card's details against the card's inner box, and the room left under its token, name and stats.
+async function assertDetailsSpanCard(page) {
+  const seen = await tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => {
+    const style = getComputedStyle(card);
+    const box = card.getBoundingClientRect();
+    const inner = { left: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight), bottom: box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom) };
+    const above = Math.max(...['.player-token-wrap', '.player-info'].map((part) => card.querySelector(part).getBoundingClientRect().bottom));
+    return { inner, above, details: card.querySelector('[data-testid="details"]')?.getBoundingClientRect() ?? null };
+  }));
+  const [drawn, empty] = seen;
+  assert(seen.length === 2 && drawn.details !== null && empty.details === null, `the cards' details are ${JSON.stringify(seen.map((card) => card.details))}, not seat 1's alone`);
+  assert(Math.abs(drawn.details.left - drawn.inner.left) < 1 && Math.abs(drawn.details.right - drawn.inner.right) < 1, `the details run from ${drawn.details.left}px to ${drawn.details.right}px, not the card's ${drawn.inner.left}px to ${drawn.inner.right}px`);
+  assert(drawn.details.top >= drawn.above, `the details start at ${drawn.details.top}px, above the end of the token, name and stats at ${drawn.above}px`);
+  assert(Math.abs(empty.inner.bottom - empty.above) < 1, `a card with no details keeps ${empty.inner.bottom - empty.above}px for them`);
+}
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/PlayerStats.vue': STATS, 'src/ui/PlayerDetails.vue': DETAILS, 'src/ui/coverage.ts': COVERAGE, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);
@@ -142,6 +168,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const named = await waitUntil(() => cards(desktop), (seen) => seen.length === 2);
       assert(JSON.stringify(named) === JSON.stringify(['Seat 1 (You)', 'Seat 2']), `the cards read ${JSON.stringify(named)}`);
     });
+    await check("desktop: a game's player details span the card below the token, name and stats, and take no room when they draw nothing (#2197)", () => assertDetailsSpanCard(desktop));
     await check("desktop: a board reads the time limit's deadline on its own clock, and the same one after its page reloads", async () => {
       const deadline = async (page) => Number(await waitUntil(() => tableOf(page).getByTestId('deadline').textContent(), (text) => text !== ''));
       const before = await deadline(desktop);
@@ -254,6 +281,16 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await toggle.click();
       assert((await toggle.locator('[data-bs-unread]').count()) === 0, 'the menu button still counts lines the player has seen');
     });
+    await check("phone: a game's player details span the open menu's card, and stay out of the strip (#2197)", async () => {
+      const toggle = tableOf(phone).locator('[data-testid="bs-menu-toggle"]');
+      await toggle.click();
+      try {
+        await assertDetailsSpanCard(phone);
+        assert((await tableOf(phone).locator('.mobile-strip [data-testid="details"]').count()) === 0, 'the strip draws the details');
+      } finally {
+        await toggle.click();
+      }
+    });
     await check('phone: the open menu, taller than its space with nothing focusable, is reached by Tab and scrolled by keyboard (#2152)', async () => {
       const toggle = tableOf(phone).locator('[data-testid="bs-menu-toggle"]');
       await toggle.click();
@@ -333,6 +370,10 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     });
 
     const landscape = await open(browser, hostUrl, 1, { width: 844, height: 390 }, true);
+    await check("short landscape phone: the rail draws none of a game's player details (#2197)", async () => {
+      await tableOf(landscape).locator('.side-scroll .seat-strip').waitFor();
+      assert((await tableOf(landscape).locator('[data-testid="details"]').count()) === 0, 'the rail draws the details');
+    });
     await check('short landscape phone: the sidebar is its rail, and its themed Log button opens the log over the board', async () => {
       const opener = tableOf(landscape).locator('.sidebar [aria-controls="bs-stepped-log"]');
       await assertThemed(opener, 'the Log button');

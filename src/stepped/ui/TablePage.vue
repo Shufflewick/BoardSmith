@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The stepped engine's adapter onto BoardSmith's one game shell: the board, the moves, the players and the log go where every engine's do.
-import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue';
+import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemplateRef, watch, type Component, type PropType } from 'vue';
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
 import ShellIcon from '../../ui/components/ShellIcon.vue';
@@ -24,6 +24,8 @@ const props = defineProps<{
   coverage?: readonly string[];
   // From src/ui/PlayerStats.vue: drawn for each seat with { seat, compact } in the strip and the cards.
   playerStats?: Component;
+  // From src/ui/PlayerDetails.vue: drawn for each seat with { seat } across its open card, under the stats.
+  playerDetails?: Component;
 }>();
 
 const seat = props.frame.seat;
@@ -57,16 +59,16 @@ const viewerSeat = computed(() => {
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === viewerSeat.value) ?? null);
 // Only from a view sent for this viewer with this seat at the table: never the last viewer's, nor one from before the seat joined.
-function statsShown(shown: number): boolean {
+function viewHolds(shown: number): boolean {
   const sentUnder = props.frame.viewRoster;
   if (seat.view === null || sentUnder === null || sentUnder.viewer !== props.frame.roster?.viewer) return false;
   return sentUnder.players.some((listed) => listed.seat === shown);
 }
 
-// The game's stats for one seat. Stats that threw while drawing say so in their place and draw again with the next view; the rest of the page stays.
-const SeatStats = defineComponent({
-  props: { seat: { type: Number, required: true }, compact: { type: Boolean, required: true } },
-  setup(stats) {
+// What the game draws for one seat: its stats or its details. One that threw while drawing says so in its place and draws again with the next view; the rest of the page stays.
+const SeatPart = defineComponent({
+  props: { seat: { type: Number, required: true }, part: { type: String as PropType<'stats' | 'details'>, required: true }, compact: { type: Boolean, default: false } },
+  setup(drawn, { slots }) {
     const broke = shallowRef<string | null>(null);
     watch(() => seat.view, () => {
       broke.value = null;
@@ -74,16 +76,17 @@ const SeatStats = defineComponent({
     onErrorCaptured((error, _instance, info) => {
       if (!DRAWING.has(info)) return;
       broke.value = error instanceof Error ? error.message : String(error);
-      console.error(`[boardsmith] src/ui/PlayerStats.vue threw while drawing a seat's stats: ${broke.value}`);
+      const file = drawn.part === 'stats' ? 'src/ui/PlayerStats.vue' : 'src/ui/PlayerDetails.vue';
+      console.error(`[boardsmith] ${file} threw while drawing a seat's ${drawn.part}: ${broke.value}`);
       return false;
     });
     return () => {
-      if (!statsShown(stats.seat)) return null;
-      if (broke.value === null) return h(props.playerStats!, { seat: stats.seat, compact: stats.compact });
-      const said = 'The stats could not be drawn.';
+      if (!viewHolds(drawn.seat)) return null;
+      if (broke.value === null) return slots.default?.();
+      const said = `The ${drawn.part} could not be drawn.`;
       // Styled inline: a component defined here gets none of this file's scoped styles.
       const style = { color: 'var(--bsg-danger)' };
-      return stats.compact ? h('span', { style, role: 'img', 'aria-label': said, title: said }, '!') : h('span', { style }, said);
+      return drawn.compact ? h('span', { style, role: 'img', 'aria-label': said, title: said }, '!') : h('span', { style }, said);
     };
   },
 });
@@ -172,10 +175,13 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
       <template v-if="playerStats" #player-strip-extra="{ player }">
-        <SeatStats :seat="player.seat" :compact="true" />
+        <SeatPart :seat="player.seat" part="stats" compact><component :is="playerStats" :seat="player.seat" :compact="true" /></SeatPart>
       </template>
       <template v-if="playerStats" #player-stats="{ player }">
-        <SeatStats :seat="player.seat" :compact="false" />
+        <SeatPart :seat="player.seat" part="stats"><component :is="playerStats" :seat="player.seat" :compact="false" /></SeatPart>
+      </template>
+      <template v-if="playerDetails" #player-details="{ player }">
+        <SeatPart :seat="player.seat" part="details"><component :is="playerDetails" :seat="player.seat" /></SeatPart>
       </template>
       <template #controls><ControlsMenu /></template>
       <template #action-panel><ActionPanel :labels="labels" /></template>

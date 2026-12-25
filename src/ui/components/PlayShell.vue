@@ -76,6 +76,8 @@ defineSlots<{
   'touch-controls'(): unknown;
   'sidebar-extra'(props: { rail: boolean }): unknown;
   'player-stats'(props: { player: Player }): unknown;
+  // Across the open card, under its token, name and stats.
+  'player-details'(props: { player: Player }): unknown;
   'player-token-extra'(props: { player: Player }): unknown;
   // Under each token in the rail, beside it in the phone strip.
   'player-strip-extra'(props: { player: Player }): unknown;
@@ -384,6 +386,9 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
             </template>
             <template #player-stats="{ player }">
               <slot name="player-stats" :player="player"></slot>
+            </template>
+            <template #player-details="{ player }">
+              <slot name="player-details" :player="player"></slot>
             </template>
             <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
               <slot name="player-strip-extra" :player="player"></slot>

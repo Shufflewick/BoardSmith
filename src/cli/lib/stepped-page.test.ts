@@ -6,7 +6,7 @@ import { checkers } from '../../stepped/examples/checkers.js';
 import type { GameRules } from '../../stepped/index.js';
 import { steppedProject } from '../commands/stepped-project.test-helper.js';
 import { freePort } from './free-port.js';
-import { STEPPED_BOARD, STEPPED_COVERAGE, STEPPED_LABELS, STEPPED_PLAYER_STATS, steppedPageConfig, steppedPageHtml } from './stepped-page.js';
+import { STEPPED_BOARD, STEPPED_COVERAGE, STEPPED_LABELS, STEPPED_PLAYER_DETAILS, STEPPED_PLAYER_STATS, steppedPageConfig, steppedPageHtml } from './stepped-page.js';
 
 // Starting Vite under full-suite load can pass Vitest's default. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 60_000 });
@@ -99,16 +99,19 @@ describe("a boardsmith/stepped game's table page entry", () => {
       await server.close();
     }
   });
-  it("hands the shell the game's player stats component when it has one", async () => {
+  it.each([
+    ['playerStats', STEPPED_PLAYER_STATS],
+    ['playerDetails', STEPPED_PLAYER_DETAILS],
+  ])("hands the shell the game's %s component when it has one", async (option, file) => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
-    writeFileSync(join(cwd, STEPPED_PLAYER_STATS), '<template><span>Stats</span></template>\n');
+    writeFileSync(join(cwd, file), '<template><span>Drawn</span></template>\n');
     const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
-      expect(entry).toMatch(/^import \{ default as \w+ \} from "[^"]*\/src\/ui\/PlayerStats\.vue";/m);
-      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: [^,]+, coverage: covered, playerStats: \w+\["\/src\/ui\/PlayerStats\.vue"\] \}\)/);
+      expect(entry).toMatch(new RegExp(`^import \\{ default as \\w+ \\} from "[^"]*/${file}";`, 'm'));
+      expect(entry).toMatch(new RegExp(`mountTable\\('#app', \\{.* ${option}: \\w+\\["/${file}"\\]`));
     } finally {
       await server.close();
     }

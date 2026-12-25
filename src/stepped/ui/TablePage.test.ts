@@ -518,6 +518,70 @@ describe("a game's player stats on the table page", () => {
   });
 });
 
+// A game's player details: the seat's score and everything the viewer's view holds, so a leak would show.
+const PlayerDetails = defineComponent({
+  props: { seat: { type: Number, required: true } },
+  setup(props) {
+    const seat = useSeat<typeof tally>();
+    return () => h('p', { class: 'detail' }, `details ${seat.view!.data.score[props.seat]!.toFixed(0)} ${JSON.stringify(seat.view!.data)}`);
+  },
+});
+const cardDetails = (wrapper: VueWrapper) => wrapper.findAll('.side-scroll [role="listitem"]').map((card) => (card.find('.detail').exists() ? card.get('.detail').text().split(' ').slice(0, 2).join(' ') : ''));
+
+describe("a game's player details on the table page", () => {
+  it("are drawn in each card of the sidebar and of the phone's drawer, never in the strip", async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerDetails: PlayerDetails });
+    host.roster(1);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['details 3', 'details 5']);
+    viewport.resize({ width: 390, height: 844 });
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['details 3', 'details 5']);
+    expect(wrapper.findAll('.seat-strip .pt')).toHaveLength(2);
+    expect(wrapper.find('.seat-strip .detail').exists()).toBe(false);
+  });
+
+  it("wait for the viewer's own view after the viewer changes, and for a view that holds a seat that joins", async () => {
+    const host = hostPage();
+    const wrapper = table(host, { playerDetails: PlayerDetails });
+    host.roster(1);
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['', '']);
+    showTally(host, 1, { 1: 3, 2: 5 });
+    host.roster(2);
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['', '']);
+    showTally(host, 2, { 1: 3, 2: 5 });
+    host.roster(2, [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }, { seat: 3, name: 'Wren' }]);
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['details 3', 'details 5', '']);
+    expect(wrapper.text()).not.toContain('ivy-secret');
+    showTally(host, 2, { 1: 3, 2: 5, 3: 1 });
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['details 3', 'details 5', 'details 1']);
+  });
+
+  it('say where they could not be drawn, leave the stats and the board as they are, and are drawn again with the next view', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = hostPage();
+    const Board = defineComponent({ render: () => h('p', { class: 'board' }, 'The board') });
+    const wrapper = table(host, { board: Board, playerStats: PlayerStats, playerDetails: PlayerDetails });
+    host.roster(1);
+    showTally(host, 1, { 1: 3 });
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['details 3', '']);
+    expect(wrapper.findAll('.side-scroll [role="listitem"]')[1]!.text()).toContain('The details could not be drawn.');
+    expect(cardStats(wrapper)[1]).toMatch(/^score /);
+    expect(wrapper.find('.board').exists()).toBe(true);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('src/ui/PlayerDetails.vue'));
+    showTally(host, 1, { 1: 3, 2: 5 });
+    await flushPromises();
+    expect(cardDetails(wrapper)).toEqual(['details 3', 'details 5']);
+  });
+});
+
 describe("the table page's connection", () => {
   it('says a lost connection in a status that was there before, so a screen reader announces it', async () => {
     const host = hostPage();
