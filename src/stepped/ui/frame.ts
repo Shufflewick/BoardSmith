@@ -4,62 +4,14 @@ import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
 import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
 import TablePage from './TablePage.vue';
-import { readInit, type HostSettings } from './host-init.js';
-import { readRoster, type Roster } from './roster.js';
+import { readInit } from './host-init.js';
+import { readRoster } from './roster.js';
+import type { Answer, FrameHostMessage, FramePageMessage, HostActionMessage, Roster, TableView } from '../frame-messages.js';
 import type { GameRules } from '../moves.js';
-import type { Json } from '../state.js';
-import { createSeat, type Answer, type PanelLabels, type Seat, type TableLink, type TableView } from './seat.js';
+import { createSeat, type PanelLabels, type Seat, type TableLink } from './seat.js';
 
 const HOST = 'shufflewick';
 const PAGE = 'shufflewick-game';
-
-type Picks = Readonly<Record<string, unknown>>;
-
-/** What a table page tells the host page that frames it. Its game_ready says it draws the host's bar, so the host can drop its own, and that it sends playback and game_over_shown, so the host may wait for them. */
-export type FramePageMessage =
-  | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true; readonly playback: true; readonly revealsGameOver: true }
-  // Sent once the page shows the game's result, after any playback of the moves that led to it.
-  | { readonly source: typeof PAGE; readonly type: 'game_over_shown' }
-  | HostActionMessage
-  // Sent after every game_state with events and whenever it changes, naming the last eventsId the page was sent: a host holds its bots while a seat's page holds every move, and its own result while any playback runs.
-  | { readonly source: typeof PAGE; readonly type: 'playback'; readonly holding: boolean; readonly playing: boolean; readonly eventsId?: number }
-  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'nextPick'; readonly payload: { readonly move: string; readonly picks: Picks } }
-  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'play'; readonly payload: { readonly move: string; readonly picks: Picks; readonly step: number } }
-  | { readonly source: typeof PAGE; readonly type: 'server_request'; readonly requestId: string; readonly op: 'undo'; readonly payload: { readonly step: number } };
-
-/** One of the host's bar items, picked. The page names the action and the host decides what it does. */
-export type HostActionMessage = { readonly source: typeof PAGE; readonly type: 'host_action'; readonly action: HostAction };
-
-/** What the host page sends the table page it frames. The page checks each one, since any frame can post. */
-export type FrameHostMessage =
-  | ({ readonly source: typeof HOST; readonly type: 'init' } & HostSettings)
-  // Sent after init and again whenever the seats or the viewer change.
-  | ({ readonly source: typeof HOST; readonly type: 'roster' } & Roster)
-  | {
-      readonly source: typeof HOST;
-      readonly type: 'game_state';
-      /** The seat's whole view, never a diff. */
-      readonly view: TableView;
-      /** The whole message log this seat may read. */
-      readonly log?: readonly string[];
-      /** The events the move that led to this view emitted to this seat; sent once, never with a view sent again. */
-      readonly events?: readonly Json[];
-      /** The host's name for these events, which the page's playback messages give back so the host can tell an answer to them from an older one. */
-      readonly eventsId?: number;
-      readonly isComplete: boolean;
-      readonly winners: readonly number[];
-      /** When the time limit running now runs out, on the host's clock; null or absent when none runs. */
-      readonly deadlineAt?: number | null;
-      /** The host's clock when it sent this state, which a deadline needs. */
-      readonly serverNow?: number;
-      /** The host page's clock when this state reached it, kept when it posts the state again, which a deadline needs. */
-      readonly receivedAt?: number;
-    }
-  | { readonly source: typeof HOST; readonly type: 'server_response'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> }
-  // The host could not reach the table, so it cannot say whether the request got there; never a refusal by the rules.
-  | { readonly source: typeof HOST; readonly type: 'server_unreachable'; readonly requestId: string }
-  | ({ readonly source: typeof HOST; readonly type: 'host_chrome' } & HostChrome)
-  | { readonly source: typeof HOST; readonly type: 'safe_area'; readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
 
 /** How a game ended, as the page shows it once the board has played back the moves that led to it. */
 export interface Ending {

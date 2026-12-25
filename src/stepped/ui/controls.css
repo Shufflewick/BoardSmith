@@ -1,9 +1,8 @@
-/* The Action Panel's controls (its own, MoveList's and PickControls'), the log's buttons and the tip's, in the shell's theme. A checkbox stays native; its label is the tap target. */
+/* The Action Panel's controls (its own, MoveList's and PickControls') and the log's buttons, in the shell's theme; the tip's is quieter. A checkbox stays native; its label is the tap target. */
 .bs-stepped-panel button,
 .bs-stepped-panel input:not([type='checkbox']),
 .bs-stepped-log__opener,
-.bs-stepped-log__close,
-.bs-stepped-tip__dismiss {
+.bs-stepped-log__close {
   padding: 0 var(--bsg-s3);
   font-family: var(--bsg-font);
   font-size: inherit;
@@ -13,6 +12,19 @@
   border-radius: var(--bsg-r-sm);
   min-width: var(--bsg-tap-min);
   min-height: var(--bsg-tap-min);
+}
+
+.bs-stepped-tip__dismiss {
+  flex: none;
+  min-width: var(--bsg-tap-min);
+  min-height: var(--bsg-tap-min);
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: var(--bsg-r-sm);
+  cursor: pointer;
 }
 
 .bs-stepped-panel button[aria-disabled='true'],

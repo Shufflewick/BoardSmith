@@ -5,7 +5,8 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
-import { connectFrame, mountTable, type FirstTurnTip, type Frame, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
+import { connectFrame, mountTable, type FirstTurnTip, type Frame } from './frame.js';
 import { useSeat, type Labels } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
@@ -264,6 +265,14 @@ describe("the game's first-turn tip on a table page", () => {
     const later = seated();
     await flushPromises();
     expect(shownTip(later.wrapper).exists()).toBe(false);
+  });
+
+  it('is a note that says it is a tip, with a control named for dismissing it (#2196)', async () => {
+    const { wrapper } = seated();
+    await flushPromises();
+    const note = wrapper.get('.board-notice [role="note"]');
+    expect(note.text()).toMatch(/^Tip:\s*Jump a piece to take it\./);
+    expect(note.get('button').attributes('aria-label')).toBe('Dismiss tip');
   });
 
   it('counts a first move that ends the game, or whose answer the host lost, as made', async () => {

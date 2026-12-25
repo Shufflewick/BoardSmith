@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { BarItem } from './shellBar.js';
 
-defineProps<{ name: BarItem | 'menu' }>();
+defineProps<{ name: BarItem | 'menu' | 'tip' }>();
 
 // Every shape as a path, so one loop draws any icon; a round-capped zero-length line draws a dot.
-const PATHS: Readonly<Record<Exclude<BarItem, 'home'> | 'menu', readonly string[]>> = {
+const PATHS: Readonly<Record<Exclude<BarItem, 'home'> | 'menu' | 'tip', readonly string[]>> = {
   actions: ['M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M7 9h10M7 13h6M7 17h4'],
   controls: [
     'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0z',
@@ -21,6 +21,7 @@ const PATHS: Readonly<Record<Exclude<BarItem, 'home'> | 'menu', readonly string[
   leave: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'M16 17l5-5-5-5M21 12H9'],
   copy_lesson_link: ['M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'],
   menu: ['M4 7h16M4 12h16M4 17h16'],
+  tip: ['M9 17.5c0-2-3-3.6-3-7.5a6 6 0 0 1 12 0c0 3.9-3 5.5-3 7.5z', 'M10 21.5h4'],
 };
 </script>
 

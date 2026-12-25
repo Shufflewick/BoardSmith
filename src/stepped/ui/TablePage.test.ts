@@ -5,7 +5,8 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { createState, defineSchema, nextPick, offers, perSeat, play, rulesFor, value, view, type State } from '../index.js';
-import { connectFrame, type FrameHostMessage, type FramePageMessage } from './frame.js';
+import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
+import { connectFrame } from './frame.js';
 import { useSeat, type BoardCoverage } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
@@ -556,6 +557,21 @@ describe("the table page's log", () => {
     host.showState();
     await flushPromises();
     expect(wrapper.get('.sidebar [aria-label="Message log"]').text()).toBe('Seat 1 moved.');
+  });
+
+  it('lists the newest line first and keeps each line in its own element when another arrives', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    const say = async (...log: string[]) => {
+      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log, isComplete: false, winners: [] });
+      await flushPromises();
+      return wrapper.findAll('[aria-label="Message log"] li');
+    };
+    const before = await say('Seat 1 moved.', 'Seat 2 passed.');
+    expect(before.map((line) => line.text())).toEqual(['Seat 2 passed.', 'Seat 1 moved.']);
+    const after = await say('Seat 1 moved.', 'Seat 2 passed.', 'Seat 1 won.');
+    expect(after.map((line) => line.text())).toEqual(['Seat 1 won.', 'Seat 2 passed.', 'Seat 1 moved.']);
+    expect(after.slice(1).map((line) => line.element)).toEqual(before.map((line) => line.element));
   });
 
   it('puts the log behind a button on the collapsed sidebar, counting new lines until it is opened', async () => {

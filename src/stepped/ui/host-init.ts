@@ -1,15 +1,5 @@
-import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
 import { BSG_KEY_RE } from '../../ui/theme.js';
-
-// The settings a host's init gives the page it frames; each is left out to keep what the page has.
-export interface HostSettings {
-  readonly theme?: Readonly<Record<string, string>>;
-  readonly scheme?: 'light' | 'dark' | 'auto';
-  // Whether the Action Panel starts open for a player who has never chosen, such as from their account.
-  readonly actionPanel?: ActionPanelSeed;
-  // Whether the game's first-turn tip may show; a tutorial sends false.
-  readonly firstTurnTip?: boolean;
-}
+import type { HostSettings } from '../frame-messages.js';
 
 type Fields = { readonly [field: string]: unknown };
 
