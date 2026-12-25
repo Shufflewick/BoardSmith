@@ -2,7 +2,7 @@
 import { createApp, h, shallowReactive } from 'vue';
 import { themeCSS } from '../../ui/theme.js';
 import type { Json } from '../../stepped/index.js';
-import type { ToPage } from '../commands/stepped-dev-host.js';
+import type { SeatMode, ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
 import { followedSeat } from './follow-seat.js';
 import { pagePlayback } from './page-playback.js';
@@ -26,8 +26,7 @@ const AGAINST = 'against';
 const BOTS = 'bots';
 const asked = query.get('seat');
 let seat = Number(asked ?? '1');
-// Following whose turn it is, kept on the seat chosen, or, with Follow switched off, playing that seat against the bots.
-let mode: 'following' | 'seated' | 'againstBots' = asked === null ? 'following' : query.get(AGAINST) === BOTS ? 'againstBots' : 'seated';
+let mode: SeatMode = asked === null ? 'following' : query.get(AGAINST) === BOTS ? 'againstBots' : 'seated';
 let stateView = query.get(STATE_VIEW_PARAM) === STATE_VIEW;
 const tablePage = () => (stateView ? `${TABLE_PAGE}?${STATE_VIEW_PARAM}=${STATE_VIEW}` : TABLE_PAGE);
 const frame = Object.assign(document.createElement('iframe'), { src: tablePage(), title: 'Table' });
@@ -96,7 +95,7 @@ function reloadFrame(): void {
   frame.contentWindow!.location.replace(tablePage());
 }
 
-const sendSeat = () => send({ type: 'seat', seat, againstBots: mode === 'againstBots' });
+const sendSeat = () => send({ type: 'seat', seat, mode });
 
 function changeSeat(next: number, nextMode = mode): void {
   const before = { seat, mode };

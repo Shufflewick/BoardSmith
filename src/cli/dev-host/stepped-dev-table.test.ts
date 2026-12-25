@@ -187,6 +187,21 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(owe(game, table)).toEqual({ ok: true });
   });
 
+  it("counts only the bots' own moves towards the run that stops them, not moves a seat made by hand before a bot took it (#2205)", () => {
+    const chat = rulesFor(defineSchema({ said: value<number>() }));
+    const game = chat.game({
+      name: 'Chatter',
+      players: { min: 2, max: 2 },
+      setup: () => ({ said: 0 }),
+      moves: { talk: chat.move({ label: 'Talk', who: () => [1, 2] }).apply(({ draft }) => void (draft.said += 1)) },
+      bot: { fill: (view) => view, score: () => 0.5 },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    for (let made = 0; made < 50; made += 1) table.play(2, { move: 'talk', picks: {}, step: table.shown().frames[2]!.view.offers!.step }, 0);
+    table.setBots([2]);
+    expect(owe(game, table)).toEqual({ ok: true });
+  });
+
   it("drops a bot's answer once the table has moved on from the position it searched, and hands out a new search", () => {
     const counted = rulesFor(defineSchema({ said: value<number>() }));
     const game = counted.game({

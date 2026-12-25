@@ -301,7 +301,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // The seats a world holds: arrived and not yet left, whether or not they are here now, in seat order.
   const held = (): number[] => [...lastPresence()].filter(([, change]) => change !== 'leave').map(([seat]) => seat).sort((a, b) => a - b);
 
-  const botMade = (step: RecordedStep): boolean => 'picks' in step && bots.includes(step.seat);
+  // The moves the bots made, as the seats they play change while a game is played (#2205).
+  const botMoves = new WeakSet<RecordedStep>();
 
   // The last search handed out and the position it is for, as each change makes a new position.
   let asked: { readonly id: number; readonly seat: number; readonly position: Position } | null = null;
@@ -318,7 +319,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     const seat = bots.find((bot) => awaited(game, seatOffers[bot]!));
     if (seat === undefined) return null;
     let run = 0;
-    while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
+    while (run < moves.length && botMoves.has(moves[moves.length - 1 - run]!)) run += 1;
     if (run >= BOT_RUN) return { ok: false, reason: `The bots have made ${BOT_RUN} moves in a row with no other step between, so dev stopped them. Make a move, or go back in the move list.` };
     return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: deal.seats, seat, seed: `${deal.seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
@@ -402,7 +403,9 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       const { seat } = asked;
       if ('threw' in answer) return { ok: false, reason: `The bot for seat ${seat}'s search threw: ${answer.threw}` };
       if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
-      const played = record({ seat, move: answer.move, picks: answer.picks });
+      const step = { seat, move: answer.move, picks: answer.picks };
+      const played = record(step);
+      if (played.ok) botMoves.add(step);
       return played.ok ? played : { ok: false, reason: `The bot for seat ${seat} chose ${answer.move}, which the rules refused: ${played.reason}` };
     },
     setBots(seats: readonly number[]): void {
