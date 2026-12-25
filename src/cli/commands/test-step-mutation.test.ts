@@ -5,6 +5,7 @@ import {
   collectMutants,
   generateMutants,
   isAssertionFailure,
+  orderFollowUps,
   orderPinSites,
   resolveVitest,
   runDiffMutationCheck,
@@ -168,6 +169,36 @@ describe('orderPinSites', () => {
     expect(spreadOrder(0)).toEqual([]);
     expect(spreadOrder(10)).toEqual([5, 2, 8, 1, 4, 7, 9, 0, 3, 6]);
     for (const n of [1, 7, 211, 367]) expect([...spreadOrder(n)].sort((a, b) => a - b)).toEqual([...Array(n).keys()]);
+  });
+});
+
+describe('orderFollowUps (#2202)', () => {
+  const at = (line: number, rank: number, name = '') => ({ mutant: { file: 'src/a.ts', line, name }, rank });
+  const order = (code: Array<ReturnType<typeof at>>, sampled: Array<ReturnType<typeof at>> = []) =>
+    orderFollowUps([...code, ...sampled], new Set(sampled.map((r) => r.mutant))).map((m) => `${m.line}${m.name}`);
+
+  it('tries one break of every line before a second of any, a sampled break counting as its line\'s first', () => {
+    const ordered = order([at(1, 1, 'b'), at(1, 1, 'c'), at(2, 1, 'a'), at(2, 1, 'b'), at(3, 1, 'a')], [at(1, 1, 'a')]);
+    expect([ordered.slice(0, 2).sort(), ordered.slice(2, 4).sort(), ordered.slice(4)]).toEqual([['2a', '3a'], ['1b', '2b'], ['1c']]);
+  });
+
+  it('spreads its first few over the whole length of the code of a rank', () => {
+    const first = order(Array.from({ length: 30 }, (_, i) => at(i, 1))).slice(0, 10).map(Number);
+    expect(Math.min(...first)).toBeLessThan(5);
+    expect(Math.max(...first)).toBeGreaterThan(24);
+  });
+
+  it('gives every other try to the least shared code and the rest to the other ranks, the most shared first', () => {
+    const own = Array.from({ length: 6 }, (_, i) => at(i, 1, ' own'));
+    const shared = Array.from({ length: 9 }, (_, i) => at(10 + i, 2 + i));
+    const first = order([...own, ...shared]).slice(0, 10);
+    expect(first.filter((name) => name.endsWith(' own'))).toHaveLength(5);
+    expect(first.filter((name) => !name.endsWith(' own'))).toEqual(['18', '17', '16', '15', '14']);
+  });
+
+  it('puts code run only at load last (#1942), its sampled breaks not counting against other code on the line', () => {
+    expect(order([at(1, Infinity), at(2, 1, 'a'), at(2, 1, 'b')])).toEqual(['2a', '2b', '1']);
+    expect(order([at(1, 1, 'a'), at(2, 1, 'a'), at(2, 1, 'b')], [at(1, Infinity, 'x'), at(1, Infinity, 'y')])[2]).toBe('2b');
   });
 });
 
@@ -426,7 +457,7 @@ it('claim 2 — b runs', () => { b(); expect(true).toBe(true); });
       'claim-survives-mutation claim 2',
       `test-survives-mutation ${path} > claim 2 — b runs`,
     ]);
-    expect(result.findings[1].detail).toMatch(/^This test passed under all 40 small breaks the check tried in this chunk's code that it runs: src\/two\.ts:5 [^;]+(; src\/two\.ts:5 [^;]+){9}; and 30 more\. /);
+    expect(result.findings[1].detail).toMatch(/^This test passed under all 40 small breaks the check tried in this chunk's code that it runs: src\/two\.ts:5 [^;]+(; src\/two\.ts:5 [^;]+){9}; and 30 more\. The check tried 40 of the 201 breaks in that code, /);
     expect(logged).toContain(`Not judged, as no sampled mutant was in code they run, or each one that was timed out: ${path} > claim 1 — a returns its argument`);
   }, 180_000);
 
@@ -489,6 +520,89 @@ it('reloads the table', async () => {
     const added = new Map([['src/keys.ts', changed]]);
     const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1], log: () => {} });
     expect(result.findings.map((f) => f.subject)).toEqual([`${path} > reloads the table`]);
+  }, 180_000);
+
+  it('reaches a shared helper past less shared lines holding more breaks than the cap, and says how many breaks a refused test was not tried on (#2202)', async () => {
+    // The table's values shift the content seed until the sample holds only table mutants.
+    const sourceFrom = (first: number) => `export const TABLE = [${Array.from({ length: 100 }, (_, i) => first + i).join(', ')}];
+export function around(x: number): number[] {
+  const a = x + 1 + 2 + 3;
+  const b = x + 4 + 5 + 6;
+  return [a, b];
+}
+export function changed(log: number[], by: number): void {
+  log.push(by + 7);
+}
+`;
+    const changed = lines(1, 2, 3, 4, 5, 6, 7, 8, 9);
+    const sampleOf = (text: string) => sampleChunkMutants(generateMutants('src/stats.ts', text, changed));
+    const source = Array.from({ length: 500 }, (_, first) => sourceFrom(first)).find((text) => sampleOf(text).every((m) => m.line === 1))!;
+    const covered = generateMutants('src/stats.ts', source, changed);
+    expect(covered.filter((m) => m.line === 3 || m.line === 4).length).toBeGreaterThan(10);
+    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/stats.ts': source });
+    const path = 'tests/stats.test.ts';
+    const table = /\[.*\]/.exec(source)![0];
+    const testSource = `import { it, expect } from 'vitest';
+import { TABLE, around, changed } from '../src/stats';
+it('claim 1 — a move logs its change', () => { const log: number[] = []; around(1); changed(log, 1); expect(log).toEqual([8]); });
+it('claim 2 — asserts nothing', () => { around(1); changed([], 1); expect(true).toBe(true); });
+it('the table', () => { changed([], 1); expect(TABLE).toEqual(${table}); });
+`;
+    const absPath = join(project, path);
+    await fs.mkdir(dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, testSource);
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added: new Map([['src/stats.ts', changed]]), claims: [1, 2], log: () => {} });
+    expect(result.findings.map((f) => `${f.kind} ${f.subject}`)).toEqual([
+      'claim-survives-mutation claim 2',
+      `test-survives-mutation ${path} > claim 2 — asserts nothing`,
+    ]);
+    expect(result.findings[1].detail).toContain(`The check tried 40 of the ${covered.length} breaks in that code`);
+  }, 180_000);
+
+  it('does not judge a test by a follow-up break run only on another test file (#2202 review)', async () => {
+    const sourceFrom = (first: number) => `export function table(): number[] {
+  return [${Array.from({ length: 100 }, (_, i) => first + i).join(', ')}];
+}
+export function helper(x: number): number {
+  return x + 7;
+}
+`;
+    const changed = lines(2, 5);
+    const source = Array.from({ length: 200 }, (_, first) => sourceFrom(first))
+      .find((text) => sampleChunkMutants(generateMutants('src/two.ts', text, changed)).every((m) => m.line === 2))!;
+    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/two.ts': source });
+    const sources: Record<string, string> = {
+      'tests/a.test.ts': `import { it, expect } from 'vitest';\nimport { table, helper } from '../src/two';\nit('asserts nothing', () => { table(); helper(1); expect(true).toBe(true); });\n`,
+      'tests/b.test.ts': `import { it, expect } from 'vitest';\nimport { helper } from '../src/two';\nit('helper adds seven', () => { expect(helper(1)).toBe(8); });\n`,
+    };
+    const testFiles = [];
+    for (const [path, text] of Object.entries(sources)) {
+      const absPath = join(project, path);
+      await fs.mkdir(dirname(absPath), { recursive: true });
+      await fs.writeFile(absPath, text);
+      testFiles.push({ path, absPath, source: text });
+    }
+    const result = await runMutationCheck({ projectDir: project, testFiles, added: new Map([['src/two.ts', changed]]), claims: [], log: () => {} });
+    expect(result.findings.map((f) => f.subject)).toEqual(['tests/a.test.ts > asserts nothing']);
+  }, 180_000);
+
+  it('says only the sample was tried when it could not record what a refused test runs (#2202 review)', async () => {
+    const project = await makeProject({
+      'vitest.config.ts': `import { defineConfig } from 'vitest/config';
+export default defineConfig({ test: { include: ['tests/**/*.test.ts'], globalSetup: ['./global-setup.ts'] } });
+`,
+      'global-setup.ts': 'export default () => {};\n',
+      'src/values.ts': MANY_VALUES,
+    });
+    const path = 'tests/values.test.ts';
+    const absPath = join(project, path);
+    const source = `import { it, expect } from 'vitest';\nimport '../src/values';\nit('asserts nothing', () => { expect(true).toBe(true); });\n`;
+    await fs.mkdir(dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, source);
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source }], added: new Map([['src/values.ts', MANY_LINES]]), claims: [], log: () => {} });
+    const total = generateMutants('src/values.ts', MANY_VALUES, MANY_LINES).length;
+    expect(result.findings[0].detail).toMatch(/^This test passed under all 30 small breaks the check tried in this chunk's code: /);
+    expect(result.findings[0].detail).toContain(`The check tried 30 of the ${total} breaks in that code, since it could not record which of it this test runs. `);
   }, 180_000);
 
   it('does not list a mutant that timed out as one a surviving test passed under (#1938 review)', async () => {
