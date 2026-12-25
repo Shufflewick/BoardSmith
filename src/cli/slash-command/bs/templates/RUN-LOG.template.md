@@ -14,8 +14,9 @@
 
 <!-- Append-only. A dispatch is recorded BEFORE the subagent is launched (so a crash mid-chunk is
      visible as a dispatch with no outcome) and its Outcome is filled in once, when that dispatch
-     returns and the checks run on its return (verify, claim-quote-check) have answered. Never
-     delete, renumber, or rewrite an entry: a re-dispatch (after a gate is answered, after a crash,
+     returns and the checks run on its return (verify, claim-quote-check) have answered. The one
+     line ever added to an entry later is the Designer answer of a retry moved up too early
+     (below). Never delete, renumber, or rewrite an entry: a re-dispatch (after a gate is answered, after a crash,
      or a retry after a failure) is a NEW entry, not an edit of the old one. That is what makes
      the log a readable history of how many passes the work took, who did each one, and how many
      review rounds it needed.
@@ -34,7 +35,8 @@
      that recorded it. A hand-typed or estimated time is caught by that last comparison. It also
      fails a dispatch with no Work, Role or Agent, a role that does not exist, a failure answered
      twice, failed work done again without naming the failure, a retry of a first failure at any
-     role but the one that failed, a third attempt at one role, a move up by anything but one role,
+     role but the one that failed (unless it went one role up and its Designer answer cites the
+     designer's acceptance), a third attempt at one role, a move up by anything but one role,
      a dispatch after a second failure at the top role without the designer's answer, a review
      round with no link to the finished dispatch it reviewed or one naming a dispatch a later
      finished dispatch carried on from, and a review round that did not start from a passing verify (checked against
@@ -60,7 +62,9 @@
        to the designer (routing.md "When a Step Fails").
      - Designer answer: only on a dispatch that does work again after it failed twice at the top
        role and the designer answered: where their answer is recorded (a RULINGS.md or DECISIONS.md entry, or
-       the triage in CHUNK.md's Findings Ledger). Leave the field out otherwise.
+       the triage in CHUNK.md's Findings Ledger). Also added to a first failure's retry that was
+       dispatched one role up too early, once the designer was told and accepted its work: the file
+       and entry that record the acceptance ("QUESTIONS.md Question 7"). Leave the field out otherwise.
      - Dispatched at: ISO timestamp from `date -u +%Y-%m-%dT%H:%M:%SZ` (never fabricated — the
        same single sanctioned clock read state-machine.md "Session Lock" requires)
      - Finished at: `pending` while the dispatch runs, then an ISO timestamp from `date -u +%Y-%m-%dT%H:%M:%SZ`,

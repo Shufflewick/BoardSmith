@@ -75,7 +75,8 @@ Only after all six does the run dispatch anything.
 The orchestrator makes none of these writes itself: each is made by the record dispatch that
 falls at that point (`build-game.md` "Every Write Is a Record"), which reads the clock itself for
 every time it writes. Every write is append-only except the two sanctioned in-place fills the
-template documents (an entry's `Finished at`/`Outcome`/`Detail`, and the three run-level lines).
+template documents (an entry's `Finished at`/`Outcome`/`Detail`, and the three run-level lines)
+and the `Designer answer:` it lets a retry moved up too early gain.
 Specifically:
 
 - **Before** each dispatch: append a `### Dispatch N` entry to that chunk's own `design/run-log/<slug>.md`, with `Outcome: pending`,

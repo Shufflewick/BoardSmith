@@ -121,6 +121,17 @@ function howToRetry(f: Failure, role: DispatchRole): string {
   );
 }
 
+function movedUpEarly(f: Failure, role: DispatchRole): boolean {
+  const failed = f.failed.role!;
+  return f.failed.attempt < 2 && failed !== 'second-opinion' && role === nextRole(failed);
+}
+
+const citesRecord = (answer: string | undefined) => answer !== undefined && /\w\.md\b/.test(answer);
+
+const howToRecordAcceptance = (d: Dispatch) =>
+  `Only if the designer has been told that ${d.name} moved up too early and has accepted its work, add "- Designer answer:" to ` +
+  `${d.name}, naming the file and entry that record their acceptance, such as "QUESTIONS.md Question 7".`;
+
 const designerDecides = (f: Failure) => `${described(f)}, its second failure there. ${ASK_DESIGNER}`;
 
 const unknownHistoricalRouting = (name: string) =>
@@ -220,7 +231,11 @@ class RunLogChecker {
     if (failed.role !== undefined && d.role !== undefined) {
       const role = retryRole(failure);
       if (role === undefined) return `${d.name} retries ${failure.name}, but ${designerDecides(failure)}`;
-      if (d.role !== role) return `${d.name} retries ${failure.name} at ${d.role}, but ${described(failure)}. ${howToRetry(failure, role)}`;
+      const early = movedUpEarly(failure, d.role);
+      if (d.role !== role && !(early && citesRecord(d.designerAnswer))) {
+        const refusal = `${d.name} retries ${failure.name} at ${d.role}, but ${described(failure)}. ${howToRetry(failure, role)}`;
+        return early ? `${refusal} ${howToRecordAcceptance(d)}` : refusal;
+      }
       d.attempt = d.role === failed.role ? failed.attempt + 1 : 1;
     }
     failure.answeredBy = d.name;
