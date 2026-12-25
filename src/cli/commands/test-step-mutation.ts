@@ -242,7 +242,7 @@ export function orderPinSites<T>(modules: ReadonlyArray<PinModule<T>>): T[] {
     takeTurns(
       ranked
         .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-        .map((m) => spreadOrder(m.mutants.length).map((k) => m.mutants[k])),
+        .map((m) => spread(m.mutants)),
     ),
   );
 }
@@ -257,13 +257,12 @@ function groupsInOrder<T>(items: readonly T[], key: (item: T) => number): T[][] 
   return [...groups].sort(([a], [b]) => a - b).map(([, group]) => group);
 }
 
-// First, last, second, second to last, and so on.
-const outsideIn = <T>(items: readonly T[]): T[] => items.map((_, i) => (i % 2 === 0 ? items[i / 2] : items[items.length - (i + 1) / 2]));
-
 function takeTurns<T>(lists: ReadonlyArray<readonly T[]>): T[] {
   const rounds = Math.max(0, ...lists.map((list) => list.length));
   return Array.from({ length: rounds }, (_, round) => lists.flatMap((list) => list.slice(round, round + 1))).flat();
 }
+
+const spread = <T>(items: readonly T[]): T[] => spreadOrder(items.length).map((k) => items[k]);
 
 export function spreadOrder(count: number): number[] {
   const order: number[] = [];
@@ -882,7 +881,7 @@ async function chunkMutants(
   return { all, sampled: new Set(sampled) };
 }
 
-type Judgement = { kind: 'judged'; survived: LocatedMutant[]; tried: number; covered: number } | { kind: 'not-judged' } | { kind: 'runs-none' };
+type Judgement = { kind: 'judged'; survived: LocatedMutant[]; tried: number; breaks: number; recorded: boolean } | { kind: 'not-judged' } | { kind: 'runs-none' };
 
 interface CodeRun<T = LocatedMutant> {
   mutant: T;
@@ -951,19 +950,21 @@ export async function tryInTurn<T>(
 
 // The cap cuts this order short, so no line or rank may use it up before the code the test asserts is reached (#2202).
 export function orderFollowUps<T extends { file: string; line: number }>(code: ReadonlyArray<CodeRun<T>>, sampled: ReadonlySet<T>): T[] {
-  const triedOnLine = new Map<string, number>();
-  const nextOnLine = ({ file, line }: T) => {
-    const nth = triedOnLine.get(`${file}:${line}`) ?? 0;
-    triedOnLine.set(`${file}:${line}`, nth + 1);
-    return nth;
-  };
-  code.filter((r) => sampled.has(r.mutant)).forEach((r) => nextOnLine(r.mutant));
-  const byRank = groupsInOrder(code.filter((r) => !sampled.has(r.mutant)), (r) => r.rank);
-  const left = byRank.flat().map((r) => ({ ...r, nth: nextOnLine(r.mutant) }));
-  return groupsInOrder(left, (r) => (r.rank === Infinity ? 1 : 0))
-    .flatMap((tier) => groupsInOrder(tier, (r) => r.nth))
-    .flatMap((round) => takeTurns(outsideIn(groupsInOrder(round, (r) => r.rank))))
-    .map((r) => r.mutant);
+  return groupsInOrder(code, (r) => (r.rank === Infinity ? 1 : 0)).flatMap((tier) => {
+    const triedOnLine = new Map<string, number>();
+    const nextOnLine = ({ file, line }: T) => {
+      const nth = triedOnLine.get(`${file}:${line}`) ?? 0;
+      triedOnLine.set(`${file}:${line}`, nth + 1);
+      return nth;
+    };
+    tier.filter((r) => sampled.has(r.mutant)).forEach((r) => nextOnLine(r.mutant));
+    const leastSharedFirst = groupsInOrder(tier.filter((r) => !sampled.has(r.mutant)), (r) => r.rank).flat();
+    const rounds = groupsInOrder(leastSharedFirst.map((r) => ({ ...r, nth: nextOnLine(r.mutant) })), (r) => r.nth);
+    return rounds.flatMap((round) => {
+      const ranks = groupsInOrder(round, (r) => r.rank).map((runs) => spread(runs.map((r) => r.mutant)));
+      return [...new Set(takeTurns([ranks.flat(), takeTurns([...ranks].reverse())]))];
+    });
+  });
 }
 
 async function killFollowUps(
@@ -992,20 +993,23 @@ async function killFollowUps(
   });
 }
 
+// Follow-ups run only for tests a sampled mutant was in code of, so they say nothing about any other test (#2202).
 // A mutant that timed out shows nothing about a test, so it is not one the test passed under.
 function judgeTests(
   tests: Outcome[],
   runs: ReadonlyMap<string, CodeRun[] | undefined>,
-  sampled: ReadonlySet<LocatedMutant>,
+  { all, sampled }: { all: readonly LocatedMutant[]; sampled: ReadonlySet<LocatedMutant> },
   followedUp: ReadonlySet<LocatedMutant>,
   timedOut: ReadonlySet<LocatedMutant>,
 ): Map<string, Judgement> {
   return new Map(tests.map((o): [string, Judgement] => {
     const code = runs.get(testKey(o));
     if (code?.length === 0) return [testKey(o), { kind: 'runs-none' }];
-    const tried = code ? code.map((r) => r.mutant).filter((m) => sampled.has(m) || followedUp.has(m)) : [...sampled];
+    const breaks = code?.map((r) => r.mutant) ?? all;
+    if (!breaks.some((m) => sampled.has(m))) return [testKey(o), { kind: 'not-judged' }];
+    const tried = breaks.filter((m) => sampled.has(m) || (code && followedUp.has(m)));
     const survived = tried.filter((m) => !timedOut.has(m));
-    return [testKey(o), survived.length > 0 ? { kind: 'judged', survived, tried: tried.length, covered: code?.length ?? tried.length } : { kind: 'not-judged' }];
+    return [testKey(o), survived.length > 0 ? { kind: 'judged', survived, tried: tried.length, breaks: breaks.length, recorded: code !== undefined } : { kind: 'not-judged' }];
   }));
 }
 
@@ -1234,14 +1238,18 @@ function listMutants(mutants: LocatedMutant[]): string {
   return mutants.length > LISTED_MUTANTS ? `${listed}; and ${mutants.length - LISTED_MUTANTS} more` : listed;
 }
 
+function untriedDetail({ tried, breaks, recorded }: Extract<Judgement, { kind: 'judged' }>): string {
+  if (tried === breaks) return '';
+  const why = recorded ? `it tries at most ${FOLLOW_UP_MUTANTS_PER_TEST} more per test after its sample` : 'it could not record which of it this test runs';
+  return `The check tried ${tried} of the ${breaks} breaks in that code, since ${why}. `;
+}
+
 function chunkSurvivorDetail(judgement: Exclude<Judgement, { kind: 'not-judged' }>): string {
-  const untried = judgement.kind === 'judged' && judgement.tried < judgement.covered
-    ? `The check tried ${judgement.tried} of the ${judgement.covered} breaks in that code, since it tries at most ${FOLLOW_UP_MUTANTS_PER_TEST} more per test after its sample. `
-    : '';
   const what =
     judgement.kind === 'runs-none'
       ? "This test runs none of the code this chunk changed that a mutant can change, so no break of the chunk's code can fail it. "
-      : `This test passed under ${judgement.survived.length === 1 ? 'the one small break' : `all ${judgement.survived.length} small breaks`} the check tried in this chunk's code that it runs: ${listMutants(judgement.survived)}. ${untried}` +
+      : `This test passed under ${judgement.survived.length === 1 ? 'the one small break' : `all ${judgement.survived.length} small breaks`} the check tried in this chunk's code${judgement.recorded ? ' that it runs' : ''}: ${listMutants(judgement.survived)}. ` +
+        untriedDetail(judgement) +
         'A break that changes no outcome any input can show (a constant moved without carrying any case across a boundary, say) ' +
         'cannot fail any test, so check each one: where a break changes what the game does, assert that outcome, reached through the game. ';
   return what +
@@ -1285,7 +1293,7 @@ export async function runMutationCheck(
     const runs = await codeRunByTests({ reach: reachDir, coverage: coverageDir }, projectDir, input.testFiles, survivors, chunk.all);
     const followedUp = await killFollowUps(run, input, survivors, runs, chunk.sampled, killed, timedOut, summary);
     followedUp.forEach((mutant) => files.add(mutant.file));
-    const judgements = judgeTests(survivors.filter((o) => !killed.has(testKey(o))), runs, chunk.sampled, followedUp, timedOut);
+    const judgements = judgeTests(survivors.filter((o) => !killed.has(testKey(o))), runs, chunk, followedUp, timedOut);
     const notJudged = [...judgements].filter(([, judgement]) => judgement.kind === 'not-judged').map(([key]) => key);
     if (notJudged.length > 0) input.log(`Not judged, as no sampled mutant was in code they run, or each one that was timed out: ${notJudged.join(', ')}`);
     const plans = new Map<string, PinPlan>();
