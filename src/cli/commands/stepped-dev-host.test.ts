@@ -222,6 +222,114 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     expect(last().deadlineAt).toBeGreaterThanOrEqual(saving + 600_000);
   });
 
+  describe('at the deadline (#2204)', () => {
+    // Both seats ready up at once on a 30-second clock, then the game waits on one battle; nothing is timed after it.
+    const deploySource = `import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/stepped';
+const schema = defineSchema({ ready: perSeat(value<boolean>()), battle: value<boolean>(), fought: value<number>() });
+const rules = rulesFor(schema);
+const deploying = (state) => (state.battle || state.fought > 0 ? [] : [1, 2].filter((seat) => !state.ready[seat]));
+export const game = rules.game({
+  name: 'Deploy',
+  players: { min: 2, max: 2 },
+  setup: ({ perSeat: eachSeat }) => ({ ready: eachSeat(() => false), battle: false, fought: 0 }),
+  after: (draft) => {
+    if (draft.fought === 0 && draft.ready[1] && draft.ready[2]) draft.battle = true;
+  },
+  timer: (state) => (deploying(state).length === 0 ? null : { window: 1, seconds: 30, idle: 'ready' }),
+  moves: {
+    ready: rules.move({ label: 'Ready', who: deploying }).apply(({ draft, seat }) => {
+      draft.ready[seat] = true;
+    }),
+  },
+  work: {
+    battle: rules.work({
+      label: 'the battle',
+      input: (state) => (state.battle ? 1 : null),
+      advance: () => ({ result: 1 }),
+      apply: ({ draft }) => {
+        draft.battle = false;
+        draft.fought += 1;
+      },
+    }),
+  },
+});
+`;
+
+    // A host whose clock the test moves: the deadline's timer is set while time is faked, and each step after it waits its turn behind what the timer started.
+    async function clocked(source: string) {
+      const cwd = steppedProject({ 'src/rules/index.ts': source });
+      const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+      hosts.push(host);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const { told, page: listener, tableWhere } = listening();
+      const page = await host.join(listener);
+      const last = () => told.filter((message): message is Shown => message.type === 'table').at(-1)!;
+      const settled = () => page.receive({ type: 'playback', holding: false });
+      const pass = async (ms: number) => {
+        vi.advanceTimersByTime(ms);
+        await settled();
+      };
+      const play = (seat: number, move: string) => page.receive({ type: 'request', requestId: `${seat}-${move}`, seat, op: 'play', payload: { move, picks: {}, step: last().frames[seat]!.view.offers!.step } });
+      return { cwd, host, told, page, last, pass, play, tableWhere };
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('readies the idle seat and fights the battle once, when one seat readied and the other did nothing', async () => {
+      const { last, pass, play, tableWhere } = await clocked(deploySource);
+      await play(1, 'ready');
+      await pass(30_000);
+      await tableWhere((table) => table.moves.some((step) => 'work' in step));
+      await pass(60_000);
+      expect(last()).toMatchObject({ moves: [{ seat: 1, move: 'ready' }, { expire: 2, window: 1 }, { work: 'battle' }], deadlineAt: null });
+    });
+
+    it('runs the time out once for two pages, a page reloaded and the button pressed early', async () => {
+      const { host, page, last, pass } = await clocked(timedSource);
+      await host.join(() => {});
+      await pass(10_000);
+      await page.receive({ type: 'expire' });
+      await pass(60_000);
+      expect(last().moves).toEqual([{ expire: 1, window: 1 }, { expire: 2, window: 1 }]);
+    });
+
+    it('lets no deadline of a game started again, edited or reloaded run out the next one', async () => {
+      const { host, cwd, page, last, pass } = await clocked(timedSource);
+      const startsAgain: (() => Promise<void>)[] = [
+        () => page.receive({ type: 'restart' }),
+        () => page.receive({ type: 'edit', data: { stones: 9, turn: 1 } }),
+        () => host.reload(join(cwd, 'src', 'rules', 'index.ts')),
+      ];
+      for (const again of startsAgain) {
+        await pass(20_000);
+        await again();
+        await pass(20_000);
+        expect(last().moves).toEqual([]);
+        await pass(10_000);
+        expect(last().moves).toEqual([{ expire: 1, window: 1 }, { expire: 2, window: 1 }]);
+        await page.receive({ type: 'restart' });
+      }
+    });
+
+    it('leaves a move gone back to in the move list as it stands', async () => {
+      const { page, last, pass, play } = await clocked(timedSource);
+      await play(1, 'take');
+      await page.receive({ type: 'travel', to: 0 });
+      await pass(60_000);
+      expect(last()).toMatchObject({ at: 0, moves: [{ seat: 1, move: 'take' }] });
+      expect(last().notice).toBeUndefined();
+    });
+
+    it('tells an idle move the rules throw at once, and sets no deadline again', async () => {
+      const { told, last, pass } = await clocked(timedSource.replace('draft.turn = 3 - seat;\n    }),\n  },', "throw new Error('pass is broken');\n    }),\n  },"));
+      await pass(30_000);
+      await pass(60_000);
+      expect(told.filter((message) => message.type === 'table' && message.notice === 'The time ran out, and the rules threw: pass is broken')).toHaveLength(1);
+      expect(last()).toMatchObject({ moves: [], deadlineAt: null });
+    });
+  });
+
   it("runs each save's rules in a table worker and a search worker of their own, and stops the last ones", async () => {
     const before = liveRulesWorkers();
     const { edit, host } = await hosted();

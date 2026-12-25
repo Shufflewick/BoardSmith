@@ -144,8 +144,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const stamped = (step: RecordedStep): number => ('until' in step ? step.until : 'now' in step ? (step.now ?? 0) : 0);
     ahead = (await call('recording')).moves.reduce((most, step) => Math.max(most, stamped(step) - Date.now()), 0);
   };
-  // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
+  // It runs out at its deadline, as the platform's does, or earlier from the dev bar. A new game, a move gone back to and saved rules each start it again.
   let timeLimit: Clock | null = null;
+  const deadlines = createNodeWorldClock();
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
   const modes = new Map<(message: ToPage) => void, SeatMode>();
@@ -281,6 +282,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
       message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
+      const armed = timeLimit;
+      // A move gone back to in the move list is looked at, not played on, so its time never runs out.
+      deadlines.arm(armed?.deadline == null || shown.at < shown.moves.length ? null : armed.deadline - serverNow, () => void runOutAtDeadline(armed!));
     } catch (error) {
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
@@ -439,6 +443,19 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show();
   };
 
+  // Only the time limit still running when its turn comes runs out, and only once, even if the rules refuse its idle move.
+  const runOutAtDeadline = (armed: Clock): Promise<void> =>
+    inTurn(async () => {
+      if (closed || timeLimit !== armed) return;
+      timeLimit = { ...armed, deadline: null };
+      try {
+        await runOut();
+      } catch (error) {
+        return show(`The time ran out, and the rules threw: ${messageOf(error)}`);
+      }
+      await playOwed();
+    });
+
   // The wake runs at its own time, as the engine refuses one run before it is due.
   const runNextWake = async (at: number): Promise<void> => {
     const due = await call('due');
@@ -550,6 +567,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     close: async () => {
       closed = true;
       clock.arm(null, () => {});
+      deadlines.arm(null, () => {});
       for (const timer of [...departing.values(), ...held.values(), ...closing.values()]) clearTimeout(timer);
       await Promise.all([current.table.close(), current.search.terminate()]);
     },
