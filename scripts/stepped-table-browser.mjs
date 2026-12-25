@@ -172,6 +172,40 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const closed = await waitUntil(() => layout(desktop), (now) => now.panel === null);
       assert(closed.boardPadding === 0, `the board keeps ${closed.boardPadding}px under it once the panel closed`);
     });
+    await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
+    await waitUntil(() => layout(desktop), (now) => now.panel !== null);
+    await check("desktop: a game drawing over its whole area at the highest z-index covers neither the sidebar's edge button nor the open panel, and its modal does not cover the edge button (#2193)", async () => {
+      const covered = await shell(desktop).evaluate((root) => {
+        const page = root.ownerDocument;
+        // The first-turn tip would otherwise hold the board below the edge button.
+        const notice = root.querySelector('.board-notice');
+        notice.style.display = 'none';
+        // The edge button is sampled on the half over the board; the panel's controls clear of the board's scrollbar.
+        const reached = (selector) => {
+          const control = root.querySelector(selector);
+          const box = control.getBoundingClientRect();
+          const x = selector === '.side-edge' ? box.right - 3 : box.left + 3;
+          return control.contains(page.elementFromPoint(x, box.top + box.height / 2));
+        };
+        const coveredBy = (drawnIn, controls) => {
+          const cover = page.createElement('div');
+          cover.style.cssText = 'position: absolute; inset: 0; z-index: 2147483647';
+          root.querySelector(drawnIn).append(cover);
+          const under = controls.filter((selector) => !reached(selector)).map((selector) => `${selector} by ${drawnIn}`);
+          cover.remove();
+          return under;
+        };
+        const under = [
+          ...coveredBy('.stones', ['.side-edge', '#bs-actionbar', '[data-testid="bs-actionbar-close"]']),
+          ...coveredBy('#bs-game-modal', ['.side-edge']),
+        ];
+        notice.style.display = '';
+        return under;
+      });
+      assert(covered.length === 0, `covered: ${covered.join(', ')}`);
+    });
+    await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
+    await waitUntil(() => layout(desktop), (now) => now.panel === null);
     await check("desktop: the panel's move buttons draw in the theme's font and colours, with a visible keyboard focus", async () => {
       await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
       const move = tableOf(desktop).locator('#bs-actionbar').getByRole('button', { name: 'Take stones' });
