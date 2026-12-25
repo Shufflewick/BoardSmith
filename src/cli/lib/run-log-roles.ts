@@ -152,7 +152,7 @@ class RunLogChecker {
   private readonly rounds = new Map<string, Round>();
   private readonly seenRounds = new Set<string>();
   private readonly failures = new Map<string, Failure>();
-  private readonly failuresByLine = new Map<string, Failure[]>();
+  private readonly newestFailuresByLine = new Map<string, Failure[]>();
   private readonly latestAtRole = new Map<string, Dispatch>();
 
   constructor(
@@ -190,7 +190,7 @@ class RunLogChecker {
   }
 
   private addToLine(line: string, failure: Failure): void {
-    this.failuresByLine.set(line, [...(this.failuresByLine.get(line) ?? []), failure]);
+    this.newestFailuresByLine.set(line, [failure, ...(this.newestFailuresByLine.get(line) ?? [])]);
   }
 
   dispatch(entry: LedgerEntry): void {
@@ -282,7 +282,7 @@ class RunLogChecker {
   private unnamedRetryProblem(d: Dispatch): string | undefined {
     if (d.work === undefined || d.role === undefined) return undefined;
     this.resume(d);
-    const failure = this.failuresByLine.get(lineOf(d.work, d.role))?.findLast((f) => !setAside(f.failed));
+    const failure = this.newestFailuresByLine.get(lineOf(d.work, d.role))?.find((f) => !setAside(f.failed));
     if (failure === undefined || failure.answeredBy !== undefined || failure.failed.role === undefined) return undefined;
     const role = retryRole(failure);
     if (role !== undefined) return `${d.name} does "${d.work}" at ${d.role} after ${described(failure)}, without naming it. ${howToRetry(failure, role)}`;
