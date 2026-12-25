@@ -22,6 +22,9 @@ export const STEPPED_PLAYER_STATS = 'src/ui/PlayerStats.vue';
 // Where a boardsmith/stepped game draws what needs the full width of each player's open card, if it does: a component given { seat }.
 export const STEPPED_PLAYER_DETAILS = 'src/ui/PlayerDetails.vue';
 
+// Where a boardsmith/stepped game declares its own player preferences for the game controls menu, if it does: a default-exported definePlayerPreferences result.
+export const STEPPED_PREFERENCES = 'src/ui/preferences.ts';
+
 const ENTRY = '/@boardsmith/stepped-page.ts';
 const ENTRY_ID = '\0boardsmith-stepped-page';
 const TUTORIAL_ENTRY = '/@boardsmith/stepped-tutorial.ts';
@@ -57,7 +60,8 @@ export function steppedPageHtml(title: string, entry: string = ENTRY): string {
 const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string => {
   const board = JSON.stringify(`/${STEPPED_BOARD}`);
   const coverage = JSON.stringify(`/${STEPPED_COVERAGE}`);
-  // Dev loads the board only when it mounts it, so its "Show state, not board" works while the board cannot load; a build always mounts it.
+  const preferences = JSON.stringify(`/${STEPPED_PREFERENCES}`);
+  // Dev loads the board, and the preferences it reads, only when it mounts it, so its "Show state, not board" works while either cannot load; a build always mounts it.
   const mounted = serving
     ? [
         `const stateView = new URLSearchParams(location.search).get(${JSON.stringify(STATE_VIEW_PARAM)}) === ${JSON.stringify(STATE_VIEW)};`,
@@ -65,10 +69,13 @@ const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined,
         `const coverage = import.meta.glob(${coverage});`,
         `const board = stateView ? undefined : await boards[${board}]?.();`,
         `const covered = stateView ? undefined : await coverage[${coverage}]?.();`,
+        `const declared = import.meta.glob(${preferences});`,
+        `const preferences = stateView ? undefined : await declared[${preferences}]?.();`,
       ]
     : [
         `const board = import.meta.glob(${board}, { eager: true, import: 'default' })[${board}];`,
         `const covered = import.meta.glob(${coverage}, { eager: true })[${coverage}];`,
+        `const preferences = import.meta.glob(${preferences}, { eager: true })[${preferences}];`,
       ];
   return [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
@@ -76,7 +83,7 @@ const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
     `const playerDetails = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}], playerDetails: playerDetails[${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, preferences, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}], playerDetails: playerDetails[${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
 };
@@ -134,6 +141,8 @@ export async function steppedPageConfig(cwd: string, rulesPath: string, game: Ga
     configFile: false,
     plugins: [vue({ template: { compilerOptions: { comments: false } } }), steppedPagePlugin(cwd, rulesPath, game, firstTurnTip)],
     resolve: { dedupe: ['vue'] },
+    // Every entry a board imports, so it shares the page's module state, such as the gear's settings, instead of a pre-bundled copy.
+    optimizeDeps: { include: ['vue'], exclude: ['boardsmith/stepped', 'boardsmith/stepped/ui', 'boardsmith/ui', 'boardsmith/client'] },
     worker: { format: 'es', plugins: () => [steppedPagePlugin(cwd, rulesPath, game, firstTurnTip)] },
   };
 }

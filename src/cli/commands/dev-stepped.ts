@@ -108,7 +108,6 @@ export async function startSteppedDevServer(options: {
           plugins: [...page.plugins!, devPlugin(options.game, devHostDir)],
           // The rules too, which boardsmith.json may keep outside the project: the tutorial page loads them in the browser.
           server: { fs: { allow: [cwd, rulesPath, resolve(devHostDir, '..', '..', '..')] } },
-          optimizeDeps: { include: ['vue'], exclude: ['boardsmith/stepped', 'boardsmith/stepped/ui'] },
         },
         port: options.port,
         host: options.host,

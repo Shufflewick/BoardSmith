@@ -7,6 +7,7 @@ import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
 import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
 import { connectFrame, mountTable, type FirstTurnTip, type Frame } from './frame.js';
+import { definePlayerPreferences } from '../../ui/player-preferences.js';
 import { useSeat, type Labels } from './seat.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
@@ -136,6 +137,39 @@ describe('a table page in the host frame', () => {
     for (const words of [{ options: () => 'x' }, { option: 'x' }]) {
       expect(() => mountTable('#app', { labels: { default: words } })).toThrow(
         `src/ui/labels.ts has ${Object.keys(words)[0]} as a ${typeof Object.values(words)[0]}, but the Action Panel words only move, prompt and option, each with a function.`,
+      );
+    }
+  });
+
+  it("lists the game's preferences in the gear beside Reduce motion and Sound, changing the ones the board reads", async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    const preferences = definePlayerPreferences('windup', { flicker: { label: 'Slowed units flicker', default: true } });
+    mountTable('#app', { preferences: { default: preferences } });
+    document.querySelector<HTMLElement>('[aria-label="Game controls"]')!.click();
+    await flushPromises();
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemcheckbox"]')];
+    expect(items.map((item) => item.textContent!.trim())).toEqual(['Reduce motion', 'Sound', 'Slowed units flicker']);
+    items[2]!.click();
+    expect(preferences.use('flicker').value).toBe(false);
+  });
+
+  it('draws the page of a game whose preferences file has no default export, saying how to list them in the gear', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mountTable('#app', { preferences: {} });
+    expect(document.querySelector('[data-testid="bs-board"]')).not.toBeNull();
+    expect(errors.mock.calls).toEqual([
+      ["src/ui/preferences.ts has no default export, so the game controls menu does not list the game's preferences. Default-export what definePlayerPreferences returns, such as `export default preferences;`."],
+    ]);
+  });
+
+  it('refuses a preferences file whose default export did not come from definePlayerPreferences', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    for (const wrong of [null, { flicker: { label: 'Slowed units flicker', default: true } }]) {
+      expect(() => mountTable('#app', { preferences: { default: wrong } })).toThrow(
+        'src/ui/preferences.ts must default-export what definePlayerPreferences returns, such as `export default preferences;`.',
       );
     }
   });

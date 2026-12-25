@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A boardsmith/stepped table page under `boardsmith dev` is drawn in BoardSmith's one shell (#2082): the host's players, an Action Panel that takes no room while closed, and new log lines counted on the phone's menu button.
-import { assert, assertMenuAtEdge, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, assertMenuAtEdge, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -10,7 +10,9 @@ const BOARD = `<script setup lang="ts">
 import { computed } from 'vue';
 import { useSeat } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
+import preferences from './preferences.js';
 
+const flicker = preferences.use('flicker');
 const seat = useSeat<typeof game>();
 const stones = computed(() => seat.view?.data.stones ?? 0);
 const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && offer.available));
@@ -19,6 +21,7 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
 <template>
   <div class="stones">
     <div class="track" data-testid="track"></div>
+    <p data-testid="flicker">{{ flicker ? 'on' : 'off' }}</p>
     <p>{{ stones }} stones left</p>
     <p data-testid="deadline">{{ seat.deadline }}</p>
     <button v-for="count in [1, 2, 3]" :key="count" type="button" :disabled="!mine || count > stones" @click="seat.start('take').then(() => seat.pick(count))">Take {{ count }}</button>
@@ -60,6 +63,10 @@ defineProps<{ seat: number }>();
 <template>
   <div v-if="seat === 1" data-testid="details" style="height: 40px; background: var(--bsg-accent)"></div>
 </template>
+`;
+const PREFERENCES = `import { definePlayerPreferences } from 'boardsmith/ui';
+
+export default definePlayerPreferences('stones', { flicker: { label: 'Stones flicker', default: true } });
 `;
 const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
 import type { game } from '../rules/index.js';
@@ -161,7 +168,7 @@ async function assertDetailsSpanCard(page) {
 }
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/PlayerStats.vue': STATS, 'src/ui/PlayerDetails.vue': DETAILS, 'src/ui/coverage.ts': COVERAGE, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/PlayerStats.vue': STATS, 'src/ui/PlayerDetails.vue': DETAILS, 'src/ui/coverage.ts': COVERAGE, 'src/ui/preferences.ts': PREFERENCES, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);
@@ -181,6 +188,23 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(Math.abs(after - before) < 5_000, `the reloaded page reads the deadline ${after}, not the ${before} the window opened with`);
       await reloaded.close();
     });
+    for (const [name, viewport] of [['desktop', DESKTOP], ['phone', PHONE]]) {
+      await check(`${name}: a game preference changed in the gear changes the board at once and is kept after a reload (#2200)`, async () => {
+        const page = await open(browser, hostUrl, 1, viewport, viewport === PHONE);
+        const board = tableOf(page).getByTestId('flicker');
+        await setPhoneMenu(tableOf(page), true);
+        await tableOf(page).getByRole('button', { name: 'Game controls' }).click();
+        for (const item of ['Reduce motion', 'Sound']) assert(await tableOf(page).getByRole('menuitemcheckbox', { name: item }).isVisible(), `the gear does not offer ${item}`);
+        assert((await board.textContent()) === 'on', 'the board does not start on the default');
+        await tableOf(page).getByRole('menuitemcheckbox', { name: 'Stones flicker' }).click();
+        const changed = await waitUntil(() => board.textContent(), (text) => text === 'off');
+        assert(changed === 'off', 'the board did not change with the gear');
+        await page.reload();
+        await tableOf(page).getByText('stones left').waitFor({ timeout: 60_000 });
+        assert((await board.textContent()) === 'off', 'the reloaded board lost the choice');
+        await page.close();
+      });
+    }
     await check('desktop: a board sized to the board area fills its width', async () => {
       const seen = await layout(desktop);
       assert(Math.abs(seen.track - seen.room) < 1, `the board is ${seen.track}px wide in a ${seen.room}px board area`);
