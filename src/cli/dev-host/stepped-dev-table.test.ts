@@ -221,6 +221,20 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(table.playBot(first.search.id, searchMove(game, first.search.request))).toEqual({ ok: true });
   });
 
+  it("gives the bots seats while a game is played, keeping its moves, and drops the answer of a search for a seat they no longer play (#2205)", () => {
+    const game = stones(3);
+    const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    take(table, 1, 1);
+    table.setBots([2]);
+    expect(table.shown()).toMatchObject({ bots: [2], players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2 (bot)' }], moves: [{ seat: 1, move: 'take', picks: { count: 1 } }] });
+    const owed = table.owed();
+    if (owed === null || !('search' in owed)) throw new Error('The bot was not asked to search.');
+    table.setBots([]);
+    expect(table.playBot(owed.search.id, searchMove(game, owed.search.request))).toBeNull();
+    expect(table.owed()).toBeNull();
+    expect(table.shown()).toMatchObject({ bots: [], moves: [{ seat: 1, move: 'take', picks: { count: 1 } }] });
+  });
+
   it('refuses to let time run out when no time limit is running', () => {
     expect(createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).expire()).toEqual({ ok: false, reason: 'No time limit is running now, so there is no time to run out.' });
   });

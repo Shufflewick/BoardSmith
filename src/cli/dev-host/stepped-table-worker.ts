@@ -13,9 +13,10 @@ export interface SteppedTableStart {
   readonly bots: readonly number[];
 }
 
-// What a worker's table started on: why it stands before the last move, and the deal and edited start it took, without what reloaded rules no longer take.
+// What a worker's table started on: why it stands before the last move, the deal and edited start it took, without what reloaded rules no longer take, and whether the game has a bot to seat.
 export interface SteppedTableReady {
   readonly dropped: string | null;
+  readonly hasBot: boolean;
   readonly deal: Deal;
   readonly edited: RecordedPosition | null;
 }
@@ -33,6 +34,7 @@ export interface SteppedTableCalls {
   runDue: [[now: number], void];
   owed: [[], Answer | { readonly search: BotSearch } | null];
   playBot: [[id: number, answer: BotSearched], Answer | null];
+  setBots: [[seats: readonly number[]], void];
   expire: [[], Answer];
   presence: [[seat: number, change: PresenceChange, now: number], Answer];
   present: [[], number[]];
@@ -69,6 +71,7 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
       runDue: ([now]) => table.runDue(now),
       owed: () => table.owed(),
       playBot: ([id, answer]) => table.playBot(id, answer),
+      setBots: ([seats]) => table.setBots(seats),
       expire: () => table.expire(),
       presence: ([seat, change, now]) => table.presence(seat, change, now),
       present: () => table.present(),
@@ -79,6 +82,6 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
       edit: ([changed]) => table.edit(changed),
       recording: () => table.recording(),
     };
-    return { ready: { dropped, deal: table.dealt(), edited: table.edited() } satisfies SteppedTableReady, handlers };
+    return { ready: { dropped, hasBot: loaded.bot !== undefined && loaded.world !== true, deal: table.dealt(), edited: table.edited() } satisfies SteppedTableReady, handlers };
   });
 }

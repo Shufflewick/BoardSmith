@@ -164,8 +164,8 @@ const BOT_RUN = 50;
 
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it; the bots play the seats named, and an edited start replaces the deal's setup.
 export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[]; readonly edited?: RecordedPosition | null }) {
-  // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both.
-  let { carried } = options;
+  // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both. The host changes the bots' seats while a game is played.
+  let { carried, bots } = options;
   // Reloaded rules may no longer take an option the last deal chose, which is left out, so the rules still load.
   const refused: string[] = [];
   const takes = droppedInto(refused);
@@ -301,7 +301,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // The seats a world holds: arrived and not yet left, whether or not they are here now, in seat order.
   const held = (): number[] => [...lastPresence()].filter(([, change]) => change !== 'leave').map(([seat]) => seat).sort((a, b) => a - b);
 
-  const botMade = (step: RecordedStep): boolean => 'picks' in step && options.bots.includes(step.seat);
+  const botMade = (step: RecordedStep): boolean => 'picks' in step && bots.includes(step.seat);
 
   // The last search handed out and the position it is for, as each change makes a new position.
   let asked: { readonly id: number; readonly seat: number; readonly position: Position } | null = null;
@@ -315,7 +315,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // A bot seat's search, from what its seat sees, seeded by the move list so a replay finds the same move.
   const botSearch = (state: State<unknown>): Answer | { readonly search: BotSearch } | null => {
     const seatOffers = offers(game, state);
-    const seat = options.bots.find((bot) => awaited(game, seatOffers[bot]!));
+    const seat = bots.find((bot) => awaited(game, seatOffers[bot]!));
     if (seat === undefined) return null;
     let run = 0;
     while (run < moves.length && botMade(moves[moves.length - 1 - run]!)) run += 1;
@@ -330,7 +330,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     const watching = watcher(position, fresh);
     const notice = notices.join(' ');
     const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
-    const players = seated.map((seat) => ({ seat, name: options.bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
+    const players = seated.map((seat) => ({ seat, name: bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
     const seatOffers = offers(game, position.state);
     return {
       seats: deal.seats,
@@ -343,7 +343,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       timer: due(game, position.state).timer,
       nextWake: nextWake(),
       awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(game, seatOffers[seat]!)),
-      bots: options.bots,
+      bots,
       botLevel: BOT_LEVEL,
       seed: deal.seed,
       playerRange: game.players,
@@ -396,14 +396,17 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       const work = due(game, state).work;
       return work === null ? botSearch(state) : record({ work: work.name });
     },
-    // Plays the bot's answer to the last search handed out: null, playing nothing, once the table has moved on from the position searched.
+    // Plays the bot's answer to the last search handed out: null, playing nothing, once the table has moved on from the position searched or no bot plays the seat now.
     playBot(id: number, answer: BotSearched): Answer | null {
-      if (asked?.id !== id || asked.position !== positions[at]) return null;
+      if (asked?.id !== id || asked.position !== positions[at] || !bots.includes(asked.seat)) return null;
       const { seat } = asked;
       if ('threw' in answer) return { ok: false, reason: `The bot for seat ${seat}'s search threw: ${answer.threw}` };
       if (!answer.ok) return { ok: false, reason: `The bot for seat ${seat} has no move: ${answer.reason}` };
       const played = record({ seat, move: answer.move, picks: answer.picks });
       return played.ok ? played : { ok: false, reason: `The bot for seat ${seat} chose ${answer.move}, which the rules refused: ${played.reason}` };
+    },
+    setBots(seats: readonly number[]): void {
+      bots = seats;
     },
     // Time runs out for every seat the timer's idle move is offered to, as the platform's clock would make it.
     expire(): Answer {
