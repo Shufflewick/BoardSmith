@@ -30,8 +30,8 @@ export type FromPage =
   | ({ readonly type: 'deal' } & Deal)
   // The dev bar's debug panel: the table starts again from this data, at the position it stands at.
   | { readonly type: 'edit'; readonly data: Json }
-  // The dev bar's stand-in for the platform's clock: the time limit runs out now.
-  | { readonly type: 'expire' }
+  // The dev bar's Run out the timer: the time limit runs out now rather than at its deadline. It names the deadline the bar showed, so a press that crosses the deadline runs out no later limit.
+  | { readonly type: 'expire'; readonly deadlineAt: number | null }
   // The dev bar's stand-in for waiting: dev's world clock moves forward to the next wake, which runs now. It names when the wake the bar showed is due, so a late press runs no other.
   | { readonly type: 'wake'; readonly at: number }
   | { readonly type: 'save' }
@@ -144,8 +144,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     const stamped = (step: RecordedStep): number => ('until' in step ? step.until : 'now' in step ? (step.now ?? 0) : 0);
     ahead = (await call('recording')).moves.reduce((most, step) => Math.max(most, stamped(step) - Date.now()), 0);
   };
-  // Dev never runs it out by itself: the dev bar does, and the pages count down to it. A new game, a move gone back to and saved rules each start it again.
+  // It runs out at its deadline, as the platform's does, or earlier from the dev bar. A new game, a move gone back to and saved rules each start it again.
   let timeLimit: Clock | null = null;
+  const deadlines = createNodeWorldClock();
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
   const modes = new Map<(message: ToPage) => void, SeatMode>();
@@ -267,6 +268,16 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     return told.join(' ');
   };
 
+  // A move gone back to in the move list is looked at, not played on, so no clock runs there, and a move played from it starts a fresh one. Returns the deadline the pages count down to.
+  const startTimeLimit = (shown: DevTableShown, serverNow: number): number | null => {
+    const armed = shown.at < shown.moves.length ? null : clockAfter(timeLimit, shown.timer, serverNow);
+    timeLimit = armed;
+    const deadline = armed?.deadline ?? null;
+    if (armed === null || deadline === null) deadlines.arm(null, () => {});
+    else deadlines.arm(deadline - serverNow, () => void runOutAtDeadline(armed));
+    return deadline;
+  };
+
   const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys()): Promise<void> => {
     let message: ToPage;
     try {
@@ -276,12 +287,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       standing = shown.moves.slice(0, shown.at);
       const told = [shown.notice, notice, ...refused, seated].filter((said) => said !== undefined).join(' ');
       const serverNow = Date.now();
-      timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
+      const deadlineAt = startTimeLimit(shown, serverNow);
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
+      message = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
     } catch (error) {
+      // A table that could not be shown may stand in a later window than the one the deadline was set for.
+      deadlines.arm(null, () => {});
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
     for (const page of to) {
@@ -439,6 +452,22 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show();
   };
 
+  // Only the time limit still running when its turn comes runs out, and only once, even if the rules refuse its idle move.
+  const runOutAtDeadline = (armed: Clock): Promise<void> =>
+    inTurn(async () => {
+      if (closed || timeLimit !== armed) return;
+      timeLimit = { ...armed, deadline: null };
+      try {
+        await runOut();
+      } catch (error) {
+        return show(`The time ran out, and the rules threw: ${messageOf(error)}`);
+      }
+      await playOwed();
+    });
+
+  const runOutShown = (deadlineAt: number | null): Promise<void> =>
+    deadlineAt === (timeLimit?.deadline ?? null) ? runOut() : show('The time limit the bar showed has already run out or started again, so dev ran out none. Press Run out the timer again to run out the one it shows now.');
+
   // The wake runs at its own time, as the engine refuses one run before it is due.
   const runNextWake = async (at: number): Promise<void> => {
     const due = await call('due');
@@ -474,7 +503,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if ('seat' in message) await seatChange(message, page);
     else if (message.type === 'playback') heard(message, page);
     else if (message.type === 'wake') await runNextWake(message.at);
-    else if (message.type === 'expire') await runOut();
+    else if (message.type === 'expire') await runOutShown(message.deadlineAt);
     else await startOver(message);
     await playOwed();
   };
@@ -550,6 +579,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     close: async () => {
       closed = true;
       clock.arm(null, () => {});
+      deadlines.arm(null, () => {});
       for (const timer of [...departing.values(), ...held.values(), ...closing.values()]) clearTimeout(timer);
       await Promise.all([current.table.close(), current.search.terminate()]);
     },

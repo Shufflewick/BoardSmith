@@ -11,7 +11,7 @@ import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
 const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; stateView: boolean; notice: string }>();
-const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: []; wake: [at: number]; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
+const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: [deadlineAt: number | null]; wake: [at: number]; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
 
 const seatMenuOpen = ref(false);
 const moreOpen = ref(false);
@@ -20,7 +20,7 @@ const setupOpen = ref(false);
 const debugOpen = ref(false);
 const root = ref<HTMLElement | null>(null);
 const seatLabel = computed(() => (props.following ? `Following · Seat ${props.seat}` : `Seat ${props.seat}`));
-const timerTitle = computed(() => (props.table.timer === null ? '' : `The time limit is ${props.table.timer.seconds} seconds; when it runs out the platform makes ${props.table.timer.idle} for each seat it is offered and available to.`));
+const timerTitle = computed(() => (props.table.timer === null ? '' : `The time limit is ${props.table.timer.seconds} seconds; when it runs out, dev makes ${props.table.timer.idle} for each seat it is offered and available to, as the platform does. This runs it out now.`));
 
 function closeMenus(): void {
   seatMenuOpen.value = false;
@@ -92,7 +92,7 @@ function chosen(act: () => void): void {
           type="button"
           class="dev-bar__button"
           :title="timerTitle"
-          @click="chosen(() => emit('expire'))"
+          @click="chosen(() => emit('expire', table.deadlineAt))"
         >Run out the timer</button>
         <button
           v-if="table.nextWake !== null"

@@ -143,7 +143,7 @@ createApp({
           onLeave: () => send({ type: 'leave', seat }),
           onRestart: () => send({ type: 'restart' }),
           onSave: () => send({ type: 'save' }),
-          onExpire: () => send({ type: 'expire' }),
+          onExpire: (deadlineAt: number | null) => send({ type: 'expire', deadlineAt }),
           onWake: (at: number) => send({ type: 'wake', at }),
           onTravel: (to: number) => send({ type: 'travel', to }),
           onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
