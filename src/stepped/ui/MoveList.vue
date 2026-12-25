@@ -4,18 +4,27 @@ import type { Offer } from '../moves.js';
 import HelpTip from './HelpTip.vue';
 import { useSeat } from './seat.js';
 
-defineProps<{
+const props = defineProps<{
   named: (move: string, label: string) => string;
 }>();
 
 const seat = useSeat();
 const idPrefix = useId();
 
+// `why` is a greyed move's reason: its button points at it, and its tip shows it.
+const row = (offer: Offer) => ({
+  move: offer.move,
+  name: props.named(offer.move, offer.label),
+  help: offer.prompt,
+  why: offer.available ? undefined : { id: `${idPrefix}-${offer.move}`, reason: offer.reason },
+  tipped: Boolean(offer.prompt) || !offer.available,
+});
+
 // The moves with no group come first; each group sits where its first move sorts.
 const groups = computed(() => {
   const byName = new Map<string, Offer[]>();
   for (const offer of seat.moves) byName.set(offer.group ?? '', [...(byName.get(offer.group ?? '') ?? []), offer]);
-  return [...byName].map(([name, moves]) => ({ name, moves })).sort((a, b) => Number(a.name !== '') - Number(b.name !== ''));
+  return [...byName].map(([name, moves]) => ({ name, rows: moves.map(row) })).sort((a, b) => Number(a.name !== '') - Number(b.name !== ''));
 });
 </script>
 
@@ -24,11 +33,11 @@ const groups = computed(() => {
     <section v-for="group in groups" :key="group.name" class="bs-stepped-panel__group">
       <h3 v-if="group.name">{{ group.name }}</h3>
       <ul>
-        <li v-for="offer in group.moves" :key="offer.move">
-          <button type="button" :aria-disabled="!offer.available" :aria-describedby="offer.available ? undefined : `${idPrefix}-${offer.move}`" @click="seat.start(offer.move)">{{ named(offer.move, offer.label) }}</button>
+        <li v-for="{ move, name, help, why, tipped } in group.rows" :key="move">
+          <button type="button" :aria-disabled="why !== undefined" :aria-describedby="why?.id" @click="seat.start(move)">{{ name }}</button>
           <!-- Hidden, yet read out with the greyed button it describes. -->
-          <span v-if="!offer.available" :id="`${idPrefix}-${offer.move}`" class="bs-stepped-panel__reason" hidden>{{ offer.reason }}</span>
-          <HelpTip v-if="offer.prompt || !offer.available" :of="named(offer.move, offer.label)" :reason="offer.available ? undefined : offer.reason" :help="offer.prompt" />
+          <span v-if="why" :id="why.id" class="bs-stepped-panel__reason" hidden>{{ why.reason }}</span>
+          <HelpTip v-if="tipped" :of="name" :reason="why?.reason" :help="help" />
         </li>
       </ul>
     </section>

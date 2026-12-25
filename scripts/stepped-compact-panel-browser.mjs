@@ -112,6 +112,12 @@ async function tipShows(page, move, words) {
   return tip;
 }
 
+async function restHelpByKey(page) {
+  await tableOf(page).getByRole('button', { name: 'Help for Rest' }).focus();
+  await page.keyboard.press('Enter');
+  return tipShows(page, 'Rest', HELP);
+}
+
 await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl, engine }) => {
   // WebKit, like Safari, tabs only to text fields; Option-Tab reaches every control.
   const tab = engine === 'webkit' ? 'Alt+Tab' : 'Tab';
@@ -154,23 +160,17 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
     });
 
     await check('1440px: help opened from the keyboard closes when Tab leaves its "?"', async () => {
-      const help = deskBar.getByRole('button', { name: 'Help for Rest' });
-      await help.focus();
-      await desk.keyboard.press('Enter');
-      const tip = await tipShows(desk, 'Rest', HELP);
+      const tip = await restHelpByKey(desk);
       await desk.keyboard.press(tab);
       await tip.waitFor({ state: 'hidden', timeout: 5_000 });
     });
 
     await check('1440px: help closes when its "?" moves, or is hidden with the panel', async () => {
-      const help = deskBar.getByRole('button', { name: 'Help for Rest' });
-      await help.focus();
-      await desk.keyboard.press('Enter');
-      const tip = await tipShows(desk, 'Rest', HELP);
+      const tip = await restHelpByKey(desk);
       await desk.setViewportSize({ width: 1440, height: 700 });
       await tip.waitFor({ state: 'hidden', timeout: 5_000 });
       await desk.setViewportSize({ width: 1440, height: 900 });
-      await help.hover();
+      await deskBar.getByRole('button', { name: 'Help for Rest' }).hover();
       await tipShows(desk, 'Rest', HELP);
       const hideBar = (hidden) => deskBar.evaluate((bar, display) => { bar.style.display = display; }, hidden ? 'none' : '');
       await hideBar(true);
