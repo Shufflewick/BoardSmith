@@ -411,6 +411,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (result.ok) await playOwed();
   };
 
+  const sitDown = (page: (message: ToPage) => void, seat: number, mode: SeatMode): void => {
+    if (!SEAT_MODES.includes(mode)) throw new Error(`The page sent the seat mode ${JSON.stringify(mode)}, not one of ${SEAT_MODES.join(', ')}. Reload the page.`);
+    pages.set(page, seat);
+    modes.set(page, mode);
+    clearTimeout(closing.get(seat));
+    closing.delete(seat);
+  };
+
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
   const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' | 'colour' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
@@ -419,11 +427,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     // A page closed while its message waited its turn shows nothing.
     if (!pages.has(page)) return;
     if (message.type === 'leave') return show(await changePresence(seat, 'leave'));
-    if (!SEAT_MODES.includes(message.mode)) throw new Error(`The page sent the seat mode ${JSON.stringify(message.mode)}, not one of ${SEAT_MODES.join(', ')}. Reload the page.`);
-    pages.set(page, seat);
-    modes.set(page, message.mode);
-    clearTimeout(closing.get(seat));
-    closing.delete(seat);
+    sitDown(page, seat, message.mode);
     await show(message.mode === 'againstBots' && !current.hasBot ? 'This game has no bot, so no seat is played for you. Give its rules.game a bot (see Bots in the docs) to play against it.' : undefined);
   };
 
