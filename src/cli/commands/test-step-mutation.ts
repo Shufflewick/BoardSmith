@@ -993,8 +993,7 @@ async function killFollowUps(
   });
 }
 
-// Follow-ups run only for tests a sampled mutant was in code of, so they say nothing about any other test (#2202).
-// A mutant that timed out shows nothing about a test, so it is not one the test passed under.
+// A mutant that timed out, or a follow-up for a test no sampled mutant reached, shows nothing about that test (#2202).
 function judgeTests(
   tests: Outcome[],
   runs: ReadonlyMap<string, CodeRun[] | undefined>,
