@@ -163,7 +163,7 @@ must always give the same game.
 ### Moves and picks
 
 A move says who may make it (`who`), when it is available (`when`, which
-returns `true` or the reason shown beside the greyed move), what the seat picks,
+returns `true` or the reason behind the "?" beside the greyed move), what the seat picks,
 and what it does (`apply`):
 
 ```ts

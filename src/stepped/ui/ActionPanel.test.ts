@@ -19,7 +19,7 @@ const bazaar = market.game({
     rest: trade('Rest', { order: 0 }),
     wait: trade('Wait', { group: '', order: 0 }),
     buy: trade('Buy', { group: 'Trade', prompt: 'Spend a coin on a good', order: 1 }),
-    pray: trade('Pray', { group: 'Temple', order: 2 }),
+    pray: trade('Pray', { group: 'Temple', prompt: 'Ask the gods for a coin', order: 2 }),
     sell: trade('Sell', { group: 'Trade', order: 3 }),
   },
 });
@@ -232,17 +232,33 @@ describe('the action panel', () => {
     expect(undoShown()).toBe(false);
   });
 
-  it("lists each move under its group, in the moves' order, with the move's prompt beside it", async () => {
+  it("lists each move under its group, in the moves' order, with its help behind a \"?\" beside it", async () => {
     const { wrapper } = await panelOn(table(bazaar, start(bazaar, { seed: 'bazaar', seats: 1 }).state));
     const groups = wrapper.findAll('.bs-stepped-panel__group').map((group) => ({
       heading: group.find('h3').exists() ? group.get('h3').text() : null,
-      moves: group.findAll('li').map((item) => item.findAll('button, span').map((part) => part.text())),
+      moves: group.findAll('li').map((item) => item.findAll('button, span').map((part) => part.attributes('aria-label') ?? part.text())),
     }));
     expect(groups).toEqual([
       { heading: null, moves: [['Rest'], ['Wait']] },
-      { heading: 'Trade', moves: [['Buy', 'Spend a coin on a good'], ['Sell']] },
-      { heading: 'Temple', moves: [['Pray']] },
+      { heading: 'Trade', moves: [['Buy', 'Help for Buy'], ['Sell']] },
+      { heading: 'Temple', moves: [['Pray', 'Help for Pray']] },
     ]);
+  });
+
+  it('shows one help at a time, opened from the keyboard, and puts it away on Escape', async () => {
+    const { wrapper } = await panelOn(table(bazaar, start(bazaar, { seed: 'bazaar', seats: 1 }).state));
+    const shown = () => [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].filter((tip) => tip.style.display !== 'none').map((tip) => tip.textContent?.trim());
+    const pressKeyOn = (label: string) => wrapper.get(`button[aria-label="${label}"]`).trigger('click', { detail: 0 });
+    expect(shown()).toEqual([]);
+    const described = wrapper.get('button[aria-label="Help for Buy"]').attributes('aria-describedby');
+    expect(document.getElementById(described!)?.textContent, 'a screen reader reads the help when its "?" takes focus, before it opens').toBe('Spend a coin on a good');
+    await pressKeyOn('Help for Buy');
+    expect(shown()).toEqual(['Spend a coin on a good']);
+    await pressKeyOn('Help for Pray');
+    expect(shown()).toEqual(['Ask the gods for a coin']);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(shown()).toEqual([]);
   });
 
   it('offers a spectator no Undo', async () => {

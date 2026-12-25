@@ -32,10 +32,10 @@ The page keeps the panel open, and offers no way to close it, while the board ca
 
 Once that passes, the panel goes back to what the player chose. A board that declares every move the seat is offered starts with the panel closed, so the board has the screen.
 
-The panel lists the seat's moves as buttons, in each move's `order` (lowest first), with each move's `prompt` beside it. Moves with no `group` come first; each `group` follows under its name as a heading, where its first move sorts.
+The panel lists the seat's moves as buttons, in each move's `order` (lowest first), and a move with a `prompt` has a "?" beside it that opens the prompt as a tip, on hover, a tap or the keyboard. Moves with no `group` come first; each `group` follows under its name as a heading, where its first move sorts.
 
 - An **available** move is a plain button. Pressing it starts the move.
-- An **unavailable** move (its seat is in `who`, but `when` returned a reason) is listed with `aria-disabled` and its reason beside it. Pressing it shows the reason as the panel's error.
+- An **unavailable** move (its seat is in `who`, but `when` returned a reason) is listed with `aria-disabled`, and its "?" opens the reason above the prompt. Pressing the move shows the reason as the panel's error.
 - A move the seat is not in `who` for is not listed.
 
 Once a move is started, the panel shows its label and the prompt of the pick it needs next (or the pick's name when it has no prompt), then controls for that pick:
@@ -436,7 +436,7 @@ A tapped element keeps `:hover` until the next tap somewhere else, so a hover st
 }
 ```
 
-Never show information only on hover. A coordinate, a card's text or why something cannot be chosen must also show on a press, on keyboard focus, or all the time. A `title` tooltip does nothing on touch. The Action Panel already shows each unavailable move's reason as text.
+Never show information only on hover. A coordinate, a card's text or why something cannot be chosen must also show on a press, on keyboard focus, or all the time. A `title` tooltip does nothing on touch. The Action Panel already shows each unavailable move's reason on a press of the move or its "?".
 
 ### Edges, notches and safe areas
 
