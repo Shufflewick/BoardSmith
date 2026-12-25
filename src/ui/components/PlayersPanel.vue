@@ -145,6 +145,8 @@ const overflowText = computed(() => `and ${hiddenCount.value} ${hiddenCount.valu
 
 defineSlots<{
   'player-stats'(props: { player: Player }): any;
+  // Across the card, under its token, name and stats.
+  'player-details'(props: { player: Player }): any;
   // Beside the name row rather than under it, which keeps each seat short.
   'player-token-extra'(props: { player: Player }): any;
   // Under the token in the collapsed rail, beside it in the phone strip.
@@ -213,6 +215,8 @@ defineSlots<{
         </div>
         <slot name="player-stats" :player="player"></slot>
       </div>
+
+      <div class="player-details"><slot name="player-details" :player="player"></slot></div>
     </div>
 
     <p v-if="hiddenCount > 0" class="players-overflow">{{ overflowText }}</p>
@@ -271,6 +275,16 @@ defineSlots<{
 
 .player-info {
   min-width: 0;
+}
+
+.player-details {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* Gone from the grid, so a card with no details keeps no gap for them. */
+.player-details:empty {
+  display: none;
 }
 
 .player-name-row {

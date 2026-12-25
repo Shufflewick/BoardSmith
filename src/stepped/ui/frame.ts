@@ -266,7 +266,7 @@ function coverageOf(coverage: Module | undefined, board: Component | undefined):
 /** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
 export function mountTable(
   target: string | Element,
-  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component; readonly firstTurnTip?: FirstTurnTip } = {},
+  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component; readonly playerDetails?: Component; readonly firstTurnTip?: FirstTurnTip } = {},
 ): void {
   const labels = labelsOf(options.labels);
   const coverage = coverageOf(options.coverage, options.board);
@@ -278,6 +278,6 @@ export function mountTable(
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, labels, coverage, playerStats: options.playerStats }).mount(target);
+  createApp(TablePage, { frame, board: options.board, labels, coverage, playerStats: options.playerStats, playerDetails: options.playerDetails }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
 }
