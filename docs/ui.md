@@ -12,7 +12,7 @@ The page is BoardSmith's game shell, the same one every engine's game is drawn i
 
 - **The board**: the game's `src/ui/Board.vue`, or with no board the game's state, every top-level field of the seat's view as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
 - **The players**: a card for each seat the host names, with "(You)" on the seat this page shows and the game's player stats when it has them (see [The players](#the-players)).
-- **The message log**: the lines the rules `log`, only those addressed to this seat, oldest first.
+- **The message log**: the lines the rules `log`, only those addressed to this seat, newest first. A player who has scrolled down to older lines keeps their place when a line arrives.
 - **The Action Panel**, described below, under the board while it is open.
 - **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (reduced motion), and the host's items (home, help, chat, leave) when the host offers them.
 - **An ending line** over the board once the game is over (see [Game over](#game-over)).

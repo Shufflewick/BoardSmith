@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // The message log in the sidebar: in full where the sidebar is wide, and behind a button that opens it over the board where the sidebar is only its rail.
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { handleEscape } from '../../ui/utils/escape.js';
 import './controls.css';
 
 const props = defineProps<{ lines: readonly string[]; rail: boolean; unread: number }>();
 const emit = defineEmits<{ shown: [shown: boolean] }>();
+
+// Newest first, each line keyed by its place in the log, so the lines already drawn stay as they are when one arrives.
+const newestFirst = computed(() => props.lines.map((text, place) => ({ text, place })).reverse());
 
 const open = ref(false);
 const opener = ref<HTMLButtonElement | null>(null);
@@ -17,6 +20,32 @@ watch(() => props.rail, (rail) => {
   if (!rail) open.value = false;
 });
 watch([() => props.rail, open], ([rail, isOpen]) => emit('shown', !rail || isOpen), { immediate: true });
+
+// A player reading past the newest line keeps their place whatever changes above them, the players' cards included: by hand, as WebKit anchors no scroll.
+const log = ref<HTMLElement | null>(null);
+watch(log, (section, _previous, onCleanup) => {
+  if (!section) return;
+  // The sidebar scrolls the log with the players' cards; over the board, the log scrolls itself.
+  const area = props.rail ? section : section.parentElement!;
+  let height = area.scrollHeight;
+  let fromEnd = 0;
+  let reading = false;
+  const hold = () => {
+    // A phone menu closed and opened again starts at the newest line, where some browsers bring back the old scroll.
+    if (height === 0) area.scrollTop = 0;
+    else if (reading && area.scrollHeight !== height) area.scrollTop = area.scrollHeight - fromEnd;
+    height = area.scrollHeight;
+    fromEnd = height - area.scrollTop;
+    reading = section.querySelector('ol')!.getBoundingClientRect().top < area.getBoundingClientRect().top;
+  };
+  const observer = new ResizeObserver(hold);
+  for (const el of [area, ...area.children]) observer.observe(el);
+  area.addEventListener('scroll', hold, { passive: true });
+  onCleanup(() => {
+    observer.disconnect();
+    area.removeEventListener('scroll', hold);
+  });
+}, { flush: 'post' });
 
 // A held Enter repeats a click, and each click moves focus to the other button, so the log would flick open and shut.
 const once = (event: KeyboardEvent) => {
@@ -30,9 +59,10 @@ function close(): void {
 </script>
 
 <template>
-  <section v-if="!rail" class="bs-stepped-log" aria-label="Message log">
-    <ol>
-      <li v-for="(line, index) in lines" :key="index">{{ line }}</li>
+  <!-- Safari hides that a list is one once its markers are gone, so each says its role. -->
+  <section v-if="!rail" ref="log" class="bs-stepped-log" aria-label="Message log">
+    <ol role="list">
+      <li v-for="line in newestFirst" :key="line.place">{{ line.text }}</li>
     </ol>
   </section>
   <template v-else>
@@ -50,10 +80,10 @@ function close(): void {
       Log<span v-if="unread > 0" class="bs-stepped-log__unread" aria-hidden="true">{{ unread }}</span>
     </button>
     <Teleport v-if="open" to="#bs-game-modal">
-      <section id="bs-stepped-log" class="bs-stepped-log bs-stepped-log--over" aria-label="Message log" tabindex="-1" @keydown.enter="once" @keydown="handleEscape($event, close)">
+      <section id="bs-stepped-log" ref="log" class="bs-stepped-log bs-stepped-log--over" aria-label="Message log" tabindex="-1" @keydown.enter="once" @keydown="handleEscape($event, close)">
         <button ref="closer" class="bs-stepped-log__close" type="button" aria-label="Close message log" @click="close">×</button>
-        <ol>
-          <li v-for="(line, index) in lines" :key="index">{{ line }}</li>
+        <ol role="list">
+          <li v-for="line in newestFirst" :key="line.place">{{ line.text }}</li>
         </ol>
       </section>
     </Teleport>
@@ -64,11 +94,18 @@ function close(): void {
 .bs-stepped-log {
   margin-top: var(--bsg-s3);
   font-size: var(--bsg-text-sm);
+  /* With no card in view, some browsers would hold the line that was newest and hide the one that arrived. */
+  overflow-anchor: none;
 }
 
 .bs-stepped-log ol {
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bs-stepped-log li + li {
+  margin-top: var(--bsg-s2);
 }
 
 .bs-stepped-log--over {
