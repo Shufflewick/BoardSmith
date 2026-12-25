@@ -58,6 +58,8 @@ const coverage: BoardCoverage<typeof game> = ['take'];
 export default coverage;
 `;
 
+const CONFIG = JSON.stringify({ name: 'stepped-fixture', backend: 'table', firstTurnTip: 'Leave your opponent four stones, and whatever they take, you can take the last one.' });
+
 const tableOf = (page) => page.frameLocator('iframe');
 const shell = (page) => tableOf(page).locator('.game-shell__game');
 
@@ -132,7 +134,7 @@ async function assertSideScrollByKeyboard(page, from) {
 }
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);
@@ -197,6 +199,23 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     });
     await check("phone: with no host control to make room for, the menu button sits at the strip's right edge", async () => {
       await assertMenuAtEdge(tableOf(phone));
+    });
+    await check("the first-turn tip is dismissed by a small unbordered control, 44px to a thumb, that stays out of the corner a host draws in (#2196)", async () => {
+      for (const page of [desktop, phone]) {
+        const seen = await tableOf(page).getByRole('note').evaluate((tip) => {
+          const button = tip.querySelector('button');
+          const bar = tip.closest('[data-bs-host-bar]');
+          // The corner is a host's only where the shell draws no bar for it.
+          bar?.removeAttribute('data-bs-host-bar');
+          const { width, height, right } = button.getBoundingClientRect();
+          const corner = tip.ownerDocument.documentElement.clientWidth - parseFloat(getComputedStyle(tip).getPropertyValue('--bsg-host-corner-width'));
+          bar?.setAttribute('data-bs-host-bar', '');
+          return { width, height, right, corner, border: getComputedStyle(button).borderTopStyle };
+        });
+        assert(seen.width >= 44 && seen.height >= 44, `the control is ${seen.width}x${seen.height}, under the 44x44 a thumb needs`);
+        assert(seen.border === 'none', `the control has a ${seen.border} border, as a move's button does`);
+        assert(seen.corner < page.viewportSize().width && seen.right <= seen.corner, `the control ends at ${seen.right}px, in the host's corner, which starts at ${seen.corner}px`);
+      }
     });
     await check("phone: another seat's move is counted on the menu button until the menu is opened", async () => {
       await tableOf(desktop).getByRole('button', { name: 'Take 3' }).click();
