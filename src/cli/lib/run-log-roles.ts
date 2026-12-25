@@ -237,16 +237,19 @@ class RunLogChecker {
     if (failed.role !== undefined && d.role !== undefined) {
       const role = retryRole(failure);
       if (role === undefined) return `${d.name} retries ${failure.name}, but ${designerDecides(failure)}`;
-      const early = movedUpEarly(failure, d.role);
-      if (d.role !== role && !(early && this.designerAccepted(d))) {
-        const refusal = `${d.name} retries ${failure.name} at ${d.role}, but ${described(failure)}. ${howToRetry(failure, role)}`;
-        return early ? `${refusal} ${howToRecordAcceptance(d)}` : refusal;
-      }
+      const wrongRole = d.role === role ? undefined : this.wrongRoleProblem(d, failure, role);
+      if (wrongRole !== undefined) return wrongRole;
       d.attempt = d.role === failed.role ? failed.attempt + 1 : 1;
     }
     failure.answeredBy = d.name;
     d.parent = failed;
     return undefined;
+  }
+
+  private wrongRoleProblem(d: Dispatch, failure: Failure, role: DispatchRole): string | undefined {
+    const refusal = `${d.name} retries ${failure.name} at ${d.role}, but ${described(failure)}. ${howToRetry(failure, role)}`;
+    if (!movedUpEarly(failure, d.role!)) return refusal;
+    return this.designerAccepted(d) ? undefined : `${refusal} ${howToRecordAcceptance(d)}`;
   }
 
   private unnamedRetryProblem(d: Dispatch): string | undefined {
