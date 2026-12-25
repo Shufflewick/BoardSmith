@@ -483,6 +483,9 @@ tab, and `--port <number>` picks the port. The tab follows whose turn it is: it
 plays whichever seat the game awaits, never a bot's, so you can play every seat
 in it. The seat menu at the left of the bar stops it on one seat, as an address
 with `?seat=2` does, and its "Follow whose turn it is" starts following again.
+Switching "Follow whose turn it is" off keeps the tab on its seat and, for a
+game with a bot, seats the bot in every seat no tab has open, at once and in the
+game being played; see [Bots](./bots.md#playing-against-the-bot).
 
 The page is the one a player gets on ShufflewickPub. With no board of your own
 it lists every field of the seat's view, the Action Panel beside it lists the

@@ -381,14 +381,105 @@ describe("boardsmith dev's deal from the dev bar", () => {
 
   it('tells each page which seats have a page open, again when one closes', async () => {
     const { host, page, told } = await hosted();
-    await page.receive({ type: 'seat', seat: 2 });
+    await page.receive({ type: 'seat', seat: 2, mode: 'seated' });
     expect(told.at(-1)).toMatchObject({ type: 'table', openSeats: [2] });
     const other = await host.join(() => {});
-    await other.receive({ type: 'seat', seat: 1 });
+    await other.receive({ type: 'seat', seat: 1, mode: 'seated' });
     expect(told.at(-1)).toMatchObject({ type: 'table', openSeats: [1, 2] });
     other.leave();
     await page.receive({ type: 'playback', holding: false });
     expect(told.filter((message) => message.type === 'table').at(-1)).toMatchObject({ openSeats: [2] });
+  });
+});
+
+describe("boardsmith dev's bot for a tab that stops following turns (#2205)", () => {
+  const tables = (told: readonly ToPage[]) => told.filter((message): message is Shown => message.type === 'table');
+
+  it('seats the bot in the seat no tab has open, which makes the move already due, and gives the seat back once the tab follows again', async () => {
+    const { told, page, take, tableWhere } = await hosted();
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    await take(1, 1);
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [2], notice: 'A bot plays seat 2, which no tab has open, while a tab plays against the bots. Switch Follow whose turn it is back on to give it back.' });
+    const moved = await tableWhere((table) => table.moves.length === 2);
+    expect(moved.moves[0]).toEqual({ seat: 1, move: 'take', picks: { count: 1 } });
+    await page.receive({ type: 'seat', seat: 1, mode: 'following' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [], notice: 'The bot no longer plays seat 2.' });
+  });
+
+  it('seats no bot while another tab follows whose turn it is, as that tab plays every seat', async () => {
+    const { host, told, page } = await hosted();
+    const other = await host.join(() => {});
+    await other.receive({ type: 'seat', seat: 2, mode: 'following' });
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    await other.receive({ type: 'seat', seat: 1, mode: 'following' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [] });
+  });
+
+  it('waits a moment before seating the bot in the seat of a tab that closed, as a reloaded tab comes back', async () => {
+    const { host, told, page, take, tableWhere } = await hosted();
+    const other = await host.join(() => {});
+    await other.receive({ type: 'seat', seat: 2, mode: 'seated' });
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    await take(1, 1);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      other.leave();
+      await page.receive({ type: 'playback', holding: false });
+      expect(tables(told).at(-1)).toMatchObject({ bots: [], moves: [{ seat: 1 }] });
+      vi.advanceTimersByTime(2000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await tableWhere((table) => table.bots.includes(2) && table.moves.length === 2);
+  });
+
+  it('moves a tab on a seat a deal drops to seat 1 before the bots take the seats left, and names every seat they take', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': rulesSource().replace('max: 2', 'max: 3') });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 3, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const { told, page, tableWhere } = listening();
+    const open = await host.join(page);
+    await open.receive({ type: 'seat', seat: 3, mode: 'againstBots' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [1, 2], notice: 'A bot plays seats 1 and 2, which no tab has open, while a tab plays against the bots. Switch Follow whose turn it is back on to give them back.' });
+    await tableWhere((table) => table.frames[3]!.isComplete);
+    await open.receive({ type: 'deal', seed: 'two', seats: 2, options: {} });
+    expect(tables(told).at(-1)).toMatchObject({ seats: 2, bots: [2], openSeats: [1], moves: [] });
+  });
+
+  it('never seats the bot in a seat a tab has open, and keeps the --bot seats when the tab follows again', async () => {
+    const { host, told, page } = await hosted();
+    const other = await host.join(() => {});
+    await other.receive({ type: 'seat', seat: 2, mode: 'seated' });
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [] });
+
+    const named = await hosted(undefined, [2]);
+    await named.page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    await named.page.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    expect(tables(named.told).at(-1)).toMatchObject({ bots: [2] });
+  });
+
+  it('keeps the bot in its seat through a reload of the rules, where it still plays', async () => {
+    const { told, page, take, edit, tableWhere } = await hosted();
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    expect(await edit(rulesSource())).toMatchObject({ type: 'table', bots: [2], notice: 'Reloaded the rules after src/rules/index.ts changed, and replayed the moves.' });
+    await take(1, 1);
+    await tableWhere((table) => table.moves.length === 2);
+    expect(tables(told).at(-1)!.bots).toEqual([2]);
+  });
+
+  it('says so when the game has no bot to play the other seats, and seats the bot once the rules give the game one', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': timedSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [], notice: 'This game has no bot, so no seat is played for you. Give its rules.game a bot (see Bots in the docs) to play against it.' });
+    writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), timedSource.replace(/\}\);\n$/, '  bot: { fill: (view) => view, score: () => 0.5 },\n});\n'));
+    await host.reload(join(cwd, 'src', 'rules', 'index.ts'));
+    expect(tables(told).at(-1)).toMatchObject({ bots: [2] });
   });
 });
 
@@ -504,10 +595,10 @@ describe("boardsmith dev's table for a boardsmith/stepped world with presence ha
       if (waiting !== null && comings().length >= waiting.until) waiting.resolve();
     };
     const first = await host.join(watch);
-    await first.receive({ type: 'seat', seat: 1 });
+    await first.receive({ type: 'seat', seat: 1, mode: 'seated' });
     const second = await host.join(() => {});
-    await second.receive({ type: 'seat', seat: 1 });
-    await second.receive({ type: 'seat', seat: 2 });
+    await second.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    await second.receive({ type: 'seat', seat: 2, mode: 'seated' });
     expect(comings()).toEqual(['arrive 1', 'arrive 2']);
 
     await first.receive({ type: 'leave', seat: 1 });
@@ -522,18 +613,18 @@ describe("boardsmith dev's table for a boardsmith/stepped world with presence ha
   it('never seats a page that closed before its seat message ran', async () => {
     const { host, comings } = await porch();
     const watcher = await host.join(() => {});
-    await watcher.receive({ type: 'seat', seat: 1 });
+    await watcher.receive({ type: 'seat', seat: 1, mode: 'seated' });
     const closed = await host.join(() => {});
     closed.leave();
-    await closed.receive({ type: 'seat', seat: 2 });
-    await watcher.receive({ type: 'seat', seat: 1 });
+    await closed.receive({ type: 'seat', seat: 2, mode: 'seated' });
+    await watcher.receive({ type: 'seat', seat: 1, mode: 'seated' });
     expect(comings()).toEqual(['arrive 1']);
   });
 
   it('arrives a seat whose page is open once a move made back in time drops the arrive it had', async () => {
     const { host, comings, moves } = await porch();
     const page = await host.join(() => {});
-    await page.receive({ type: 'seat', seat: 1 });
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
     await page.receive({ type: 'travel', to: 0 });
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'wave', picks: {}, step: 0 } });
     expect(moves()).toEqual(['wave', 'arrive 1']);
@@ -684,7 +775,7 @@ describe("boardsmith dev's bot and a board's playback", () => {
     const page = await host.join((message) => told.push(message));
     const { told: watched, page: watching, tableWhere } = listening();
     await host.join(watching);
-    await page.receive({ type: 'seat', seat: 1 });
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
     const last = () => told.filter((message) => message.type === 'table').at(-1)!;
     const moves = () => watched.filter((message) => message.type === 'table').at(-1)!.moves.length;
     let requests = 0;
@@ -729,7 +820,7 @@ describe("boardsmith dev's bot and a board's playback", () => {
     const answers = [frame.shown(last(), 2, false)];
     await shout(1);
     answers.push(frame.shown(last(), 2, false));
-    await page.receive({ type: 'seat', seat: 2 });
+    await page.receive({ type: 'seat', seat: 2, mode: 'seated' });
     expect(moves()).toBe(2);
     for (const eventsId of answers) if (eventsId !== undefined) await page.receive({ type: 'playback', holding: false, eventsId });
     await botMoved();
@@ -743,7 +834,7 @@ describe("boardsmith dev's bot and a board's playback", () => {
     expect(frame.shown(last(), 2, true)).toBeUndefined();
     await shout(1);
     expect(frame.shown(last(), 2, true)).toBeUndefined();
-    await page.receive({ type: 'seat', seat: 2 });
+    await page.receive({ type: 'seat', seat: 2, mode: 'seated' });
     expect(moves()).toBe(2);
     await page.receive({ type: 'playback', holding: false, eventsId: playing });
     expect(moves()).toBe(2);
@@ -759,7 +850,7 @@ describe("boardsmith dev's bot and a board's playback", () => {
     await shout(2);
     const newer = last().eventsId;
     expect(frame.shown(last(), 2, true)).toBeUndefined();
-    await page.receive({ type: 'seat', seat: 2 });
+    await page.receive({ type: 'seat', seat: 2, mode: 'seated' });
     await page.receive({ type: 'playback', holding: false, eventsId: frame.ended(newer) });
     await botMoved();
   });

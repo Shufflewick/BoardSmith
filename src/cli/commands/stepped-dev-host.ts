@@ -37,11 +37,15 @@ export type FromPage =
   | { readonly type: 'save' }
   // The dev bar's stand-in for the lobby's colour picker: the seat takes the palette's colour of this id.
   | { readonly type: 'colour'; readonly seat: number; readonly colour: string }
-  // The seat this page shows, sent when it opens and when it changes seat.
-  | { readonly type: 'seat'; readonly seat: number }
+  // The seat this page shows, sent when it opens and when it changes seat or switches Follow whose turn it is.
+  | { readonly type: 'seat'; readonly seat: number; readonly mode: SeatMode }
   // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes, naming the last table's eventsId it was shown.
   | { readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
   | { readonly type: 'leave'; readonly seat: number };
+
+// A tab follows whose turn it is, playing every seat no bot plays; stays on the seat chosen; or, with Follow switched off, plays its seat against the bots, which take each seat no tab has open (#2205).
+export type SeatMode = 'following' | 'seated' | 'againstBots';
+const SEAT_MODES: readonly string[] = ['following', 'seated', 'againstBots'] satisfies readonly SeatMode[];
 
 export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: SteppedTableCalls['play' | 'nextPick' | 'undo'][1] }
@@ -86,6 +90,7 @@ function messageOf(error: unknown): string {
 interface SteppedWorkers {
   readonly table: RulesWorker;
   readonly search: RulesWorker;
+  readonly hasBot: boolean;
 }
 
 async function startSteppedWorkers(cwd: string, rulesPath: string, start: SteppedTableStart): Promise<SteppedWorkers & SteppedTableReady> {
@@ -120,6 +125,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // The state an edit started the table from, which a reload keeps and a new game drops.
   let edited: RecordedPosition | null = null;
   let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: [], carried, bots });
+  // The seats the table's bots play: the --bot seats, and while a tab plays against the bots, each seat no tab has open (#2205).
+  let seatedBots: readonly number[] = bots;
   let standing: readonly RecordedStep[] = [];
   // Each seat's colour, never two the same: a seat keeps its own through a deal, and a new seat takes the first colour no seat has, as the lobby gives one.
   const coloured = (kept: readonly SeatColour[], seats: number): SeatColour[] => {
@@ -141,6 +148,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let timeLimit: Clock | null = null;
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
+  const modes = new Map<(message: ToPage) => void, SeatMode>();
+  // The seats of tabs closed a moment ago, which no bot takes before the grace, as a reloaded tab comes back to its seat.
+  const closing = new Map<number, ReturnType<typeof setTimeout>>();
   const departing = new Map<number, ReturnType<typeof setTimeout>>();
   // The pages the bots wait for, each holding a playback or not yet having said whether the last events it was sent start one, until the wait runs out.
   const held = new Map<(message: ToPage) => void, ReturnType<typeof setTimeout>>();
@@ -240,13 +250,31 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     return told;
   };
 
+  // Seated before the table is shown, so the page sees who plays each seat and the bot plays its move, if due, next.
+  const seatBots = async (): Promise<string | undefined> => {
+    const asked = [...modes.values()];
+    const empty = current.hasBot && asked.includes('againstBots') && !asked.includes('following') ? Array.from({ length: deal.seats }, (_, i) => i + 1).filter((seat) => !showing(seat) && !closing.has(seat)) : [];
+    const wanted = [...new Set([...bots, ...empty])].sort((a, b) => a - b);
+    const taken = wanted.filter((seat) => !seatedBots.includes(seat));
+    const freed = seatedBots.filter((seat) => !wanted.includes(seat));
+    if (taken.length === 0 && freed.length === 0) return undefined;
+    await call('setBots', wanted);
+    seatedBots = wanted;
+    const seats = (list: readonly number[]) => `seat${list.length === 1 ? '' : 's'} ${new Intl.ListFormat('en').format(list.map(String))}`;
+    const told = [];
+    if (taken.length > 0) told.push(`A bot plays ${seats(taken)}, which no tab has open, while a tab plays against the bots. Switch Follow whose turn it is back on to give ${taken.length === 1 ? 'it' : 'them'} back.`);
+    if (freed.length > 0) told.push(`The bot no longer plays ${seats(freed)}.`);
+    return told.join(' ');
+  };
+
   const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys()): Promise<void> => {
     let message: ToPage;
     try {
       const refused = await settle();
+      const seated = await seatBots();
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
-      const told = [shown.notice, notice, ...refused].filter((said) => said !== undefined).join(' ');
+      const told = [shown.notice, notice, ...refused, seated].filter((said) => said !== undefined).join(' ');
       const serverNow = Date.now();
       timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
       tables += 1;
@@ -383,6 +411,14 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (result.ok) await playOwed();
   };
 
+  const sitDown = (page: (message: ToPage) => void, seat: number, mode: SeatMode): void => {
+    if (!SEAT_MODES.includes(mode)) throw new Error(`The page sent the seat mode ${JSON.stringify(mode)}, not one of ${SEAT_MODES.join(', ')}. Reload the page.`);
+    pages.set(page, seat);
+    modes.set(page, mode);
+    clearTimeout(closing.get(seat));
+    closing.delete(seat);
+  };
+
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
   const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' | 'colour' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
@@ -390,8 +426,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'colour') return recolour(message);
     // A page closed while its message waited its turn shows nothing.
     if (!pages.has(page)) return;
-    if (message.type === 'seat') pages.set(page, seat);
-    await show(message.type === 'leave' ? await changePresence(seat, 'leave') : undefined);
+    if (message.type === 'leave') return show(await changePresence(seat, 'leave'));
+    sitDown(page, seat, message.mode);
+    await show(message.mode === 'againstBots' && !current.hasBot ? 'This game has no bot, so no seat is played for you. Give its rules.game a bot (see Bots in the docs) to play against it.' : undefined);
   };
 
   // The window's time ran out once: it gets no second deadline, however long it lasts, as on the platform.
@@ -422,6 +459,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     else if (message.type === 'deal') {
       const { type: _, ...asked } = message;
       await dealAgain(asked);
+      // As the page moves a tab on a seat the deal dropped to seat 1, before the bots take the seats no tab has open.
+      for (const [open, at] of pages) if (at !== null && at > deal.seats) pages.set(open, 1);
     }
     else told = await newSitting();
     timeLimit = null;
@@ -431,9 +470,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
 
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
-    if ('seat' in message) return seatChange(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
-    if (message.type === 'playback') heard(message, page);
+    if ('seat' in message) await seatChange(message, page);
+    else if (message.type === 'playback') heard(message, page);
     else if (message.type === 'wake') await runNextWake(message.at);
     else if (message.type === 'expire') await runOut();
     else await startOver(message);
@@ -461,7 +500,22 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
             }
           }),
         leave: () => {
+          const seat = pages.get(page);
           pages.delete(page);
+          modes.delete(page);
+          if (typeof seat === 'number' && !showing(seat) && [...modes.values()].includes('againstBots')) {
+            clearTimeout(closing.get(seat));
+            closing.set(
+              seat,
+              setTimeout(() => {
+                closing.delete(seat);
+                void inTurn(async () => {
+                  await show();
+                  await playOwed();
+                });
+              }, DEPART_GRACE_MS),
+            );
+          }
           unwait(page);
           lastEvents.delete(page);
           // Shown again, so the other pages' seat menus drop the seat this page had open.
@@ -476,7 +530,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       return inTurn(async () => {
         let next: Awaited<ReturnType<typeof startSteppedWorkers>>;
         try {
-          next = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: standing, carried, bots });
+          next = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: standing, carried, bots: seatedBots });
         } catch (error) {
           await show(`The rules did not reload: ${messageOf(error)}`);
           return;
@@ -496,7 +550,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     close: async () => {
       closed = true;
       clock.arm(null, () => {});
-      for (const timer of [...departing.values(), ...held.values()]) clearTimeout(timer);
+      for (const timer of [...departing.values(), ...held.values(), ...closing.values()]) clearTimeout(timer);
       await Promise.all([current.table.close(), current.search.terminate()]);
     },
   };

@@ -187,6 +187,21 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(owe(game, table)).toEqual({ ok: true });
   });
 
+  it("counts only the bots' own moves towards the run that stops them, not moves a seat made by hand before a bot took it (#2205)", () => {
+    const chat = rulesFor(defineSchema({ said: value<number>() }));
+    const game = chat.game({
+      name: 'Chatter',
+      players: { min: 2, max: 2 },
+      setup: () => ({ said: 0 }),
+      moves: { talk: chat.move({ label: 'Talk', who: () => [1, 2] }).apply(({ draft }) => void (draft.said += 1)) },
+      bot: { fill: (view) => view, score: () => 0.5 },
+    }) as unknown as GameRules<unknown>;
+    const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    for (let made = 0; made < 50; made += 1) table.play(2, { move: 'talk', picks: {}, step: table.shown().frames[2]!.view.offers!.step }, 0);
+    table.setBots([2]);
+    expect(owe(game, table)).toEqual({ ok: true });
+  });
+
   it("drops a bot's answer once the table has moved on from the position it searched, and hands out a new search", () => {
     const counted = rulesFor(defineSchema({ said: value<number>() }));
     const game = counted.game({
@@ -219,6 +234,20 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     expect(again).toEqual(first);
     expect(table.playBot(first.search.id, { threw: 'the score was 2' })).toEqual({ ok: false, reason: "The bot for seat 1's search threw: the score was 2" });
     expect(table.playBot(first.search.id, searchMove(game, first.search.request))).toEqual({ ok: true });
+  });
+
+  it("gives the bots seats while a game is played, keeping its moves, and drops the answer of a search for a seat they no longer play (#2205)", () => {
+    const game = stones(3);
+    const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    take(table, 1, 1);
+    table.setBots([2]);
+    expect(table.shown()).toMatchObject({ bots: [2], players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2 (bot)' }], moves: [{ seat: 1, move: 'take', picks: { count: 1 } }] });
+    const owed = table.owed();
+    if (owed === null || !('search' in owed)) throw new Error('The bot was not asked to search.');
+    table.setBots([]);
+    expect(table.playBot(owed.search.id, searchMove(game, owed.search.request))).toBeNull();
+    expect(table.owed()).toBeNull();
+    expect(table.shown()).toMatchObject({ bots: [], moves: [{ seat: 1, move: 'take', picks: { count: 1 } }] });
   });
 
   it('refuses to let time run out when no time limit is running', () => {

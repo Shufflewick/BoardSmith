@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
+// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, a seat menu that stops it on one seat, Follow switched off to play against the bot (#2205), the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -34,6 +34,7 @@ export const game = rules.game({
     },
   },
   moves: { take },
+  bot: { fill: (view) => view, score: () => 0.5 },
 });
 `;
 
@@ -239,6 +240,26 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
       await takeStone(page).click();
       await shows(page, 'Following · Seat 1');
       await page.getByRole('button', { name: 'Debug' }).click();
+    });
+    await check('desktop: switching Follow off keeps the tab on its seat and seats the bot in the other, which takes its turns, through a reload, until Follow is on again (#2205)', async () => {
+      const notice = () => page.locator('.dev-bar__notice').textContent();
+      const botSeat = () => page.getByRole('region', { name: 'Table setup' }).locator('dl > div:has(> dt:text-is("Bot seats")) > dd').textContent();
+      await menuSeat(page, /Follow whose turn it is/);
+      await shows(page, 'Seat 1');
+      const taken = 'A bot plays seat 2, which no tab has open, while a tab plays against the bots. Switch Follow whose turn it is back on to give it back.';
+      assert((await waitUntil(notice, (text) => text === taken)) === taken, `the bar says ${JSON.stringify(await notice())}`);
+      assert((await waitUntil(botSeat, (text) => text === '2 (medium)')) === '2 (medium)', `Table setup shows the bot seats as ${await botSeat()}`);
+      assert(new URL(page.url()).search === '?seat=1&against=bots', `the address is ${page.url()}`);
+      await takeStone(page).click();
+      const moved = await waitUntil(() => page.getByRole('button', { name: /^Moves \(\d+\)$/ }).textContent(), (text) => text === 'Moves (3)');
+      assert(moved === 'Moves (3)', `the bot did not take its turn: the bar reads ${moved}`);
+      await page.reload();
+      await shows(page, 'Seat 1');
+      await page.getByRole('button', { name: 'Table setup' }).click();
+      assert((await waitUntil(botSeat, (text) => text === '2 (medium)')) === '2 (medium)', `after a reload, Table setup shows the bot seats as ${await botSeat()}`);
+      await menuSeat(page, /Follow whose turn it is/);
+      await shows(page, 'Following · Seat 1');
+      assert((await waitUntil(botSeat, (text) => text === 'none')) === 'none', `with Follow on again, Table setup shows the bot seats as ${await botSeat()}`);
     });
     await page.close();
 

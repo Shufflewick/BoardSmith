@@ -2,7 +2,7 @@
 import { createApp, h, shallowReactive } from 'vue';
 import { themeCSS } from '../../ui/theme.js';
 import type { Json } from '../../stepped/index.js';
-import type { ToPage } from '../commands/stepped-dev-host.js';
+import type { SeatMode, ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
 import { followedSeat } from './follow-seat.js';
 import { pagePlayback } from './page-playback.js';
@@ -21,10 +21,12 @@ document.head.append(style);
 
 const barRoot = document.createElement('div');
 const query = new URLSearchParams(location.search);
-// An address with no seat follows whose turn it is.
+// An address with no seat follows whose turn it is; one that marks the tab against the bots comes back to playing them (#2205).
+const AGAINST = 'against';
+const BOTS = 'bots';
 const asked = query.get('seat');
 let seat = Number(asked ?? '1');
-let following = asked === null;
+let mode: SeatMode = asked === null ? 'following' : query.get(AGAINST) === BOTS ? 'againstBots' : 'seated';
 let stateView = query.get(STATE_VIEW_PARAM) === STATE_VIEW;
 const tablePage = () => (stateView ? `${TABLE_PAGE}?${STATE_VIEW_PARAM}=${STATE_VIEW}` : TABLE_PAGE);
 const frame = Object.assign(document.createElement('iframe'), { src: tablePage(), title: 'Table' });
@@ -33,7 +35,8 @@ document.body.append(barRoot, frame);
 // The address keeps the seat a tab is stopped on and the state view, so a reload comes back to both.
 function keepAddress(): void {
   const kept = new URLSearchParams();
-  if (!following) kept.set('seat', String(seat));
+  if (mode !== 'following') kept.set('seat', String(seat));
+  if (mode === 'againstBots') kept.set(AGAINST, BOTS);
   if (stateView) kept.set(STATE_VIEW_PARAM, STATE_VIEW);
   const search = kept.toString();
   history.replaceState(null, '', search === '' ? location.pathname : `?${search}`);
@@ -49,7 +52,7 @@ let frameReady = false;
 // The seat colours the frame was last sent, as the Pub's host sends each seat's lobby choice.
 let seatTheme = '';
 
-const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string }>({ table: null, seat, following, stateView, notice: '' });
+const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string }>({ table: null, seat, following: mode === 'following', stateView, notice: '' });
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
@@ -92,16 +95,19 @@ function reloadFrame(): void {
   frame.contentWindow!.location.replace(tablePage());
 }
 
-function changeSeat(next: number): void {
-  const before = seat;
+const sendSeat = () => send({ type: 'seat', seat, mode });
+
+function changeSeat(next: number, nextMode = mode): void {
+  const before = { seat, mode };
   seat = next;
+  mode = nextMode;
   keepAddress();
-  bar.following = following;
-  if (next === before) return;
+  bar.following = mode === 'following';
+  if (next === before.seat && mode === before.mode) return;
   bar.seat = seat;
   changingSeat = true;
-  send({ type: 'seat', seat });
-  reloadFrame();
+  sendSeat();
+  if (next !== before.seat) reloadFrame();
 }
 
 function toggleStateView(): void {
@@ -117,7 +123,7 @@ function answerPlayback(eventsId: number | undefined): void {
 }
 
 function follow(): void {
-  if (following && shown !== null && !playback.playing) changeSeat(followedSeat(shown, seat));
+  if (mode === 'following' && shown !== null && !playback.playing) changeSeat(followedSeat(shown, seat));
 }
 
 // Until the first table comes there is no seat to show, only what the bar may say.
@@ -128,13 +134,9 @@ createApp({
       : h(SteppedDevBar, {
           ...bar,
           table: bar.table,
-          onSeat: (chosen: number) => {
-            following = false;
-            changeSeat(chosen);
-          },
+          onSeat: (chosen: number) => changeSeat(chosen, 'seated'),
           onFollow: () => {
-            following = !following;
-            changeSeat(seat);
+            changeSeat(seat, mode === 'following' ? 'againstBots' : 'following');
             follow();
           },
           onStateView: toggleStateView,
@@ -152,7 +154,7 @@ createApp({
 
 // A tab on a seat the table does not have, from its address or after a deal with fewer seats, plays seat 1, and says so.
 function seatProblem(table: DevTableShown, first: boolean): string | undefined {
-  if (following || (Number.isInteger(seat) && seat >= 1 && seat <= table.seats)) return undefined;
+  if (mode === 'following' || (Number.isInteger(seat) && seat >= 1 && seat <= table.seats)) return undefined;
   const missing = seat;
   if (first) {
     seat = 1;
@@ -180,11 +182,11 @@ function tell(message: Extract<ToPage, { type: 'table' }>, first: boolean): void
 // The seat is told once the first table has checked it against the seats there are, or chosen it from whose turn it is.
 function takeSeat(message: Extract<ToPage, { type: 'table' }>): void {
   // A world awaits no seat in turn, so its tab stays on the seat in its address, or seat 1.
-  if (message.isWorld) following = false;
-  if (following) seat = followedSeat(message, null);
+  if (message.isWorld) mode = 'seated';
+  if (mode === 'following') seat = followedSeat(message, null);
   bar.seat = seat;
-  bar.following = following;
-  send({ type: 'seat', seat });
+  bar.following = mode === 'following';
+  sendSeat();
 }
 
 function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number): void {
