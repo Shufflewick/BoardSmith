@@ -43,7 +43,7 @@ export type FromPage =
   | { readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
   | { readonly type: 'leave'; readonly seat: number };
 
-// A tab follows whose turn it is, playing every seat no bot plays; stays on the seat chosen; or, with Follow switched off, plays its seat against the bots, which take each seat no tab has open (#2205).
+// A tab follows whose turn it is, playing every seat no bot plays; stays on the seat in its address, or the one chosen where no bot can play; or, with Follow switched off or a seat chosen by name, plays its seat against the bots, which take each seat no tab has open (#2205, #2206).
 export type SeatMode = 'following' | 'seated' | 'againstBots';
 const SEAT_MODES: readonly string[] = ['following', 'seated', 'againstBots'] satisfies readonly SeatMode[];
 
@@ -52,7 +52,7 @@ export type ToPage =
   // The rules stopped running before they answered, so the page cannot know whether its request was taken.
   | { readonly type: 'unreachable'; readonly requestId: string }
   // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, and `eventsId` for a page's playback message to name the table it answers.
-  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly openSeats: readonly number[]; readonly palette: readonly SeatColour[]; readonly seatColours: readonly SeatColour[] } & DevTableShown)
+  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly openSeats: readonly number[]; readonly hasBot: boolean; readonly palette: readonly SeatColour[]; readonly seatColours: readonly SeatColour[] } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface SteppedDevHost {
@@ -254,7 +254,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // Seated before the table is shown, so the page sees who plays each seat and the bot plays its move, if due, next.
   const seatBots = async (): Promise<string | undefined> => {
     const asked = [...modes.values()];
-    const empty = current.hasBot && asked.includes('againstBots') && !asked.includes('following') ? Array.from({ length: deal.seats }, (_, i) => i + 1).filter((seat) => !showing(seat) && !closing.has(seat)) : [];
+    // A tab looking at a --bot seat plays no side, so the bot never plays both (#2206).
+    const against = [...modes].some(([page, mode]) => {
+      const seat = pages.get(page);
+      return mode === 'againstBots' && typeof seat === 'number' && !bots.includes(seat);
+    });
+    const empty = current.hasBot && against && !asked.includes('following') ? Array.from({ length: deal.seats }, (_, i) => i + 1).filter((seat) => !showing(seat) && !closing.has(seat)) : [];
     const wanted = [...new Set([...bots, ...empty])].sort((a, b) => a - b);
     const taken = wanted.filter((seat) => !seatedBots.includes(seat));
     const freed = seatedBots.filter((seat) => !wanted.includes(seat));
@@ -290,7 +295,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const deadlineAt = startTimeLimit(shown, serverNow);
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      message = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
+      message = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, hasBot: current.hasBot, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
     } catch (error) {
       // A table that could not be shown may stand in a later window than the one the deadline was set for.

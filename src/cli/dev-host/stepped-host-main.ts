@@ -134,7 +134,7 @@ createApp({
       : h(SteppedDevBar, {
           ...bar,
           table: bar.table,
-          onSeat: (chosen: number) => changeSeat(chosen, 'seated'),
+          onSeat: (chosen: number) => changeSeat(chosen, bar.table?.hasBot === true ? 'againstBots' : 'seated'),
           onFollow: () => {
             changeSeat(seat, mode === 'following' ? 'againstBots' : 'following');
             follow();
