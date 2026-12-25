@@ -146,7 +146,8 @@ npx boardsmith dev --players <count>  # states the seat count for this chunk
 ```
 
 The designer plays every seat no bot plays in the one tab, which follows whose turn it is. The
-bar's seat menu stops the tab on one seat (as `/?seat=2` does) and starts it following again.
+address `/?seat=2` stops the tab on one seat with no bot; the bar's seat menu starts it following
+again, and choosing a seat there seats the game's bot, if it has one, in the seats no tab has open.
 `--bot <seats>` gives seats to the game's bot when its rules declare one. Also teach, once, the
 rest of the bar: **New game** starts a new game with a new deal (click twice), **Moves** goes back
 to any earlier move when one is clicked (a move made from there replaces the later ones),
@@ -196,8 +197,8 @@ Taste check: does anything look off, cramped, or unreadable?
 
 For chunks whose `## Visibility Declaration` is non-empty (hidden information exists — an
 opponent's hand, a face-down card, a secret role), the script includes a second-seat leak
-check (a real-time game uses `realtime.md` "Visibility" instead): in the other seat's tab (or
-with the bar's seat menu), describe the outcome to look for, not a gesture to perform — "you
+check (a real-time game uses `realtime.md` "Visibility" instead): in the other seat's tab (opened
+at `/?seat=2`, which seats no bot), describe the outcome to look for, not a gesture to perform — "you
 should NOT see the other player's hand — only its back/count." This is a plain visual check;
 there is no dedicated leak-inspector panel in the dev host, only the seat's tab plus looking at
 what renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in

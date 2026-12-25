@@ -539,11 +539,12 @@ describe("boardsmith dev's bot for a tab that stops following turns (#2205)", ()
     expect(tables(told).at(-1)).toMatchObject({ bots: [], notice: 'The bot no longer plays seat 2.' });
   });
 
-  it('seats no bot while another tab follows whose turn it is, as that tab plays every seat', async () => {
+  it('seats no bot while another tab follows whose turn it is, as that tab plays every seat, and says so (#2206 review F4)', async () => {
     const { host, told, page } = await hosted();
     const other = await host.join(() => {});
     await other.receive({ type: 'seat', seat: 2, mode: 'following' });
     await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    expect(tables(told).at(-1)).toMatchObject({ bots: [], notice: 'No bot takes a seat while another tab follows whose turn it is, as that tab plays every seat. Switch Follow whose turn it is off in that tab, or close it, to play against the bot.' });
     await other.receive({ type: 'seat', seat: 1, mode: 'following' });
     expect(tables(told).at(-1)).toMatchObject({ bots: [] });
   });

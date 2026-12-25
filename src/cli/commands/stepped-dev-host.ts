@@ -437,6 +437,13 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     closing.delete(seat);
   };
 
+  // Why a tab that asks to play against the bots gets none, told once as it asks.
+  const noBotFor = (): string | undefined => {
+    if (!current.hasBot) return 'This game has no bot, so no seat is played for you. Give its rules.game a bot (see Bots in the docs) to play against it.';
+    if ([...modes.values()].includes('following')) return 'No bot takes a seat while another tab follows whose turn it is, as that tab plays every seat. Switch Follow whose turn it is off in that tab, or close it, to play against the bot.';
+    return undefined;
+  };
+
   // A page still on a seat given up is somebody sitting down in the chair, so it arrives again at the showing.
   const seatChange = async (message: Extract<FromPage, { readonly type: 'seat' | 'leave' | 'colour' }>, page: (message: ToPage) => void): Promise<void> => {
     const { seat } = message;
@@ -446,7 +453,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (!pages.has(page)) return;
     if (message.type === 'leave') return show(await changePresence(seat, 'leave'));
     sitDown(page, seat, message.mode);
-    await show(message.mode === 'againstBots' && !current.hasBot ? 'This game has no bot, so no seat is played for you. Give its rules.game a bot (see Bots in the docs) to play against it.' : undefined);
+    await show(message.mode === 'againstBots' ? noBotFor() : undefined);
   };
 
   // The window's time ran out once: it gets no second deadline, however long it lasts, as on the platform.
