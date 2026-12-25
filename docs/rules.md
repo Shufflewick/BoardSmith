@@ -524,7 +524,7 @@ A move that draws from `random` cannot be taken back (see [Undo](#undo)).
 
 Addressing a seat that is not at the table throws.
 
-A board hears the events addressed to its seat through `useSeat().onEvent`, typed as `GameEvent<typeof game>` (see [Animations](./ui.md#animations)). `boardsmith dev` does not send them yet (#2096).
+A board hears the events addressed to its seat through `useSeat().onEvent`, typed as `GameEvent<typeof game>` (see [Animations](./ui.md#animations)).
 
 A private line next to a public one, from a move that puts cards face down:
 

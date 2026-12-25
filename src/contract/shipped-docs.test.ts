@@ -72,4 +72,11 @@ describe('shipped docs (#996)', () => {
     expect(SOURCE_DOCS.length).toBeGreaterThan(0);
     expect(SOURCE_DOCS.filter(({ doc }) => !SHIPPED.has(doc)).map(({ file, doc }) => `${file} names ${doc}`)).toEqual([]);
   });
+
+  it('no shipped doc says something is not there yet and cites an issue, which goes stale when the issue closes (#2195)', () => {
+    const pending = Object.entries(PACKABLE_MARKDOWN).flatMap(([doc, text]) =>
+      (text.match(/[^.\n]*\byet\b[^.\n]*#\d+/g) ?? []).map((claim) => `${doc}: ${claim.trim()}`),
+    );
+    expect(pending, 'Say what works today, and leave what is missing to its issue.').toEqual([]);
+  });
 });
