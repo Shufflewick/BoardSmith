@@ -141,15 +141,20 @@ describe('dispatch entries', () => {
 
   it('give second-opinion, the role of verify-game\'s second enumerator, its one retry, and send its second failure to the designer', () => {
     const second = { Work: 'enumerate', Role: 'second-opinion', Agent: 'bs-second-opinion' };
-    const text = log(
+    const early = [
       dispatch(1, { Work: 'enumerate', ...J }),
       dispatch(2, { ...second, Outcome: 'failed' }),
       dispatch(3, { Work: 'enumerate', ...J, 'Retry of': 'Dispatch 2' }),
+    ];
+    expect(details(log(...early))).toEqual(matching(
+      /^Dispatch 3: .*retries Dispatch 2 at judgement, but Dispatch 2 failed at second-opinion.*its first failure there.*one retry at the same role, second-opinion/,
+    ));
+    const text = log(
+      ...early,
       dispatch(4, { ...second, 'Retry of': 'Dispatch 2', Outcome: 'failed' }),
       dispatch(5, { Work: 'enumerate', ...J, 'Retry of': 'Dispatch 4' }),
     );
     expect(details(text)).toEqual(matching(
-      /^Dispatch 3: .*retries Dispatch 2 at judgement, but Dispatch 2 failed at second-opinion.*its first failure there.*one retry at the same role, second-opinion/,
       /^Dispatch 5: .*Dispatch 4 failed at second-opinion.*second failure.*ask the designer/,
     ));
   });
@@ -183,7 +188,6 @@ describe('dispatch entries', () => {
     const text = log(
       dispatch(1, { Outcome: 'failed' }),
       dispatch(2, { ...J, 'Retry of': 'Dispatch 1' }),
-      dispatch(3, { 'Retry of': 'Dispatch 1' }),
     );
     expect(details(text)).toEqual([
       expect.stringMatching(/^Dispatch 2: .*retries Dispatch 1 at judgement, but Dispatch 1 failed at bounded\. It is its first failure there.*one retry at the same role, bounded, handed the failure output/),
@@ -195,7 +199,6 @@ describe('dispatch entries', () => {
       dispatch(1, { Outcome: 'failed' }),
       dispatch(2, { 'Retry of': 'Dispatch 1', Outcome: 'failed' }),
       dispatch(3, { 'Retry of': 'Dispatch 2' }),
-      dispatch(4, { ...J, 'Retry of': 'Dispatch 2' }),
     );
     expect(details(text)).toEqual([
       expect.stringMatching(/^Dispatch 3: .*retries Dispatch 2 at bounded, but Dispatch 2 failed at bounded\. Its work has now failed twice at bounded.*one role up, judgement.*`npx --no-install boardsmith-pipeline agent bounded --escalate`/),
@@ -283,7 +286,62 @@ describe('dispatch entries', () => {
     expect(details(log(...twice, dispatch(3, { Work: 'spec', ...J })))).toEqual([
       expect.stringMatching(/^Dispatch 3: .*does "spec" at judgement after Dispatch 2 failed at judgement, the top role, its second failure there.*ask the designer/),
     ]);
-    expect(details(log(...twice, dispatch(3, { Work: 'spec', ...J, 'Designer answer': 'RULINGS.md Ruling 4' })))).toEqual([]);
+  });
+
+  const specAfterTwoFailures = (answer: string) =>
+    log(
+      dispatch(1, { Work: 'spec', ...J, Outcome: 'failed' }),
+      dispatch(2, { Work: 'spec', ...J, 'Retry of': 'Dispatch 1', Outcome: 'failed' }),
+      dispatch(3, { Work: 'spec', ...J, 'Designer answer': answer }),
+    );
+
+  it.each([
+    'RULINGS.md Ruling 4',
+    'design/DECISIONS.md Decision @trade.2',
+    "the round-3 triage in CHUNK.md's Findings Ledger",
+    'chunks/trade/CHUNK.md Findings Ledger, Audit Round 3',
+    'QUESTIONS.md Question 7 (A)',
+  ])('accept a dispatch after a second failure at the top whose designer answer is recorded: %s (#2203)', (answer) => {
+    expect(details(specAfterTwoFailures(answer))).toEqual([]);
+  });
+
+  it.each(['none', 'pending', 'RULINGS.md', 'QUESTIONS.md Question 8', 'QUESTIONS.md Question 77'])(
+    'refuse a dispatch after a second failure at the top whose designer answer, %s, names no recorded answer, and list what does (#2203)',
+    (answer) => {
+      expect(details(specAfterTwoFailures(answer))).toEqual([
+        expect.stringMatching(/^Dispatch 3: .*ask the designer.*"RULINGS\.md Ruling N".*"DECISIONS\.md Decision N".*"CHUNK\.md Findings Ledger".*"QUESTIONS\.md Question N".*does not name a recorded answer/),
+      ]);
+    },
+  );
+
+  it('drop the refusal of a retry at the wrong role once the same failure is retried at the right one (#2203)', () => {
+    const early = [dispatch(1, { Outcome: 'failed' }), dispatch(2, { ...J, 'Retry of': 'Dispatch 1' })];
+    expect(details(log(...early, dispatch(3, { 'Retry of': 'Dispatch 1' })))).toEqual([]);
+
+    const thirdAttempt = [
+      dispatch(1, { Outcome: 'failed' }),
+      dispatch(2, { 'Retry of': 'Dispatch 1', Outcome: 'failed' }),
+      dispatch(3, { 'Retry of': 'Dispatch 2' }),
+    ];
+    expect(details(log(...thirdAttempt, dispatch(4, { ...J, 'Retry of': 'Dispatch 2' })))).toEqual([]);
+  });
+
+  it('leave nothing of a wrong-role retry open once the right one is done: its failure, its review findings, or their retries (#2203)', () => {
+    const early = { ...J, 'Retry of': 'Dispatch 1' };
+    const redone = [dispatch(8, { 'Retry of': 'Dispatch 1' }), dispatch(9, {}), dispatch(10, { Work: 'repair' })];
+    expect(details(log(dispatch(1, { Outcome: 'failed' }), dispatch(2, { ...early, Outcome: 'failed' }), ...redone))).toEqual([]);
+    const reviewed = [
+      dispatch(1, { Outcome: 'failed' }),
+      dispatch(2, early),
+      round(1, { Reviewed: 'Dispatch 2', Outcome: 'changes requested' }),
+      repairOf(3, 1, { Outcome: 'failed' }),
+    ];
+    expect(details(log(...reviewed, ...redone))).toEqual([]);
+  });
+
+  it('keep refusing the work after a wrong-role retry failed until the first failure is retried at the right role (#2203)', () => {
+    const text = log(dispatch(1, { Outcome: 'failed' }), dispatch(2, { ...J, 'Retry of': 'Dispatch 1', Outcome: 'failed' }), dispatch(3, {}));
+    expect(details(text)).toEqual(matching(/^Dispatch 2: .*at the same role, bounded/, /^Dispatch 3: .*after Dispatch 1 failed at bounded, without naming it/));
   });
 
   it('refuse a designer answer standing in for the retry a first failure gets, or for the ladder below judgement', () => {

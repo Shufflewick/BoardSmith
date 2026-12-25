@@ -51,6 +51,7 @@ interface Dispatch {
   designerAnswer?: string;
   parent?: Dispatch;
   attempt: number;
+  wrongRoleFor?: Failure;
 }
 
 interface Round {
@@ -99,7 +100,8 @@ function described(f: Failure): string {
 
 const ASK_DESIGNER =
   'Stop and ask the designer, and dispatch nothing more for this work until they answer; the dispatch after their answer ' +
-  'writes "Retry of: none" and records where the answer is in "- Designer answer:".';
+  'writes "Retry of: none" and records where the answer is in "- Designer answer:": "RULINGS.md Ruling N", "DECISIONS.md Decision N", ' +
+  '"CHUNK.md Findings Ledger" for a triage recorded there, or "QUESTIONS.md Question N" for a question that has its answer.';
 
 function retryRole(f: Failure): DispatchRole | undefined {
   const role = f.failed.role!;
@@ -128,6 +130,11 @@ function movedUpEarly(f: Failure, role: DispatchRole): boolean {
 
 const CITED_QUESTION = new RegExp(`^QUESTIONS\\.md Question (${ENTRY_NUMBER})$`);
 
+const RECORDED_ANSWER = new RegExp(
+  `\\b(?:RULINGS\\.md Rulings? ${ENTRY_NUMBER}|DECISIONS\\.md Decisions? ${ENTRY_NUMBER}|CHUNK\\.md(?:'s)? Findings Ledger)\\b`,
+);
+const ANSWER_QUESTIONS = new RegExp(`\\bQUESTIONS\\.md Questions? (${ENTRY_NUMBER})\\b`, 'g');
+
 const howToRecordAcceptance = (d: Dispatch) =>
   `Only if the designer, told once ${d.name} has returned that it moved up too early, accepted its work: record the question and ` +
   `their answer in QUESTIONS.md and add "- Designer answer: QUESTIONS.md Question N" to ${d.name}, naming that question.`;
@@ -138,7 +145,7 @@ const unknownHistoricalRouting = (name: string) =>
   `${name} is historical and its routing is unknown. Record current work in a new dispatch with its actual Work, Role and Agent before retrying or reviewing it.`;
 
 class RunLogChecker {
-  readonly findings: RunLogRoleFinding[] = [];
+  private readonly reported: { finding: RunLogRoleFinding; wrongRoleFor?: Failure }[] = [];
   private readonly dispatches = new Map<string, Dispatch>();
   private readonly rounds = new Map<string, Round>();
   private readonly seenRounds = new Set<string>();
@@ -152,19 +159,28 @@ class RunLogChecker {
     private readonly answeredQuestions: ReadonlySet<string>,
   ) {}
 
+  // Entries are never edited, so a retry at the wrong role stops counting once its failure is answered.
+  get findings(): RunLogRoleFinding[] {
+    return this.reported.filter((r) => r.wrongRoleFor?.answeredBy === undefined).map((r) => r.finding);
+  }
+
+  private designerAnswered(answer: string): boolean {
+    return RECORDED_ANSWER.test(answer) || [...answer.matchAll(ANSWER_QUESTIONS)].some(([, id]) => this.answeredQuestions.has(id));
+  }
+
   private designerAccepted(d: Dispatch): boolean {
     const question = CITED_QUESTION.exec(d.designerAnswer ?? '')?.[1];
     return d.outcome !== 'pending' && question !== undefined && this.answeredQuestions.has(question);
   }
 
   private report(entry: string, kind: RunLogRoleFinding['kind'], details: string[]): void {
-    this.findings.push(...details.map((detail) => ({ entry, kind, detail })));
+    this.reported.push(...details.map((detail) => ({ finding: { entry, kind, detail } })));
   }
 
   private register(failure: Failure): void {
     this.failures.set(failure.name, failure);
     const work = failure.failed.work;
-    if (work === undefined) return;
+    if (work === undefined || lineage(failure.failed).some((d) => d.wrongRoleFor !== undefined)) return;
     this.openByLine.set(lineOf(work, failure.failed.role), failure);
     if (failure.step !== undefined) this.openByLine.set(failure.step === 'redteam' ? 're-investigate' : 'repair', failure);
   }
@@ -173,11 +189,11 @@ class RunLogChecker {
     const out: string[] = [];
     const d = this.readDispatch(entry, out);
     const problem = d.retryOf !== undefined ? this.namedRetryProblem(d) : this.unnamedRetryProblem(d);
-    if (problem !== undefined) out.push(problem);
     if (d.outcome === 'failed') this.register({ name: d.name, failed: d });
     this.dispatches.set(entry.id, d);
-    if (d.work !== undefined) this.latestAtRole.set(`${d.work} at ${d.role}`, d);
+    if (d.work !== undefined && d.wrongRoleFor === undefined) this.latestAtRole.set(`${d.work} at ${d.role}`, d);
     this.report(d.name, 'run-role', out);
+    if (problem !== undefined) this.reported.push({ finding: { entry: d.name, kind: 'run-role', detail: problem }, wrongRoleFor: d.wrongRoleFor });
   }
 
   historicalDispatch(entry: LedgerEntry): void {
@@ -238,7 +254,10 @@ class RunLogChecker {
       const role = retryRole(failure);
       if (role === undefined) return `${d.name} retries ${failure.name}, but ${designerDecides(failure)}`;
       const wrongRole = d.role === role ? undefined : this.wrongRoleProblem(d, failure, role);
-      if (wrongRole !== undefined) return wrongRole;
+      if (wrongRole !== undefined) {
+        d.wrongRoleFor = failure;
+        return wrongRole;
+      }
       d.attempt = d.role === failed.role ? failed.attempt + 1 : 1;
     }
     failure.answeredBy = d.name;
@@ -259,7 +278,10 @@ class RunLogChecker {
     if (failure === undefined || failure.answeredBy !== undefined || failure.failed.role === undefined) return undefined;
     const role = retryRole(failure);
     if (role !== undefined) return `${d.name} does "${d.work}" at ${d.role} after ${described(failure)}, without naming it. ${howToRetry(failure, role)}`;
-    if (d.designerAnswer === undefined) return `${d.name} does "${d.work}" at ${d.role} after ${designerDecides(failure)}`;
+    if (d.designerAnswer === undefined || !this.designerAnswered(d.designerAnswer)) {
+      const found = d.designerAnswer === undefined ? '' : ` Its "Designer answer: ${d.designerAnswer}" does not name a recorded answer.`;
+      return `${d.name} does "${d.work}" at ${d.role} after ${designerDecides(failure)}${found}`;
+    }
     failure.answeredBy = d.name;
     d.parent = failure.failed;
     return undefined;
