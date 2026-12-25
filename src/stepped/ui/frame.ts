@@ -3,6 +3,7 @@ import { applyTheme } from '../../ui/theme.js';
 import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
 import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
+import type { PlayerPreferences } from '../../ui/player-preferences.js';
 import TablePage from './TablePage.vue';
 import { readInit } from './host-init.js';
 import { readRoster } from './roster.js';
@@ -263,13 +264,30 @@ function coverageOf(coverage: Module | undefined, board: Component | undefined):
   return moves;
 }
 
-/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says and keeping the panel open for any move its coverage module does not name. */
+const DEFAULT_PREFERENCES = 'what definePlayerPreferences returns, such as `export default preferences;`.';
+
+// The preferences module's default export, checked. A file with only a named export predates this convention and its board still works, so the page draws without the menu's items.
+function preferencesOf(preferences: Module | undefined): PlayerPreferences | undefined {
+  if (preferences === undefined) return undefined;
+  const declared = preferences.default;
+  if (declared === undefined) {
+    console.error(`src/ui/preferences.ts has no default export, so the game controls menu does not list the game's preferences. Default-export ${DEFAULT_PREFERENCES}`);
+    return undefined;
+  }
+  if (!isRecord(declared) || !isRecord(declared.declarations) || typeof declared.use !== 'function') {
+    throw new Error(`src/ui/preferences.ts must default-export ${DEFAULT_PREFERENCES}`);
+  }
+  return declared as unknown as PlayerPreferences;
+}
+
+/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says, listing its preferences module's preferences in the game controls menu, and keeping the panel open for any move its coverage module does not name. */
 export function mountTable(
   target: string | Element,
-  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly playerStats?: Component; readonly playerDetails?: Component; readonly firstTurnTip?: FirstTurnTip } = {},
+  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly preferences?: Module; readonly playerStats?: Component; readonly playerDetails?: Component; readonly firstTurnTip?: FirstTurnTip } = {},
 ): void {
   const labels = labelsOf(options.labels);
   const coverage = coverageOf(options.coverage, options.board);
+  const preferences = preferencesOf(options.preferences);
   applyTheme();
   const host = window.parent;
   const frame = connectFrame((message) => {
@@ -278,6 +296,6 @@ export function mountTable(
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, labels, coverage, playerStats: options.playerStats, playerDetails: options.playerDetails }).mount(target);
+  createApp(TablePage, { frame, board: options.board, labels, coverage, preferences, playerStats: options.playerStats, playerDetails: options.playerDetails }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
 }

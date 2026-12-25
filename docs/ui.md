@@ -14,7 +14,7 @@ The page is BoardSmith's game shell, the same one every engine's game is drawn i
 - **The players**: a card for each seat the host names, with "(You)" on the seat this page shows and the game's player stats when it has them (see [The players](#the-players)).
 - **The message log**: the lines the rules `log`, only those addressed to this seat, newest first. A player who has scrolled down to older lines keeps their place when a line arrives.
 - **The Action Panel**, described below, under the board while it is open.
-- **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (reduced motion), and the host's items (home, help, chat, leave) when the host offers them.
+- **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (Reduce motion, Sound and Volume, and the game's own [preferences](#game-preferences-srcuipreferencests)), and the host's items (home, help, chat, leave) when the host offers them.
 - **An ending line** over the board once the game is over (see [Game over](#game-over)).
 
 On a window 640px wide or wider, the players, the log and the menu are in a sidebar on the left, which the player can fold to a rail of tokens. Below 640px, a strip across the top shows each seat's token and one menu button, whose badge counts new log lines and the host's unread chat; the button opens the menu in the strip's place, above a drawer with the players and the log.
@@ -337,6 +337,32 @@ To let players choose their colour, list the choices in `boardsmith.json`:
 
 Give at least one colour per seat the game can have, each with its own id and its own `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in those tokens shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` gives each seat a colour from the palette, which its Table setup changes, never two the same, and sends them the same way, so the board shows the lobby's colours. Only a table game takes `colorPalette`: a world seats players as they arrive, and a real-time game's page never receives a choice.
 
+### Game preferences: `src/ui/preferences.ts`
+
+A setting each player picks for themselves, such as whether battles animate, goes in the game controls menu (the gear), below Reduce motion, Sound and Volume, so the board needs no settings menu of its own. Add `src/ui/preferences.ts`, exactly that path, whose default export is what `definePlayerPreferences` returns:
+
+<!-- typecheck: game src/ui/preferences.ts -->
+```ts
+import { definePlayerPreferences } from 'boardsmith/ui';
+
+const preferences = definePlayerPreferences('three-in-a-row', {
+  markAnimations: { label: 'Mark animations', description: 'Each mark is drawn in stroke by stroke.', default: true },
+  markStyle: { label: 'Mark style', options: [{ value: 'chalk', label: 'Chalk' }, { value: 'ink', label: 'Ink' }], default: 'chalk' },
+});
+
+export default preferences;
+```
+
+The board imports the same object and reads each value as a ref, so a change in the menu shows on the board at once:
+
+```ts
+import preferences from './preferences.js';
+
+const markAnimations = preferences.use('markAnimations');
+```
+
+The first argument names the game the values are saved under, in the player's browser, so they last from one visit and one game to the next; keep it once players have saved any. Preferences change only how the page looks and sounds to this player: the rules, the host and the other seats never see them. The page throws if the default export is anything else. If the file has no default export, the page logs that and leaves the game's preferences out of the menu. Without the file, the menu has only its own items. Like the board, the file is found while `boardsmith dev` runs.
+
 ## Playing on a Phone
 
 Most players will hold a phone **upright in one hand** and play with one thumb, on a screen about 390 by 844 CSS pixels. Design the board for that first, then let it grow on a wider screen, rather than shrinking a desktop layout.
@@ -528,7 +554,7 @@ A hold ends when its promise resolves or rejects (a rejection is logged), after 
 
 ## What the page does not do
 
-- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts`, `src/ui/PlayerStats.vue` and `src/ui/PlayerDetails.vue`.
+- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts`, `src/ui/preferences.ts`, `src/ui/PlayerStats.vue` and `src/ui/PlayerDetails.vue`.
 - No layout of its own beside the shell: the board cannot move the players, the log, the menu or the Action Panel.
 - No drag and drop helper.
 

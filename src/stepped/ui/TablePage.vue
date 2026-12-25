@@ -4,6 +4,7 @@ import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemp
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
 import ShellIcon from '../../ui/components/ShellIcon.vue';
+import type { PlayerPreferences } from '../../ui/player-preferences.js';
 import type { Player } from '../../ui/components/PlayersPanel.vue';
 import { hostConnectionNote } from '../../ui/components/shellBar.js';
 import { useLayoutSize } from '../../ui/composables/useLayoutSize.js';
@@ -22,6 +23,8 @@ const props = defineProps<{
   labels?: PanelLabels;
   // From src/ui/coverage.ts; a game that declares none has a board that makes no move.
   coverage?: readonly string[];
+  // From src/ui/preferences.ts: listed in the game controls menu.
+  preferences?: PlayerPreferences;
   // From src/ui/PlayerStats.vue: drawn for each seat with { seat, compact } in the strip and the cards.
   playerStats?: Component;
   // From src/ui/PlayerDetails.vue: drawn for each seat with { seat } across its open card, under the stats.
@@ -184,7 +187,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       <template v-if="playerDetails" #player-details="{ player }">
         <SeatPart :seat="player.seat" part="details"><component :is="playerDetails" :seat="player.seat" /></SeatPart>
       </template>
-      <template #controls><ControlsMenu /></template>
+      <template #controls><ControlsMenu :preferences="preferences" /></template>
       <template #action-panel><ActionPanel :labels="labels" /></template>
       <template #sidebar-extra="{ rail }">
         <MessageLog v-if="frame.log.length > 0" :lines="frame.log" :rail="rail" :unread="logUnread" @shown="sidebarShowsLog = $event" />

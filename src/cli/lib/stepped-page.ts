@@ -22,6 +22,9 @@ export const STEPPED_PLAYER_STATS = 'src/ui/PlayerStats.vue';
 // Where a boardsmith/stepped game draws what needs the full width of each player's open card, if it does: a component given { seat }.
 export const STEPPED_PLAYER_DETAILS = 'src/ui/PlayerDetails.vue';
 
+// Where a boardsmith/stepped game declares its own player preferences for the game controls menu, if it does: a default-exported definePlayerPreferences result.
+export const STEPPED_PREFERENCES = 'src/ui/preferences.ts';
+
 const ENTRY = '/@boardsmith/stepped-page.ts';
 const ENTRY_ID = '\0boardsmith-stepped-page';
 const TUTORIAL_ENTRY = '/@boardsmith/stepped-tutorial.ts';
@@ -74,9 +77,10 @@ const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined,
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
     ...mounted,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
+    `const preferences = import.meta.glob(${JSON.stringify(`/${STEPPED_PREFERENCES}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
     `const playerDetails = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}], playerDetails: playerDetails[${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, preferences: preferences[${JSON.stringify(`/${STEPPED_PREFERENCES}`)}], playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}], playerDetails: playerDetails[${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
 };

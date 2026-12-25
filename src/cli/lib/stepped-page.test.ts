@@ -6,7 +6,7 @@ import { checkers } from '../../stepped/examples/checkers.js';
 import type { GameRules } from '../../stepped/index.js';
 import { steppedProject } from '../commands/stepped-project.test-helper.js';
 import { freePort } from './free-port.js';
-import { STEPPED_BOARD, STEPPED_COVERAGE, STEPPED_LABELS, STEPPED_PLAYER_DETAILS, STEPPED_PLAYER_STATS, steppedPageConfig, steppedPageHtml } from './stepped-page.js';
+import { STEPPED_BOARD, STEPPED_COVERAGE, STEPPED_LABELS, STEPPED_PLAYER_DETAILS, STEPPED_PLAYER_STATS, STEPPED_PREFERENCES, steppedPageConfig, steppedPageHtml } from './stepped-page.js';
 
 // Starting Vite under full-suite load can pass Vitest's default. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 60_000 });
@@ -80,7 +80,22 @@ describe("a boardsmith/stepped game's table page entry", () => {
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
       expect(entry).toMatch(/^import \* as \w+ from "[^"]*\/src\/ui\/labels\.ts";/m);
-      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: \w+\["\/src\/ui\/labels\.ts"\], coverage: covered, playerStats: [^}]+\}\)/);
+      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: \w+\["\/src\/ui\/labels\.ts"\], coverage: covered, [^}]+\}\)/);
+    } finally {
+      await server.close();
+    }
+  });
+  it("hands the shell the game's preferences file when it has one", async () => {
+    const cwd = steppedProject();
+    mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
+    writeFileSync(join(cwd, STEPPED_PREFERENCES), 'export const preferences = {};\n');
+    const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
+    const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
+    try {
+      const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
+      // The whole module: a build fails on importing a default the file does not export.
+      expect(entry).toMatch(/^import \* as \w+ from "[^"]*\/src\/ui\/preferences\.ts";/m);
+      expect(entry).toMatch(/mountTable\('#app', \{.* preferences: \w+\["\/src\/ui\/preferences\.ts"\]/);
     } finally {
       await server.close();
     }
@@ -94,7 +109,7 @@ describe("a boardsmith/stepped game's table page entry", () => {
     try {
       const entry = (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
       expect(entry).toMatch(/import\("[^"]*\/src\/ui\/coverage\.ts"\)/);
-      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: [^,]+, coverage: covered, playerStats: [^}]+\}\)/);
+      expect(entry).toMatch(/mountTable\('#app', \{ board, labels: [^,]+, coverage: covered, [^}]+\}\)/);
     } finally {
       await server.close();
     }
