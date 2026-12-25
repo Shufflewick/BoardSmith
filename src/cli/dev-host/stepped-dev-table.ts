@@ -31,7 +31,7 @@ export interface DevTableShown {
   readonly notice?: string;
   // Whether this is a world, whose seats the page may give up.
   readonly isWorld: boolean;
-  // The time limit the game is under, which the dev bar lets run out by hand.
+  // The time limit the game is under, which dev runs out at its deadline, or the dev bar sooner.
   readonly timer: Timer | null;
   // When the next wake falls due, which the dev bar lets run now: null when none is pending or the table stands back in time.
   readonly nextWake: number | null;

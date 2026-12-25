@@ -162,7 +162,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
 
   it('deals each new game from a seed of its own, and tells the page when no time limit is running to run out', async () => {
     const { cwd, page, told } = await hosted();
-    await page.receive({ type: 'expire' });
+    await page.receive({ type: 'expire', deadlineAt: null });
     expect(told.at(-1)).toMatchObject({ type: 'table', notice: 'No time limit is running now, so there is no time to run out.' });
     await page.receive({ type: 'restart' });
     await page.receive({ type: 'save' });
@@ -192,11 +192,11 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: first.frames[1]!.view.offers!.step } });
     expect(told.filter((message) => message.type === 'table').at(-1)).toMatchObject({ moves: [{ seat: 1, move: 'take' }], deadlineAt: first.deadlineAt });
 
-    await page.receive({ type: 'expire' });
+    await page.receive({ type: 'expire', deadlineAt: first.deadlineAt });
     expect(told.at(-1)).toMatchObject({ type: 'table', moves: [{ move: 'take' }, { expire: 2 }], deadlineAt: null });
   });
 
-  it('starts the time limit again for a new game, a move gone back to, and saved rules', async () => {
+  it('starts the time limit again for a new game and saved rules, and runs none at a move gone back to', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': timedSource });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
     hosts.push(host);
@@ -204,7 +204,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     const page = await host.join((message) => told.push(message));
     const last = () => told.filter((message) => message.type === 'table').at(-1)!;
     const runOut = async () => {
-      await page.receive({ type: 'expire' });
+      await page.receive({ type: 'expire', deadlineAt: last().deadlineAt });
       expect(last().deadlineAt).toBeNull();
     };
 
@@ -214,7 +214,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
 
     await runOut();
     await page.receive({ type: 'travel', to: 0 });
-    expect(last()).toMatchObject({ at: 0, deadlineAt: expect.any(Number) });
+    expect(last()).toMatchObject({ at: 0, deadlineAt: null });
 
     const saving = Date.now();
     writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), timedSource.replace('seconds: 30', 'seconds: 600'));
@@ -289,7 +289,7 @@ export const game = rules.game({
       const { host, page, last, pass } = await clocked(timedSource);
       await host.join(() => {});
       await pass(10_000);
-      await page.receive({ type: 'expire' });
+      await page.receive({ type: 'expire', deadlineAt: last().deadlineAt });
       await pass(60_000);
       expect(last().moves).toEqual([{ expire: 1, window: 1 }, { expire: 2, window: 1 }]);
     });
@@ -312,13 +312,37 @@ export const game = rules.game({
       }
     });
 
-    it('leaves a move gone back to in the move list as it stands', async () => {
+    it('leaves a move gone back to in the move list as it stands, and gives a move played from it a full time limit', async () => {
       const { page, last, pass, play } = await clocked(timedSource);
       await play(1, 'take');
       await page.receive({ type: 'travel', to: 0 });
       await pass(60_000);
       expect(last()).toMatchObject({ at: 0, moves: [{ seat: 1, move: 'take' }] });
       expect(last().notice).toBeUndefined();
+      await play(1, 'take');
+      await pass(20_000);
+      expect(last()).toMatchObject({ moves: [{ seat: 1, move: 'take' }], deadlineAt: expect.any(Number) });
+    });
+
+    it('runs out no later time limit for a press of the button that crossed the deadline', async () => {
+      const { page, last, pass } = await clocked(timedSource);
+      const shown = last().deadlineAt;
+      await pass(30_000);
+      await page.receive({ type: 'expire', deadlineAt: shown });
+      expect(last()).toMatchObject({
+        moves: [{ expire: 1, window: 1 }, { expire: 2, window: 1 }],
+        notice: 'The time limit the bar showed has already run out or started again, so dev ran out none. Press Run out the timer again to run out the one it shows now.',
+      });
+    });
+
+    it('lets the deadline of a window the table could not be shown after run out none', async () => {
+      const { told, pass, play } = await clocked(
+        timedSource.replace('timer: () => ({ window: 1,', 'timer: (state) => ({ window: state.stones,').replace('  moves: {', "  derived: { shared: (seen) => (seen.stones < 15 ? (() => { throw new Error('derived is broken'); })() : {}) },\n  moves: {"),
+      );
+      await play(1, 'take');
+      const before = told.length;
+      await pass(60_000);
+      expect(told.slice(before)).toEqual([]);
     });
 
     it('tells an idle move the rules throw at once, and sets no deadline again', async () => {

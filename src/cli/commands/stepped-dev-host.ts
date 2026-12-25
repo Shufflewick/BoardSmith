@@ -30,8 +30,8 @@ export type FromPage =
   | ({ readonly type: 'deal' } & Deal)
   // The dev bar's debug panel: the table starts again from this data, at the position it stands at.
   | { readonly type: 'edit'; readonly data: Json }
-  // The dev bar's stand-in for the platform's clock: the time limit runs out now.
-  | { readonly type: 'expire' }
+  // The dev bar's Run out the timer: the time limit runs out now rather than at its deadline. It names the deadline the bar showed, so a press that crosses the deadline runs out no later limit.
+  | { readonly type: 'expire'; readonly deadlineAt: number | null }
   // The dev bar's stand-in for waiting: dev's world clock moves forward to the next wake, which runs now. It names when the wake the bar showed is due, so a late press runs no other.
   | { readonly type: 'wake'; readonly at: number }
   | { readonly type: 'save' }
@@ -277,15 +277,17 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       standing = shown.moves.slice(0, shown.at);
       const told = [shown.notice, notice, ...refused, seated].filter((said) => said !== undefined).join(' ');
       const serverNow = Date.now();
-      timeLimit = clockAfter(timeLimit, shown.timer, serverNow);
+      // A move gone back to in the move list is looked at, not played on, so no clock runs there, and a move played from it starts a fresh one.
+      timeLimit = shown.at < shown.moves.length ? null : clockAfter(timeLimit, shown.timer, serverNow);
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
       message = { type: 'table', ...shown, deadlineAt: timeLimit?.deadline ?? null, serverNow, eventsId: tables, openSeats, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
       const armed = timeLimit;
-      // A move gone back to in the move list is looked at, not played on, so its time never runs out.
-      deadlines.arm(armed?.deadline == null || shown.at < shown.moves.length ? null : armed.deadline - serverNow, () => void runOutAtDeadline(armed!));
+      deadlines.arm(armed?.deadline == null ? null : armed.deadline - serverNow, () => void runOutAtDeadline(armed!));
     } catch (error) {
+      // A table that could not be shown may stand in a later window than the one the deadline was set for.
+      deadlines.arm(null, () => {});
       message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
     }
     for (const page of to) {
@@ -456,6 +458,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       await playOwed();
     });
 
+  const runOutShown = (deadlineAt: number | null): Promise<void> =>
+    deadlineAt === (timeLimit?.deadline ?? null) ? runOut() : show('The time limit the bar showed has already run out or started again, so dev ran out none. Press Run out the timer again to run out the one it shows now.');
+
   // The wake runs at its own time, as the engine refuses one run before it is due.
   const runNextWake = async (at: number): Promise<void> => {
     const due = await call('due');
@@ -491,7 +496,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if ('seat' in message) await seatChange(message, page);
     else if (message.type === 'playback') heard(message, page);
     else if (message.type === 'wake') await runNextWake(message.at);
-    else if (message.type === 'expire') await runOut();
+    else if (message.type === 'expire') await runOutShown(message.deadlineAt);
     else await startOver(message);
     await playOwed();
   };
