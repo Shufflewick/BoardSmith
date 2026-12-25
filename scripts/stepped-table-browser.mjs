@@ -174,7 +174,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     });
     await tableOf(desktop).locator('.sidebar [aria-controls="bs-actionbar"]').click();
     await waitUntil(() => layout(desktop), (now) => now.panel !== null);
-    await check("desktop: a game drawing over its whole area at the highest z-index covers neither the sidebar's edge button nor the open panel, and its modal does not cover the edge button (#2193)", async () => {
+    await check("desktop: a game drawing over its whole area at the highest z-index covers neither the sidebar's edge button nor the open panel (#2193)", async () => {
       const covered = await shell(desktop).evaluate((root) => {
         const page = root.ownerDocument;
         // The first-turn tip would otherwise hold the board below the edge button.
@@ -187,22 +187,15 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
           const x = selector === '.side-edge' ? box.right - 3 : box.left + 3;
           return control.contains(page.elementFromPoint(x, box.top + box.height / 2));
         };
-        const coveredBy = (drawnIn, controls) => {
-          const cover = page.createElement('div');
-          cover.style.cssText = 'position: absolute; inset: 0; z-index: 2147483647';
-          root.querySelector(drawnIn).append(cover);
-          const under = controls.filter((selector) => !reached(selector)).map((selector) => `${selector} by ${drawnIn}`);
-          cover.remove();
-          return under;
-        };
-        const under = [
-          ...coveredBy('.stones', ['.side-edge', '#bs-actionbar', '[data-testid="bs-actionbar-close"]']),
-          ...coveredBy('#bs-game-modal', ['.side-edge']),
-        ];
+        const cover = page.createElement('div');
+        cover.style.cssText = 'position: absolute; inset: 0; z-index: 2147483647';
+        root.querySelector('.stones').append(cover);
+        const under = ['.side-edge', '#bs-actionbar', '[data-testid="bs-actionbar-close"]'].filter((selector) => !reached(selector));
+        cover.remove();
         notice.style.display = '';
         return under;
       });
-      assert(covered.length === 0, `covered: ${covered.join(', ')}`);
+      assert(covered.length === 0, `the board covers ${covered.join(', ')}`);
     });
     await tableOf(desktop).locator('[data-testid="bs-actionbar-close"]').click();
     await waitUntil(() => layout(desktop), (now) => now.panel === null);

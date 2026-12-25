@@ -550,8 +550,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   position: absolute;
   top: 14px;
   right: calc(-1 * var(--bsg-rail-toggle-reach) - 1px);
-  /* Above a game modal, which covers the board area and not the sidebar this button belongs to (#2193). */
-  z-index: 33;
+  z-index: 6;
 }
 .sidebar.rail .side-edge svg {
   transform: rotate(180deg);
@@ -628,7 +627,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   align-items: flex-start;
   justify-content: flex-start;
   overflow: auto;
-  /* Keeps every z-index a game sets under the shell's own controls (#2193). */
+  /* A z-index set in a game's board never competes with the shell's own (#2193). */
   isolation: isolate;
   scrollbar-gutter: stable;
   container-type: inline-size;
