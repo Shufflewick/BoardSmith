@@ -3,6 +3,7 @@
 import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue';
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
+import ShellIcon from '../../ui/components/ShellIcon.vue';
 import type { Player } from '../../ui/components/PlayersPanel.vue';
 import { hostConnectionNote } from '../../ui/components/shellBar.js';
 import { useLayoutSize } from '../../ui/composables/useLayoutSize.js';
@@ -158,9 +159,10 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
     >
       <template #board-notice="{ panelShown }">
         <p class="bs-stepped-page__notice bs-stepped-page__notice--connection" aria-hidden="true">{{ connection }}</p>
-        <div v-if="frame.firstTurnTip !== null" class="bs-stepped-page__notice bs-stepped-tip" data-testid="bs-first-turn-tip">
-          <p class="bs-stepped-tip__text">{{ frame.firstTurnTip }}</p>
-          <button type="button" class="bs-stepped-tip__dismiss" @click="dismissTip">Dismiss</button>
+        <div v-if="frame.firstTurnTip !== null" class="bs-stepped-tip" role="note" data-testid="bs-first-turn-tip">
+          <ShellIcon name="tip" class="bs-stepped-tip__icon" />
+          <p class="bs-stepped-tip__text"><strong class="bs-stepped-tip__mark">Tip:</strong> {{ frame.firstTurnTip }}</p>
+          <button type="button" class="bs-stepped-tip__dismiss" aria-label="Dismiss tip" @click="dismissTip"><span aria-hidden="true">✕</span></button>
         </div>
         <p v-for="notice in notices(panelShown)" :key="notice.tone" class="bs-stepped-page__notice" :class="`bs-stepped-page__notice--${notice.tone}`" :role="notice.role">{{ notice.text }}</p>
       </template>
@@ -211,15 +213,26 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
   color: var(--bsg-danger);
 }
 
+/* A caption on the page's own ground, where the notices and the panel have a surface; its control stays out of the host's corner. */
 .bs-stepped-tip {
   display: flex;
   align-items: center;
-  gap: var(--bsg-s3);
+  justify-content: center;
+  gap: var(--bsg-s2);
+  padding: 0 var(--bsg-host-corner-width) 0 var(--bsg-s4);
+  font-size: var(--bsg-text-sm);
+  line-height: var(--bsg-line-tight);
+  color: var(--bsg-ink-2);
 }
 
 .bs-stepped-tip__text {
-  flex: 1;
   margin: 0;
+  padding: var(--bsg-s1) 0;
+}
+
+.bs-stepped-tip__icon,
+.bs-stepped-tip__mark {
+  color: var(--bsg-accent);
 }
 
 </style>

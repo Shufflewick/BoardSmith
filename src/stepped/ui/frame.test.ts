@@ -267,6 +267,14 @@ describe("the game's first-turn tip on a table page", () => {
     expect(shownTip(later.wrapper).exists()).toBe(false);
   });
 
+  it('is a note that says it is a tip, with a control named for dismissing it (#2196)', async () => {
+    const { wrapper } = seated();
+    await flushPromises();
+    const note = wrapper.get('.board-notice [role="note"]');
+    expect(note.text()).toMatch(/^Tip:\s*Jump a piece to take it\./);
+    expect(note.get('button').attributes('aria-label')).toBe('Dismiss tip');
+  });
+
   it('counts a first move that ends the game, or whose answer the host lost, as made', async () => {
     for (const table of [{ movesEnd: true }, { lost: true }]) {
       localStorage.clear();
