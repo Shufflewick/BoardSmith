@@ -16,7 +16,8 @@
      visible as a dispatch with no outcome) and its Outcome is filled in once, when that dispatch
      returns and the checks run on its return (verify, claim-quote-check) have answered. The one
      line ever added to an entry later is the Designer answer of a retry moved up too early
-     (below). Never delete, renumber, or rewrite an entry: a re-dispatch (after a gate is answered, after a crash,
+     (below), and the one line ever corrected is a Designer answer ledger-check refused as naming no
+     recorded answer. Never delete, renumber, or rewrite an entry: a re-dispatch (after a gate is answered, after a crash,
      or a retry after a failure) is a NEW entry, not an edit of the old one. That is what makes
      the log a readable history of how many passes the work took, who did each one, and how many
      review rounds it needed.

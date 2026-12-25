@@ -76,7 +76,8 @@ The orchestrator makes none of these writes itself: each is made by the record d
 falls at that point (`build-game.md` "Every Write Is a Record"), which reads the clock itself for
 every time it writes. Every write is append-only except the two sanctioned in-place fills the
 template documents (an entry's `Finished at`/`Outcome`/`Detail`, and the three run-level lines)
-and the `Designer answer:` it lets a retry moved up too early gain.
+and the `Designer answer:` it lets a retry moved up too early gain, or lets be corrected when
+`ledger-check` refused it.
 Specifically:
 
 - **Before** each dispatch: append a `### Dispatch N` entry to that chunk's own `design/run-log/<slug>.md`, with `Outcome: pending`,
@@ -84,8 +85,8 @@ Specifically:
   `Work: build-chunk` (or `build-bot`, `insert-chunk`), `Role: judgement`, `Agent:` the type
   `npx --no-install boardsmith-pipeline agent judgement` printed, and `Retry of: none`, or `Retry of: Dispatch N` when
   it is the one retry of a chunk dispatch that failed, plus `Designer answer:` when it
-  re-dispatches a chunk that failed twice after the designer answered (`routing.md` "The Run
-  Log"). This is what makes a mid-chunk crash visible on resume as a
+  re-dispatches a chunk that failed twice after the designer answered (in a form `routing.md` "The Run
+  Log" lists). This is what makes a mid-chunk crash visible on resume as a
   dispatch that never returned. The chunk's own steps and review rounds are logged in the same
   file by the dispatched subagent.
 - **After** each dispatch returns: the next record runs `date -u +%Y-%m-%dT%H:%M:%SZ` again and

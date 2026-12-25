@@ -301,15 +301,17 @@ describe('dispatch entries', () => {
     "the round-3 triage in CHUNK.md's Findings Ledger",
     'chunks/trade/CHUNK.md Findings Ledger, Audit Round 3',
     'QUESTIONS.md Question 7 (A)',
+    '`RULINGS.md` Ruling 4',
+    'CHUNK.md `## Findings Ledger`, round-3 triage',
   ])('accept a dispatch after a second failure at the top whose designer answer is recorded: %s (#2203)', (answer) => {
     expect(details(specAfterTwoFailures(answer))).toEqual([]);
   });
 
-  it.each(['none', 'pending', 'RULINGS.md', 'QUESTIONS.md Question 8', 'QUESTIONS.md Question 77'])(
+  it.each(['none', 'pending', 'RULINGS.md', 'QUESTIONS.md Question 8', 'QUESTIONS.md Question 77', 'pending, will be RULINGS.md Ruling 4', 'Not yet in CHUNK.md Findings Ledger'])(
     'refuse a dispatch after a second failure at the top whose designer answer, %s, names no recorded answer, and list what does (#2203)',
     (answer) => {
       expect(details(specAfterTwoFailures(answer))).toEqual([
-        expect.stringMatching(/^Dispatch 3: .*ask the designer.*"RULINGS\.md Ruling N".*"DECISIONS\.md Decision N".*"CHUNK\.md Findings Ledger".*"QUESTIONS\.md Question N".*does not name a recorded answer/),
+        expect.stringMatching(/^Dispatch 3: .*ask the designer.*"RULINGS\.md Ruling N".*"DECISIONS\.md Decision N".*"CHUNK\.md Findings Ledger".*"QUESTIONS\.md Question N".*does not name a recorded answer.*correct that field in Dispatch 3/),
       ]);
     },
   );
@@ -337,6 +339,38 @@ describe('dispatch entries', () => {
       repairOf(3, 1, { Outcome: 'failed' }),
     ];
     expect(details(log(...reviewed, ...redone))).toEqual([]);
+  });
+
+  it('drop the refusal of a wrong-role retry of a wrong-role retry once the first failure is retried at the right role (#2203)', () => {
+    const text = log(
+      dispatch(1, { Outcome: 'failed' }),
+      dispatch(2, { ...J, 'Retry of': 'Dispatch 1', Outcome: 'failed' }),
+      dispatch(3, { 'Retry of': 'Dispatch 2' }),
+      dispatch(4, { 'Retry of': 'Dispatch 1' }),
+    );
+    expect(details(text)).toEqual([]);
+  });
+
+  it('accept the designer answer to work that failed again after a wrong-role retry, and still refuse that retry (#2203)', () => {
+    const text = log(
+      dispatch(1, { Outcome: 'failed' }),
+      dispatch(2, { ...J, 'Retry of': 'Dispatch 1', Outcome: 'failed' }),
+      dispatch(3, { ...J, 'Retry of': 'Dispatch 2', Outcome: 'failed' }),
+      dispatch(4, { ...J, 'Designer answer': 'RULINGS.md Ruling 4' }),
+    );
+    expect(details(text)).toEqual(matching(/^Dispatch 2: /));
+  });
+
+  it('count a failure of new work after an abandoned wrong-role line, rather than resume that line (#2203)', () => {
+    const text = log(
+      dispatch(1, { Outcome: 'failed' }),
+      dispatch(2, { ...J, 'Retry of': 'Dispatch 1', Outcome: 'failed' }),
+      dispatch(3, { ...J, 'Retry of': 'Dispatch 2', Outcome: 'gate' }),
+      dispatch(4, { 'Retry of': 'Dispatch 1' }),
+      dispatch(5, { ...J, Outcome: 'failed' }),
+      dispatch(6, { ...J }),
+    );
+    expect(details(text)).toEqual(matching(/^Dispatch 6: .*after Dispatch 5 failed at judgement, the top role, without naming it.*one retry at the same role, judgement/));
   });
 
   it('keep refusing the work after a wrong-role retry failed until the first failure is retried at the right role (#2203)', () => {
