@@ -98,7 +98,8 @@ const closedByHold = (move: string) => seat.holding !== null && !seat.holding.op
 const uncovered = computed(
   () => seat.moves.some((offer) => (offer.available || closedByHold(offer.move)) && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)),
 );
-const forced = computed(() => props.board === undefined || failed.value !== null || uncovered.value);
+const drawnBoard = computed(() => (failed.value === null ? props.board : undefined));
+const forced = computed(() => drawnBoard.value === undefined || uncovered.value);
 // A failed board gets another try, drawn afresh, with each view or a new board.
 const tries = ref(0);
 watch([() => seat.view, () => props.board], () => {
@@ -171,7 +172,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       </template>
       <template #board>
         <!-- A board gone, failed or replaced or reloaded, can no longer end its playback. -->
-        <BoardBoundary v-if="board && failed === null" :key="tries"><component :is="board" @vue:before-unmount="seat.release()" /></BoardBoundary>
+        <BoardBoundary v-if="drawnBoard" :key="tries"><component :is="drawnBoard" @vue:before-unmount="seat.release()" /></BoardBoundary>
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
       <template v-if="playerStats" #player-strip-extra="{ player }">
