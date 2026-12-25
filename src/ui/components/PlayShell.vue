@@ -627,6 +627,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   align-items: flex-start;
   justify-content: flex-start;
   overflow: auto;
+  /* A z-index set in a game's board never competes with the shell's own (#2193). */
+  isolation: isolate;
   scrollbar-gutter: stable;
   container-type: inline-size;
   /* Content box, so the min-heights below are the board's own room, whatever a game sets globally (#1343). */
