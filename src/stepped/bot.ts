@@ -6,6 +6,8 @@ import type { Views } from './schema.js';
 import { viewOf } from './views.js';
 
 const EXPLORATION = Math.SQRT2;
+// Forced moves played in a row before the position is scored, so a game where every move is forced cannot run forever.
+const FORCED_LIMIT = 100;
 
 /** What a bot is asked: its seat's view, as a host builds it from the state and the schema, and a seed that makes its answer the same wherever it runs. */
 export interface BotRequest {
@@ -73,14 +75,23 @@ const moving = <T>(game: GameRules<T>, state: State<T>, seats: readonly number[]
 
 const listedFor = <T, W extends Views>(bot: Bot<T, W>, state: State<T>, seat: number): Choice[] => bot.candidates!(state.data, seat).map(({ move, picks }) => ({ seat, move, picks: picks as Record<string, Json> }));
 
-// A playout's next move: a seat drawn at random, as without candidates, then one of the moves listed for it.
-function playoutChoice<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seats: readonly number[], random: SeededRandom): Choice | null {
+// A playout's next move, and whether it is the only one: a seat drawn at random, as without candidates, then one of the moves listed for it.
+function playoutChoice<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seats: readonly number[], random: SeededRandom): PlayoutChoice | null {
   if (bot.candidates === undefined) return randomChoice(game, state, seats, random);
+  let chosen: Choice | null = null;
   for (const seat of random.shuffle(moving(game, state, seats))) {
     const listed = listedFor(bot, state, seat);
-    if (listed.length > 0) return random.pick(listed);
+    if (listed.length === 0) continue;
+    if (chosen !== null) return { choice: chosen, forced: false };
+    chosen = random.pick(listed);
+    if (listed.length > 1) return { choice: chosen, forced: false };
   }
-  return null;
+  return chosen === null ? null : { choice: chosen, forced: true };
+}
+
+interface PlayoutChoice {
+  readonly choice: Choice;
+  readonly forced: boolean;
 }
 
 // A listed move is checked as a seat's submission would be, only when the search plays it, so a long list costs nothing for the moves never tried.
@@ -94,13 +105,16 @@ function checked<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
 
 const makeMove = <T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, choice: Choice, tools: Tools): void => playInPlace(game, state, checked(game, bot, state, choice), tools);
 
-function randomChoice<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], random: SeededRandom): Choice | null {
+// The first move found is the one played; the walk goes on only to learn whether there is a second.
+function randomChoice<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], random: SeededRandom): PlayoutChoice | null {
   let chosen: Choice | null = null;
+  let forced = true;
   eachMove(game, state, seats, (items) => random.shuffle(items), (choice) => {
-    chosen = choice;
-    return true;
+    if (chosen !== null) forced = false;
+    chosen ??= choice;
+    return !forced;
   });
-  return chosen;
+  return chosen === null ? null : { choice: chosen, forced };
 }
 
 const ucb = (child: Node, parentVisits: number): number => child.reward / child.visits + EXPLORATION * Math.sqrt(Math.log(parentVisits) / child.visits);
@@ -191,13 +205,16 @@ interface Search {
   readonly depth: number;
 }
 
-// One pass: down the tree to one new move, a random playout from there, and every seat's score back up the path.
+// One pass: down the tree to one new move, a random playout from there, and every seat's score back up the path. Only moves with a choice count toward the playout's depth, and the forced ones after its last are played too, since a game may settle its result in one.
 function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): void {
-  const path = descend(game, bot, state, root, search);
-  for (let ply = 0; ply < search.depth; ply += 1) {
+  const descended = descend(game, bot, state, root, search);
+  const path = descended.path;
+  for (let plies = 0, forced = descended.forced; forced < FORCED_LIMIT; ) {
     const next = playoutChoice(game, bot, state, search.everyone, search.random);
-    if (next === null) break;
-    makeMove(game, bot, state, next, search.tools);
+    if (next === null || (!next.forced && plies === search.depth)) break;
+    makeMove(game, bot, state, next.choice, search.tools);
+    if (next.forced) forced += 1;
+    else [plies, forced] = [plies + 1, 0];
   }
   const scores = new Map(search.everyone.map((one) => [one, scoreOf(game, bot, state, one)]));
   for (const visited of path) {
@@ -206,19 +223,22 @@ function iterate<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
   }
 }
 
-// Follows the best bound while every move here has been tried, then tries one that has not: the first the game's bot lists, or else one at random. At the root only the bot's own seat moves.
-function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): Node[] {
+// Follows the best bound while every move here has been tried, then tries one that has not: the first the game's bot lists, or else one at random. At the root only the bot's own seat moves. A forced move is stepped through without ending the pass; it returns how many were played in a row at the end.
+function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, root: Node, search: Search): { readonly path: Node[]; readonly forced: number } {
   const path = [root];
+  let forced = 0;
   for (let at = root; ; ) {
     const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
-    if (keyed.length === 0) return path;
+    if (keyed.length === 0) return { path, forced };
     const untried = keyed.filter(([known]) => !at.children.has(known));
     const [chosen, choice] = untried.length === 0 ? bestOf(at, keyed) : bot.candidates === undefined ? search.random.pick(untried) : untried[0]!;
     if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
     makeMove(game, bot, state, choice, search.tools);
     at = at.children.get(chosen)!;
     path.push(at);
-    if (untried.length > 0) return path;
+    if (keyed.length > 1 && untried.length > 0) return { path, forced: 0 };
+    forced = keyed.length > 1 ? 0 : forced + 1;
+    if (forced === FORCED_LIMIT) return { path, forced };
   }
 }
 
