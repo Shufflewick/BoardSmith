@@ -237,18 +237,27 @@ function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
   for (let at = root; ; ) {
     const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
     if (keyed.length === 0) return { path, forced };
-    // At the root only the bot's seat is listed, and a listed move may not be the only one the rules offer, so those ask the rules.
-    const sole = keyed.length === 1 && ((bot.candidates === undefined && at !== root) || onlyMove(game, state, search.everyone));
-    const untried = keyed.filter(([known]) => !at.children.has(known));
-    const [chosen, choice] = untried.length === 0 ? bestOf(at, keyed) : bot.candidates === undefined ? search.random.pick(untried) : untried[0]!;
-    if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
-    makeMove(game, bot, state, choice, search.tools);
-    at = at.children.get(chosen)!;
+    const sole = keyed.length === 1 && soleListed(game, bot, state, at === root, search.everyone);
+    const stepped = step(game, bot, state, at, keyed, search);
+    at = stepped.child;
     path.push(at);
-    if (!sole && untried.length > 0) return { path, forced: 0 };
+    if (!sole && stepped.added) return { path, forced: 0 };
     forced = sole ? forced + 1 : 0;
     if (forced === FORCED_LIMIT) return { path, forced };
   }
+}
+
+// Whether the one move listed is the only one any seat has. At the root only the bot's seat is listed, and a candidate may not be the only move the rules offer, so those ask the rules.
+const soleListed = <T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, atRoot: boolean, everyone: readonly number[]): boolean =>
+  (bot.candidates === undefined && !atRoot) || onlyMove(game, state, everyone);
+
+// Makes the move below `at` the search goes down to, adding its node when it is one not tried yet.
+function step<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, at: Node, keyed: readonly (readonly [string, Choice])[], search: Search): { readonly child: Node; readonly added: boolean } {
+  const untried = keyed.filter(([known]) => !at.children.has(known));
+  const [chosen, choice] = untried.length === 0 ? bestOf(at, keyed) : bot.candidates === undefined ? search.random.pick(untried) : untried[0]!;
+  if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
+  makeMove(game, bot, state, choice, search.tools);
+  return { child: at.children.get(chosen)!, added: untried.length > 0 };
 }
 
 function bestOf(at: Node, keyed: readonly (readonly [string, Choice])[]): readonly [string, Choice] {
