@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { createConnection } from 'node:net';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { type InlineConfig, type ViteDevServer } from 'vite';
+import { type InlineConfig, type Plugin as VitePlugin, type ViteDevServer } from 'vite';
 import { WebSocket as WsClient } from 'ws';
 
 import { claimWebSocketPath, serveVite } from './dev-server.js';
@@ -53,6 +53,7 @@ async function serveEmpty(
   const port = await freePort();
   const served = await serveVite({
     config: { root: dir, configFile: false, logLevel: 'silent', ...config },
+    projectDir: dir,
     port,
     host: '127.0.0.1',
     watch: true,
@@ -169,9 +170,76 @@ describe('a served Vite that is told not to watch watches nothing (#1594)', () =
     writeFileSync(join(dir, 'vite.config.mjs'), 'export default {};\n');
     const served = await serveVite({
       config: { root: dir, logLevel: 'silent' },
+      projectDir: dir,
       port: await freePort(),
       host: '127.0.0.1',
       watch: false,
+      sockets: [],
+      release: () => {},
+    });
+    const teardown = teardownInOrder(served.resources);
+    stopServed = () => teardown.run();
+    expect(served.vite.config.server.watch).toBeNull();
+  }, 30000);
+});
+
+describe("a served Vite leaves the folders checks write in alone (#2210)", () => {
+  it('sees no file a check writes in .boardsmith/ or a checkout under .worktrees/, such as the type check\'s temporary tsconfig.json, which Vite would reload the page for', async () => {
+    dir = tempTree('bs-dev-check-folders-');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
+    mkdirSync(join(dir, '.boardsmith', 'dev-tmp-a'), { recursive: true });
+    mkdirSync(join(dir, '.worktrees', 'demo'), { recursive: true });
+    let watching!: Promise<void>;
+    const watcherReady: VitePlugin = {
+      name: 'test-watcher-ready',
+      configureServer(server) {
+        watching = new Promise((resolve) => server.watcher.once('ready', () => resolve()));
+      },
+    };
+    const served = await serveVite({
+      config: { root: dir, configFile: false, logLevel: 'silent', plugins: [watcherReady] },
+      projectDir: dir,
+      port: await freePort(),
+      host: '127.0.0.1',
+      watch: true,
+      sockets: [],
+      release: () => {},
+    });
+    const teardown = teardownInOrder(served.resources);
+    stopServed = () => teardown.run();
+    // A file written before the first scan ends is taken as already there and never reported.
+    await watching;
+    const skipped = (path: string): boolean => /[\\/]\.(boardsmith|worktrees)([\\/]|$)/.test(path);
+    expect(Object.keys(served.vite.watcher.getWatched()).filter(skipped)).toEqual([]);
+    const seen: string[] = [];
+    const project = realpathSync(dir);
+    const sentinel = join(project, 'other', 'tsconfig.json');
+    const sentinelSeen = new Promise<void>((resolve) => {
+      served.vite.watcher.on('all', (_event: string, path: string) => {
+        seen.push(path);
+        if (path === sentinel) resolve();
+      });
+    });
+    for (const checked of [join(project, '.boardsmith', 'typecheck-tmp-a'), join(project, '.worktrees', 'demo', '.boardsmith', 'typecheck-tmp-a')]) {
+      mkdirSync(checked, { recursive: true });
+      writeFileSync(join(checked, 'tsconfig.json'), '{}');
+    }
+    mkdirSync(join(project, 'other'));
+    writeFileSync(sentinel, '{}');
+    await sentinelSeen;
+    expect(seen.filter(skipped)).toEqual([]);
+  }, 30000);
+
+  it('keeps watching off when the project\'s vite.config turns it off', async () => {
+    dir = tempTree('bs-dev-config-no-watch-');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
+    writeFileSync(join(dir, 'vite.config.mjs'), 'export default { server: { watch: null } };\n');
+    const served = await serveVite({
+      config: { root: dir, logLevel: 'silent' },
+      projectDir: dir,
+      port: await freePort(),
+      host: '127.0.0.1',
+      watch: true,
       sockets: [],
       release: () => {},
     });
@@ -212,6 +280,7 @@ describe('a dev host stops with an upgraded socket no listener took (#1304)', ()
     const port = await freePort();
     const served = await serveVite({
       config: { root: dir, configFile: false, logLevel: 'silent' },
+      projectDir: dir,
       port,
       host: '127.0.0.1',
       watch: true,

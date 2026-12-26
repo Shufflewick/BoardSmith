@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createServer as createHttpServer, type IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -169,6 +169,22 @@ function noWatchPlugin(): VitePlugin {
   };
 }
 
+// Checks write temporary files, a tsconfig.json among them, under .boardsmith/ and in the checkouts under .worktrees/, and Vite reloads every page when it sees a tsconfig.json come or go (#2210).
+function skipCheckFoldersPlugin(projectDir: string): VitePlugin {
+  const folders = [resolve(projectDir), realpathSync.native(projectDir)].flatMap((root) => [join(root, '.boardsmith'), join(root, '.worktrees')]);
+  const skipped = (path: string): boolean => folders.some((folder) => isSameOrInside(folder, path));
+  return {
+    name: 'boardsmith-skip-check-folders',
+    enforce: 'post',
+    config(config) {
+      // A project's vite.config that turns watching off keeps it off.
+      if (config.server?.watch === null) return;
+      const watch = config.server?.watch ?? {};
+      config.server = { ...config.server, watch: { ...watch, ignored: [...[watch.ignored ?? []].flat(), skipped] } };
+    },
+  };
+}
+
 interface ServedVite {
   readonly vite: ViteDevServer;
   readonly localUrl: string;
@@ -179,6 +195,7 @@ interface ServedVite {
 // Middleware mode, because a Vite that owns the HTTP server exits on SIGTERM before the host's teardown runs (#382).
 export async function serveVite(args: {
   readonly config: InlineConfig;
+  readonly projectDir: string;
   readonly port: number;
   readonly host: string;
   readonly watch: boolean;
@@ -198,7 +215,7 @@ export async function serveVite(args: {
   try {
     vite = await createViteServer({
       ...args.config,
-      plugins: [...(args.config.plugins ?? []), ...(args.watch ? [] : [noWatchPlugin()])],
+      plugins: [...(args.config.plugins ?? []), args.watch ? skipCheckFoldersPlugin(args.projectDir) : noWatchPlugin()],
       server: { ...args.config.server, middlewareMode: true, hmr: { server: httpServer } },
     });
     await new Promise<void>((listening, reject) => {

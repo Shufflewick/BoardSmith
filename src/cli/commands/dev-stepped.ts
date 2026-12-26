@@ -109,6 +109,7 @@ export async function startSteppedDevServer(options: {
           // The rules too, which boardsmith.json may keep outside the project: the tutorial page loads them in the browser.
           server: { fs: { allow: [cwd, rulesPath, resolve(devHostDir, '..', '..', '..')] } },
         },
+        projectDir: cwd,
         port: options.port,
         host: options.host,
         watch: options.watch,
