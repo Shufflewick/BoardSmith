@@ -144,6 +144,7 @@ export async function startRealtimeDevServer(options: {
           plugins: [realtimeDevPlugin(join(options.uiPath, UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
           optimizeDeps: { exclude: ['boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
         },
+        projectDir: options.cwd,
         port: options.port,
         host: options.host,
         watch: options.watch,

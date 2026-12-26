@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createServer as createHttpServer, type IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -179,6 +179,7 @@ interface ServedVite {
 // Middleware mode, because a Vite that owns the HTTP server exits on SIGTERM before the host's teardown runs (#382).
 export async function serveVite(args: {
   readonly config: InlineConfig;
+  readonly projectDir: string;
   readonly port: number;
   readonly host: string;
   readonly watch: boolean;
@@ -199,7 +200,7 @@ export async function serveVite(args: {
     vite = await createViteServer({
       ...args.config,
       plugins: [...(args.config.plugins ?? []), ...(args.watch ? [] : [noWatchPlugin()])],
-      server: { ...args.config.server, middlewareMode: true, hmr: { server: httpServer } },
+      server: { ...args.config.server, middlewareMode: true, hmr: { server: httpServer }, watch: { ignored: [insideBoardsmithDir(args.projectDir)] } },
     });
     await new Promise<void>((listening, reject) => {
       httpServer.once('error', (error: NodeJS.ErrnoException) => reject(new Error(portRefusal(args.port, args.host, error))));
@@ -228,6 +229,12 @@ export async function serveVite(args: {
       },
     ],
   };
+}
+
+// Checks write their temporary files, a tsconfig.json among them, under the project's .boardsmith/, and Vite reloads every page when it sees a tsconfig.json come or go (#2210).
+function insideBoardsmithDir(projectDir: string): (path: string) => boolean {
+  const folders = [join(projectDir, '.boardsmith'), join(realpathSync(projectDir), '.boardsmith')];
+  return (path) => folders.some((folder) => isSameOrInside(folder, path));
 }
 
 function networkUrls(host: string, port: number): string[] {
