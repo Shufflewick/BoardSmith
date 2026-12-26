@@ -349,7 +349,7 @@ export interface Bot<T, W extends Views, M = Moves<T>> {
   score(state: DeepReadonly<T>, seat: number): number;
   /** The only moves the search tries for a seat that has a move to make, most promising first, in place of every move the rules offer. Each is checked as a seat's submission would be. */
   candidates?(state: DeepReadonly<T>, seat: number): readonly BotMove<M>[];
-  /** The search's work at each level this game sets, in place of the default: its passes (`iterations`) and the most moves a playout makes before it is scored (`depth`). A count, not a clock, so a position gets the same move on every machine. */
+  /** The search's work at each level this game sets, in place of the default: its passes (`iterations`) and the most moves with a choice a playout makes before it is scored (`depth`), forced moves played besides. A count, not a clock, so a position gets the same move on every machine. */
   readonly levels?: { readonly [L in BotLevel]?: BotSearch };
 }
 

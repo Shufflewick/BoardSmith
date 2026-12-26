@@ -351,6 +351,49 @@ describe('the bot', () => {
     }
   });
 
+  it('counts a move toward a playout when the bot lists only it but the rules offer others', () => {
+    scored.length = 0;
+    const greedy = markRules.game({
+      name: 'Greedy',
+      players: { min: 2, max: 2 },
+      setup: () => ({ marks: [], turn: 1 }),
+      moves: { mark },
+      bot: { ...marking.bot!, candidates: (state) => (state.marks.length === 0 ? [2, 4] : [1]).map((value) => ({ move: 'mark' as const, picks: { mark: value } })), levels: { easy: { iterations: 2, depth: 2 } } },
+    });
+    const { state } = start(greedy, { seed: 'greedy', seats: 2 });
+    botMove(greedy, state, 1, 'greedy');
+    expect(scored.map((marks) => marks.length)).toEqual([3, 3, 3, 3]);
+  });
+
+  it('ends a pass on a new move at the root that is the bot seat\'s only one while another seat also has a move', () => {
+    const bothRules = rulesFor(defineSchema({ secret: value<number>({ see: 'nobody' }), moves: value<number>() }));
+    const moved: number[] = [];
+    let fills = 0;
+    const both = bothRules.game({
+      name: 'Both',
+      players: { min: 2, max: 2 },
+      setup: () => ({ secret: 0, moves: 0 }),
+      moves: {
+        go: bothRules
+          .move({ label: 'Go', who: (state) => (state.moves < 6 ? [1, 2] : []) })
+          .choose('way', () => [1, 2])
+          .check(({ state, seat, picks }) => (seat === 2 || picks.way === 1 || state.secret === 0 ? true : 'Not that way.'))
+          .apply(({ draft }) => { draft.moves += 1; }),
+      },
+      bot: {
+        fill: (view) => ({ ...view, secret: fills++ === 0 ? 0 : 1 }),
+        score: (state) => {
+          moved.push(state.moves);
+          return 0.5;
+        },
+        levels: { easy: { iterations: 4, depth: 1 } },
+      },
+    });
+    const { state } = start(both, { seed: 'both', seats: 2 });
+    botMove(both, state, 1, 'both');
+    expect(moved.filter((_, i) => i % 2 === 0)).toEqual([2, 2, 3, 3]);
+  });
+
   it('scores a position where every move is forced instead of playing it forever', () => {
     const tickRules = rulesFor(defineSchema({ ticks: value<number>(), opened: value<boolean>() }));
     const ticking = tickRules.game({

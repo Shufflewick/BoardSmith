@@ -86,7 +86,14 @@ function playoutChoice<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>
     chosen = random.pick(listed);
     if (listed.length > 1) return { choice: chosen, forced: false };
   }
-  return chosen === null ? null : { choice: chosen, forced: true };
+  return chosen === null ? null : { choice: chosen, forced: onlyMove(game, state, seats) };
+}
+
+// Whether the rules offer these seats one move and no other, so a bot listing a single candidate where the rules offer more still makes a choice.
+function onlyMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number[]): boolean {
+  let found = 0;
+  eachMove(game, state, seats, (items) => items, () => (found += 1) > 1);
+  return found === 1;
 }
 
 interface PlayoutChoice {
@@ -230,14 +237,16 @@ function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
   for (let at = root; ; ) {
     const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
     if (keyed.length === 0) return { path, forced };
+    // At the root only the bot's seat is listed, and a listed move may not be the only one the rules offer, so those ask the rules.
+    const sole = keyed.length === 1 && ((bot.candidates === undefined && at !== root) || onlyMove(game, state, search.everyone));
     const untried = keyed.filter(([known]) => !at.children.has(known));
     const [chosen, choice] = untried.length === 0 ? bestOf(at, keyed) : bot.candidates === undefined ? search.random.pick(untried) : untried[0]!;
     if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
     makeMove(game, bot, state, choice, search.tools);
     at = at.children.get(chosen)!;
     path.push(at);
-    if (keyed.length > 1 && untried.length > 0) return { path, forced: 0 };
-    forced = keyed.length > 1 ? 0 : forced + 1;
+    if (!sole && untried.length > 0) return { path, forced: 0 };
+    forced = sole ? forced + 1 : 0;
     if (forced === FORCED_LIMIT) return { path, forced };
   }
 }

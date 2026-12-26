@@ -106,7 +106,7 @@ field. There is nothing else to register.
 - At a finished game, return the result: 1 won, 0 lost, 0.5 a draw. Read it from the field the
   rules record the outcome in.
 - Before the end, return your best estimate of how the seat stands. Playouts stop after a fixed
-  number of moves (6, 10 or 16 by level, unless `levels` sets them), so most positions `score` sees are unfinished, and the
+  number of moves with a choice (6, 10 or 16 by level, unless `levels` sets them), so most positions `score` sees are unfinished, and the
   closer its estimate, the stronger the bot.
 - Rate every seat the same way: the search scores every seat with it and lets each play for
   itself. In a cooperative game (`"cooperative": true`) every seat's score is the party's, the same
@@ -131,7 +131,7 @@ Leave it out when the search already tries every move; a bot meant to write text
 gap to report.
 
 **`levels`** is for a game where a move at a level takes too long. It sets, for any of `easy`,
-`medium` and `hard`, the search's passes and the most moves a playout makes, as whole numbers of at
+`medium` and `hard`, the search's passes and the most moves with a choice a playout makes, as whole numbers of at
 least 1: `levels: { medium: { iterations: 200, depth: 6 } }`. A level it leaves out keeps
 BoardSmith's numbers. Leave it out unless the designer finds the bot too slow, and lower it only
 as far as that needs: passes well under a few per move leave each move barely tried. Read bots.md "Levels".

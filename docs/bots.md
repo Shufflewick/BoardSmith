@@ -134,8 +134,7 @@ The platform asks for a move at one of three levels:
 | `medium` | 500 | 10 |
 | `hard` | 1500 | 16 |
 
-Passes and playout moves count only real decisions. A move that is the only one any seat offered a
-move can make, such as an End Turn after each move, is played without counting toward the playout's
+Passes and playout moves count only real decisions. A move that is the only one the rules offer any seat, such as an End Turn after each move, is played without counting toward the playout's
 length, and does not end a pass. Forced moves after a playout's last counted move are played before it
 is scored, since a game may settle its result in one. After 100 forced moves in a row the position is
 scored where it stands.
