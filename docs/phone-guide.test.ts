@@ -68,8 +68,9 @@ const samples = {
 };
 
 // What the shell measures and sets on the board for it to read, beside the theme's tokens (#2169).
-const boardTokens = ['--bsg-board-visible-height'];
-const defined = (token: string) => themeCSS.includes(`${token}:`) || (boardTokens.includes(token) && playShell.includes(`'${token}':`));
+const boardTokens = ['--bsg-board-visible-height', '--bsg-rail-toggle-overhang'];
+const defined = (token: string) =>
+  themeCSS.includes(`${token}:`) || (boardTokens.includes(token) && (playShell.includes(`'${token}':`) || playShell.includes(`${token}:`)));
 
 describe('docs and skills name only theme tokens the page defines (#1613, #2059, #2169)', () => {
   it.each(Object.keys(samples))('%s', (file) => {

@@ -442,6 +442,14 @@ Never show information only on hover. A coordinate, a card's text or why somethi
 
 The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's items in its own menu when the host offers them. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the board area, in its normal flow or over the whole area as above, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator, the strip or the Action Panel could cover it.
 
+At 640px and wider the button that widens and narrows the players panel sits on the panel's right edge, so it reaches over the board area's top-left corner: 13px in from its left edge (22px on a touch screen), from 14px below the top of the players panel for 26px (44px on touch), which is higher against the board while a notice shows above it. The page gives that reach to the board as `--bsg-rail-toggle-overhang`, which is `0px` below 640px, on a phone held sideways, and with the chrome hidden. Pad whatever the board draws in that corner by it rather than copying the numbers:
+
+```css
+.board__top-bar {
+  padding-left: var(--bsg-rail-toggle-overhang);
+}
+```
+
 ### Test it in a narrow window
 
 While you build, run `boardsmith dev` and look at each seat (open it at `?seat=2`, which seats no bot) in the browser's device mode at 390 by 844, upright, and also turned (844 by 390). Check that:
