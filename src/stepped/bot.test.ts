@@ -164,6 +164,37 @@ const marking = markRules.game({
   },
 });
 
+const turnSchema = defineSchema({ marks: value<readonly number[]>(), turn: value<number>(), marked: value<boolean>() });
+const turnRules = rulesFor(turnSchema);
+const markThenEnd = turnRules
+  .move({ label: 'Mark', who: (state) => (state.marks.length < 10 && !state.marked ? state.turn : []) })
+  .choose('mark', () => Array.from({ length: 20 }, (_, i) => i + 1))
+  .apply(({ draft, picks }) => {
+    draft.marks = [...draft.marks, picks.mark];
+    draft.marked = true;
+  });
+const endTurn = turnRules.move({ label: 'End turn', who: (state) => (state.marked ? state.turn : []) }).apply(({ draft, seat }) => {
+  draft.marked = false;
+  draft.turn = 3 - seat;
+});
+const turnsScored: { readonly marks: number; readonly marked: boolean }[] = [];
+const turnTaking = (listed: boolean) =>
+  turnRules.game({
+    name: 'Turn taking',
+    players: { min: 2, max: 2 },
+    setup: () => ({ marks: [], turn: 1, marked: false }),
+    moves: { mark: markThenEnd, end: endTurn },
+    bot: {
+      fill: (view) => view,
+      score: (state) => {
+        turnsScored.push({ marks: state.marks.length, marked: state.marked });
+        return 0.5;
+      },
+      levels: { easy: { iterations: 4, depth: 2 } },
+      ...(listed ? { candidates: (state: { readonly marks: readonly number[]; readonly marked: boolean }) => (state.marked ? [{ move: 'end' as const, picks: {} }] : [2, 4, 6].map((value) => ({ move: 'mark' as const, picks: { mark: value + state.marks.length } }))) } : {}),
+    },
+  });
+
 const fidgetSchema = defineSchema({ fidgets: value<number>(), ended: value<boolean>() });
 const fidgetRules = rulesFor(fidgetSchema);
 const fidgeting = (listed: boolean, stuck = false) =>
@@ -308,6 +339,75 @@ describe('the bot', () => {
     const { state } = start(bounded, { seed: 'bounded', seats: 2 });
     botMove(bounded, state, 1, 'bounded');
     expect(scored.map((marks) => marks.length)).toEqual([3, 3, 3, 3, 3, 3, 4, 4]);
+  });
+
+  it('counts only moves with a choice toward a playout, and plays the forced moves after the last before scoring', () => {
+    for (const [listed, marks] of [[true, [3, 3, 3, 3, 3, 3, 4, 4]], [false, [3, 3, 3, 3, 3, 3, 3, 3]]] as const) {
+      turnsScored.length = 0;
+      const game = turnTaking(listed);
+      const { state } = start(game, { seed: 'turns', seats: 2 });
+      botMove(game, state, 1, 'turns');
+      expect(turnsScored).toEqual(marks.map((count) => ({ marks: count, marked: false })));
+    }
+  });
+
+  it('counts a move toward a playout when the bot lists only it but the rules offer others', () => {
+    scored.length = 0;
+    const greedy = markRules.game({
+      name: 'Greedy',
+      players: { min: 2, max: 2 },
+      setup: () => ({ marks: [], turn: 1 }),
+      moves: { mark },
+      bot: { ...marking.bot!, candidates: (state) => (state.marks.length === 0 ? [2, 4] : [1]).map((value) => ({ move: 'mark' as const, picks: { mark: value } })), levels: { easy: { iterations: 2, depth: 2 } } },
+    });
+    const { state } = start(greedy, { seed: 'greedy', seats: 2 });
+    botMove(greedy, state, 1, 'greedy');
+    expect(scored.map((marks) => marks.length)).toEqual([3, 3, 3, 3]);
+  });
+
+  it('ends a pass on a new move at the root that is the bot seat\'s only one while another seat also has a move', () => {
+    const bothRules = rulesFor(defineSchema({ secret: value<number>({ see: 'nobody' }), moves: value<number>() }));
+    const moved: number[] = [];
+    let fills = 0;
+    const both = bothRules.game({
+      name: 'Both',
+      players: { min: 2, max: 2 },
+      setup: () => ({ secret: 0, moves: 0 }),
+      moves: {
+        go: bothRules
+          .move({ label: 'Go', who: (state) => (state.moves < 6 ? [1, 2] : []) })
+          .choose('way', () => [1, 2])
+          .check(({ state, seat, picks }) => (seat === 2 || picks.way === 1 || state.secret === 0 ? true : 'Not that way.'))
+          .apply(({ draft }) => { draft.moves += 1; }),
+      },
+      bot: {
+        fill: (view) => ({ ...view, secret: fills++ === 0 ? 0 : 1 }),
+        score: (state) => {
+          moved.push(state.moves);
+          return 0.5;
+        },
+        levels: { easy: { iterations: 4, depth: 1 } },
+      },
+    });
+    const { state } = start(both, { seed: 'both', seats: 2 });
+    botMove(both, state, 1, 'both');
+    expect(moved.filter((_, i) => i % 2 === 0)).toEqual([2, 2, 3, 3]);
+  });
+
+  it('scores a position where every move is forced instead of playing it forever', () => {
+    const tickRules = rulesFor(defineSchema({ ticks: value<number>(), opened: value<boolean>() }));
+    const ticking = tickRules.game({
+      name: 'Ticking',
+      players: { min: 1, max: 1 },
+      setup: () => ({ ticks: 0, opened: false }),
+      moves: {
+        open: tickRules.move({ label: 'Open', who: (state) => (state.opened ? [] : 1) }).choose('door', () => [1, 2]).apply(({ draft }) => { draft.opened = true; }),
+        tick: tickRules.move({ label: 'Tick', who: (state) => (state.opened ? 1 : []) }).apply(({ draft }) => { draft.ticks += 1; }),
+      },
+      bot: { fill: (view) => view, score: (state) => (state.ticks > 0 ? 1 : 0) },
+    });
+    const { state } = start(ticking, { seed: 'ticks', seats: 1 });
+    expect(botMove(ticking, state, 1, 'ticks').move).toBe('open');
   });
 
   it('keeps the default search for a level the game leaves undefined', () => {
