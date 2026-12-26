@@ -183,11 +183,12 @@ describe('a served Vite that is told not to watch watches nothing (#1594)', () =
   }, 30000);
 });
 
-describe("a served Vite leaves the game's .boardsmith folder alone (#2210)", () => {
-  it('sees no file a check writes there, such as the type check\'s temporary tsconfig.json, which Vite would reload the page for', async () => {
-    dir = tempTree('bs-dev-boardsmith-folder-');
+describe("a served Vite leaves the folders checks write in alone (#2210)", () => {
+  it('sees no file a check writes in .boardsmith/ or a checkout under .worktrees/, such as the type check\'s temporary tsconfig.json, which Vite would reload the page for', async () => {
+    dir = tempTree('bs-dev-check-folders-');
     writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
-    mkdirSync(join(dir, '.boardsmith'));
+    mkdirSync(join(dir, '.boardsmith', 'dev-tmp-a'), { recursive: true });
+    mkdirSync(join(dir, '.worktrees', 'demo'), { recursive: true });
     let watching!: Promise<void>;
     const watcherReady: VitePlugin = {
       name: 'test-watcher-ready',
@@ -208,6 +209,8 @@ describe("a served Vite leaves the game's .boardsmith folder alone (#2210)", () 
     stopServed = () => teardown.run();
     // A file written before the first scan ends is taken as already there and never reported.
     await watching;
+    const skipped = (path: string): boolean => /[\\/]\.(boardsmith|worktrees)([\\/]|$)/.test(path);
+    expect(Object.keys(served.vite.watcher.getWatched()).filter(skipped)).toEqual([]);
     const seen: string[] = [];
     const project = realpathSync(dir);
     const sentinel = join(project, 'other', 'tsconfig.json');
@@ -217,12 +220,32 @@ describe("a served Vite leaves the game's .boardsmith folder alone (#2210)", () 
         if (path === sentinel) resolve();
       });
     });
-    mkdirSync(join(project, '.boardsmith', 'typecheck-tmp-a'));
-    writeFileSync(join(project, '.boardsmith', 'typecheck-tmp-a', 'tsconfig.json'), '{}');
+    for (const checked of [join(project, '.boardsmith', 'typecheck-tmp-a'), join(project, '.worktrees', 'demo', '.boardsmith', 'typecheck-tmp-a')]) {
+      mkdirSync(checked, { recursive: true });
+      writeFileSync(join(checked, 'tsconfig.json'), '{}');
+    }
     mkdirSync(join(project, 'other'));
     writeFileSync(sentinel, '{}');
     await sentinelSeen;
-    expect(seen.filter((path) => path.includes('.boardsmith'))).toEqual([]);
+    expect(seen.filter(skipped)).toEqual([]);
+  }, 30000);
+
+  it('keeps watching off when the project\'s vite.config turns it off', async () => {
+    dir = tempTree('bs-dev-config-no-watch-');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
+    writeFileSync(join(dir, 'vite.config.mjs'), 'export default { server: { watch: null } };\n');
+    const served = await serveVite({
+      config: { root: dir, logLevel: 'silent' },
+      projectDir: dir,
+      port: await freePort(),
+      host: '127.0.0.1',
+      watch: true,
+      sockets: [],
+      release: () => {},
+    });
+    const teardown = teardownInOrder(served.resources);
+    stopServed = () => teardown.run();
+    expect(served.vite.config.server.watch).toBeNull();
   }, 30000);
 });
 
