@@ -2,6 +2,7 @@
 import { computed, ref, useId, watch } from 'vue';
 import { key, type PickOffer } from '../moves.js';
 import type { Json } from '../state.js';
+import ChooseOption from './ChooseOption.vue';
 import { useSeat } from './seat.js';
 
 const props = defineProps<{
@@ -92,13 +93,7 @@ async function enter(): Promise<void> {
     <p class="bs-stepped-panel__count" role="status">{{ count }}</p>
   </div>
   <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options" data-bs-panel-reach>
-    <template v-for="{ option, reason } in listed" :key="key(option)">
-      <button type="button" :aria-disabled="reason !== undefined" :aria-describedby="reason?.id" @click="seat.pick(option)">
-        {{ described(option) }}
-      </button>
-      <!-- Hidden, yet read out with the greyed option it describes. -->
-      <span v-if="reason" :id="reason.id" hidden>{{ reason.text }}</span>
-    </template>
+    <ChooseOption v-for="{ option, reason } in listed" :key="key(option)" :option="option" :label="described(option)" :reason="reason" />
     <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
   </div>
   <template v-else-if="next.kind === 'chooseMany'">
